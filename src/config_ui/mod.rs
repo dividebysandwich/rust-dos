@@ -16,6 +16,8 @@ mod badge;
 mod disc_game;
 pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
 use disc_game::{DiscRow, DiscView};
+mod installer_game;
+use installer_game::{InstallerField, InstallerView};
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -36,6 +38,7 @@ mod manual;
 mod origin;
 pub mod osd;
 pub mod osk;
+mod outside_box;
 pub mod pad;
 mod pad_editor;
 mod perf;
@@ -410,6 +413,10 @@ pub(super) enum Pick {
     OverlayPath,
     /// The folder with a game's disc images, to make its profile from.
     DiscFolder,
+    /// A game's installer, to make its profile from, and the folder it
+    /// installs into.
+    InstallerFile,
+    InstallFolder,
 }
 
 struct Status {
@@ -469,6 +476,8 @@ enum Target {
     AlmanacRow(usize),
     /// A line of the profile made from a game's disc images.
     DiscRow(DiscRow),
+    /// A control of the profile made from an installer file.
+    InstallerField(InstallerField),
     /// A value of the popup list, and the rest of it.
     PopupRow(usize),
     Popup,
@@ -517,6 +526,8 @@ pub struct ConfigUi {
     confirm_glide: Option<&'static crate::voodoo::overlay::Overlay>,
     /// The question about a game's own overlay (glide_box.rs).
     glide_box: Option<glide_box::GlideBox>,
+    /// The question about a game's drives (outside_box.rs).
+    outside_box: Option<outside_box::OutsideBox>,
     /// The known-good settings' revision and how the configuration in
     /// use compares with them (`Host::known_good`), and the question
     /// before they are restored.
@@ -634,8 +645,10 @@ pub struct ConfigUi {
     almanac: Option<AlmanacView>,
     /// A game's profile being made from its disc images (disc_game.rs).
     disc_game: Option<DiscView>,
-    /// Whether the host makes them (`Host::makes_disc_games`): the Games
-    /// page has a row for it.
+    /// One being made from an installer file (installer_game.rs).
+    installer_game: Option<InstallerView>,
+    /// Whether the host makes both (`Host::makes_disc_games`): the Games
+    /// page has a row for each.
     disc_games: bool,
     /// The sound visualizer while it shows (sound_viz.rs).
     sound_viz: Option<sound_viz::SoundViz>,
@@ -756,6 +769,7 @@ impl ConfigUi {
             phone_catalog: phonebook::Catalog::default(),
             almanac: None,
             disc_game: None,
+            installer_game: None,
             disc_games: false,
             sound_viz: None,
             hotkeys: crate::hotkeys::HotkeySettings::default().table(),
@@ -768,6 +782,7 @@ impl ConfigUi {
             sc55_download: None,
             confirm_glide: None,
             glide_box: None,
+            outside_box: None,
             known_good: None,
             confirm_known_good: false,
             glide_download: None,
@@ -788,6 +803,7 @@ impl ConfigUi {
     /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
         let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
+        let over = over || self.outside_box.is_some();
         // The program waits for the box's answer whatever the setting.
         if self.open && self.glide_box.is_some() {
             return true;
@@ -824,6 +840,7 @@ impl ConfigUi {
             && self.chooser.is_none()
             && self.confirm_launch.is_none()
             && self.glide_box.is_none()
+            && self.outside_box.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
@@ -974,6 +991,7 @@ impl ConfigUi {
         self.phonebook = None;
         self.almanac = None;
         self.disc_game = None;
+        self.installer_game = None;
         self.help = None;
         self.put_away_manual();
         self.manual = None;
@@ -1014,6 +1032,7 @@ impl ConfigUi {
         self.chooser = None;
         self.confirm_launch = None;
         self.glide_box = None;
+        self.outside_box = None;
         self.suggest = None;
         self.layer = None;
     }

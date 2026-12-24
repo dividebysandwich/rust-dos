@@ -22,6 +22,13 @@ pub(super) enum FileId {
     /// entries have. The drive's root is canonical, so two drives over one
     /// host folder see the same files.
     Host(PathBuf),
+    /// A file on a CD image: the image, and the file's full path in DOS
+    /// names. A file open on a disc stays open when the disc goes out of
+    /// the drive (`DiskController::close_drive_files`), and is another file
+    /// than the one of the same name on the disc that goes in. An image in
+    /// an archive has its path in the archive (`Drive::shown`): the layer
+    /// it is read through is a new one at each mount.
+    Disc(PathBuf, String),
     /// A file on a drive held in memory, by its full path in DOS names,
     /// and a name that names no file, by its full DOS path.
     Named(String),
@@ -33,6 +40,15 @@ impl FileId {
     /// The file whose directory entry is at `at` on `volume`, in `drive`.
     pub(super) fn fat(drive: u8, volume: &FatVolume, at: EntryRef) -> Self {
         FileId::Fat(drive, volume.disk().path().to_path_buf(), at)
+    }
+
+    /// The file at `path` of `d`, the drive `drive` held in memory.
+    pub(super) fn in_memory(drive: u8, d: &Drive, path: &str) -> Self {
+        let name = format!("{}:\\{}", drive_letter(drive), path);
+        match d.image() {
+            Some(image) => FileId::Disc(d.shown(image.path().to_path_buf()), name),
+            None => FileId::Named(name),
+        }
     }
 
     /// A number for the id, for the disk noises and for record locks,
@@ -66,8 +82,8 @@ impl DiskController {
                 _ => named(),
             };
         }
-        if let Some((drive, _, path)) = self.locate_in_memory(dos_path) {
-            return FileId::Named(format!("{}:\\{}", drive_letter(drive), path));
+        if let Some((drive, d, path)) = self.locate_in_memory(dos_path) {
+            return FileId::in_memory(drive, d, &path);
         }
         self.host_file_id(dos_path).map_or_else(named, FileId::Host)
     }
@@ -118,10 +134,24 @@ impl DiskController {
             _ => None,
         }
     }
+
+    /// Give the files open for writing at or under the host path `from`,
+    /// which a rename moved to `to`, their paths there: a write after it
+    /// changes the file by its new name (`HostDirCache::touched`,
+    /// `written_times`).
+    pub(super) fn written_files_moved(&mut self, from: &Path, to: &Path) {
+        for open in self.open_files.values_mut() {
+            if let OpenData::Host(_, Some(path)) = &mut open.data
+                && let Some(moved) = moved_path(path, from, to)
+            {
+                *path = moved;
+            }
+        }
+    }
 }
 
-/// Where a rename of the host file or folder `from` to `to` puts `path`:
-/// None for a path that isn't `from` or in it.
+/// Where a rename of the host path `from` to `to` moves `path`: None for
+/// one that isn't `from` or under it.
 pub(super) fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
     let below = path.strip_prefix(from).ok()?;
     Some(if below.as_os_str().is_empty() {

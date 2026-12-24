@@ -99,7 +99,6 @@ const PSN_WIZBACK: u32 = (-206i32) as u32;
 const PSN_WIZNEXT: u32 = (-207i32) as u32;
 const PSN_WIZFINISH: u32 = (-208i32) as u32;
 const PSN_QUERYCANCEL: u32 = (-209i32) as u32;
-const PSNRET_INVALID: u32 = 1;
 const PSNRET_INVALID_NOCHANGEPAGE: u32 = 2;
 
 const PSM_SETCURSEL: u32 = 0x0465;
@@ -161,6 +160,11 @@ const IDC_SUNKEN_LINE: u32 = 12326;
 const IDC_SUNKEN_LINEHEADER: u32 = 12327;
 
 const DM_SETDEFID: u32 = 0x0401;
+const BM_SETSTYLE: u32 = 0x00F4;
+const DLGC_DEFPUSHBUTTON: u32 = 0x0010;
+const DLGC_UNDEFPUSHBUTTON: u32 = 0x0020;
+const DLGC_HASSETSEL: u32 = 0x0008;
+const EM_SETSEL: u32 = 0x00B1;
 const DWL_MSGRESULT: u32 = 0;
 const DLGC_WANTMESSAGE: u32 = 0x0004;
 const TCM_INSERTITEMA: u32 = 0x1307;
@@ -239,6 +243,10 @@ const T_ISDLG: u16 = 35;
 const T_ISDLG_K: u16 = 36;
 const T_RESULT_LAST: u16 = 37;
 const T_HELP: u16 = 38;
+const T_PAGE_FOCUS: u16 = 39;
+const T_PAGE_FOCUS_K: u16 = 40;
+const T_LOSE_LOOK: u16 = 41;
+const T_WIZ_FOCUS: u16 = 42;
 
 /// A page of a sheet.
 #[derive(Clone, Debug, Default)]
@@ -407,6 +415,16 @@ fn set_text(cpu: &Cpu, hwnd: u32, text: &[u8]) -> Vec<Op> {
             args: vec![Arg::V(hwnd), Arg::S(P_TEXT)],
         },
     ]
+}
+
+/// The text at `at` that a message brings, or None if it can't be read.
+/// Windows 98 SE's sheets then keep the text they have. PSM_SETFINISHTEXT
+/// still changes the buttons (fixtures/probe-propsheet-null-text).
+fn message_text(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+    match crate::win32::kernel32::bad_string_ptr(cpu, at, 0x1_0000) {
+        true => None,
+        false => user32::bytes_at(cpu, at),
+    }
 }
 
 fn item(cpu: &mut Cpu, dlg: u32, id: u32) -> u32 {
@@ -620,6 +638,7 @@ struct Control {
 const BUTTON: Result<u16, &str> = Ok(0x0080);
 const STATIC: Result<u16, &str> = Ok(0x0082);
 const TAB: Result<u16, &str> = Err("SysTabControl32");
+const BS_PUSHBUTTON: u32 = 0x0000;
 const BS_DEFPUSHBUTTON: u32 = 0x0001;
 const SS_SUNKEN: u32 = 0x1000;
 const WS_GROUP: u32 = 0x0002_0000;
@@ -1380,6 +1399,7 @@ fn sc_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
         return sc_step(cpu, &sheet, id, index, skipdir, n + 1);
     }
     let mut ops = show_page(id, index);
+    ops.push(then_op(T_PAGE_FOCUS, &[id]));
     let help = item(cpu, sheet.hwnd, IDHELP);
     let has_help = sheet.pages.get(index as usize).is_some_and(|p| p.has_help);
     ops.push(user(cpu, "EnableWindow", &[help, has_help as u32]));
@@ -1387,8 +1407,7 @@ fn sc_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
 }
 
 /// PROPSHEET_ShowPage: the page shown, the one before hidden; a
-/// wizard takes the page's caption and puts the focus on its first
-/// control with WS_TABSTOP, if it has one.
+/// wizard takes the page's caption. The focus follows (`page_focus`).
 fn show(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     let Some(mut sheet) = get(cpu, id) else {
         return Vec::new();
@@ -1411,10 +1430,6 @@ fn show(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     if wizard(&sheet) {
         let text = sheet.pages[index as usize].text.clone();
         ops.extend(title_ops(cpu, sheet.hwnd, sheet.flags, &text));
-        let control = dialog::first_tab_stop(cpu, page);
-        if control != 0 {
-            ops.push(user(cpu, "SetFocus", &[control]));
-        }
     }
     if sheet.active != -1 {
         ops.push(user(
@@ -1488,28 +1503,37 @@ fn page_created(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     Vec::new()
 }
 
-/// PROPSHEET_SetWizButtons.
+/// PROPSHEET_SetWizButtons. The wizard's default button gets the focus
+/// from a push button, its own or the page's, and if nothing has it. With
+/// no flags that is Cancel, until a page that is done with its work asks
+/// for Next again. It is Cancel too on a sheet with tabs, which has none of
+/// the others (fixtures/probe-dialog-default-button, sheet.c, on Windows
+/// 98 SE).
 fn wiz_buttons(cpu: &mut Cpu, sheet: &Sheet, flags: u32) -> Vec<Op> {
     let hwnd = sheet.hwnd;
     let back = item(cpu, hwnd, IDC_BACK_BUTTON);
     let next = item(cpu, hwnd, IDC_NEXT_BUTTON);
     let finish = item(cpu, hwnd, IDC_FINISH_BUTTON);
+    let focus = user32::input::focus(cpu);
     let mut ops = vec![
         user(cpu, "EnableWindow", &[back, 0]),
         user(cpu, "EnableWindow", &[next, 0]),
         user(cpu, "EnableWindow", &[finish, 0]),
     ];
     let disabled_finish = flags & PSWIZB_DISABLEDFINISH != 0;
-    let def = if (flags & PSWIZB_FINISH != 0 || sheet.has_finish) && !disabled_finish {
+    let can_finish = !disabled_finish && finish != 0;
+    let def = if flags & PSWIZB_FINISH != 0 && can_finish {
         IDC_FINISH_BUTTON
-    } else if flags & PSWIZB_NEXT != 0 {
+    } else if flags & PSWIZB_NEXT != 0 && next != 0 {
         IDC_NEXT_BUTTON
-    } else if flags & PSWIZB_BACK != 0 {
+    } else if sheet.has_finish && can_finish {
+        IDC_FINISH_BUTTON
+    } else if flags & PSWIZB_BACK != 0 && back != 0 {
         IDC_BACK_BUTTON
     } else {
         IDCANCEL
     };
-    ops.push(send(cpu, hwnd, DM_SETDEFID, def, Arg::V(0)));
+    ops.extend(set_default(cpu, sheet, def));
     if flags & PSWIZB_BACK != 0 {
         ops.push(user(cpu, "EnableWindow", &[back, 1]));
     }
@@ -1529,6 +1553,15 @@ fn wiz_buttons(cpu: &mut Cpu, sheet: &Sheet, flags: u32) -> Vec<Op> {
         }
     } else if !disabled_finish {
         ops.push(user(cpu, "EnableWindow", &[finish, 1]));
+    }
+    let to = item(cpu, hwnd, def);
+    let buttons = [back, next, finish, item(cpu, hwnd, IDCANCEL)];
+    let own = focus != 0 && buttons.contains(&focus);
+    if own || focus == 0 && user32::input::active(cpu) == hwnd {
+        ops.push(user(cpu, "SetFocus", &[to]));
+    } else if dialog::controls(cpu, hwnd).contains(&focus) {
+        ops.push(send(cpu, focus, WM_GETDLGCODE, 0, Arg::V(0)));
+        ops.push(then_op(T_WIZ_FOCUS, &[to]));
     }
     ops
 }
@@ -1729,8 +1762,8 @@ fn init(cpu: &mut Cpu, hwnd: u32, id: u32) -> Option<u32> {
     }
     s.ops.push(then_op(T_INIT_TABS, &[id]));
     s.ops.push(then_op(T_INIT_LAYOUT, &[id]));
-    // Wizards set their focus themselves.
-    s.result = (!wizard(&sheet)) as u32;
+    // The sheet sets the focus itself (page_focus).
+    s.result = 0;
     put(cpu, id, sheet);
     script::run(cpu, PROPSHEET, s)
 }
@@ -1812,6 +1845,131 @@ fn init_end(cpu: &mut Cpu, id: u32) -> Vec<Op> {
     ops
 }
 
+/// The page's first control with a tab stop, about to get the focus as the
+/// sheet shows the page: as it opens, at each change of the page and when a
+/// page refuses PSN_APPLY, but not while the tabs have the focus
+/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+fn page_focus(cpu: &mut Cpu, id: u32) -> Vec<Op> {
+    let Some(sheet) = get(cpu, id) else {
+        return Vec::new();
+    };
+    let page = page_hwnd(&sheet, sheet.active);
+    let tabs = item(cpu, sheet.hwnd, IDC_TABCONTROL);
+    if page == 0 || !wizard(&sheet) && user32::input::focus(cpu) == tabs {
+        return Vec::new();
+    }
+    let control = match dialog::first_tab_stop(cpu, page) {
+        0 if wizard(&sheet) => {
+            let def = wizard_default(cpu, &sheet);
+            let button = item(cpu, sheet.hwnd, def);
+            let mut ops = vec![user(cpu, "SetFocus", &[button])];
+            ops.extend(set_default(cpu, &sheet, def));
+            return ops;
+        }
+        0 => tabs,
+        control => control,
+    };
+    if control == 0 {
+        return Vec::new();
+    }
+    vec![
+        send(cpu, control, WM_GETDLGCODE, 0, Arg::V(0)),
+        then_op(T_PAGE_FOCUS_K, &[id, control]),
+    ]
+}
+
+/// The control gets the focus, and the sheet its default button: a plain
+/// push button that has the focus, or else OK, or a wizard's own.
+fn page_focus_set(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
+    let (code, control) = (c.last, c.word(1));
+    let Some(sheet) = get(cpu, id) else {
+        return Vec::new();
+    };
+    let mut ops = vec![user(cpu, "SetFocus", &[control])];
+    if code & DLGC_HASSETSEL != 0 {
+        ops.push(send(cpu, control, EM_SETSEL, 0, Arg::V(u32::MAX)));
+    }
+    let plain = code & DLGC_UNDEFPUSHBUTTON != 0;
+    let def = match user32::user(cpu).window(control) {
+        Some(w) if plain => w.id,
+        _ if wizard(&sheet) => wizard_default(cpu, &sheet),
+        _ => IDOK,
+    };
+    ops.extend(set_default(cpu, &sheet, def));
+    if plain {
+        ops.push(send(cpu, control, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
+    }
+    ops
+}
+
+/// The one of a wizard's own buttons that is its default one: while a
+/// page's button is, the last of them that PSM_SETWIZBUTTONS would take
+/// (`wiz_buttons`).
+fn wizard_default(cpu: &mut Cpu, sheet: &Sheet) -> u32 {
+    let now = dialog::default_id(cpu, sheet.hwnd);
+    let own = [IDC_FINISH_BUTTON, IDC_NEXT_BUTTON, IDC_BACK_BUTTON, IDCANCEL];
+    if own.contains(&now) {
+        return now;
+    }
+    for id in own {
+        let button = item(cpu, sheet.hwnd, id);
+        let usable = user32::user(cpu)
+            .window(button)
+            .is_some_and(|w| w.style & (WS_VISIBLE | WS_DISABLED) == WS_VISIBLE);
+        if usable {
+            return id;
+        }
+    }
+    IDCANCEL
+}
+
+/// DM_SETDEFID, if `def` isn't the default button's id already. Every
+/// button loses the default one's look then, those on hidden pages too. So
+/// a button that the page's template made a default one keeps the look
+/// beside the sheet's until the default button changes. If it doesn't
+/// change, the sheet's own buttons have the look right again, which Tab may
+/// have moved, and a page's keeps it.
+fn set_default(cpu: &mut Cpu, sheet: &Sheet, def: u32) -> Vec<Op> {
+    if dialog::default_id(cpu, sheet.hwnd) == def {
+        let button = item(cpu, sheet.hwnd, def);
+        let controls = dialog::controls(cpu, sheet.hwnd);
+        let state = user32::user(cpu);
+        let plain = |w: &user32::window::Window| w.style & 0xF == BS_PUSHBUTTON;
+        if !state.window(button).is_some_and(plain) {
+            return Vec::new();
+        }
+        let is_own = |&b: &u32| state.window(b).is_some_and(|w| w.parent == sheet.hwnd);
+        let own: Vec<u32> = controls.into_iter().filter(is_own).collect();
+        let mut ops = Vec::new();
+        for other in own {
+            ops.push(send(cpu, other, WM_GETDLGCODE, 0, Arg::V(0)));
+            ops.push(then_op(T_LOSE_LOOK, &[other]));
+        }
+        ops.push(send(cpu, button, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
+        return ops;
+    }
+    let mut ops = Vec::new();
+    for button in dialog::controls(cpu, sheet.hwnd) {
+        ops.push(send(cpu, button, WM_GETDLGCODE, 0, Arg::V(0)));
+        ops.push(then_op(T_LOSE_LOOK, &[button]));
+    }
+    ops.push(send(cpu, sheet.hwnd, DM_SETDEFID, def, Arg::V(0)));
+    ops
+}
+
+/// Whether `hwnd` is a property sheet's window.
+pub fn is_sheet(cpu: &mut Cpu, hwnd: u32) -> bool {
+    state(cpu).propsheet.windows.contains_key(&hwnd)
+}
+
+/// A button that has the default one's look loses it.
+fn lose_look(cpu: &mut Cpu, c: &Ctx) -> Vec<Op> {
+    if c.last & DLGC_DEFPUSHBUTTON == 0 {
+        return Vec::new();
+    }
+    vec![send(cpu, c.word(0), BM_SETSTYLE, BS_PUSHBUTTON, Arg::V(1))]
+}
+
 /// PROPSHEET_Changed: the page marked dirty, Apply enabled.
 fn changed(cpu: &mut Cpu, id: u32, page: u32) -> Vec<Op> {
     let Some(mut sheet) = get(cpu, id) else {
@@ -1876,7 +2034,12 @@ fn wiz_step_result(cpu: &mut Cpu, id: u32, c: &Ctx, back: bool) -> Vec<Op> {
         res => find_by_res_id(cpu, &sheet, res),
     };
     if index < 0 || index as usize >= sheet.pages.len() {
-        return Vec::new();
+        // Next on the last page gives the page's first control the focus
+        // again. Back on the first and a page that isn't there leave it.
+        return match c.last {
+            0 if !back => vec![then_op(T_PAGE_FOCUS, &[id])],
+            _ => Vec::new(),
+        };
     }
     let next = if back { T_BACK_K } else { T_NEXT_K };
     kill_active(cpu, &sheet, next, &[id, index as u32])
@@ -1895,10 +2058,8 @@ fn wiz_step_go(cpu: &mut Cpu, id: u32, c: &Ctx, back: bool) -> Vec<Op> {
         IDC_NEXT_BUTTON
     };
     let control = item(cpu, sheet.hwnd, button);
-    let mut ops = vec![
-        user(cpu, "SetFocus", &[control]),
-        send(cpu, sheet.hwnd, DM_SETDEFID, button, Arg::V(0)),
-    ];
+    let mut ops = vec![user(cpu, "SetFocus", &[control])];
+    ops.extend(set_default(cpu, &sheet, button));
     let skipdir = if back { -1 } else { 1 };
     ops.extend(set_cur_sel(id, c.word(1) as i32, skipdir, 0));
     ops
@@ -1993,13 +2154,16 @@ fn apply_from(cpu: &mut Cpu, id: u32, from: usize, lparam: u32, tail: u32) -> Ve
 fn apply_page_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     let (i, lparam, tail) = (c.word(1), c.word(2), c.word(3));
     match c.last {
-        PSNRET_INVALID => {
+        0 => apply_from(cpu, id, i as usize + 1, lparam, tail),
+        PSNRET_INVALID_NOCHANGEPAGE => vec![then_op(T_APPLY_TAIL, &[id, tail, 0])],
+        // PSNRET_INVALID, and any other value: 5 and -1 were tried
+        // (fixtures/probe-dialog-default-button, sheet.c).
+        _ => {
             let mut ops = show_page(id, i as i32);
+            ops.push(then_op(T_PAGE_FOCUS, &[id]));
             ops.push(then_op(T_APPLY_TAIL, &[id, tail, 0]));
             ops
         }
-        PSNRET_INVALID_NOCHANGEPAGE => vec![then_op(T_APPLY_TAIL, &[id, tail, 0])],
-        _ => apply_from(cpu, id, i as usize + 1, lparam, tail),
     }
 }
 
@@ -2230,6 +2394,13 @@ pub fn then(cpu: &mut Cpu, t: u16, c: &mut Ctx) -> Vec<Op> {
         T_INIT_TABS => init_tabs(cpu, id, c),
         T_INIT_LAYOUT => init_layout(cpu, id),
         T_INIT_END => init_end(cpu, id),
+        T_PAGE_FOCUS => page_focus(cpu, id),
+        T_PAGE_FOCUS_K => page_focus_set(cpu, id, c),
+        T_LOSE_LOOK => lose_look(cpu, c),
+        T_WIZ_FOCUS if c.last & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) != 0 => {
+            vec![user(cpu, "SetFocus", &[c.word(0)])]
+        }
+        T_WIZ_FOCUS => Vec::new(),
         T_SC_BEGIN => sc_begin(cpu, id, c),
         T_SC_PLACE => sc_place(cpu, id, c),
         T_SC_RESULT => sc_result(cpu, id, c),
@@ -2460,15 +2631,15 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             put(cpu, id, sheet);
         }
         PSM_SETTITLEA => {
-            let text = if lp >= 0x1_0000 {
-                let t = user32::bytes_at(cpu, lp);
-                if cpu.bus.guest_faulted() {
-                    return None;
-                }
-                t
-            } else {
-                load_string(cpu, sheet.instance, lp)
+            let text = match lp {
+                0 => None,
+                // No such string counts as an empty one.
+                1..0x1_0000 => Some(load_string(cpu, sheet.instance, lp).unwrap_or_default()),
+                _ => message_text(cpu, lp),
             };
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
             if let Some(text) = text {
                 s.ops = title_ops(cpu, hwnd, wp, &text);
             }
@@ -2514,20 +2685,24 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             s.ops = do_command(id, command).unwrap_or_default();
         }
         PSM_SETFINISHTEXTA => {
-            let text = user32::bytes_at(cpu, lp);
+            let text = message_text(cpu, lp);
             if cpu.bus.guest_faulted() {
                 return None;
             }
             let finish = item(cpu, hwnd, IDC_FINISH_BUTTON);
-            s.ops = set_text(cpu, finish, &text.unwrap_or_default());
+            s.ops = text.map_or_else(Vec::new, |text| set_text(cpu, finish, &text));
             s.ops.push(user(cpu, "ShowWindow", &[finish, SW_SHOW]));
             s.ops.push(user(cpu, "EnableWindow", &[finish, 1]));
-            s.ops
-                .push(send(cpu, hwnd, DM_SETDEFID, IDC_FINISH_BUTTON, Arg::V(0)));
+            s.ops.extend(set_default(cpu, &sheet, IDC_FINISH_BUTTON));
             let back = item(cpu, hwnd, IDC_BACK_BUTTON);
+            // Back and Next leave it the focus as they go.
+            let next = item(cpu, hwnd, IDC_NEXT_BUTTON);
+            let focus = user32::input::focus(cpu);
+            if focus != 0 && (focus == back || focus == next && !sheet.has_finish) {
+                s.ops.push(user(cpu, "SetFocus", &[finish]));
+            }
             s.ops.push(user(cpu, "ShowWindow", &[back, SW_HIDE]));
             if !sheet.has_finish {
-                let next = item(cpu, hwnd, IDC_NEXT_BUTTON);
                 s.ops.push(user(cpu, "ShowWindow", &[next, SW_HIDE]));
             }
         }

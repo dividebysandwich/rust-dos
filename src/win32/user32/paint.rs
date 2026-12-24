@@ -49,6 +49,9 @@ pub const RDW_UPDATENOW: u32 = 0x0100;
 pub const RDW_ERASENOW: u32 = 0x0200;
 pub const RDW_FRAME: u32 = 0x0400;
 pub const RDW_NOFRAME: u32 = 0x0800;
+/// Not Windows': RDW_ERASENOW goes down only from windows that have
+/// WS_CLIPCHILDREN, as in a window that is shown (`clips_children`).
+pub const RDW_CLIPPED_CHILDREN: u32 = 0x8000_0000;
 
 /// What a window's update needs besides WM_PAINT (`Window::paint`):
 /// WM_ERASEBKGND, WM_NCPAINT, a WM_PAINT without an update region
@@ -858,6 +861,16 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
     super::window::is_child_style(w.style) && class_style & super::class::CS_PARENTDC != 0
 }
 
+/// Whether `hwnd` has WS_CLIPCHILDREN. What Windows erases at once in such
+/// a window it erases in the children too. Those of any other window wait
+/// for their own BeginPaint, as the window's WM_PAINT may still draw over
+/// them (fixtures/probe-shown-child-erase).
+pub fn clips_children(state: &State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .is_some_and(|w| w.style & WS_CLIPCHILDREN != 0)
+}
+
 /// Invalidate the part `area` of the screen in `hwnd` and its children,
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
@@ -1269,6 +1282,20 @@ pub fn moved(
         if super::window::frame_changed_in_place(flags, was_visible, old, new) {
             area = area.diff(&Region::from_rect(state.screen_client(hwnd)));
         }
+        // A child shown has its parent paint where it shows, and the
+        // siblings there, over and under it. Only a WS_CLIPSIBLINGS child
+        // of a WS_CLIPCHILDREN parent leaves them alone
+        // (fixtures/probe-shown-child-erase). What a child grows over is
+        // invalidated in the same way there, but not here.
+        let parent = state.parent(hwnd);
+        let alone = clips_children(state, parent)
+            && state
+                .window(hwnd)
+                .is_some_and(|w| w.style & WS_CLIPSIBLINGS != 0);
+        if !was_visible && !top_level && !alone {
+            let under = shown_region(state, hwnd);
+            invalidate_screen(state, parent, &under);
+        }
         invalidate_screen(state, hwnd, &area);
     }
     // A change of place among the siblings alone is `restacked`'s.
@@ -1670,7 +1697,17 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 };
                 // The window's own client area, in the DC's coordinates.
                 let own = user(cpu).screen_client(hwnd).offset(-origin.0, -origin.1);
-                if erase && !vis.and_rect(&own).is_empty() {
+                // A window that only its own children cover there gets the
+                // message too, with nothing to draw on
+                // (fixtures/probe-shown-child-erase).
+                let state = user(cpu);
+                let under = |state: &State| {
+                    let flags = fix_flags(state, hwnd, DCX_USESTYLE) & !DCX_CLIPCHILDREN;
+                    visible_region(state, hwnd, flags).and(&region)
+                };
+                let reaches = !vis.and_rect(&own).is_empty()
+                    || clips_children(state, hwnd) && !iconic && !under(state).is_empty();
+                if erase && reaches {
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
@@ -1894,7 +1931,21 @@ fn redraw(cpu: &mut Cpu, hwnd: u32, area: &Region, flags: u32) -> Option<u32> {
     let list = if flags & RDW_NOCHILDREN != 0 {
         vec![hwnd]
     } else {
-        super::window::pre_order(state, hwnd)
+        let mut list = super::window::pre_order(state, hwnd);
+        if flags & RDW_CLIPPED_CHILDREN != 0 {
+            let clipped = |&h: &u32| {
+                let mut at = h;
+                while at != hwnd {
+                    at = state.parent(at);
+                    if !clips_children(state, at) {
+                        return false;
+                    }
+                }
+                true
+            };
+            list.retain(clipped);
+        }
+        list
     };
     let mut vars = vec![K_REDRAW, hwnd, flags, 0, 0, 0, 0, 0];
     vars.extend(list);
@@ -1930,6 +1981,17 @@ pub(crate) fn invalidate_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
         let client = state.screen_client(hwnd);
         let area = Region::from_rect(rect.offset(client.left, client.top));
         redraw(cpu, hwnd, &area, RDW_INVALIDATE);
+    }
+}
+
+/// InvalidateRect(hwnd, `rect`, TRUE), for a rectangle that isn't in the
+/// program's memory.
+pub(crate) fn erase_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
+    let state = user(cpu);
+    if !rect.is_empty() && state.is_window(hwnd) {
+        let client = state.screen_client(hwnd);
+        let area = Region::from_rect(rect.offset(client.left, client.top));
+        redraw(cpu, hwnd, &area, RDW_INVALIDATE | RDW_ERASE);
     }
 }
 
@@ -2554,7 +2616,9 @@ pub const BF_ADJUST: u32 = 0x2000;
 pub const BF_FLAT: u32 = 0x4000;
 pub const BF_MONO: u32 = 0x8000;
 
-/// DrawEdge's colors, by the edge's bits: Wine's tables (uitools.c).
+/// DrawEdge's colors, by the edge's bits: Wine's tables (uitools.c, under
+/// the LGPL 2.1 or later: Copyright 1997 Dimitrie O. Paun, Copyright 1997
+/// Bertho A. Stultiens).
 const N: i8 = -1;
 const LT_INNER_NORMAL: [i8; 16] = [N, N, N, N, N, 20, 20, N, N, 21, 21, N, N, N, N, N];
 const LT_OUTER_NORMAL: [i8; 16] = [N, 22, 16, N, 20, 22, 16, N, 21, 22, 16, N, N, 22, 16, N];

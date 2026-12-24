@@ -169,11 +169,9 @@ SE in which windows erase, and Wine's static.c counts one
 WM_CTLCOLORSTATIC for the etched lines, as on Windows.
 
 What still differs lies with the static control and SetWindowPos, and
-is older than this change (#3866): creating a visible static doesn't
-repaint the parent under it, an etched frame's own invalidation sends
-no WM_CTLCOLORSTATIC, the WM_WINDOWPOSCHANGING of the creation's show
+is older than this change (#3866): an etched frame's own invalidation
+sends no WM_CTLCOLORSTATIC, the WM_WINDOWPOSCHANGING of the creation's show
 carries the window's position and size where Windows 98 SE passes
 zeros, and SetWindowPos on a window not yet visible adds SWP_NOREDRAW
-to the flags its WM_WINDOWPOSCHANGING carries. Making any visible child
-doesn't repaint the parent under it either (fourth part), and the popup
-of the fourth part gets no WM_ERASEBKGND as it is shown.
+to the flags its WM_WINDOWPOSCHANGING carries. The popup of the fourth
+part gets no WM_ERASEBKGND as it is shown.

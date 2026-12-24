@@ -33,6 +33,8 @@ pub(crate) struct MainHost<'m, 'd> {
     /// A game whose ways to start the window is to offer.
     pub(crate) choose: &'m mut Option<String>,
     pub(crate) confirm_launch: &'m mut Option<String>,
+    /// A game to ask about its drives before it starts (outside_box.rs).
+    pub(crate) outside: &'m mut Option<String>,
     pub(crate) autoinput: &'m mut Option<rust_dos::autoinput::AutoInput>,
     pub(crate) autoinput_fast: &'m mut bool,
     pub(crate) padmap: &'m mut Option<rust_dos::padmap::PadMapper>,
@@ -76,6 +78,16 @@ impl MainHost<'_, '_> {
         config::rename_in_file(&path);
         let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
         Ok((text, dir))
+    }
+
+    /// Whether the game running only installs itself yet, and has put a
+    /// program on C: that the window can offer once it has ended.
+    pub(crate) fn installed_game(&mut self) -> bool {
+        use rust_dos::config_ui::Host as _;
+        let Some(id) = self.game.as_ref().filter(|g| g.installs).map(|g| g.id.clone()) else {
+            return false;
+        };
+        self.unfinished_install(&id).is_some_and(|items| !items.is_empty())
     }
 
     /// The file the settings window saves to: the game's profile while one
@@ -122,12 +134,16 @@ impl MainHost<'_, '_> {
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
+        crate::config_file::tell_left_out(self.cpu, &prepared.warnings);
         for warning in &prepared.warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
-        if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
-            games::overlay_drives(&mut prepared, id, &saves)?;
-        }
+        let games = self.saved.file.as_deref().and_then(|f| games_dir(Some(f)));
+        let saves = games.map(|games| games::saves_dir(&games));
+        let game_saves = match &saves {
+            Some(saves) => games::overlay_drives(&mut prepared, id, saves)?,
+            None => None,
+        };
         for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
             let warning =
                 format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
@@ -145,7 +161,11 @@ impl MainHost<'_, '_> {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        let failed = games::mount_profile_drives(self.cpu, &prepared.drives);
+        let failed = {
+            let (drives, near) = (&prepared.drives, prepared.near.as_deref());
+            games::mount_profile_drives(self.cpu, drives, game_saves, near)
+        };
+        self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
             // A drive that can't be set up ends the start, as a missing
             // path does above: the game would run without it. The rest
@@ -164,6 +184,7 @@ impl MainHost<'_, '_> {
                 input: None,
                 pad: None,
                 choose_after: false,
+                installs: false,
                 saves_lock: prepared.saves_lock,
                 lan,
             });
@@ -218,10 +239,21 @@ impl MainHost<'_, '_> {
             input,
             pad,
             choose_after: false,
+            installs: rust_dos::make_config::installer_only(text).is_some(),
             saves_lock: prepared.saves_lock,
             lan,
         });
         Ok(message)
+    }
+
+    /// Launch the game `id`, just made from what was dropped, after asking
+    /// about drives outside its folder.
+    fn launch_new(&mut self, id: &str) -> Result<String, String> {
+        if let Some(asked) = self.outside_drives(id) {
+            *self.outside = Some(id.to_string());
+            return Ok(format!("{}: choose whether it may use its drives", asked.name));
+        }
+        self.launch_game(id)
     }
 
     /// A file or folder dropped onto the window: a game set up for DOSBox
@@ -251,7 +283,7 @@ impl MainHost<'_, '_> {
         let result = match drop_action(path) {
             DropAction::ImportGame(source) => {
                 // A game that is imported but can't start says why.
-                self.import_game(&source).map(|(id, _)| self.launch_game(&id).unwrap_or_else(|e| e))
+                self.import_game(&source).map(|(id, _)| self.launch_new(&id).unwrap_or_else(|e| e))
             }
             DropAction::MountFolder(dir) => {
                 mount(self, free(self.cpu), &dir, DriveKind::HardDisk).map(|d| format!("{}: is {}", disk::drive_letter(d), name(&dir)))
@@ -289,7 +321,12 @@ impl MainHost<'_, '_> {
                         return format!("{}: is {}; quit the program running to start {}", disk::drive_letter(d), name(&dir), name(&program));
                     }
                     let letter = disk::drive_letter(d);
-                    self.cpu.queue_batch_lines([format!("{}:", letter), "CD \\".to_string(), name(&program)]);
+                    let start = rust_dos::launch::program_commands(
+                        &self.cpu.bus.disk,
+                        d,
+                        &name(&program),
+                    );
+                    self.cpu.queue_batch_lines(start);
                     format!("Starting {} from {}:", name(&program), letter)
                 })
             }
@@ -297,10 +334,11 @@ impl MainHost<'_, '_> {
                 let dir = games_dir(self.saved.file.as_deref())
                     .ok_or("Packages become games in the games folder beside the configuration file, and there is none (--no-config)")?;
                 let (id, game, warnings) = games::add_package(&dir, &package)?;
+                crate::config_file::tell_left_out(self.cpu, &warnings);
                 for warning in &warnings {
                     self.cpu.bus.log_string(&format!("[CONFIG] Import of {}: {}", game, warning));
                 }
-                Ok(self.launch_game(&id).unwrap_or_else(|e| format!("{} is a game on the Games page: {}", game, e)))
+                Ok(self.launch_new(&id).unwrap_or_else(|e| format!("{} is a game on the Games page: {}", game, e)))
             })(),
             DropAction::Nothing(e) => Err(e),
         };
@@ -334,7 +372,7 @@ impl MainHost<'_, '_> {
         }
         let mut header = slots::header(self.cpu, &hardware, game);
         header.deterministic = self.deterministic.map(|start| start.format("%Y-%m-%d %H:%M:%S").to_string());
-        (header, picture, savestate::machine::save(self.cpu))
+        (header, picture, savestate::machine::save_to_file(self.cpu))
     }
 
     /// Save the machine to slot `slot`. Its state is taken now; a thread
@@ -494,7 +532,10 @@ impl MainHost<'_, '_> {
                         let side = savestate::overlays::carried(path, media, &saved.drive);
                         let (Some(side), Some(below)) = (side, &saved.folder) else { continue };
                         if let Some(medium) = now.iter_mut().find(|m| m.drive == saved.drive) {
-                            medium.files = savestate::overlays::shown_files(std::path::Path::new(below), &side, path);
+                            let below = std::path::Path::new(below);
+                            let guard = &self.cpu.bus.disk.guard;
+                            medium.files =
+                                savestate::overlays::shown_files(below, &side, path, guard);
                         }
                     }
                 }
@@ -548,7 +589,7 @@ impl MainHost<'_, '_> {
     fn load_state(&mut self, path: &std::path::Path, header: slots::Header, state: &[u8]) -> Result<slots::Header, String> {
         let (old_settings, old_hardware) = (self.settings.clone(), self.machine.clone());
         // With the memory the state has, which it brings (bus/state.rs).
-        let mut hardware = slots::loaded_settings(&header, self.settings);
+        let mut hardware = slots::loaded_settings(&header, self.settings)?;
         // The speed isn't the machine's hardware: outside deterministic
         // mode the machine goes on at the speed it runs at (`--cycles`,
         // the configuration's, the last one the window or /api/speed set).
@@ -612,6 +653,7 @@ impl MainHost<'_, '_> {
         // The state's time stamp counter goes on at this machine's speed.
         self.cpu.set_tsc_speed(self.settings.cycles);
         self.pacer.rebase(&mut self.cpu.bus, std::time::Instant::now());
+        self.pacer.forget_held_sound(&mut self.cpu.bus);
         *self.state_loaded = true;
         self.cpu.bus.log_string(&format!("[STATE] Loaded {} (saved {})", path.display(), header.saved));
         Ok(header)
@@ -720,6 +762,7 @@ impl Host for MainHost<'_, '_> {
         }
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
+            self.pacer.forget_held_sound(&mut self.cpu.bus);
             self.cpu.set_tsc_speed(new.cycles);
             // A speed `auto` found to go back to isn't the new setting's.
             self.cpu.bus.activity.work_return = None;
@@ -857,6 +900,12 @@ impl Host for MainHost<'_, '_> {
         save_config(self.cpu, self.saved, settings)
     }
 
+    fn settings_chosen(&mut self, keys: &[config::SettingKey]) {
+        if let Some(run) = &mut self.saved.almanac {
+            run.choose(keys);
+        }
+    }
+
     fn glide_answer(
         &mut self,
         file: rust_dos::voodoo::overlay::GlideFile,
@@ -950,6 +999,9 @@ impl Host for MainHost<'_, '_> {
             }
             None => {
                 self.saved.settings = restored.applied_to(&self.saved.settings);
+                if let Some(run) = &mut self.saved.almanac {
+                    run.own = restored.applied_to(&run.own);
+                }
                 restored.applied_to(current)
             }
         };
@@ -987,6 +1039,10 @@ impl Host for MainHost<'_, '_> {
             *self.confirm_launch = Some(id.to_string());
             return Ok("Choose whether to close the running program".to_string());
         }
+        if self.outside_drives(id).is_some_and(|asked| asked.needed().is_some()) {
+            *self.outside = Some(id.to_string());
+            return Ok("Choose whether the game may use its drives".to_string());
+        }
         let (text, dir) = self.game_profile(id)?;
         // One with launch configurations: the window offers them.
         if let Some(choices) = games::launch_choices(&dir, &text) {
@@ -998,6 +1054,8 @@ impl Host for MainHost<'_, '_> {
 
     fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
         let (text, dir) = self.game_profile(id)?;
+        // Reading its drives looks at them.
+        let _off = rust_dos::hostfs::keep_off_shares(&[&dir]);
         Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
     }
 
@@ -1026,10 +1084,14 @@ impl Host for MainHost<'_, '_> {
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {
         let (text, dir) = self.game_profile(id)?;
-        let text = match variant {
+        let (text, left_out) = match variant {
             Some(variant) => games::variant_profile(&dir, &text, variant)?,
-            None => text,
+            None => (text, Vec::new()),
         };
+        crate::config_file::tell_left_out(self.cpu, &left_out);
+        for warning in &left_out {
+            config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
+        }
         let message = self.start_game(id, &text, &dir)?;
         if let Some(game) = self.game.as_mut() {
             game.choose_after = tool;
@@ -1100,13 +1162,25 @@ impl Host for MainHost<'_, '_> {
             return Err("The game is running: reset it once it has ended".to_string());
         }
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
-        games::reset(&games::saves_dir(&dir), id)
+        games::reset(&games::saves_dir(&dir), id)?;
+        // Without an overlay the game wrote into its own folder.
+        let c = self.game_profile(id).ok().and_then(|(text, dir)| {
+            games::drive_c(id, &text, &dir, rust_dos::hostdirs::home_dir().as_deref())
+        });
+        match c.filter(|c| c.opts.overlay.is_none()) {
+            Some(c) => Err(format!(
+                "Its C: has no overlay, so what the game wrote there stays: {}",
+                c.path.display()
+            )),
+            None => Ok(()),
+        }
     }
 
     fn import_game(&mut self, source: &std::path::Path) -> Result<(String, String), String> {
         let dir = games_dir(self.saved.file.as_deref())
             .ok_or("Game profiles go beside the configuration file, and there is none (--no-config)")?;
         let (id, name, warnings) = games::import(&dir, source, rust_dos::hostdirs::home_dir().as_deref())?;
+        crate::config_file::tell_left_out(self.cpu, &warnings);
         for warning in &warnings {
             self.cpu.bus.log_string(&format!("[CONFIG] Import of {}: {}", name, warning));
         }
@@ -1116,6 +1190,19 @@ impl Host for MainHost<'_, '_> {
             n => format!("{} is imported, with {} warnings (see the log)", name, n),
         };
         Ok((id, message))
+    }
+
+    fn outside_drives(&self, id: &str) -> Option<rust_dos::outside_drives::OutsideDrives> {
+        let (text, dir) = self.game_profile(id).ok()?;
+        rust_dos::outside_drives::find(id, &text, &dir, rust_dos::hostdirs::home_dir().as_deref())
+    }
+
+    fn allow_drives(
+        &mut self,
+        asked: &rust_dos::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        let (text, dir) = self.game_profile(&asked.id)?;
+        crate::startup::allow_drives(&text, &dir, asked)
     }
 
     fn makes_disc_games(&self) -> bool {
@@ -1135,6 +1222,60 @@ impl Host for MainHost<'_, '_> {
 
     fn add_disc_game(&mut self, game: &config_ui::DiscGame) -> Result<String, String> {
         game.save()
+    }
+
+    fn add_installer_game(
+        &mut self,
+        installer: &std::path::Path,
+        name: &str,
+        folder: &std::path::Path,
+    ) -> Result<String, String> {
+        let library = rust_dos::hostdirs::library_dir(self.saved.file.as_deref()).ok_or(
+            "Game profiles go beside the configuration file, and there is none (--no-config)",
+        )?;
+        let made = rust_dos::installer_game::profile(installer, name, folder, &library)?;
+        let id = rust_dos::installer_game::save(&made, &library)?;
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Made the game profile {} for {}",
+            made.files[0].path.display(),
+            installer.display()
+        ));
+        Ok(id)
+    }
+
+    fn unfinished_install(
+        &mut self,
+        id: &str,
+    ) -> Option<Vec<rust_dos::win32::installed::InstalledItem>> {
+        let (text, dir) = self.game_profile(id).ok()?;
+        rust_dos::make_config::installer_only(&text)?;
+        let home = rust_dos::hostdirs::home_dir();
+        let Some(c) = games::drive_c(id, &text, &dir, home.as_deref()) else {
+            return Some(Vec::new());
+        };
+        Some(rust_dos::win32::installed::programs_on(self.cpu, &c))
+    }
+
+    fn finish_install(
+        &mut self,
+        id: &str,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<(), String> {
+        use rust_dos::make_config::LaunchFit;
+        let (text, dir) = self.game_profile(id)?;
+        match rust_dos::make_config::finish_install(&text, &item.launch()) {
+            LaunchFit::Added(new) => {
+                let path = dir.join(format!("{}.conf", id));
+                rust_dos::config::replace_file(&path, new.as_bytes())?;
+                let line = format!("[CONFIG] {} starts {}", path.display(), item.path);
+                self.cpu.bus.log_string(&line);
+                Ok(())
+            }
+            LaunchFit::HasLaunch | LaunchFit::OwnCommands => {
+                Err("The profile has changed and starts the game its own way".to_string())
+            }
+            LaunchFit::Unreadable(problem) => Err(problem),
+        }
     }
 
     fn current_directory(&self) -> String {
@@ -1200,9 +1341,10 @@ impl Host for MainHost<'_, '_> {
                 })
                 .collect();
             let lines = config::update_text("", settings, settings, &drives, home.as_deref());
-            let mut text = format!("# group={}\n{}", group.name, lines);
+            let mut text = format!("# group={}\n{}", config::on_its_line(&group.name), lines);
             if let Some(path) = portable_launcher(self.saved.file.as_deref()) {
-                text.push_str(&format!("\n[game]\nlauncher={}\n", path.display()));
+                let path = config::on_its_line(&path.to_string_lossy());
+                text.push_str(&format!("\n[game]\nlauncher={}\n", path));
             }
             // The folder itself, whatever way to it C: was given.
             let real = c_full.canonicalize().unwrap_or(c_full.clone());
@@ -1529,7 +1671,7 @@ fn portable_launcher(config: Option<&std::path::Path>) -> Option<&std::path::Pat
 
 /// The library's records of the installs Windows setups made.
 pub(crate) fn installs_dir(config: Option<&std::path::Path>) -> Option<PathBuf> {
-    rust_dos::hostdirs::library_dir(config).map(|dir| dir.join("installed"))
+    crate::config_file::own_library(config).map(|dir| dir.join("installed"))
 }
 
 /// The CD-ROM drives among the drives `mounted`.

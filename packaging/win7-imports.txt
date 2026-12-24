@@ -48,6 +48,7 @@ imm32.dll!ImmReleaseContext
 imm32.dll!ImmSetCandidateWindow
 imm32.dll!ImmSetCompositionStringW
 imm32.dll!ImmSetCompositionWindow
+iphlpapi.dll!GetAdaptersAddresses
 kernel32.dll!AcquireSRWLockExclusive
 kernel32.dll!AddVectoredExceptionHandler
 kernel32.dll!AssignProcessToJobObject
@@ -214,6 +215,7 @@ kernel32.dll!RtlVirtualUnwind
 kernel32.dll!SetConsoleCtrlHandler
 kernel32.dll!SetConsoleMode
 kernel32.dll!SetConsoleTextAttribute
+kernel32.dll!SetDllDirectoryW
 kernel32.dll!SetEndOfFile
 kernel32.dll!SetEnvironmentVariableA
 kernel32.dll!SetEnvironmentVariableW
@@ -273,6 +275,7 @@ ntdll.dll!NtCreateFile
 ntdll.dll!NtCreateNamedPipeFile
 ntdll.dll!NtDeviceIoControlFile
 ntdll.dll!NtOpenFile
+ntdll.dll!NtQueryVolumeInformationFile
 ntdll.dll!NtReadFile
 ntdll.dll!NtWriteFile
 ntdll.dll!RtlNtStatusToDosError
@@ -464,6 +467,7 @@ winmm.dll!timeBeginPeriod
 winmm.dll!timeEndPeriod
 ws2_32.dll!#115
 ws2_32.dll!#18
+ws2_32.dll!WSADuplicateSocketW
 ws2_32.dll!WSAGetLastError
 ws2_32.dll!WSAIoctl
 ws2_32.dll!WSASend

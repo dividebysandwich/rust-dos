@@ -34,27 +34,27 @@
   "stops": [
     {"ms": 100,
      "input": [
-       {"type": "wait_frame", "label": "welcome", "hash": "f97356c96e14c947460e189e", "timeout_ms": 30000}]},
+       {"type": "wait_frame", "label": "welcome", "hash": "74753cc6b07c9e243a17f629", "timeout_ms": 30000}]},
     {"after": {"wait": "welcome", "ms": 500, "limit_ms": 31000},
      "shot": "welcome",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "directory", "hash": "2663e174079887bd3137de6c", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "directory", "hash": "73ecd8ec4ec751549d1b5441", "timeout_ms": 8000}]},
     {"after": {"wait": "directory", "ms": 500, "limit_ms": 40000},
      "shot": "directory",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "group", "hash": "3f2428e715b96ba8e675cd56", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "group", "hash": "1d6fe2bc95998d75593e66f4", "timeout_ms": 8000}]},
     {"after": {"wait": "group", "ms": 500, "limit_ms": 49000},
      "shot": "group",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "ready", "hash": "8d3ef6fdfab42a34cc0aa3ca", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "ready", "hash": "e17083370a4bf6f3475c3ee5", "timeout_ms": 8000}]},
     {"after": {"wait": "ready", "ms": 500, "limit_ms": 58000},
      "shot": "ready",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "finish", "hash": "e7ee51ee732e8195a2fad0f1", "timeout_ms": 32000}]},
+       {"type": "wait_frame", "label": "finish", "hash": "3e0b695bba649705ec1a4495", "timeout_ms": 32000}]},
     {"after": {"wait": "finish", "ms": 500, "limit_ms": 90000},
      "shot": "finish",
      "input": [
@@ -74,12 +74,12 @@
      "shot": "intro",
      "input": [
        {"type": "key", "key": "esc"},
-       {"type": "wait_frame", "label": "students", "hash": "150edef1912cfc8fe0f64b88", "timeout_ms": 20000}]},
+       {"type": "wait_frame", "label": "students", "hash": "fc9225371662447143997069", "timeout_ms": 20000}]},
     {"after": {"wait": "students", "ms": 500, "limit_ms": 190000},
      "shot": "students",
      "input": [
        {"type": "key", "key": "esc"},
-       {"type": "wait_frame", "label": "confirm", "hash": "82aa82bfcff265d2edf60f87", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "confirm", "hash": "df94a76fb027b1ab85c18586", "timeout_ms": 8000}]},
     {"after": {"wait": "confirm", "ms": 500, "limit_ms": 200000},
      "shot": "confirm",
      "input": [

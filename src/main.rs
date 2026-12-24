@@ -67,6 +67,7 @@ use rust_dos::hardware::Hardware;
 use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
+use rust_dos::soundwatch::Helper;
 use rust_dos::savestate::{self, slots};
 use rust_dos::voodoo::overlay::Tell;
 use rust_dos::win32::installed::Request;
@@ -185,6 +186,13 @@ fn known_good_command(args: args::KnownGoodArgs) -> i32 {
 }
 
 fn main() -> Result<ExitCode, String> {
+    // Libraries loaded by name come from the program's folder, Windows'
+    // and PATH, and not from the current folder, which can be a game's.
+    #[cfg(windows)]
+    // SAFETY: an empty wide string, which Windows copies.
+    unsafe {
+        windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW([0u16].as_ptr());
+    }
     let mut args = startup::parse_args(command_line::args());
     rust_dos::hostdirs::init_portable(args.portable)?;
     match args.command.take() {
@@ -195,6 +203,7 @@ fn main() -> Result<ExitCode, String> {
                 Ok(taken) => taken,
                 Err(code) => std::process::exit(code),
             };
+            config_file::keep_from_machine(None);
             let code = rust_dos::cli::run(rust_dos::cli::RunOptions {
                 command: run.command,
                 dir: run.dir.unwrap_or_else(|| std::path::PathBuf::from(".")),
@@ -308,7 +317,7 @@ fn main() -> Result<ExitCode, String> {
             .then(rust_dos::version_check::Check::start);
     // A game to launch: its profile, read now so its memory size is the
     // machine's.
-    let (startup_game, memory) = match game_to_launch(&args, &config, &settings) {
+    let (startup_game, memory, mut outside) = match game_to_launch(&args, &config, &settings) {
         Ok(found) => found,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
@@ -332,6 +341,8 @@ fn main() -> Result<ExitCode, String> {
         headset.mode = rust_dos::vr::VrMode::Headset;
     }
     display::before_headset(&headset);
+    // Before anything of OpenGL's is loaded (`soundwatch::Helper`).
+    let sound_helper = if args.deterministic { None } else { Helper::start() };
     let sdl_context = sdl3::init().map_err(|e| e.to_string())?;
     let video_subsystem = sdl_context.video().map_err(|e| e.to_string())?;
     // Without a desktop session (started over SSH, say) SDL draws on the
@@ -404,6 +415,9 @@ fn main() -> Result<ExitCode, String> {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
+    if let Some(helper) = &sound_helper {
+        helper.serve(&mut cpu.bus.audio_feed.looks);
+    }
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;
@@ -442,10 +456,16 @@ fn main() -> Result<ExitCode, String> {
         title: None,
         known_good: None,
         autoexec: config.autoexec.clone(),
+        foreign: config.kept_to.is_some(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
+        almanac: None,
     };
     saved.report_sources(&mut cpu, None);
+    config_file::tell_left_out(&mut cpu, &config.left_out);
+    if let Some(source) = config.source.as_ref().filter(|_| config.kept_to.is_some()) {
+        config_file::tell_unused_library(&mut cpu, source);
+    }
     if let Some(source) = &config.source {
         // A game started with --game has metadata of its own.
         let show = settings.known_good_notice && startup_game.is_none();
@@ -457,6 +477,8 @@ fn main() -> Result<ExitCode, String> {
     let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
+    let server = dbg.server().map(|(_, addr)| addr);
+    run_lock::keep_machine_from_servers(&args, config.run_lock.as_ref(), server);
     dbg.display = display.renderer().to_string();
     dbg.display_gl = display.gl_context();
     // The keys a game's profile presses, as last stepped in deterministic
@@ -597,7 +619,7 @@ fn main() -> Result<ExitCode, String> {
     // The save states, in `states` beside the configuration file: the slot
     // Ctrl+F1 saves to and Ctrl+F2 loads (Ctrl+F3 picks another), and the
     // results of the threads writing them.
-    let states_root = rust_dos::hostdirs::library_dir(saved.file.as_deref())
+    let states_root = config_file::own_library(saved.file.as_deref())
         .map(|dir| dir.join("states"))
         .or_else(|| config::user_dir().map(|dir| dir.join("states")));
     let mut slot: u8 = 1;
@@ -696,6 +718,7 @@ fn main() -> Result<ExitCode, String> {
                 game: &mut game,
                 choose: &mut choose,
                 confirm_launch: &mut confirm_launch,
+                outside: &mut outside,
                 autoinput: &mut autoinput,
                 autoinput_fast: &mut autoinput_fast,
                 padmap: &mut padmap,
@@ -945,7 +968,7 @@ fn main() -> Result<ExitCode, String> {
             osd.show(note);
         }
         // And the machine.
-        for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
+        for (title, detail) in rust_dos::sound::take_notices(&mut cpu, &settings.sound) {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a
@@ -2563,6 +2586,16 @@ fn main() -> Result<ExitCode, String> {
         // only consulted when something actually needs it.
         let dbg_hot = dbg.begin_batch(&cpu);
         cpu.bus.host_frames.lap(Phase::Other);
+        // At `cycles=auto`, a batch that takes the host long hands over its
+        // sound in between, and slows down if the device would run dry.
+        let watched = sound_helper.is_some() && !waiting && pacer.guards_sound(&cpu);
+        if let Some(helper) = &sound_helper {
+            helper.watch(watched);
+        }
+        if !waiting {
+            pacer.watch_sound(&mut cpu.bus, watched, batch_start);
+        }
+        let batch_end = if watched { cpu.bus.clock.batch_end() } else { batch_end };
         if let Some(mode) = &mut det {
             // A millisecond of emulated time at a time, with the input, the
             // frozen values and the profile's keys at its ticks.
@@ -2615,6 +2648,7 @@ fn main() -> Result<ExitCode, String> {
         } else {
             exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
         }
+        let looked = pacer.unwatch_sound(&mut cpu.bus, std::time::Instant::now());
         cpu.bus.host_frames.lap(Phase::Cpu);
         profile::set_host(Zone::Debug);
         dbg.end_batch(&cpu);
@@ -2746,7 +2780,7 @@ fn main() -> Result<ExitCode, String> {
             eprintln!("[stall] test stall of {} ms", stall.as_millis());
             std::thread::sleep(stall);
         }
-        let exec_time = batch_start.elapsed();
+        let exec_time = batch_start.elapsed().saturating_sub(looked);
         let stalled = cpu.bus.clock.stalled - batch_stalled;
         let idle = cpu.bus.clock.idle - batch_idle;
         let executed = cpu.bus.clock.icount - batch_icount - idle - stalled;
@@ -2798,6 +2832,10 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.installed.added.clear();
         }
         match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {
+            // The installer of a game whose program isn't known yet: once
+            // the game has ended, below, the window asks for the program.
+            Some(Request::Show(added) | Request::Remember(added))
+                if !added.is_empty() && host!().installed_game() => {}
             Some(Request::Show(added)) => {
                 toggle_ui!();
                 ui.show_installed(&mut host!(), &added);
@@ -2864,8 +2902,19 @@ fn main() -> Result<ExitCode, String> {
             if ended.choose_after {
                 choose = Some(ended.id.clone());
             }
+            let id = ended.id.clone();
             host!().end_game(ended);
             osd.show(format!("{} has ended: your settings are back", name));
+            // Its installer has ended: which program starts the game? Not
+            // in a run without the setup list (above).
+            let listed = setup_list
+                && det.is_none()
+                && !headless
+                && args.debug_server.is_none();
+            if listed && host!().unfinished_install(&id).is_some_and(|i| !i.is_empty()) {
+                toggle_ui!();
+                ui.show_unfinished(&id, &mut host!());
+            }
         }
         // A program waits for the player to choose its Glide overlay.
         if let Some(question) = &cpu.bus.glide.question
@@ -2889,6 +2938,29 @@ fn main() -> Result<ExitCode, String> {
         for hint in ended.into_iter().flatten() {
             osd.show_until_key(hint);
         }
+        // A game whose drives are outside its folder: the window asks. With
+        // --hidden nobody could answer: it starts without them, and the run
+        // ends with an error if its C: or the disk it boots is among
+        // them.
+        if let Some(id) = outside.take() {
+            let asked = host!().outside_drives(&id);
+            if let Some(asked) = asked.as_ref().filter(|_| args.hidden) {
+                startup::tell_left_out(asked);
+                let started = match asked.needed() {
+                    Some(needed) => Err(format!("{} can't start without {needed}", asked.name)),
+                    None => host!().launch_game(&id),
+                };
+                if let Err(e) = started {
+                    cpu.bus.log_string(&format!("[CONFIG] {e}"));
+                    return Ok(startup::start_failed(&args, &e));
+                }
+            } else if let Some(asked) = asked {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                ui.show_outside_drives(asked, true);
+            }
+        }
         // A game launched with ways to start it: the window offers them.
         if let Some(id) = choose.take() {
             if !ui.is_open() {
@@ -2905,6 +2977,12 @@ fn main() -> Result<ExitCode, String> {
         for notice in cpu.bus.net.take_notices() {
             cpu.bus.log_string(&format!("[LAN] {}", notice));
             osd.show(notice);
+        }
+        for (refused, shown) in cpu.bus.net.take_refused() {
+            cpu.bus.log_string(&format!("[NET] {}", refused));
+            if shown {
+                osd.remark(refused);
+            }
         }
         // RetroAchievements: the site's answers, what to tell the player,
         // the leaderboards being attempted, and a token to keep.

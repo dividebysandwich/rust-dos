@@ -1,6 +1,7 @@
 //! The cache of host folder entries and FindNext listings.
 
 use super::*;
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::time::Duration;
 use web_time::Instant;
@@ -62,7 +63,14 @@ type Entries = Rc<[(String, String)]>;
 /// of a FAT directory: a search whose folder changed lists it again and
 /// puts each entry back in its slot (`relist`), so that a program
 /// deleting or renaming each file it finds gets the next one, as DOS
-/// gives it on a disk.
+/// gives it on a disk. That listing reads the folder's names again, but
+/// less than `TRUST` after one that statted every entry it stats only the
+/// entries the guest changed since and those the search didn't have
+/// (`HostStats`). Ultima VII's U7.EXE empties a folder of 175 files with
+/// FindNext for a new game, and a stat of each file left for each file
+/// deleted held the host for about half a second. So a size, time or
+/// attribute that another program changes mid-search shows within `TRUST`
+/// where a listing made then would have shown it.
 #[derive(Default)]
 pub(super) struct HostDirCache {
     /// Counts the guest's changes to the names in host folders.
@@ -70,8 +78,8 @@ pub(super) struct HostDirCache {
     pub(super) dirs: RefCell<HashMap<PathBuf, HostDir>>,
     /// Counts the looks at kept folders (`HostDir::used`).
     uses: Cell<u64>,
-    /// The most recent search last. The guest's changes mark the searches
-    /// of the folders they were made in stale (`touched`).
+    /// The most recent search last. The guest's changes are noted in the
+    /// searches of the folders they were made in (`touched`).
     pub(super) searches: RefCell<Vec<HostSearch>>,
     /// What the files in host folders take, as counted for the free space
     /// of their drives, by (folder, cluster size, most counted). Counting
@@ -282,8 +290,10 @@ pub(super) struct HostSearch {
     /// The folder's time when listed; None for a `RECENT` folder, or one
     /// `std::fs` doesn't reach, which is listed again for each FindNext.
     modified: Option<std::time::SystemTime>,
-    /// The guest changed something in the folder since (`touched`).
+    /// The next listing stats every entry (`HostSearch::expire`).
     stale: bool,
+    /// The host names of the entries the guest changed since (`touched`).
+    pending: HashSet<OsString>,
     /// The guest's renames in the folder since, old and new DOS names
     /// (`renamed`), which keep the file in its slot.
     renames: Vec<(String, String)>,
@@ -291,6 +301,82 @@ pub(super) struct HostSearch {
     /// them. A slot whose file went is None and stays, as a deleted entry
     /// does in a FAT directory, so FindNext's index keeps its place.
     slots: Rc<[Option<DosDirEntry>]>,
+    /// The entries the last listing statted or took as they were, by host
+    /// name (`HostStats::now`).
+    stats: HashMap<String, DosDirEntry>,
+    /// When a listing last statted every entry.
+    asked: Instant,
+    /// Whether the last listing did, taking none as it was.
+    whole: bool,
+}
+
+impl HostSearch {
+    /// The next listing stats every entry, so what is kept to spare it
+    /// stats goes.
+    fn expire(&mut self) {
+        self.stale = true;
+        self.pending = HashSet::new();
+        self.stats = HashMap::new();
+    }
+
+    /// Takes the entries the guest changed nothing in since the last
+    /// listing, by host name. Names are compared in lower case: a path the
+    /// guest changed may spell its name in another case than the folder
+    /// does. On a host that tells cases apart, an entry whose name differs
+    /// from a changed one in case alone is statted for nothing.
+    fn unchanged(&mut self) -> HashMap<String, DosDirEntry> {
+        let mut stats = std::mem::take(&mut self.stats);
+        if !self.pending.is_empty() {
+            let lower = |name: &OsString| name.to_string_lossy().to_lowercase();
+            let changed: HashSet<String> = self.pending.iter().map(lower).collect();
+            stats.retain(|name, _| !changed.contains(&name.to_lowercase()));
+        }
+        stats
+    }
+}
+
+/// The host's answers about a folder's entries (size, time, attributes)
+/// for one listing of a search. It takes the entries in `had` as they were
+/// instead of asking the host about each again (`HostDirCache::search`).
+///
+/// They are kept by host name, not by the DOS name programs see: a file
+/// another program makes can get the alias of one that is gone, and the
+/// volume label can have a folder's name. An entry that the search's
+/// attributes don't take, such as a folder, is kept too, so that it isn't
+/// asked about for each FindNext.
+#[derive(Default)]
+pub(super) struct HostStats {
+    /// The entries the search had that the guest changed nothing in since.
+    had: HashMap<String, DosDirEntry>,
+    /// The entries of this listing.
+    now: HashMap<String, DosDirEntry>,
+    /// Whether one of `had` was taken.
+    reused: bool,
+}
+
+impl HostStats {
+    /// The entry of the host's file or folder `host`, whose DOS name is
+    /// `dos`: as the search had it, or from `ask`, which gives None for
+    /// one the host won't stat.
+    pub(super) fn entry(
+        &mut self,
+        host: &str,
+        dos: &str,
+        ask: impl FnOnce() -> Option<DosDirEntry>,
+    ) -> Option<DosDirEntry> {
+        let (name, entry) = match self.had.remove_entry(host) {
+            Some((name, mut entry)) => {
+                self.reused = true;
+                if entry.filename != dos {
+                    entry.filename = dos.to_string();
+                }
+                (name, entry)
+            }
+            None => (host.to_string(), ask()?),
+        };
+        self.now.insert(name, entry.clone());
+        Some(entry)
+    }
 }
 
 /// What a search lists: the matches of `pattern` (in the 8.3 form the DTA
@@ -396,10 +482,14 @@ impl HostDirCache {
     }
 
     /// The guest created, wrote, resized, deleted or renamed the host file
-    /// or folder `path`, or changed its attributes: the searches of its
-    /// folder, and of `path` and the folders under it, list them again.
-    /// Searches of other folders are kept, so a program copying the files
-    /// it finds into another folder doesn't list its source each time.
+    /// or folder `path`, or changed its time or attributes: the searches of
+    /// its folder, and of `path` and the folders under it, list them again.
+    /// Those of its folder ask the host about `path` and not about the
+    /// entries the guest left alone (`HostStats`), so each change the guest
+    /// makes to a host file has to come here. Searches of other folders are
+    /// kept, so a program copying the files it finds into another folder
+    /// doesn't list its source each time.
+    ///
     /// `path` is counted again in its folder's count on the next look, and
     /// the counts of `path` and the folders under it, as folders, are
     /// dropped, so a folder renamed or removed leaves no counts behind.
@@ -431,8 +521,24 @@ impl HostDirCache {
             }
         }
         for search in self.searches.borrow_mut().iter_mut() {
-            if Some(search.key.dir.as_path()) == parent || search.key.dir.starts_with(path) {
-                search.stale = true;
+            if search.stale {
+                continue;
+            }
+            if search.key.dir.starts_with(path) {
+                search.expire();
+            } else if Some(search.key.dir.as_path()) == parent {
+                match name {
+                    Some(name) if self.since(search.asked) < Self::TRUST => {
+                        if !search.pending.contains(name) {
+                            search.pending.insert(name.to_owned());
+                        }
+                    }
+                    // Its next listing stats every entry by now. DOS has no
+                    // call that ends a search, so a kept one may never go
+                    // on, and an installer that fills its folder would add
+                    // a name for each file.
+                    _ => search.expire(),
+                }
             }
         }
     }
@@ -871,36 +977,66 @@ impl HostDirCache {
     /// `index`: those kept, unless `index` is 0 (a new search lists the
     /// folder as it is now) or the folder changed since, when they come
     /// from `list`. A search that goes on puts the new listing in the
-    /// slots it had (`relist`), so `index` keeps its place.
+    /// slots it had (`relist`), so `index` keeps its place. Less than
+    /// `TRUST` after a listing that statted every entry, `list` gets those
+    /// the guest changed nothing in, to take as they were (`HostStats`). A
+    /// listing that took some so is made again after that, even in a folder
+    /// whose time stays, so that what another program changed shows.
     pub(super) fn search(
         &self,
         key: SearchKey,
         index: usize,
-        list: impl FnOnce() -> Result<Vec<DosDirEntry>, u8>,
+        list: impl FnOnce(&mut HostStats) -> Result<Vec<DosDirEntry>, u8>,
     ) -> Result<Rc<[Option<DosDirEntry>]>, u8> {
         let mut searches = self.searches.borrow_mut();
         let at = searches.iter().position(|s| s.key == key);
-        let kept = at.map(|i| searches.remove(i));
+        let kept = at.map(|i| searches.remove(i)).filter(|_| index > 0);
         let modified = Self::settled(&key.dir).time();
-        let slots = match kept {
+        let trusted = kept
+            .as_ref()
+            .is_some_and(|k| !k.stale && self.since(k.asked) < Self::TRUST);
+        let search = match kept {
             Some(kept)
-                if index > 0 && !kept.stale && modified.is_some() && kept.modified == modified =>
+                if !kept.stale
+                    && kept.pending.is_empty()
+                    && modified.is_some()
+                    && kept.modified == modified
+                    && (kept.whole || trusted) =>
             {
-                kept.slots
+                kept
             }
-            Some(kept) if index > 0 => Self::relist(&kept.slots, &kept.renames, list()?).into(),
-            _ => list()?.into_iter().map(Some).collect(),
+            mut kept => {
+                let mut stats = HostStats::default();
+                if let Some(kept) = kept.as_mut().filter(|_| trusted) {
+                    stats.had = kept.unchanged();
+                }
+                let listed = list(&mut stats)?;
+                let slots = match &kept {
+                    Some(kept) => Self::relist(&kept.slots, &kept.renames, listed).into(),
+                    None => listed.into_iter().map(Some).collect(),
+                };
+                let asked = match &kept {
+                    Some(kept) if stats.reused => kept.asked,
+                    _ => self.now(),
+                };
+                HostSearch {
+                    key,
+                    modified,
+                    stale: false,
+                    pending: HashSet::new(),
+                    renames: Vec::new(),
+                    slots,
+                    stats: stats.now,
+                    asked,
+                    whole: !stats.reused,
+                }
+            }
         };
+        let slots = search.slots.clone();
         if searches.len() >= Self::MAX_SEARCHES {
             searches.remove(0);
         }
-        searches.push(HostSearch {
-            key,
-            modified,
-            stale: false,
-            renames: Vec::new(),
-            slots: slots.clone(),
-        });
+        searches.push(search);
         Ok(slots)
     }
 

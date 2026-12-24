@@ -602,3 +602,121 @@ fn a_change_of_the_check_leaves_the_focus_rectangle() {
     let code = run("focus_rectangle", focus_program());
     assert_eq!(code, 0b111, "{code:03b}");
 }
+
+/// A dialog with the push buttons 6 and 7 and no default one.
+fn two_buttons() -> Vec<u8> {
+    let words = |t: &mut Vec<u8>, w: &[u16]| t.extend(w.iter().flat_map(|w| w.to_le_bytes()));
+    let mut t = Vec::new();
+    t.extend(WS_POPUP_VISIBLE.to_le_bytes());
+    // No extended style, two items, the size, and no menu, class or title.
+    words(&mut t, &[0, 0, 2, 0, 0, 100, 60, 0, 0, 0]);
+    for (y, id) in [(5, 6), (30, 7)] {
+        t.resize(t.len().next_multiple_of(4), 0);
+        t.extend((WS_CHILD_VISIBLE | WS_TABSTOP).to_le_bytes());
+        // 0x80 is the button class. No text and no data.
+        words(&mut t, &[0, 0, 5, y, 60, 18, id, 0xFFFF, 0x80, 0, 0]);
+    }
+    t
+}
+
+/// Shows the dialog three times and presses Enter on its first button. Its
+/// WM_INITDIALOG returns FALSE, then TRUE, then TRUE in a dialog with
+/// DS_CONTROL, and it ends with the id of the WM_COMMAND. The exit code
+/// has three bits for each id, the first one highest.
+fn first_button_program() -> Vec<u8> {
+    const WM_INITDIALOG: i32 = 0x110;
+    const VK_RETURN: i32 = 0xD;
+    let mut b = Builder::exe(BASE);
+    let user = [
+        "DialogBoxIndirectParamA",
+        "EndDialog",
+        "GetDlgItem",
+        "PostMessageA",
+    ];
+    let iat = b
+        .imports(&[
+            ("KERNEL32.DLL", &[Imp::Name("ExitProcess")]),
+            ("USER32.DLL", &user.map(Imp::Name)),
+        ])
+        .concat();
+    let [exit, dialog_box, end, item, post] = [0, 1, 2, 3, 4].map(|i| dword_ptr(iat[i] as u64));
+    // The template, and the same with DS_CONTROL.
+    let mut data = two_buttons();
+    data.resize(data.len().next_multiple_of(4), 0);
+    let control = data.len() as u32;
+    data.extend(two_buttons());
+    data[control as usize + 1] |= 0x04;
+    let template = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ,
+        );
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut made = a.create_label();
+    let mut other = a.create_label();
+    let mut command = a.create_label();
+    // The call pushes the address of the dialog procedure, the code after
+    // it.
+    a.call(made).unwrap();
+    a.cmp(dword_ptr(esp + 8), WM_COMMAND).unwrap();
+    a.je(command).unwrap();
+    a.cmp(dword_ptr(esp + 8), WM_INITDIALOG).unwrap();
+    a.jne(other).unwrap();
+    a.push(1).unwrap();
+    a.push(VK_RETURN).unwrap();
+    a.push(WM_KEYDOWN).unwrap();
+    a.push(6).unwrap();
+    a.push(dword_ptr(esp + 20)).unwrap();
+    a.call(item).unwrap();
+    a.push(eax).unwrap();
+    a.call(post).unwrap();
+    a.mov(eax, dword_ptr(esp + 16)).unwrap();
+    a.ret_1(16).unwrap();
+    a.set_label(&mut command).unwrap();
+    a.movzx(eax, word_ptr(esp + 12)).unwrap();
+    a.push(eax).unwrap();
+    a.push(dword_ptr(esp + 8)).unwrap();
+    a.call(end).unwrap();
+    a.set_label(&mut other).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.ret_1(16).unwrap();
+    a.set_label(&mut made).unwrap();
+    a.pop(esi).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    for (init, at) in [(0, 0), (1, 0), (1, control)] {
+        a.push(init).unwrap();
+        a.push(esi).unwrap();
+        a.push(0).unwrap();
+        a.push((template + at) as i32).unwrap();
+        a.push(BASE as i32).unwrap();
+        a.call(dialog_box).unwrap();
+        a.shl(ebx, 3).unwrap();
+        a.or(ebx, eax).unwrap();
+    }
+    a.push(ebx).unwrap();
+    a.call(exit).unwrap();
+
+    let code_rva = b.next_rva();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(code_rva);
+    b.build()
+}
+
+/// Enter presses the push button that has the focus as a dialog opens,
+/// also when the template has no default button, if WM_INITDIALOG returned
+/// TRUE and the dialog has no DS_CONTROL
+/// (fixtures/probe-dialog-default-button). The uninstaller of Emergency:
+/// Fighters for Life left the game's folder there, since it got IDOK in
+/// place of its Yes button's id.
+#[test]
+fn enter_presses_the_first_push_button_of_a_new_dialog() {
+    let code = run("dialog_first_button", first_button_program());
+    assert_eq!(code, 0o161, "{code:03o}");
+}

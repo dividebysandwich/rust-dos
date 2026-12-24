@@ -767,8 +767,9 @@ mod tests {
 
     /// A game launched at the prompt of a machine with less memory, as
     /// one from the Games page or dropped on the program is: the machine
-    /// takes the profile's memsize, and DOS's memory stays as it was
-    /// (#2910, The Fallen on 16 MB failed to start).
+    /// takes the profile's memsize, and DOS's memory stays as it was but
+    /// for the size it records (#2910, The Fallen on 16 MB failed to
+    /// start).
     #[test]
     fn a_game_profile_brings_its_memory() {
         let mut cpu = at_prompt(16);
@@ -777,7 +778,10 @@ mod tests {
         let base = Settings::default();
         let dir = std::path::Path::new(".");
         let prepared = crate::games::prepare("ds9", &base, text, dir, None).unwrap();
-        let low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        let mut low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        // The List of Lists has the new size of the extended memory.
+        let size = crate::dos_data::address(crate::dos_data::SYSVARS) + 0x45;
+        low[size..size + 2].fill(0xFF);
         cpu.bus.write_8(0xF0_0000, 0x5A);
         assert_eq!(resize_memory(&mut cpu, &prepared.settings.memory()), None);
         assert_eq!(cpu.bus.ram().len(), 512 << 20);

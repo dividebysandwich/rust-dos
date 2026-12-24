@@ -3,8 +3,9 @@
 //! module's chips (the H8/532 running Roland's firmware, the sub-MCU and
 //! the PCM chip) from their dies, as kept up by J.C. Moyer after nukeykt
 //! archived the original. It needs the module's ROMs, which rust-dos
-//! doesn't come with: `rom` finds them by their hashes, and the settings
-//! window can download them once the user agrees to.
+//! doesn't come with: `rom` finds them by their hashes, and with the
+//! `download` feature the settings window can download them once the user
+//! agrees to.
 //!
 //! Ported from <https://github.com/jcmoyer/Nuked-SC55> at 0.7.0, commit
 //! 02f6e3d7bad89af33514bd48211bb950f8ad0e6b (GPL-2.0-or-later).
@@ -32,6 +33,19 @@ fn boot_seconds(family: rom::Family) -> f64 {
     match family {
         rom::Family::Mk2 | rom::Family::St | rom::Family::Sc155Mk2 => 0.5,
         _ => 2.5,
+    }
+}
+
+/// What to do when none of the usual places has the ROMs, for the end of
+/// the message that says so.
+fn how_to_get_them() -> String {
+    if cfg!(target_arch = "wasm32") {
+        // The browser has no folders to look in.
+        String::new()
+    } else if cfg!(feature = "download") {
+        " (the settings window's Sound page can download them)".to_string()
+    } else {
+        format!(" (copy them into {})", rom::default_dirs()[0].display())
     }
 }
 
@@ -114,10 +128,7 @@ impl Sc55 {
             let what = if model.eq_ignore_ascii_case("auto") { String::new() } else { format!(" for {}", model) };
             match rom_dir {
                 Some(dir) => format!("no complete set of Sound Canvas ROMs{} in {}", what, dir.display()),
-                None => format!(
-                    "no Sound Canvas ROMs{} found (the settings window's Sound page can download them)",
-                    what
-                ),
+                None => format!("no Sound Canvas ROMs{} found{}", what, how_to_get_them()),
             }
         })?;
         let loaded = rom::load(&found)?;

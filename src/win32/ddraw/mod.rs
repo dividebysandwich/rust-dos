@@ -54,12 +54,14 @@ pub mod stamp;
 pub mod toadforce;
 pub mod picture;
 pub(super) mod surface;
+pub mod system_lock;
 pub mod voodoo;
 
 use super::com::{self, E_INVALIDARG, E_NOINTERFACE, Guid, IID_IUNKNOWN, S_OK};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use stamp::Stamped;
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 pub use display::{after_dos_program, owns_display};
 pub(crate) use surface::video_memory_to_change;
@@ -265,7 +267,7 @@ static APIS: &[Api] = &[
         enumerate::enum_attached_surfaces,
     ),
     method("Surface_EnumOverlayZOrders", 4, surface::not_overlay),
-    method("Surface_Flip", 3, surface::flip),
+    method("Surface_Flip", 3, surface::flip_call),
     method(
         "Surface_GetAttachedSurface",
         3,
@@ -275,7 +277,7 @@ static APIS: &[Api] = &[
     method("Surface_GetCaps", 2, surface::get_caps),
     method("Surface_GetClipper", 2, surface::get_clipper),
     method("Surface_GetColorKey", 3, surface::get_color_key),
-    method("Surface_GetDC", 2, surface::get_dc),
+    method("Surface_GetDC", 2, surface::get_dc_call),
     method("Surface_GetFlipStatus", 2, surface::get_flip_status),
     method("Surface_GetOverlayPosition", 3, surface::not_overlay),
     method("Surface_GetPalette", 2, surface::get_palette),
@@ -292,7 +294,7 @@ static APIS: &[Api] = &[
         conv: Conv::CodeVars(surface::IS_LOST, surface::IS_LOST_FIXUPS),
         handler: surface::is_lost,
     },
-    method("Surface_Lock", 5, surface::lock),
+    method("Surface_Lock", 5, surface::lock_call),
     method("Surface_ReleaseDC", 2, surface::release_dc),
     method("Surface_Restore", 1, surface::restore),
     method("Surface_SetClipper", 2, surface::set_clipper),
@@ -1162,6 +1164,9 @@ pub struct State {
     /// before the object that put DirectDraw's there went: (process,
     /// window, the procedure DirectDraw's passes the messages on to).
     pub chained: Vec<(u32, u32, u32)>,
+    /// The surfaces the system's lock is held for, the first taken first
+    /// (`system_lock.rs`).
+    system_lock: Since<{ system_lock::SYSTEM_LOCK_SAVED }, Vec<system_lock::Hold>>,
     /// The reasons texture Load left a level as it was that are logged
     /// so far, one bit each (`d3d::texture::Unloaded`).
     pub load_logged: u32,
@@ -1662,5 +1667,6 @@ crate::state_fields!(State {
     uniqueness,
     hal,
     hal_toadforce,
-    chained
+    chained,
+    system_lock
 } skip { hal_software, load_logged });

@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use crate::config::Settings;
 use crate::config_file::config_warning;
 use crate::config_ui::Host;
 use crate::main_host::MainHost;
@@ -22,9 +21,10 @@ pub(crate) struct AutoApply {
     asking: Option<(String, String, Receiver<Answer>, std::time::Instant)>,
     /// The answers so far, by the file's MD5, for programs started again.
     known: HashMap<String, Vec<Candidate>>,
-    /// The settings before the program that plays with the almanac's,
-    /// and `Cpu::programs_loaded` as it was about to start.
-    applied: Option<(Settings, u64)>,
+    /// `Cpu::programs_loaded` as the program that plays with the almanac's
+    /// settings was about to start. The settings before it are in
+    /// `Saved::almanac`.
+    applied: Option<u64>,
 }
 
 impl AutoApply {
@@ -36,17 +36,19 @@ impl AutoApply {
             // A game launched from its profile has the settings now, and
             // puts back the configuration's as it ends.
             self.applied = None;
+            host.saved.almanac = None;
         }
         host.cpu.almanac.auto = host.settings.almanac_auto
             && host.game.is_none()
             && self.applied.is_none()
             && host.deterministic.is_none();
 
-        if let Some((base, before)) = &self.applied
+        if let Some(before) = self.applied
             && !window_open
-            && rust_dos::games::ended(host.cpu, *before)
+            && rust_dos::games::ended(host.cpu, before)
+            && let Some(run) = host.saved.almanac.take()
         {
-            let mut base = base.clone();
+            let mut base = run.own;
             self.applied = None;
             // Display Properties' pick stays (`hardware::keep_depth_pick`).
             rust_dos::hardware::keep_depth_pick(host.cpu, &mut base, host.settings);
@@ -56,6 +58,12 @@ impl AutoApply {
             return Some("The program has ended: your settings are back".to_string());
         }
 
+        // The settings window keeps the settings it was opened with, so the
+        // almanac's wait until it closes: a change there would put the
+        // user's back over them, and a save take them for the user's next.
+        if window_open {
+            return None;
+        }
         let waiting = almanac::waiting(host.cpu).map(str::to_string)?;
         if host.cpu.almanac.answer.is_some() {
             return None;
@@ -147,7 +155,8 @@ impl AutoApply {
             Ok(None) => {}
             Err(e) => config_warning(host.cpu, &e),
         }
-        self.applied = Some((base, host.cpu.programs_loaded));
+        self.applied = Some(host.cpu.programs_loaded);
+        host.saved.almanac = Some(almanac::Run::new(base, host.settings.clone()));
         host.cpu.almanac.answer = Some(format!("With {}", about));
         Some(format!("With {}", about))
     }
