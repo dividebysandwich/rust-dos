@@ -4678,3 +4678,68 @@ fn fetched_files_are_fetched_when_first_opened() {
     // Read-only, as the other drives held in memory are.
     assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 1, PSP), Err(0x05));
 }
+
+/// A file open on a CD image reads on when another image is mounted over
+/// it, when the drive is unmounted and once its disc is back, as Windows
+/// 98 SE's files do after a change and back (fixtures/probe-cd-change).
+/// SWAT 3's installer reads its own SETUP.EXE on disc 1 after disc 2 was
+/// in. Two discs' files of one name are two files. A state keeps the disc
+/// of such a file, and names the file as lost once the image is gone.
+#[test]
+fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
+    let base = scratch("cd_change");
+    let first = crate::cdrom::iso9660::primary_iso_disc();
+    // The same names and label, with other bytes in SETUP.INI.
+    let mut second = first.clone();
+    let at = second.windows(7).position(|bytes| bytes == [33; 7]).unwrap();
+    second[at..at + 7].fill(44);
+    let discs = [("one.iso", first), ("two.iso", second)];
+    for (name, bytes) in &discs {
+        fs::write(base.join(name), bytes).unwrap();
+    }
+    let put = |disk: &mut DiskController, name: &str| {
+        disk.mount(3, &base.join(name), cdrom(), true).unwrap();
+    };
+    let name = r"D:\INSTAL~1\SETUP.INI";
+
+    let mut disk = DiskController::new(base.clone());
+    put(&mut disk, "one.iso");
+    let kept = disk.open_file(name, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    put(&mut disk, "two.iso");
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    let other = disk.open_file(name, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(other, 8).unwrap(), [44; 7]);
+    assert_ne!(disk.handle_key(kept), disk.handle_key(other));
+    disk.close_file(other);
+
+    let state_of = |disk: &DiskController| {
+        let mut w = crate::savestate::Writer::new();
+        disk.save_state(&mut w);
+        (w.buf, disk.saved_discs())
+    };
+    let load = |(state, discs): (Vec<u8>, Vec<SavedDisc>)| {
+        let mut loaded = DiskController::new(base.clone());
+        // The bus's ODSC section (bus/state.rs).
+        loaded.discs_from_state = Some(discs);
+        let lost = loaded.load_state(&mut crate::savestate::Reader::new(&state)).unwrap();
+        (loaded, lost)
+    };
+    let (mut loaded, lost) = load(state_of(&disk));
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(loaded.position(kept), Some(4));
+    assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 3]);
+
+    disk.unmount(3).unwrap();
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    let without = state_of(&disk);
+    put(&mut disk, "one.iso");
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 1]);
+    assert!(state_of(&disk).1.is_empty());
+    disk.close_file(kept);
+
+    fs::remove_file(base.join("one.iso")).unwrap();
+    let (loaded, lost) = load(without);
+    assert_eq!(lost, [name]);
+    assert_eq!(loaded.position(kept), None);
+}

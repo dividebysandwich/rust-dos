@@ -30,6 +30,7 @@ const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
+const OPEN_DISC_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
@@ -599,6 +600,13 @@ impl Bus {
         if !aliases.is_empty() {
             w.section(b"ALIA", ALIAS_VERSION, |w| aliases.save(w));
         }
+        // The discs of open files that aren't in their drives, only with
+        // any, so other states are as they were. Before the drives, whose
+        // open files need them.
+        let discs = disk.saved_discs();
+        if !discs.is_empty() {
+            w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
+        }
         w.section(b"DOS ", DOS_VERSION, |w| {
             save_all!(w; xms, mouse, mscdex, disk_io);
             w.label("ems");
@@ -1112,6 +1120,12 @@ impl Bus {
             let mut aliases = Vec::new();
             aliases.load(&mut r.section(b"ALIA", ALIAS_VERSION)?)?;
             disk.aliases_from_state = Some(aliases);
+        }
+        disk.discs_from_state = None;
+        if r.next_is(b"ODSC") {
+            let mut discs = Vec::new();
+            discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
+            disk.discs_from_state = Some(discs);
         }
         // The drives before the sound: the CD playing is in one.
         let mut section = r.section(b"DOS ", DOS_VERSION)?;

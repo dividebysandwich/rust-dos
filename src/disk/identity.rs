@@ -22,6 +22,11 @@ pub(super) enum FileId {
     /// entries have. The drive's root is canonical, so two drives over one
     /// host folder see the same files.
     Host(PathBuf),
+    /// A file on a CD image: the image, and the file's full path in DOS
+    /// names. A file open on a disc stays open when the disc goes out of
+    /// the drive (`DiskController::close_drive_files`), and is another file
+    /// than the one of the same name on the disc that goes in.
+    Disc(PathBuf, String),
     /// A file on a drive held in memory, by its full path in DOS names,
     /// and a name that names no file, by its full DOS path.
     Named(String),
@@ -33,6 +38,15 @@ impl FileId {
     /// The file whose directory entry is at `at` on `volume`, in `drive`.
     pub(super) fn fat(drive: u8, volume: &FatVolume, at: EntryRef) -> Self {
         FileId::Fat(drive, volume.disk().path().to_path_buf(), at)
+    }
+
+    /// The file at `path` of `d`, the drive `drive` held in memory.
+    pub(super) fn in_memory(drive: u8, d: &Drive, path: &str) -> Self {
+        let name = format!("{}:\\{}", drive_letter(drive), path);
+        match d.image() {
+            Some(image) => FileId::Disc(image.path().to_path_buf(), name),
+            None => FileId::Named(name),
+        }
     }
 
     /// A number for the id, for the disk noises and for record locks,
@@ -66,8 +80,8 @@ impl DiskController {
                 _ => named(),
             };
         }
-        if let Some((drive, _, path)) = self.locate_in_memory(dos_path) {
-            return FileId::Named(format!("{}:\\{}", drive_letter(drive), path));
+        if let Some((drive, d, path)) = self.locate_in_memory(dos_path) {
+            return FileId::in_memory(drive, d, &path);
         }
         self.host_file_id(dos_path).map_or_else(named, FileId::Host)
     }

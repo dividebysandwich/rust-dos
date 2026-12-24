@@ -606,7 +606,7 @@ impl DiskController {
             // A name the host's entries don't have: its full DOS path.
             FileId::Named(name) => name.clone(),
             // Never the id of a file in a host folder.
-            FileId::Fat(..) | FileId::Device => String::new(),
+            FileId::Fat(..) | FileId::Disc(..) | FileId::Device => String::new(),
         };
         (fnv1a(below.as_bytes()) % 330_000) as i64
     }
