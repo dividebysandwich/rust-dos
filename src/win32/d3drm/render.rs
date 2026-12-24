@@ -116,12 +116,13 @@ struct Lamp {
 impl Lamp {
     /// What is left of a point's or a spot's light at `own`, the way from
     /// a vertex to it as the frame's own axes measure it: the highlight's
-    /// distance is one too (`highlight`). The range doesn't count.
+    /// distance is one too (`highlight`). The range doesn't count, and
+    /// attenuation never makes a light brighter (fades-win98se.txt).
     fn left(&self, own: [f32; 3]) -> f32 {
         let [constant, linear, quadratic] = self.fade;
         let square = dot(own, own);
         let by = constant + linear * square.sqrt() + quadratic * square;
-        if by > 0.0 { 1.0 / by } else { 1.0 }
+        if by > 1.0 { 1.0 / by } else { 1.0 }
     }
 
     fn fades(&self) -> bool {
@@ -984,11 +985,11 @@ fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3], place: &Matrix) -
 /// The highlight that a material gives a vertex. The two directions, to
 /// the light and to the camera, are those from the frame's place, for
 /// every vertex of it. A camera at that place has no direction and leaves
-/// the light's. Under a point or a spot light it also fades with the
-/// vertex's distance from the light, as the frame's own axes measure it.
-/// This gives each pixel of shine-win98se.txt's lines without attenuation.
-/// What attenuation does to it isn't in the logs, so it does nothing. A
-/// spot light's cone is a choice: the log has it only where it is whole.
+/// the light's. Under a light with a place, it also fades with the
+/// vertex's distance from the light, as the frame's own axes measure it,
+/// and by the light's attenuation as the diffuse light does. This gives
+/// each pixel of shine-win98se.txt and fades-win98se.txt. A spot light's
+/// cone is a choice: the logs have it only where it is whole.
 fn highlight(
     lamps: &[Beam],
     at: [f32; 3],
@@ -1016,14 +1017,14 @@ fn highlight(
             continue;
         }
         let mut amount = facing.powf(material.power);
-        if matches!(lamp.kind, POINT | SPOT) {
+        if lamp.fades() {
             let away = sub(lamp.position, at);
             let own = inverse(away, place);
             let distance = dot(own, own).sqrt();
             if distance == 0.0 {
                 continue;
             }
-            amount /= distance;
+            amount *= lamp.left(own) / distance;
             if lamp.kind == SPOT {
                 amount *= cone(-dot(lamp.direction, normal(away)), lamp.cone);
             }

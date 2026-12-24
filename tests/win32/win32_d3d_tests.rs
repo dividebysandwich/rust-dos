@@ -7945,7 +7945,8 @@ fn retained_lights_together_pass_the_groups_color() {
 
 // Windows 98 SE, fixtures/probe-d3drm-objects. A black group shows a
 // material's highlight alone: white under a directional light, and a 15th
-// of it under a point light 15 away. The mesh holds the material.
+// of it under a point light 15 away, and half of that with a constant
+// attenuation of 2. The mesh holds the material.
 #[test]
 fn a_retained_material_gives_a_group_a_highlight() {
     const MATERIAL: u32 = 0x6c;
@@ -7962,6 +7963,9 @@ fn a_retained_material_gives_a_group_a_highlight() {
         retained_look(a, l, c, SEEN)?;
         retained_lamp(a, l, c, 1)?;
         retained_look(a, l, c, SEEN + 4)?;
+        // SetConstantAttenuation of the point light.
+        c.com(a, l, 0x68, 17, &[Arg::I(2f32.to_bits())])?;
+        retained_look(a, l, c, SEEN + 20)?;
         retained_lamp(a, l, c, 3)?;
         retained_look(a, l, c, SEEN + 8)?;
         // The program's two references. The mesh keeps its own.
@@ -7979,8 +7983,8 @@ fn a_retained_material_gives_a_group_a_highlight() {
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
     assert_eq!(other, [2, 1], "{r:X?}");
     assert_eq!(peek(&cpu, base + SAME), peek(&cpu, base + MATERIAL));
-    let seen: Vec<u32> = (0..5).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
-    assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0], "{seen:X?}");
+    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0, 0x0841], "{seen:X?}");
 }
 
 // A group that is out of the view isn't lit or sent, which a program must
@@ -8243,6 +8247,11 @@ fn retained_frames_go_where_other_frames_say_like_windows() {
         c.com(a, l, C, 61, &[Arg::I(0), x, y, z])?;
         c.com(a, l, B, 36, &[Arg::Val(C), Arg::I(0), Arg::I(0)])?;
         read(a, c)?;
+        // Straight above, where the axis that would be up is in line.
+        let [x, y, z] = [-9., 15., 15.].map(real);
+        c.com(a, l, C, 61, &[Arg::I(0), x, y, z])?;
+        c.com(a, l, B, 36, &[Arg::Val(C), Arg::I(0), Arg::I(0)])?;
+        read(a, c)?;
         c.com(a, l, B, 14, &[Arg::I(0), Arg::At(NONE)])?;
         let [x, y, z, angle] = [0., 3., 0., 0.25].map(real);
         c.com(a, l, B, 62, &[Arg::Val(A), x, y, z, angle])?;
@@ -8268,6 +8277,7 @@ fn retained_frames_go_where_other_frames_say_like_windows() {
             [-0.64018, 0., -0.76822], [0.58021, 0.65542, -0.48351],
             [0.50351, -0.75526, -0.41959], there,
         ]),
+        ("look up", [[0., 0., -1.], [-1., 0., 0.], [0., 1., 0.], there]),
         ("move", [
             [0., 1.9378, -0.49481], [-2., 0., 0.], [0., 0.49481, 1.9378], [-3., 4., 9.],
         ]),

@@ -9,6 +9,10 @@ back buffer that follow each drawn line are those of `render.c` in
 `fixtures/probe-d3drm-render`. Matrices and vectors are logged as the
 words of their floats.
 
+`slants.c` gives SetOrientation vectors that are in line, or nearly, and
+has a frame look along another's axes, or beside them. Its log is
+`slants-win98se.txt`, from `C:\SLANTS.TXT`.
+
 `through.c` draws groups with an alpha of less than 1 in front of others,
 in each render mode of the device and in both orders. It builds and runs
 the same way, to `C:\THROUGH.TXT`, and its log is `through-win98se.txt`.
@@ -31,8 +35,14 @@ frame is.
   included. The frame keeps its turn and size.
 - SetOrientation gives the frame the axes up x direction, up and direction
   in the reference's space, and the reference's size. The frame keeps its
-  place. The up vector is made square to the direction. A vector of length
-  0 counts as (1, 0, 0), and two in line give 0x88760316.
+  place. The up vector is made square to the direction. A direction of
+  length 0 counts as (1, 0, 0). Two equal vectors give 0x88760316, and two
+  others in line don't: what is left of the up vector after rounding
+  becomes the axis, or (1, 0, 0) if nothing is. The axes then needn't be
+  square to each other.
+- The steps are: the direction by its length, both rounded to floats, the
+  up vector less its part along that without rounding, and the rest by
+  its length, again as floats. That gives all 94 orientations of the log.
 - GetOrientation gives both vectors with a length of 1. The frame itself
   as the reference gives 0x88760316, and null outputs raise an access
   violation.
@@ -42,6 +52,11 @@ frame is.
   the constraint: 0 the reference's y axis, 1 its z axis turned round, and
   2 the z axis x the direction. Others give 0x88760316. A frame that looks
   at itself looks along the x axis.
+- Where that axis is in line with the direction, another is up: for 0 the
+  z axis x the direction, for 1 the direction x the x axis, and for 2 the
+  y axis. It changes where the direction's part along the axis is 1 as a
+  float, at 0.0003 beside it or a little less. The turn that the frame had
+  before doesn't matter.
 - AddTranslation, AddScale and AddRotation combine as AddTransform does.
   An axis of length 0 is the x axis.
 - TransformVectors goes from the frame's space to the reference's, and
@@ -91,7 +106,8 @@ modes the device is left with its depth test on.
 
 A light's setters take any value. A point light's brightness is divided by
 constant + linear x distance + quadratic x distance x distance, at each
-vertex. The range changes nothing. Types past 4 light as a point does.
+vertex, if that is more than 1 (`fades.c` in `fixtures/probe-d3drm-objects`).
+The range changes nothing. Types past 4 light as a point does.
 
 ## What rust-dos does differently
 

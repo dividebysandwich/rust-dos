@@ -8,8 +8,8 @@
 use super::transform::{IDENTITY, Matrix, inverse, moved, product, world};
 use super::{Cpu, PARENT, argument, children, object, transform};
 use crate::win32::d3drm::{
-    BAD_VALUE, Vector, add, com, cross, dot, float, normalize, read_floats, read_quaternion,
-    rotation, scale, scene, sub, write_floats,
+    BAD_VALUE, Vector, add, com, cross, float, normalize, read_floats, read_quaternion, rotation,
+    scale, scene, sub, write_floats,
 };
 
 /// The frame that a call names, with the frame its values are relative
@@ -102,21 +102,35 @@ fn turn(cpu: &mut Cpu, base: u32, reference: u32, rows: [Vector; 3]) -> Option<u
     })
 }
 
+/// The vector of length 1 in the direction of `v`, or the x axis for one
+/// of length 0. Windows rounds the length and the result to floats, and
+/// nothing in between.
+fn unit(v: [f64; 3]) -> Vector {
+    let length = v.iter().map(|c| c * c).sum::<f64>().sqrt() as f32;
+    if length == 0.0 {
+        return [1.0, 0.0, 0.0];
+    }
+    v.map(|c| (c / f64::from(length)) as f32)
+}
+
 /// The axes of a frame that looks along `direction` with `up` above it.
-/// None if the two are in line.
+/// None if the two are the same. Of two others in line, what rounding
+/// leaves decides, so the steps are rounded where Windows does it. They
+/// give each orientation of slants-win98se.txt.
 fn axes(direction: Vector, up: Vector) -> Option<[Vector; 3]> {
-    let (direction, up) = (normalize(direction), normalize(up));
-    let up = sub(up, scale(direction, dot(up, direction)));
-    if dot(up, up) == 0.0 {
+    if direction == up {
         return None;
     }
-    let up = normalize(up);
+    let direction = unit(direction.map(f64::from));
+    let (d, up) = (direction.map(f64::from), up.map(f64::from));
+    let along: f64 = (0..3).map(|i| d[i] * up[i]).sum();
+    let up = unit(std::array::from_fn(|i| up[i] - d[i] * along));
     Some([cross(up, direction), up, direction])
 }
 
 /// SetOrientation(reference, direction, up). The up vector needn't be
-/// square to the direction, and a vector of length 0 counts as the x
-/// axis.
+/// square to the direction, and a direction of length 0 counts as the x
+/// axis, as does an up vector of which nothing is square to it.
 pub(crate) fn set_orientation(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (base, reference) = match frames(cpu, args) {
         Ok(frames) => frames,
@@ -182,10 +196,17 @@ pub(crate) fn look_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = between(cpu, base, reference)?;
     let to = between(cpu, target, reference)?;
     let direction = sub([to[12], to[13], to[14]], [at[12], at[13], at[14]]);
+    let direction = unit(direction.map(f64::from));
+    // Another axis is up where the first is in line with the direction, as
+    // far as floats can tell (slants-win98se.txt).
+    let along = |axis: usize| direction[axis].abs() == 1.0;
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let up = match args[3] {
-        0 => [0.0, 1.0, 0.0],
+        0 if !along(1) => y,
+        1 if along(2) => cross(direction, x),
         1 => [0.0, 0.0, -1.0],
-        2 => cross([0.0, 0.0, 1.0], normalize(direction)),
+        2 if along(2) => y,
+        0 | 2 => cross(z, direction),
         _ => return Some(BAD_VALUE),
     };
     match axes(direction, up) {
@@ -427,4 +448,30 @@ pub(crate) fn points<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u3
         write_floats(cpu, to.wrapping_add(12 * i), &moved(v, &way));
     }
     Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::axes;
+
+    // Windows 98 SE, fixtures/probe-d3drm-places/slants-win98se.txt. An up
+    // vector in line with the direction only fails if it is the same one.
+    // Of another, the rounding that is left decides.
+    #[test]
+    fn an_up_vector_in_line_with_the_direction_gives_windows_axes() {
+        let slope = [1.0, 2.0, 3.0];
+        assert_eq!(axes(slope, slope), None);
+        let left = [0.1883, 0.3766, 0.907];
+        let cases = [
+            ([0.0, 1.0, 0.0], [0.0, 2.0, 0.0], [1.0, 0.0, 0.0]),
+            (slope, [2.0, 4.0, 6.0], left),
+            (slope, [-1.0, -2.0, -3.0], left.map(|v: f32| -v)),
+            ([3.0, 4.0, 0.0], [6.0, 8.0, 0.0], [-0.7761, -0.6306, 0.0]),
+        ];
+        for (direction, up, expected) in cases {
+            let [_, got, _] = axes(direction, up).expect("axes");
+            let near = |i: usize| (got[i] - expected[i]).abs() < 1e-3;
+            assert!((0..3).all(near), "{direction:?}, {up:?}: {got:?}");
+        }
+    }
 }
