@@ -2234,8 +2234,10 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         return None;
     }
     if !display::flips_always_wait(cpu) {
+        // Only a call on that buffer asks for the flip, which can bring
+        // its end forward (`display::flip_pending`).
         let (leaving, _) = display::leaving(cpu)?;
-        return display::flip_pending(cpu).filter(|_| bits == leaving);
+        return (bits == leaving).then(|| display::flip_pending(cpu))?;
     }
     let (leaving, until) = display::leaving(cpu)?;
     if display::flips_hold_video_memory(cpu) {

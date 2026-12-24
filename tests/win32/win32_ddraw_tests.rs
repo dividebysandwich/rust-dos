@@ -1003,21 +1003,24 @@ fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
 /// (`display::picture_pending`). The Voodoo3's driver lets go of the
 /// surfaces when the retrace has begun or up to 0.5 ms later. The ViRGE's
 /// still refuses them then, until a frame after the flip was made, and so
-/// does the S3 here (`fixtures/probe-flip-pending`).
+/// does the S3 here (`fixtures/probe-flip-pending`). The fill of the front
+/// buffer before the wait doesn't ask for the flip, and so doesn't bring
+/// its end forward.
 #[test]
 fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
     use FlipCard::{S3, ToadForce, Voodoo3};
     let (held, busy) = (DDERR_WASSTILLDRAWING, DDERR_NOTLOCKED);
     for until in [DDWAITVB_BLOCKEND, DDWAITVB_BLOCKBEGIN] {
-        shown_after(until, Voodoo3, [0; 6]);
-        shown_after(until, ToadForce, [0; 6]);
-        shown_after(until, S3, [0, 0, held, held, busy, held]);
+        shown_after(until, Voodoo3, [0; 7]);
+        shown_after(until, ToadForce, [0; 7]);
+        shown_after(until, S3, [0, 0, 0, held, held, busy, held]);
     }
 }
 
-fn shown_after(until: u32, card: FlipCard, answers: [u32; 6]) {
+fn shown_after(until: u32, card: FlipCard, answers: [u32; 7]) {
     let mut d = flip_chain_data();
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, FX, 100);
     put32(&mut d, LOCKED, 108);
     let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
         let mut c = Calls { next: 0 };
@@ -1025,6 +1028,9 @@ fn shown_after(until: u32, card: FlipCard, answers: [u32; 6]) {
         let get_back = [Arg::At(CAPS), Arg::At(BACK)];
         c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
         c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        let flags = Arg::I(DDBLT_COLORFILL);
+        let fill = [Arg::I(0), Arg::I(0), Arg::I(0), flags, Arg::At(FX)];
+        c.com(a, l, FRONT, S_BLT, &fill)?;
         let wait = [Arg::I(until), Arg::I(0)];
         c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
         c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
@@ -1036,7 +1042,7 @@ fn shown_after(until: u32, card: FlipCard, answers: [u32; 6]) {
     });
     let mut cpu = machine_with_card("flip_and_frame", program, card);
     run_until_done(&mut cpu, data);
-    let got = results(&mut cpu, data, 12);
+    let got = results(&mut cpu, data, 13);
     assert_eq!(got[6..], answers, "{card:?}, waited for {until}");
 }
 
