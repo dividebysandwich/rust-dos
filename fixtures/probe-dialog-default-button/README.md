@@ -8,12 +8,15 @@ controls get while each opens, the look of the push buttons, the focus and
 DM_GETDEFID, then presses a key and logs the WM_COMMAND it makes. The cases
 vary the buttons, what WM_INITDIALOG returns and does with the focus, and
 the control that has the focus. `sheet.c` does the same with one page of a
-wizard and of a property sheet.
+wizard and of a property sheet. `def16.c` has the main cases of `defbtn.c`
+in a 16-bit program.
 
 ## Results
 
-`defbtn-win98se-86box.txt` and `sheet-win98se-86box.txt` are from Windows
-98 SE in 86Box, on the standard machine of `docs/guest-probes.md`.
+The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
+standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
+built, which expect Windows 4.0 and 3.0, and with the version in the header
+changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
   focus. If it is a push button, it is the default one from then on, also
@@ -25,6 +28,9 @@ wizard and of a property sheet.
   count as other controls.
 - If WM_INITDIALOG returns FALSE, no look changes, whatever it did with
   SetFocus. WM_NEXTDLGCTL moves the look by itself.
+- In a program whose header expects Windows 3.x, 16-bit or 32-bit, a push
+  button that gets the focus gets the look and Enter presses it too, but
+  the template's default button keeps its look beside it.
 - An edit or rich edit control with several lines keeps Enter for itself,
   read-only ones too, so Enter does nothing on a wizard page that opens
   with the focus in one.
