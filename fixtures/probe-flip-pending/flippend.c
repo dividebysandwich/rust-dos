@@ -17,7 +17,7 @@ int _fltused;
 
 static HANDLE out;
 static IDirectDraw7 *dd;
-static IDirectDrawSurface7 *front, *back, *last, *target, *plain, *texture, *memory;
+static IDirectDrawSurface7 *front, *back, *last, *target, *plain, *texture, *depth, *memory;
 static IDirect3D7 *d3d;
 static IDirect3DDevice7 *dev;
 static HWND wnd;
@@ -155,7 +155,8 @@ static HRESULT scene(void)
 enum { NOTHING, CAN_FLIP, FLIP_DONE, LOCK_NOW, LOCK_WAIT, LOCK_PLAIN, BLT_NOW, BLT_WAIT,
        BLT_PLAIN, FAST_NOW, FAST_WAIT, FAST_PLAIN, GET_DC,
        FRONT_NOW, FRONT_LOCK, OTHER_NOW, OTHER_LOCK, OTHER_DC,
-       TEXTURE_NOW, TEXTURE_LOCK, MEMORY_NOW, MEMORY_LOCK, MEMORY_DC, CLEAR, SCENE, OPS, LAST_NOW };
+       TEXTURE_NOW, TEXTURE_LOCK, MEMORY_NOW, MEMORY_LOCK, MEMORY_DC, CLEAR, SCENE, OPS, LAST_NOW,
+       FRONT_DC, TEXTURE_DC, DEPTH_NOW, DEPTH_LOCK, TO_GDI };
 static const char *const op_name[] = {
     "nothing", "GetFlipStatus(CANFLIP)", "GetFlipStatus(ISFLIPDONE)", "Lock(DONOTWAIT)",
     "Lock(WAIT)", "Lock(0)", "Blt(DONOTWAIT)", "Blt(WAIT)", "Blt(0)",
@@ -164,7 +165,8 @@ static const char *const op_name[] = {
     "Lock(0) outside the chain", "GetDC outside the chain",
     "Lock(DONOTWAIT) of a texture", "Lock(0) of a texture", "Lock(DONOTWAIT) in system memory",
     "Lock(0) in system memory", "GetDC in system memory", "Clear", "scene", "",
-    "Lock(DONOTWAIT) of the last back buffer" };
+    "Lock(DONOTWAIT) of the last back buffer", "GetDC of the front", "GetDC of a texture",
+    "Lock(DONOTWAIT) of a Z buffer", "Lock(0) of a Z buffer", "FlipToGDISurface" };
 
 static HRESULT op(int which)
 {
@@ -195,6 +197,11 @@ static HRESULT op(int which)
         return dev ? IDirect3DDevice7_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0) : 1;
     case SCENE: return scene();
     case LAST_NOW: return lock_of(last, DDLOCK_DONOTWAIT);
+    case FRONT_DC: return getdc(front);
+    case TEXTURE_DC: return getdc(texture);
+    case DEPTH_NOW: return lock_of(depth, DDLOCK_DONOTWAIT);
+    case DEPTH_LOCK: return lock_of(depth, 0);
+    case TO_GDI: return IDirectDraw7_FlipToGDISurface(dd);
     }
     return 0;
 }
@@ -389,8 +396,8 @@ static LONG WINAPI fault(EXCEPTION_POINTERS *e)
 }
 
 /* Whether the command line has `word`: "rgb" takes the software device,
- * "sync" runs only `sync`. WIN.INI's run= line passes no arguments, so
- * the program's own name counts: SYNC.EXE. */
+ * "sync" runs only `sync`, and "more" only `more`. WIN.INI's run= line
+ * passes no arguments, so the program's own name counts: SYNC.EXE. */
 static BOOL wants(const char *word)
 {
     const char *c = GetCommandLineA();
@@ -669,6 +676,297 @@ static void sync(void)
     threads(DDFLIP_WAIT);
 }
 
+/* A flip made as a retrace begins, then `which`: whether it shows in that
+ * retrace or waits for the next one. */
+static void blanking(int which)
+{
+    struct sum f, o;
+    DWORD t0, t1, t2;
+    HRESULT rf, ro;
+    int i;
+    zero(&f, sizeof f);
+    zero(&o, sizeof o);
+    for (i = 0; i < ROUNDS; i++) {
+        pump(60);
+        IDirectDraw7_WaitForVerticalBlank(dd, DDWAITVB_BLOCKBEGIN, NULL);
+        t0 = now();
+        rf = flip(DDFLIP_DONOTWAIT);
+        t1 = now();
+        ro = op(which);
+        t2 = now();
+        add(&f, rf, t1 - t0);
+        add(&o, ro, t2 - t1);
+    }
+    say("  WaitForVerticalBlank(BLOCKBEGIN), Flip(20), %s", op_name[which]);
+    show("Flip(20)", &f);
+    show(op_name[which], &o);
+}
+
+/* A flip at the retrace and one without it, then `which`. */
+static void mixed(int which)
+{
+    struct sum o;
+    DWORD t;
+    HRESULT r;
+    int i;
+    zero(&o, sizeof o);
+    for (i = 0; i < ROUNDS; i++) {
+        pump(60);
+        flip(DDFLIP_DONOTWAIT);
+        flip(GAME);
+        t = now();
+        r = op(which);
+        add(&o, r, now() - t);
+    }
+    say("  Flip(20), Flip(28), %s", op_name[which]);
+    show(op_name[which], &o);
+}
+
+/* Lock through the older interfaces after a flip. */
+static void older(void)
+{
+    static const GUID *const ids[] = { &IID_IDirectDrawSurface, &IID_IDirectDrawSurface2,
+                                       &IID_IDirectDrawSurface3, &IID_IDirectDrawSurface4 };
+    static const char *const names[] = { "the back buffer", "the front", "a plain surface",
+                                         "a texture", "a Z buffer" };
+    IDirectDrawSurface7 *const on[] = { back, front, plain, texture, depth };
+    IDirectDrawSurface4 *s;
+    DDSURFACEDESC2 d;
+    struct sum o;
+    HRESULT r;
+    DWORD t;
+    int i, k, n, wait;
+    for (k = 0; k < 4; k++)
+        for (n = 0; n < 5; n++) {
+            if (!on[n] || IDirectDrawSurface7_QueryInterface(on[n], ids[k], (void **)&s))
+                continue;
+            for (wait = 0; wait < 2; wait++) {
+                zero(&o, sizeof o);
+                for (i = 0; i < 8; i++) {
+                    pump(60);
+                    flip(DDFLIP_DONOTWAIT);
+                    zero(&d, sizeof d);
+                    d.dwSize = k == 3 ? sizeof(DDSURFACEDESC2) : sizeof(DDSURFACEDESC);
+                    t = now();
+                    r = IDirectDrawSurface4_Lock(s, NULL, &d, wait ? DDLOCK_WAIT : 0, NULL);
+                    t = now() - t;
+                    if (!r)
+                        IDirectDrawSurface4_Unlock(s, NULL);
+                    add(&o, r, t);
+                }
+                say("  interface %d, Lock(%s) of %s", k + 1, wait ? "WAIT" : "0", names[n]);
+                show("Lock", &o);
+            }
+            IDirectDrawSurface4_Release(s);
+        }
+}
+
+/* The fields of a DDSURFACEDESC2 that Lock changes, from A5 bytes. */
+static void fields(const char *what, BOOL pending, RECT *rect, DWORD flags)
+{
+    DDSURFACEDESC2 d;
+    DWORD *w = (DWORD *)&d;
+    HRESULT r;
+    int i;
+    pump(60);
+    if (pending)
+        flip(DDFLIP_DONOTWAIT);
+    for (i = 0; i < sizeof d / 4; i++)
+        w[i] = 0xA5A5A5A5;
+    d.dwSize = sizeof d;
+    r = IDirectDrawSurface7_Lock(back, rect, &d, flags, NULL);
+    if (!r)
+        IDirectDrawSurface7_Unlock(back, rect);
+    say("  %s = %08lX, lpSurface %s", what, r,
+        (DWORD)d.lpSurface == 0xA5A5A5A5 ? "as it was" : d.lpSurface ? "set" : "0");
+    for (i = 1; i < sizeof d / 4; i++)
+        if (w[i] != 0xA5A5A5A5 && &w[i] != (DWORD *)&d.lpSurface)
+            say("    +%02X = %08lX", i * 4, w[i]);
+}
+
+/* As `other`, but it keeps the buffer for some milliseconds. */
+static DWORD locked_at, unlock_at;
+static DWORD WINAPI keeper(void *any)
+{
+    DDSURFACEDESC2 d;
+    while (!WaitForSingleObject(go, INFINITE)) {
+        zero(&d, sizeof d);
+        d.dwSize = sizeof d;
+        calling = 1;
+        other_result = IDirectDrawSurface7_Lock(back, NULL, &d, DDLOCK_WAIT, NULL);
+        locked_at = now();
+        returned = 1;
+        Sleep(30);
+        unlock_at = now();
+        if (!other_result)
+            IDirectDrawSurface7_Unlock(back, NULL);
+        SetEvent(gone);
+    }
+    return 0;
+}
+
+/* A flip while the second thread's Lock waits. That thread then keeps the
+ * buffer for 30 ms, two frames and more. */
+static void keeps(DWORD flags)
+{
+    struct sum before, during, after;
+    DWORD t, end, id;
+    HANDLE thread;
+    HRESULT r;
+    BOOL waits;
+    int i;
+    zero(&before, sizeof before);
+    zero(&during, sizeof during);
+    zero(&after, sizeof after);
+    go = CreateEventA(NULL, FALSE, FALSE, NULL);
+    gone = CreateEventA(NULL, FALSE, FALSE, NULL);
+    thread = CreateThread(NULL, 0, keeper, NULL, 0, &id);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    for (i = 0; i < 2 * ROUNDS; i++) {
+        pump(60);
+        t = now();
+        while (now() - t < (DWORD)i * 350)
+            ;
+        calling = returned = 0;
+        flip(DDFLIP_DONOTWAIT);
+        SetEvent(go);
+        while (!calling)
+            Sleep(1);
+        waits = !returned;
+        t = now();
+        r = flip(flags);
+        end = now();
+        WaitForSingleObject(gone, INFINITE);
+        if (!waits)
+            continue;
+        if ((LONG)(end - locked_at) < 0)
+            add(&before, r, end - t);
+        else if ((LONG)(end - unlock_at) < 0)
+            add(&during, r, end - t);
+        else
+            add(&after, r, end - t);
+    }
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+    TerminateThread(thread, 0);
+    CloseHandle(thread);
+    CloseHandle(go);
+    CloseHandle(gone);
+    say("  Flip(%02lX) while a Lock waits that then keeps the buffer for 30 ms", flags);
+    if (before.n)
+        show("returned before Lock did", &before);
+    if (during.n)
+        show("returned while the buffer was locked", &during);
+    if (after.n)
+        show("returned after Unlock", &after);
+}
+
+/* A mode change with a flip pending, a new chain, and what it holds. */
+static void change(int which)
+{
+    struct sum m, o, b;
+    DWORD t;
+    HRESULT r;
+    int i;
+    zero(&m, sizeof m);
+    zero(&o, sizeof o);
+    zero(&b, sizeof b);
+    for (i = 0; i < 6; i++) {
+        pump(250);
+        flip(DDFLIP_DONOTWAIT);
+        t = now();
+        r = IDirectDraw7_SetDisplayMode(dd, i & 1 ? W : 640, i & 1 ? H : 480, 16, 0, 0);
+        add(&m, r, now() - t);
+        drop_chain();
+        if (!make_chain(1))
+            return;
+        t = now();
+        r = op(which);
+        add(&o, r, now() - t);
+        t = now();
+        r = flip(DDFLIP_DONOTWAIT);
+        add(&b, r, now() - t);
+    }
+    say("  Flip(20), SetDisplayMode, a new chain, %s, Flip(20)", op_name[which]);
+    show("SetDisplayMode", &m);
+    show(op_name[which], &o);
+    show("Flip(20)", &b);
+}
+
+static void more(void)
+{
+    static const int calls[] = { LOCK_NOW, LOCK_WAIT, GET_DC, OTHER_NOW };
+    static const int one[] = { FRONT_NOW, FRONT_DC, OTHER_NOW, OTHER_LOCK, OTHER_DC, TEXTURE_NOW,
+                               TEXTURE_LOCK, TEXTURE_DC, DEPTH_NOW, DEPTH_LOCK };
+    RECT bad = { 0, 0, 10000, 10000 };
+    DDSURFACEDESC2 d;
+    HRESULT r;
+    int i, n;
+    zero(&d, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    d.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_VIDEOMEMORY;
+    d.dwWidth = d.dwHeight = 64;
+    d.ddpfPixelFormat.dwSize = sizeof d.ddpfPixelFormat;
+    d.ddpfPixelFormat.dwFlags = DDPF_ZBUFFER;
+    d.ddpfPixelFormat.dwZBufferBitDepth = 16;
+    d.ddpfPixelFormat.dwZBitMask = 0xFFFF;
+    r = IDirectDraw7_CreateSurface(dd, &d, &depth, NULL);
+    say("a Z buffer = %08lX", r);
+    if (r)
+        depth = NULL;
+    say("one flip");
+    for (i = 0; i < 10; i++)
+        if (one[i] < DEPTH_NOW || depth)
+            drain(1, DDFLIP_DONOTWAIT, one[i]);
+    say("GetDC after a wait for the retrace");
+    synced(DDWAITVB_BLOCKBEGIN, GET_DC);
+    synced(DDWAITVB_BLOCKEND, GET_DC);
+    say("a flip made in the retrace");
+    for (i = 0; i < 3; i++)
+        blanking(calls[i]);
+    say("flips without the retrace");
+    for (n = 1; n <= 4; n += 3)
+        for (i = 0; i < 4; i++)
+            drain(n, GAME, calls[i]);
+    for (i = 0; i < 4; i++)
+        mixed(calls[i]);
+    say("GetFlipStatus(CANFLIP)");
+    for (n = 1; n <= 6; n++)
+        drain(n, DDFLIP_DONOTWAIT, CAN_FLIP);
+    say("the older interfaces");
+    older();
+    say("what Lock leaves in the DDSURFACEDESC2");
+    fields("Lock(DONOTWAIT) with a flip to show", TRUE, NULL, DDLOCK_DONOTWAIT);
+    fields("Lock(DONOTWAIT) with none", FALSE, NULL, DDLOCK_DONOTWAIT);
+    fields("Lock of a bad rectangle", FALSE, &bad, DDLOCK_DONOTWAIT);
+    fields("Lock(DONOTWAIT) of a bad rectangle with a flip to show", TRUE, &bad,
+           DDLOCK_DONOTWAIT);
+    say("two threads");
+    keeps(DDFLIP_DONOTWAIT);
+    keeps(DDFLIP_WAIT);
+    say("FlipToGDISurface");
+    pair(TO_GDI, DDFLIP_DONOTWAIT);
+    drain(1, DDFLIP_DONOTWAIT, TO_GDI);
+    for (i = 0; i < 2; i++) {
+        struct sum s;
+        DWORD t;
+        zero(&s, sizeof s);
+        for (n = 0; n < ROUNDS; n++) {
+            pump(60);
+            flip(DDFLIP_DONOTWAIT);
+            IDirectDraw7_FlipToGDISurface(dd);
+            t = now();
+            r = op(i ? FLIP_DONE : LOCK_NOW);
+            add(&s, r, now() - t);
+        }
+        say("  Flip(20), FlipToGDISurface, %s", op_name[i ? FLIP_DONE : LOCK_NOW]);
+        show(op_name[i ? FLIP_DONE : LOCK_NOW], &s);
+    }
+    say("a mode change");
+    change(LOCK_NOW);
+    change(FLIP_DONE);
+}
+
 static BOOL make_device(void)
 {
     D3DVIEWPORT7 view;
@@ -777,6 +1075,11 @@ static void run(void)
 
     if (wants("sync")) {
         sync();
+        say("done");
+        return;
+    }
+    if (wants("more")) {
+        more();
         say("done");
         return;
     }
