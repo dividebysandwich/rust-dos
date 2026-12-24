@@ -575,7 +575,7 @@ fn autoexec_lines_queue_before_autoexec_bat() {
     let mut cpu = Cpu::new(base.join("c"));
     cpu.bus.disk.set_current_drive(25); // AUTOEXEC.BAT is found on C: regardless
 
-    cpu.queue_batch_lines(["MOUNT A floppy", "  ", "rem comment", "A:"]);
+    cpu.queue_host_lines(["MOUNT A floppy", "  ", "rem comment", "A:"]);
     assert!(cpu.queue_batch_file("C:\\AUTOEXEC.BAT"));
     assert_eq!(cpu.batch.pending_lines(), ["MOUNT A floppy", "rem comment", "A:", "@ECHO OFF", "REM setup", "GAME"]);
 }
@@ -1150,4 +1150,131 @@ fn output_goes_on_at_the_cursor_a_program_set() {
     cpu.bus.write_8(0x0451, 2);
     rust_dos::video::print_string(&mut cpu, "b");
     assert_eq!(screen(&cpu), "a\n\n          b");
+}
+
+/// Press the keys of `line` and Enter, as a player does, and run the
+/// machine until the line is done.
+fn typed(cpu: &mut Cpu, line: &str) {
+    let run = |cpu: &mut Cpu| {
+        for _ in 0..20 {
+            let end = cpu.bus.clock.icount + 1000;
+            cpu.bus.start_batch(end);
+            rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
+        }
+    };
+    for key in line.bytes().chain([13]) {
+        cpu.bus.keyboard_buffer.push_back(key.into());
+        run(cpu);
+    }
+    for _ in 0..50 {
+        run(cpu);
+    }
+    assert!(cpu.bus.keyboard_buffer.is_empty(), "{}", screen(cpu));
+}
+
+/// Once a program has run, what is typed can be its: MOUNT, IMGMOUNT, BOOT
+/// and MAKEIMG take only what is in the folders the machine was given, and
+/// say where the player mounts others. Before that, and in the player's
+/// own startup commands, everything is mounted.
+#[test]
+fn a_programs_mounts_stay_in_the_given_folders() {
+    let base = scratch("guest_mounts", &["c/GAME", "outside", "other"]);
+    fs::write(base.join("c/HI.COM"), [0xB8, 0x00, 0x4C, 0xCD, 0x21]).unwrap();
+    fs::write(base.join("outside/A.TXT"), "outside").unwrap();
+    fs::write(base.join("c/GAME/A.TXT"), "game").unwrap();
+    let path = |name: &str| format!("\"{}\"", base.join(name).display());
+    let bat = format!("@MOUNT F {}\r\n@MOUNT G {}\r\n", path("outside"), path("c/GAME"));
+    fs::write(base.join("c/GO.BAT"), bat).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+    let there = |cpu: &Cpu, drive: u8| cpu.bus.disk.is_mounted(drive);
+
+    // A batch file is anyone's, before a program ran too.
+    typed(&mut cpu, "GO");
+    assert_eq!((there(&cpu, 5), there(&cpu, 6)), (false, true));
+    typed(&mut cpu, &format!("MOUNT D {}", path("outside")));
+    assert!(there(&cpu, 3) && !cpu.guest_ran, "{}", screen(&cpu));
+
+    typed(&mut cpu, "HI");
+    assert!(cpu.guest_ran);
+    typed(&mut cpu, &format!("MOUNT E {}", path("other")));
+    typed(&mut cpu, &format!("MAKEIMG {} -t fd_360kb", path("other/x.img")));
+    assert!(screen(&cpu).contains("the settings window"), "{}", screen(&cpu));
+    typed(&mut cpu, "Y");
+    typed(&mut cpu, &format!("MOUNT D {} -t overlay", path("other")));
+    assert!(!there(&cpu, 4) && fs::read_dir(base.join("other")).unwrap().next().is_none());
+    assert!(cpu.bus.disk.drive_info(3).unwrap().overlay.is_none());
+    // What the player gave before stays theirs to mount again.
+    typed(&mut cpu, "MOUNT -u D");
+    typed(&mut cpu, &format!("MOUNT E {}", path("outside")));
+    typed(&mut cpu, "MOUNT H C:\\GAME");
+    assert_eq!((there(&cpu, 3), there(&cpu, 4), there(&cpu, 7)), (false, true, true));
+    // The settings window's way, and the player's own startup commands.
+    cpu.queue_host_lines([format!("MOUNT D {}", path("other"))]);
+    typed(&mut cpu, "REM");
+    typed(&mut cpu, "REM");
+    assert!(there(&cpu, 3));
+}
+
+/// A folder that AUTOEXEC.BAT can't mount is told of over the picture, with
+/// the line that mounts it in the configuration; one inside C: is mounted.
+#[test]
+fn autoexec_bats_refused_mount_says_where_the_line_goes() {
+    let base = scratch("autoexec_mount", &["c/GAME", "outside"]);
+    let outside = base.join("outside");
+    let lines = format!("@MOUNT E {}\r\n@MOUNT F C:\\GAME\r\n", outside.display());
+    fs::write(base.join("c/AUTOEXEC.BAT"), lines).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+    assert!(cpu.queue_batch_file("C:\\AUTOEXEC.BAT"));
+    for _ in 0..400 {
+        let end = cpu.bus.clock.icount + 1000;
+        cpu.bus.start_batch(end);
+        rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+    }
+    assert!(!cpu.bus.disk.is_mounted(4) && cpu.bus.disk.is_mounted(5));
+    let [(title, detail)] = &cpu.bus.notices[..] else { panic!("{:?}", cpu.bus.notices) };
+    assert_eq!(title, "AUTOEXEC.BAT can't mount drive E:");
+    assert!(detail.contains(&format!("E={}", outside.display())), "{detail}");
+    assert!(detail.contains("[drives]"), "{detail}");
+}
+
+/// With the whole drive as C:, everything on it stays mountable for a
+/// batch file.
+#[test]
+fn a_whole_drive_as_c_keeps_all_of_it_mountable() {
+    let base = scratch("whole_drive", &["GAME"]);
+    let root = std::path::absolute(&base).unwrap().ancestors().last().unwrap().to_path_buf();
+    let guard = rust_dos::host_guard::HostGuard::default();
+    guard.mounted(2, &root, &MountOptions::default(), &[]);
+    assert!(guard.check_mount(4, &base.join("GAME"), MountOptions::default()).is_ok());
+    assert!(guard.check_mount(4, &root, MountOptions::default()).is_ok());
+    #[cfg(windows)]
+    for form in ["C:\\", "C:\\.", "c:/", "\\\\?\\C:\\"] {
+        let guard = rust_dos::host_guard::HostGuard::default();
+        guard.mounted(2, std::path::Path::new(form), &MountOptions::default(), &[]);
+        let windows = std::path::Path::new("C:\\Windows");
+        assert!(guard.check_mount(4, windows, MountOptions::default()).is_ok(), "{form}");
+    }
+}
+
+/// The folder that is C: until the configuration's drives are mounted
+/// isn't the machine's afterwards, and once a game starts, what is typed
+/// can be its profile's keys.
+#[test]
+fn only_what_is_mounted_is_the_machines_once_dos_starts() {
+    let base = scratch("guest_start", &["start", "c", "other"]);
+    let mut cpu = Cpu::new(base.join("start"));
+    let options = MountOptions::default();
+    cpu.bus.mount_drive(2, &base.join("c"), options, true).unwrap();
+    let guard = cpu.bus.disk.guard.clone();
+    assert!(guard.access(&base.join("start")).is_some());
+    cpu.start_dos();
+    assert_eq!(guard.access(&base.join("start")), None);
+    assert!(guard.access(&base.join("c")).is_some());
+
+    assert!(rust_dos::games::start(&mut cpu, &[], None).is_empty());
+    typed(&mut cpu, &format!("MOUNT E \"{}\"", base.join("other").display()));
+    assert!(screen(&cpu).contains("the settings window"), "{}", screen(&cpu));
+    assert!(!cpu.bus.disk.is_mounted(4));
 }
