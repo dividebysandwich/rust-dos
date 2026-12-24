@@ -1,0 +1,121 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 25000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "Escape"
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "Return"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 127,
+     "y": 208
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "teams",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 604,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "shot": "stadium",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 604,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 75000,
+   "shot": "controllers",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 604,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "walk-on",
+   "input": [
+    {
+     "type": "key",
+     "key": "Escape"
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "kick-off"
+  },
+  {
+   "ms": 130000,
+   "shot": "play"
+  }
+ ],
+ "click_settle_ms": 50
+}
