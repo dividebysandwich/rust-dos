@@ -668,7 +668,7 @@ impl DiskController {
                 let here = self.drive(drive).and_then(|d| self.image_files(drive, d.image));
                 let here = here.map_or_else(|| disk.path().to_path_buf(), |(_, written)| written);
                 let shown = |path: &Path| match crate::hostfs::is_layer(path) {
-                    true => crate::hostfs::layer_path(path).display().to_string(),
+                    true => crate::hostfs::layer_path(path),
                     false => display_host_path(path),
                 };
                 let named = named.as_deref().map_or("a disk without a file".to_string(), shown);

@@ -440,8 +440,14 @@ impl Delta {
         if let Some(file) = self.file.borrow().as_ref().filter(|_| self.writable)
             && self.tag.get() == [0; 16]
         {
-            self.tag.set(*uuid::Uuid::new_v4().as_bytes());
-            write_all_at(file, 0, &self.header()).map_err(error)?;
+            // Without one, only its path tells whose snapshots these are.
+            let mut tag = [0u8; 16];
+            if getrandom::fill(&mut tag).is_ok() {
+                self.tag.set(tag);
+                if write_all_at(file, 0, &self.header()).is_err() {
+                    self.tag.set([0; 16]);
+                }
+            }
         }
         let partial = with_suffix(dest, ".partial");
         let copied = match self.file.borrow().is_some() {
