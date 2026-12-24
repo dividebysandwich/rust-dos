@@ -180,6 +180,7 @@ impl Machine {
                 input: None,
                 pad: None,
                 choose_after: false,
+                installs: false,
                 saves_lock: prepared.saves_lock,
                 lan,
             });
@@ -236,6 +237,7 @@ impl Machine {
             input,
             pad,
             choose_after: false,
+            installs: false,
             saves_lock: prepared.saves_lock,
             lan,
         });

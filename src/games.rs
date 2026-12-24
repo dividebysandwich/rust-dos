@@ -984,6 +984,19 @@ pub fn add_manual_file(dir: &Path, id: &str, path: &Path, home: Option<&Path>) -
     hostfs::write(&file, text).map_err(|e| format!("{}: {}", file.display(), e))
 }
 
+/// The drive C: of the game `id`, whose profile `text` is in the games
+/// folder `dir`, as `prepare` and `overlay_drives` have it, without
+/// starting the game. A drive that the start would ask about isn't
+/// looked at.
+pub fn drive_c(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<MountSpec> {
+    let config = config::parse(&looked_at(text, dir, home).0, dir, home);
+    let mut c = config.drive(crate::disk::DRIVE_C)?.clone();
+    if config.game_overlay && c.opts.overlay.is_none() {
+        c.opts.overlay = Some(saves_dir(dir).join(id).join("C"));
+    }
+    Some(c)
+}
+
 /// The folder of the game `id`'s extras, beside its profile in the games
 /// folder `dir`: the documents and pictures in it are its manuals.
 pub fn extras_dir(dir: &Path, id: &str) -> PathBuf {
@@ -1923,6 +1936,9 @@ pub struct ActiveGame {
     /// It is a tool of the game's (its setup program, say): when it ends,
     /// the ways to start the game are offered again.
     pub choose_after: bool,
+    /// Its profile only runs the game's installer yet
+    /// (`make_config::installer_only`).
+    pub installs: bool,
     /// Its saves folder, held while it plays.
     pub saves_lock: Option<SavesLock>,
     /// What it did with the LAN its profile names (`start_lan`), which its
@@ -1984,8 +2000,12 @@ pub fn drives_before(cpu: &Cpu) -> Vec<(u8, Option<MountSpec>)> {
 /// Whether a program has started since `Cpu::programs_loaded` was
 /// `programs_before`, the batch files are done and the prompt is back.
 pub fn ended(cpu: &Cpu, programs_before: u64) -> bool {
-    cpu.programs_loaded > programs_before
-        && !cpu.batch.is_active()
+    cpu.programs_loaded > programs_before && commands_ran(cpu)
+}
+
+/// Whether the batch files are done and the prompt is back.
+fn commands_ran(cpu: &Cpu) -> bool {
+    !cpu.batch.is_active()
         && cpu.pending_command.is_none()
         && cpu.shell_wait.is_none()
         && cpu.shell_idle()
@@ -2104,9 +2124,10 @@ impl ActiveGame {
     /// Whether the game's commands have run, a program among them, and the
     /// prompt is back. A game whose commands only leave it at the prompt
     /// (no program to start) stays with its drives until another is
-    /// launched.
+    /// launched. An installer can be a batch file that only copies, so it
+    /// has ended without a program too.
     pub fn done(&self, cpu: &Cpu) -> bool {
-        ended(cpu, self.programs_before)
+        ended(cpu, self.programs_before) || (self.installs && commands_ran(cpu))
     }
 }
 
@@ -3187,13 +3208,17 @@ mod tests {
             input: None,
             pad: None,
             choose_after: false,
+            installs: false,
             saves_lock: None,
             lan: None,
         };
+        let install = ActiveGame { installs: true, ..game.clone() };
         cpu.queue_batch_lines(["X"]);
+        assert!(!install.done(&cpu));
         assert!(!game.done(&cpu));
         cpu.batch.clear();
         assert!(!game.done(&cpu), "it ran no program: it stays at the prompt");
+        assert!(install.done(&cpu), "a batch file that only copied has installed it");
         cpu.programs_loaded += 1;
         assert!(game.done(&cpu));
     }
