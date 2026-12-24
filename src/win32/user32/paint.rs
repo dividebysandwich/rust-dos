@@ -21,8 +21,8 @@
 use super::message::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -106,9 +106,10 @@ pub struct SavedBits {
     /// The part of `rect` whose pixels aren't what is under the window,
     /// on the screen: where a window above it covered it as it showed,
     /// where a window under it had an update region then, and where a
-    /// window under it moved, showed, hid or was invalidated since
-    /// (`stale_bits_under`). Real Windows keeps the same region with a
-    /// window's saved bits, and invalidates it as the window hides.
+    /// window under it moved, showed, hid, was invalidated or drew since
+    /// (`stale_bits_under`, `drew_under`). Real Windows keeps the same
+    /// region with a window's saved bits, and invalidates it as the
+    /// window hides.
     pub stale: Region,
     /// The visible top-level windows that were under it as it showed,
     /// whose pixels the kept ones hold. One of them that goes above it
@@ -276,6 +277,41 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
         let part = area.and_rect(&s.rect);
         if !part.is_empty() {
             s.stale = s.stale.or(&part);
+        }
+    }
+}
+
+/// A DC of the window `hwnd`, with GetDCEx's `flags`, draws within `at`
+/// on the screen. Where a menu or a dialog with saved bits covers it, the
+/// pixels don't get there, so the kept ones are stale. Windows 98 SE goes
+/// by the bounds of what a DC drew, which its clip region doesn't narrow
+/// (fixtures/probe-savebits-drawing).
+pub(crate) fn drew_under(cpu: &mut Cpu, hwnd: u32, flags: u32, at: Rect) {
+    // More rectangles than this in a stale region, as from a line drawn
+    // point by point, become their bounds. Windows keeps a DC's bounds as
+    // one rectangle from the start.
+    const PIECES: usize = 16;
+    let state = user(cpu);
+    if state.saved_bits.is_empty() || hwnd == 0 || hwnd == DESKTOP || !state.is_visible(hwnd) {
+        return;
+    }
+    let mut at = at.intersect(&if flags & DCX_WINDOW != 0 {
+        state.screen_rect(hwnd)
+    } else {
+        state.screen_client(hwnd)
+    });
+    let mut h = hwnd;
+    while let Some(w) = state.window(h)
+        && w.style & WS_CHILD != 0
+        && w.parent != 0
+    {
+        h = w.parent;
+        at = at.intersect(&state.screen_client(h));
+    }
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
+    for s in &mut state.saved_bits {
+        if s.stale.rects.len() > PIECES {
+            s.stale = Region::from_rect(s.stale.bounds());
         }
     }
 }
@@ -3974,6 +4010,69 @@ mod tests {
         let bits = state.saved_bits.iter().find(|s| s.hwnd == popup);
         assert_eq!(bits.expect("the popup's bits").stale.bounds(), at);
         assert_eq!(area.bounds(), over);
+    }
+
+    /// What a window draws where a CS_SAVEBITS window covers it is stale
+    /// in the kept screen, so that the window paints it when the other one
+    /// hides: buttons enabled under a dialog stayed gray (#678). The
+    /// rectangles are Windows 98 SE's (fixtures/probe-savebits-drawing).
+    #[test]
+    fn drawing_under_saved_bits_makes_them_stale() {
+        use super::super::window::{HWND_TOP, link};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::window::create_desktop(&mut cpu);
+        let mut window = |style: u32, parent: u32, r: Rect| {
+            let state = user(&mut cpu);
+            let client = if parent == DESKTOP {
+                r
+            } else {
+                Rect::sized(0, 0, r.width(), r.height())
+            };
+            let w = Window {
+                style: WS_VISIBLE | style,
+                parent,
+                rect: r,
+                client,
+                ..Window::default()
+            };
+            let h = state.new_window(w).expect("a window");
+            link(state, h, HWND_TOP);
+            h
+        };
+        let frame = window(0, DESKTOP, Rect::new(0, 0, 200, 200));
+        let button = window(WS_CHILD, frame, Rect::new(60, 72, 140, 98));
+        let over = Rect::new(50, 50, 150, 130);
+        let popup = window(0, DESKTOP, over);
+        let mut stale = |hwnd: u32, clip: Option<Rect>, at: Rect, read: bool| {
+            user(&mut cpu).saved_bits = vec![SavedBits {
+                hwnd: popup,
+                rect: over,
+                under: vec![frame],
+                ..SavedBits::default()
+            }];
+            let hdc = window_dc(&mut cpu, hwnd, DCX_CACHE, None);
+            gdi32::dc::with(&mut cpu, hdc, |dc| dc.attrs.clip = clip.map(Region::from_rect));
+            let (x, y) = (at.left as u32, at.top as u32);
+            if read {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x, y]);
+            } else {
+                let (w, h) = (at.width() as u32, at.height() as u32);
+                gdi32::draw::pat_blt(&mut cpu, &[hdc, x, y, w, h, 0x42]);
+            }
+            release(&mut cpu, hdc, false);
+            user(&mut cpu).saved_bits[0].stale.bounds()
+        };
+        let small = Rect::new(60, 60, 70, 70);
+        let all = Rect::new(0, 0, 200, 200);
+        assert_eq!(stale(frame, None, small, false), small);
+        let partly = Rect::new(20, 60, 70, 70);
+        assert_eq!(stale(frame, None, partly, false), Rect::new(50, 60, 70, 70));
+        let beside = Rect::new(10, 10, 30, 30);
+        assert!(stale(frame, None, beside, false).is_empty());
+        assert_eq!(stale(frame, Some(small), all, false), over);
+        assert_eq!(stale(button, None, all, false), Rect::new(60, 72, 140, 98));
+        assert!(stale(frame, None, small, true).is_empty());
+        assert!(stale(popup, None, all, false).is_empty());
     }
 
     /// The glyph `glyph` on a 16 by 14 caption button, a line a row.

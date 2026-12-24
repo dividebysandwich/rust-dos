@@ -1,0 +1,25 @@
+SAVEBITS, nothing drawn: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, GetDC, FillRect wholly under: update region 2 (60,60)-(70,70) pixel C0C0C0
+SAVEBITS, GetDC, FillRect partly under: update region 2 (50,60)-(70,70) pixel C0C0C0
+SAVEBITS, GetDC, FillRect beside: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, GetDC, two FillRects, around the window's corner: update region 3 (50,100)-(100,130) pixel FFFFFF
+SAVEBITS, own DC, FillRect wholly under, no ReleaseDC: update region 2 (60,60)-(70,70) pixel C0C0C0
+SAVEBITS, EnableWindow of a button under: update region 2 (60,72)-(140,98) button 2 (0,0)-(80,26) pixel FFFFFF
+  then the button has 0 pixels of its text's color and 96 of gray text's
+SAVEBITS, SetWindowText of a button under: update region 2 (60,72)-(140,98) button 2 (0,0)-(80,26) pixel FFFFFF
+  then the button has 90 pixels of its text's color and 0 of gray text's
+SAVEBITS, InvalidateRect and WM_PAINT under: update region 2 (60,60)-(70,70) pixel C0C0C0
+SAVEBITS, GetDC of the other window, FillRect wholly under: update region 2 (60,60)-(70,70) pixel C0C0C0
+SAVEBITS, GetDC, drawn and undone before the window shows: update region 1 (0,0)-(0,0) pixel 000000
+SAVEBITS, GetDC before the window shows, FillRect and ReleaseDC under it: update region 2 (60,60)-(70,70) pixel C0C0C0
+SAVEBITS, GetDC, clip region (60,60)-(70,70), FillRect all over: update region 2 (50,50)-(150,130) pixel C0C0C0
+SAVEBITS, BeginPaint of (60,60)-(70,70), FillRect all over: update region 2 (50,50)-(150,130) pixel C0C0C0
+SAVEBITS, GetPixel under: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, BitBlt from a memory DC wholly under: update region 2 (60,60)-(70,70) pixel C0C0C0
+SAVEBITS, TextOut wholly under: update region 2 (60,60)-(96,76) pixel C0C0C0
+SAVEBITS, GetWindowDC, FillRect of (60,60)-(70,70) of the window: update region 1 (0,0)-(0,0) pixel FFFFFF
+plain, nothing drawn: update region 2 (50,50)-(150,130) pixel C0C0C0
+plain, GetDC, FillRect wholly under: update region 2 (50,50)-(150,130) pixel C0C0C0
+a menu, nothing drawn: WM_PAINT of nothing
+a menu, FillRect under: WM_PAINT of (60,60)-(70,70)
+done

@@ -73,9 +73,32 @@ impl Canvas {
         Canvas::open_area(cpu, hdc, bounds, Load::Unread)
     }
 
-    fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
-        let dc = gdi(cpu).dc(hdc)?.clone();
+    /// `open` for a function that only reads the pixels within `bounds`,
+    /// or that finds out from them where it draws, which is no further
+    /// than the DC shows.
+    pub fn open_to_read(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
+        Canvas::open_place(cpu, hdc, bounds, Load::Rows, place)
+    }
+
+    fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
+        let (kind, hwnd, flags) = gdi(cpu).dc(hdc).map(|dc| (dc.kind, dc.hwnd, dc.flags))?;
+        let place = dc::place(cpu, hdc)?;
+        if kind == dc::WINDOW {
+            let (ox, oy) = place.origin;
+            crate::win32::user32::paint::drew_under(cpu, hwnd, flags, bounds.offset(ox, oy));
+        }
+        Canvas::open_place(cpu, hdc, bounds, load, place)
+    }
+
+    fn open_place(
+        cpu: &mut Cpu,
+        hdc: u32,
+        bounds: Rect,
+        load: Load,
+        place: dc::Place,
+    ) -> Option<Canvas> {
+        let dc = gdi(cpu).dc(hdc)?.clone();
         let (ox, oy) = place.origin;
         let b = bounds.offset(ox, oy);
         let rects: Vec<Rect> = place
@@ -4048,7 +4071,7 @@ pub fn get_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(c) = Canvas::open(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let (sx, sy) = c.at(x, y);
@@ -4077,7 +4100,7 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
     let (w, h) = dc::device_size(cpu, &dc);
-    let Some(mut c) = Canvas::open(cpu, hdc, Rect::new(-w, -h, 2 * w, 2 * h)) else {
+    let Some(mut c) = Canvas::open_to_read(cpu, hdc, Rect::new(-w, -h, 2 * w, 2 * h)) else {
         return Some(FALSE);
     };
     let (sx, sy) = c.at(x, y);
