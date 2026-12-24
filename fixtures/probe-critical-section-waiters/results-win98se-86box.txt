@@ -1,0 +1,20 @@
+GetVersion C0000A04
+order: priorities 0 0 0, told to come 0 1 2: got in as they came 10 of 10 times
+order: priorities 0 0 0, told to come 2 0 1: got in as they came 10 of 10 times
+order: priorities 0 0 0, told to come 1 2 0: got in as they came 10 of 10 times
+order: priorities 0 1 2, told to come 0 1 2: got in as they came 10 of 10 times
+order: priorities 2 1 0, told to come 2 0 1: got in as they came 10 of 10 times
+at once: a waiter of priority -1 was in before LeaveCriticalSection returned 0 of 20 times
+at once: a waiter of priority 0 was in before LeaveCriticalSection returned 0 of 20 times
+at once: a waiter of priority 1 was in before LeaveCriticalSection returned 20 of 20 times
+at once: a waiter of priority 2 was in before LeaveCriticalSection returned 20 of 20 times
+at once: a waiter of priority 15 was in before LeaveCriticalSection returned 20 of 20 times
+with Sleep(1), priorities 2 15 1, 2 s: entries many many many
+  counts 490 599 12080291
+with Sleep(1), priorities 0 0 0, 2 s: entries many many many
+  counts 129 132 3905187
+without a pause, priorities 0 0 0, 2 s: entries many many many
+  counts 2364 2277 2043
+without a pause, priorities 1 1 0, 2 s: entries many many many
+  counts 3724 3533 829
+done

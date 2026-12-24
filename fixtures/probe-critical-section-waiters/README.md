@@ -1,0 +1,40 @@
+# The threads that wait for a critical section, on Windows 98 SE
+
+Which of the threads that wait for a critical section gets in when its
+owner leaves it, whether that thread runs before LeaveCriticalSection
+returns, and whether threads that enter it again and again can keep
+another one out. On the built-in Windows they could: two of NHL 2000's
+threads kept out the one that reads its title film, and the game stayed
+black after its licence screens (#5183).
+
+`critsec.c` logs three things:
+
+- `order`: three threads come to a section that the main thread is in,
+  100 ms apart, and each stays in it for 60 ms. The log says how often
+  they got in in the order they had come, for three orders with equal
+  priorities and two with different ones.
+- `at once`: one thread of a given priority waits, and the main thread
+  leaves the section and looks whether the other has been in already.
+- `with Sleep(1)` and `without a pause`: three threads enter and leave the
+  section in loops for two seconds while the main thread spins. The third
+  one doesn't sleep in the first pair. The entries of each are counted:
+  `few` is 20 or fewer.
+
+It writes `C:\PRB\PRB.TXT`. `build.sh` builds `CRITSEC.EXE` with MinGW's
+compiler, without a C runtime.
+
+## The run
+
+Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 through
+`tools/guest_probe.py`, on its standard Windows machine, from a copy of
+an installed disk image. Its log is `results-win98se-86box.txt`.
+
+## Results
+
+- The threads get in in the order they came, whatever their priorities
+  and the order they were made in: 50 of 50 times.
+- A thread of a higher priority than the one that leaves is in before
+  LeaveCriticalSection returns, 20 of 20 times each for priorities 1, 2
+  and 15 above a main thread of 0. One of the same or a lower priority
+  never is.
+- No thread is kept out in any of the four crowds.

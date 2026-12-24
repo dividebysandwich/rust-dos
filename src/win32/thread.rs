@@ -69,6 +69,10 @@ pub const WAIT_IO_COMPLETION: u32 = 0xC0;
 /// alertable.
 pub const APCS: u16 = 138;
 
+/// The first version of the W32 section with the order of the threads that
+/// wait for a critical section (`Wait::place`).
+pub const PLACE_SAVED: u16 = 232;
+
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
 
@@ -120,6 +124,11 @@ pub struct Wait {
     /// The address of the critical section it waits to enter, or 0. The
     /// thread that leaves the section hands it over.
     pub section: u32,
+    /// Its place among the threads that wait for `section`: the one with
+    /// the lowest came first and gets in first
+    /// (`kernel32::sync::critical_section_wake`). All have 0 in a state
+    /// from before it was kept, which leaves them in the threads' order.
+    pub place: Since<PLACE_SAVED, u32>,
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
     pub queue: Option<super::user32::message::QueueWait>,
@@ -323,8 +332,9 @@ struct RotationThread {
     suspended: u32,
     priority: i32,
     exit_code: Option<u32>,
-    /// The wait's objects, timeout, section and whether it waits for all.
-    wait: Option<(Vec<u32>, Option<u64>, u32, bool)>,
+    /// The wait's objects, timeout, section, place among those waiting
+    /// for the section, and whether it waits for all.
+    wait: Option<(Vec<u32>, Option<u64>, u32, u32, bool)>,
     calls: usize,
     apcs: usize,
 }
@@ -402,7 +412,7 @@ pub(crate) fn rotation(win32: &Win32) -> Rotation {
                     wait: thread
                         .wait
                         .as_ref()
-                        .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
+                        .map(|w| (w.objects.clone(), w.deadline, w.section, *w.place, w.all)),
                     calls: thread.calls.len(),
                     apcs: thread.apcs.len(),
                 })
@@ -882,7 +892,8 @@ pub fn preempt(cpu: &mut Cpu) {
     }
 }
 
-/// A call made a thread ready (ResumeThread): if one of a higher priority
+/// A call made a thread ready (ResumeThread, or LeaveCriticalSection's
+/// hand-over): if one of a higher priority
 /// than the running thread is ready, it runs at once, as Windows gives
 /// the processor to the ready thread of the highest priority whenever one
 /// becomes ready, and true. The caller has set its result in EAX: the
@@ -1600,7 +1611,8 @@ crate::state_fields!(Wait {
     timeout_result,
     section,
     queue,
-    alertable
+    alertable,
+    place
 });
 
 /// Move the TIB fields of a state saved before `TIB_98` to where the TIB

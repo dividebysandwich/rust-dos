@@ -5537,6 +5537,104 @@ fn a_resumed_thread_of_a_lower_priority_waits_for_its_turn() {
     assert_eq!(flag_after_resume("resume_lower", -1), 0x01);
 }
 
+/// The exit code of a program whose main thread is in a critical section
+/// while three threads of priority `priority` come to it, thread 2, then
+/// 0, then 1 (they were made 0, 1, 2), and then leaves it: the numbers of
+/// the threads in the order they got in, 2 bits each from the lowest, and
+/// 40h if one was in before LeaveCriticalSection returned.
+fn section_waiters(test: &str, priority: i32) -> u8 {
+    let names: &[&str] = &[
+        "CreateThread",
+        "SetThreadPriority",
+        "ResumeThread",
+        "WaitForMultipleObjects",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "Sleep",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The section at 0, the order at 20h, twice how many got in at 24h,
+    // the threads' handles at 28h.
+    let image = program(BASE, false, imports, &[0; 0x40], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        a.push(l.data)?;
+        a.call(f("InitializeCriticalSection"))?;
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.call(over)?;
+        // The thread adds its number to the order.
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(ecx, dword_ptr(l.at(0x24)))?;
+        a.shl(eax, cl)?;
+        a.or(dword_ptr(l.at(0x20)), eax)?;
+        a.add(dword_ptr(l.at(0x24)), 2)?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        for thread in 0..3u32 {
+            a.push(0)?;
+            a.push(4)?; // CREATE_SUSPENDED
+            a.push(thread)?;
+            a.push(edi)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("CreateThread"))?;
+            a.mov(dword_ptr(l.at(0x28 + 4 * thread)), eax)?;
+            a.push(priority)?;
+            a.push(eax)?;
+            a.call(f("SetThreadPriority"))?;
+        }
+        for thread in [2u32, 0, 1] {
+            a.push(dword_ptr(l.at(0x28 + 4 * thread)))?;
+            a.call(f("ResumeThread"))?;
+            a.push(100)?;
+            a.call(f("Sleep"))?;
+        }
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.mov(ebx, dword_ptr(l.at(0x24)))?;
+        a.push(-1)?;
+        a.push(1)?;
+        a.push(l.at(0x28))?;
+        a.push(3)?;
+        a.call(f("WaitForMultipleObjects"))?;
+        a.mov(eax, dword_ptr(l.at(0x20)))?;
+        a.neg(ebx)?;
+        a.sbb(ebx, ebx)?;
+        a.and(ebx, 0x40)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    run(test, image).0
+}
+
+/// Threads that wait for a critical section get in in the order they
+/// came, as on Windows 98 SE (`fixtures/probe-critical-section-waiters`).
+/// In the threads' order, one was kept out for good by two made before it
+/// that came back again and again: the thread that reads NHL 2000's title
+/// film (#5183). The one that gets in is of the leaving thread's priority,
+/// so it waits for its turn.
+#[test]
+fn a_critical_section_goes_to_the_thread_that_came_first() {
+    assert_eq!(section_waiters("section_order", 0), 0b01_00_10);
+}
+
+/// A thread of a higher priority that waits for a critical section runs
+/// before the LeaveCriticalSection that lets it in returns, as on Windows
+/// 98 SE (`fixtures/probe-critical-section-waiters`), and the order stays
+/// the one the threads came in.
+#[test]
+fn a_thread_of_a_higher_priority_let_into_a_critical_section_runs_at_once() {
+    assert_eq!(section_waiters("section_higher", 1), 0x40 | 0b01_00_10);
+}
+
 /// A program whose one thread waits in a Sleep(0) loop for a flag that
 /// its multimedia timer's function sets 20 ms on: the loop leaves when
 /// the timer comes, skipped or run. The timer's thread keeps the process

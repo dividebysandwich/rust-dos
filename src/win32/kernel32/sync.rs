@@ -5,10 +5,11 @@
 
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error, string_at};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::call::{self, Call};
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
-use crate::win32::{TRAP, process, with_process};
+use crate::win32::{TRAP, Win32, process, with_process};
 
 const INFINITE: u32 = 0xFFFF_FFFF;
 const WAIT_FAILED: u32 = 0xFFFF_FFFF;
@@ -683,6 +684,8 @@ pub(super) fn critical_section_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 /// The owner can't tell: it is 0 both while a thread that left the
 /// section is on its way to the wake and while one that just counted
 /// itself in to a free section is about to write itself there.
+///
+/// The threads that wait get in in the order they came (`Wait::place`).
 pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -697,21 +700,40 @@ pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
         cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
         return Some(0);
     }
+    let last = waiters(&cpu.bus.win32, object).map(|(_, place)| place).max();
     thread::block(
         cpu,
         Wait {
             section: object,
+            place: Since(last.map_or(0, |place| place + 1)),
             ..Wait::default()
         },
     );
     None
 }
 
+/// The threads of the running process that wait for the section `object`:
+/// each one's index and its place among them (`Wait::place`).
+fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '_ {
+    let threads = win32.processes[win32.running].threads.iter().enumerate();
+    threads.filter_map(move |(t, thread)| {
+        let wait = thread.wait.as_ref().filter(|w| w.section == object)?;
+        Some((t, *wait.place))
+    })
+}
+
 /// LeaveCriticalSection's trap, after its code left the section and found
-/// other threads counted in (`LOCK` at 0 or below): the first that waits
-/// for the section, in the threads' order, gets it. With none waiting
-/// yet, one was switched out between its count and its trap, and the
-/// hand-over is kept for the first to reach its trap
+/// other threads counted in (`LOCK` at 0 or below): the one that has
+/// waited for the section the longest gets it, whatever the threads'
+/// priorities, and if its priority is higher than the running thread's it
+/// runs before LeaveCriticalSection returns, as on Windows 98 SE
+/// (`fixtures/probe-critical-section-waiters`). Giving it to the first in
+/// the threads' order kept a thread out for good while two before it came
+/// back again and again: the one that reads NHL 2000's title film from the
+/// disc (#5183).
+///
+/// With none waiting yet, one was switched out between its count and its
+/// trap, and the hand-over is kept for the first to reach its trap
 /// (`critical_section_wait`).
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
@@ -721,19 +743,26 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     }
     let win32 = &mut cpu.bus.win32;
     let p = win32.running;
-    let waiting = win32.processes[p]
-        .threads
-        .iter()
-        .position(|t| t.wait.as_ref().is_some_and(|w| w.section == object));
-    let Some(t) = waiting else {
+    let Some((t, _)) = waiters(win32, object).min_by_key(|&(_, place)| place) else {
         cpu.bus
             .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
         return Some(0);
     };
     thread::end_wait(win32, (p, t), 0);
+    // The others move up, so the places stay small and repeat where the
+    // threads' waits do, which an idle proof compares (`thread::Rotation`).
+    for thread in &mut win32.processes[p].threads {
+        if let Some(wait) = thread.wait.as_mut().filter(|w| w.section == object) {
+            *wait.place = wait.place.saturating_sub(1);
+        }
+    }
     let tib = win32.processes[p].threads[t].tib;
     cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
     cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
+    cpu.set_eax(0);
+    if thread::give_way_to_higher(cpu) {
+        return None;
+    }
     Some(0)
 }
 
