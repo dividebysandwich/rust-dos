@@ -600,11 +600,19 @@ impl DiskController {
         if kind != d.kind {
             return Err(format!("{} can't go in drive {}, which is a {}", path.display(), name, d.kind.name()));
         }
-        d.storage = storage;
-        d.image = index;
-        d.label = Self::label_for(&opts, &volume_label);
+        let old = std::mem::replace(&mut d.storage, storage);
+        let image = std::mem::replace(&mut d.image, index);
+        let label = std::mem::replace(&mut d.label, Self::label_for(&opts, &volume_label));
         d.set_label = None;
-        d.read_only = opts.read_only || !writable;
+        let read_only = std::mem::replace(&mut d.read_only, opts.read_only || !writable);
+        // For a load that fails, as `set_drive` keeps a drive.
+        if let Some(replaced) = &mut self.replaced {
+            let storage = old;
+            let disk =
+                super::state::Replaced::Disk { drive, storage, image, label, read_only };
+            replaced.push(disk);
+        }
+        let d = self.drives[drive as usize].as_mut().unwrap();
         d.media_changed = true;
         let count = d.images.len();
         let current = format!("{}\\{}", name, d.current_dir);
@@ -690,7 +698,7 @@ impl DiskController {
     fn set_drive(&mut self, drive: u8, new: Option<Drive>) {
         let old = std::mem::replace(&mut self.drives[drive as usize], new);
         if let Some(replaced) = &mut self.replaced {
-            replaced.push((drive, old));
+            replaced.push(super::state::Replaced::Drive(drive, old));
         }
     }
 

@@ -32,7 +32,7 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::{FilesOnDiscs, HeldDisk, SavedDisc, SavedImage};
+pub(crate) use state::{FilesOnDiscs, SavedDisc, SavedImage};
 use host_dir::{DirCount, HostDirCache, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
@@ -1278,15 +1278,11 @@ pub struct DiskController {
     /// (`saved_images`).
     pub(crate) images_from_state: Vec<SavedImage>,
     /// The drives that have another image than the state being loaded
-    /// names, and that name (`check_image`).
+    /// names, and the file that its system wrote to (`check_image`).
     other_images: Vec<(u8, Option<PathBuf>)>,
     /// While a state loads, the drives it replaced, the latest last
     /// (`put_drives_back`). None at any other time.
-    replaced: Option<Vec<(u8, Option<Drive>)>>,
-    /// The disk images in the drives before a load that failed, for the
-    /// load that goes back: a booted system's have journals of its writes.
-    /// Empty at any other time.
-    pub(crate) held_disks: Vec<HeldDisk>,
+    replaced: Option<Vec<state::Replaced>>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1373,7 +1369,6 @@ impl DiskController {
             images_from_state: Vec::new(),
             replaced: None,
             other_images: Vec::new(),
-            held_disks: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             listing_notes: RefCell::default(),

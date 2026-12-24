@@ -66,7 +66,6 @@ fn write(cpu: &Cpu, w: &mut Writer) {
 /// tells.
 pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     let before = save(cpu);
-    let disks = cpu.bus.disk.disks_in_drives();
     let discs = cpu.bus.disk.files_on_discs();
     cpu.bus.disk.keep_replaced();
     let loaded = load_sections(cpu, data);
@@ -81,8 +80,6 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.bus.disk.overlays_from_state.clear();
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
-        // The way back needs the disks that were open, with their journals.
-        cpu.bus.disk.held_disks = disks;
         cpu.bus.disk.held_discs = discs;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
@@ -405,11 +402,15 @@ mod tests {
         assert_eq!((on_host(&one), on_host(&two), sector(&turned)), (1, 0xA2, 0xA2));
         drop(turned);
 
-        // Copies of disk 2: as it was mounted, and as the state has it,
-        // which isn't written to.
+        // A copy of disk 2 as it was mounted, maybe the player's clean one:
+        // only once disk 2 itself isn't there any more.
         let mut moved = booted_from(&[&copy], opts());
+        load_with_disks(&mut moved, &state, &file).unwrap_err();
+        assert_eq!((on_host(&copy), sector(&moved)), (2, 2));
+        std::fs::rename(&two, dir.join("away.img")).unwrap();
         load_with_disks(&mut moved, &state, &file).unwrap();
         assert_eq!((on_host(&copy), sector(&moved)), (0xA2, 0xA2));
+        // One as the state has it isn't written to.
         let time = || std::fs::metadata(&saved).unwrap().modified().unwrap();
         let before = time();
         let mut same = booted_from(&[&saved], opts());
@@ -477,6 +478,53 @@ mod tests {
         assert_eq!(sector, [0xE1; 512]);
         assert!(cpu.bus.disk.images(4).is_some() && cpu.bus.disk.images(5).is_none());
         drop((shared, now, cpu));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two setups over one image, each with its own overlay folder: a state
+    /// of the first doesn't replace what the second changed. Moved together
+    /// with its image, the first's folder takes its state again.
+    #[test]
+    fn a_state_doesnt_replace_another_setups_changes() {
+        let dir = crate::test_dir::path("state-setups");
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let file = dir.join("slot.state");
+        std::fs::write(dir.join("games/base.img"), booter(1)).unwrap();
+        let boot = |games: &str, saves: &str| {
+            let games = dir.join(games);
+            let overlay = Some(games.join(saves));
+            let opts = crate::disk::MountOptions { overlay, ..Default::default() };
+            booted_from(&[&games.join("base.img")], opts)
+        };
+        let first = boot("games", "one");
+        write_sector(&first, 0xC1);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        write_sector(&first, 0xC2);
+        drop(first);
+        let second = boot("games", "two");
+        write_sector(&second, 0xC3);
+        drop(second);
+
+        let two = dir.join("games/two/base.img.rdelta");
+        let before = std::fs::read(&two).unwrap();
+        let mut second = boot("games", "two");
+        let refused = load_with_disks(&mut second, &state, &file).unwrap_err().to_string();
+        assert!(refused.contains("one") && refused.contains("two"), "{refused}");
+        assert_eq!(sector(&second), 0xC3);
+        drop(second);
+        assert_eq!(std::fs::read(&two).unwrap(), before);
+
+        std::fs::rename(dir.join("games"), dir.join("moved")).unwrap();
+        let mut second = boot("moved", "two");
+        load_with_disks(&mut second, &state, &file).unwrap_err();
+        assert_eq!(sector(&second), 0xC3);
+        drop(second);
+        for saves in ["one", "new"] {
+            let mut cpu = boot("moved", saves);
+            load_with_disks(&mut cpu, &state, &file).unwrap();
+            assert_eq!(sector(&cpu), 0xC1);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
