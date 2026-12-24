@@ -4732,10 +4732,15 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
         };
         let weight = if bold { 700 } else { face.weight };
         let mut b = logfont(height, 0, weight, charset, face.pitch_family, face.name);
-        b[20] = italic as u8;
-        let f = realize_with(&Log::of(&b), &sys, height, 0, &mut |style| {
+        // Windows gives FFh for an italic font.
+        b[20] = if italic { 0xFF } else { 0 };
+        let mut f = realize_with(&Log::of(&b), &sys, height, 0, &mut |style| {
             outlines::of(cpu, style)
         });
+        if let Some(style) = style_of {
+            (f.height, f.ascent) = truetype::listed_height(style, ENUM_PPEM);
+            f.internal_leading = f.height - ENUM_PPEM;
+        }
         b[0..4].copy_from_slice(&f.height.to_le_bytes());
         (b, f)
     };

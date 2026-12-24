@@ -268,6 +268,15 @@ pub fn size(style: usize, device_height: i32, device_width: i32) -> Size {
     }
 }
 
+/// The font `style`'s height and ascent at `ppem` pixels to the em as an
+/// enumeration gives them: the design's, scaled, where a font that is
+/// selected has VDMX's (fixtures/probe-rasterizer-caps).
+pub fn listed_height(style: usize, ppem: i32) -> (i32, i32) {
+    let f = &data().fonts[style];
+    let ascent = scale(f, f.win_ascent, ppem);
+    (ascent + scale(f, f.win_descent, ppem), ascent)
+}
+
 /// The font `style`'s em, cell height and average width in its design
 /// units, as an enumeration's NEWTEXTMETRIC has them.
 pub fn design_sizes(style: usize) -> (i32, i32, i32) {
