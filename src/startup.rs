@@ -607,11 +607,11 @@ pub(crate) fn game_to_launch(
 }
 
 /// Whether the player is asked about the game's drives outside its folder
-/// before it starts: as it is `new`, or as it can't start without C:.
+/// before it starts: as it is `new`, or as it can't start without them.
 fn must_ask(id: &str, text: &str, dir: &std::path::Path, new: bool) -> bool {
     let home = rust_dos::hostdirs::home_dir();
     let asked = rust_dos::outside_drives::find(id, text, dir, home.as_deref());
-    asked.is_some_and(|asked| new || asked.has_c())
+    asked.is_some_and(|asked| new || asked.needed().is_some())
 }
 
 /// Write the profile `text` in `dir` with the drives of `asked` allowed.

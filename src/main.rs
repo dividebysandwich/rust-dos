@@ -2924,14 +2924,15 @@ fn main() -> Result<ExitCode, String> {
         }
         // A game whose drives are outside its folder: the window asks. With
         // --hidden nobody could answer: it starts without them, and the run
-        // ends with an error if its C: is among them.
+        // ends with an error if its C: or the disk it boots is among
+        // them.
         if let Some(id) = outside.take() {
             let asked = host!().outside_drives(&id);
             if let Some(asked) = asked.as_ref().filter(|_| args.hidden) {
                 startup::tell_left_out(asked);
-                let started = match asked.has_c() {
-                    true => Err(format!("{} can't start without its C:", asked.name)),
-                    false => host!().launch_game(&id),
+                let started = match asked.needed() {
+                    Some(needed) => Err(format!("{} can't start without {needed}", asked.name)),
+                    None => host!().launch_game(&id),
                 };
                 if let Err(e) = started {
                     cpu.bus.log_string(&format!("[CONFIG] {e}"));

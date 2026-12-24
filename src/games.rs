@@ -609,18 +609,23 @@ fn checked_profile<'a>(
     let mut left_out = config::host_code_notes(text);
     let (text, notes) = looked_at(text, dir, home);
     let outside = config::drives_outside(&text);
-    let c = outside.iter().find(|line| config::is_drive_c(line));
-    // The player can have given it another C: since.
-    let has_c = || {
-        config::parse(&text, dir, home)
-            .drive(crate::disk::DRIVE_C)
-            .is_some()
+    // The player can have given it another C:, or disk to boot, since.
+    let missing = |line: &str| {
+        let own = config::parse(&text, dir, home);
+        match config::is_boot(line) {
+            true => !own.autoexec.iter().any(|own| config::is_boot(own)),
+            false => own.drive(crate::disk::DRIVE_C).is_none(),
+        }
     };
-    if let Some(line) = c.filter(|_| !has_c()) {
+    let needed = outside.iter().find_map(|line| {
+        let needed = config::needed_drive(line)?;
+        missing(line).then_some((line, needed))
+    });
+    if let Some((line, needed)) = needed {
         let file = crate::mount::display_host_path(&dir.join(format!("{}.conf", id)));
         let line = crate::outside_drives::shown(line);
         return Err(format!(
-            "{id} doesn't start: its drive C: is outside its own folder ({line}). Starting it \
+            "{id} doesn't start: {needed} is outside its own folder ({line}). Starting it \
              on the settings window's Games page asks whether to allow it (its profile is {file})"
         ));
     }
@@ -2279,7 +2284,7 @@ mod tests {
             cd.display()
         ));
         let asked = crate::outside_drives::find(&id, &old, &games, None).unwrap();
-        assert!(asked.has_c() && asked.drives.len() == 1, "{asked:?}");
+        assert!(asked.needed().is_some() && asked.drives.len() == 1, "{asked:?}");
         assert!(start(&old).is_err());
         // Nor is a C: its folder because nothing else tells where that is.
         let lone = made(format!("C=\"{}\"\n", other.display()));
@@ -2363,7 +2368,7 @@ mod tests {
         assert!(start(&made).is_ok(), "{made}");
 
         let asked = crate::outside_drives::find("a", &whole, &games, None).unwrap();
-        assert!(asked.has_c());
+        assert!(asked.needed().is_some());
         let allowed = crate::outside_drives::allow(&whole, &games, None, &asked);
         assert_eq!(start(&allowed).unwrap().drives.len(), 2, "{allowed}");
         // What is kept for it elsewhere has the same name again, and one of
@@ -2424,18 +2429,21 @@ mod tests {
             let (id, _, _) = import(&games, &conf, None).unwrap();
             let file = games.join(format!("{id}.conf"));
             let text = std::fs::read_to_string(&file).unwrap();
-            let prepared = |text: &str| prepare(&id, &base, text, &games, None).unwrap();
-            let boots = prepared(&text).boots;
+            let prepared = |text: &str| prepare(&id, &base, text, &games, None);
             let asked = crate::outside_drives::find(&id, &text, &games, None);
-            assert_eq!((boots.len(), asked.is_none()), (usize::from(own), own), "{text}");
+            assert_eq!(asked.is_none(), own, "{text}");
             let Some(asked) = asked else {
-                assert!(boots[0].path.ends_with("Game/own.img"));
+                assert!(prepared(&text).unwrap().boots[0].path.ends_with("Game/own.img"));
                 continue;
             };
             assert!(!text.contains("\nboot"), "{text}");
+            // It asks at each start, and says why it doesn't start.
+            assert_eq!(asked.needed(), Some("the disk it boots"));
+            let refused = prepared(&text).err().unwrap();
+            assert!(refused.contains("the disk it boots is outside"), "{refused}");
             assert!(asked.drives[0].writes && asked.drives[0].paths[0].contains("other"));
             let text = crate::outside_drives::allow(&text, &games, None, &asked);
-            assert_eq!(prepared(&text).boots.len(), 1, "{text}");
+            assert_eq!(prepared(&text).unwrap().boots.len(), 1, "{text}");
         }
     }
 

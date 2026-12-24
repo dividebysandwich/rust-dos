@@ -47,11 +47,11 @@ mod settings;
 mod types;
 
 pub(crate) use confine::{
-    confine_but, game_values, resolved, with_whole_paths, without_game_keys,
+    confine_but, game_values, is_boot, resolved, with_whole_paths, without_game_keys,
 };
 pub use confine::{
     Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
-    is_drive_c, is_inside,
+    is_inside, needed_drive,
 };
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,

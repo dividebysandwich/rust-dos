@@ -294,9 +294,21 @@ pub fn allow_drives(text: &str, allowed: &[&str]) -> String {
         .collect()
 }
 
-/// Whether `line`, one of `drives_outside`, is C:.
-pub fn is_drive_c(line: &str) -> bool {
-    key_value(line).and_then(|(key, _)| mount::parse_drive_name(key)) == Some(crate::disk::DRIVE_C)
+/// What a game can't start without, if `line`, one of `drives_outside`, is
+/// that: its C:, or the disk it boots.
+pub fn needed_drive(line: &str) -> Option<&'static str> {
+    if is_boot(line) {
+        return Some("the disk it boots");
+    }
+    let drive = key_value(line).and_then(|(key, _)| mount::parse_drive_name(key));
+    (drive == Some(crate::disk::DRIVE_C)).then_some("its drive C:")
+}
+
+/// Whether `line` is a BOOT command.
+pub(crate) fn is_boot(line: &str) -> bool {
+    let command = line.trim_start().trim_start_matches('@');
+    let verb = command.split_whitespace().next();
+    verb.is_some_and(|verb| verb.eq_ignore_ascii_case("BOOT"))
 }
 
 /// `text` with the relative paths in it that `parse` leaves to the current

@@ -207,7 +207,7 @@ impl ConfigUi {
                 self.game_dialog = Some(GameDialog::new(&host.current_directory()));
             }
             (UiKey::Enter, Some(game)) => {
-                if !self.asks_for_drive_c(&game.id, host) {
+                if !self.asks_for_needed_drive(&game.id, host) {
                     self.launch_selected(&game.id, host);
                 }
             }

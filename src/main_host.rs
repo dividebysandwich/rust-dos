@@ -1011,7 +1011,7 @@ impl Host for MainHost<'_, '_> {
             *self.confirm_launch = Some(id.to_string());
             return Ok("Choose whether to close the running program".to_string());
         }
-        if self.outside_drives(id).is_some_and(|asked| asked.has_c()) {
+        if self.outside_drives(id).is_some_and(|asked| asked.needed().is_some()) {
             *self.outside = Some(id.to_string());
             return Ok("Choose whether the game may use its drives".to_string());
         }

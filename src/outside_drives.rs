@@ -33,9 +33,10 @@ pub struct OutsideDrive {
 }
 
 impl OutsideDrives {
-    /// Whether C: is among them, without which the game doesn't start.
-    pub fn has_c(&self) -> bool {
-        self.drives.iter().any(|d| config::is_drive_c(&d.line))
+    /// The one among them without which the game doesn't start, as a
+    /// message names it.
+    pub fn needed(&self) -> Option<&'static str> {
+        self.drives.iter().find_map(|d| config::needed_drive(&d.line))
     }
 
     /// Each drive on a line, for the terminal.
@@ -66,7 +67,9 @@ pub fn find(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<Out
         .into_iter()
         .filter_map(|line| {
             if let Some(spec) = boot_command::images_named([line.as_str()], &own.drives).first() {
-                return Some(outside_drive(line, spec, false));
+                // Nor is this one if the player gave another disk to boot.
+                let missing = !own.autoexec.iter().any(|own| config::is_boot(own));
+                return missing.then(|| outside_drive(line, spec, false));
             }
             let config = config::parse(&format!("[drives]\n{line}\n"), dir, home);
             // One the parser doesn't take is no drive with its mark away.
@@ -247,7 +250,7 @@ mod tests {
                     #outside C=../DOSGAMES/../DOSGAMES\n#outside D=../CD -t cdrom\n";
         let asked = find("mine", text, &games, None).unwrap();
         assert_eq!(asked.name, "My<U+0009>Game");
-        assert!(asked.has_c());
+        assert!(asked.needed().is_some());
         let [c, d] = &asked.drives[..] else {
             panic!("{asked:?}")
         };
@@ -265,7 +268,7 @@ mod tests {
         );
         assert!(allowed.contains("\n#outside docpath=../CD\n"), "{allowed}");
         assert_eq!(config::drives_outside(&allowed), ["E=../CD"]);
-        assert!(!find("mine", &allowed, &games, None).unwrap().has_c());
+        assert!(!find("mine", &allowed, &games, None).unwrap().needed().is_some());
     }
 
     /// An image's changes are kept in the saves until the game's COMMIT
