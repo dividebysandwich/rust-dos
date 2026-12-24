@@ -396,15 +396,13 @@ fn code_at(cpu: &Cpu, eip: u32, len: usize) -> Option<Vec<u8>> {
 }
 
 /// Whether the instruction at `eip`, which faulted, is one only the
-/// system may run: HLT, IN or OUT, or a move to or from a control
-/// register. CLI and STI go on (`is_interrupt_flag_change`).
+/// system may run and Windows 98 doesn't pass over (`passed_over`): IN,
+/// OUT and their string forms.
 fn privileged(cpu: &Cpu, eip: u32) -> bool {
-    let byte = |at: u32| code_at(cpu, at, 1).map(|b| b[0]);
-    match byte(eip) {
-        Some(0x0F) => matches!(byte(eip.wrapping_add(1)), Some(0x20 | 0x22)),
-        Some(b) => matches!(b, 0xF4 | 0xE4..=0xE7 | 0xEC..=0xEF | 0x6C..=0x6F),
-        None => false,
-    }
+    matches!(
+        code_at(cpu, eip, 1).as_deref(),
+        Some([0xE4..=0xE7 | 0xEC..=0xEF | 0x6C..=0x6F])
+    )
 }
 
 /// The exception code of an FPU error, from the status word's flags.
@@ -438,26 +436,58 @@ fn is_debugger_int(cpu: &Cpu, eip: u32) -> bool {
     code_at(cpu, eip, 2).as_deref() == Some(&[0xCD, 0x68])
 }
 
-/// Whether the instruction at `eip` is CLI or STI. The program runs at
-/// level 3 with IOPL 0, so either is a #GP, which Windows 98's VMM takes
-/// and simulates on the system VM's virtual interrupt flag, as it does
-/// for Win16 code in the same VM: the program goes on after it, with no
-/// exception. SafeDisc 2.30's Windows 9x path (Anachronox) brackets its
-/// writes to the IDT with CLI and STI, and fails its checks when they
-/// raise one. The virtual flag isn't kept here: hardware interrupts
-/// reach the program's process as before.
-fn is_interrupt_flag_change(cpu: &Cpu, eip: u32) -> bool {
-    matches!(code_at(cpu, eip, 1).as_deref(), Some([0xFA | 0xFB]))
+/// The length of the instruction that `code` starts with, if it is one
+/// that only the system may run and that Windows 98 passes over in a
+/// program (fixtures/probe-ring3-privileged). The program runs at level 3
+/// with IOPL 0, so each is a #GP, which the VMM takes, and the program
+/// goes on after the instruction with no exception:
+///
+/// - CLI and STI, which it simulates on the system VM's virtual interrupt
+///   flag, as it does for Win16 code in the same VM. SafeDisc 2.30's
+///   Windows 9x path (Anachronox) brackets its writes to the IDT with
+///   them, and fails its checks when they raise an exception. The virtual
+///   flag isn't kept here: hardware interrupts reach the program's
+///   process as before.
+/// - Moves to and from the control and debug registers, CLTS, INVD and
+///   HLT. None of them does anything: a read leaves the program's
+///   register as it was, and a write leaves the control register so.
+///   Tomb Raider: The Lost Artifact sets a bit of CR4 with them.
+///
+/// The others (WBINVD, INVLPG, RDMSR, WRMSR, LGDT, LIDT, LLDT, LTR, LMSW)
+/// raise an access violation there.
+fn passed_over(code: &[u8]) -> Option<u32> {
+    // Operand and address size, segment, LOCK and REP.
+    let prefixes = code.iter().take_while(|b| {
+        matches!(b, 0x26 | 0x2E | 0x36 | 0x3E | 0x64..=0x67 | 0xF0 | 0xF2 | 0xF3)
+    });
+    let prefixes = prefixes.count();
+    let len = match code[prefixes..] {
+        [0xFA | 0xFB | 0xF4, ..] | [0x0F, 0x06 | 0x08, ..] => {
+            if code[prefixes] == 0x0F { 2 } else { 1 }
+        }
+        // The ModRM byte always names registers, whatever its mod says.
+        [0x0F, 0x20..=0x23, _, ..] => 3,
+        _ => return None,
+    };
+    Some(prefixes as u32 + len)
 }
+
+/// The longest instruction the processor takes.
+const LONGEST: usize = 15;
 
 /// The length of the instruction at `eip` whose #GP, with the error code
 /// `error`, Windows 98's VMM takes without an exception for the program,
-/// which goes on after it: INT 68h (`is_debugger_int`), CLI or STI
-/// (`is_interrupt_flag_change`).
+/// which goes on after it: INT 68h (`is_debugger_int`) or one that it
+/// passes over (`passed_over`).
 fn simulated(cpu: &Cpu, error: Option<u32>, eip: u32) -> Option<u32> {
     match error? {
         DEBUGGER_INT_ERROR if is_debugger_int(cpu, eip) => Some(2),
-        0 if is_interrupt_flag_change(cpu, eip) => Some(1),
+        0 => {
+            // Up to the end of its page, if the next isn't there.
+            let here = LONGEST.min(0x1000 - (eip as usize & 0xFFF));
+            let code = code_at(cpu, eip, LONGEST).or_else(|| code_at(cpu, eip, here))?;
+            passed_over(&code)
+        }
         _ => None,
     }
 }
