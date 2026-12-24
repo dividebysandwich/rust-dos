@@ -397,14 +397,14 @@ impl SoundBlaster {
     fn reset_dsp(&mut self, high_speed_command: bool) {
         // A reset in high-speed mode is how a driver leaves it. Creative's
         // hardware programming guide says it restores the DSP's parameters
-        // to what they were before the mode began, and the DSP took no
-        // command since. The firmware of real cards leaves the rate, the
-        // block size, the speaker's setting and command E2h's sequence
-        // alone, on the SB16 as well, and gives them their start values at
-        // an ordinary reset (fixtures/probe-dsp-identification). An SB16's
-        // speaker setting shows only in command D8h's answer. The transfer,
-        // the pending IRQ and the read buffer go as on any reset, and the
-        // DSP answers AAh, as DOSBox-X does.
+        // to what they were before the mode began, and an SB 2.0 or SB Pro
+        // took no command since. The firmware of real cards leaves the
+        // rate, the block size, the speaker's setting and command E2h's
+        // sequence alone, on the SB16 as well, and gives them their start
+        // values at an ordinary reset (fixtures/probe-dsp-identification).
+        // An SB16's speaker setting shows only in command D8h's answer. The
+        // transfer, the pending IRQ and the read buffer go as on any reset,
+        // and the DSP answers AAh, as DOSBox-X does.
         if high_speed_command {
             self.e2_pending = None;
         } else {

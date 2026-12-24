@@ -51,11 +51,11 @@ keep one rate, which 40h, 41h and 42h all set, so the reset replaces one
 from any of them.
 
 Some resets aren't ordinary: the firmware then leaves all of these alone,
-so the sequence goes on. It tells them by a mark in the DSP's RAM, which it
-clears, so the next reset is an ordinary one. In all four versions the mark
-is there while a high-speed transfer (90h, 91h, 98h or 99h) runs and in the
-DSP's MIDI UART mode (34h to 37h). In 4.05 and 4.13 it seems to be there in
-the MPU-401's UART mode too, which no real card has confirmed.
+so the sequence goes on. It tells them by a mark in the DSP's RAM. In all
+four versions the mark is there while a high-speed transfer (90h, 91h, 98h
+or 99h) runs and in the DSP's MIDI UART mode (34h to 37h). The reset clears
+it, so the next one is ordinary. In 4.05 and 4.13 the mark seems to be there
+in the MPU-401's UART mode too, which no real card has confirmed.
 
 What counts is the moment the reset begins. The DSP is a microcontroller of
 the 8051 family, whose reset leaves its RAM as it is (Philips
