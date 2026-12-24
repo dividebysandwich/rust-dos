@@ -119,6 +119,34 @@ static void write(const char *section, const char *key, const void *from, UINT s
         show(file);
 }
 
+/* The calls that write a string, and a section's lines ("|" for the zero
+   after each), show the file as well. */
+static void string(const char *section, const char *key, const char *value)
+{
+    static char text[64];
+    BOOL r;
+    if (value)
+        lstrcpyA(text, value);
+    r = WritePrivateProfileStringA(copy(0, section), copy(1, key), value ? text : NULL, copy(2, ini));
+    wsprintfA(line, "string [%s] %s=%s: %d\r\n", str(section), str(key), str(value), r);
+    put(line);
+    show(ini);
+}
+
+static void lines(const char *section, const char *with)
+{
+    static char text[64];
+    int i;
+    BOOL r;
+    for (i = 0; with && with[i]; i++)
+        text[i] = with[i] == '|' ? 0 : with[i];
+    text[with ? i : 0] = 0;
+    r = WritePrivateProfileSectionA(copy(0, section), with ? text : NULL, copy(2, ini));
+    wsprintfA(line, "section [%s] %s: %d\r\n", str(section), str(with), r);
+    put(line);
+    show(ini);
+}
+
 static void read(const char *section, const char *key, void *to, UINT size, const char *file)
 {
     struct frame f;
@@ -283,6 +311,74 @@ void start(void)
     fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
     write("a", "k", data, 1, ini);
     write("b", "l", data, 1, ini);
+
+    put("-- the rest of the file, with strings and sections\r\n");
+    {
+        static const char empty[] = "[a]\r\nk=1\r\n\r\nl=2\r\n\r\nm=3\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n";
+        fresh(empty);
+        string("a", "l", "5");
+        string("a", "n", "6");
+        string("a", "l", NULL);
+        string("a", "k", NULL);
+        string("a", "n", NULL);
+        string("b", NULL, NULL);
+        string("c", "k", "7");
+        string("c", NULL, NULL);
+        string("a", "m", NULL);
+        string("a", NULL, NULL);
+        fresh(empty);
+        lines("a", "l=5|x=6|");
+        lines("c", "x=6|");
+        lines("b", NULL);
+        lines("c", NULL);
+        lines("a", "");
+        /* Lines that no write names, with spaces, comments, other ends. */
+        fresh("; x = 1 \r\n[ a ] ; two \r\n  k = 1 \r\n ; y = 2 \r\n[a]\r\nk = 1 ; three\r\n\tl =  \"2\" \r\nm\r\n = 3\r\n[z]\r\nk=1\r\n");
+        string("z", "k", "2");
+        fresh("[a]\nk=1\n\nl=2\n[b]\nk=3\n");
+        string("a", "k", "4");
+        fresh("[a]\r\r\nk=1\r\r\n\r\r\nl=2\r\r\n[b]\r\r\nk=3\r\r\n");
+        string("a", "k", "4");
+        string("a", "n", "5");
+        fresh("[a]\rk=1\r\rl=2\r[b]\rk=3\r");
+        string("a", "k", "4");
+        fresh("[a]\r\n   \r\nk=1\r\n\t\r\n[b]\r\nk=3\r\n");
+        string("a", "k", "4");
+        /* No end after the last line. */
+        fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
+        string("c", "k", "3");
+        fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
+        string("b", NULL, NULL);
+        fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
+        string("b", "k", NULL);
+        fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
+        string("b", "k", "3");
+        fresh("[a]\r\nk=1\r\n[b]");
+        string("b", "k", "3");
+        fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
+        lines("b", "l=3|");
+        fresh("[a]\r\nk=1");
+        lines("b", "l=3|");
+        fresh("[a]\r\nk=1\r\n");
+        lines("b", "l=3|");
+        string("b", "k", "4");
+        string("c", "k", "5");
+        fresh(NULL);
+        lines("b", "l=3|");
+        fresh("; x\r\n\r\n");
+        lines("b", "l=3|");
+        fresh("; x\r\n\r\n");
+        string("b", "l", "3");
+        fresh("\r\n\r\n");
+        string("b", "l", "3");
+        /* A section without lines, before another and at the end. */
+        fresh(empty);
+        lines("a", "");
+        lines("b", "");
+        lines("c", "");
+        fresh("[a]\r\n\r\n; one\r\n\r\nk=1\r\n\r\n; two\r\n\r\n[b]\r\nk=1\r\n");
+        lines("a", "k=2|");
+    }
 
     put("-- wide\r\n");
     SetLastError(777);

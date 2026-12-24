@@ -1,0 +1,383 @@
+-- written
+write [s] k, data, 4 bytes, C:\PRFSTR\T.INI: 1, error 2
+    19 bytes: [s]\r\nk=A5ACB3BABE\r\n
+write [s] k, data, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    19 bytes: [s]\r\nk=A5ACB3BABE\r\n
+write [s] k, data, 3 bytes, C:\PRFSTR\T.INI: 1, error 777
+    17 bytes: [s]\r\nk=A5ACB304\r\n
+write [s] zero, data, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    26 bytes: [s]\r\nk=A5ACB304\r\nzero=00\r\n
+write [s] one, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    36 bytes: [s]\r\nk=A5ACB304\r\nzero=00\r\none=A5A5\r\n
+write [other]  spaced , data, 2 bytes, C:\PRFSTR\T.INI: 1, error 777
+    63 bytes: [s]\r\nk=A5ACB304\r\nzero=00\r\none=A5A5\r\n\r\n[other]\r\n spaced=A5AC51\r\n
+write [S] K, data, 5 bytes, C:\PRFSTR\T.INI: 1, error 777
+    66 bytes: [s]\r\nk=A5ACB3BAC17F\r\nzero=00\r\none=A5A5\r\n\r\n[other]\r\nspaced=A5AC51\r\n
+write [s] , data, 2 bytes, C:\PRFSTR\T.INI: 1, error 777
+    75 bytes: [s]\r\nk=A5ACB3BAC17F\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[other]\r\nspaced=A5AC51\r\n
+write [] k, data, 2 bytes, C:\PRFSTR\T.INI: 1, error 777
+    91 bytes: [s]\r\nk=A5ACB3BAC17F\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[other]\r\nspaced=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    75 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[other]\r\nspaced=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [s] none, NULL, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    75 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[other]\r\nspaced=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [s] k, NULL, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    75 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[other]\r\nspaced=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [other] NULL, data, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    49 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [other] NULL, NULL, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    49 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [NULL] k, data, 4 bytes, C:\PRFSTR\T.INI: 0, error 777
+    49 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [NULL] NULL, NULL, 0 bytes, C:\PRFSTR\T.INI: 0, error 777
+    49 bytes: [s]\r\nzero=00\r\none=A5A5\r\n=A5AC51\r\n\r\n[]\r\nk=A5AC51\r\n
+write [s] k, data, 4 bytes, NULL: 1, error 777
+write [s] k, data, 4 bytes, : 1, error 777
+    no file, error 161
+write [s] k, data, 4 bytes, C:\PRFSTR\NODIR\T.INI: 0, error 3
+    no file, error 3
+write [NULL] NULL, NULL, 0 bytes, NULL: 0, error 777
+-- read back
+write [s] k, data, 4 bytes, C:\PRFSTR\T.INI: 1, error 2
+    19 bytes: [s]\r\nk=A5ACB3BABE\r\n
+write [s] zero, data, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    28 bytes: [s]\r\nk=A5ACB3BABE\r\nzero=00\r\n
+read [s] k, buffer, 4 bytes, C:\PRFSTR\T.INI: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [S] K, buffer, 4 bytes, C:\PRFSTR\T.INI: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [ s] k, buffer, 4 bytes, C:\PRFSTR\T.INI: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [s ] k, buffer, 4 bytes, C:\PRFSTR\T.INI: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [s]  k, buffer, 4 bytes, C:\PRFSTR\T.INI: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [s] k , buffer, 4 bytes, C:\PRFSTR\T.INI: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [s] k, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k, buffer, 5 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] zero, buffer, 0 bytes, C:\PRFSTR\T.INI: 1, error 777, 0 bytes changed, to 0: EE
+read [s] zero, buffer, 1 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] gone, buffer, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] gone, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [gone] k, buffer, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] , buffer, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] NULL, buffer, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [NULL] k, buffer, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [NULL] NULL, buffer, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k, buffer, 4 bytes, C:\PRFSTR\GONE.INI: 0, error 2, 0 bytes changed, to 0: EE
+read [s] k, buffer, 4 bytes, C:\PRFSTR\NODIR\T.INI: 0, error 3, 0 bytes changed, to 0: EE
+read [s] k, buffer, 4 bytes, : 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+read [s] k, buffer, 4 bytes, NULL: 1, error 777, 4 bytes changed, to 4: A5 AC B3 BA EE
+-- values
+<01020306>
+read [s] k0, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k0, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k0, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102abae>
+read [s] k1, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 AB EE
+read [s] k1, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k1, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102ABAE>
+read [s] k2, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 AB EE
+read [s] k2, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k2, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01020307>
+read [s] k3, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k3, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k3, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<010203>
+read [s] k4, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k4, buffer, 2 bytes, C:\PRFSTR\T.INI: 1, error 777, 2 bytes changed, to 2: 01 02 EE
+read [s] k4, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102030606>
+read [s] k5, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k5, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k5, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01020306 >
+read [s] k6, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k6, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k6, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<"01020306">
+read [s] k7, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k7, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k7, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<'01020306'>
+read [s] k8, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k8, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k8, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102030G>
+read [s] k9, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k9, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k9, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01G20306>
+read [s] k10, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k10, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k10, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01 020306>
+read [s] k11, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k11, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k11, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0x01020306>
+read [s] k12, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k12, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k12, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102G306>
+read [s] k13, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k13, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k13, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01020306;x>
+read [s] k14, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k14, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k14, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<>
+read [s] k15, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k15, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k15, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<00>
+read [s] k16, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k16, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k16, buffer, 0 bytes, C:\PRFSTR\T.INI: 1, error 777, 0 bytes changed, to 0: EE
+<01>
+read [s] k17, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k17, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k17, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0>
+read [s] k18, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k18, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k18, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<-1020306>
+read [s] k19, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 61 02 03 EE
+read [s] k19, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k19, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<FFFFFFFD>
+read [s] k20, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: FF FF FF EE
+read [s] k20, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k20, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<ffffFFfd>
+read [s] k21, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: FF FF FF EE
+read [s] k21, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k21, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<G1020306>
+read [s] k22, buffer, 3 bytes, C:\PRFSTR\T.INI: 1, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k22, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k22, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01020306x>
+read [s] k23, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k23, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k23, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<010203:6>
+read [s] k24, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 01 02 03 EE
+read [s] k24, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k24, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102@306>
+read [s] k25, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 01 02 93 EE
+read [s] k25, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k25, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<01:20306>
+read [s] k26, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 01 32 03 EE
+read [s] k26, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k26, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<0102`306>
+read [s] k27, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 01 02 93 EE
+read [s] k27, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k27, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+</1020306>
+read [s] k28, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 81 02 03 EE
+read [s] k28, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k28, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<1G020306>
+read [s] k29, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 10 02 03 EE
+read [s] k29, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k29, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<1:020306>
+read [s] k30, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 13 02 03 EE
+read [s] k30, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k30, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<1@020306>
+read [s] k31, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 19 02 03 EE
+read [s] k31, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k31, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<1-020306>
+read [s] k32, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 16 02 03 EE
+read [s] k32, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k32, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<á1020306>
+read [s] k33, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: A1 02 03 EE
+read [s] k33, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k33, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+<1á020306>
+read [s] k34, buffer, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 3 bytes changed, to 3: 1A 02 03 EE
+read [s] k34, buffer, 2 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k34, buffer, 0 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+-- sizes
+write 100 bytes: 1, error 2
+read [s] k, buffer, 100 bytes, C:\PRFSTR\T.INI: 1, error 777, 99 bytes changed, to 100: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+write 127 bytes: 1, error 777
+read [s] k, buffer, 127 bytes, C:\PRFSTR\T.INI: 1, error 777, 126 bytes changed, to 127: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+write 128 bytes: 1, error 777
+read [s] k, buffer, 128 bytes, C:\PRFSTR\T.INI: 1, error 777, 127 bytes changed, to 128: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+write 200 bytes: 1, error 777
+read [s] k, buffer, 200 bytes, C:\PRFSTR\T.INI: 1, error 777, 199 bytes changed, to 200: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+write 255 bytes: 1, error 777
+read [s] k, buffer, 255 bytes, C:\PRFSTR\T.INI: 1, error 777, 254 bytes changed, to 255: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+write 256 bytes: 1, error 777
+read [s] k, buffer, 256 bytes, C:\PRFSTR\T.INI: 1, error 777, 255 bytes changed, to 256: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+write 1024 bytes: 1, error 777
+read [s] k, buffer, 1024 bytes, C:\PRFSTR\T.INI: 1, error 777, 1020 bytes changed, to 1024: A5 AC B3 BA C1 C8 CF D6 DD E4 EB F2
+    the first and last byte are right
+-- no structure
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    5 bytes: [s]\r\n
+write [s] NULL, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    11 bytes: [s]\r\nl=01\r\n
+write [s] NULL, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    5 bytes: [s]\r\n
+write [s] NULL, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 1 bytes, C:\PRFSTR\T.INI: 0, error 777
+    17 bytes: [s]\r\nk=00\r\nl=01\r\n
+write [s] NULL, NULL, 1 bytes, C:\PRFSTR\T.INI: 0, error 777
+    17 bytes: [s]\r\nk=00\r\nl=01\r\n
+write [s] k, NULL, 2 bytes, C:\PRFSTR\T.INI: 1, error 777
+    5 bytes: [s]\r\n
+write [s] NULL, NULL, 2 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 3 bytes, C:\PRFSTR\T.INI: 1, error 777
+    11 bytes: [s]\r\nl=01\r\n
+write [s] NULL, NULL, 3 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 16 bytes, C:\PRFSTR\T.INI: 1, error 777
+    5 bytes: [s]\r\n
+write [s] NULL, NULL, 16 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 100 bytes, C:\PRFSTR\T.INI: 1, error 777
+    11 bytes: [s]\r\nl=01\r\n
+write [s] NULL, NULL, 100 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 300 bytes, C:\PRFSTR\T.INI: 1, error 777
+    5 bytes: [s]\r\n
+write [s] NULL, NULL, 300 bytes, C:\PRFSTR\T.INI: 0, error 777
+    5 bytes: [s]\r\n
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    11 bytes: [s]\r\nl=01\r\n
+write [s] NULL, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    5 bytes: [s]\r\n
+write [s] NULL, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+write [s] k, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    11 bytes: [s]\r\nl=01\r\n
+write [s] NULL, NULL, 4 bytes, C:\PRFSTR\T.INI: 1, error 777
+    0 bytes: 
+-- the rest of the file
+write [b] k, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    59 bytes: \r\n; first\r\n\r\n[a]\r\nk=1\r\n\r\n\r\n[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\n\r\n
+write [a] m, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    67 bytes: \r\n; first\r\n\r\n[a]\r\nk=1\r\nm=A5A5\r\n\r\n\r\n[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\n\r\n
+write [b] m, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    75 bytes: \r\n; first\r\n\r\n[a]\r\nk=1\r\nm=A5A5\r\n\r\n\r\n[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\nm=A5A5\r\n\r\n
+write [c] m, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    90 bytes: \r\n; first\r\n\r\n[a]\r\nk=1\r\nm=A5A5\r\n\r\n\r\n[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\nm=A5A5\r\n\r\n[c]\r\nm=A5A5\r\n\r\n
+write [a] NULL, NULL, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    68 bytes: \r\n; first\r\n\r\n[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\nm=A5A5\r\n\r\n[c]\r\nm=A5A5\r\n\r\n
+write [a] k, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    21 bytes: [a]\r\nk=A5A5\r\n[b]\r\nk=2
+write [b] l, data, 1 bytes, C:\PRFSTR\T.INI: 1, error 777
+    29 bytes: [a]\r\nk=A5A5\r\n[b]\r\nk=2\r\nl=A5A5
+-- the rest of the file, with strings and sections
+string [a] l=5: 1
+    40 bytes: [a]\r\nk=1\r\n\r\nl=5\r\n\r\nm=3\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+string [a] n=6: 1
+    45 bytes: [a]\r\nk=1\r\n\r\nl=5\r\n\r\nm=3\r\nn=6\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+string [a] l=NULL: 1
+    40 bytes: [a]\r\nk=1\r\n\r\n\r\nm=3\r\nn=6\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+string [a] k=NULL: 1
+    35 bytes: [a]\r\n\r\n\r\nm=3\r\nn=6\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+string [a] n=NULL: 1
+    30 bytes: [a]\r\n\r\n\r\nm=3\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+string [b] NULL=NULL: 1
+    16 bytes: [a]\r\n\r\n\r\nm=3\r\n\r\n
+string [c] k=7: 1
+    28 bytes: [a]\r\n\r\n\r\nm=3\r\n\r\n[c]\r\nk=7\r\n\r\n
+string [c] NULL=NULL: 1
+    16 bytes: [a]\r\n\r\n\r\nm=3\r\n\r\n
+string [a] m=NULL: 1
+    11 bytes: [a]\r\n\r\n\r\n\r\n
+string [a] NULL=NULL: 1
+    0 bytes: 
+section [a] l=5|x=6|: 1
+    31 bytes: [a]\r\nl=5\r\nx=6\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+section [c] x=6|: 1
+    43 bytes: [a]\r\nl=5\r\nx=6\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n\r\n\r\n[c]\r\nx=6
+section [b] NULL: 1
+    25 bytes: [a]\r\nl=5\r\nx=6\r\n\r\n[c]\r\nx=6
+section [c] NULL: 1
+    17 bytes: [a]\r\nl=5\r\nx=6\r\n\r\n
+section [a] : 1
+    5 bytes: [a]\r\n
+string [z] k=2: 1
+    79 bytes: ; x=1 \r\n[ a ] ; two \r\nk=1 \r\n; y=2 \r\n[a]\r\nk=1 ; three\r\nl="2" \r\nm\r\n=3\r\n[z]\r\nk=2\r\n
+string [a] k=4: 1
+    7 bytes: [a]\nk=4
+string [a] k=4: 1
+    33 bytes: [a]\r\r\nk=4\r\n\n\r\r\nl=2\r\r\n[b]\r\r\nk=3\r\r\n
+string [a] n=5: 1
+    38 bytes: [a]\r\r\nk=4\r\n\n\r\r\nl=2\r\rn=5\r\n\n[b]\r\r\nk=3\r\r\n
+string [a] k=4: 1
+    26 bytes: [a]\rk=1\r\rl=2\r[b]\rk=3\r\rk=4\r
+string [a] k=4: 1
+    24 bytes: [a]\r\n\r\nk=4\r\n\r\n[b]\r\nk=3\r\n
+string [c] k=3: 1
+    30 bytes: [a]\r\nk=1\r\n[b]\r\nk=2\r\n\r\n[c]\r\nk=3
+string [b] NULL=NULL: 1
+    10 bytes: [a]\r\nk=1\r\n
+string [b] k=NULL: 1
+    13 bytes: [a]\r\nk=1\r\n[b]
+string [b] k=3: 1
+    18 bytes: [a]\r\nk=1\r\n[b]\r\nk=3
+string [b] k=3: 1
+    18 bytes: [a]\r\nk=1\r\n[b]\r\nk=3
+section [b] l=3|: 1
+    20 bytes: [a]\r\nk=1\r\n[b]\r\nl=3\r\n
+section [b] l=3|: 1
+    20 bytes: [a]\r\nk=1\r\n\r\n[b]\r\nl=3
+section [b] l=3|: 1
+    22 bytes: [a]\r\nk=1\r\n\r\n\r\n[b]\r\nl=3
+string [b] k=4: 1
+    27 bytes: [a]\r\nk=1\r\n\r\n\r\n[b]\r\nl=3\r\nk=4
+string [c] k=5: 1
+    39 bytes: [a]\r\nk=1\r\n\r\n\r\n[b]\r\nl=3\r\nk=4\r\n\r\n[c]\r\nk=5
+section [b] l=3|: 1
+    12 bytes: \r\n\r\n[b]\r\nl=3
+section [b] l=3|: 1
+    19 bytes: ; x\r\n\r\n\r\n\r\n[b]\r\nl=3
+string [b] l=3: 1
+    19 bytes: ; x\r\n\r\n[b]\r\nl=3\r\n\r\n
+string [b] l=3: 1
+    14 bytes: [b]\r\nl=3\r\n\r\n\r\n
+section [a] : 1
+    21 bytes: [a]\r\n\r\n[b]\r\nk=4\r\n\r\n\r\n
+section [b] : 1
+    12 bytes: [a]\r\n\r\n[b]\r\n
+section [c] : 1
+    19 bytes: [a]\r\n\r\n[b]\r\n\r\n\r\n[c]
+section [a] k=2|: 1
+    22 bytes: [a]\r\nk=2\r\n\r\n[b]\r\nk=1\r\n
+-- wide
+WritePrivateProfileStructW: 0, error 120
+GetPrivateProfileStructW: 0, error 120
+-- no buffer
+write [s] k, data, 4 bytes, C:\PRFSTR\T.INI: 1, error 2
+    19 bytes: [s]\r\nk=A5ACB3BABE\r\n
+write [s] zero, data, 0 bytes, C:\PRFSTR\T.INI: 1, error 777
+    28 bytes: [s]\r\nk=A5ACB3BABE\r\nzero=00\r\n
+read [s] gone, NULL, 4 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] k, NULL, 3 bytes, C:\PRFSTR\T.INI: 0, error 777, 0 bytes changed, to 0: EE
+read [s] zero, NULL, 0 bytes, C:\PRFSTR\T.INI: 1, error 777, 0 bytes changed, to 0: EE

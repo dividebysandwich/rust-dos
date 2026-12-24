@@ -24,6 +24,8 @@ struct Entry {
     value: Option<Vec<u8>>,
     /// The empty lines before it, which stay when the file is written.
     before: usize,
+    /// The spaces at its end, which stay with a line that isn't changed.
+    spaces: Vec<u8>,
 }
 
 /// A section, or with no name the lines before the first one.
@@ -34,6 +36,10 @@ struct Section {
     /// The empty lines at its end. They go with it when it is removed, and
     /// a new line goes before them (fixtures/probe-profile-struct).
     after: usize,
+    /// What its first line has behind the ']'.
+    rest: Vec<u8>,
+    /// Its last line, the file's, has no end.
+    open: bool,
 }
 
 fn trim(text: &[u8]) -> &[u8] {
@@ -42,12 +48,19 @@ fn trim(text: &[u8]) -> &[u8] {
 
 /// The first line of `text`, and the text after its end: "\r\n", '\n' or
 /// '\r'.
+///
+/// '\r's before a '\n' are all part of its end: a C program that writes
+/// "\r\n" to a text file makes "\r\r\n".
 fn first_line(text: &[u8]) -> (&[u8], &[u8]) {
     let end = text.iter().position(|&b| b == b'\n' || b == b'\r');
     let Some(end) = end else {
         return (text, &[]);
     };
-    let len = if text[end..].starts_with(b"\r\n") { 2 } else { 1 };
+    let returns = text[end..].iter().take_while(|&&b| b == b'\r').count();
+    let len = match text.get(end + returns) {
+        Some(b'\n') => returns + 1,
+        _ => 1,
+    };
     (&text[..end], &text[end + len..])
 }
 
@@ -57,9 +70,11 @@ fn parse(text: &[u8]) -> Vec<Section> {
     // The text ends at a zero, as Windows reads it as a string.
     let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
     let mut text = &text[..end];
+    let open = text.last().is_some_and(|&b| b != b'\n' && b != b'\r');
     while !text.is_empty() {
         let line;
         (line, text) = first_line(text);
+        let spaces = line[line.trim_ascii_end().len()..].to_vec();
         let line = trim(line);
         let last = sections.last_mut().expect("a section");
         if line.is_empty() {
@@ -71,8 +86,10 @@ fn parse(text: &[u8]) -> Vec<Section> {
             // Windows 98 keeps the spaces inside the brackets: a program
             // asking for "sec" doesn't find "[ sec ]".
             let name = line[1..end.max(1)].to_vec();
+            let rest = line.get(end + 1..).unwrap_or_default();
             sections.push(Section {
                 name: Some(name),
+                rest: if rest.is_empty() { Vec::new() } else { [rest, &spaces].concat() },
                 ..Default::default()
             });
             continue;
@@ -83,15 +100,18 @@ fn parse(text: &[u8]) -> Vec<Section> {
                 key: trim(&line[..at]).to_vec(),
                 value: Some(trim(&line[at + 1..]).to_vec()),
                 before,
+                spaces,
             },
             None => Entry {
                 key: line.to_vec(),
                 value: None,
                 before,
+                spaces,
             },
         };
         last.entries.push(entry);
     }
+    sections.last_mut().expect("a section").open = open;
     sections
 }
 
@@ -102,7 +122,9 @@ fn unparse(sections: &[Section]) -> Vec<u8> {
         if let Some(name) = &section.name {
             out.push(b'[');
             out.extend(name);
-            out.extend(b"]\r\n");
+            out.push(b']');
+            out.extend(&section.rest);
+            out.extend(b"\r\n");
         }
         for entry in &section.entries {
             out.extend(b"\r\n".repeat(entry.before));
@@ -111,21 +133,15 @@ fn unparse(sections: &[Section]) -> Vec<u8> {
                 out.push(b'=');
                 out.extend(value);
             }
+            out.extend(&entry.spaces);
             out.extend(b"\r\n");
         }
         out.extend(b"\r\n".repeat(section.after));
     }
-    out
-}
-
-/// The text of a file that had `old` with its sections now `sections`: a
-/// last line without an end gets none, as on Windows 98.
-fn rewritten(sections: &[Section], old: &[u8]) -> Vec<u8> {
-    let mut text = unparse(sections);
-    if old.last().is_some_and(|&b| b != b'\n' && b != b'\r') && text.ends_with(b"\r\n") {
-        text.truncate(text.len() - 2);
+    if sections.last().is_some_and(|s| s.open) && out.ends_with(b"\r\n") {
+        out.truncate(out.len() - 2);
     }
-    text
+    out
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -237,7 +253,7 @@ fn read(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
                 entries.push(Entry {
                     key: key.into_bytes(),
                     value: Some(value.into_bytes()),
-                    before: 0,
+                    ..Default::default()
                 });
             }
         }
@@ -595,8 +611,7 @@ pub(crate) fn update_profile(
     // A file another program made since a read that lacked it is read,
     // and keeps its keys (`look_again`).
     cpu.bus.disk.look_again();
-    let old = read_file(cpu, &path).unwrap_or_default();
-    let mut sections = parse(&old);
+    let mut sections = parse(&read_file(cpu, &path).unwrap_or_default());
     let i = section_index(&mut sections, section);
     let text = |b: &[u8]| crate::dosstr::from_bytes(b);
     let before: Vec<(String, Option<String>)> = sections[i]
@@ -614,10 +629,10 @@ pub(crate) fn update_profile(
         .map(|(key, value)| Entry {
             key: crate::dosstr::to_bytes(&key),
             value: value.map(|v| crate::dosstr::to_bytes(&v)),
-            before: 0,
+            ..Default::default()
         })
         .collect();
-    let data = rewritten(&sections, &old);
+    let data = unparse(&sections);
     cpu.bus
         .disk
         .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
@@ -751,13 +766,12 @@ fn store(
         set_error(cpu, ERROR_PATH_NOT_FOUND);
         return Some(FALSE);
     }
-    let old = text.as_deref().unwrap_or_default();
-    let mut sections = parse(old);
+    let mut sections = parse(text.as_deref().unwrap_or_default());
     if !change(&mut sections) && !matches!(text, Err(ERROR_FILE_NOT_FOUND)) {
         return Some(TRUE);
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
-    let data = rewritten(&sections, old);
+    let data = unparse(&sections);
     let written = cpu
         .bus
         .disk
@@ -782,10 +796,12 @@ fn section_index(sections: &mut Vec<Section>, name: &[u8]) -> usize {
         let gap = usize::from(sections.iter().any(any));
         let last = sections.last_mut().expect("the lines before the sections");
         let after = std::mem::replace(&mut last.after, gap);
+        let open = std::mem::take(&mut last.open);
         sections.push(Section {
             name: Some(name.trim_ascii_end().to_vec()),
-            entries: Vec::new(),
             after,
+            open,
+            ..Default::default()
         });
         sections.len() - 1
     })
@@ -848,7 +864,7 @@ fn set_string(
             entries.push(Entry {
                 key: key.trim_ascii_end().to_vec(),
                 value: Some(value.to_vec()),
-                before: 0,
+                ..Default::default()
             });
             true
         }
@@ -1021,10 +1037,36 @@ fn write_section(cpu: &mut Cpu, section: u32, lines: u32, file: Option<Vec<u8>>)
         if lines == 0 {
             return set_string(sections, &section, None, None);
         }
-        let i = section_index(sections, &section);
-        sections[i].entries = entries;
+        set_section(sections, &section, entries);
         true
     })
+}
+
+/// Give the section `name` the lines `entries`. As on Windows 98
+/// (fixtures/probe-profile-struct), a section that isn't there goes to the
+/// file's end after a line end and an empty line, also where the file's
+/// last line has its end, and its own last line gets none. In one that is
+/// there the last line has its end, and the empty lines at its end stay
+/// unless the file ends with them.
+fn set_section(sections: &mut Vec<Section>, name: &[u8], entries: Vec<Entry>) {
+    if let Some(i) = position(sections, name) {
+        let last = i + 1 == sections.len();
+        let section = &mut sections[i];
+        section.entries = entries;
+        if last {
+            section.after = 0;
+            section.open = false;
+        }
+        return;
+    }
+    let last = sections.last_mut().expect("the lines before the sections");
+    last.after += if std::mem::take(&mut last.open) { 1 } else { 2 };
+    sections.push(Section {
+        name: Some(name.trim_ascii_end().to_vec()),
+        entries,
+        open: true,
+        ..Default::default()
+    });
 }
 
 pub(super) fn write_private_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1154,39 +1196,163 @@ mod tests {
         }
     }
 
-    /// The lines a write doesn't change stay as they are, empty ones and
-    /// comments with them, as in fixtures/probe-profile-struct ("the rest
-    /// of the file"): a new key goes after the section's last line, a new
-    /// section after the last one with an empty line between, before the
-    /// file's empty lines at its end, and a removed section takes the empty
-    /// lines at its own end with it.
+    /// The writes of fixtures/probe-profile-struct ("the rest of the file")
+    /// to each text, one after another, and the file Windows 98 SE left
+    /// after each. A write has the section, and "key=value", the key alone
+    /// to remove it, or nothing to remove the section; or, for
+    /// WritePrivateProfileSectionA, ":" and the lines, each with a '|'. A
+    /// '\n' stands for "\r\n".
     #[test]
     fn a_write_keeps_the_other_lines() {
-        let write = |old: &str, section: &[u8], key: Option<&[u8]>| {
+        let write = |old: &str, section: &str, what: &str| {
             let mut sections = parse(old.as_bytes());
-            set_string(&mut sections, section, key, key.map(|_| &b"A5A5"[..]));
-            String::from_utf8(rewritten(&sections, old.as_bytes())).unwrap()
+            let section = section.as_bytes();
+            if let Some(lines) = what.strip_prefix(':') {
+                let lines = lines.replace('|', "\r\n");
+                let entries = parse(lines.as_bytes()).remove(0).entries;
+                set_section(&mut sections, section, entries);
+            } else {
+                let (key, value) = match what.split_once('=') {
+                    Some((key, value)) => (key, Some(value.as_bytes())),
+                    None => (what, None),
+                };
+                let key = (!key.is_empty()).then_some(key.as_bytes());
+                set_string(&mut sections, section, key, value);
+            }
+            String::from_utf8(unparse(&sections)).unwrap()
         };
-        let old = "\r\n; first\r\n\r\n[a]\r\nk=1\r\n\r\n\r\n\
-                   [b]\r\n; second\r\nk = 2 \r\n\r\nl=3\r\n\r\n";
-        let b = "[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\n";
-        let text = write(old, b"b", Some(b"k"));
-        let first = "\r\n; first\r\n\r\n";
-        assert_eq!(text, format!("{first}[a]\r\nk=1\r\n\r\n\r\n{b}\r\n"));
-        let text = write(&text, b"a", Some(b"m"));
-        let a = "[a]\r\nk=1\r\nm=A5A5\r\n\r\n\r\n";
-        assert_eq!(text, format!("{first}{a}{b}\r\n"));
-        let text = write(&text, b"b", Some(b"m"));
-        assert_eq!(text, format!("{first}{a}{b}m=A5A5\r\n\r\n"));
-        let text = write(&text, b"c", Some(b"m"));
-        let end = "m=A5A5\r\n\r\n[c]\r\nm=A5A5\r\n\r\n";
-        assert_eq!(text, format!("{first}{a}{b}{end}"));
-        assert_eq!(write(&text, b"a", None), format!("{first}{b}{end}"));
+        let empty = "[a]\nk=1\n\nl=2\n\nm=3\n\n[b]\nk=4\n\n\n";
+        let open = "[a]\nk=1\n[b]\nk=2";
+        let files: &[(&str, &[(&str, &str, &str)])] = &[
+            (
+                "\n; first\n\n[a]\nk=1\n\n\n[b]\n; second\nk = 2 \n\nl=3\n\n",
+                &[
+                    (
+                        "b",
+                        "k=5",
+                        "\n; first\n\n[a]\nk=1\n\n\n[b]\n; second\nk=5\n\nl=3\n\n",
+                    ),
+                    (
+                        "a",
+                        "m=5",
+                        "\n; first\n\n[a]\nk=1\nm=5\n\n\n[b]\n; second\nk=5\n\nl=3\n\n",
+                    ),
+                    (
+                        "b",
+                        "m=5",
+                        "\n; first\n\n[a]\nk=1\nm=5\n\n\n[b]\n; second\nk=5\n\nl=3\nm=5\n\n",
+                    ),
+                    (
+                        "c",
+                        "m=5",
+                        "\n; first\n\n[a]\nk=1\nm=5\n\n\n[b]\n; second\nk=5\n\nl=3\nm=5\n\n[c]\nm=5\n\n",
+                    ),
+                    (
+                        "a",
+                        "",
+                        "\n; first\n\n[b]\n; second\nk=5\n\nl=3\nm=5\n\n[c]\nm=5\n\n",
+                    ),
+                ],
+            ),
+            (
+                empty,
+                &[
+                    ("a", "l=5", "[a]\nk=1\n\nl=5\n\nm=3\n\n[b]\nk=4\n\n\n"),
+                    ("a", "n=6", "[a]\nk=1\n\nl=5\n\nm=3\nn=6\n\n[b]\nk=4\n\n\n"),
+                    ("a", "l", "[a]\nk=1\n\n\nm=3\nn=6\n\n[b]\nk=4\n\n\n"),
+                    ("a", "k", "[a]\n\n\nm=3\nn=6\n\n[b]\nk=4\n\n\n"),
+                    ("a", "n", "[a]\n\n\nm=3\n\n[b]\nk=4\n\n\n"),
+                    ("b", "", "[a]\n\n\nm=3\n\n"),
+                    ("c", "k=7", "[a]\n\n\nm=3\n\n[c]\nk=7\n\n"),
+                    ("c", "", "[a]\n\n\nm=3\n\n"),
+                    ("a", "m", "[a]\n\n\n\n"),
+                    ("a", "", ""),
+                ],
+            ),
+            (
+                empty,
+                &[
+                    ("a", ":l=5|x=6|", "[a]\nl=5\nx=6\n\n[b]\nk=4\n\n\n"),
+                    (
+                        "c",
+                        ":x=6|",
+                        "[a]\nl=5\nx=6\n\n[b]\nk=4\n\n\n\n\n[c]\nx=6",
+                    ),
+                    ("b", "", "[a]\nl=5\nx=6\n\n[c]\nx=6"),
+                    ("c", "", "[a]\nl=5\nx=6\n\n"),
+                    ("a", ":", "[a]\n"),
+                ],
+            ),
+            (
+                "; x = 1 \n[ a ] ; two \n  k = 1 \n ; y = 2 \n[a]\nk = 1 ; three\n\tl =  \"2\" \nm\n = 3\n[z]\nk=1\n",
+                &[(
+                    "z",
+                    "k=2",
+                    "; x=1 \n[ a ] ; two \nk=1 \n; y=2 \n[a]\nk=1 ; three\nl=\"2\" \nm\n=3\n[z]\nk=2\n",
+                )],
+            ),
+            (
+                "[a]\n   \nk=1\n\t\n[b]\nk=3\n",
+                &[("a", "k=4", "[a]\n\nk=4\n\n[b]\nk=3\n")],
+            ),
+            (open, &[("c", "k=3", "[a]\nk=1\n[b]\nk=2\n\n[c]\nk=3")]),
+            (open, &[("b", "", "[a]\nk=1\n")]),
+            (open, &[("b", "k", "[a]\nk=1\n[b]")]),
+            (open, &[("b", "k=3", "[a]\nk=1\n[b]\nk=3")]),
+            (open, &[("b", ":l=3|", "[a]\nk=1\n[b]\nl=3\n")]),
+            ("[a]\nk=1\n[b]", &[("b", "k=3", "[a]\nk=1\n[b]\nk=3")]),
+            ("[a]\nk=1", &[("b", ":l=3|", "[a]\nk=1\n\n[b]\nl=3")]),
+            (
+                "[a]\nk=1\n",
+                &[
+                    ("b", ":l=3|", "[a]\nk=1\n\n\n[b]\nl=3"),
+                    ("b", "k=4", "[a]\nk=1\n\n\n[b]\nl=3\nk=4"),
+                    (
+                        "c",
+                        "k=5",
+                        "[a]\nk=1\n\n\n[b]\nl=3\nk=4\n\n[c]\nk=5",
+                    ),
+                ],
+            ),
+            ("", &[("b", ":l=3|", "\n\n[b]\nl=3")]),
+            ("; x\n\n", &[("b", ":l=3|", "; x\n\n\n\n[b]\nl=3")]),
+            ("; x\n\n", &[("b", "l=3", "; x\n\n[b]\nl=3\n\n")]),
+            ("\n\n", &[("b", "l=3", "[b]\nl=3\n\n\n")]),
+            (
+                empty,
+                &[
+                    ("a", ":", "[a]\n\n[b]\nk=4\n\n\n"),
+                    ("b", ":", "[a]\n\n[b]\n"),
+                    ("c", ":", "[a]\n\n[b]\n\n\n[c]"),
+                ],
+            ),
+            (
+                "[a]\n\n; one\n\nk=1\n\n; two\n\n[b]\nk=1\n",
+                &[("a", ":k=2|", "[a]\nk=2\n\n[b]\nk=1\n")],
+            ),
+        ];
+        for &(old, writes) in files {
+            let mut text = old.replace('\n', "\r\n");
+            for &(section, what, after) in writes {
+                let given = write(&text, section, what);
+                assert_eq!(given, after.replace('\n', "\r\n"), "[{section}] {what} to {text:?}");
+                text = given;
+            }
+        }
+    }
 
-        let text = write("[a]\r\nk=1\r\n[b]\r\nk=2", b"a", Some(b"k"));
-        assert_eq!(text, "[a]\r\nk=A5A5\r\n[b]\r\nk=2");
-        let text = write(&text, b"b", Some(b"l"));
-        assert_eq!(text, "[a]\r\nk=A5A5\r\n[b]\r\nk=2\r\nl=A5A5");
+    /// Files whose lines end otherwise. Windows 98 SE breaks these up
+    /// (fixtures/probe-profile-struct); here their lines stay, with ends
+    /// that Windows writes.
+    #[test]
+    fn a_write_keeps_the_lines_of_files_with_other_line_ends() {
+        for end in ["\n", "\r", "\r\r\n"] {
+            let old = "[a]\nk=1\n\nl=2\n[b]\nk=3\n".replace('\n', end);
+            let mut sections = parse(old.as_bytes());
+            set_string(&mut sections, b"a", Some(b"k"), Some(b"4"));
+            let text = String::from_utf8(unparse(&sections)).unwrap();
+            assert_eq!(text, "[a]\r\nk=4\r\n\r\nl=2\r\n[b]\r\nk=3\r\n", "{end:?}");
+        }
     }
 
     /// The writes of fixtures/probe-profile-key-spaces, each on its own

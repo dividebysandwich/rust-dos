@@ -7,7 +7,8 @@ calls them at its start.
 ## The probe
 
 `prfstr.c` writes structures, reads them back, and reads values that no
-write makes. `sh build.sh` builds `PRFSTR.EXE` with MinGW, without the
+write makes. It then writes strings and sections too, to files with empty
+lines, comments and spaces. `sh build.sh` builds `PRFSTR.EXE` with MinGW, without the
 C library. It logs to `C:\PRFSTR\OUT.TXT`. Its last call reads into a
 NULL buffer, which ends the program with a page fault, so the log has
 no "done" line. `tools/guest_probe.py` runs it:
@@ -27,9 +28,9 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
 - **No structure** (NULL) removes the key whatever the size, and with no
   key the section goes, whatever the structure and size. Some of these
   calls with a size other than 0 fail and change nothing: here those with
-  1 byte, and with no key also 3 and 16 bytes. In an earlier run of a
-  shorter version of the probe one with 4 bytes failed, which succeeds
-  here, so the size alone doesn't decide it. rust-dos never fails them.
+  1 byte, and one of 300 bytes. Two earlier runs, whose logs aren't kept,
+  failed for 1 byte too, and one of them for 3 and 16 bytes and not for
+  300. rust-dos never fails them.
   With no section the call fails.
 - **A read** wants a value of exactly the asked size. Then it writes the
   bytes, and only after that checks the sum: with a wrong one the call
@@ -47,10 +48,23 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
   which rust-dos does, so a file deleted between two calls gives error 2
   here only after a call with no names, which empties that memory
   (`fresh` in the probe).
-- **The other lines of the file** stay as they are, comments and empty
-  lines included, and a last line without an end gets none. A new key
-  goes after the section's last line that isn't empty, and a new section
-  after the last one with an empty line between. The empty lines at a
-  section's end go with it when it is removed.
+- **The other lines of the file** keep their place, comments and empty
+  lines included, also when a string or a section is written. Spaces
+  before a line and around its first `=` go, and those at its end stay.
+  - A new key goes after the section's last line that isn't empty. The
+    empty lines before a key stay when it is removed, and those at a
+    section's end go with the section.
+  - A new section goes after the last one with an empty line between, and
+    the file's empty lines at its end stay behind it.
+  - WritePrivateProfileSection replaces all lines of the section, empty
+    ones and comments too, apart from the empty ones at its end. In the
+    last section of a file those go as well when no lines are written. It
+    puts a new section at the file's very end after a line end and an empty
+    line, whatever is there, with no end after its last line.
+  - A last line without an end gets none from the other writes, unless the
+    section it is in is removed.
+- **Files with other line ends** come out broken: with "\n" alone the first
+  write of a key leaves only the lines before it, and with "\r" alone the
+  key isn't found. rust-dos keeps their lines and writes "\r\n".
 - **No file name**, NULL or empty, is WIN.INI.
 - **The W calls** fail with error 120 (not implemented).
