@@ -2757,6 +2757,66 @@ mod tests {
         assert!(asks(&id, &text).is_some());
     }
 
+    /// A game made from a DOSBox configuration alone is asked about no more
+    /// than once: not about images beside it, and not again about a CD in
+    /// another folder that was allowed as it was imported.
+    #[test]
+    fn a_configurations_game_is_asked_about_once() {
+        let dir = crate::test_dir::path("games").join("once");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["games", "Game", "CDs", "More"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let games = dir.join("games");
+        let sheet = "FILE \"1.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
+        for folder in ["Game", "CDs", "More"] {
+            std::fs::write(dir.join(folder).join("1.bin"), vec![0; 2352]).unwrap();
+            std::fs::write(dir.join(folder).join("game.cue"), sheet).unwrap();
+        }
+        let made = |cd: &str| {
+            let conf = dir.join("Game/dosbox.conf");
+            let text = format!("[autoexec]\nmount c .\nimgmount d {cd} -t cdrom\nc:\ngame\n");
+            std::fs::write(&conf, text).unwrap();
+            let (id, _, _) = import(&games, &conf, None).unwrap();
+            let file = games.join(format!("{id}.conf"));
+            (id, std::fs::read_to_string(file).unwrap())
+        };
+        let start = |id: &str, text: &str| prepare(id, &Settings::default(), text, &games, None);
+        let asks = |id: &str, text: &str| crate::outside_drives::find(id, text, &games, None);
+        let starts_twice = |id: &str, text: &str| {
+            for _ in 0..2 {
+                assert_eq!(asks(id, text), None, "{text}");
+                assert_eq!(start(id, text).unwrap().drives.len(), 2, "{text}");
+            }
+        };
+
+        let (id, text) = made("game.cue");
+        assert!(text.contains("checked=true"), "{text}");
+        starts_twice(&id, &text);
+
+        let (id, text) = made("../CDs/game.cue");
+        let asked = asks(&id, &text).unwrap();
+        assert_eq!(asked.drives.len(), 1);
+        let allowed = crate::outside_drives::allow(&text, &games, None, &asked);
+        starts_twice(&id, &allowed);
+
+        // Another image that the player writes into the profile is theirs.
+        let drive = allowed.lines().find(|line| line.starts_with("D=")).unwrap();
+        let edited = allowed.replace(drive, &drive.replace("CDs", "More"));
+        assert_ne!(edited, allowed);
+        starts_twice(&id, &edited);
+
+        // One that has its data in one more folder is asked about, once.
+        let image = |parent: &str| crate::vhd::make_differencing(4 << 20, 1 << 20, [1; 16], parent);
+        std::fs::write(dir.join("CDs/base.vhd"), image("none.vhd")).unwrap();
+        std::fs::write(dir.join("More/disk.vhd"), image("../CDs/base.vhd")).unwrap();
+        let disk = dir.join("More/disk.vhd").display().to_string();
+        let edited = allowed.replace(drive, &format!("D={disk}"));
+        let asked = asks(&id, &edited).unwrap();
+        let allowed = crate::outside_drives::allow(&edited, &games, None, &asked);
+        starts_twice(&id, &allowed);
+    }
+
     /// A drive that a batch file mounted is one of a batch file's after a
     /// game too.
     #[test]
