@@ -18,7 +18,10 @@ longest and mean time. `8876021C` is `DDERR_WASSTILLDRAWING`. As `MORE.EXE`
 it makes chains in system memory instead, and primary surfaces with a back
 buffer attached by `AddAttachedSurface`, both made through `IDirectDraw`. As
 `ORDER.EXE` it makes attached and complete chains in turn at 16 bits, and
-asks after each only whether flips are queued.
+asks after each only whether flips are queued. As `REST.EXE` it asks what
+the other parts leave out: the calls after a flip that was refused, flips
+that name their buffer, and a surface with `DDSCAPS_3DDEVICE`, a Z buffer
+and a 16-bit texture beside each chain.
 
 `pace.c` measures how fast a program flips that draws each frame in 1, 70
 or 150 locks, as the credits of Enemy Infestation do. The work of a frame
@@ -30,9 +33,9 @@ and 16 bits, through `IDirectDraw` and `IDirectDraw7`.
 Windows 98 SE 4.10.2222 A in 86Box 6.0 (build 9001), on the standard
 machine of `tools/guest_probe.py` with a Voodoo3 3000 PCI at 75 Hz:
 
-- `results-chains-86box.txt`, `results-chains-more-86box.txt` and
-  `results-chains-order-86box.txt`: DirectX 7, 3dfx's driver `3dfx32v3.dll`
-  4.12.1.666.
+- `results-chains-86box.txt`, `results-chains-more-86box.txt`,
+  `results-chains-order-86box.txt` and `results-chains-rest-86box.txt`:
+  DirectX 7, 3dfx's driver `3dfx32v3.dll` 4.12.1.666.
 - `results-pace-86box.txt`: the same machine.
 - `results-pace-86box-dx90c.txt`: DirectX 9.0c with driver 4.11.1.1151, at
   120 Hz. Its first part measured the refresh as 9.1 ms instead of 8.4, so
@@ -44,13 +47,17 @@ With one flip still to show:
 |---|---|---|---|
 | `Flip(20h)` | made at once | refused | refused |
 | `Flip(0)` through `IDirectDraw7` | made at once | waits for the frame | waits for the frame |
-| `Flip(0)` through `IDirectDraw` | not tried | not tried | refused |
+| `Flip(0)` through `IDirectDraw` | made at once (`probe-flip-pending`) | not tried | refused |
+| `Flip(28h)` | made at once | refused | refused |
+| `Flip(8)` | made at once | waits for the frame | waits for the frame |
 | `GetFlipStatus`, both flags | done | still drawing | still drawing |
 | `Lock` of the front buffer | waits | waits | waits |
 | `Lock`, `GetDC` of the buffer still on the screen | wait | wait | wait |
 | of the other back buffer, if there are two | wait | wait | at once |
 | of a plain surface in video memory | wait | at once | at once |
-| of a texture (16 and 32 bits) | waits | waits | waits |
+| of a texture | waits | waits | waits |
+| of a surface with `DDSCAPS_3DDEVICE` | waits | waits | waits |
+| of a Z buffer | waits | at once | at once |
 | of a surface in system memory (`Lock`) | at once | at once | at once |
 | `Blt` to each buffer, `BltFast` to the first back one | at once | at once | at once |
 
@@ -66,8 +73,11 @@ With one flip still to show:
 - **An earlier primary surface can still count.** One with
   `DDSCAPS_3DDEVICE` made without back buffers and released leaves the queue
   on for the chains after it, whatever their caps. It goes off as a chain
-  made whole is released (`results-chains-order-86box.txt`), and with the
-  mode.
+  made whole is released (`results-chains-order-86box.txt`), and a change
+  of the mode leaves it on.
+- **A refused flip moves the hold.** From then on `Lock` and `GetDC` wait for
+  the buffer that the refused flip was to show, the next one or the one it
+  names, and the buffer still on the screen is free. `Blt` goes ahead.
 - **`Lock` of a texture** waits with `DDLOCK_DONOTWAIT` too. Of the other
   surfaces it is refused then.
 - **A flip made as a retrace begins** is still to show for a whole frame, for
@@ -89,10 +99,11 @@ The pace of a chain without `DDSCAPS_3DDEVICE`, in refreshes a frame:
 
 - With one back buffer the first `Lock` of a frame waits until the last
   flip has shown, and the others don't, so each frame takes whole refreshes.
-  With two, `Lock` never waits, and `Flip` does if the last is still to show.
+  With two, `Lock` waits only after a refused flip, and `Flip` waits if the
+  last is still to show.
 - Through `IDirectDraw`, `Flip(0)` with two back buffers and 0.5 refreshes of
   work was refused 30 times in 90. The program goes on and draws over the
-  same buffer.
+  same buffer, whose first `Lock` waits for the flip still to show.
 
 ## The built-in Windows
 
@@ -102,13 +113,14 @@ otherwise than the Voodoo3's driver:
 - The queue holds one flip, and `Flip` waits where the driver takes three
   (`fixtures/probe-flip-pending`).
 - After a flip with `DDFLIP_NOVSYNC` nothing is held or refused.
+- A flip in the retrace that has begun to show the last one waits until the
+  display has taken that one's picture, less than a millisecond.
 - A flip after one that copied from system memory waits until the display
   has shown that copy.
 - A primary surface that was released doesn't count for later chains.
 
-The Banshee does as the Voodoo3, which is a judgement, as is that a texture
-is held at 8 bits too. The ToadForce does as before for every chain, since
-no GeForce was probed.
+The Banshee does as the Voodoo3, which is a judgement. The ToadForce does as
+before for every chain, since no GeForce was probed.
 
 ## Running
 
@@ -133,5 +145,5 @@ rust-dos-lock shared --name guest-probe-chains -- \
 ```
 
 It takes about 14 minutes, as does the program under the name `MORE.EXE`,
-and 2 as `ORDER.EXE`. `pace.exe` writes `C:\PRB\PACE.TXT` and takes about 4
-minutes.
+2 as `ORDER.EXE` and 9 as `REST.EXE`. `pace.exe` writes
+`C:\PRB\PACE.TXT` and takes about 4 minutes.

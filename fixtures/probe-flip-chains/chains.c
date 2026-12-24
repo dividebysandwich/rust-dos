@@ -331,6 +331,145 @@ static IDirectDrawSurface7 *beside(DWORD caps)
     return s;
 }
 
+/* What the other parts leave out, as REST.EXE: a flip, for some a second
+ * one with its own flags and target, and a call that doesn't wait. */
+static IDirectDrawSurface7 *render, *depth, *texture16;
+
+static IDirectDrawSurface7 *formatted(DWORD caps, DWORD kind)
+{
+    IDirectDrawSurface7 *s = NULL;
+    DDSURFACEDESC2 d;
+    HRESULT r;
+    ZeroMemory(&d, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    d.ddsCaps.dwCaps = caps | DDSCAPS_VIDEOMEMORY;
+    d.dwWidth = d.dwHeight = 64;
+    d.ddpfPixelFormat.dwSize = sizeof d.ddpfPixelFormat;
+    d.ddpfPixelFormat.dwFlags = kind;
+    d.ddpfPixelFormat.dwRGBBitCount = 16;
+    d.ddpfPixelFormat.dwRBitMask = kind == DDPF_RGB ? 0xF800 : 0;
+    d.ddpfPixelFormat.dwGBitMask = kind == DDPF_RGB ? 0x7E0 : 0xFFFF;
+    d.ddpfPixelFormat.dwBBitMask = kind == DDPF_RGB ? 0x1F : 0;
+    r = IDirectDraw7_CreateSurface(dd7, &d, &s, NULL);
+    if (r)
+        say("a surface of its own format, caps %X: %08X", caps, r);
+    return s;
+}
+
+enum { R_BACK, R_BACK_NOW, R_LAST_NOW, R_FRONT_NOW, R_PLAIN_NOW, R_BACK_DC, R_BLT_NOW, R_STATUS,
+       R_RENDER, R_DEPTH, R_TEXTURE, R_FLIP_20, R_FLIP_28, R_FLIP_8 };
+static const char *const rest_name[] = { "Lock(WAIT) of the first back buffer",
+    "Lock(DONOTWAIT) of the first back buffer", "Lock(DONOTWAIT) of the last back buffer",
+    "Lock(DONOTWAIT) of the front buffer", "Lock(DONOTWAIT) of a plain surface",
+    "GetDC of the first back buffer", "Blt(DONOTWAIT) to the first back buffer",
+    "GetFlipStatus(ISFLIPDONE)", "Lock(DONOTWAIT) of a surface with DDSCAPS_3DDEVICE",
+    "Lock(DONOTWAIT) of a Z buffer", "Lock(WAIT) of a 16-bit texture", "Flip(20)", "Flip(28)",
+    "Flip(8)" };
+
+static HRESULT rest_op(int which)
+{
+    switch (which) {
+    case R_BACK: return lock(back7, DDLOCK_WAIT);
+    case R_BACK_NOW: return lock(back7, DDLOCK_DONOTWAIT);
+    case R_LAST_NOW: return lock(last, DDLOCK_DONOTWAIT);
+    case R_FRONT_NOW: return lock(front7, DDLOCK_DONOTWAIT);
+    case R_PLAIN_NOW: return lock(plain, DDLOCK_DONOTWAIT);
+    case R_BACK_DC: return dc_of(back7);
+    case R_BLT_NOW: return fill(back7, DDBLT_DONOTWAIT);
+    case R_STATUS: return IDirectDrawSurface7_GetFlipStatus(front7, DDGFS_ISFLIPDONE);
+    case R_RENDER: return lock(render, DDLOCK_DONOTWAIT);
+    case R_DEPTH: return lock(depth, DDLOCK_DONOTWAIT);
+    case R_TEXTURE: return lock(texture16, DDLOCK_WAIT);
+    case R_FLIP_20: return IDirectDrawSurface7_Flip(front7, NULL, DDFLIP_DONOTWAIT);
+    case R_FLIP_28: return IDirectDrawSurface7_Flip(front7, NULL, DDFLIP_DONOTWAIT | DDFLIP_NOVSYNC);
+    default: return IDirectDrawSurface7_Flip(front7, NULL, DDFLIP_NOVSYNC);
+    }
+}
+
+struct step {
+    int first_last;  /* the first flip names the last back buffer */
+    DWORD second;    /* the second flip's flags, 0 for none */
+    int second_last;
+    int which;
+};
+
+static const struct step steps[] = {
+    { 0, 0, 0, R_RENDER }, { 0, 0, 0, R_DEPTH }, { 0, 0, 0, R_TEXTURE },
+    { 0, 0, 0, R_FLIP_28 }, { 0, 0, 0, R_FLIP_8 },
+    { 0, 0x20, 0, R_BACK }, { 0, 0x20, 0, R_BACK_NOW }, { 0, 0x20, 0, R_LAST_NOW },
+    { 0, 0x20, 0, R_FRONT_NOW }, { 0, 0x20, 0, R_PLAIN_NOW }, { 0, 0x20, 0, R_BACK_DC },
+    { 0, 0x20, 0, R_BLT_NOW }, { 0, 0x20, 0, R_STATUS }, { 0, 0x20, 0, R_RENDER },
+    { 0, 0x28, 0, R_BACK_NOW }, { 0, 0x28, 0, R_LAST_NOW },
+    { 0, 0x20, 1, R_BACK_NOW }, { 0, 0x20, 1, R_LAST_NOW },
+    { 1, 0, 0, R_BACK_NOW }, { 1, 0, 0, R_LAST_NOW }, { 1, 0, 0, R_FRONT_NOW },
+    { 1, 0, 0, R_FLIP_20 }, { 1, 0x20, 0, R_BACK_NOW },
+};
+
+static void rest(const struct step *step)
+{
+    struct sum s = { 0 };
+    unsigned __int64 t;
+    HRESULT r, wrong = 0;
+    int i, bad = 0, first = 0, second = 0;
+    if (!last && (step->first_last || step->second_last || step->which == R_LAST_NOW))
+        return;
+    if ((step->which == R_RENDER && !render) || (step->which == R_DEPTH && !depth)
+        || (step->which == R_TEXTURE && !texture16))
+        return;
+    for (i = 0; i < ROUNDS; i++) {
+        pump(60);
+        IDirectDraw7_WaitForVerticalBlank(dd7, DDWAITVB_BLOCKBEGIN, NULL);
+        t = clocks();
+        while (us(t, clocks()) < refresh / 10 + refresh * i / 30)
+            ;
+        first += IDirectDrawSurface7_Flip(front7, step->first_last ? last : NULL, DDFLIP_DONOTWAIT) != 0;
+        if (step->second)
+            second += IDirectDrawSurface7_Flip(front7, step->second_last ? last : NULL, step->second) != 0;
+        t = clocks();
+        r = rest_op(step->which);
+        add(&s, us(t, clocks()));
+        if (r) {
+            bad++;
+            wrong = r;
+        }
+    }
+    if (step->second)
+        say("  Flip(20%s) (%d refused), Flip(%X%s) (%d refused), %s: %u..%u us, mean %u; failed %d (%08X)",
+            step->first_last ? ", the last" : "", first, step->second, step->second_last ? ", the last" : "",
+            second, rest_name[step->which], s.min, s.max, mean(&s), bad, wrong);
+    else
+        say("  Flip(20%s) (%d refused), %s: %u..%u us, mean %u; failed %d (%08X)",
+            step->first_last ? ", the last" : "", first, rest_name[step->which], s.min, s.max, mean(&s),
+            bad, wrong);
+}
+
+/* Whether the queue that a released primary surface left on goes off with
+ * the mode. */
+static void queue_and_mode(void)
+{
+    static const struct kind alone = { 0, DDSCAPS_3DDEVICE, 0, "a DDSCAPS_3DDEVICE primary surface alone" };
+    static const struct kind attached = { 0, 0, BARE_BACK, "a DDSCAPS_BACKBUFFER one attached" };
+    static const struct step status = { 0, 0, 0, R_STATUS };
+    int i;
+    for (i = 0; i < 3; i++) {
+        if (i == 1) {
+            say("-- 8 bits and 16 again: %08X",
+                IDirectDraw7_SetDisplayMode(dd7, 800, 600, 8, 0, 0)
+                    | IDirectDraw7_SetDisplayMode(dd7, 800, 600, 16, 0, 0));
+            pump(1000);
+        }
+        if (i == 0)
+            chain(&alone);
+        if (!chain(&attached))
+            continue;
+        rest(&status);
+        pump(100);
+        IDirectDrawSurface7_Release(back7);
+        IDirectDrawSurface7_Release(front7);
+    }
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
 {
     WNDCLASSA c;
@@ -340,7 +479,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
     DDDEVICEIDENTIFIER2 id;
     int bits, n, k, i;
     char self[MAX_PATH];
-    BOOL more, sequence;
+    BOOL more, sequence, others_too;
     (void)prev; (void)args; (void)cmd;
     out = CreateFileA("C:\\PRB\\CHAINS.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
     /* The run= line of WIN.INI passes no arguments. */
@@ -348,6 +487,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
     CharUpperA(self);
     more = lstrlenA(self) > 8 && !lstrcmpA(self + lstrlenA(self) - 8, "MORE.EXE");
     sequence = lstrlenA(self) > 9 && !lstrcmpA(self + lstrlenA(self) - 9, "ORDER.EXE");
+    others_too = lstrlenA(self) > 8 && !lstrcmpA(self + lstrlenA(self) - 8, "REST.EXE");
     ZeroMemory(&c, sizeof c);
     c.lpfnWndProc = DefWindowProcA;
     c.hInstance = inst;
@@ -383,12 +523,31 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
         plain = beside(DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY);
         texture = bits != 8 ? beside(DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY) : NULL;
         memory = beside(DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY);
+        if (others_too) {
+            /* A change of the mode loses the surfaces. */
+            if (bits == 16)
+                queue_and_mode();
+            IDirectDraw7_RestoreAllSurfaces(dd7);
+            render = beside(DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE);
+            depth = formatted(DDSCAPS_ZBUFFER, DDPF_ZBUFFER);
+            texture16 = formatted(DDSCAPS_TEXTURE, DDPF_RGB);
+        }
         for (k = 0; k < (sequence ? 15 : more ? 7 : 4); k++) {
             if (!chain(sequence ? &order[k] : more ? &others[k] : &made[k])) {
                 if (back7)
                     IDirectDrawSurface7_Release(back7);
                 if (front7)
                     IDirectDrawSurface7_Release(front7);
+                continue;
+            }
+            if (others_too) {
+                for (i = 0; i < (int)(sizeof steps / sizeof *steps); i++)
+                    rest(&steps[i]);
+                pump(100);
+                if (last)
+                    IDirectDrawSurface7_Release(last);
+                IDirectDrawSurface7_Release(back7);
+                IDirectDrawSurface7_Release(front7);
                 continue;
             }
             if (sequence) {
@@ -423,6 +582,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
             IDirectDrawSurface7_Release(texture);
         if (memory)
             IDirectDrawSurface7_Release(memory);
+        if (render)
+            IDirectDrawSurface7_Release(render);
+        if (depth)
+            IDirectDrawSurface7_Release(depth);
+        if (texture16)
+            IDirectDrawSurface7_Release(texture16);
+        render = depth = texture16 = NULL;
         IDirectDraw7_RestoreDisplayMode(dd7);
         IDirectDraw7_Release(dd7);
         pump(500);
