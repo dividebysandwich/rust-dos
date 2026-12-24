@@ -127,6 +127,32 @@ pub(crate) fn record_server(
     }
 }
 
+/// Keeps the programs in the machine from the debug servers on this
+/// computer: this run's, and those that the lock's records name.
+pub(crate) fn keep_machine_from_servers(
+    args: &Args,
+    setting: Option<&RunLockSetting>,
+    own: Option<std::net::SocketAddr>,
+) {
+    let dir = dir(args, setting);
+    rust_dos::net::outgoing::keep_from_debug_servers(move || {
+        let holders = dir.as_deref().map(runlock::holders);
+        let holders = holders.and_then(Result::ok).unwrap_or_default();
+        server_ports(own, &holders)
+    });
+}
+
+/// The ports of this run's debug server and of the other runs'.
+fn server_ports(own: Option<std::net::SocketAddr>, holders: &[runlock::Holder]) -> Vec<u16> {
+    let others = holders
+        .iter()
+        .filter_map(|holder| holder.record.debug_server.as_deref()?.parse().ok());
+    own.into_iter()
+        .chain(others)
+        .map(|addr: std::net::SocketAddr| addr.port())
+        .collect()
+}
+
 /// The directory to lock: `--run-lock`'s, the configuration file's,
 /// RUST_DOS_RUN_LOCK_DIR, or the profile directory's `run-lock`.
 fn dir(args: &Args, setting: Option<&RunLockSetting>) -> Option<PathBuf> {
@@ -137,4 +163,26 @@ fn dir(args: &Args, setting: Option<&RunLockSetting>) -> Option<PathBuf> {
             _ => None,
         })
         .or_else(runlock::default_dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The machine is kept from the server of another run too.
+    #[test]
+    fn the_ports_are_this_runs_and_the_other_runs() {
+        let holder = |server: &str| {
+            let record = serde_json::json!({
+                "protocol": 2, "mode": "shared", "state": "holding", "pid": 1,
+                "program": "rust-dos", "asked": 0, "debug_server": server,
+            });
+            let record = serde_json::from_value(record).unwrap();
+            runlock::Holder { file: "x".into(), record }
+        };
+        let holders = [holder("127.0.0.1:8086"), holder("[::1]:9000")];
+        let own = "127.0.0.1:5000".parse().unwrap();
+        assert_eq!(server_ports(Some(own), &holders), [5000, 8086, 9000]);
+        assert!(server_ports(None, &[]).is_empty());
+    }
 }

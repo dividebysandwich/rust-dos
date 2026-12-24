@@ -103,6 +103,18 @@ D:
 
 Mistakes in the file are printed as warnings; the emulator still starts.
 
+### Your own configuration file
+
+Your own file is the one beside the executable (in [portable
+mode](#portable-mode), the one in its data folder), or without it the
+per-user one. A few settings are read from there only, whichever file the
+others come from: `hostaccess` of [`[network]`](#network), and the numbers
+of [`[phonebook]`](#phonebook) that may call this computer. So a game's
+configuration can't set them. In another file, `hostaccess` does nothing
+(with a warning if Rust-DOS starts with that file), and with `--no-config`
+it is off. The libretro core's own file is the one in the frontend's
+system folder, unless that is in the game's folder.
+
 ## Portable mode
 
 In **Ctrl+F12 > Emulator > Portable mode**, choose **On** and restart.
@@ -3133,6 +3145,11 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
   `02:00:5E:12:34:56`. See [Network card](#network-card).
+* `hostaccess` lets programs in the machine reach this computer itself,
+  by the network card and by the modem: `false` (the default) or `true`.
+  See [What programs can reach](#what-programs-can-reach). It is read at
+  the start, and only from [your own
+  file](#your-own-configuration-file).
 * `online` says where the rooms of `LAN JOIN` and `LAN LIST` without an
   address, and of the settings window's room browser, are: `false` (the
   default) on this network, where a room made in the browser is hosted in
@@ -5577,8 +5594,10 @@ All of that is the job of the router in your own rust-dos:
 * **NAT:** the guest's TCP connections and UDP packets are made by
   rust-dos as ordinary connections of your computer. No administrator
   rights, network bridge or TAP device are needed. 10.0.2.2 stands for
-  your computer itself: a web server on your computer's port 8080 is
-  `http://10.0.2.2:8080/` in the guest.
+  your computer itself: with `hostaccess=true` in
+  [`[network]`](#network), a web server on your computer's port 8080 is
+  `http://10.0.2.2:8080/` in the guest
+  ([What programs can reach](#what-programs-can-reach)).
 
 What the router doesn't do:
 
@@ -5760,7 +5779,10 @@ default; set the game up for that port, at any speed.
 * **Hosts on the internet:** a number with a dot, a colon or a letter in
   it is a TCP address, port 23 unless given: `ATDT bbs.example.com` or
   `ATDT 192.0.2.7:5000`. With `modemlisten` another rust-dos, or
-  DOSBox's modem, can call this one.
+  DOSBox's modem, can call this one. To call a program on this computer,
+  give it a number in your [`[phonebook]`](#phonebook), such as
+  `555-0100 = localhost:2323 raw My other DOS`, or set `hostaccess`
+  ([What programs can reach](#what-programs-can-reach)).
 * **The phonebook:** a number in it calls a bulletin board on the
   internet instead of the other player, by telnet: `ATDT 555-0101` dials
   Level 29. Rust-DOS knows a few boards that are still running; the
@@ -5787,6 +5809,36 @@ default; set the game up for that port, at any speed.
   settings window's room browser shows which player the link goes to.
 * The BIOS (INT 14h) and DOS's `COM1`-`COM4` devices go through the
   ports too: `ECHO ATDT555 > COM2` dials.
+
+### What programs can reach
+
+A program in the machine can reach the internet and the other computers
+of your home network, as any program you run on this computer can:
+bulletin boards and friends' computers are what the modem and the network
+card are for. That includes devices such as your router with its settings
+page.
+
+It can't reach this computer itself, by any of its names and addresses,
+10.0.2.2 included: the network card's connections are refused, and the
+modem gets NO CARRIER. A web server or a database that you run for your
+own use often asks for no password, and a game you downloaded has no
+business there. Rust-DOS says so over the picture when a program tries,
+once until DOS is back at its prompt; the log has each port. Virtual
+machines and containers on this computer count as other computers. Packets
+for every computer of your network, such as one to 192.168.1.255, aren't
+sent.
+
+LAN rooms don't go by this: `LAN HOST`, `LAN JOIN` and `LAN LIST` work
+between two rust-dos on one computer as between two computers, also when
+a program runs them.
+
+To let programs reach a server on this computer, write `hostaccess=true`
+under [`[network]`](#network) in your own configuration file and start
+rust-dos again. For the modem alone, put the address in your own
+[`[phonebook]`](#phonebook) and dial its number. A game's configuration
+can do neither. Even then, programs don't reach the [debug
+server](docs/llm-debugging.md) of their own rust-dos, but that of another
+one on this computer can be among the services this opens.
 
 ### A relay on a server
 
@@ -5840,9 +5892,11 @@ each other's frames, as cards on one Ethernet would.
   the guest is 10.0.2.15, the router 10.0.2.2 and the name server
   10.0.2.3, which looks names up with the host's resolver. The guest's TCP
   connections and UDP traffic become the host's own, so it needs no
-  special rights, and no setting. 10.0.2.2 is the host itself: a server on
-  the host's port 8080 is `http://10.0.2.2:8080/` in the guest. The router
-  answers pings to its own addresses only.
+  special rights, and no setting. 10.0.2.2 is the host itself, for
+  programs that you let reach it with `hostaccess`
+  ([What programs can reach](#what-programs-can-reach)): a server on the
+  host's port 8080 is then `http://10.0.2.2:8080/` in the guest. The
+  router answers pings to its own addresses only.
 * **DOS:** load the Crynwr packet driver, `NE2000 0x60 10 0x300`
   (software interrupt, IRQ, ports), from the Crynwr packet driver
   collection or FreeDOS's `crynwr` package. Programs that use a packet
