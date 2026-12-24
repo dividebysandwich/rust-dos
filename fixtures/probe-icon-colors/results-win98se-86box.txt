@@ -1,0 +1,32 @@
+8 bits a pixel
+black on white, color icon, DrawIcon: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+black on white, color icon, DrawIconEx DI_NORMAL: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+black on white, color icon, DrawIconEx DI_MASK: transparent FFFFFF white 000000 red 000000 inverse FFFFFF
+black on white, color icon, DrawIconEx DI_IMAGE: transparent 000000 white FFFFFF red 0000FF inverse FFFFFF
+black on white, color icon, a static control: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+black on white, mono icon, DrawIcon: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+black on white, mono icon, DrawIconEx DI_NORMAL: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+black on white, mono icon, DrawIconEx DI_MASK: transparent FFFFFF white 000000 red 000000 inverse FFFFFF
+black on white, mono icon, DrawIconEx DI_IMAGE: transparent 000000 white FFFFFF red 000000 inverse FFFFFF
+black on white, mono icon, a static control: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+white on black, color icon, DrawIcon: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+white on black, color icon, DrawIconEx DI_NORMAL: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+white on black, color icon, DrawIconEx DI_MASK: transparent FFFFFF white 000000 red 000000 inverse FFFFFF
+white on black, color icon, DrawIconEx DI_IMAGE: transparent 000000 white FFFFFF red 0000FF inverse FFFFFF
+white on black, color icon, a static control: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+white on black, mono icon, DrawIcon: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+white on black, mono icon, DrawIconEx DI_NORMAL: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+white on black, mono icon, DrawIconEx DI_MASK: transparent FFFFFF white 000000 red 000000 inverse FFFFFF
+white on black, mono icon, DrawIconEx DI_IMAGE: transparent 000000 white FFFFFF red 000000 inverse FFFFFF
+white on black, mono icon, a static control: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+blue on gray, color icon, DrawIcon: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+blue on gray, color icon, DrawIconEx DI_NORMAL: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+blue on gray, color icon, DrawIconEx DI_MASK: transparent FFFFFF white 000000 red 000000 inverse FFFFFF
+blue on gray, color icon, DrawIconEx DI_IMAGE: transparent 000000 white FFFFFF red 0000FF inverse FFFFFF
+blue on gray, color icon, a static control: transparent C0C0C0 white FFFFFF red 0000FF inverse 808080
+blue on gray, mono icon, DrawIcon: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+blue on gray, mono icon, DrawIconEx DI_NORMAL: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+blue on gray, mono icon, DrawIconEx DI_MASK: transparent FFFFFF white 000000 red 000000 inverse FFFFFF
+blue on gray, mono icon, DrawIconEx DI_IMAGE: transparent 000000 white FFFFFF red 000000 inverse FFFFFF
+blue on gray, mono icon, a static control: transparent C0C0C0 white FFFFFF red 000000 inverse 808080
+done
