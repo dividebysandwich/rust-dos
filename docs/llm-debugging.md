@@ -1505,17 +1505,17 @@ size as well. A booted system's disk comes back from what the state file
 keeps beside it. The changes of a disk with a delta file (a hard disk
 image's, by default; `a.C.rdelta`) go back only over the image they were
 made over, into its delta file; a load over an image that is gone or changed
-is refused. A copy of a whole disk (`a.C.img`, from `-inplace`) goes into
-the image the running machine has in that drive, which keeps it: a load
-never writes the image the state was saved with when this machine mounts
-another (see CONFIGURATION.md's "Booting a disk image"). The speed isn't one
-of the hardware settings: the machine goes on at the speed it runs at
-(`--cycles`, the configuration's, or the last `/api/speed`), whatever the
-state was saved at. A fixed speed and `max` keep their rate, and `auto`
-starts its search from the state's. In deterministic mode the machine takes
-the state's speed instead (see "Deterministic runs"). Breakpoints,
-watchpoints and `break_on` stops stay, and keys held down through
-`/api/input` or the window go up.
+is refused. A copy of a whole disk (`a.C.img`, from `-inplace`) goes only
+into the image the state was saved with or one with the same contents, or
+over a scratch copy mounted without `-inplace` that has no changes yet; with
+another in the drive the load is refused (see CONFIGURATION.md's "Booting a
+disk image"). The speed isn't one of the hardware settings: the machine goes
+on at the speed it runs at (`--cycles`, the configuration's, or the last
+`/api/speed`), whatever the state was saved at. A fixed speed and `max` keep
+their rate, and `auto` starts its search from the state's. In deterministic
+mode the machine takes the state's speed instead (see "Deterministic runs").
+Breakpoints, watchpoints and `break_on` stops stay, and keys held down
+through `/api/input` or the window go up.
 
 When the state's hardware settings, media or deterministic start time
 differ from the running machine's, the state is loaded all the same and

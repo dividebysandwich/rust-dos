@@ -969,6 +969,13 @@ impl DiskImage {
         matches!(self.backing, Backing::Memory { .. })
     }
 
+    /// Whether what is written goes to a delta file that held no changes
+    /// when the disk was mounted: the image stays as it is, and nothing
+    /// from before this run is lost.
+    pub fn has_new_delta(&self) -> bool {
+        matches!(&self.backing, Backing::Delta(delta) if delta.was_empty())
+    }
+
     /// A hash of all of the disk as it was mounted, which a state keeps of
     /// a floppy image it was written over, to know a copy of the image by.
     /// None for other disks.

@@ -412,6 +412,19 @@ mod tests {
         load_with_disks(&mut same, &state, &file).unwrap();
         assert_eq!((time(), sector(&same)), (before, 0xA2));
         drop((moved, same));
+
+        // Any image takes it with its changes in a new delta file, and
+        // stays as it is. Once the file has changes, they are kept.
+        let scratch = || crate::disk::MountOptions { overlay: Some(dir.join("scratch")), ..opts() };
+        let mut over = booted_from(&[&three], scratch());
+        load_with_disks(&mut over, &state, &file).unwrap();
+        assert_eq!((on_host(&three), sector(&over)), (3, 0xA2));
+        write_sector(&over, 0xD1);
+        drop(over);
+        let mut over = booted_from(&[&three], scratch());
+        load_with_disks(&mut over, &state, &file).unwrap_err();
+        assert_eq!(sector(&over), 0xD1);
+        drop(over);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

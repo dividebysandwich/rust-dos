@@ -593,14 +593,18 @@ impl DiskController {
 
     /// Whether the state's copy `saved` of the disk in `drive` may go into
     /// the disk that is there now: into the image that the state names, or
-    /// a copy of it.
+    /// a copy of it. A disk whose changes go to a delta file that had none
+    /// yet takes any: it is how a scratch copy is loaded into.
     fn check_image(&self, drive: u8, disk: &DiskImage, saved: &SavedDisk) -> Result<()> {
         let other = self.other_images.iter().find(|(d, _)| *d == drive);
         let (Some((_, named)), SavedDisk::Whole(copy)) = (other, saved) else {
             return Ok(());
         };
         let hashes = self.floppies_from_state.iter().find(|(d, _)| *d == drive);
-        if disk.in_memory() || disk.is_copy_of(copy, hashes.map(|(_, hash)| &hash[..])) {
+        if disk.in_memory()
+            || disk.has_new_delta()
+            || disk.is_copy_of(copy, hashes.map(|(_, hash)| &hash[..]))
+        {
             return Ok(());
         }
         let name = drive_name(drive);
@@ -609,11 +613,15 @@ impl DiskController {
             None => "a disk without a file".to_string(),
         };
         Err(StateError::Media(format!(
-            "drive {} has {}, and the state is of {}: nothing was written. Put that image in the \
-             drive and load again",
+            "drive {} has {}, and the state is of {}: nothing was written. To load it, mount that \
+             image by the same path, or a copy of it {}",
             name.trim_end_matches(':'),
             display_host_path(disk.path()),
-            named
+            named,
+            match disk.is_floppy() {
+                true => "with -overlay and a new folder",
+                false => "without -inplace",
+            }
         )))
     }
 

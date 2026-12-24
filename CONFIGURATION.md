@@ -5508,11 +5508,14 @@ back:
   saved the state. So a game that you moved to another folder still loads
   its states if its floppies weren't written to since. With any other image
   in the drive, or none, the load is refused before anything is written, and
-  the message names both images. If the system wrote to the right image
-  after the state was saved, a load takes these changes back, since the
-  state's memory belongs to the disk as it was. Over an image with a delta
-  file, the copy's differences from the disk go into the delta file, and the
-  image stays as it is.
+  the message names both images. To load a state into a scratch copy of the
+  image, mount the copy without `-inplace` (a floppy with `-overlay` and a
+  new folder): with no changes in its delta file yet, it takes any state's
+  disk of its size. If the system wrote to the right image after the state
+  was saved, a load takes these changes back, since the state's memory
+  belongs to the disk as it was. Over an image with a delta file, the copy's
+  differences from the disk go into the delta file, and the image stays as
+  it is.
 
 The browser's slots can't hold disks and refuse a booted system's state.
 
