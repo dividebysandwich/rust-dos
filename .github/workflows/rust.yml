@@ -37,6 +37,7 @@ on:
       - "!fixtures/**"
       - "fixtures/*.py"
       - "fixtures/requirements.txt"
+      - "fixtures/release-plans.json"
       - "fixtures/glquake/prep.py"
   # Manual runs build every artifact (downloadable from the run page)
   # without creating a release.

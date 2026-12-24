@@ -1,0 +1,23 @@
+{
+  "plans": [
+    {"plan": "nhl-2000/opening", "setup": "voodoo3", "seconds": null, "covers": "Glide 3 on the Voodoo3, a film read by a thread, sound threads, a match"},
+    {"plan": "final-fantasy-8/infirmary-toadforce", "setup": "toadforce", "seconds": 292, "covers": "Bink films and play on the ToadForce"},
+    {"plan": "tiberian-sun/keyboard-options", "setup": "voodoo3", "seconds": 187, "covers": "DirectDraw and DirectSound, a battle, the game's options"},
+    {"plan": "enemy-infestation/prologue-credits", "setup": "voodoo3-game", "seconds": 186, "covers": "films, a fight, the credits"},
+    {"plan": "ultrafighters/training-flight", "setup": "game", "seconds": 173, "covers": "a film through DirectShow, menus, a flight"},
+    {"plan": "heavy-gear-2/instant-action", "setup": "voodoo3", "seconds": 167, "covers": "menus and a mission on the Voodoo3"},
+    {"plan": "nfl-football/practice-snap", "setup": "depth8", "seconds": 135, "covers": "a desktop with 256 colors"},
+    {"plan": "myth-the-fallen-lords/crows-bridge", "setup": "toadforce", "seconds": 133, "covers": "a game that draws with OpenGL, on the ToadForce"},
+    {"plan": "test-drive-4/race", "setup": "voodoo3", "seconds": 118, "covers": "a race in Glide 2 on the Voodoo3"},
+    {"plan": "test-drive-4/race", "setup": "voodoo3-opengl", "seconds": null, "covers": "the same race, with the Voodoo3 drawn by the host's OpenGL", "compare": false},
+    {"plan": "magic-and-mayhem/installed/music-volume", "setup": "s3", "seconds": 91, "covers": "an S3 card, music and its volume"},
+    {"plan": "timon-and-pumbaas-jungle-games/pinball", "setup": "win98se", "seconds": 76, "covers": "sprites drawn with GDI"},
+    {"plan": "colin-mcrae-rally/film", "setup": "voodoo3", "seconds": 57, "covers": "a film"},
+    {"plan": "maximum-pool/eight-ball", "setup": "voodoo3", "seconds": 49, "covers": "a game of pool on the Voodoo3"},
+    {"plan": "lego-island/walk", "setup": "game-voodoo3", "seconds": 42, "covers": "walking around in a Direct3D game"},
+    {"plan": "janes-f15/express-copy", "setup": "installer", "seconds": null, "covers": "an installer that copies files from a CD"},
+    {"plan": "star-wars-yoda-stories/dagobah", "setup": "svga", "seconds": 11, "covers": "a window drawn with GDI, WaveMix's sound"},
+    {"plan": "star-wars-yoda-stories/save-load", "setup": "svga", "seconds": 9, "covers": "the file dialogs, saving and loading"},
+    {"plan": "prehistorik-2/level1-start-det10000", "setup": "s3", "seconds": null, "covers": "a DOS game: VGA, Sound Blaster 16"}
+  ]
+}

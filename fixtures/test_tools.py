@@ -178,6 +178,7 @@ class Run(Tools):
         self.assertIs(result["deterministic"], True)
         self.assertEqual(result["captures"], "samples")
         self.assertEqual(result["other_files"], "files not hashed")
+        self.assertEqual(result["pictures_checked"], 0)
         self.assertEqual([s["ns"] for s in result["stops"]], [s * MS for s in (1000, 2000, 3000)])
         self.assertEqual([s["planned_ms"] for s in result["stops"]], [1000, 2000, 3000])
         self.assertEqual([s["icount"] for s in result["stops"]], [10**8, 2 * 10**8, 3 * 10**8])
@@ -186,6 +187,11 @@ class Run(Tools):
         for name in ("manifest.json", "first.png", "last.png", "answers-001.json", "output.txt"):
             self.assertTrue((self.root / "work" / "a" / name).is_file(), name)
         self.assertEqual(sorted(os.listdir(self.root / "work")), ["a"])
+
+    def test_a_run_whose_plan_checks_no_picture_says_so(self):
+        code, text = self.play()
+        self.assertEqual(code, 0, text)
+        self.assertIn("played, nothing checked", text)
 
     def test_the_time_of_the_lock_clear_is_saved(self):
         self.assertEqual(self.complete()["same"]["locks_cleared_ns"], 750)
@@ -2916,12 +2922,137 @@ class SoundCapture(unittest.TestCase):
         self.assertEqual(self.compared(dict(sound, seconds=[]), sound)[0], 20)
 
 
+class ReleasePlans(unittest.TestCase):
+    """release_plans.py, with runs that the test makes in run.py's place."""
+
+    def setUp(self):
+        self.tool = load("release_plans")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name).resolve()
+        for name in ("old.exe", "new.exe"):
+            (self.root / name).write_bytes(b"")
+        (self.root / "args.json").write_text("{}", encoding="utf-8")
+        self.entry = {"plan": "doom/waits", "setup": "svga", "seconds": 1, "covers": "a game"}
+        self.works, self.plan_hash = 0, "1"
+
+    # Two pixels of one color, and of two.
+    BLACK, GRAY, RED = [0, 0, 0, 255], [9, 9, 9, 255], [7, 0, 0, 255]
+    BLANK = png(2, 1, bytes([0, *BLACK, *BLACK]))
+    DRAWN = png(2, 1, bytes([0, *BLACK, *GRAY]))
+    OTHER = png(2, 1, bytes([0, *RED, *GRAY]))
+
+    def go(self, *against, old=None, new=None, why=None):
+        """Run the tool. `old` and `new` are the pictures of each build's
+        run, by name, and `why` why the new one's doesn't count."""
+        pictures = {"old.exe": old, "new.exe": new}
+
+        def fake_play(entry, exe, side, args):
+            run = side / self.tool.folder_name(entry)
+            run.mkdir(parents=True)
+            stops = [{"shot": name} for name in pictures[exe.name]]
+            result = {"stops": stops, "same": {"plan": self.plan_hash}}
+            (run / "result.json").write_text(json.dumps(result), encoding="utf-8")
+            for name, data in pictures[exe.name].items():
+                (run / name).write_bytes(data)
+            return why if exe.name == "new.exe" else None
+
+        plans = self.root / "plans.json"
+        plans.write_text(json.dumps({"plans": [self.entry]}), encoding="utf-8")
+        self.works += 1
+        self.work = self.root / f"work{self.works}"
+        args = [*against, "--new", str(self.root / "new.exe"), "--list", str(plans)]
+        args += ["--args", str(self.root / "args.json"), "--work", str(self.work)]
+        out = io.StringIO()
+        with mock.patch.object(self.tool, "play", fake_play), contextlib.redirect_stdout(out):
+            code = self.tool.main(args)
+        return code, out.getvalue()
+
+    def two_builds(self, old, new, **keys):
+        return self.go("--old", str(self.root / "old.exe"), old=old, new=new, **keys)
+
+    def test_equal_pictures_pass(self):
+        code, text = self.two_builds({"a.png": self.DRAWN}, {"a.png": self.DRAWN})
+        self.assertEqual(code, 0, text)
+        self.assertIn("0 of 1 pictures differ", text)
+
+    def test_a_difference_passes_and_is_on_the_page(self):
+        code, text = self.two_builds({"a.png": self.DRAWN}, {"a.png": self.OTHER})
+        self.assertEqual(code, 0, text)
+        page = (self.work / "report.html").read_text("utf-8")
+        self.assertEqual(page.count("<img "), 2)
+
+    def test_a_picture_of_one_color_on_one_side_fails(self):
+        for old, new, side in ((self.DRAWN, self.BLANK, "new"), (self.BLANK, self.DRAWN, "old")):
+            with self.subTest(side=side):
+                code, text = self.two_builds({"a.png": old}, {"a.png": new})
+                self.assertEqual(code, 1, text)
+                self.assertIn(f"a.png is of one color on the {side} side alone", text)
+
+    def test_one_color_on_both_sides_passes(self):
+        code, text = self.two_builds({"a.png": self.BLANK}, {"a.png": self.BLANK})
+        self.assertEqual(code, 0, text)
+
+    def test_a_run_that_stops_fails(self):
+        shots = {"a.png": self.DRAWN}
+        code, text = self.two_builds(shots, shots, why="incomplete: a wait timed out")
+        self.assertEqual(code, 1, text)
+        self.assertIn("the new build: incomplete: a wait timed out", text)
+
+    def test_a_plan_that_isnt_compared_fails_only_when_all_is_blank(self):
+        self.entry["compare"] = False
+        shots = {"a.png": self.BLANK, "b.png": self.DRAWN}
+        code, text = self.two_builds({}, shots)
+        self.assertEqual(code, 0, text)
+        code, text = self.two_builds({}, {"a.png": self.BLANK})
+        self.assertEqual(code, 1, text)
+        self.assertIn("every picture is of one color", text)
+
+    def test_kept_runs_are_compared_and_replaced(self):
+        kept = ["--kept", str(self.root / "kept")]
+        code, text = self.go(*kept, new={"a.png": self.DRAWN})
+        self.assertEqual(code, 0, text)
+        self.assertIn("not compared", text)
+        # A run that stops leaves the kept one for the next time.
+        code, text = self.go(*kept, new={"a.png": self.BLANK}, why="incomplete")
+        self.assertEqual(code, 1, text)
+        code, text = self.go(*kept, new={"a.png": self.OTHER})
+        self.assertEqual(code, 0, text)
+        self.assertIn("1 of 1 pictures differ", text)
+        page = (self.work / "report.html").read_text("utf-8")
+        self.assertIn((self.work / "old" / "doom-waits-svga" / "a.png").as_uri(), page)
+        code, text = self.go(*kept, new={"a.png": self.OTHER})
+        self.assertIn("0 of 1 pictures differ", text)
+
+    def test_a_blank_run_fails_until_it_is_fixed(self):
+        kept = ["--kept", str(self.root / "kept")]
+        self.go(*kept, new={"a.png": self.DRAWN})
+        for _ in range(2):
+            code, text = self.go(*kept, new={"a.png": self.BLANK})
+            self.assertEqual(code, 1, text)
+
+    def test_a_kept_run_of_another_plan_isnt_compared(self):
+        kept = ["--kept", str(self.root / "kept")]
+        self.go(*kept, new={"a.png": self.DRAWN})
+        self.plan_hash = "2"
+        code, text = self.go(*kept, new={"b.png": self.DRAWN})
+        self.assertEqual(code, 0, text)
+        self.assertIn("not compared", text)
+
+    def test_the_committed_list_names_plans_and_setups_that_exist(self):
+        for entry in json.loads((HERE / "release-plans.json").read_text("utf-8"))["plans"]:
+            with self.subTest(plan=entry["plan"], setup=entry["setup"]):
+                plan = json.loads((HERE / f"{entry['plan']}.plan.json").read_text("utf-8"))
+                self.assertIn(entry["setup"], plan["setups"])
+                self.assertTrue(entry["covers"])
+
+
 class Started(unittest.TestCase):
     """Both tools as commands, from another folder."""
 
     def test_each_way_to_start_a_tool(self):
         for flags in ([], ["-E", "-P"]):
-            for tool in ("run.py", "compare.py"):
+            for tool in ("run.py", "compare.py", "release_plans.py"):
                 with self.subTest(flags=flags, tool=tool), tempfile.TemporaryDirectory() as folder:
                     command = [sys.executable, "-B", *flags, str(HERE / tool)]
                     shown = subprocess.run(

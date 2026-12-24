@@ -17,6 +17,11 @@ needs Python 3.11 and the xxhash package:
 
     python -m pip install xxhash
 
+At the end it says "played, nothing checked" of a plan without a
+wait_frame, since such a run also ends as "complete" where the program
+showed nothing: look at its pictures or compare them. result.json's
+"pictures_checked" is how many waits for a frame were met.
+
 It only does deterministic runs. It doesn't do live runs (OpenGL's timing,
 cycles=max or auto) yet.
 
@@ -1960,7 +1965,8 @@ def run_plan(options):
             run_.cache.discard()
     if run_.cache is not None:
         result["cache"] = run_.cache.summary()
-    return finish(run_, result)
+    result["pictures_checked"] = sum(w["event"] == "wait_frame" for w in result["waits"])
+    return finish(run_, result), result["pictures_checked"]
 
 
 def state_cache(run_, work):
@@ -2259,7 +2265,10 @@ def main(argv=None):
     options = parser.parse_args(argv)
     options.started = False
     try:
-        print(f"complete: {run_plan(options)}")
+        target, checked = run_plan(options)
+        # A black screen ends such a plan as well as a right one.
+        note = "" if checked else " (played, nothing checked: no wait of the plan checks a picture)"
+        print(f"complete: {target}{note}")
         return 0
     except Refused as error:
         print(f"refused: {error}", file=sys.stderr)

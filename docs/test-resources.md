@@ -474,6 +474,29 @@ The runner has to:
 - work on Windows, Linux and macOS. A README says what works on only one
   of them.
 
+## The release plans
+
+Most plans have no wait for a picture, so they play to their end on a
+black screen too. `run.py` then says "played, nothing checked", and only a
+look at the pictures, or a comparison, shows what the program did.
+`fixtures/release_plans.py` makes that comparison for the plans in
+`fixtures/release-plans.json`, before a release:
+
+    python fixtures/release_plans.py --old LAST_RELEASE --new BUILD \
+        --args FILE --work DIR
+
+It plays each plan on both builds and compares the picture of every stop.
+A plan fails when a run doesn't reach its end, or when a picture is all of
+one color on one side alone. Every other difference goes on a page of
+pairs, `DIR/report.html`, for somebody to look at. With `--kept DIR` in
+place of `--old`, it plays the new build alone and compares it with the
+runs that the last such run kept there. `--help` has the rest, and the
+form of FILE, which has this computer's paths.
+
+A plan on the list is there for what it covers, which its line says: a
+graphics card, a kind of film or sound, an installer. Add one when a
+release broke something that none of them reaches.
+
 ## Waits in a plan
 
 A plan's input can wait for an event in the machine instead of being
