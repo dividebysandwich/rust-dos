@@ -830,14 +830,13 @@ mod tests {
         cpu.ansi = Default::default();
         load(&mut cpu, &state).unwrap();
         assert_eq!(cpu.ansi.attr, 0x1E);
-        // The last section; a state from before it has none.
-        let ansi = parts
-            .iter()
-            .find(|(name, _)| name == "ANSI")
-            .expect("the section")
-            .1
-            .clone();
-        assert_eq!(ansi.end, state.len());
+        // A state from before the section has none, nor what came later.
+        let section = |tag: &str| {
+            let found = parts.iter().find(|(name, _)| name == tag);
+            found.expect("the section").1.clone()
+        };
+        let ansi = section("ANSI");
+        assert_eq!(ansi.end, section("OWNS").start);
         load(&mut cpu, &state[..ansi.start]).unwrap();
         assert_eq!(cpu.ansi.attr, 0x07);
     }
