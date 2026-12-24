@@ -1085,6 +1085,15 @@ fn main() -> Result<ExitCode, String> {
                     help_click = Some(mouse_btn);
                 }
                 Event::MouseButtonUp { mouse_btn, .. } if help_click == Some(mouse_btn) => help_click = None,
+                // Esc or a click starts the game without the almanac's
+                // answer.
+                Event::MouseButtonDown { mouse_btn, .. }
+                    if !ui.is_open() && rust_dos::almanac::skip(&mut cpu) =>
+                {
+                    help_click = Some(mouse_btn);
+                }
+                Event::KeyDown { keycode: Some(Keycode::Escape), .. }
+                    if !ui.is_open() && rust_dos::almanac::skip(&mut cpu) => {}
                 // Ctrl+Shift and the mouse fly the 3D scene's camera: look
                 // around, drag (left button) to slide, right button or the
                 // wheel to move ahead and back; Home goes back to the start.

@@ -117,10 +117,10 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         return None;
     }
     let (own, drives, program) = host.prepared(launch)?;
-    let package = note.package.as_deref();
+    let package = || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
     if own.almanac != Setting::Ask
         || note.holds(&own)
-        || package.is_some_and(|hash| hash == almanac_note::hash(&own))
+        || package()
     {
         return None;
     }

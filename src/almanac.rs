@@ -860,11 +860,21 @@ pub fn tick(cpu: &mut Cpu) -> bool {
 /// with the settings as they are. Whether the wait is over.
 pub fn key(cpu: &mut Cpu, key: u8) -> bool {
     if key == 0x1B {
-        cpu.almanac.skipped = true;
         finish(cpu, "skipped");
         return true;
     }
     false
+}
+
+/// Start what waits for the almanac without its answer, whether the prompt
+/// waits with a program or a game waits to be launched. Whether one did.
+pub fn skip(cpu: &mut Cpu) -> bool {
+    let program = waiting(cpu).is_some();
+    if program {
+        cpu.almanac.answer = Some("skipped".to_string());
+    }
+    cpu.almanac.skipped |= cpu.almanac.looking_up;
+    program || cpu.almanac.looking_up
 }
 
 /// The wait is over: run the command line. The log alone says how, as a

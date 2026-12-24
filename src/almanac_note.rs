@@ -119,15 +119,38 @@ pub fn set_by(settings: &[&almanac::Setting], with: &Settings) -> Values {
     let with = values(with);
     settings
         .iter()
-        .map(|s| format!("{}.{}", s.section.to_ascii_lowercase(), config::renamed(&s.section, &s.key.to_ascii_lowercase())))
+        .map(|s| {
+            format!(
+                "{}.{}",
+                s.section.to_ascii_lowercase(),
+                config::renamed(&s.section, &s.key.to_ascii_lowercase())
+            )
+        })
         .filter_map(|key| Some((with.get(&key)?.clone(), key)))
         .map(|(value, key)| (key, value))
         .collect()
 }
 
-/// The hash of the settings the almanac knows, for a package's profile.
-pub fn hash(settings: &Settings) -> String {
-    crate::known_good::hash(&values(settings).into_iter().collect::<Vec<_>>())
+/// The hash of the settings of the almanac's that the profile `text` in the
+/// folder `dir` has.
+pub fn hash(text: &str, dir: &Path) -> String {
+    let settings = Settings::from_config(&config::parse(text, dir, None));
+    crate::known_good::hash(&values(&settings).into_iter().collect::<Vec<_>>())
+}
+
+/// The imported profile `text`, in the folder `dir`, without what somebody
+/// else's `[almanac]` says: that it has a note counts alone, and keeps the
+/// almanac from being asked while the settings are the imported ones.
+pub fn imported(text: &str, dir: &Path) -> String {
+    if !sections(text).iter().any(|(name, _)| name == SECTION) {
+        return text.to_string();
+    }
+    let text = Note::default().into_profile(text);
+    let note = Note {
+        package: Some(hash(&text, dir)),
+        ..Note::default()
+    };
+    note.into_profile(&text)
 }
 
 /// The entry of the almanac that settings came from.
@@ -273,7 +296,10 @@ impl Note {
         let lines = self.lines();
         if !lines.is_empty() {
             let section = format!("[{SECTION}]");
-            for line in ["", &section].into_iter().chain(lines.iter().map(String::as_str)) {
+            for line in ["", &section]
+                .into_iter()
+                .chain(lines.iter().map(String::as_str))
+            {
                 out.push_str(line);
                 out.push_str(newline);
             }
@@ -285,14 +311,22 @@ impl Note {
     /// almanac set.
     pub fn holds(&self, now: &Settings) -> bool {
         let now = values(now);
-        self.entry.is_some() && self.set.iter().all(|(key, value)| now.get(key) == Some(value))
+        self.entry.is_some()
+            && self
+                .set
+                .iter()
+                .all(|(key, value)| now.get(key) == Some(value))
     }
 
     /// Whether the player's own settings are still the ones they said yes
     /// with.
     pub fn own_holds(&self, own: &Settings) -> bool {
         let own = values(own);
-        self.entry.is_some() && self.own.iter().all(|(key, value)| own.get(key) == Some(value))
+        self.entry.is_some()
+            && self
+                .own
+                .iter()
+                .all(|(key, value)| own.get(key) == Some(value))
     }
 
     /// The player plays with the almanac's settings `set` from now on, with
@@ -332,7 +366,10 @@ impl Note {
     pub fn quiet(&self, today: NaiveDate) -> bool {
         // A clock that was wrong doesn't keep it quiet for years.
         let last = today + chrono::Duration::days(UNKNOWN_DAYS);
-        self.never || self.unknown_until.is_some_and(|until| today < until && until <= last)
+        self.never
+            || self
+                .unknown_until
+                .is_some_and(|until| today < until && until <= last)
     }
 
     /// The almanac doesn't know the program.
@@ -384,13 +421,17 @@ impl Answers {
     }
 
     pub fn of(&self, md5: &str) -> Note {
-        let kept = self.notes.iter().find(|(name, _)| name.eq_ignore_ascii_case(md5));
+        let kept = self
+            .notes
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(md5));
         kept.map(|(_, note)| note.clone()).unwrap_or_default()
     }
 
     /// Keep `note`, the newest last: the oldest go once there are many.
     pub fn keep(&mut self, md5: &str, note: Note) -> Result<(), String> {
-        self.notes.retain(|(name, _)| !name.eq_ignore_ascii_case(md5));
+        self.notes
+            .retain(|(name, _)| !name.eq_ignore_ascii_case(md5));
         self.notes.push((md5.to_ascii_lowercase(), note));
         self.notes.drain(..self.notes.len().saturating_sub(MOST));
         let Some(file) = &self.file else {
@@ -408,5 +449,178 @@ impl Answers {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         config::replace_file(file, text.as_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(text: &str) -> Settings {
+        Settings::from_config(&config::parse(text, Path::new(""), None))
+    }
+
+    fn day(text: &str) -> NaiveDate {
+        date(text).unwrap()
+    }
+
+    /// A note as the player's yes leaves it: cpu and cycles, from the
+    /// almanac, over a configuration with others.
+    fn noted() -> (Note, Settings, Settings) {
+        let own = settings("[emulator]\ncpu=486\ncycles=8000\n");
+        let with = settings("[emulator]\ncpu=386\ncycles=12345\n");
+        let set = |key: &str, value: &str| almanac::Setting {
+            section: "emulator".to_string(),
+            key: key.to_string(),
+            value: value.to_string(),
+        };
+        let recommended = [set("cpu", "386"), set("cycles", "12345")];
+        let set = set_by(&recommended.iter().collect::<Vec<_>>(), &with);
+        let entry = Entry {
+            slug: "probe".to_string(),
+            version: Some(3),
+            game: "Probe = Game".to_string(),
+            source: "from 1 report".to_string(),
+            date: Some(day("2026-12-24")),
+        };
+        let mut note = Note::default();
+        note.accept(entry, set, &own);
+        (note, own, with)
+    }
+
+    /// The note is read as it was written, in a profile whose other lines
+    /// stay, and a second one takes its place.
+    #[test]
+    fn a_profile_keeps_the_note() {
+        let (mut note, ..) = noted();
+        let profile = "[game]\r\nname=Probe\r\n\r\n[autoexec]\r\nPROBE\r\n";
+        let text = note.into_profile(profile);
+        assert!(text.starts_with(profile), "{text}");
+        assert!(!text.replace("\r\n", "").contains('\n'), "{text}");
+        assert_eq!(Note::of_profile(&text), note);
+        let parsed = config::parse(&text, Path::new(""), None);
+        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+        assert_eq!(parsed.autoexec, ["PROBE"]);
+        note.never = true;
+        let again = note.into_profile(&text);
+        assert_eq!(again.matches("[almanac]").count(), 1);
+        assert_eq!(Note::of_profile(&again), note);
+        assert_eq!(Note::default().into_profile(&again), profile);
+    }
+
+    /// The settings the almanac set count while they are the ones in use,
+    /// whoever changes them. One it didn't set, or doesn't track, doesn't
+    /// matter.
+    #[test]
+    fn a_changed_setting_ends_the_note() {
+        let (note, own, with) = noted();
+        assert!(note.holds(&with) && !note.holds(&own));
+        let more = "[emulator]\ncpu=386\ncycles=12345\nems=false\n[mixer]\nmaster=40\n";
+        assert!(note.holds(&settings(more)));
+        assert!(!note.holds(&settings("[emulator]\ncpu=386\ncycles=9000\n")));
+        // For a program from the prompt: the player's own settings.
+        assert!(note.own_holds(&own));
+        assert!(!note.own_holds(&settings("[emulator]\ncpu=pentium\ncycles=8000\n")));
+        assert!(note.over(&own) == with);
+        assert!(!Note::default().holds(&own), "nothing was set");
+    }
+
+    /// "Never" and a program the almanac doesn't know keep it quiet, the
+    /// second for some days and not for a date far away.
+    #[test]
+    fn answers_keep_the_almanac_quiet() {
+        let today = day("2026-12-24");
+        let mut note = Note::default();
+        assert!(!note.quiet(today));
+        note.unknown(today);
+        assert!(note.quiet(today) && note.quiet(day("2026-12-30")));
+        assert!(!note.quiet(day("2026-12-31")) && !note.quiet(day("2020-01-01")));
+        note = Note {
+            never: true,
+            ..Note::default()
+        };
+        assert!(note.quiet(day("2036-01-01")));
+    }
+
+    /// A package's own note says nothing but that it has one: its "never"
+    /// and its entry are somebody else's.
+    #[test]
+    fn an_imported_profile_keeps_no_foreign_answers() {
+        let (mut note, ..) = noted();
+        note.never = true;
+        let plain = "[game]\nname=Probe\n[emulator]\ncpu=386\n";
+        let dir = Path::new("");
+        assert_eq!(imported(plain, dir), plain);
+        let text = imported(&note.into_profile(plain), dir);
+        let kept = Note::of_profile(&text);
+        let package = Some(hash(&text, dir));
+        assert_eq!(
+            kept,
+            Note {
+                package,
+                ..Note::default()
+            }
+        );
+        let changed = text.replace("cpu=386", "cpu=486");
+        assert_ne!(kept.package, Some(hash(&changed, dir)));
+    }
+
+    /// The answers for programs from the prompt come back from the file.
+    #[test]
+    fn answers_are_kept_in_a_file() {
+        let dir = std::env::temp_dir().join(format!("almanac-answers-{}", std::process::id()));
+        let (note, ..) = noted();
+        let mut answers = Answers::open(Some(&dir));
+        answers.keep("ABC", note.clone()).unwrap();
+        answers
+            .keep(
+                "def",
+                Note {
+                    never: true,
+                    ..Note::default()
+                },
+            )
+            .unwrap();
+        let read = Answers::open(Some(&dir));
+        assert_eq!(read.of("abc"), note);
+        assert!(read.of("DEF").never);
+        assert_eq!(read.of("123"), Note::default());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `almanac_auto=false` was written by every save, so it says nothing,
+    /// and `true` is a yes. Saving takes the old line out.
+    #[test]
+    fn the_old_switch_becomes_the_setting() {
+        let old = |value: &str| format!("[emulator]\nalmanac_auto={value}\n");
+        let is = |text: &str| settings(text).almanac;
+        assert_eq!(is(&old("false")), Setting::DEFAULT);
+        assert_eq!(is(&old("true")), Setting::Apply);
+        assert_eq!(
+            is("[emulator]\nalmanac=off\nalmanac_auto=true\n"),
+            Setting::Off
+        );
+        for (value, line) in [("true", "almanac=apply"), ("false", "")] {
+            let text = old(value);
+            let now = settings(&text);
+            let saved = config::update_text(&text, &now, &now, &[], None);
+            assert!(!saved.contains("almanac_auto"), "{saved}");
+            assert!(saved.contains(line), "{saved}");
+            assert_eq!(settings(&saved).almanac, now.almanac);
+        }
+    }
+
+    /// A game's profile turns the almanac off for itself, and never on.
+    #[test]
+    fn a_profile_only_turns_it_off() {
+        let start = |base: &str, own: &str| {
+            let base = settings(&format!("[emulator]\nalmanac={base}\n"));
+            let text = format!("[emulator]\nalmanac={own}\n[autoexec]\nPROBE\n");
+            let prepared = crate::games::prepare("probe", &base, &text, Path::new(""), None);
+            prepared.unwrap().settings.almanac
+        };
+        assert_eq!(start("off", "apply"), Setting::Off);
+        assert_eq!(start("ask", "apply"), Setting::Ask);
+        assert_eq!(start("ask", "never"), Setting::Never);
     }
 }

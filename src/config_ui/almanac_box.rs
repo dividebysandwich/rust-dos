@@ -105,11 +105,7 @@ impl ConfigUi {
         };
         let game = format!("{} ({})", asked.game, asked.source);
         let head = texts(&[
-            (
-                "Almanac entry found, apply settings?",
-                draw::BRIGHT,
-                None,
-            ),
+            ("Almanac entry found, apply settings?", draw::BRIGHT, None),
             (&game, draw::TEXT, None),
         ]);
         let apply = match asked.profile {
@@ -154,7 +150,10 @@ impl ConfigUi {
 
 /// `cpu: 486 -> 386`, as the configuration file names them.
 fn change_text(change: &Change) -> String {
-    let key = change.key.split_once('.').map_or(change.key.as_str(), |(_, key)| key);
+    let key = change
+        .key
+        .split_once('.')
+        .map_or(change.key.as_str(), |(_, key)| key);
     let shown = |value: &str| if value.is_empty() { "default" } else { value }.to_string();
     format!("{key}: {} -> {}", shown(&change.from), shown(&change.to))
 }

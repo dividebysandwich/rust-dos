@@ -799,7 +799,7 @@ fn confined_profile(
         format!("{note}; take {allow} away from its line in the profile to use it")
     };
     warnings.extend(confined.notes.into_iter().map(note));
-    mark_checked(&confined.text)
+    mark_checked(&crate::almanac_note::imported(&confined.text, dir))
 }
 
 /// The files beside the archive `package` where its DOSBox configuration
@@ -1500,6 +1500,14 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
                 text = set_game_key(&text, key, &value, false);
             }
         }
+    }
+    // So does "Never for this game".
+    if let Some((_, before)) = made_before
+        && crate::almanac_note::Note::of_profile(before).never
+    {
+        let mut note = crate::almanac_note::Note::of_profile(&text);
+        note.never = true;
+        text = note.into_profile(&text);
     }
     allow_kept(dir, config::parse(&text, dir, None).drives);
     let text = config::output_text(dir, with_uuid(&text));
