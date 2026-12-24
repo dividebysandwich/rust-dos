@@ -410,3 +410,5 @@ Rust-DOS is licensed under the GNU General Public License, version 2 or later
 (see [LICENSE](LICENSE)). Code it takes from other projects and the crates it
 is built with keep their own licences, whose notices are in
 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES); every release package carries it.
+The programs we build include Apache-2.0 libraries, so as a whole they are
+distributed under GPL version 3 or later.
