@@ -67,6 +67,7 @@ use rust_dos::hardware::Hardware;
 use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
+use rust_dos::soundwatch::Helper;
 use rust_dos::savestate::{self, slots};
 use rust_dos::voodoo::overlay::Tell;
 use rust_dos::win32::installed::Request;
@@ -332,6 +333,8 @@ fn main() -> Result<ExitCode, String> {
         headset.mode = rust_dos::vr::VrMode::Headset;
     }
     display::before_headset(&headset);
+    // Before anything of OpenGL's is loaded (`soundwatch::Helper`).
+    let sound_helper = if args.deterministic { None } else { Helper::start() };
     let sdl_context = sdl3::init().map_err(|e| e.to_string())?;
     let video_subsystem = sdl_context.video().map_err(|e| e.to_string())?;
     // Without a desktop session (started over SSH, say) SDL draws on the
@@ -404,6 +407,9 @@ fn main() -> Result<ExitCode, String> {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
+    if let Some(helper) = &sound_helper {
+        helper.serve(&mut cpu.bus.audio_feed.looks);
+    }
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;
@@ -457,6 +463,8 @@ fn main() -> Result<ExitCode, String> {
     let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
+    let server = dbg.server().map(|(_, addr)| addr);
+    run_lock::keep_machine_from_servers(&args, config.run_lock.as_ref(), server);
     dbg.display = display.renderer().to_string();
     dbg.display_gl = display.gl_context();
     // The keys a game's profile presses, as last stepped in deterministic
@@ -2563,6 +2571,16 @@ fn main() -> Result<ExitCode, String> {
         // only consulted when something actually needs it.
         let dbg_hot = dbg.begin_batch(&cpu);
         cpu.bus.host_frames.lap(Phase::Other);
+        // At `cycles=auto`, a batch that takes the host long hands over its
+        // sound in between, and slows down if the device would run dry.
+        let watched = sound_helper.is_some() && !waiting && pacer.guards_sound(&cpu);
+        if let Some(helper) = &sound_helper {
+            helper.watch(watched);
+        }
+        if !waiting {
+            pacer.watch_sound(&mut cpu.bus, watched, batch_start);
+        }
+        let batch_end = if watched { cpu.bus.clock.batch_end() } else { batch_end };
         if let Some(mode) = &mut det {
             // A millisecond of emulated time at a time, with the input, the
             // frozen values and the profile's keys at its ticks.
@@ -2615,6 +2633,7 @@ fn main() -> Result<ExitCode, String> {
         } else {
             exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
         }
+        let looked = pacer.unwatch_sound(&mut cpu.bus, std::time::Instant::now());
         cpu.bus.host_frames.lap(Phase::Cpu);
         profile::set_host(Zone::Debug);
         dbg.end_batch(&cpu);
@@ -2746,7 +2765,7 @@ fn main() -> Result<ExitCode, String> {
             eprintln!("[stall] test stall of {} ms", stall.as_millis());
             std::thread::sleep(stall);
         }
-        let exec_time = batch_start.elapsed();
+        let exec_time = batch_start.elapsed().saturating_sub(looked);
         let stalled = cpu.bus.clock.stalled - batch_stalled;
         let idle = cpu.bus.clock.idle - batch_idle;
         let executed = cpu.bus.clock.icount - batch_icount - idle - stalled;
@@ -2905,6 +2924,12 @@ fn main() -> Result<ExitCode, String> {
         for notice in cpu.bus.net.take_notices() {
             cpu.bus.log_string(&format!("[LAN] {}", notice));
             osd.show(notice);
+        }
+        for (refused, shown) in cpu.bus.net.take_refused() {
+            cpu.bus.log_string(&format!("[NET] {}", refused));
+            if shown {
+                osd.remark(refused);
+            }
         }
         // RetroAchievements: the site's answers, what to tell the player,
         // the leaderboards being attempted, and a token to keep.

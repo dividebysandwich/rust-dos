@@ -103,6 +103,18 @@ D:
 
 Mistakes in the file are printed as warnings; the emulator still starts.
 
+### Your own configuration file
+
+Your own file is the one beside the executable (in [portable
+mode](#portable-mode), the one in its data folder), or without it the
+per-user one. A few settings are read from there only, whichever file the
+others come from: `hostaccess` of [`[network]`](#network), and the numbers
+of [`[phonebook]`](#phonebook) that may call this computer. So a game's
+configuration can't set them. In another file, `hostaccess` does nothing
+(with a warning if Rust-DOS starts with that file), and with `--no-config`
+it is off. The libretro core's own file is the one in the frontend's
+system folder, unless that is in the game's folder.
+
 ## Portable mode
 
 In **Ctrl+F12 > Emulator > Portable mode**, choose **On** and restart.
@@ -1101,11 +1113,14 @@ card's gamma table, which games set brighter than DOSBox-X shows them.
   asking, from the driver (3.01.00) the Internet Archive keeps, into
   rust-dos's configuration directory, and Z: has it from then on while the
   card is a Voodoo Graphics, where they find it on the PATH (one beside the
-  game comes first). The [Voodoo2](#3dfx-voodoo2) has an overlay of its own.
-  A game that looks for it while it is missing says so on the screen. Such a
-  game runs without rust-dos's DPMI host: the overlay is a DOS/4G DLL whose
-  start-up only works with DOS/4GW as its own host, at level 0. Its accesses
-  to the Pentium II's memory type range registers, which it marks for 3dfx's
+  game comes first). A `GLIDE2X.OVL` of that driver that you copy into the
+  configuration directory yourself does the same, for instance where a Linux
+  distribution's package leaves the download out. The
+  [Voodoo2](#3dfx-voodoo2) has an overlay of its own. A game that looks for
+  it while it is missing says so on the screen. Such a game runs without
+  rust-dos's DPMI host: the overlay is a DOS/4G DLL whose start-up only
+  works with DOS/4GW as its own host, at level 0. Its accesses to the
+  Pentium II's memory type range registers, which it marks for 3dfx's
   Windows driver to catch, do nothing.
 * **Windows 95** [booted from a disk image](#booting-a-disk-image) finds
   the card as a "PCI Multimedia Video Device", which needs no driver:
@@ -1171,7 +1186,9 @@ Graphics driver's looks for a Voodoo Graphics and finds no card, as it
 did on a real PC. With the Voodoo2 in, the settings window's Emulator
 page downloads the overlay of 3dfx's last Voodoo2 driver (3.02.02,
 "DOS Glide for Voodoo2" in its readme) from the Internet Archive, after
-asking, and Z: has it while the card is a Voodoo2.
+asking, and Z: has it while the card is a Voodoo2. It is kept as
+`GLIDE2X-VOODOO2.OVL` in rust-dos's configuration directory, where you can
+also copy the driver's `GLIDE2X.OVL` under that name yourself.
 
 A `GLIDE2X.OVL` in the game's own folder comes before the one on Z:. When a
 game opens one that is for the other card, which rust-dos knows for 3dfx's
@@ -1963,6 +1980,12 @@ order.
   II), no more than the host has. Either goes back to its speed 100 ms after
   the work stops. Resetting the Sound Blaster, as a sound driver does before
   it times the card with delay loops, ends the loading speed at once.
+
+  When the host can't run a protected-mode program at this speed for a
+  moment, as in a load, and the sound queued for the host's device runs
+  short, the program runs at the speed the host manages for the rest of
+  the frame, so that its sound goes on. It goes no lower than 20000, or
+  the number after `auto` if that is higher.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
@@ -2772,11 +2795,12 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   notification over the picture and in a line under the box above the
   first DOS prompt. When the answer is slow to come, the line names the
   version the last check found, and the notification follows once the
-  answer is in. `true` (the default), `false`, or `never`. Deterministic
-  mode and the debug server never check. `never` is for a copy shipped
-  with a game and kept at one version: the check is off, the setting
-  leaves the settings window so it can't be turned back on there, and
-  saving the settings keeps the line. See [Shipping Rust-DOS with a
+  answer is in. `true` (the default), `false` (the default in a Linux
+  distribution's package, which the distribution updates), or `never`.
+  Deterministic mode and the debug server never check. `never` is for a
+  copy shipped with a game and kept at one version: the check is off, the
+  setting leaves the settings window so it can't be turned back on there,
+  and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
@@ -2847,8 +2871,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   an `AWE32ROM` directory there) and in the working directory, and the
   libretro core in the frontend's system directory. The settings
   window's Sound page downloads it from the copy the libretro PCem core
-  keeps, checked by its SHA-256. Without the ROM the card works and plays
-  the instruments programs load into its RAM; the ROM's are silent.
+  keeps, checked by its SHA-256 (a Linux distribution's package may leave
+  such downloads out). Without the ROM the card works and plays the
+  instruments programs load into its RAM; the ROM's are silent.
   `awe32ram` is the RAM in KB: `512` (the default, as the AWE32 came),
   `0`, `1024`, `2048`, `4096`, `8192`, `12288`, `16384` or `28672`.
 * `opl` is the FM synthesizer: `auto` (the default), `opl3`, `opl2` or
@@ -2928,15 +2953,15 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   `soundcanvas-roms` (for the Flatpak, set `sc55roms` to
   `~/.config/dosbox/soundcanvas-roms`). The settings window's Sound page
   can download them from the Internet Archive once you agree to it
-  (*Download the Sound Canvas ROMs...*), checks every file against the
-  known dumps, and puts them in `sc55-roms`. `sc55model` picks the module:
-  `auto` (the default: the SC-55 v1.21, which most games were written for,
-  if its ROMs are there, else the SC-55mkII, else any other found), a
-  model (`mk1`, `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`,
-  `rlp3237`) or a version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The
-  module needs a moment when it is switched on and after a GS reset (the
-  mkII 1.6 s), as the real one does. Text a game puts on the display
-  appears over the picture.
+  (*Download the Sound Canvas ROMs...*, which a Linux distribution's
+  package may leave out), checks every file against the known dumps, and
+  puts them in `sc55-roms`. `sc55model` picks the module: `auto` (the
+  default: the SC-55 v1.21, which most games were written for, if its ROMs
+  are there, else the SC-55mkII, else any other found), a model (`mk1`,
+  `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`, `rlp3237`) or a
+  version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The module needs a moment
+  when it is switched on and after a GS reset (the mkII 1.6 s), as the real
+  one does. Text a game puts on the display appears over the picture.
 * `host` sends the MIDI out of a MIDI port of the computer (ALSA,
   CoreMIDI or Windows MIDI): to a real MT-32 or Sound Canvas, or to a
   software synthesizer such as FluidSynth or munt's. `midiport` is a part
@@ -3127,6 +3152,11 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
   `02:00:5E:12:34:56`. See [Network card](#network-card).
+* `hostaccess` lets programs in the machine reach this computer itself,
+  by the network card and by the modem: `false` (the default) or `true`.
+  See [What programs can reach](#what-programs-can-reach). It is read at
+  the start, and only from [your own
+  file](#your-own-configuration-file).
 * `online` says where the rooms of `LAN JOIN` and `LAN LIST` without an
   address, and of the settings window's room browser, are: `false` (the
   default) on this network, where a room made in the browser is hosted in
@@ -4441,7 +4471,8 @@ name, and the fix doesn't apply to it (another size or version of the
 file), the log has a `[game fix]` line that says so. A fix that patches
 a DLL gives that line for another version of the DLL without a list too.
 A fix that patches a sound driver's code in memory names no program, and
-gets no such line.
+one that patches a data file names no program that starts, so they get
+no such line.
 
 A fix for a program made for Windows 3.1 or Win32s often gives it a
 compatibility shim, a behaviour of that Windows that Windows 98 lacks,
@@ -4484,12 +4515,13 @@ code calls the built-in Windows: its first calls show whether the code
 is there as the game shipped it, and a program whose code differs is
 left as it is. That patch is in the game's memory too, so a save state
 taken after it keeps it. A Windows booted from a disk image loads its
-programs itself, so the Win32 fixes don't reach it. Some patch a
-32-bit program's file, which EXEC never loads, as its DOS extender
-reads it through DOS. Others skip a program the game starts, with the
-exit code it would have given, or run a Win32 program on the built-in
-Windows with a few behaviours of the older Windows it was made for, such
-as Win32s's; its file and other programs don't change.
+programs itself, so the Win32 fixes don't reach it. Some patch a file as
+it is read through DOS: a 32-bit program's, which EXEC never loads, as
+its DOS extender reads it, or a game's data file. Others skip a program
+the game starts, with the exit code it would have given, or run a Win32
+program on the built-in Windows with a few behaviours of the older
+Windows it was made for, such as Win32s's; its file and other programs
+don't change.
 
 | Name | Game | What goes wrong | What the fix does |
 |------|------|-----------------|-------------------|
@@ -4500,6 +4532,7 @@ as Win32s's; its file and other programs don't change.
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
 | `ishar3-disk-speed-div-zero` | Ishar 3: The Seven Gates of Infinity (GOG `1.00 GOG v2`) | On startup the game exits to DOS with code 1 after switching to graphics mode: its `s.tst` read-speed benchmark divides 9,000,000 by the elapsed 60 Hz ticks without checking for zero, and reads faster than ~9 MB/s (the default `hard_disk_speed=maximum`, `fast` at ~15 MB/s, or a cached drive) take 0 ticks | Patches `START.EXE` as its DOS extender reads it to clamp the elapsed tick count to at least 1, keeping the handle close and fallback path intact |
 | `inventor-labs-bulb-buttons` | InventorLabs (the 1996 CD) | After the light bulb experiment in Edison's lab, the gears from an investigation, or from the diary opened at the experiment, show "Script error: Not a digital video sprite", and after Continue none of the buttons at the bottom works any more. The game never forgets the experiment, and closes it a second time where its film no longer is | Patches EDISON.DIR as the game reads it, so that the experiment is forgotten as it closes |
+| `pajama-sam-branch-sock` | Pajama Sam: No Need to Hide When It's Dark Outside (the 1996 CD) | On the forest path past the lake, the branch at the top right can be clicked although no sock hangs there, unless the game happened to put one there. The laundry room then opens with no sock in the hand, and a click stops the game with "Internal Error". When a new game hides all socks, it forgets the one on the branch | Patches PAJAMA.HE1 as the game reads it, so that a new game hides that sock too. In a game saved before, the branch can still be clicked. Play this release if you have the choice: in the last scene of the 2002 re-release (PajamaNHD.exe) the game board, the flashlight with its light and the closed left closet door are missing, and its credits cut a line off at the edge of its column. Rust-DOS doesn't change the 2002 release |
 | `nfl-football-win31-ticks` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Before a snap or a kickoff the play clock stands still and a click doesn't snap the ball, at `cycles=auto` and at any speed from about 10000 cycles up. The game adds the milliseconds of each frame's GetTickCount divided by 10 to its clock and drops the remainder, so a frame shorter than 10 ms adds nothing. Its clock moves on every millisecond here, and in steps of about 5 ms on Windows 98 SE, so a fast PC stops it there too; on Windows 3.1, which the game was made for, it moves on in steps of 54.925 ms, and the clock runs at any speed. Its helmet animation after the Konami logo also runs through in a fifth of the second reported on Windows for Workgroups 3.11 on a 486 (#4700) | Gives NFL.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks, and Windows 3.1's time for converting its pictures (SetDIBits and its family) and for loading its resources (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `nfl-football-coin-toss-flag` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Choosing File > New at the coin toss leaves the coin toss's waving flag on the screen: it goes on waving over the NFL shield of the title and the training camp, and over the next screens, until the next coin toss. Windows 98 SE shows it too | Patches NFL.EXE's code as the built-in Windows loads it, so that leaving the coin toss stops the animations it left running, as its own buttons do. Windows booted from a disk image runs the game unpatched |
 | `nfl-football-penalty-line` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Some Penalties dialogs leave a red line, 2 pixels wide, at the dialog's right edge beside the referee's box, until the dialog closes. The referee's animation for those penalties places a frame past the box, and draws through a DC of the box's button, which covers the whole dialog. Windows 98 SE draws the line too | Patches NFL.EXE's code as the built-in Windows loads it, so that the animation draws only inside the box. Windows booted from a disk image runs the game unpatched |
@@ -5568,8 +5601,10 @@ All of that is the job of the router in your own rust-dos:
 * **NAT:** the guest's TCP connections and UDP packets are made by
   rust-dos as ordinary connections of your computer. No administrator
   rights, network bridge or TAP device are needed. 10.0.2.2 stands for
-  your computer itself: a web server on your computer's port 8080 is
-  `http://10.0.2.2:8080/` in the guest.
+  your computer itself: with `hostaccess=true` in
+  [`[network]`](#network), a web server on your computer's port 8080 is
+  `http://10.0.2.2:8080/` in the guest
+  ([What programs can reach](#what-programs-can-reach)).
 
 What the router doesn't do:
 
@@ -5751,7 +5786,10 @@ default; set the game up for that port, at any speed.
 * **Hosts on the internet:** a number with a dot, a colon or a letter in
   it is a TCP address, port 23 unless given: `ATDT bbs.example.com` or
   `ATDT 192.0.2.7:5000`. With `modemlisten` another rust-dos, or
-  DOSBox's modem, can call this one.
+  DOSBox's modem, can call this one. To call a program on this computer,
+  give it a number in your [`[phonebook]`](#phonebook), such as
+  `555-0100 = localhost:2323 raw My other DOS`, or set `hostaccess`
+  ([What programs can reach](#what-programs-can-reach)).
 * **The phonebook:** a number in it calls a bulletin board on the
   internet instead of the other player, by telnet: `ATDT 555-0101` dials
   Level 29. Rust-DOS knows a few boards that are still running; the
@@ -5778,6 +5816,36 @@ default; set the game up for that port, at any speed.
   settings window's room browser shows which player the link goes to.
 * The BIOS (INT 14h) and DOS's `COM1`-`COM4` devices go through the
   ports too: `ECHO ATDT555 > COM2` dials.
+
+### What programs can reach
+
+A program in the machine can reach the internet and the other computers
+of your home network, as any program you run on this computer can:
+bulletin boards and friends' computers are what the modem and the network
+card are for. That includes devices such as your router with its settings
+page.
+
+It can't reach this computer itself, by any of its names and addresses,
+10.0.2.2 included: the network card's connections are refused, and the
+modem gets NO CARRIER. A web server or a database that you run for your
+own use often asks for no password, and a game you downloaded has no
+business there. Rust-DOS says so over the picture when a program tries,
+once until DOS is back at its prompt; the log has each port. Virtual
+machines and containers on this computer count as other computers. Packets
+for every computer of your network, such as one to 192.168.1.255, aren't
+sent.
+
+LAN rooms don't go by this: `LAN HOST`, `LAN JOIN` and `LAN LIST` work
+between two rust-dos on one computer as between two computers, also when
+a program runs them.
+
+To let programs reach a server on this computer, write `hostaccess=true`
+under [`[network]`](#network) in your own configuration file and start
+rust-dos again. For the modem alone, put the address in your own
+[`[phonebook]`](#phonebook) and dial its number. A game's configuration
+can do neither. Even then, programs don't reach the [debug
+server](docs/llm-debugging.md) of their own rust-dos, but that of another
+one on this computer can be among the services this opens.
 
 ### A relay on a server
 
@@ -5831,9 +5899,11 @@ each other's frames, as cards on one Ethernet would.
   the guest is 10.0.2.15, the router 10.0.2.2 and the name server
   10.0.2.3, which looks names up with the host's resolver. The guest's TCP
   connections and UDP traffic become the host's own, so it needs no
-  special rights, and no setting. 10.0.2.2 is the host itself: a server on
-  the host's port 8080 is `http://10.0.2.2:8080/` in the guest. The router
-  answers pings to its own addresses only.
+  special rights, and no setting. 10.0.2.2 is the host itself, for
+  programs that you let reach it with `hostaccess`
+  ([What programs can reach](#what-programs-can-reach)): a server on the
+  host's port 8080 is then `http://10.0.2.2:8080/` in the guest. The
+  router answers pings to its own addresses only.
 * **DOS:** load the Crynwr packet driver, `NE2000 0x60 10 0x300`
   (software interrupt, IRQ, ports), from the Crynwr packet driver
   collection or FreeDOS's `crynwr` package. Programs that use a packet

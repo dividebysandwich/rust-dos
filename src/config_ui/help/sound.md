@@ -44,8 +44,9 @@ in Rust-DOS's configuration directory and the working directory.
 
 Without it the card still works: games that load their own instruments
 (Impulse Tracker, Cubic Player) play, but the ROM's instruments are
-silent. *Download the AWE32 ROM...* fetches the copy the libretro PCem
-core keeps, checks it, and puts it in the configuration directory.
+silent. Where the page has *Download the AWE32 ROM...*, that fetches the
+copy the libretro PCem core keeps, checks it, and puts it in the
+configuration directory.
 
 # AWE32 RAM {#awe32-ram}
 
@@ -105,7 +106,7 @@ What plays the music of games set up for *General MIDI*, *Roland* or
   Origin games of 1988-1992, which sound best on one. Needs the MT-32 ROMs.
 - **Sound Canvas**: an emulated Roland SC-55, the General MIDI module
   many games of 1991-1997 (Doom, Descent, Duke Nukem 3D) were composed
-  on. Needs the Sound Canvas ROMs, which this page can download.
+  on. Needs the *Sound Canvas ROMs*.
 - **Ultrasound patches**: the built-in Ultrasound instruments, even
   with a SoundFont picked.
 - **host MIDI port**: a synthesizer or MIDI device of your computer.
@@ -141,11 +142,11 @@ subfolders or zip archives too. Enter picks the folder; **default** looks
 in Rust-DOS's configuration directory and in DOSBox Staging's
 `soundcanvas-roms`.
 
-The firmware is Roland's. *Download the Sound Canvas ROMs...* asks
-first, then fetches the model's ROMs from the copy the Internet Archive
-keeps, checks each file against the known dumps, and puts them in the
-configuration directory. Only download them if you have the right to use
-them.
+The firmware is Roland's. Where the page has *Download the Sound Canvas
+ROMs...*, that asks first, then fetches the model's ROMs from the copy the
+Internet Archive keeps, checks each file against the known dumps, and puts
+them in the configuration directory. Only download them if you have the
+right to use them.
 
 # Sound Canvas model {#sc55-model}
 

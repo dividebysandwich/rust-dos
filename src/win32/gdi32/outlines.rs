@@ -99,6 +99,8 @@ pub struct Outline {
     /// 0 for the Liberation font, else a hash of the file's bytes: the
     /// glyphs drawn from it are kept by this (`font::Key`).
     pub id: u64,
+    /// The style of a Liberation font.
+    liberation: Option<usize>,
     /// Where it was read: the file's path, or "Liberation".
     pub from: String,
 }
@@ -191,6 +193,7 @@ pub fn liberation(style: usize) -> Option<Rc<Outline>> {
                 Some(Rc::new(Outline {
                     ttf,
                     id: 0,
+                    liberation: Some(style),
                     from: "Liberation".to_string(),
                 }))
             })
@@ -244,6 +247,24 @@ pub fn font_files(bus: &mut Bus) -> Vec<(String, Bytes)> {
             Some((WINDOWS_NAMES[style].to_ascii_uppercase(), Bytes::Borrowed(data)))
         })
         .collect()
+}
+
+impl Outline {
+    /// Whether it is a font of Liberation's, which stand in for Arial,
+    /// Times New Roman and Courier New.
+    pub fn is_liberation(&self) -> bool {
+        self.liberation.is_some()
+    }
+}
+
+/// The font file that GetFontData gives for the font drawn from `o`: the
+/// one it was read from, or for Liberation the one without its hinting
+/// that C:\WINDOWS\FONTS shows (`font_files`).
+pub fn file(o: &Outline) -> &[u8] {
+    match o.liberation {
+        Some(style) => unhinted::liberation(style),
+        None => &o.ttf.data,
+    }
 }
 
 /// The bytes of the font file `o` was read from, kept for the rest of
@@ -355,7 +376,12 @@ fn outline(style: usize, bytes: Vec<u8>, from: String) -> Option<Rc<Outline>> {
     {
         return None;
     }
-    Some(Rc::new(Outline { ttf, id, from }))
+    Some(Rc::new(Outline {
+        ttf,
+        id,
+        liberation: None,
+        from,
+    }))
 }
 
 /// The East Asian code pages, in `Outlines::east_asian`'s order: each
@@ -433,6 +459,7 @@ fn added_outline(cpu: &mut Cpu, page: u32, t: &Rc<Ttf>) -> Option<Rc<Outline>> {
     let o = Rc::new(Outline {
         id: hash_of_font(&t.data, t.index),
         ttf,
+        liberation: None,
         from: format!("the program's font {}", t.full_name),
     });
     let line = format!("[W32] GDI: code page {page} is drawn from {}", o.from);
@@ -455,6 +482,7 @@ fn east_asian_file(cpu: &mut Cpu, name: &str, bit: u32) -> Option<Rc<Outline>> {
     Some(Rc::new(Outline {
         id: hash_of_font(&bytes, ttf.index),
         ttf,
+        liberation: None,
         from: path,
     }))
 }

@@ -845,19 +845,20 @@ what `ddraw/dxt_blt.rs` and `video/dxt.rs` do:
 AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions
 decompress and draw their frames (`vfw/`). AVIStreamGetFrame decompresses
 a video stream's frames to a DIB of the program's choice, 24 bits a pixel
-by default, from the last key frame on. The codecs are four of those
-Windows 98 installs: Indeo Video 3 and 5, decoded by the `oxideav-indeo`
-crate, Indeo Video Interactive 4, and Cinepak. Indeo 5 key frames match
-FFmpeg's, but for frames that both decoders refuse as damaged, where the
-picture before stays. Indeo 5's frames that depend on earlier ones have
-not been compared with a reference. Cinepak's pictures match FFmpeg's
-exactly, every tenth frame of Wages of War's two Cinepak movies.
-ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
-before it starts, to see that it is there.
+by default, from the last key frame on. The codecs are Indeo Video 3 and
+5, decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4,
+Cinepak and Video 1. Indeo 5 key frames match FFmpeg's, but for frames
+that both decoders refuse as damaged, where the picture before stays.
+Indeo 5's frames that depend on earlier ones have not been compared with a
+reference. Cinepak's pictures match FFmpeg's exactly, every tenth frame of
+Wages of War's two Cinepak movies. ICInfo lists them as installed `vidc`
+codecs, under the drivers that Windows 98 SE's SYSTEM.INI names. It lists
+Indeo 4 too, which 98 SE's doesn't: a program that asks whether it is
+there before it plays a movie, as Age of Empires does, finds it. The
+registry has the same keys for them as 98 SE (`MediaResources\icm`), and
+none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
+handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
+Indeo 5 before it starts, to see that it is there.
 
 ## Sound and input
 

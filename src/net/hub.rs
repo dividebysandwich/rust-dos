@@ -48,6 +48,8 @@ pub enum Command {
     Detach(Port),
     /// A frame a device sent.
     Frame(Port, Vec<u8>),
+    /// The machine was kept from an address of this computer.
+    Refused(super::outgoing::Refused),
     Join(JoinRequest),
     Leave,
     /// End the room for everyone in it, as its host, and leave it.
@@ -119,6 +121,8 @@ pub struct HubStatus {
 struct Shared {
     status: Mutex<HubStatus>,
     notices: Mutex<Vec<String>>,
+    /// What the machine was refused since it was last asked, each once.
+    refused: Mutex<Vec<String>>,
 }
 
 impl Shared {
@@ -170,7 +174,15 @@ impl Hub {
     pub fn take_notices(&self) -> Vec<String> {
         self.shared.notices.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
     }
+
+    /// What the machine was refused since the last call, each once.
+    pub fn take_refused(&self) -> Vec<String> {
+        self.shared.refused.lock().map(|mut list| std::mem::take(&mut *list)).unwrap_or_default()
+    }
 }
+
+/// How many refusals are kept until they are asked for.
+const REFUSED_KEPT: usize = 32;
 
 impl Drop for Hub {
     fn drop(&mut self) {
@@ -363,6 +375,14 @@ impl State {
             Command::Resolved { generation, relay, request } => {
                 if generation == self.generation {
                     self.connect(relay, request);
+                }
+            }
+            Command::Refused(refused) => {
+                if let Ok(mut list) = self.shared.refused.lock() {
+                    let refused = refused.to_string();
+                    if list.len() < REFUSED_KEPT && !list.contains(&refused) {
+                        list.push(refused);
+                    }
                 }
             }
             Command::Nat(event) => {

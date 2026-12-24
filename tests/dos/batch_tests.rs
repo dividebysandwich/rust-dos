@@ -1039,7 +1039,7 @@ fn the_end_of_a_batch_file_after_a_reload_gets_one_more_cr_lf() {
         screen_after_reload("reload_none", &["n"]),
         "C:\\>n\n\nC:\\>nop\n\nC:\\>\nC:\\>"
     );
-    // Nor does an .EXE program's, whose memory the loader clears.
+    // Nor does an .EXE program's.
     assert_eq!(
         screen_after_reload("reload_exe", &["x"]),
         "C:\\>x\n\nC:\\>nopx\n\nC:\\>\nC:\\>"

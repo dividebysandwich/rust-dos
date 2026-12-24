@@ -1235,7 +1235,7 @@ fn check_boot_done(base: &std::path::Path, last: Option<&str>) {
         assert!(lines.pop().unwrap().ends_with(last), "{:?}", ran);
     }
     assert_eq!(lines, ["C:\\R.EXE services", "C:\\R.EXE lm", "R.EXE cu"]);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     for name in ["first", "missing", "user", "service"] {
         assert!(!registry.contains(&format!("\"{}\"", name)), "{}", registry);
     }
@@ -1310,7 +1310,7 @@ fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     ];
     let base = boot_scratch("streamci_boot", &files);
     assert_eq!(run_in(&base, "T.EXE"), 0);
-    let saved = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     let class = "{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}";
     let parent = format!(
         "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\DeviceClasses\\\
@@ -1420,7 +1420,7 @@ fn the_program_dos_started_keeps_its_directory_after_the_commands() {
     ];
     let base = boot_scratch("boot_directory", &files);
     assert_eq!(run_in(&base, "D.EXE"), 0);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"cd\""), "the command ran: {}", registry);
     // CD.EXE's directory was its own: D.EXE starts in DOS's, the root.
     assert_eq!(fs::read_to_string(base.join("DIR.TXT")).unwrap(), "C:\\");
@@ -1578,7 +1578,7 @@ fn a_restart_runs_what_the_session_left_for_it() {
     assert!(base.join("WINDOWS").join("WININIT.BAK").exists());
     let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
     assert_eq!(ran, "C:\\R.EXE later\r\n");
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"later\""), "{}", registry);
 }
 
@@ -6904,6 +6904,111 @@ fn fibers_resume_on_their_own_stack_and_share_the_threads_last_error() {
     });
     let (code, text) = run(Win98Se, "fibers", image);
     assert_eq!(code, 0, "{text}");
+}
+
+/// Bits of the exit code: a window made with an owner of only a high word
+/// has no owner; one whose owner's handle has a high word added has that
+/// owner; one of a wrong low word isn't made; and a message box of such
+/// an owner comes up, which a timer ends with 7.
+fn owner_handles() -> Vec<u8> {
+    const STATIC: u32 = 0;
+    const GW_OWNER: i32 = 4;
+    const WS_POPUP: u32 = 0x8000_0000;
+    let imports: &[(&str, &[&str])] = &[(
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "GetWindow",
+            "MessageBoxA",
+            "SetTimer",
+            "GetActiveWindow",
+            "EndDialog",
+        ],
+    )];
+    program(imports, b"Static\0\0", |a, l| {
+        // CreateWindowExA of a popup, whose owner is in EAX.
+        let make = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let owner = eax;
+            for arg in [0, 0, 0] {
+                a.push(arg)?;
+            }
+            a.push(owner)?;
+            for arg in [10, 10, 0, 0, WS_POPUP as i32, 0] {
+                a.push(arg)?;
+            }
+            a.push(l.at(STATIC) as i32)?;
+            a.push(0)?;
+            a.call(l.import(0))
+        };
+        // The call pushes the address of the timer's function: edi.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(7)?;
+        a.call(l.import(4))?;
+        a.push(eax)?;
+        a.call(l.import(5))?;
+        a.ret_1(16)?;
+        a.set_label(&mut start)?;
+        a.pop(edi)?;
+        a.xor(ebx, ebx)?;
+        // The first window: esi.
+        a.mov(eax, 0x1234_0000)?;
+        make(a)?;
+        a.mov(esi, eax)?;
+        a.push(GW_OWNER)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        let mut next = a.create_label();
+        a.test(esi, esi)?;
+        a.jz(next)?;
+        a.test(eax, eax)?;
+        a.jnz(next)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, esi)?;
+        a.or(eax, 0x1234_0000)?;
+        make(a)?;
+        a.push(GW_OWNER)?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        let mut next = a.create_label();
+        a.cmp(eax, esi)?;
+        a.jne(next)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 0x1234_0003)?;
+        make(a)?;
+        let mut next = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(next)?;
+        a.or(ebx, 4)?;
+        a.set_label(&mut next)?;
+        a.push(edi)?;
+        a.push(50)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(l.at(STATIC) as i32)?;
+        a.push(l.at(STATIC) as i32)?;
+        a.push(BASE as i32)?;
+        a.call(l.import(2))?;
+        let mut next = a.create_label();
+        a.cmp(eax, 7)?;
+        a.jne(next)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE takes an owner's handle by its low word
+/// (fixtures/probe-owner-handle). Ancient Evil's setup gives MessageBoxA
+/// its instance, 00400000, and none of its boxes came up.
+#[test]
+fn an_owner_is_its_handles_low_word() {
+    assert_eq!(run(Win98Se, "owner_handles", owner_handles()).0, 0xF);
 }
 
 /// A program that imports URLMON.DLL for functions it never calls starts,

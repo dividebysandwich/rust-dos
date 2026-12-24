@@ -3978,12 +3978,14 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
         "AttachThreadInput",
         "SetFocus",
         "GetFocus",
+        "PeekMessageA",
         "CreateThread",
         "Sleep",
         "GetCurrentThreadId",
         "ExitProcess",
     ];
-    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..5]), ("KERNEL32.DLL", &names[5..])];
+    const MSG: u32 = 0x00;
     const HWND: u32 = 0x20;
     const TID: u32 = 0x24;
     const CLASS: u32 = 0x30;
@@ -3999,8 +4001,9 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
         let mut create = a.create_label();
         a.call(create)?;
         // The thread: CreateWindowExA(0, "STATIC", NULL, WS_POPUP |
-        // WS_VISIBLE, 0, 0, 10, 10, ...), then sleeps until the main
-        // thread's ExitProcess ends it.
+        // WS_VISIBLE, 0, 0, 10, 10, ...), then looks for messages until the
+        // main thread's ExitProcess ends it: while attached, SetFocus
+        // waits for it (fixtures/probe-thread-activation).
         for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x9000_0000u32] {
             a.push(value as i32)?;
         }
@@ -4011,6 +4014,10 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
         a.mov(dword_ptr(l.at(HWND)), eax)?;
         let mut sleep = a.create_label();
         a.set_label(&mut sleep)?;
+        for value in [1, 0, 0, 0, l.at(MSG) as i32] {
+            a.push(value)?;
+        }
+        a.call(f("PeekMessageA"))?;
         a.push(10)?;
         a.call(f("Sleep"))?;
         a.jmp(sleep)?;
@@ -4261,6 +4268,15 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
         a.mov(dword_ptr(l.at(THEIRS)), eax)?;
         check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
+        if hidden.is_some() {
+            // The hidden popup goes, and with it the input queue that the
+            // threads share. The main thread's SetActiveWindow below would
+            // wait for this thread, which looks for no messages, for ever
+            // on Windows 98 SE too (fixtures/probe-thread-activation,
+            // `tied.c`).
+            a.push(dword_ptr(l.at(OWNER)))?;
+            a.call(f("DestroyWindow"))?;
+        }
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
         a.mov(dword_ptr(l.at(DONE)), 1)?;
         let mut idle = a.create_label();
@@ -4299,6 +4315,133 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
         code, 0x3F,
         "bits: owned in front and active, the next one back, unowned in front and active, \
          the main thread's own stays behind"
+    );
+}
+
+/// A second thread makes a window that the main thread's window owns,
+/// activates the main window and its own again, and destroys it. The
+/// main window has handled its WM_ACTIVATE before each of the first three
+/// calls returns, since the threads share an input queue, and learns
+/// about the last when its thread looks for messages, as on Windows 98 SE
+/// (fixtures/probe-thread-activation).
+#[test]
+fn an_owned_windows_activation_waits_for_its_owners_thread() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "SetWindowLongA",
+        "DefWindowProcA",
+        "SetActiveWindow",
+        "DestroyWindow",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..6]), ("KERNEL32.DLL", &names[6..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    /// 1 after the main window's WM_ACTIVATE with WA_INACTIVE, 2 after
+    /// one with WA_ACTIVE.
+    const HEARD: u32 = 0x24;
+    const CLASS: u32 = 0x30;
+    const WM_ACTIVATE: i32 = 6;
+    const GWL_WNDPROC: i32 = -4;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, 0, 0,
+        // 10, 10, owner, ...), into eax; `owner` is what MAIN holds.
+        let create = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for value in [0, 0, 0] {
+                a.push(value)?;
+            }
+            a.push(dword_ptr(l.at(MAIN)))?;
+            let (style, class) = (0x9000_0000u32 as i32, l.at(CLASS) as i32);
+            for value in [10, 10, 0, 0, style, 0, class, 0] {
+                a.push(value)?;
+            }
+            a.call(f("CreateWindowExA"))
+        };
+        // Sets `bit` in ebx when HEARD is `value`.
+        let heard = |a: &mut CodeAssembler, value: i32, bit: i32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.cmp(dword_ptr(l.at(HEARD)), value)?;
+            a.jne(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        create(a)?;
+        a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        let mut subclass = a.create_label();
+        a.call(subclass)?;
+        // The main window's procedure.
+        let mut pass = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ACTIVATE)?;
+        a.jne(pass)?;
+        a.movzx(eax, word_ptr(esp + 12))?;
+        a.inc(eax)?;
+        a.mov(dword_ptr(l.at(HEARD)), eax)?;
+        a.set_label(&mut pass)?;
+        a.jmp(f("DefWindowProcA"))?;
+        // SetWindowLongA(MAIN, GWL_WNDPROC, the code after the call).
+        a.set_label(&mut subclass)?;
+        a.push(GWL_WNDPROC)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("SetWindowLongA"))?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        for value in [0, 0, 0] {
+            a.push(value)?;
+        }
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.xor(ebx, ebx)?;
+        create(a)?;
+        a.mov(esi, eax)?;
+        heard(a, 1, 0x01)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("SetActiveWindow"))?;
+        heard(a, 2, 0x02)?;
+        a.push(esi)?;
+        a.call(f("SetActiveWindow"))?;
+        heard(a, 1, 0x04)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        heard(a, 2, 0x08)?;
+        // The threads have parted: the main window isn't this one's.
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("SetActiveWindow"))?;
+        let mut parted = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(parted)?;
+        a.or(ebx, 0x10)?;
+        a.set_label(&mut parted)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        // The main thread takes what is sent to it until the exit.
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        for value in [1, 0, 0, 0, l.at(MSG) as i32] {
+            a.push(value)?;
+        }
+        a.call(f("PeekMessageA"))?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(pump)
+    });
+    let (code, _) = run("owned_window_other_thread", image);
+    assert_eq!(
+        code, 0x1F,
+        "bits: the main window heard of each change before CreateWindowEx, SetActiveWindow of \
+         it and SetActiveWindow of the owned window returned, and after DestroyWindow; the \
+         threads parted"
     );
 }
 
@@ -10823,7 +10966,7 @@ fn a_program_reads_and_writes_the_registry() {
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
     let code = cpu.errorlevel;
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
-    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(dir.join("REGISTRY.REG")).unwrap());
     assert!(saved.starts_with("REGEDIT4\r\n"));
     let test = "[HKEY_USERS\\.Default\\Software\\Test]\r\n\"V\"=dword:12345678\r\n";
     assert!(saved.contains(test), "{}", saved);
@@ -10889,7 +11032,7 @@ fn a_program_opens_and_writes_the_seeded_fonts_key() {
     assert!(cpu.load_executable("T.EXE", None));
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 0x07, "failed bits: {:03b}", !cpu.errorlevel);
-    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(dir.join("REGISTRY.REG")).unwrap());
     let expected = "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Fonts]\r\n\"Test Font (TrueType)\"=\"TESTFONT.TTF\"\r\n";
     assert!(saved.contains(expected), "{}", saved);
 }
@@ -31589,7 +31732,7 @@ fn a_type_library_loads_registers_and_names_its_members() {
     assert!(run_to_exit(&mut cpu, 400), "{:?}", printed(&cpu));
     let code = cpu.errorlevel;
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
-    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(dir.join("REGISTRY.REG")).unwrap());
     let classes = "[HKEY_LOCAL_MACHINE\\Software\\Classes\\";
     let lib = format!("{classes}TypeLib\\{{11111111-2222-3333-4444-555555555555}}\\1.2");
     for want in [

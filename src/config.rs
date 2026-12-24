@@ -32,6 +32,7 @@ use rust_dos_hostdirs::profile_dir;
 use rust_dos_hostdirs::user_dir_for;
 
 mod edit;
+mod own;
 mod parse;
 mod portable;
 pub use portable::{install_key, output_text};
@@ -45,6 +46,7 @@ pub use edit::{
     replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
     with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
+pub use own::{HostCode, host_access, host_code, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
@@ -152,6 +154,17 @@ pub fn locate(
 pub enum RunLockSetting {
     Off,
     Dir(PathBuf),
+}
+
+/// The user's own configuration file, whatever file the settings come
+/// from (`locate`): the one beside the program, or else the per-user one,
+/// `default`. It may not be there yet.
+pub fn own_file(exe_dir: Option<&Path>, default: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(layout) = crate::hostdirs::portable() {
+        return Some(layout.data.join(FILE_NAME));
+    }
+    let beside = exe_dir.map(|dir| dir.join(FILE_NAME));
+    beside.filter(|file| file.is_file()).or(default)
 }
 
 #[derive(Debug, Default)]
@@ -751,6 +764,7 @@ pub fn load(
     default: Option<PathBuf>,
     home: Option<&Path>,
 ) -> Result<Config, String> {
+    let own = own_file(exe_dir, default.clone());
     let (path, source) = match locate(cli, cwd, exe_dir, default)? {
         Located::Found(path, source) => (path, source),
         Located::NotFound { default: None } => return Ok(Config::default()),
@@ -807,6 +821,11 @@ pub fn load(
         .into_iter()
         .map(|w| format!("{}: {}", path.display(), w))
         .collect();
+    let same = |own: &Path| fs::canonicalize(own).ok() == fs::canonicalize(&path).ok();
+    if own::given_host_access(&text) == Some(true) && !own.as_deref().is_some_and(same) {
+        let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
+        config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));
+    }
     config.registry = registry_beside(&path, &mut config.warnings);
     config.source = Some(path);
     Ok(config)

@@ -8341,6 +8341,9 @@ GetAspectRatioFilterEx
 IsDCCurrentPalette
 CreateScalableFontResource
 GetOutlineTextMetrics
+GetCharABCWidths
+GetGlyphOutline
+GetKerningPairs
 
 MODULE KEYBOARD
 ToAscii

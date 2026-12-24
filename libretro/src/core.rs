@@ -170,7 +170,9 @@ impl Core {
         initial_image: Option<(usize, PathBuf)>,
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY).unwrap_or_else(|| fallback.clone());
+        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+        let own_folder = system.is_some();
+        let system = system.unwrap_or_else(|| fallback.clone());
         let save = directory(cb, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY).unwrap_or_else(|| system.clone());
         let dirs = Dirs::new(system, save);
         // The AWE32's ROM, as frontends keep BIOS files.
@@ -185,6 +187,17 @@ impl Core {
         }
         let base = Base::load(&dirs);
         content::add_os_dirs(&dirs.system);
+        // Without a system folder, the file is in the content's folder, so
+        // it can be the game's. Some frontends give that folder themselves.
+        let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        // Every folder is in a drive's root, so that says nothing.
+        let games = content.is_some().then(|| real(&fallback)).filter(|games| games.parent().is_some());
+        let beside_game = games.is_some_and(|games| real(&base.file).starts_with(games));
+        if own_folder && beside_game {
+            cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess and phonebook can't allow calls to this computer", base.file.display()));
+        }
+        let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
+        rust_dos::config::set_host_code(own_file, content::home().as_deref());
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();
@@ -436,6 +449,11 @@ impl Core {
         let m = &mut self.m;
         self.memmap.refresh(&mut m.cpu.bus, cb.env);
         m.notices.extend(m.cpu.bus.printer_notices());
+        // What the machine was kept from on this computer.
+        for (refused, shown) in m.cpu.bus.net.take_refused() {
+            m.cpu.bus.log_string(&format!("[NET] {refused}"));
+            m.notices.extend(shown.then_some(refused));
+        }
         // The machine's notices, such as the built-in Windows starting on
         // demand, as the program's OSD shows them.
         let machine = std::mem::take(&mut m.cpu.bus.notices);

@@ -316,6 +316,10 @@ impl Bus {
         self.page_gen.resize(len >> GEN_SHIFT, 0);
         self.code_blocks.resize(len >> GEN_SHIFT, 0);
         self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);
+        // A booted system's memory is its own DOS's.
+        if self.boot.is_none() {
+            crate::dos_data::memory_changed(self);
+        }
     }
 
     /// The layout text typed in from the host goes in as: the keyboard's,

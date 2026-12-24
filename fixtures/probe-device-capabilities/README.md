@@ -1,8 +1,9 @@
 # DeviceCapabilitiesA on Windows 98 SE
 
-Simba's Pride Active Play asks `DeviceCapabilitiesA` for the printer's
-resolutions (`DC_ENUMRESOLUTIONS`) when it prints a picture. This probe
-shows the form of each answer.
+Simba's Pride Active Play imports `DeviceCapabilitiesA` and has code that
+asks for the printer's resolutions (`DC_ENUMRESOLUTIONS`). Printing a
+picture from its paint program didn't call it. This probe shows the form
+of each answer.
 
 `devcap.c` writes `C:\PRB\DEVCAP.TXT` and ends it with `done`. It
 installs Windows' own HP LaserJet Series II driver on `LPT1:` as "Probe
