@@ -89,12 +89,12 @@ On main at 680e9c630. A second run and a run on another build gave the
 same frames, times and instruction counts. The hash of a frame is
 `/api/frame/hash`'s. Times are emulated.
 
-The plans wait for a newer frame of `message` than the tables have:
-`22bc3f1601886b60030f3fb9`, taken on main at 7f59f07dd. Only the 16x16 icon
-in the game's caption differs. The game's window class has no small icon,
-and dbe6ea44e averages the large one for the caption, as Windows does
-(`fixtures/probe-class-icon`), where rust-dos left out every second row and
-column.
+The hashes of the plans' waits are main's at 8425db521, and `message` is
+`f72998d92d3758760b38013c` there. The frames differ from the ones the times
+were measured with in three ways: the 16x16 icon in the game's caption is
+the large one averaged, as Windows does (`fixtures/probe-class-icon`), the
+license text keeps its fonts and sizes, and pixels between 16-bit bitmaps
+and the screen are converted as Windows 98 SE converts them.
 
 ### setup
 
@@ -111,10 +111,10 @@ column.
 |---|---|---|---|
 | `menu` | 12000 | 69761726 | shows the product ID |
 | `welcome` | 14960 | 105593308 | shows the product ID |
-| `type` | 17476 | 146028234 | `25c0fc6825de2c7239441f7f` |
-| `folder` | 19321 | 168380976 | `cc387e07ab94600867ccb8a8` |
-| `readme` | 59300 | 5632374728 | `332b25330b5720d7d3c756b8` |
-| `last-page` | 59920 | 5632389051 | `7de5da7a25220adecc5d03b9` |
+| `type` | 17476 | 146028234 | `4a18d14a6cf02b8772596892` |
+| `folder` | 19321 | 168380976 | `e99eedd7bead531d3e1324c8` |
+| `readme` | 59300 | 5632374728 | `daf5289367bd09cc50e2096d` |
+| `last-page` | 59920 | 5632389051 | `6abbb2ca0f09b7b68a0f2515` |
 | `menu-installed` | 62950 | 5689559224 | shows the product ID |
 
 ### title
@@ -129,7 +129,7 @@ column.
 | Shot | At (ms) | Instructions | Frame |
 |---|---|---|---|
 | `prompt` | 4000 | 4943 | `5e44d2ede1d13f2981ff9e4f` |
-| `license` | 12780 | 1035904958 | `c2038bdcd34f7be1e0c915c4` |
+| `license` | 12780 | 1035904958 | `2443f861ad42a7c33c622125` |
 | `message` | 15410 | 1037313410 | `d956cc0bf6a38fbd602a75f8` |
 | `film` | 26210 | 1861771761 | `685dbab309eda6236d7d782f` |
 | `title` | 30531 | 2656521378 | `6e048edb50ed66809d891b19` |
@@ -153,7 +153,7 @@ column.
 | Shot | At (ms) | Instructions | Frame |
 |---|---|---|---|
 | `prompt` | 4000 | 4943 | `5e44d2ede1d13f2981ff9e4f` |
-| `license` | 12920 | 1053739281 | `c2038bdcd34f7be1e0c915c4` |
+| `license` | 12920 | 1053739281 | `2443f861ad42a7c33c622125` |
 | `message` | 15550 | 1055174416 | `d956cc0bf6a38fbd602a75f8` |
 | `film` | 26670 | 2107471960 | `8503d4495a39192d5b4d96d2` |
 | `title` | 30290 | 2748833210 | `135ce200caa6d91c5c68c29e` |

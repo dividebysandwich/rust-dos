@@ -62,9 +62,9 @@ Waits (identical on both `main` and PR #4646, `+0 ns`, `+0` instructions):
 
 | Wait | `wait_frame` hash | Met at (ns) | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|
-| `editor-start` | `49fe8a0eb0427c8856f2ff6b` | 3030000010 | 2020 | 15000 |
-| `solo-menu` | `54ed43bc6ea827f6b400e959` | 3350000010 | 10 | 15000 |
-| `new-mission-dialog` | `a4d047196b4933801b40b514` | 3670000010 | 10 | 15000 |
+| `editor-start` | `bfd672f5a357cde389ac20e4` | 3030000010 | 2020 | 15000 |
+| `solo-menu` | `a2e31e5fadb3de291dd29c95` | 3350000010 | 10 | 15000 |
+| `new-mission-dialog` | `3acab0d91e7ef2267a6b4854` | 3670000010 | 10 | 15000 |
 
 Executable XXH3-128 hashes: `main` (`45658eb32`): `26b87a5ec98c731a9f90f30960054891`;
 PR #4646 (`721944cee`, `cargo build --profile quick`): `74b75099a19b017ba3c12c2a5746bc92`.
