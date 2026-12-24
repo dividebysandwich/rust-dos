@@ -28,7 +28,7 @@ It writes `C:\PRB\PARTIAL.TXT`, ended by `done`. Run it with
 - **A DC that comes with WM_PAINT or WM_PRINTCLIENT** keeps this clipping
   and the text colors, and gets its own font back.
 - **LB_SETCURSEL** scrolls the item wholly into view, in every kind of
-  list.
+  list, and also when it has the caret already.
 - **LB_SETCARETINDEX** does so when lParam is FALSE. When it is TRUE, and
   for LB_SETSEL, an item that shows in part stays where it is. An item
   further down ends up in the part of a row at the end of the list. In a
@@ -36,6 +36,8 @@ It writes `C:\PRB\PARTIAL.TXT`, ended by `done`. Run it with
   comes wholly into view.
 - **LBS_NOSEL.** LB_SETCURSEL returns the index and scrolls,
   LB_GETCURSEL gives it, and clicks and the arrow keys change it. No row
-  is drawn as selected.
+  is drawn as selected, but the one with the caret has the focus
+  rectangle.
 - **LBS_OWNERDRAWFIXED** asks the owner once, as the list is made, with
-  WM_MEASUREITEM for item 0.
+  WM_MEASUREITEM for item 0. A combo box with CBS_OWNERDRAWFIXED asks for
+  item -1, its field, and then for item 0.

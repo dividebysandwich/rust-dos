@@ -20,6 +20,8 @@ no border, whole rows, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 96, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 0, 0; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 no border, LBS_NOINTEGRALHEIGHT, height 100
   client 200 by 100, item height 16
   GetDC's clip 1 0 0 0 0
@@ -41,6 +43,8 @@ no border, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 1, 1; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 client edge, scroll bar, LBS_NOINTEGRALHEIGHT, height 100
   client 180 by 96, item height 16
   GetDC's clip 1 0 0 0 0
@@ -62,6 +66,8 @@ client edge, scroll bar, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FF00FF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 180 96, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FF00FF
+  the caret's item again: top row 0, then 0, 0; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_NOSEL, LBS_NOINTEGRALHEIGHT, height 100
   client 196 by 96, item height 16
   GetDC's clip 1 0 0 0 0
@@ -83,8 +89,10 @@ LBS_NOSEL, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FF00FF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 196 96, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FF00FF
+  the caret's item again: top row 0, then 0, 0; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_OWNERDRAWFIXED, LBS_NOINTEGRALHEIGHT, height 100
-    WM_MEASUREITEM item 0 type 2 height 16
+    WM_MEASUREITEM item 0 type 2 id 5 height 16
   client 200 by 100, item height 20
   GetDC's clip 1 0 0 0 0
     WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
@@ -194,8 +202,50 @@ LBS_OWNERDRAWFIXED, LBS_NOINTEGRALHEIGHT, height 100
     WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel 008000
+    WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 5 action 4 item 0 100 200 120 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 100 200 120 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 16 action 1 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 -240 200 -220 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 -240 200 -220 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+  the caret's item again: top row 0, then 0, 0; from top row 12 0
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 2 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 4 item 0 40 200 60 clip 2 0 0 200 100
+  focus 1, caret 2, rows with a focus rectangle 000000
 LBS_OWNERDRAWFIXED, client edge, LBS_NOINTEGRALHEIGHT, height 100
-    WM_MEASUREITEM item 0 type 2 height 16
+    WM_MEASUREITEM item 0 type 2 id 5 height 16
   client 196 by 96, item height 20
   GetDC's clip 1 0 0 0 0
     WM_CTLCOLORLISTBOX clip 2 -42 -42 258 258
@@ -313,6 +363,48 @@ LBS_OWNERDRAWFIXED, client edge, LBS_NOINTEGRALHEIGHT, height 100
     WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
   WM_PRINTCLIENT with a DC: clip box 2 0 0 196 96, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FF00FF
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 20
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 76 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 76 196 96
+    WM_DRAWITEM 4 action 2 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 2 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 20
+    WM_DRAWITEM 4 action 2 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 12 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 13 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 14 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 15 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 16 action 1 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 -240 196 -220 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 -240 196 -220 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+  the caret's item again: top row 0, then 1, 1; from top row 12 0
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 4 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 2 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 4 item 0 40 196 60 clip 2 0 0 196 96
+  focus 1, caret 2, rows with a focus rectangle 00000
 LBS_MULTICOLUMN, LBS_NOINTEGRALHEIGHT, height 100
   client 200 by 100, item height 16
   GetDC's clip 1 0 0 0 0
@@ -334,6 +426,8 @@ LBS_MULTICOLUMN, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 6, 6; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 WS_CLIPSIBLINGS, LBS_NOINTEGRALHEIGHT, height 100
   client 200 by 100, item height 16
   GetDC's clip 1 0 0 0 0
@@ -355,6 +449,8 @@ WS_CLIPSIBLINGS, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 1, 1; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_EXTENDEDSEL, LBS_NOINTEGRALHEIGHT, height 100
   client 200 by 100, item height 16
   GetDC's clip 1 0 0 0 0
@@ -376,6 +472,8 @@ LBS_EXTENDEDSEL, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 0, 1; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_EXTENDEDSEL, whole rows, height 96
   client 200 by 96, item height 16
   GetDC's clip 1 0 0 0 0
@@ -397,6 +495,8 @@ LBS_EXTENDEDSEL, whole rows, height 96
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 96, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 1, then 1, 1; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_MULTIPLESEL, LBS_NOINTEGRALHEIGHT, height 100
   client 200 by 100, item height 16
   GetDC's clip 1 0 0 0 0
@@ -418,6 +518,8 @@ LBS_MULTIPLESEL, LBS_NOINTEGRALHEIGHT, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 0, 1; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_EXTENDEDSEL, LBS_MULTICOLUMN, height 100
   client 200 by 100, item height 16
   GetDC's clip 1 0 0 0 0
@@ -439,8 +541,10 @@ LBS_EXTENDEDSEL, LBS_MULTICOLUMN, height 100
     drawn under the client area: 0, first pixel FFFFFF
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel FFFFFF
+  the caret's item again: top row 0, then 0, 6; from top row 12 0
+  focus 1, caret 2, rows with a focus rectangle 0010000
 LBS_EXTENDEDSEL, LBS_OWNERDRAWVARIABLE, height 100
-    WM_MEASUREITEM item 0 type 2 height 16
+    WM_MEASUREITEM item 0 type 2 id 5 height 16
   client 200 by 100, item height 20
   GetDC's clip 1 0 0 0 0
     WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
@@ -594,8 +698,57 @@ LBS_EXTENDEDSEL, LBS_OWNERDRAWVARIABLE, height 100
     WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel 008000
+    WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 108 200 128 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 108 200 128 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 80 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 16 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 17 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 -216 200 -196 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 -216 200 -196 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+  the caret's item again: top row 0, then 0, 1; from top row 12 0
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 4 item 0 36 200 56 clip 2 0 0 200 100
+  focus 1, caret 2, rows with a focus rectangle 000000
 LBS_OWNERDRAWVARIABLE, height 100
-    WM_MEASUREITEM item 0 type 2 height 16
+    WM_MEASUREITEM item 0 type 2 id 5 height 16
   client 200 by 100, item height 20
   GetDC's clip 1 0 0 0 0
     WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
@@ -732,4 +885,60 @@ LBS_OWNERDRAWVARIABLE, height 100
     WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
   WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
     drawn under the client area: 0, first pixel 008000
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 80 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 2 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 2 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 16 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 17 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 -216 200 -196 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 -216 200 -196 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+  the caret's item again: top row 0, then 1, 1; from top row 12 0
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 2 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 4 item 0 36 200 56 clip 2 0 0 200 100
+  focus 1, caret 2, rows with a focus rectangle 000000
+CBS_SIMPLE, CBS_OWNERDRAWFIXED
+    WM_MEASUREITEM item -1 type 3 id 6 height 18
+    WM_MEASUREITEM item 0 type 3 id 6 height 16
+  heights: field 24, items 20
+CBS_DROPDOWN, CBS_OWNERDRAWFIXED
+    WM_MEASUREITEM item -1 type 3 id 6 height 18
+    WM_MEASUREITEM item 0 type 3 id 6 height 16
+  heights: field 24, items 20
+CBS_DROPDOWNLIST, CBS_OWNERDRAWFIXED
+    WM_MEASUREITEM item -1 type 3 id 6 height 18
+    WM_MEASUREITEM item 0 type 3 id 6 height 16
+  heights: field 24, items 20
 done

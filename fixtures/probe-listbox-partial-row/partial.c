@@ -41,8 +41,9 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     }
     if (msg == WM_MEASUREITEM) {
         MEASUREITEMSTRUCT *m = (MEASUREITEMSTRUCT *)lp;
-        if (m->itemID == 0 || (int)m->itemID < 0) line("    WM_MEASUREITEM item %d type %u height %u", (int)m->itemID, m->CtlType, m->itemHeight);
-        m->itemHeight = m->itemID % 2 ? 16 : 20;
+        if (m->itemID == 0 || (int)m->itemID < 0)
+            line("    WM_MEASUREITEM item %d type %u id %u height %u", (int)m->itemID, m->CtlType, m->CtlID, m->itemHeight);
+        m->itemHeight = (int)m->itemID < 0 ? 24 : m->itemID % 2 ? 16 : 20;
         return TRUE;
     }
     if (msg == WM_CTLCOLORLISTBOX && colors < 2) {
@@ -147,6 +148,65 @@ static void given(HWND list, UINT msg, const char *name)
     DeleteObject(pink);
 }
 
+/* messages for the item that has the caret already, and where the focus
+   rectangle is */
+static void again(HWND top, HWND list, DWORD style)
+{
+    BOOL multi = style & (LBS_EXTENDEDSEL | LBS_MULTIPLESEL);
+    int h = SendMessageA(list, LB_GETITEMHEIGHT, 0, 0), n, a, b, c, d, i, y, x;
+    RECT r;
+    HDC dc;
+    char rows[40];
+    GetClientRect(list, &r);
+    n = r.bottom / h;
+#define TOP SendMessageA(list, LB_GETTOPINDEX, 0, 0)
+    SendMessageA(list, LB_SETTOPINDEX, 0, 0);
+    if (multi) SendMessageA(list, LB_SETCARETINDEX, n, TRUE);
+    else {
+        SendMessageA(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, r.bottom - 1));
+        SendMessageA(list, WM_LBUTTONUP, 0, MAKELPARAM(10, r.bottom - 1));
+    }
+    a = TOP;
+    if (multi) SendMessageA(list, LB_SETCARETINDEX, n, TRUE);
+    else SendMessageA(list, LB_SETCURSEL, SendMessageA(list, LB_GETCURSEL, 0, 0), 0);
+    b = TOP;
+    if (multi) SendMessageA(list, LB_SETCARETINDEX, n, FALSE);
+    c = TOP;
+    SendMessageA(list, multi ? LB_SETCARETINDEX : LB_SETCURSEL, 0, 0);
+    SendMessageA(list, LB_SETTOPINDEX, 12, 0);
+    d = TOP;
+    SendMessageA(list, multi ? LB_SETCARETINDEX : LB_SETCURSEL, 0, 0);
+    line("  the caret's item again: top row %d, then %d, %d; from top row %d %d", a, b, c, d, (int)TOP);
+    SetForegroundWindow(top);
+    SetFocus(list);
+    SendMessageA(list, LB_SETTOPINDEX, 0, 0);
+    SendMessageA(list, multi ? LB_SETCARETINDEX : LB_SETCURSEL, 0, 0);
+    pump();
+    SendMessageA(list, multi ? LB_SETCARETINDEX : LB_SETCURSEL, 2, 0);
+    pump();
+    dc = GetDC(list);
+    for (i = 0; i <= n && i < 39; i++) {
+        /* a row with a focus rectangle has dots along its top line */
+        y = i * h;
+        a = 0;
+        for (x = 100; x < 120; x++)
+            if (GetPixel(dc, x, y) != GetPixel(dc, x + 1, y)) a++;
+        rows[i] = a > 10 ? '1' : '0';
+    }
+    rows[i] = 0;
+    ReleaseDC(list, dc);
+    line("  focus %d, caret %d, rows with a focus rectangle %s", GetFocus() == list, (int)SendMessageA(list, LB_GETCARETINDEX, 0, 0), rows);
+}
+
+static void combo(const char *name, DWORD style)
+{
+    HWND top = CreateWindowExA(WS_EX_TOPMOST, "lclip", "", WS_POPUP, 50, 50, 300, 300, 0, 0, 0, 0), c;
+    line("%s", name);
+    c = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | style, 40, 40, 200, 120, top, (HMENU)6, 0, 0);
+    line("  heights: field %ld, items %ld", (long)SendMessageA(c, CB_GETITEMHEIGHT, -1, 0), (long)SendMessageA(c, CB_GETITEMHEIGHT, 0, 0));
+    DestroyWindow(top);
+}
+
 static void one(const char *name, DWORD style, DWORD ex, int height)
 {
     HWND top, list;
@@ -206,6 +266,7 @@ static void one(const char *name, DWORD style, DWORD ex, int height)
     input(list);
     given(list, WM_PAINT, "WM_PAINT");
     given(list, WM_PRINTCLIENT, "WM_PRINTCLIENT");
+    again(top, list, style);
     DestroyWindow(top);
     pump();
 }
@@ -235,6 +296,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     one("LBS_EXTENDEDSEL, LBS_MULTICOLUMN", LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL | LBS_MULTICOLUMN, 0, 100);
     one("LBS_EXTENDEDSEL, LBS_OWNERDRAWVARIABLE", LBS_EXTENDEDSEL | LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS, 0, 100);
     one("LBS_OWNERDRAWVARIABLE", LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS, 0, 100);
+    combo("CBS_SIMPLE, CBS_OWNERDRAWFIXED", CBS_SIMPLE | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
+    combo("CBS_DROPDOWN, CBS_OWNERDRAWFIXED", CBS_DROPDOWN | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
+    combo("CBS_DROPDOWNLIST, CBS_OWNERDRAWFIXED", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
     line("done");
     CloseHandle(out);
     return 0;

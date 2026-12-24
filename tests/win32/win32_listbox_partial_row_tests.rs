@@ -35,12 +35,17 @@ const GDI32: &[&str] = &[
 const WM_MEASUREITEM: i32 = 0x2C;
 const WM_PRINTCLIENT: u32 = 0x318;
 const LB_ADDSTRING: u32 = 0x180;
+const LB_SETSEL: u32 = 0x185;
 const LB_SETCURSEL: u32 = 0x186;
 const LB_GETCURSEL: u32 = 0x188;
 const LB_GETTOPINDEX: u32 = 0x18E;
+const LB_SETTOPINDEX: u32 = 0x197;
 const LB_SETCARETINDEX: u32 = 0x19E;
 const LB_GETITEMHEIGHT: u32 = 0x1A1;
 const LBS_MULTIPLESEL: u32 = 0x0008;
+const LBS_EXTENDEDSEL: u32 = 0x0800;
+const LBS_MULTICOLUMN: u32 = 0x0200;
+const LBS_OWNERDRAWVARIABLE: u32 = 0x0020;
 const LBS_OWNERDRAWFIXED: u32 = 0x0010;
 const LBS_NOINTEGRALHEIGHT: u32 = 0x0100;
 const LBS_NOSEL: u32 = 0x4000;
@@ -185,7 +190,7 @@ fn program(body: impl Fn(&mut Code)) -> Vec<u8> {
     let at = BASE + b.section(".data", &data, flags);
     let code_rva = b.next_rva();
     let start = BASE + code_rva;
-    // The parent's window procedure, first in the code: rows of 20 pixels.
+    // The parent's window procedure, first in the code: rows of 15 pixels.
     let mut c = Code::new(&iat, at);
     let mut other = c.a.create_label();
     c.a.cmp(dword_ptr(esp + 8), WM_MEASUREITEM).unwrap();
@@ -193,7 +198,7 @@ fn program(body: impl Fn(&mut Code)) -> Vec<u8> {
     c.a.mov(eax, dword_ptr(esp + 16)).unwrap();
     c.a.mov(ecx, dword_ptr(eax + 8)).unwrap();
     c.a.mov(c.var(MEASURED), ecx).unwrap();
-    c.a.mov(dword_ptr(eax + 16), 20).unwrap();
+    c.a.mov(dword_ptr(eax + 16), 15).unwrap();
     c.a.set_label(&mut other).unwrap();
     c.a.jmp(c.import("DefWindowProcA")).unwrap();
     let mut code = c.a.assemble(start as u64).unwrap();
@@ -320,6 +325,45 @@ fn lb_setcursel_scrolls_the_item_wholly_into_view() {
 }
 
 #[test]
+fn an_item_that_has_the_caret_scrolls_into_view_again() {
+    let program = program(|c| {
+        // 1: item 0 has the caret from the start.
+        c.list(0);
+        c.send(LB_SETTOPINDEX, 5, 0);
+        c.send(LB_SETCURSEL, 0, 0);
+        c.top_row(0);
+        // 2, 3: row 2 is content with a part of the list, then isn't.
+        c.list(LBS_EXTENDEDSEL);
+        c.send(LB_SETSEL, 1, 2);
+        c.top_row(0);
+        c.send(LB_SETCARETINDEX, 2, 0);
+        c.top_row(1);
+    });
+    assert_eq!(run("again", program), 0);
+}
+
+#[test]
+fn a_part_of_an_item_is_enough_in_columns_and_rows_of_any_height() {
+    let program = program(|c| {
+        // Columns of 150 pixels with two items, the list 100 wide: item 5
+        // is in the third one, which comes to the front.
+        c.list(LBS_MULTIPLESEL | LBS_MULTICOLUMN);
+        c.send(LB_SETCARETINDEX, 1, 1);
+        c.top_row(0);
+        c.send(LB_SETCARETINDEX, 5, 1);
+        c.top_row(4);
+        // Rows of 15 pixels: row 2 shows in part, row 4 comes wholly into
+        // view.
+        c.list(LBS_MULTIPLESEL | LBS_OWNERDRAWVARIABLE);
+        c.send(LB_SETCARETINDEX, 2, 1);
+        c.top_row(0);
+        c.send(LB_SETCARETINDEX, 4, 1);
+        c.top_row(3);
+    });
+    assert_eq!(run("columns", program), 0);
+}
+
+#[test]
 fn an_owner_drawn_list_measures_item_0() {
     let program = program(|c| {
         c.list(LBS_OWNERDRAWFIXED);
@@ -327,7 +371,7 @@ fn an_owner_drawn_list_measures_item_0() {
         c.a.mov(eax, c.var(MEASURED)).unwrap();
         c.check(0, true);
         c.send(LB_GETITEMHEIGHT, 0, 0);
-        c.check(20, true);
+        c.check(15, true);
     });
     assert_eq!(run("measure", program), 0);
 }

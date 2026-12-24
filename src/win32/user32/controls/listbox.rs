@@ -903,14 +903,22 @@ impl Ctx {
         if self.l.style & LBS_NOSEL != 0 || index < 0 || index >= self.l.count() {
             return LB_ERR;
         }
-        if index == self.l.focus {
-            return LB_OKAY;
-        }
-        self.draw_focus_rect();
-        self.l.focus = index;
-        self.make_item_visible(index, fully);
-        self.draw_focus_rect();
+        self.move_focus(index, fully);
         LB_OKAY
+    }
+
+    /// Give the item `index` the caret and scroll it into view, also when
+    /// it has the caret already (fixtures/probe-listbox-partial-row).
+    fn move_focus(&mut self, index: i32, fully: bool) {
+        let moves = index != self.l.focus;
+        if moves {
+            self.draw_focus_rect();
+            self.l.focus = index;
+        }
+        self.make_item_visible(index, fully);
+        if moves {
+            self.draw_focus_rect();
+        }
     }
 
     /// LB_SETCARETINDEX: an index of -1 takes the caret off every item
@@ -1815,8 +1823,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 LB_ERR
             } else if c.l.style & LBS_NOSEL != 0 {
                 if index != -1 {
-                    c.l.focus = index;
-                    c.make_item_visible(index, true);
+                    c.move_focus(index, true);
                 }
                 c.l.selected = index;
                 index
@@ -2385,8 +2392,11 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let Some(next) = ops_step(cpu, t, base, value) {
                 return next;
             }
+            // The task of a save state made before the font was kept has
+            // the calls there.
+            let kept = t.var(P_OWN + 1) as usize > P_OWN + 2;
             let font = t.var(P_OWN + 2);
-            if font != 0 {
+            if kept && font != 0 {
                 dc::select_object(cpu, &[hdc, font]);
             }
             paint_end(cpu, t, 5)
