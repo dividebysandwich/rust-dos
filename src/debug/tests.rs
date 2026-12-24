@@ -2643,10 +2643,16 @@ fn a_resume_is_forgotten_when_its_program_ends() {
 /// program did, as on Windows 9x, where only FS tells the threads apart.
 #[test]
 fn a_resume_is_forgotten_in_another_run_or_thread() {
-    let changes: [fn(&mut Cpu); 3] = [
+    let changes: [fn(&mut Cpu); 4] = [
         |cpu| cpu.bus.boot = Some(Default::default()),
         |cpu| cpu.bus.power_ons += 1,
         |cpu| cpu.load_seg_real(crate::cpu::Seg::FS, 0x1234),
+        // Another task's LDT has the same selector for its own stack.
+        |cpu| {
+            let mut stack = *cpu.seg_cache(crate::cpu::Seg::SS);
+            stack.base += 0x1000;
+            cpu.set_seg_cache(crate::cpu::Seg::SS, stack);
+        },
     ];
     for (i, change) in changes.into_iter().enumerate() {
         forgotten_after(&format!("pause-irq-elsewhere-{i}"), change);

@@ -1036,7 +1036,7 @@ impl DebugHub {
         let mask = super::overrides::sp_mask(cpu);
         self.resumed.retain(|r| {
             let popped = here.sp.wrapping_sub(r.sp) & mask;
-            r.same_run(&here) && (r.ss != here.ss || r.cr3 != here.cr3 || popped > mask / 2)
+            r.same_run(&here) && (!r.same_stack(&here) || popped > mask / 2)
         });
         back
     }
@@ -1100,6 +1100,9 @@ pub(super) struct Resumed {
     /// The instruction's linear address.
     lin: u32,
     ss: u16,
+    /// SS's base: tasks with an LDT each can have the same selector for
+    /// stacks at different places.
+    ss_base: u32,
     /// ESP, or SP on a 16-bit stack.
     sp: u32,
     cr3: u32,
@@ -1126,6 +1129,7 @@ impl Resumed {
             eip: cpu.eip(),
             lin: cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip()),
             ss: cpu.ss(),
+            ss_base: cpu.seg_cache(Seg::SS).base,
             sp: cpu.esp() & super::overrides::sp_mask(cpu),
             cr3: cpu.cr3,
             fs: cpu.seg_cache(Seg::FS).base,
@@ -1141,8 +1145,15 @@ impl Resumed {
 
     /// Whether the two are the same place, whenever the machine was there.
     fn is(&self, other: &Resumed) -> bool {
-        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.ss, r.sp, r.cr3, r.fs);
-        place(self) == place(other) && self.same_run(other)
+        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.sp, r.fs);
+        place(self) == place(other) && self.same_stack(other) && self.same_run(other)
+    }
+
+    /// Whether the stack was the same segment in the same address space,
+    /// so that their stack pointers compare.
+    fn same_stack(&self, other: &Resumed) -> bool {
+        let stack = |r: &Resumed| (r.ss, r.ss_base, r.cr3);
+        stack(self) == stack(other)
     }
 
     /// Whether the same programs ran at both: after one ended, or the
