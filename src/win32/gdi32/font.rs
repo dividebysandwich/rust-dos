@@ -962,6 +962,61 @@ const RASTERS: &[Raster] = &[
         default: 128,
         widths: [8; 224],
     },
+    // Terminal, 6 pixels.
+    Raster {
+        face: TERMINAL_FACE,
+        height: 6,
+        ascent: 5,
+        internal: 0,
+        average: 4,
+        max: Some(4),
+        default: 32,
+        widths: [4; 224],
+    },
+    // Terminal, 8 pixels.
+    Raster {
+        face: TERMINAL_FACE,
+        height: 8,
+        ascent: 7,
+        internal: 0,
+        average: 6,
+        max: Some(6),
+        default: 32,
+        widths: [6; 224],
+    },
+    // Terminal, 12 pixels.
+    Raster {
+        face: TERMINAL_FACE,
+        height: 12,
+        ascent: 10,
+        internal: 0,
+        average: 8,
+        max: Some(8),
+        default: 32,
+        widths: [8; 224],
+    },
+    // Terminal, 16 pixels.
+    Raster {
+        face: TERMINAL_FACE,
+        height: 16,
+        ascent: 14,
+        internal: 0,
+        average: 12,
+        max: Some(12),
+        default: 32,
+        widths: [12; 224],
+    },
+    // Terminal, 18 pixels.
+    Raster {
+        face: TERMINAL_FACE,
+        height: 18,
+        ascent: 16,
+        internal: 0,
+        average: 10,
+        max: Some(10),
+        default: 32,
+        widths: [10; 224],
+    },
     // Fixedsys in SHIFTJIS_CHARSET, 18 pixels.
     Raster {
         face: FIXEDSYS_FACE,
@@ -1023,7 +1078,7 @@ fn raster_of(fi: usize, charset: u8, device_height: i32) -> Option<(usize, i32)>
         r.face == fi && (fi != FIXEDSYS_FACE || japanese == (r.height == FIXEDSYS_JAPANESE))
     };
     let sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| of(&RASTERS[i])).collect();
-    if matches!(fi, SERIF_FACE | SMALL_FACE | COURIER_FACE | FIXEDSYS_FACE) {
+    if fi != SANS_FACE && fi != SYSTEM_FACE {
         let heights = sizes
             .iter()
             .map(|&i| (RASTERS[i].height, RASTERS[i].internal));
@@ -1386,9 +1441,9 @@ fn raster_of_size(log: &Log, japanese: bool) -> Option<(usize, u8)> {
 /// The raster font that Windows 98 SE takes for `log`, whose name no font
 /// has, in DEFAULT_CHARSET: a regular one of just this size, and System,
 /// which is bold, for a bold one of its size. A width has to be the font's
-/// own.
+/// own, and an italic font is none.
 fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
-    if log.out_precision == OUT_TT_PRECIS {
+    if log.out_precision == OUT_TT_PRECIS || log.italic {
         return None;
     }
     if log.weight >= 600 {
@@ -1448,7 +1503,9 @@ fn japanese_by_family(log: &Log) -> (usize, u8) {
 /// of FF_SCRIPT and FF_DECORATIVE.
 fn unknown_face(log: &Log, sys: &System, asked: u8) -> usize {
     let symbols = |(fi, what): (usize, Name)| fi == SANS_FACE && what == Name::NotAnsi;
-    let named = !log.face.is_empty() && !stand_in(&log.face, sys).is_some_and(symbols)
+    let named = !log.face.is_empty()
+        && !log.face.eq_ignore_ascii_case("Terminal")
+        && !stand_in(&log.face, sys).is_some_and(symbols)
         || log.out_precision == OUT_TT_ONLY_PRECIS;
     // Those of Times New Roman, Arial and Courier New. The Thai one is
     // Tahoma's alone.
@@ -1497,8 +1554,10 @@ fn unknown_face(log: &Log, sys: &System, asked: u8) -> usize {
 /// (fixtures/probe-japanese-faces). Japanese text in them is unreadable on
 /// Windows, and stays readable here (`dbcs_page`).
 fn choose(log: &Log, sys: &System) -> (usize, u8) {
+    // Terminal in ANSI_CHARSET is as a font of symbols there.
     let named = face_named(&log.face)
         .filter(|&(i, _)| sys.knows(i))
+        .filter(|&(i, _)| i != TERMINAL_FACE || log.charset != ANSI_CHARSET)
         .or_else(|| {
             let (i, what) = stand_in(&log.face, sys)?;
             (what != Name::NotAnsi || log.charset != ANSI_CHARSET).then_some((i, None))
@@ -2409,6 +2468,15 @@ fn realize_with(
     device_width: i32,
     outline: &mut OutlineOf,
 ) -> Realized {
+    // Arial Bold is Arial's bold style, whatever the weight.
+    let bold;
+    let arial_bold = log.face.eq_ignore_ascii_case("Arial Bold");
+    let log = if arial_bold && log.charset != ANSI_CHARSET && log.weight < 600 {
+        bold = Log { weight: 700, ..log.clone() };
+        &bold
+    } else {
+        log
+    };
     // The sizes that raster fonts come in are in pixels, and the mapper
     // compares them with the height in device units (lfHeight in the
     // Platform SDK's LOGFONT).
@@ -2446,8 +2514,10 @@ fn realize_with(
     // average width as the width asked for holds, or with no width asked
     // for as many times as higher. MS Serif, Small Fonts, Courier and
     // Fixedsys are at most 5 times wider, and a width asked for only draws a
-    // size that isn't enlarged twice as wide, or Courier's largest up to 5
-    // times (fixtures/probe-raster-widths).
+    // size that isn't enlarged twice as wide, or Courier's larger two up to
+    // 5 times (fixtures/probe-raster-widths). An enlarged Courier or Fixedsys
+    // is once, twice or 5 times as wide then
+    // (fixtures/probe-japanese-faces/unknown.c).
     let raster = raster_of(fi, charset, device_height);
     let mut ascent = None;
     let mut x_scale = 1;
@@ -2460,8 +2530,16 @@ fn realize_with(
             COURIER_FACE | FIXEDSYS_FACE => 2 * device_width > 3 * r.average,
             _ => 3 * device_width >= 5 * r.average,
         };
-        x_scale = if logged && y_scale == 1 && twice {
+        let by_width = matches!(fi, COURIER_FACE | FIXEDSYS_FACE) && device_width > 0;
+        x_scale = if by_width && y_scale > 1 {
+            match device_width {
+                _ if !twice => 1,
+                w if w >= 5 * r.average => 5,
+                _ => 2,
+            }
+        } else if logged && y_scale == 1 && twice {
             match (fi, r.height) {
+                (COURIER_FACE, 16) => (device_width / r.average).clamp(2, 5),
                 (COURIER_FACE, 20) => ((device_width + 1) / r.average).clamp(2, 5),
                 _ => 2,
             }
@@ -3066,10 +3144,18 @@ pub(crate) fn keeps_face(cpu: &mut Cpu, log: &[u8]) -> bool {
     let asked = Log::of(log);
     let selected = realize_log(cpu, log);
     let sys = System::of(cpu);
+    // As the dialogs of fixtures/probe-japanese-faces/unknown.c have it. The
+    // raster font Tms Rmn needs the character set, and the English Windows
+    // takes no font of symbols but Symbol for a dialog that asks for text.
     let stands_in = match stand_in(&asked.face, &sys) {
+        Some((SERIF_FACE, Name::Face)) => {
+            sys.japanese() || selected.face == FACES[SERIF_FACE].name
+        }
         Some((_, Name::Face)) => true,
-        Some((_, Name::NotAnsi)) => asked.charset != ANSI_CHARSET,
-        Some((_, Name::Other)) | None => false,
+        Some((SANS_FACE, Name::NotAnsi)) => {
+            sys.japanese() || asked.charset == nls::SYMBOL_CHARSET
+        }
+        Some((_, Name::NotAnsi | Name::Other)) | None => false,
     };
     stands_in || selected.face.eq_ignore_ascii_case(&asked.face)
 }
@@ -5845,6 +5931,41 @@ mod tests {
         assert_eq!(at("Arial Bold", ANSI_CHARSET, 0, -16), "Times New Roman");
         // Terminal has the size, but not the character set.
         assert_eq!(at("", ANSI_CHARSET, 0x31, 12), "Courier New");
+        assert_eq!(at("Terminal", ANSI_CHARSET, 0x31, 12), "Courier New");
+        assert_eq!(at("Terminal", ANSI_CHARSET, 0x31, 16), "Courier");
+        // No raster font is taken for an italic one.
+        let mut log = logfont(-16, 0, 400, DEFAULT_CHARSET, 0, "No Such Font");
+        log[20] = 1;
+        assert_eq!(realize(&Log::of(&log), -16, 0).face, "Arial");
+    }
+
+    /// Terminal's sizes on an English Windows 98 SE, which an unknown name
+    /// of a fixed pitch gets at some heights
+    /// (fixtures/probe-japanese-faces/results-unknown-win98se-86box.txt).
+    #[test]
+    fn terminal_has_windows_98s_sizes() {
+        for (height, want) in [
+            (-48, (48, 36)),
+            (40, (40, 30)),
+            (-36, (36, 20)),
+            (32, (32, 24)),
+            (24, (24, 16)),
+            (-22, (18, 10)),
+            (-16, (16, 12)),
+            (0, (16, 12)),
+            (-14, (12, 8)),
+            (11, (8, 6)),
+            (-6, (6, 4)),
+        ] {
+            let log = logfont(height, 0, 400, nls::OEM_CHARSET, 1, "Terminal");
+            let f = realize(&Log::of(&log), height, 0);
+            assert_eq!((f.height, f.average), want, "{height}");
+        }
+        for (height, width) in [(12, 8), (18, 10), (6, 4), (18, 0)] {
+            let log = logfont(height, width, 400, DEFAULT_CHARSET, 1, "No Such Font");
+            let f = realize(&Log::of(&log), height, width);
+            assert_eq!((f.face.as_ref(), f.height), ("Terminal", height));
+        }
     }
 
     /// Fixedsys has another size in the Japanese character set, with two
@@ -6880,6 +7001,14 @@ mod tests {
             ("Courier", 20, 19, (20, 24)),
             ("Courier", 20, 35, (20, 36)),
             ("Courier", 20, 60, (20, 60)),
+            ("Courier", 16, 13, (16, 9)),
+            ("Courier", 16, 26, (16, 18)),
+            ("Courier", 16, 45, (16, 45)),
+            ("Courier", 32, 9, (32, 9)),
+            ("Courier", 32, 27, (32, 18)),
+            ("Courier", 40, 60, (40, 60)),
+            ("Fixedsys", 40, 12, (30, 16)),
+            ("Fixedsys", 40, 60, (30, 40)),
             ("Courier", -13, 13, (13, 16)),
             ("Fixedsys", 20, 12, (15, 8)),
             ("Fixedsys", 20, 60, (15, 16)),

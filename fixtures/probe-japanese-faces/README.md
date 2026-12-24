@@ -17,7 +17,9 @@ Run it with `tools/guest_probe.py` (`docs/guest-probes.md`).
 `results-win98se-86box.txt` is the log of an English Windows 98 SE in 86Box
 6.0, `results-win98se-jp-86box.txt` that of a Japanese one. The Japanese
 names in them are in code page 932. The sizes of Terminal in them change
-from one run to the next.
+from one run to the next. `unknown.c` asks for more, in the same way: build
+it with `faces.c` beside it. `results-unknown-win98se-86box.txt` and
+`results-unknown-win98se-jp-86box.txt` are its logs.
 
 ## A name no font has
 
@@ -30,17 +32,25 @@ from one run to the next.
   below 0 and the cell's for one above. No height gives the font of 16
   pixels to the em. The Japanese Windows has System at 18 without a family,
   and for a fixed pitch Small Fonts below 12 and Fixedsys at 18.
-- Any other size, a width other than the font's own average, bold, and
-  `OUT_TT_PRECIS` give a TrueType font: Tahoma, Times New Roman for
+- Any other size, a width other than the font's own average, bold, italic
+  and `OUT_TT_PRECIS` give a TrueType font: Tahoma, Times New Roman for
   `FF_ROMAN` and Lucida Console for a fixed pitch. Bold at -13 gives System
-  for pitch 0 and `FF_SWISS`. `OUT_STROKE_PRECIS` gives Modern, and the
-  other output precisions change nothing.
+  for pitch 0 and `FF_SWISS`. An italic one without a fixed pitch or
+  `FF_ROMAN` is Arial, since Tahoma has none. `OUT_STROKE_PRECIS` gives
+  Modern on the Japanese system, and the other output precisions change
+  nothing.
 - `ANSI_CHARSET` and the character sets of the TrueType fonts (Greek,
   Turkish, Baltic, Russian and Central European) give a TrueType font at
   any height but 0: Times New Roman, Arial for `FF_SWISS`, Courier New for a
   fixed pitch. An empty name in `ANSI_CHARSET` is treated as in
   `DEFAULT_CHARSET`, unless `OUT_TT_ONLY_PRECIS` is asked for, and in the
-  others it gives Tahoma, Times New Roman and Lucida Console.
+  others it gives Tahoma, Times New Roman and Lucida Console. An italic
+  name in `ANSI_CHARSET` gets a raster font at -8, -9 and 10: Small Fonts
+  for `FF_SWISS`, else MS Serif. The regular ones weren't asked for there.
+- Terminal in `ANSI_CHARSET` is as an empty name. In `OEM_CHARSET` it has 6,
+  8, 12, 16 and 18 pixels, enlarged in whole steps, and a width picks
+  others, such as 12 by 7 and 8 by 8. The Japanese Windows has more in
+  `SHIFTJIS_CHARSET`.
 - The Japanese Windows does the same, with MS P Gothic, MS P Mincho and MS
   Gothic (MS Mincho for `FF_ROMAN` with a fixed pitch) as the TrueType fonts
   of `DEFAULT_CHARSET`, and Arial for `FF_SWISS`. Bold ones are Arial,
@@ -52,9 +62,15 @@ from one run to the next.
   `FF_SWISS` without a fixed pitch these are -16 to -24, 16 to 24 and 0, and
   Small Fonts comes first at -8, the only size below 9 that was asked for.
   The others were asked for at -16 alone. `Tms Rmn` stays itself there.
-- `Helv`, `Helvetica`, `Tms Rmn` and `Times` give MS Sans Serif, Arial, MS
-  Serif and Times New Roman. `MS Shell Dlg` gives MS Sans Serif on the
-  English system and nothing of its own on the Japanese one.
+- `Helv` and `Tms Rmn` are MS Sans Serif and MS Serif, by their own names.
+  `Helvetica` and `Times` give Arial and Times New Roman. `MS Shell Dlg`
+  gives MS Sans Serif on the English system and nothing of its own on the
+  Japanese one.
+- A dialog gets the font it names if Windows has one of that name, and
+  System otherwise. That is so for Helvetica, Times and Arial Bold too. On
+  the English system it is System for Wingdings and Terminal, and for a
+  raster font in `RUSSIAN_CHARSET`, but MS Sans Serif for Helv there. The
+  Japanese one doesn't look at the character set.
 
 ## The Japanese faces
 
@@ -92,9 +108,15 @@ from one run to the next.
   its own name. That one's Terminal of 22 pixels isn't taken either.
 - A font in `OEM_CHARSET` of a name no font has is Terminal, where Windows
   gives Times New Roman, Arial or Courier New.
-- Terminal has a cell of any height.
-- Terminal is in `OEM_CHARSET` at every size there. System is bold in both
-  its character sets.
+- Terminal has the English system's five sizes on every system, in
+  `OEM_CHARSET`, and none for a width. System is bold in both its character
+  sets.
+- An italic unknown name in `ANSI_CHARSET` gets a TrueType font at -8, -9
+  and 10 too.
+- `Tms Rmn` in `SHIFTJIS_CHARSET` gives a Japanese face there.
+  `GetTextFace` gives MS Sans Serif for Helv and MS Serif for Tms Rmn.
+- Arial with a fixed pitch in `SHIFTJIS_CHARSET` stays Arial on the English
+  system, where Windows gives Courier.
 - System is 16 pixels high in both its character sets, where Windows has it
   18 pixels high in `SHIFTJIS_CHARSET`.
 - The Hebrew, Arabic and Thai character sets are missing: a font asked for
