@@ -5717,8 +5717,11 @@ fn a_critical_section_passes_over_a_suspended_thread() {
     assert_eq!(code, 0x21);
 }
 
-/// A section left while its one waiting thread is suspended goes to that
-/// thread when it is resumed.
+/// A section left while its one waiting thread is suspended is free for
+/// the main thread, which comes again and leaves, and goes to the waiting
+/// one when that is resumed, as on Windows 98 SE
+/// (`fixtures/probe-critical-section-waiters`). Given to the suspended
+/// thread at the first leave, it would keep the main thread out for good.
 #[test]
 fn a_thread_resumed_after_its_critical_section_was_left_gets_in() {
     let code = section_program("section_resumed", |a, l, f| {
@@ -5726,8 +5729,10 @@ fn a_thread_resumed_after_its_critical_section_was_left_gets_in() {
         section_waiter_comes(a, l, f, 1)?;
         a.push(dword_ptr(l.at(0x2C)))?;
         a.call(f("SuspendThread"))?;
-        a.push(l.data)?;
-        a.call(f("LeaveCriticalSection"))?;
+        for name in ["LeaveCriticalSection", "EnterCriticalSection", "LeaveCriticalSection"] {
+            a.push(l.data)?;
+            a.call(f(name))?;
+        }
         a.push(100)?;
         a.call(f("Sleep"))?;
         a.mov(ebx, dword_ptr(l.at(0x24)))?;
@@ -5739,6 +5744,109 @@ fn a_thread_resumed_after_its_critical_section_was_left_gets_in() {
         a.ret()
     });
     assert_eq!(code, 0x01);
+}
+
+/// ResumeThread from another process gives a section left meanwhile to its
+/// thread as well: the section is in that process's memory, and at the
+/// same address the caller has something else, or nothing. C.EXE's main
+/// thread waits for a section that its second thread leaves after 200 ms,
+/// and T.EXE suspends it from 100 ms to 300 ms. C.EXE ends with 2Ah once
+/// it is in.
+#[test]
+fn a_thread_resumed_by_another_process_gets_its_critical_section() {
+    let k32: &[&str] = &[
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    // The section is at 0, the second thread's id at 20h.
+    let child = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x30], |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        a.push(l.data)?;
+        a.call(f("InitializeCriticalSection"))?;
+        a.call(over)?;
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.push(-1)?;
+        a.call(f("Sleep"))?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(l.at(0x20) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.push(50)?;
+        a.call(f("Sleep"))?;
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.push(0x2A)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let k32: &[&str] = &[
+        "CreateProcessA",
+        "Sleep",
+        "SuspendThread",
+        "ResumeThread",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ExitProcess",
+    ];
+    // The command line, STARTUPINFO at 40h, PROCESS_INFORMATION at 90h,
+    // the exit code at A0h.
+    let mut data = b"C.EXE".to_vec();
+    data.resize(0xB0, 0);
+    data[0x40] = 68;
+    let parent = program(BASE, false, &[("KERNEL32.DLL", k32)], &data, |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        a.push(l.at(0x90) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateProcessA"))?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        for (name, ms) in [("SuspendThread", 200), ("ResumeThread", 0)] {
+            a.push(dword_ptr(l.at(0x94)))?;
+            a.call(f(name))?;
+            a.push(ms)?;
+            a.call(f("Sleep"))?;
+        }
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.push(l.at(0xA0) as i32)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("GetExitCodeProcess"))?;
+        a.push(dword_ptr(l.at(0xA0)))?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("section_other_process", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("C.EXE"), child).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    // 3 is STILL_ACTIVE's low byte: C.EXE's main thread still waits.
+    assert_eq!(cpu.errorlevel, 0x2A);
 }
 
 /// A thread that is in a critical section twice lets a waiting thread in

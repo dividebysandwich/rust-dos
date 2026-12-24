@@ -895,12 +895,11 @@ pub fn preempt(cpu: &mut Cpu) {
 }
 
 /// A call made a thread ready (ResumeThread, or LeaveCriticalSection's
-/// hand-over): if one of a higher priority
-/// than the running thread is ready, it runs at once, as Windows gives
-/// the processor to the ready thread of the highest priority whenever one
-/// becomes ready, and true. The caller has set its result in EAX: the
-/// call returns when the running thread goes on, with the rest of its
-/// turn.
+/// hand-over): if one of a higher priority than the running thread is
+/// ready, it runs at once, as Windows gives the processor to the ready
+/// thread of the highest priority whenever one becomes ready, and true.
+/// The caller has set its result in EAX: the call returns when the running
+/// thread goes on, with the rest of its turn.
 pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
     let win32 = &cpu.bus.win32;
     let Some((p, t)) = current(win32) else {

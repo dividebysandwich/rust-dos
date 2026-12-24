@@ -51,8 +51,8 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
 - No thread is kept out in any of the four crowds.
 
 The built-in Windows' log, `results-rust-dos.txt`, is the same but for the
-numbers of entries, which depend on the machine's speed. Before #5183 was
-fixed it gave the section to the first waiting thread in the order they
-were made, to a suspended one too, ran none of them before
-LeaveCriticalSection returned, and let the third thread of the crowds
-without a pause in once in two seconds.
+numbers of entries. Those depend on the machine's speed, and on what a
+thread does that enters again right after it left: here the waiting thread
+always gets the section, while on Windows 98 SE the one that left can take
+it back (#5012). The third thread of the last crowd got in 3,406 times
+here and 3,126,015 times there.

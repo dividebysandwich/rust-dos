@@ -764,15 +764,22 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 }
 
 /// End the wait of the thread `at` for the section `object`, which it owns
-/// now.
+/// now. The object is in its process's memory, which isn't the running
+/// one's when ResumeThread was called from another process.
 fn hand_over(cpu: &mut Cpu, object: u32, at: (usize, usize)) {
     let win32 = &mut cpu.bus.win32;
     let threads = &mut win32.processes[at.0].threads;
     let place = threads[at.1].wait.as_ref().map_or(0, |w| *w.place);
     // Those behind it move up, so the places stay small and repeat where
     // the threads' waits do, which an idle proof compares
-    // (`thread::Rotation`).
-    for thread in threads.iter_mut() {
+    // (`thread::Rotation`). The waits of a state from before `place` all
+    // have place 0: until the last of those has got in, nobody moves up,
+    // so that no thread that came later gets among them.
+    let shared = threads.iter().enumerate().any(|(t, thread)| {
+        let wait = thread.wait.as_ref().filter(|w| w.section == object);
+        t != at.1 && wait.is_some_and(|w| *w.place == place)
+    });
+    for thread in threads.iter_mut().filter(|_| !shared) {
         if let Some(wait) = thread.wait.as_mut().filter(|w| w.section == object)
             && *wait.place > place
         {
@@ -781,26 +788,37 @@ fn hand_over(cpu: &mut Cpu, object: u32, at: (usize, usize)) {
     }
     let tib = threads[at.1].tib;
     thread::end_wait(win32, at, 0);
-    cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
-    cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
+    write_section(cpu, at.0, object, OWNER, tib);
+    write_section(cpu, at.0, object, RECURSION, 1);
+}
+
+/// Write a field of the section object `object` of the process `p`, which
+/// may not be the running one, without a page fault.
+fn write_section(cpu: &mut Cpu, p: usize, object: u32, field: u32, value: u32) {
+    let memory = std::mem::take(&mut cpu.bus.win32.processes[p].memory);
+    memory.write_32(&mut cpu.bus, object.wrapping_add(field), value);
+    cpu.bus.win32.processes[p].memory = memory;
 }
 
 /// ResumeThread made the thread `at` run again: if it waits for a section
 /// that was left while it was suspended and that no other thread took, it
-/// gets it (`critical_section_wake`).
+/// gets it (`critical_section_wake`). The thread can be another process's,
+/// so this reads that one's memory, and without a page fault, since the
+/// thread's count is already lowered.
 pub(super) fn section_for_resumed(cpu: &mut Cpu, at: (usize, usize)) {
     let wait = cpu.bus.win32.processes[at.0].threads[at.1].wait.as_ref();
     let Some(object) = wait.map(|w| w.section).filter(|&section| section != 0) else {
         return;
     };
-    // The sections of old states have no such object (below).
-    if cpu.bus.guest_read_8(object) != SECTION_TYPE {
+    let memory = &cpu.bus.win32.processes[at.0].memory;
+    let kind = memory.read_32(&cpu.bus, object);
+    let handovers = memory.read_32(&cpu.bus, object.wrapping_add(HANDOVERS));
+    let (Some(kind), Some(handovers)) = (kind, handovers) else {
         return;
-    }
-    let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
-    if handovers != 0 {
-        cpu.bus
-            .guest_write_32(object.wrapping_add(HANDOVERS), handovers - 1);
+    };
+    // The sections of old states have no such object (below).
+    if kind as u8 == SECTION_TYPE && handovers != 0 {
+        write_section(cpu, at.0, object, HANDOVERS, handovers - 1);
         hand_over(cpu, object, at);
     }
 }

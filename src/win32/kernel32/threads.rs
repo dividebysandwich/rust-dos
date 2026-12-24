@@ -391,9 +391,10 @@ pub(super) fn get_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SetThreadPriority(handle, priority): kept. A thread of a higher
 /// priority preempts at a timer event (`thread::preempt`) and when
-/// ResumeThread makes it ready, and Sleep(0) gives way only to the same
-/// priority or a higher one (`thread::yield_turn`); at the end of a turn,
-/// threads take turns whatever their priority.
+/// ResumeThread, or the LeaveCriticalSection that lets it in, makes it
+/// ready, and Sleep(0) gives way only to the same priority or a higher one
+/// (`thread::yield_turn`); at the end of a turn, threads take turns
+/// whatever their priority.
 pub(super) fn set_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(FALSE);
