@@ -456,7 +456,7 @@ static APIS: &[Api16] = &[
     rust("AnsiNext", 472, "S", ansi_next),
     rust("AnsiPrev", 473, "SS", ansi_prev),
     win32("EnableScrollBar", 482, "www", U, "EnableScrollBar", b'b'),
-    rust("SystemParametersInfo", 483, "wwpw", system_parameters_info),
+    rust("SystemParametersInfo", 483, "wwlw", system_parameters_info),
     rust("WNetGetConnection", 512, "ppp", wnet_error),
     win32("GetDCEx", 359, "wwl", U, "GetDCEx", b'w'),
     win32("DrawIconEx", 394, "wssisswww", U, "DrawIconEx", b'b'),
@@ -500,7 +500,7 @@ static APIS: &[Api16] = &[
         b'w',
     ),
     win32("GetMessageExtraInfo", 288, "", U, "GetMessageExtraInfo", b'w'),
-    rust("GetClipCursor", 309, "p", get_clip_cursor),
+    rust("GetClipCursor", 309, "l", get_clip_cursor),
     rust("ScrollWindowEx", 319, "wssRRwpw", scroll_window_ex),
     rust("EnableHardwareInput", 331, "w", enable_hardware_input),
     rust("GetPriorityClipboardFormat", 402, "ps", get_priority_clipboard_format),
@@ -511,19 +511,28 @@ static APIS: &[Api16] = &[
 ];
 
 /// keybd_event, which the keyboard's driver calls: AL the virtual key,
-/// AH 80h when it goes up, BL the scan code, BH 1 for an extended key.
-/// The registers stay as they are.
+/// AH 80h when it goes up, BL the scan code, BH 1 for an extended key,
+/// DI:SI what GetMessageExtraInfo gives for its message. The registers
+/// stay as they are.
 fn keybd_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     use crate::win32::user32::input;
     let (ax, bx) = (cpu.ax() as u32, cpu.bx() as u32);
     let flags = bx >> 8 & 1 | (ax >> 15) << 1;
-    input::keybd_event(cpu, &[ax & 0xFF, bx & 0xFF, flags, 0])?;
+    let extra = extra_info(cpu);
+    input::keybd_event(cpu, &[ax & 0xFF, bx & 0xFF, flags, extra])?;
     None
+}
+
+/// The event's extra information, DI:SI.
+fn extra_info(cpu: &Cpu) -> u32 {
+    (cpu.di() as u32) << 16 | cpu.si() as u32
 }
 
 /// mouse_event, which the mouse's driver calls: AX the flags, as Win32's
 /// mouse_event has them, BX and CX the motion, or with bit 15 of the
-/// flags the place, from 0 to 65535. The registers stay as they are.
+/// flags the place, from 0 to 65535, DI:SI as for keybd_event. The
+/// registers stay as they are; Windows 98 SE leaves 0 in DX
+/// (fixtures/probe-win16-user-31).
 fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     use crate::win32::user32::input;
     let (flags, x, y) = (cpu.ax(), cpu.bx(), cpu.cx());
@@ -534,7 +543,8 @@ fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             v as i16 as u32
         }
     };
-    input::mouse_event(cpu, &[flags as u32, wide(x), wide(y), 0, 0])?;
+    let extra = extra_info(cpu);
+    input::mouse_event(cpu, &[flags as u32, wide(x), wide(y), 0, extra])?;
     None
 }
 
@@ -571,13 +581,19 @@ fn null_pointer(cpu: &mut Cpu) -> Option<u32> {
     None
 }
 
-/// GetClipCursor(rect), a 16-bit one. A null one ends the program.
+/// GetClipCursor(rect), a 16-bit one. A null one ends the program, and
+/// one with a selector that isn't there gives 0
+/// (fixtures/probe-win16-user-31).
 fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return null_pointer(cpu);
     }
+    let rect = super::linear(cpu, args[0]);
+    if rect == 0 {
+        return Some(0);
+    }
     let s = thunk::scratch32(cpu, 16);
-    go_at(cpu, s, "GetClipCursor", &[s], vec![P_RECT, s, args[0]])
+    go_at(cpu, s, "GetClipCursor", &[s], vec![P_RECT, s, rect])
 }
 
 /// ScrollWindowEx(hwnd, dx, dy, scroll, clip, region, update, flags):
@@ -1648,14 +1664,20 @@ fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const SPI_GETWORKAREA: u32 = 48;
 
 fn system_parameters_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let param = super::linear(cpu, args[2]);
+    if args[0] == SPI_GETWORKAREA && args[2] != 0 && param == 0 {
+        // A selector that isn't there. A null pointer gives 1 and nothing
+        // else (fixtures/probe-win16-user-31).
+        return Some(0);
+    }
     let s = thunk::scratch32(cpu, 64);
     let data = if args[0] == SPI_GETWORKAREA {
-        vec![P_RECT, s, args[2]]
+        vec![P_RECT, s, param]
     } else {
-        vec![P_WORDS, s, args[2], (args[2] != 0) as u32]
+        vec![P_WORDS, s, param, (param != 0) as u32]
     };
-    if args[2] != 0
-        && let Some(bytes) = super::peek(cpu, args[2], 2)
+    if param != 0
+        && let Some(bytes) = super::peek(cpu, param, 2)
     {
         let v = u16::from_le_bytes([bytes[0], bytes[1]]) as u32;
         cpu.bus.guest_write_32(s, v);
@@ -1859,26 +1881,35 @@ fn dlg_dir_select_combo_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
+// A null buffer, or one with a selector that isn't there, gives 0, also
+// with a folder selected (fixtures/probe-win16-user-31).
+
 fn dlg_dir_select_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    no_selection(cpu, args)?;
+    if args[1] == 0 {
+        return Some(0);
+    }
+    no_selection(cpu, args, false)?;
     go(cpu, "DlgDirSelectExA", args)
 }
 
 fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    no_selection(cpu, args)?;
+    if args[1] == 0 {
+        return Some(0);
+    }
+    no_selection(cpu, args, true)?;
     go(cpu, "DlgDirSelectComboBoxExA", args)
 }
 
 /// What DlgDirSelectEx and DlgDirSelectComboBoxEx leave in the buffer
 /// with nothing selected, which DlgDirSelect leaves alone: an empty
-/// string. Windows 98 SE writes to the buffer then too, for a list box
-/// and for a combo box, but the probe's log doesn't say what
-/// (fixtures/probe-win16-user-31), so the empty string is a choice made
-/// here. A null buffer gets nothing, as from USER32. None when the
-/// buffer's page isn't there: the call runs again, so it can't go on to
-/// USER32 yet.
-fn no_selection(cpu: &mut Cpu, args: &[u32]) -> Option<()> {
-    if args[1] != 0 && args[2] != 0 && dlg_item(cpu, args[0], args[3]) != 0 {
+/// string. Windows 98 SE does so for a combo box, also when there is no
+/// such control. For a list box it copies what a buffer of its own holds,
+/// which can be anything, and the program ends when there is none
+/// (fixtures/probe-win16-user-31); here nothing is written then. None when
+/// the buffer's page isn't there: the call runs again, so it can't go on
+/// to USER32 yet.
+fn no_selection(cpu: &mut Cpu, args: &[u32], combo: bool) -> Option<()> {
+    if args[2] != 0 && (combo || dlg_item(cpu, args[0], args[3]) != 0) {
         cpu.bus.guest_write_8(args[1], 0);
     }
     (!cpu.bus.guest_faulted()).then_some(())

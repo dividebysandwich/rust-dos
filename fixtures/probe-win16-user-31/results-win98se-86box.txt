@@ -1,4 +1,4 @@
-focus 1
+== section 1
   A held: async 1, state 0
   button held: async 1, state 0
   pointer moved: 1
@@ -10,11 +10,20 @@ EnableHardwareInput(TRUE) 1, then (FALSE) 1
 input disabled: key messages 0, button messages 0, moves no
 EnableHardwareInput(FALSE) 0, then (5) 0
 enabled again: key messages 0, button messages 0, moves no
+  A held: async 1, state 0
+  button held: async 1, state 0
+  pointer moved: 1
+input with the value 5: key messages 2, button messages 2, moves yes
 EnableHardwareInput(TRUE) 5
   A held: async 1, state 0
   button held: async 1, state 0
   pointer moved: 1
 input after that: key messages 2, button messages 2, moves yes
+typed just before disabling: key messages 2, button messages 0, moves no
+down while disabled: key messages 0, button messages 0, moves no
+enabled: key messages 0, button messages 0, moves no
+let go after that: key messages 1, button messages 1, moves no
+  the key's high word 801E, the button's message 0202
 held: key messages 1, button messages 1, moves no
 let go while disabled: key messages 0, button messages 0, moves no
   async: key 0, button 1
@@ -24,6 +33,7 @@ enabled: key messages 0, button messages 0, moves no
 the button's release again: key messages 0, button messages 1, moves no
 SetCursorPos while disabled: key messages 0, button messages 0, moves yes
 enabled: key messages 0, button messages 0, moves no
+== section 2
 key up 0, BH 0: the message's high word 004D
 key up 0, BH 1: the message's high word 414D
 key up 1, BH 0: the message's high word C04D
@@ -39,12 +49,45 @@ mouse to 4000 8000: at 160 240
 mouse to 8000 4000: at 320 120
 mouse to FFFF 0000: at 639 0
 mouse by -3 -2 from 100 100: left 1, up 1
+== section 3
+SPI_GETMOUSE 2 0 1
+mouse by 1: 1; by its negative and it: -1 1
+mouse by 5: 10; by its negative and it: -10 10
+mouse by 6: 12; by its negative and it: -12 12
+mouse by 7: 14; by its negative and it: -14 14
+mouse by 10: 20; by its negative and it: -20 20
+mouse by 11: 22; by its negative and it: -22 22
+mouse by 12: 24; by its negative and it: -24 24
+mouse by 20: 40; by its negative and it: -40 40
+mouse by 40: 80; by its negative and it: -80 80
+== section 4
+both Shifts down, the left one's release C02A
+  then the right one's 8036
+A let go while disabled: async 0, state 1
+  its release again C01E
+USER32's keybd_event, down 001E
+  up C01E
+  up again 801E
+== section 5
+  keybd_event leaves AX 0041 BX 001E CX 3333 DX 4444 SI 1234 DI 5678
+a key with SI 1234 DI 5678: extra information 56781234
+  mouse_event leaves AX 0002 BX 0000 CX 0000 DX 0000 SI 1234 DI 5678
+a button with DX 9ABC too: extra information 56781234
+  outside a message 56781234
+== section 6
+  A held: async 1, state 0
+  button held: async 0, state 0
+  pointer moved: 0
+input after a program disabled it and ended: key messages 0, button messages 0, moves no
 started 1, left disabled by it: EnableHardwareInput(TRUE) 0
+== section 7
 LoadMenuIndirect 1, items 2
   popup 1, items 3, ids 101 102
   separator's id 0, Exit's state 08, Help's id 103
 &Game
 Help
+LoadMenuIndirect with an offset of 3: 1, items 1, id 104, second letter E9
+== section 8
 list box items 4, combo box items 2
   list box -1: old 0 'unchanged', size 40 gives 0 'written', size 5 gives 0 'written', size 1 gives 0 'written', size 0 gives 0 'unchanged'
   list box 0: old 0 'one.txt', size 40 gives 0 'one.txt', size 5 gives 0 'one.', size 1 gives 0 '', size 0 gives 0 'unchanged'
@@ -54,16 +97,72 @@ list box items 4, combo box items 2
   combo box -1: old 0 'unchanged', size 40 gives 0 '', size 5 gives 0 '', size 1 gives 0 '', size 0 gives 0 'unchanged'
   combo box 0: old 1 '..\', size 40 gives 1 '..\', size 5 gives 1 '..\', size 1 gives 1 '', size 0 gives 1 'unchanged'
   combo box 1: old 1 'sub\', size 40 gives 1 'sub\', size 5 gives 1 'sub\', size 1 gives 1 '', size 0 gives 1 'unchanged'
-GetOpenClipboardWindow, closed 0
-OpenClipboard 1
-GetOpenClipboardWindow, open 1
-GetPriorityClipboardFormat, empty 0
-SetClipboardData 1
-GetPriorityClipboardFormat: bitmap, text 1; bitmap only -1; no formats -1
+== section 9
 GetClipCursor, free: the screen 1
 GetClipCursor, clipped 20 30 220 130
 GetClipCursor, clipped past the screen -20 -30 220 130
-USER32's GetClipCursor, the same -20 -30 220 130
+  USER32's GetClipCursor -20 -30 220 130
+ClipCursor 20 30 220 130
+  GetClipCursor 20 30 220 130
+  USER32's GetClipCursor 20 30 220 130
+  SetCursorPos 10 10: 20 30; 600 400: 219 129
+  the mouse to 0 0: 20 30
+USER32's ClipCursor 20 30 220 130
+  GetClipCursor 20 30 220 130
+  USER32's GetClipCursor 20 30 220 130
+  SetCursorPos 10 10: 20 30; 600 400: 219 129
+  the mouse to 0 0: 20 30
+ClipCursor -20 -30 220 130
+  GetClipCursor -20 -30 220 130
+  USER32's GetClipCursor -20 -30 220 130
+  SetCursorPos 10 10: 10 10; 600 400: 219 129
+  the mouse to 0 0: 0 0
+USER32's ClipCursor -20 -30 220 130
+  GetClipCursor -20 -30 220 130
+  USER32's GetClipCursor -20 -30 220 130
+  SetCursorPos 10 10: 10 10; 600 400: 219 129
+  the mouse to 0 0: 0 0
+ClipCursor 50 60 50 60
+  GetClipCursor 50 60 50 60
+  USER32's GetClipCursor 50 60 50 60
+  SetCursorPos 10 10: 49 59; 600 400: 49 59
+  the mouse to 0 0: 49 59
+USER32's ClipCursor 50 60 50 60
+  GetClipCursor 50 60 50 60
+  USER32's GetClipCursor 50 60 50 60
+  SetCursorPos 10 10: 49 59; 600 400: 49 59
+  the mouse to 0 0: 49 59
+ClipCursor 200 150 100 50
+  GetClipCursor 200 150 100 50
+  USER32's GetClipCursor 200 150 100 50
+  SetCursorPos 10 10: 99 49; 600 400: 99 49
+  the mouse to 0 0: 99 49
+USER32's ClipCursor 200 150 100 50
+  GetClipCursor 200 150 100 50
+  USER32's GetClipCursor 200 150 100 50
+  SetCursorPos 10 10: 99 49; 600 400: 99 49
+  the mouse to 0 0: 99 49
+ClipCursor 5000 5000 6000 6000
+  GetClipCursor 5000 5000 6000 6000
+  USER32's GetClipCursor 5000 5000 6000 6000
+  SetCursorPos 10 10: 5000 5000; 600 400: 5000 5000
+  the mouse to 0 0: 5000 5000
+USER32's ClipCursor 5000 5000 6000 6000
+  GetClipCursor 5000 5000 6000 6000
+  USER32's GetClipCursor 5000 5000 6000 6000
+  SetCursorPos 10 10: 5000 5000; 600 400: 5000 5000
+  the mouse to 0 0: 5000 5000
+USER32's ClipCursor -100000 -100000 100000 100000
+  GetClipCursor 31072 31072 -31072 -31072
+  USER32's GetClipCursor 31072 31072 -31072 -31072
+  SetCursorPos 10 10: -31073 -31073; 600 400: -31073 -31073
+  the mouse to 0 0: -31073 -31073
+USER32's ClipCursor 70000 0 70100 100
+  GetClipCursor 4464 0 4564 100
+  USER32's GetClipCursor 4464 0 4564 100
+  SetCursorPos 10 10: 4464 10; 600 400: 4464 99
+  the mouse to 0 0: 4464 0
+== section 10
 ScrollWindowEx 10, 20: 3
   update 0 0, right and bottom the client's 1 1
   region's box 0 0, invalidated 0
@@ -74,11 +173,42 @@ ScrollWindowEx -5, 0 of a part: 2
 ScrollWindowEx 0, 0: 1
   update 0 0 0 0
 ScrollWindowEx of no window: 0
+  update 1 2 3 4
+ScrollWindowEx, flags 0: 2, the child at 50 60
+  invalidated 0
+ScrollWindowEx, flags 1: 2, the child at 60 80
+  invalidated 0
+ScrollWindowEx, flags 7: 3, the child at 60 80
+  invalidated 1
 GetMessageExtraInfo 00000000
-GetClipCursor of a null pointer: doesn't return
-LoadMenuIndirect of a null pointer: doesn't return
+== section 11
+GetOpenClipboardWindow, closed 0
+OpenClipboard 1
+GetOpenClipboardWindow, open 1
+GetPriorityClipboardFormat, empty 0
+SetClipboardData 1
+GetPriorityClipboardFormat: bitmap, text 1; bitmap only -1; no formats -1
+  OEM text only -1; IsClipboardFormatAvailable: OEM text 0
+== section 12
+DlgDirSelectEx of no such control
+== section 13
+DlgDirSelectComboBoxEx of no such control
+  gives 0, writes 1
+GetClipCursor of a null pointer: ends the program
+LoadMenuIndirect of a null pointer: ends the program
 DlgDirSelectEx of a null pointer: returns, with 0
 DlgDirSelectComboBoxEx of a null pointer: returns, with 0
 GetPriorityClipboardFormat of a null pointer: returns, with 0
 SystemParametersInfo(SPI_GETWORKAREA) of a null pointer: returns, with 1
+GetPriorityClipboardFormat, with text there, of a null pointer: returns, with 0
+DlgDirSelectEx, a folder selected, of a null pointer: returns, with 0
+DlgDirSelectComboBoxEx, a folder selected, of a null pointer: returns, with 0
+DlgDirSelectEx, nothing selected, of a null pointer: returns, with 0
+DlgDirSelectComboBoxEx, nothing selected, of a null pointer: returns, with 0
+GetClipCursor of a bad pointer: returns, with 0
+LoadMenuIndirect of a bad pointer: ends the program
+DlgDirSelectEx of a bad pointer: returns, with 0
+DlgDirSelectComboBoxEx of a bad pointer: returns, with 0
+GetPriorityClipboardFormat of a bad pointer: returns, with 0
+SystemParametersInfo(SPI_GETWORKAREA) of a bad pointer: returns, with 0
 done

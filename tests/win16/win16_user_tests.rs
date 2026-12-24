@@ -2733,6 +2733,79 @@ fn null_pointers_to_windows_3_1_functions_are_left_alone() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// GetMessageExtraInfo gives what DI and SI had at the keybd_event or
+/// mouse_event of the last message, as on Windows 98 SE
+/// (fixtures/probe-win16-user-31), and 0 after one without any. Exit code
+/// 1, or which check failed.
+#[test]
+fn a_message_has_the_extra_information_of_its_event() {
+    const SET_CAPTURE: u16 = 18;
+    const SET_FOCUS: u16 = 22;
+    const PEEK_MESSAGE: u16 = 109;
+    const GET_MESSAGE_EXTRA_INFO: u16 = 288;
+    const KEYBD_EVENT: u16 = 289;
+    const MOUSE_EVENT: u16 = 299;
+    const WM_KEYDOWN: u16 = 0x0100;
+    const WM_KEYUP: u16 = 0x0101;
+    const WM_LBUTTONDOWN: u16 = 0x0201;
+    let mut p = Program::default();
+    p.create_window(b"LISTBOX\0", POPUP, [0, 0, 100, 100], false, 7);
+    p.code
+        .emit(&[0x50, 0x50]) // push ax; push ax
+        .call("USER", SET_FOCUS)
+        .call("USER", SET_CAPTURE);
+    // A key down with 5678:1234, its release with nothing and a button
+    // with 0:4321.
+    for (ax, event, si, di, msg, fail) in [
+        (0x0041, KEYBD_EVENT, 0x1234, 0x5678, WM_KEYDOWN, 2),
+        (0x8041, KEYBD_EVENT, 0, 0, WM_KEYUP, 5),
+        (0x0002, MOUSE_EVENT, 0x4321, 0, WM_LBUTTONDOWN, 8),
+    ] {
+        let bx: u16 = if event == KEYBD_EVENT { 0x1E } else { 0 };
+        for (mov, v) in [(0xB8, ax), (0xBB, bx), (0xB9, 0u16), (0xBE, si), (0xBF, di)] {
+            let [lo, hi] = v.to_le_bytes();
+            p.code.emit(&[mov, lo, hi]); // mov ax, bx, cx, si, di
+        }
+        p.code
+            .call("USER", event)
+            .emit(&[0x1E]) // push ds
+            .push(BUFFER)
+            .push(0) // any window
+            .push(msg)
+            .push(msg)
+            .push(1) // PM_REMOVE
+            .call("USER", PEEK_MESSAGE);
+        expect_ax(&mut p.code, 1, fail);
+        p.code.call("USER", GET_MESSAGE_EXTRA_INFO).emit(&[0x52]); // push dx
+        expect_ax(&mut p.code, si, fail + 1);
+        p.code.emit(&[0x58]); // pop ax
+        expect_ax(&mut p.code, di, fail + 2);
+    }
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_extra_info", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// GetClipCursor and SPI_GETWORKAREA with a selector that isn't there
+/// give 0, as on Windows 98 SE (fixtures/probe-win16-user-31). Exit code
+/// 1, or which check failed.
+#[test]
+fn a_rectangle_with_a_bad_selector_gives_0() {
+    const GET_CLIP_CURSOR: u16 = 309;
+    const SYSTEM_PARAMETERS_INFO: u16 = 483;
+    const SPI_GETWORKAREA: u16 = 48;
+    const BAD: u16 = 0xFFF7;
+    let mut p = Program::default();
+    p.code.push(BAD).push(0).call("USER", GET_CLIP_CURSOR);
+    expect_ax(&mut p.code, 0, 2);
+    p.code.push(SPI_GETWORKAREA).push(0).push(BAD).push(0).push(0);
+    p.code.call("USER", SYSTEM_PARAMETERS_INFO);
+    expect_ax(&mut p.code, 0, 3);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_bad_selector", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
 /// A program that calls USER's `ordinal` with a null pointer.
 fn null_pointer(test: &str, ordinal: u16) {
     let mut p = Program::default();

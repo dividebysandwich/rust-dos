@@ -130,6 +130,9 @@ pub struct Input {
     /// called: with 0, the keyboard and the mouse give no messages
     /// (`devices_disabled`).
     pub hardware_input: Since<HARDWARE_INPUT_SAVED, Option<u16>>,
+    /// The extra information of the event that keybd_event or mouse_event
+    /// is giving, 0 between them, so a state doesn't have it.
+    pub extra: u32,
     /// BeginDeferWindowPos's lists, by the handle's place.
     pub defers: Vec<Option<Vec<Vec<u32>>>>,
     /// Where the cursor is on the screen.
@@ -140,8 +143,7 @@ pub struct Input {
     /// The keys as the devices have them (GetAsyncKeyState): 80h down, 1
     /// pressed since the last call.
     pub async_keys: Vec<u8>,
-    /// ClipCursor's rectangle, as it was given: `clipped` keeps to the
-    /// part of it on the screen.
+    /// ClipCursor's rectangle, as `clip_cursor` keeps it.
     pub clip: Option<Rect>,
     /// SetCursor's cursor and its picture.
     pub cursor_handle: u32,
@@ -787,9 +789,7 @@ fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
 /// WM_SYSKEYDOWN; Alt's own release is WM_SYSKEYUP only when no other
 /// key went down since it did. For F10 every key message is a system
 /// one. A key that the thread reads with no focus is one too, which the
-/// read decides (message::key_target). Bit 30 is whether the key was down:
-/// clear for keybd_event's release of a key that is up already (Windows
-/// 98 SE, fixtures/probe-win16-user-31).
+/// read decides (message::key_target). Bit 30 is `was_down`.
 fn key_message(
     input: &mut Input,
     vk: usize,
@@ -797,9 +797,8 @@ fn key_message(
     scan: u8,
     extended: bool,
     down: bool,
-    repeat: bool,
+    was_down: bool,
 ) -> (u32, u32) {
-    let was_down = input.async_down(vk);
     let mut sys = vk == VK_F10;
     if down {
         input.set_async(vk, true);
@@ -829,7 +828,7 @@ fn key_message(
         | (scan as u32) << 16
         | (extended as u32) << 24
         | (input.async_down(VK_MENU) as u32) << 29
-        | ((repeat || was_down) as u32) << 30
+        | (was_down as u32) << 30
         | (!down as u32) << 31;
     (message, lparam)
 }
@@ -842,13 +841,40 @@ fn key_message(
 /// and "Pause" without it (fixtures/probe-hotkey-control).
 fn key_event(cpu: &mut Cpu, scan: u8, extended: bool, down: bool, repeat: bool) {
     let flagged = extended || scan == 0x45;
-    post_key(cpu, scan, extended, flagged, down, repeat);
+    // A key let go was down before, also one held since before the desktop
+    // came, whose press USER didn't get.
+    post_key(cpu, scan, extended, flagged, down, Some(repeat || !down));
+}
+
+/// Whether the key `vk` is down for the thread that gets the keyboard,
+/// once it has read the key messages in its queue: bit 30 of
+/// keybd_event's messages on Windows 98 SE. A press that came while
+/// EnableHardwareInput had the devices disabled doesn't count, nor does
+/// such a release (fixtures/probe-win16-user-31).
+fn down_after_queue(state: &State, tid: u32, vk: usize) -> bool {
+    let key = |m: &&Msg| {
+        matches!(m.message, WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP)
+            && m.wparam as usize == vk
+    };
+    let queued = state.queue(tid).and_then(|q| q.input.iter().rev().find(key));
+    match queued {
+        Some(m) => matches!(m.message, WM_KEYDOWN | WM_SYSKEYDOWN),
+        None => state.input.key(vk) & 0x80 != 0,
+    }
 }
 
 /// The key `scan` (E0h first when `extended`) went down or up: the
 /// message for the window that gets the keyboard, with `flagged` as its
-/// extended bit.
-fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, repeat: bool) {
+/// extended bit. `held` is whether the keyboard has it down already or
+/// lets it go, None for keybd_event's key (`down_after_queue`).
+fn post_key(
+    cpu: &mut Cpu,
+    scan: u8,
+    extended: bool,
+    flagged: bool,
+    down: bool,
+    held: Option<bool>,
+) {
     let num_lock = crate::keyboard::lock_lights(&cpu.bus) & 2 != 0;
     let vk = vk_of(scan, extended, num_lock);
     if vk == 0 {
@@ -857,9 +883,15 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
     let time = message::now_ms(cpu);
     let state = user(cpu);
     let side = sided(vk, scan, extended);
-    let (message, lparam) = key_message(&mut state.input, vk, side, scan, flagged, down, repeat);
     let a = state.activation(state.input.foreground);
     let target = if a.focus != 0 { a.focus } else { a.active };
+    let tid = state.window(target).map_or(0, |w| w.tid);
+    let was_down = match held {
+        Some(held) => held || state.input.async_down(vk),
+        None => down_after_queue(state, tid, vk),
+    };
+    let input = &mut state.input;
+    let (message, lparam) = key_message(input, vk, side, scan, flagged, down, was_down);
     let cursor = state.input.cursor;
     let Some(tid) = state.window(target).map(|w| w.tid) else {
         return;
@@ -927,7 +959,17 @@ fn queue_input(cpu: &mut Cpu, tid: u32, msg: Msg, bit: u32) {
         }
         return;
     }
-    push_input(user(cpu), tid, msg, bit);
+    let state = user(cpu);
+    if state.input.extra != 0 {
+        let extra = (message::extra_key(&msg), state.input.extra);
+        let extras = &mut *state.queue_mut(tid).extras;
+        // Those of messages that no read returned go in time.
+        if extras.len() == 64 {
+            extras.remove(0);
+        }
+        extras.push(extra);
+    }
+    push_input(state, tid, msg, bit);
 }
 
 fn push_input(state: &mut State, tid: u32, msg: Msg, bit: u32) {
@@ -1035,14 +1077,16 @@ fn devices_disabled(cpu: &Cpu) -> bool {
     *cpu.bus.win32.user.input.hardware_input == Some(0) && !super::hook::playing(cpu)
 }
 
-/// The cursor at (`x`, `y`), kept on the screen of size `(w, h)` and in
-/// ClipCursor's rectangle.
+/// The cursor at (`x`, `y`), kept on the screen of size `(w, h)`, then in
+/// ClipCursor's rectangle: past its left and top first, then before its
+/// right and bottom. So a rectangle off the screen takes the cursor there,
+/// and an empty one puts it a pixel to the left of it and above, as on
+/// Windows 98 SE (fixtures/probe-win16-user-31).
 fn clipped(input: &Input, (w, h): (i32, i32), x: i32, y: i32) -> (i32, i32) {
-    let screen = Rect::new(0, 0, w, h);
-    let r = input.clip.map_or(screen, |r| r.intersect(&screen));
+    let r = input.clip.unwrap_or(Rect::new(0, 0, w, h));
     (
-        x.clamp(r.left, (r.right - 1).max(r.left)),
-        y.clamp(r.top, (r.bottom - 1).max(r.top)),
+        x.min(w - 1).max(0).max(r.left).min(r.right - 1),
+        y.min(h - 1).max(0).max(r.top).min(r.bottom - 1),
     )
 }
 
@@ -4141,6 +4185,7 @@ pub fn get_kb_code_page(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// keybd_event(vk, scan, flags, extra): a key as if it was typed.
 pub fn keybd_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (vk, scan, flags) = (args[0] as usize & 0xFF, args[1] as u8, args[2]);
+    user(cpu).input.extra = args[3];
     let (scan, extended) = if scan != 0 {
         (scan, flags & 1 != 0)
     } else {
@@ -4150,13 +4195,14 @@ pub fn keybd_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let down = flags & 2 == 0;
     let num_lock = crate::keyboard::lock_lights(&cpu.bus) & 2 != 0;
     if args[1] != 0 && vk_of(scan, extended, num_lock) == vk {
-        post_key(cpu, scan, extended, extended, down, false);
+        post_key(cpu, scan, extended, extended, down, None);
     } else {
         // The message has the scan code and extended flag as given,
         // 0 and all.
         let side = sided(vk, scan, extended);
         synthetic_key(cpu, vk, side, args[1] as u8, flags & 1 != 0, down);
     }
+    user(cpu).input.extra = 0;
     crate::win32::thread::wake(cpu);
     Some(0)
 }
@@ -4172,9 +4218,12 @@ fn synthetic_key(
 ) {
     let time = message::now_ms(cpu);
     let state = user(cpu);
-    let (message, lparam) = key_message(&mut state.input, vk, side, scan, extended, down, false);
     let a = state.activation(state.input.foreground);
     let target = if a.focus != 0 { a.focus } else { a.active };
+    let tid = state.window(target).map_or(0, |w| w.tid);
+    let was_down = down_after_queue(state, tid, vk);
+    let input = &mut state.input;
+    let (message, lparam) = key_message(input, vk, side, scan, extended, down, was_down);
     let cursor = state.input.cursor;
     let Some(tid) = state.window(target).map(|w| w.tid) else {
         return;
@@ -4226,6 +4275,7 @@ pub fn mouse_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let (flags, dx, dy) = (args[0], args[1] as i32, args[2] as i32);
+    user(cpu).input.extra = args[4];
     const MOVE: u32 = 0x0001;
     const ABSOLUTE: u32 = 0x8000;
     if flags & MOVE != 0 {
@@ -4247,6 +4297,7 @@ pub fn mouse_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             button_event(cpu, b, false);
         }
     }
+    user(cpu).input.extra = 0;
     crate::win32::thread::wake(cpu);
     Some(0)
 }
@@ -4307,7 +4358,9 @@ pub fn set_cursor_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// ClipCursor(rect): 0 frees it.
+/// ClipCursor(rect): 0 frees it. The rectangle is kept as it was given, cut
+/// to 16 bits, also where it goes past the screen (Windows 98 SE,
+/// fixtures/probe-win16-user-31).
 pub fn clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
     let screen = screen_size(cpu);
@@ -4318,7 +4371,9 @@ pub fn clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if cpu.bus.guest_faulted() {
             return None;
         }
-        Some(Rect::new(w[0] as i32, w[1] as i32, w[2] as i32, w[3] as i32))
+        // USER keeps 16 bits of each.
+        let c = |i: usize| w[i] as i16 as i32;
+        Some(Rect::new(c(0), c(1), c(2), c(3)))
     };
     let input = &mut user(cpu).input;
     input.clip = clip;
@@ -4326,10 +4381,8 @@ pub fn clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// GetClipCursor(rect): ClipCursor's rectangle as it was given, also
-/// where it goes past the screen, as Windows 98 SE gives it
-/// (fixtures/probe-win16-user-31), or the screen's when the cursor is
-/// free.
+/// GetClipCursor(rect): ClipCursor's rectangle, or the screen's when the
+/// cursor is free.
 pub fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (w, h) = screen_size(cpu);
     let r = user(cpu).input.clip.unwrap_or(Rect::new(0, 0, w, h));
@@ -4830,7 +4883,8 @@ crate::state_fields!(Input {
     boxed,
     hardware_input
 } skip {
-    recentred
+    recentred,
+    extra
 });
 crate::state_fields!(Activation {
     queue,
@@ -5862,6 +5916,76 @@ mod tests {
         crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, false, None);
         assert_eq!(taken(&mut cpu), [WM_KEYUP]);
         assert_eq!(enable_hardware_input(&mut cpu, 1), 5);
+    }
+
+    /// Bit 30 of a key's release, as Windows 98 SE has it
+    /// (fixtures/probe-win16-user-31): set when the window saw the key go
+    /// down, for keybd_event also when a release came while the devices
+    /// were disabled. The keyboard's own release always has it, also of a
+    /// key held since before the desktop came, as Enter is when it started
+    /// the program.
+    #[test]
+    fn a_release_says_whether_the_window_saw_the_key_down() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        super::super::init(&mut cpu);
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        // The high words of the keys' messages that came, read as a
+        // message loop does.
+        let read = |cpu: &mut Cpu| -> Vec<u32> {
+            poll(cpu);
+            let msgs: Vec<Msg> = user(cpu).queue_mut(1).input.drain(..).collect();
+            for m in &msgs {
+                message_taken(user(cpu), m);
+            }
+            msgs.iter().map(|m| m.lparam >> 16).collect()
+        };
+        let up = [0x41, 0x1E, 2, 0];
+        keybd_event(&mut cpu, &[0x41, 0x1E, 0, 0]);
+        keybd_event(&mut cpu, &up);
+        assert_eq!(read(&mut cpu), [0x001E, 0xC01E]);
+        keybd_event(&mut cpu, &up);
+        assert_eq!(read(&mut cpu), [0x801E], "it is up already");
+
+        enable_hardware_input(&mut cpu, 0);
+        keybd_event(&mut cpu, &[0x41, 0x1E, 0, 0]);
+        enable_hardware_input(&mut cpu, 1);
+        keybd_event(&mut cpu, &up);
+        assert_eq!(read(&mut cpu), [0x801E], "down while disabled");
+        keybd_event(&mut cpu, &[0x41, 0x1E, 0, 0]);
+        assert_eq!(read(&mut cpu), [0x001E]);
+        enable_hardware_input(&mut cpu, 0);
+        keybd_event(&mut cpu, &up);
+        enable_hardware_input(&mut cpu, 1);
+        keybd_event(&mut cpu, &up);
+        assert_eq!(read(&mut cpu), [0xC01E], "let go while disabled");
+
+        key_event(&mut cpu, 0x1C, false, false, false);
+        assert_eq!(read(&mut cpu), [0xC01C], "held from before");
+    }
+
+    /// Where ClipCursor's rectangle keeps the cursor, as on Windows 98 SE
+    /// (fixtures/probe-win16-user-31).
+    #[test]
+    fn a_clip_off_the_screen_takes_the_cursor_there() {
+        let at = |clip: [i32; 4], x, y| {
+            let input = Input {
+                clip: Some(Rect::new(clip[0], clip[1], clip[2], clip[3])),
+                ..Input::default()
+            };
+            clipped(&input, (640, 480), x, y)
+        };
+        assert_eq!(at([-20, -30, 220, 130], 0, -5), (0, 0));
+        assert_eq!(at([-20, -30, 220, 130], 600, 400), (219, 129));
+        assert_eq!(at([50, 60, 50, 60], 10, 10), (49, 59));
+        assert_eq!(at([200, 150, 100, 50], 600, 400), (99, 49));
+        assert_eq!(at([5000, 5000, 6000, 6000], 10, 10), (5000, 5000));
     }
 
     /// GetPriorityClipboardFormat, as Windows 98 SE has it
