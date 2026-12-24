@@ -63,9 +63,10 @@ one with its extension, and a `.CMD` never. `C:INCUR.EXE` isn't found.
 `_spawnlp`, `_spawnvp`, `_execlp` and `_execvp` go on to PATH's
 directories. None of them looks in the calling program's directory, nor
 in the Windows directory unless PATH has it, which Windows 98 SE's own
-PATH does (`fixtures/probe-win98-environment`). Microsoft's C runtime
-library reference ("_spawn, _wspawn Functions") says that PATH isn't
-searched for a name with a drive or a slash.
+PATH does (`fixtures/probe-win98-environment`). The order of the
+extensions, and that PATH isn't searched for a name with a drive or a
+slash, are from the remarks of "_spawn, _wspawn Functions" in Microsoft's
+C runtime library reference.
 
 ## Where rust-dos differs
 
