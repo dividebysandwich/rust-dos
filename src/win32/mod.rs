@@ -2070,7 +2070,7 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
     if by_dos {
-        path = loader::module_path(cpu, path);
+        path = loader::dos_module_path(cpu, path);
     }
     // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
     // SE gives a GUI program started from a DOS box a standard handle for

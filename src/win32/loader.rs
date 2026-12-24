@@ -577,7 +577,7 @@ pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
 /// started by its 8.3 ones, as Windows 98 SE gives it
 /// (fixtures/probe-dos-command-line). `path` itself if the drive doesn't
 /// find the file by that one.
-pub fn module_path(cpu: &mut Cpu, path: String) -> String {
+pub fn dos_module_path(cpu: &mut Cpu, path: String) -> String {
     let long = crate::interrupts::lfn::long_path(cpu, &path).to_ascii_uppercase();
     match cpu.peek_program_file(&long) {
         Some(_) => long,
@@ -2336,10 +2336,10 @@ mod tests {
         }
         for typed in ["MYTOOL~1.EXE", "my tool (1).exe"] {
             let path = cpu.program_path(typed);
-            assert_eq!(super::module_path(&mut cpu, path), "C:\\MY TOOL (1).EXE");
+            assert_eq!(super::dos_module_path(&mut cpu, path), "C:\\MY TOOL (1).EXE");
         }
         let path = cpu.program_path("AB~1\\CHILD.EXE");
-        assert_eq!(super::module_path(&mut cpu, path), "C:\\A B\\CHILD.EXE");
+        assert_eq!(super::dos_module_path(&mut cpu, path), "C:\\A B\\CHILD.EXE");
     }
 
     #[test]
