@@ -719,9 +719,15 @@ impl DiskController {
         self.replaced = Some(vec![Replaced::Rights(self.guard.rights())]);
     }
 
-    /// Let go of the drives that a load replaced.
+    /// Let go of the drives that a load replaced, and of the rights to
+    /// them: they are of a machine that this one no longer is, maybe from
+    /// before the game started that the state is of.
     pub(crate) fn drop_replaced(&mut self) {
-        self.replaced = None;
+        let mut replaced = self.replaced.take().unwrap_or_default().into_iter();
+        if let Some(Replaced::Rights(rights)) = replaced.next() {
+            self.guard.forget_since(rights);
+            self.host_dirs.forget();
+        }
     }
 
     /// Put the drives that a failed load replaced back as they were, with

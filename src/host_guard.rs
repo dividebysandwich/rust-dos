@@ -254,6 +254,12 @@ impl HostGuard {
         given.before = rights.before;
     }
 
+    /// What was unmounted since `rights` was taken isn't the machine's any
+    /// more.
+    pub fn forget_since(&self, rights: Rights) {
+        self.0.borrow_mut().before = rights.before;
+    }
+
     /// The machine has only what is mounted, and no longer what was: DOS
     /// starts, or a game with drives of its own.
     pub fn forget_unmounted(&self) {

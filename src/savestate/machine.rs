@@ -320,14 +320,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A load that is refused after it mounted a folder leaves the machine
-    /// no right to that folder, and the rights it had.
+    /// After each load, refused or not, the machine has the rights of the
+    /// drives that are mounted then.
     #[test]
-    fn a_refused_load_puts_the_rights_back() {
+    fn a_load_leaves_the_rights_of_the_drives() {
         use crate::host_guard::Access;
         let dir = crate::test_dir::path("refused-rights");
         let _ = std::fs::remove_dir_all(&dir);
-        for folder in ["c", "mine", "other", "gone"] {
+        for folder in ["c/sub", "mine", "other", "gone"] {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
         }
         let machine = |folders: &[&str]| {
@@ -341,9 +341,40 @@ mod tests {
         let state = save(&machine(&["other", "gone"]));
         std::fs::remove_dir_all(dir.join("gone")).unwrap();
         let mut cpu = machine(&["mine"]);
+        let rights = |cpu: &Cpu| {
+            let write = |folder: &&str| {
+                cpu.bus.disk.guard.access(&dir.join(folder)) == Some(Access::Write)
+            };
+            ["c", "mine", "other"].into_iter().filter(write).collect::<Vec<_>>()
+        };
+        // Refused before it comes to a drive, after one, and again.
+        load(&mut cpu, &state[..state.len() / 50]).unwrap_err();
+        assert_eq!(rights(&cpu), ["c", "mine"]);
+        for _ in 0..2 {
+            load(&mut cpu, &state).unwrap_err();
+            assert_eq!(rights(&cpu), ["c", "mine"]);
+        }
+        // One that loads: the rights go with the drives, and come back with
+        // them as the player rewinds.
+        let mine = save(&cpu);
+        load(&mut cpu, &save(&machine(&["other"]))).unwrap();
+        assert_eq!(rights(&cpu), ["c", "other"]);
         load(&mut cpu, &state).unwrap_err();
-        let access = |folder: &str| cpu.bus.disk.guard.access(&dir.join(folder));
-        assert_eq!((access("mine"), access("other")), (Some(Access::Write), None));
+        assert_eq!(rights(&cpu), ["c", "other"]);
+        load(&mut cpu, &mine).unwrap();
+        assert_eq!(rights(&cpu), ["c", "mine"]);
+        // A libretro frontend's: a folder in one the machine has, then one
+        // that it hasn't, whether or not a drive was replaced before.
+        for (folders, loads) in [
+            (&["c/sub"][..], true),
+            (&["other"], false),
+            (&["c", "other"], false),
+        ] {
+            let state = save(&machine(folders));
+            cpu.bus.disk.foreign_state = true;
+            assert_eq!(load(&mut cpu, &state).is_ok(), loads, "{folders:?}");
+            assert_eq!(rights(&cpu), ["c"], "{folders:?}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

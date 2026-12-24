@@ -214,7 +214,9 @@ the game:
 
 While a game from the Games page or from its package runs, only the
 drives mounted for it count: the folder that was C: before isn't open to
-it. When it ends, your own drives count again.
+it. When it ends, your own drives count again. After you load a save state
+or rewind, the drives of that state count, and one that it doesn't have
+has to be mounted again.
 
 If your own `C:\AUTOEXEC.BAT` mounts folders outside C:, put them in your
 configuration instead. The message that names the folder also gives the
