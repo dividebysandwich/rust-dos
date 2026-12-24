@@ -122,6 +122,8 @@ pub struct Outlines {
     /// The outlines made of the running program's own fonts for their
     /// East Asian characters, by the font (`east_asian`).
     added: Vec<(Rc<Ttf>, Rc<Outline>)>,
+    /// The names no font has that the log has told of (`missing`).
+    missing: Vec<String>,
 }
 
 impl Default for Outlines {
@@ -133,6 +135,7 @@ impl Default for Outlines {
             fonts: Default::default(),
             east_asian: Default::default(),
             added: Vec::new(),
+            missing: Vec::new(),
         }
     }
 }
@@ -147,8 +150,19 @@ impl Outlines {
                 fonts: Default::default(),
                 east_asian: Default::default(),
                 added: Vec::new(),
+                missing: Vec::new(),
             };
         }
+    }
+
+    /// Whether the log has still to tell that no font has the name `face`:
+    /// once for each name, and for the first 100 of a program.
+    pub fn missing(&mut self, face: &str) -> bool {
+        let tell = self.missing.len() < 100 && !self.missing.iter().any(|f| f == face);
+        if tell {
+            self.missing.push(face.to_string());
+        }
+        tell
     }
 
     /// The setting and the fonts as the next program finds them, taken
@@ -160,6 +174,7 @@ impl Outlines {
         let mut next = std::mem::take(self);
         // The fonts the program added go with it.
         next.added.clear();
+        next.missing.clear();
         if next.setting != Win32Fonts::Liberation {
             for font in &mut next.fonts {
                 if font.as_ref().is_some_and(|o| o.id == 0) {
