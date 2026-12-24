@@ -170,7 +170,7 @@ class CommandTest(unittest.TestCase):
 
     def run_tool(self, *options):
         with contextlib.redirect_stdout(io.StringIO()):
-            tm.main([*options, self.text, self.binary])
+            tm.main([*options, "--text", self.text, "--binary", self.binary])
 
     def fail_tool(self, *options):
         with self.assertRaises(SystemExit) as caught:
@@ -219,6 +219,15 @@ class CommandTest(unittest.TestCase):
     def test_a_bad_text_leaves_the_binary_alone(self):
         self.write(self.text, TEXT.replace("average 900", "average").encode())
         self.assertIn("line ", self.fail_tool())
+        self.assertEqual(self.read(self.binary), BINARY)
+
+    def test_a_file_without_its_option_is_refused_and_kept(self):
+        # Taken as the text, the binary to read would be overwritten.
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as caught:
+                tm.main(["--to-text", self.binary])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("unrecognized arguments", err.getvalue())
         self.assertEqual(self.read(self.binary), BINARY)
 
 

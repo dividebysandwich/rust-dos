@@ -7,8 +7,9 @@ beside it, which the program is built with:
     python tools/truetype_metrics.py --to-text  # truetype.bin to .txt
 
 Run it from anywhere in the checkout. After changing a number in the
-text, run it without an option and commit both files. TEXT and BINARY
-arguments name other files. The text's header explains its layout.
+text, run it without an option and commit both files. --text FILE and
+--binary FILE name other files, each on its own: the one left out stays
+the committed one. The text's header explains its layout.
 
 The binary is what `data` in src/win32/gdi32/truetype.rs reads,
 little-endian:
@@ -397,8 +398,14 @@ def main(argv=None):
     mode.add_argument(
         "--to-text", action="store_true", help="make the text from the binary"
     )
-    parser.add_argument("text", nargs="?", default=TEXT, metavar="TEXT")
-    parser.add_argument("binary", nargs="?", default=BINARY, metavar="BINARY")
+    # Options, as which file is read and which is overwritten depends on the
+    # mode: a file given without its name could be the one that is lost.
+    parser.add_argument(
+        "--text", default=TEXT, metavar="FILE", help="another file than truetype.txt"
+    )
+    parser.add_argument(
+        "--binary", default=BINARY, metavar="FILE", help="another file than truetype.bin"
+    )
     args = parser.parse_args(argv)
 
     source = args.binary if args.to_text else args.text
