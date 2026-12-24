@@ -113,10 +113,11 @@ pub(super) fn is_host_path(section: Section, key: &str, value: &str) -> bool {
 /// Whether a program or a batch file may set `key` to `value` while the
 /// machine runs (CONFIG -SET): not the host's files and folders, nor that
 /// what it prints goes to the host's printer, nor that the network card is
-/// on, through which it reaches the host's network. The three are text, as
-/// a save state has them too, and are read as the lines of a file
-/// (`with_entries`): in any case, with blanks around them and under old
-/// names, which this does as well.
+/// on, through which it reaches the host's network. Nor sections that
+/// CONFIG -SET never sets (`import::dosbox::config_set`): only a save
+/// state from elsewhere has a line for the modem or the LAN. The three are
+/// read as the lines of a file (`with_entries`): in any case, with blanks
+/// around them and under old names, which this does as well.
 pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
     // One entry is one line, whose key ends at the first `=`.
     let is_line = |text: &str| !text.contains(char::is_control);
@@ -124,23 +125,24 @@ pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
         return false;
     }
     let section = Section::parse(section);
-    if matches!(section, Section::Unknown | Section::None | Section::Drives) {
-        return false;
-    }
     let key = key.trim().to_ascii_lowercase();
     let key = super::current_name(section, &key);
     let value = value.trim();
+    let sets = match section {
+        Section::Emulator | Section::Sound | Section::Joystick | Section::Printer => true,
+        Section::Network => matches!(key, "ipx" | "ne2000" | "nicbase" | "nicirq" | "macaddr"),
+        _ => false,
+    };
     let printer = section == Section::Printer
         && key == "output"
         && PrinterOutput::parse(value.trim_matches('"')) == Some(PrinterOutput::Printer);
-    let scene = section == Section::Vr && key == "scene";
     let lock = section == Section::Emulator && key == "run_lock";
-    let path = scene || lock || is_host_path(section, key, value);
+    let path = lock || is_host_path(section, key, value);
     let own = super::own::HOST_CODE_KEYS.contains(&(section.name(), key));
     let card = section == Section::Network
         && key == "ne2000"
         && super::parse_bool(value) != Some(false);
-    !printer && !path && !own && !card
+    sets && !printer && !path && !own && !card
 }
 
 fn rewrite_value(
@@ -211,6 +213,10 @@ mod tests {
             ("printer", "output", "Printer"),
             ("PRINTER", "Output", " \"printer\" "),
             ("vr", "Scene", "scene.glb"),
+            ("serial", "serial1", "modem"),
+            ("serial", "modemlisten", "5000"),
+            ("network", "lanhost", "on"),
+            ("network", "lan", "discover"),
             ("emulator", "cycles", "3000\n[network]\nne2000=true"),
             ("emulator", "cycles", "3000\r\n[network]\r\nne2000=true"),
             ("emulator", "cycles=3000\n[network]\nne2000", "true"),
@@ -229,6 +235,8 @@ mod tests {
             ("emulator", "cycles", "3000"),
             ("printer", "output", "none"),
             ("Network", "NE2000", "off"),
+            ("joystick", "joysticktype", "none"),
+            ("sound", "opl", "opl2"),
             ("emulator", "win32_version", "95"),
         ] {
             assert!(guest_may_set(section, key, value), "{section} {key}");
