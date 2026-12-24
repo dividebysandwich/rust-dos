@@ -63,12 +63,12 @@ the standard machine of `tools/guest_probe.py`:
   after a frame (13.3 ms). `Flip(0)` and `Flip(20h)` do the same: a full
   queue makes a flip wait even with `DDFLIP_DONOTWAIT`.
 - **`Lock` waits for the whole queue:** 6 ms on average after one flip, 19
-  after two, 34 after three and 40 after four or more.
-- **With two back buffers** the ViRGE's driver doesn't hold the first, which
-  isn't on the screen. The logs here are from before `held` was added to
-  the probe, which locks the last one too: that the driver holds that one is
-  taken from the chain with one back buffer. The Voodoo3's does as with one.
-- **In Grom's order** the ViRGE refused 45, 46 and 48 of the loading
+  after two, 31 after three and 40 after four or more.
+- **With two back buffers** the ViRGE's driver holds the one that took the
+  picture still on the screen: the last, after a plain flip and after one
+  that names it. `Lock` of the first and of the front buffer go through at
+  once. The Voodoo3's driver refuses all of them.
+- **In Grom's order** the ViRGE refused 38, 46 and 48 of the loading
   screen's 48 flips after 0, 1 and 7 frames, and the Voodoo3 none.
 
 The same probe on rust-dos's built-in Windows 98 SE, with
@@ -81,9 +81,11 @@ the built-in Windows still does otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never
-  show the first of two flips in one frame.
-- With the S3 (`svga_s3`), blits, 3D drawing and flips with
-  `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
+  show the first of two flips in one frame. A wait ends 5 us after the
+  frame's start, when the emulator's display has its picture of it
+  (`PICTURE_TAKEN_NS`). The probe can't show when a real monitor does.
+- With the S3 (`svga_s3`), `Lock`, `GetDC`, blits, 3D drawing and flips
+  with `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait after seven with
