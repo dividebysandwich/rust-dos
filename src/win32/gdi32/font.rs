@@ -1452,7 +1452,8 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
         .filter(|&(i, _)| sys.knows(i))
         .or_else(|| stand_in(&log.face, sys).map(|i| (i, None)));
     let mut asked = named.and_then(|(_, c)| c).unwrap_or(log.charset);
-    // The Macintosh's, Korean and Chinese ones, which no font there has.
+    // The Macintosh's, Hangul's and the Chinese ones, which no font there
+    // has.
     if sys.japanese() && matches!(asked, 77 | 129 | 134 | 136) {
         asked = DEFAULT_CHARSET;
     }
@@ -2356,7 +2357,9 @@ fn realize_with(
     device_width: i32,
     outline: &mut OutlineOf,
 ) -> Realized {
-    // The sizes that raster fonts come in are in pixels.
+    // The sizes that raster fonts come in are in pixels, and the mapper
+    // compares them with the height in device units (lfHeight in the
+    // Platform SDK's LOGFONT).
     let in_pixels = Log {
         height: device_height,
         width: device_width,

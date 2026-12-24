@@ -23,12 +23,13 @@ from one run to the next.
 
 - In `DEFAULT_CHARSET`, or a character set no font has, Windows takes a
   raster font that has just the size asked for. Without a family it is MS
-  Serif for most, Small Fonts below 11 pixels, MS Sans Serif for four cell
-  heights from 20, and System at 18. It is MS Sans Serif or Small Fonts for
-  `FF_SWISS`, MS Serif alone for `FF_ROMAN`, and Courier, Fixedsys, Small
-  Fonts or Terminal for a fixed pitch. The size is the em's for a height
+  Serif for most, Small Fonts for an em below 10 and a cell up to 11 pixels,
+  and MS Sans Serif for four cell heights from 20. It is MS Sans Serif or
+  Small Fonts for `FF_SWISS`, MS Serif alone for `FF_ROMAN`, and Courier,
+  Fixedsys or Terminal for a fixed pitch. The size is the em's for a height
   below 0 and the cell's for one above. No height gives the font of 16
-  pixels to the em.
+  pixels to the em. The Japanese Windows has System at 18 without a family,
+  and for a fixed pitch Small Fonts below 12 and Fixedsys at 18.
 - Any other size, a width other than the font's own average, bold, and
   `OUT_TT_PRECIS` give a TrueType font: Tahoma, Times New Roman for
   `FF_ROMAN` and Lucida Console for a fixed pitch. Bold at -13 gives System
@@ -48,8 +49,8 @@ from one run to the next.
   Serif. Only for `FF_SWISS`, `FF_SCRIPT` and `FF_DECORATIVE` do System and,
   for a fixed pitch, Fixedsys come first, at heights around theirs. For
   `FF_SWISS` without a fixed pitch these are -16 to -24, 16 to 24 and 0, and
-  Small Fonts comes first at -8. The others were asked for at -16 alone.
-  `Tms Rmn` stays itself there.
+  Small Fonts comes first at -8, the only size below 9 that was asked for.
+  The others were asked for at -16 alone. `Tms Rmn` stays itself there.
 - `Helv`, `Helvetica`, `Tms Rmn` and `Times` give MS Sans Serif, Arial, MS
   Serif and Times New Roman. `MS Shell Dlg` gives MS Sans Serif on the
   English system and nothing of its own on the Japanese one.
@@ -95,6 +96,9 @@ from one run to the next.
   its character sets.
 - System is 16 pixels high in both its character sets, where Windows has it
   and Fixedsys 18 pixels high in `SHIFTJIS_CHARSET`.
+- The Hebrew, Arabic and Thai character sets are missing. A name no font has
+  gets MS Sans Serif, MS Serif or Courier in them, where Windows gives Times
+  New Roman, Arial, Courier New and, for Thai, Tahoma.
 - `GetCharWidth32` gives what `GetCharWidth` does.
 - `EM_POSFROMCHAR` for the second byte of a character gives the place after
   it, where Windows gives one inside it for most fonts.
