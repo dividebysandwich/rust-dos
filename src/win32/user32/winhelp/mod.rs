@@ -122,6 +122,10 @@ pub const APP: u32 = 0xFFFF_4850;
 /// Whether `hwnd` is a top-level window of the viewer: its frame, a
 /// popup, or a window that one of them owns, such as the message box of
 /// Version Information, which is WINHLP32's on Windows too.
+///
+/// Only the system's classes are the viewer's. A copy of the real
+/// WINHLP32.EXE registers MS_WINHELP itself, and is a program like any
+/// other, whose accelerators work.
 pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
     let mut h = hwnd;
     // A chain of owners has no loop, but each step is a window more.
@@ -130,7 +134,7 @@ pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
             return false;
         };
         let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
-        if class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS) {
+        if class.is_some_and(|c| c.system && (c.name == FRAME_CLASS || c.name == POPUP_CLASS)) {
             return true;
         }
         h = w.owner;
@@ -1364,5 +1368,34 @@ mod tests {
         for id in grayed {
             assert_eq!(state(&mut cpu, id), Some(MF_GRAYED), "{id} is grayed");
         }
+    }
+
+    /// A program with a class of its own called MS_WINHELP, as the real
+    /// WINHLP32.EXE has, isn't the built-in viewer: taken for it, none of
+    /// its accelerators would work.
+    #[test]
+    fn a_programs_own_ms_winhelp_class_isnt_the_viewers() {
+        use crate::win32::user32::class::{self, Class};
+        use crate::win32::user32::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::init(&mut cpu);
+        let state = user(&mut cpu);
+        let system = class::find_system(state, FRAME_CLASS).unwrap();
+        state.classes.push(Some(Class {
+            name: FRAME_CLASS.to_string(),
+            pid: 1,
+            ..Class::default()
+        }));
+        let own = state.classes.len() as u32 - 1;
+        let mut open = |class: u32| {
+            let window = Window {
+                class,
+                ..Window::default()
+            };
+            state.new_window(window).unwrap()
+        };
+        let (viewer, program) = (open(system), open(own));
+        assert!(is_viewer_window(state, viewer));
+        assert!(!is_viewer_window(state, program));
     }
 }
