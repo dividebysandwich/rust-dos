@@ -72,4 +72,13 @@ same with 3.10.
   has the focus as PSM_SETWIZBUTTONS puts Finish in its place, Finish gets
   it.
 
-The logs named `-rust-dos.txt` are rust-dos's. @RUST@
+The logs named `-rust-dos.txt` are rust-dos's. The focus, the looks,
+DM_GETDEFID and what Enter does are the same in every case. `def16`'s logs
+are the same line for line. In `defbtn`'s, these messages differ:
+
+- A rich edit control's answer to WM_GETDLGCODE lacks DLGC_WANTTAB (2).
+- When an edit control with several lines passes on Enter, and when Tab
+  leaves it, Windows asks more controls for their code, and takes the look
+  from the default button and gives it back. rust-dos doesn't.
+- With WM_NEXTDLGCTL, and with a WM_SETFOCUS that moves the focus on, some
+  messages come in another order.
