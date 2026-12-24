@@ -869,6 +869,49 @@ fn a_batch_files_floppy_comes_back_writable() {
     }
 }
 
+/// RetroArch's run-ahead can run a second copy of the core, which loads
+/// the state of each frame of the first. Each copy has a code of its own.
+#[test]
+fn a_second_copy_follows_what_a_batch_file_mounts() {
+    let base = scratch("second_copy");
+    for folder in ["c/SUB", "cds"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    fs::write(base.join("c/SUB/A.TXT"), "a").unwrap();
+    // The drives that the content has beside C:.
+    let copy = || {
+        let mut cpu = machine(&base, MountOptions::default());
+        let mount = cpu.bus.mount_drive(3, &base.join("cds"), cdrom(), true);
+        mount.unwrap();
+        cpu
+    };
+    let (mut first, mut second) = (copy(), copy());
+    second.bus.disk.foreign_state = true;
+    for line in [
+        "VER",
+        "MOUNT E C:\\SUB",
+        "MAKEIMG C:\\DISK.IMG -d -t fd_1440kb",
+        "IMGMOUNT A C:\\DISK.IMG -t floppy",
+        "SUBST F: E:\\",
+        "MOUNT -u E",
+        "MOUNT E C:\\SUB",
+    ] {
+        guest(&mut first, line);
+        if line.starts_with("MAKEIMG") {
+            let args = line.trim_start_matches("MAKEIMG ");
+            crate::makeimg_command::answer(&mut first, args, b'y');
+        }
+        let frame = as_another_session(|| save(&first));
+        load(&mut second, &frame).unwrap_or_else(|e| panic!("{line}: {e:?}"));
+        for drive in 0..8 {
+            let (one, two) = (&first.bus.disk, &second.bus.disk);
+            assert_eq!(one.is_mounted(drive), two.is_mounted(drive), "{line}: {drive}");
+        }
+    }
+    assert!(second.bus.disk.is_file("E:\\A.TXT"));
+    assert!(makes(&mut second, "A:\\ONE.TXT"));
+}
+
 /// Nor does a link in place of the list of deleted files lead anywhere.
 #[test]
 fn a_link_isnt_read_for_the_list_of_deleted_files() {
