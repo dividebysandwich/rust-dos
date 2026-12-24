@@ -15,10 +15,12 @@ use super::ttf::{Drawn, Metrics, SizeKey, Ttf};
 
 /// The pixels to the em of MS Sans Serif's size `height` pixels high, or
 /// of MS Serif's, and the columns of a stem: its points at 96 dots an inch,
-/// or a pixel more where a serif letter's thin parts need it. None for 8
-/// points and less, whose glyphs `sans8` and `small` have.
+/// or a pixel more where a serif letter's thin parts need it. None for the
+/// sizes that `small` has the glyphs of. `sans8` has those of MS Sans
+/// Serif's 8 points, but for most Greek and Cyrillic letters.
 fn size_of(serif: bool, height: i32) -> Option<(i32, i32)> {
     Some(match (serif, height) {
+        (false, 13) => (11, 1),
         (false, 16) => (13, 1),
         (false, 20) => (16, 1),
         (false, 24) => (19, 2),

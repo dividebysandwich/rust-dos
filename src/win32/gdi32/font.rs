@@ -1190,8 +1190,11 @@ fn raster_width(r: &Raster, page: CodePage, b: u8, x_scale: i32) -> i32 {
 /// The width in the raster size `r` of a character code page 1252 lacks:
 /// that of the ASCII character whose glyph it is drawn with, or whose
 /// 8x16 glyph is the same (Cyrillic and Greek letters that look like Latin
-/// ones), or else the most common width of the ASCII letters with as many
-/// lit columns, or the size's average. In MS Sans Serif's 8-point size, a
+/// ones). Another Cyrillic or Greek letter of MS Sans Serif or MS Serif is
+/// as wide as Arial's or Times New Roman's of the same size, as the Latin
+/// letters nearly are (`letter_width`). The rest have the most common width
+/// of the ASCII letters with as many lit columns, or the size's average. In
+/// MS Sans Serif's 8-point size, a
 /// letter `sans8` draws (one with an accent, or with a stroke) is as wide
 /// as its glyph, and in System's 16-pixel size a character `system16`
 /// draws with a glyph of its own (`system16_lacks`) moves on as far as
@@ -1209,17 +1212,14 @@ fn derived_width(r: &Raster, c: u16) -> i32 {
         return w;
     }
     let ascii = |b: u8| r.widths[(b - 0x20) as usize] as i32;
-    let src = source(c);
-    if let Src::Rom(g) = src
-        && (0x21..0x7F).contains(&g)
-    {
-        return ascii(g);
-    }
-    let rows = glyph_bytes(src, 16);
-    let letters = (b'A'..=b'Z').chain(b'a'..=b'z');
-    if let Some(same) = letters.clone().find(|&l| glyph_bytes(Src::Rom(l), 16) == rows) {
+    if let Some(same) = look_alike(c) {
         return ascii(same);
     }
+    if let Some(w) = letter_width(r, c) {
+        return w;
+    }
+    let rows = glyph_bytes(source(c), 16);
+    let letters = (b'A'..=b'Z').chain(b'a'..=b'z');
     let lit = |rows: &[u8]| rows.iter().fold(0u8, |a, &r| a | r).count_ones();
     let n = lit(&rows);
     let mut counts = [0u32; 64];
@@ -1232,6 +1232,47 @@ fn derived_width(r: &Raster, c: u16) -> i32 {
         Some(w) if counts[w] > 0 => w as i32,
         _ => r.average,
     }
+}
+
+/// The ASCII character that `c` is drawn with, or the ASCII letter whose
+/// 8x16 glyph is the same.
+fn look_alike(c: u16) -> Option<u8> {
+    let src = source(c);
+    if let Src::Rom(g) = src
+        && (0x21..0x7F).contains(&g)
+    {
+        return Some(g);
+    }
+    let rows = glyph_bytes(src, 16);
+    let mut letters = (b'A'..=b'Z').chain(b'a'..=b'z');
+    letters.find(|&l| glyph_bytes(Src::Rom(l), 16) == rows)
+}
+
+/// Whether `c` is a Greek or Cyrillic letter.
+fn greek_or_cyrillic(c: u16) -> bool {
+    matches!(c, 0x0370..=0x052F)
+}
+
+/// The width of the Greek or Cyrillic letter `c` in the raster size `r` of
+/// MS Sans Serif or MS Serif: that of Arial or Times New Roman at the
+/// size's pixels to the em. The Greek and Russian Windows have their own
+/// SSERIFE.FON and SERIFE.FON, whose widths aren't known here, but the
+/// Latin letters of code page 1252's are within a pixel of Arial's.
+fn letter_width(r: &Raster, c: u16) -> Option<i32> {
+    let family = match r.face {
+        SANS_FACE => truetype::ARIAL,
+        SERIF_FACE => truetype::TIMES_NEW_ROMAN,
+        _ => return None,
+    };
+    if !greek_or_cyrillic(c) {
+        return None;
+    }
+    let ppem = r.height - r.internal;
+    let size = truetype::at(truetype::style(family, false, false), ppem, ppem);
+    // Te's bar goes from one end of its width to the other, and loses a
+    // side where the last column stays free.
+    let te = i32::from(c == 0x0442);
+    Some(truetype::advance(&size, Some(c)) + te)
 }
 
 /// A LOGFONTA, 60 bytes.
@@ -1889,7 +1930,10 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
     let y_scale = (key.cell / r.height).max(1) as usize;
     let made_bold = key.bold && FACES[r.face].weight < 600;
     let rows: &[u64] = if is_sans8(r) {
-        &sans8::glyph(page.char(b), w / x_scale - 1)?
+        let c = page.char(b);
+        let like = || look_alike(c).filter(|_| greek_or_cyrillic(c));
+        &sans8::glyph(c, w / x_scale - 1)
+            .or_else(|| sans8::glyph(like()?.into(), w / x_scale - 1))?
     } else if is_system16(r) {
         let c = page.char(b);
         if page.number() != CodePage::WESTERN.number() && system16_lacks(r, c) {
@@ -1923,13 +1967,15 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
 /// The rows of each byte's glyph in the raster size `r`, unstretched, where
 /// the size is drawn from outlines (`sans`) and they have the byte's
 /// character; empty for the other sizes. A control character is the "?"
-/// that `byte_source` draws for it.
+/// that `byte_source` draws for it. MS Sans Serif's 8-point size has only
+/// the Greek and Cyrillic letters from there that no Latin letter looks
+/// like: `sans8` draws the others.
 fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
     // The regular fonts among the bundled ones, always these: the sizes
     // look the same on every machine.
     let serif = r.face == SERIF_FACE;
     let style = match r.face {
-        SANS_FACE if !is_sans8(r) => 0,
+        SANS_FACE => 0,
         SERIF_FACE => 4,
         _ => return Vec::new(),
     };
@@ -1939,7 +1985,9 @@ fn outline_rows(r: &Raster, page: CodePage) -> Vec<Option<Vec<u64>>> {
     let chars: Vec<(u16, i32)> = (0..=255u8)
         .map(|b| {
             let c = if b < 0x20 { b'?' as u16 } else { page.char(b) };
-            (c, raster_width(r, page, b, 1))
+            let drawn = !is_sans8(r) || greek_or_cyrillic(c) && look_alike(c).is_none();
+            // No outline is a zero's.
+            (if drawn { c } else { 0 }, raster_width(r, page, b, 1))
         })
         .collect();
     sans::glyphs(&o.ttf, serif, r.height, r.ascent, &chars)
@@ -6828,6 +6876,36 @@ mod tests {
         assert_eq!(raster_width(r, page, 0xC0, 1), a);
         for b in 0xC0..=0xFF {
             assert!((3..=16).contains(&raster_width(r, page, b, 1)), "{b:02X}");
+        }
+    }
+
+    /// The Cyrillic letters of MS Sans Serif's sizes keep their strokes: te
+    /// was a stump three columns wide at 10 and 12 points, and the letters
+    /// of the 8-point size had stems of two pixels beside Latin ones of one.
+    #[test]
+    fn cyrillic_in_ms_sans_serif_can_be_read() {
+        for (height, te) in [
+            (-11, ["#####", "..#..", "..#..", "..#..", "..#..", "..#.."]),
+            (-13, ["#####", "..#..", "..#..", "..#..", "..#..", "..#.."]),
+        ] {
+            let log = Log::of(&logfont(height, 0, 400, 0, 0, "MS Sans Serif"));
+            let f = super::realize(&log, &RUSSIAN, height, 0);
+            let rows = |b: u8| {
+                let g = f.glyph(b);
+                let lit: Vec<u64> = g.rows.iter().copied().filter(|&r| r != 0).collect();
+                let left = lit.iter().map(|r| r.trailing_zeros()).min().unwrap_or(0);
+                let width = 64 - lit.iter().fold(0, |a, r| a | r).leading_zeros() - left;
+                lit.iter()
+                    .map(|r| {
+                        let on = |x: &u32| if r >> (x + left) & 1 != 0 { '#' } else { '.' };
+                        (0..width).map(|x| on(&x)).collect::<String>()
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(rows(0xF2)[..6], te, "{height}");
+            // Pe has two stems of one pixel, and the small a is Latin's.
+            assert!(rows(0xEF)[1..].iter().all(|r| r.matches('#').count() == 2));
+            assert_eq!(rows(0xE0), rows(b'a'), "{height}");
         }
     }
 
