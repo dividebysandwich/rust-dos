@@ -232,12 +232,15 @@ pub fn is_handle(cpu: &Cpu, handle: u32) -> bool {
     find(cpu, handle).is_some()
 }
 
-/// The device a device id or handle names: 0 or MIDI_MAPPER, or None.
-fn device_of(cpu: &Cpu, id: u32) -> Option<u32> {
+/// The device a device id or handle names: 0 or MIDI_MAPPER, or the error.
+fn device_of(cpu: &Cpu, id: u32) -> Result<u32, u32> {
     if let Some(i) = find(cpu, id) {
-        return Some(cpu.bus.win32.winmm.midi.outs[i].device);
+        return Ok(cpu.bus.win32.winmm.midi.outs[i].device);
     }
-    (id == 0 || id == MIDI_MAPPER).then_some(id)
+    match super::device_id(id)? {
+        id @ (0 | MIDI_MAPPER) => Ok(id),
+        _ => Err(MMSYSERR_BADDEVICEID),
+    }
 }
 
 /// The volume scale (left, right) of what the synthesizer plays: the
@@ -339,8 +342,9 @@ pub fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at, size] = args else {
         unreachable!()
     };
-    let Some(device) = device_of(cpu, id) else {
-        return Some(MMSYSERR_BADDEVICEID);
+    let device = match device_of(cpu, id) {
+        Ok(device) => device,
+        Err(error) => return Some(error),
     };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
@@ -393,6 +397,7 @@ fn open(
     flags: u32,
     stream: bool,
 ) -> Option<u32> {
+    let id = super::device_id_to_open(id);
     if id != 0 && id != MIDI_MAPPER {
         return Some(MMSYSERR_BADDEVICEID);
     }
@@ -571,8 +576,9 @@ pub fn midi_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// midiOutGetVolume(id or handle, volume).
 pub fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
-    let Some(device) = device_of(cpu, id) else {
-        return Some(MMSYSERR_INVALHANDLE);
+    let device = match device_of(cpu, id) {
+        Ok(device) => device,
+        Err(error) => return Some(error),
     };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
@@ -594,8 +600,9 @@ pub fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// device behind it too.
 pub fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, volume] = args else { unreachable!() };
-    let Some(device) = device_of(cpu, id) else {
-        return Some(MMSYSERR_INVALHANDLE);
+    let device = match device_of(cpu, id) {
+        Ok(device) => device,
+        Err(error) => return Some(error),
     };
     let m = midi(cpu);
     if device == MIDI_MAPPER {

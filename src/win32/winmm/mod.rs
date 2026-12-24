@@ -299,6 +299,30 @@ fn dll_index() -> usize {
 }
 
 /// The errors of the multimedia functions.
+/// The mapper, as a device id: WAVE_MAPPER and MIDI_MAPPER.
+const MAPPER: u32 = 0xFFFF_FFFF;
+
+/// The device an id names for a function that takes ids and handles:
+/// FFFFh is the mapper too, as 16-bit programs have it, and another number
+/// above that is no handle. 3-D Ultra Pinball's sound library asks for the
+/// mapper with FFFFh (fixtures/probe-winmm-device-id).
+fn device_id(id: u32) -> Result<u32, u32> {
+    match id {
+        0xFFFF | MAPPER => Ok(MAPPER),
+        0..0xFFFF => Ok(id),
+        _ => Err(MMSYSERR_INVALHANDLE),
+    }
+}
+
+/// The device an id names for a function that opens one, or for an aux
+/// function: they go by its low word.
+fn device_id_to_open(id: u32) -> u32 {
+    match id & 0xFFFF {
+        0xFFFF => MAPPER,
+        id => id,
+    }
+}
+
 pub const MMSYSERR_NOERROR: u32 = 0;
 pub const MMSYSERR_BADDEVICEID: u32 = 2;
 pub const MMSYSERR_INVALHANDLE: u32 = 5;
@@ -584,3 +608,51 @@ crate::state_fields!(State {
     wave,
     drivers
 } skip { ticking });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// FFFFh is the mapper, which 3-D Ultra Pinball's sound library asks
+    /// for, and an id with a high word is a bad handle for a function that
+    /// takes either. The functions that open a device and the aux ones go
+    /// by the low word. As on Windows 98 SE
+    /// (fixtures/probe-winmm-device-id). With no place for the answer, a
+    /// device that is there gives MMSYSERR_INVALPARAM.
+    #[test]
+    fn a_device_id_of_ffffh_is_the_mapper() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        for (id, caps) in [
+            (0, MMSYSERR_INVALPARAM),
+            (1, MMSYSERR_BADDEVICEID),
+            (0xFFFF, MMSYSERR_INVALPARAM),
+            (MAPPER, MMSYSERR_INVALPARAM),
+            (0x1_0000, MMSYSERR_INVALHANDLE),
+            (0x1_FFFF, MMSYSERR_INVALHANDLE),
+        ] {
+            assert_eq!(
+                wave::wave_out_get_dev_caps_a(cpu, &[id, 0, 52]),
+                Some(caps),
+                "{id:X}"
+            );
+            assert_eq!(
+                midi::midi_out_get_dev_caps(cpu, &[id, 0, 52]),
+                Some(caps),
+                "{id:X}"
+            );
+        }
+        for id in [0, 0xFFFF, MAPPER, 0x1_0000, 0x1_FFFF] {
+            let opened = midi::midi_out_open(cpu, &[0, id, 0, 0, 0]);
+            assert_eq!(opened, Some(MMSYSERR_INVALPARAM), "{id:X}");
+        }
+        assert_eq!(
+            mixer::aux_get_volume(cpu, &[0x1_0000, 0]),
+            Some(MMSYSERR_INVALPARAM)
+        );
+        assert_eq!(
+            mixer::aux_get_volume(cpu, &[0xFFFF, 0]),
+            Some(MMSYSERR_BADDEVICEID)
+        );
+    }
+}
