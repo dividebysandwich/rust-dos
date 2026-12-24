@@ -2920,8 +2920,8 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 
   This and `version_check` are what Rust-DOS itself asks for on the
   internet as it or a game starts. Besides them, a RetroAchievements login
-  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a network
-  that your configuration names is joined.
+  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a
+  network that your configuration names is joined.
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
