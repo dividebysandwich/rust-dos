@@ -116,7 +116,7 @@ pub struct Input {
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
     /// The queues, with their processes, whose thread has ended a message
     /// box owned by a window of another thread of its process, or parted
-    /// from such a thread's queue that stayed in front (`part_window`). Their
+    /// from such a thread's queue that stayed in front (`part_gone`). Their
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
@@ -2664,7 +2664,7 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
 /// ShowWindow, once it has ended a message box owned by a window of
 /// another thread of its process (`message_box_ended`), or a window that
 /// joined it to such a thread went while that thread's queue stayed in
-/// front (`part_window`). Before that, they
+/// front (`part_gone`). Before that, they
 /// come in front in one probe (fixtures/probe-thread-msgbox) and open behind
 /// in most cases of another (fixtures/probe-thread-activation, `joins.c`).
 /// Here they come in front. A newly started program's windows come in
