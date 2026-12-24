@@ -46,9 +46,11 @@
 //! ```
 //!
 //! A path without a space, short names such as `PROGRA~1` included, makes
-//! the same commands without quotes. Characters that the command line
-//! reads as redirection, or as the end of a path, are an error, with
-//! what to write in their place.
+//! the same commands without quotes. Only a program named after a built-in
+//! command (`EDIT.COM`) gets them all the same, as the shell would run the
+//! command otherwise. Characters that the command line reads as
+//! redirection, or as the end of a path, are an error, with what to write
+//! in their place.
 
 use crate::disk::{DiskController, drive_letter};
 
