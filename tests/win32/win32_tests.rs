@@ -5556,7 +5556,8 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
         "Sleep",
     ];
     // The section is at 0, the order they got in at 20h, two bits each,
-    // the shift for the next one at 24h, their handles at 28h.
+    // the shift for the next one at 24h, their handles at 28h, the shift
+    // when the first leave returned at 34h: 2 for each thread in by then.
     let order = |test: &str, priorities: [i32; 3]| {
         let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
             let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
@@ -5600,18 +5601,24 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
             }
             a.push(l.data)?;
             a.call(f("LeaveCriticalSection"))?;
+            a.mov(eax, dword_ptr(l.at(0x24)))?;
+            a.mov(dword_ptr(l.at(0x34)), eax)?;
             a.push(-1)?;
             a.push(1)?;
             a.push(l.data + 0x28)?;
             a.push(3)?;
             a.call(f("WaitForMultipleObjects"))?;
-            a.mov(eax, dword_ptr(l.at(0x20)))?;
+            a.mov(eax, dword_ptr(l.at(0x34)))?;
+            a.shl(eax, 8)?;
+            a.or(eax, dword_ptr(l.at(0x20)))?;
             a.ret()
         });
         run(test, image).0
     };
     assert_eq!(order("section_order", [0, 0, 0]), 0b01_00_10);
-    assert_eq!(order("section_order_up", [0, 1, 2]), 0b01_00_10);
+    // Thread 2 comes first, and is higher than the one that leaves.
+    assert_eq!(order("section_order_up", [0, 1, 2]), 0x200 | 0b01_00_10);
+    // It isn't, and the higher ones wait behind it.
     assert_eq!(order("section_order_down", [2, 1, 0]), 0b01_00_10);
 }
 
