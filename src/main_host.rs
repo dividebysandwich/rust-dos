@@ -80,12 +80,14 @@ impl MainHost<'_, '_> {
         Ok((text, dir))
     }
 
-    /// Whether the game playing has a profile that only runs its
-    /// installer: what that installed belongs to the profile.
-    pub(crate) fn installs_game(&self) -> bool {
-        self.game.as_ref().and_then(|g| self.game_profile(&g.id).ok()).is_some_and(|(text, _)| {
-            rust_dos::make_config::installer_only(&text).is_some()
-        })
+    /// Whether the game running only installs itself yet, and has put a
+    /// program on C: that the window can offer once it has ended.
+    pub(crate) fn installed_game(&mut self) -> bool {
+        use rust_dos::config_ui::Host as _;
+        let Some(id) = self.game.as_ref().filter(|g| g.installs).map(|g| g.id.clone()) else {
+            return false;
+        };
+        self.unfinished_install(&id).is_some_and(|items| !items.is_empty())
     }
 
     /// The file the settings window saves to: the game's profile while one
@@ -175,6 +177,7 @@ impl MainHost<'_, '_> {
                 input: None,
                 pad: None,
                 choose_after: false,
+                installs: false,
                 saves_lock: prepared.saves_lock,
                 lan,
             });
@@ -229,6 +232,7 @@ impl MainHost<'_, '_> {
             input,
             pad,
             choose_after: false,
+            installs: rust_dos::make_config::installer_only(text).is_some(),
             saves_lock: prepared.saves_lock,
             lan,
         });
@@ -1134,7 +1138,18 @@ impl Host for MainHost<'_, '_> {
             return Err("The game is running: reset it once it has ended".to_string());
         }
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
-        games::reset(&games::saves_dir(&dir), id)
+        games::reset(&games::saves_dir(&dir), id)?;
+        // Without an overlay the game wrote into its own folder.
+        let c = self.game_profile(id).ok().and_then(|(text, dir)| {
+            games::drive_c(id, &text, &dir, rust_dos::hostdirs::home_dir().as_deref())
+        });
+        match c.filter(|c| c.opts.overlay.is_none()) {
+            Some(c) => Err(format!(
+                "Its C: has no overlay, so what the game wrote there stays: {}",
+                c.path.display()
+            )),
+            None => Ok(()),
+        }
     }
 
     fn import_game(&mut self, source: &std::path::Path) -> Result<(String, String), String> {
@@ -1195,7 +1210,7 @@ impl Host for MainHost<'_, '_> {
             "Game profiles go beside the configuration file, and there is none (--no-config)",
         )?;
         let made = rust_dos::installer_game::profile(installer, name, folder, &library)?;
-        let id = made.save()?;
+        let id = rust_dos::installer_game::save(&made, &library)?;
         self.cpu.bus.log_string(&format!(
             "[CONFIG] Made the game profile {} for {}",
             made.files[0].path.display(),
@@ -1211,14 +1226,9 @@ impl Host for MainHost<'_, '_> {
         let (text, dir) = self.game_profile(id).ok()?;
         rust_dos::make_config::installer_only(&text)?;
         let home = rust_dos::hostdirs::home_dir();
-        let config = config::parse(&text, &dir, home.as_deref());
-        let Some(mut c) = config.drive(2).cloned() else {
+        let Some(c) = games::drive_c(id, &text, &dir, home.as_deref()) else {
             return Some(Vec::new());
         };
-        // Where `games::overlay_drives` keeps what its installer writes.
-        if config.game_overlay && c.opts.overlay.is_none() {
-            c.opts.overlay = Some(games::saves_dir(&dir).join(id).join("C"));
-        }
         Some(rust_dos::win32::installed::programs_on(self.cpu, &c))
     }
 

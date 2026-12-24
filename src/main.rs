@@ -2833,7 +2833,7 @@ fn main() -> Result<ExitCode, String> {
             // The installer of a game whose program isn't known yet: once
             // the game has ended, below, the window asks for the program.
             Some(Request::Show(added) | Request::Remember(added))
-                if !added.is_empty() && host!().installs_game() => {}
+                if !added.is_empty() && host!().installed_game() => {}
             Some(Request::Show(added)) => {
                 toggle_ui!();
                 ui.show_installed(&mut host!(), &added);

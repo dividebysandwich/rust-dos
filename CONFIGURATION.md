@@ -4183,7 +4183,8 @@ that has ended, it asks which of the programs installed starts the game.
 The profile has:
 
 - the folder to install into as C:, without `overlay=true`, so the game
-  and its saves are in that folder;
+  and its saves are in that folder, and **R** on the Games page leaves
+  them there;
 - the installer's folder as D:, with what is written there kept in
   `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
   doesn't start when that folder is gone: remove the `D=` line and

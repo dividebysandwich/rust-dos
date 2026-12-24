@@ -635,9 +635,13 @@ impl Tree {
     /// the folders in it, each with its size.
     fn programs(&self, path: &str, depth: usize, found: &mut Vec<(u64, InstalledItem)>) {
         use crate::hostfs::Backend;
-        // Windows' folders and what the built-in Windows makes in Program
-        // Files, which no installer of a DOS game uses.
-        const SYSTEM: [&str; 4] = ["windows", "accessories", "common files", "internet explorer"];
+        // Windows' folder, and what the built-in Windows makes in Program
+        // Files. A game's own folders can have these names.
+        let system: &[&str] = match path.to_ascii_lowercase().as_str() {
+            "" => &["windows"],
+            "program files" => &["accessories", "common files", "internet explorer"],
+            _ => &[],
+        };
         let mut entries = self.0.read_dir(Path::new(path)).unwrap_or_default();
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         for entry in entries {
@@ -647,13 +651,15 @@ impl Tree {
                 _ => format!("{}/{}", path, name),
             };
             if entry.is_dir {
-                if depth < 4 && !SYSTEM.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+                if depth < 4 && !system.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
                     self.programs(&full, depth + 1, found);
                 }
                 continue;
             }
             let dos = format!("C:\\{}", full.replace('/', "\\"));
             let runs = matches!(extension(&name).as_str(), "EXE" | "COM" | "BAT")
+                // The prompt finds a file by its name in code page 437.
+                && dos.is_ascii()
                 && crate::launch::dos_path(&dos).is_ok();
             if !runs {
                 continue;
@@ -846,6 +852,8 @@ mod tests {
         file("c/WINDOWS/NOTEPAD.EXE", 90);
         file("c/GAME/SETUP.EXE", 80);
         file("c/GAME/README.TXT", 70);
+        file("c/GAME/WINDOWS/WINGAME.EXE", 30);
+        file("c/GAME/F\u{dc}R.EXE", 60);
         file("c/GAME/DOS4GW.EXE", 20);
         file("saves/GAME/GAME.EXE", 50);
         let mut c = crate::mount::MountSpec {
@@ -859,7 +867,12 @@ mod tests {
             programs_on(&mut cpu, &c).into_iter().map(|i| i.launch().game).collect();
         assert_eq!(
             paths,
-            ["C:\\GAME\\GAME.EXE", "C:\\GAME\\DOS4GW.EXE", "C:\\GAME\\SETUP.EXE"]
+            [
+                "C:\\GAME\\GAME.EXE",
+                "C:\\GAME\\WINDOWS\\WINGAME.EXE",
+                "C:\\GAME\\DOS4GW.EXE",
+                "C:\\GAME\\SETUP.EXE"
+            ]
         );
     }
 

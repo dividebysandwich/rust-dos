@@ -3468,7 +3468,7 @@ fn every_setting_page_and_dialog_has_help() {
         }
     }
     used.push(Item::MoreSettings.help());
-    for pick in [Pick::MountPath, Pick::SoundFont, Pick::Mt32Roms, Pick::Sc55Roms, Pick::ImportGame, Pick::ImagePath, Pick::AchievementsArchive, Pick::Manual, Pick::OverlayPath, Pick::DiscFolder, Pick::InstallerFile] {
+    for pick in [Pick::MountPath, Pick::SoundFont, Pick::Mt32Roms, Pick::Sc55Roms, Pick::ImportGame, Pick::ImagePath, Pick::AchievementsArchive, Pick::Manual, Pick::OverlayPath, Pick::DiscFolder, Pick::InstallerFile, Pick::InstallFolder] {
         used.push(pick.help());
     }
     for id in &used {
@@ -5115,6 +5115,7 @@ fn layer(base: &str, text: &str) -> (Settings, crate::games::ProfileLayer) {
         input: None,
         pad: None,
         choose_after: false,
+        installs: false,
         saves_lock: None,
         lan: None,
     };
@@ -5856,7 +5857,7 @@ fn a_game_that_only_installs_asks_for_its_program() {
     let mut ui = opened(&host);
     assert!(!ui.show_unfinished("quake", &mut host), "its installer still runs");
     host.running = false;
-    assert!(ui.show_unfinished("quake", &mut host), "a batch file that only copied");
+    assert!(ui.show_unfinished("quake", &mut host), "at the prompt");
     ui.key(UiKey::Char('i'), &mut host);
     assert_eq!(host.launched, ["quake", "quake"], "I runs the installer again");
     host.running = false;

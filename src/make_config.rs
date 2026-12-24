@@ -1627,7 +1627,7 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
 /// C: is `folder`, D: the installer's folder `beside`, whose changes go to
 /// `changes`. C: has no overlay: the player chose where the game goes.
 pub fn installer_file_text(game: &Game, folder: &Path, beside: &Path, changes: &Path) -> String {
-    let path = |p: &Path| quoted(&p.display().to_string());
+    let path = |p: &Path| crate::mount::quote(&p.display().to_string());
     let drives = [
         ("C".to_string(), path(folder)),
         ("D".to_string(), format!("{} -overlay {}", path(beside), path(changes))),

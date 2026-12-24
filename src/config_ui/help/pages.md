@@ -167,7 +167,8 @@ installed. Pick the one that starts the game: from then on **Enter** on
 the game starts it. To be asked again later, press **Enter** on the game.
 
 Keep the installer's folder where it is: the game doesn't start when the
-folder of one of its drives is missing.
+folder of one of its drives is missing. The game and its saves are in
+the folder you installed into, and **R** on the Games page leaves them.
 
 # Install a game from its CD images {#disc-game}
 
@@ -187,8 +188,8 @@ game by that name. The profile mounts the images as D:, and the
   playing to save changes to that profile.
 
 When the almanac supplies the game's program, the profile starts it
-after installation. Otherwise each start runs the setup until you add
-a `[launch]` section that names the game's program.
+after installation. Otherwise the window asks which of the programs
+installed starts the game, once the setup has ended.
 
 # States {#states}
 

@@ -60,10 +60,14 @@ pub fn name_of(installer: &Path) -> String {
     }
 }
 
-/// Whether nothing is in the folder, or it isn't there.
+/// Whether nothing is in the folder but the files that the host's desktop
+/// keeps in any folder, or it isn't there.
 fn is_free(folder: &Path) -> bool {
     match std::fs::read_dir(folder) {
-        Ok(mut entries) => entries.next().is_none(),
+        Ok(entries) => entries.flatten().all(|e| {
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            crate::disk::host_private(&name) || matches!(&*name, "desktop.ini" | "thumbs.db")
+        }),
         Err(_) => !folder.exists(),
     }
 }
@@ -94,10 +98,48 @@ pub fn folder_for(installer: &Path, name: &str) -> PathBuf {
 /// a download can be too large to read whole.
 pub fn platform(installer: &Path) -> Result<&'static str, String> {
     let error = |e: std::io::Error| format!("{}: {}", installer.display(), e);
-    let mut head = Vec::new();
+    let mut bytes = Vec::new();
     let file = std::fs::File::open(installer).map_err(error)?;
-    file.take(0x1_0000).read_to_end(&mut head).map_err(error)?;
-    Ok(crate::almanac::platform_of(&head))
+    let mut head = file.take(0x1_0000);
+    head.read_to_end(&mut bytes).map_err(error)?;
+    // A Windows 3.1 program is known by its whole file: its segments must
+    // be there.
+    if rust_dos_ne::is_ne(&bytes) {
+        let mut rest = head.into_inner();
+        rest.read_to_end(&mut bytes).map_err(error)?;
+    }
+    Ok(crate::almanac::platform_of(&bytes))
+}
+
+/// The id of the new game `name`: neither another profile's, nor one that
+/// a deleted game left its saves under, as its changes to D: would cover
+/// this installer's folder.
+fn free_id(name: &str, library: &Path) -> String {
+    let games = library.join("games");
+    let taken: Vec<String> = [crate::games::saves_dir(&games), games]
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flat_map(|entries| entries.flatten())
+        .flat_map(|e| {
+            let path = e.path();
+            [path.file_name(), path.file_stem()]
+                .map(|n| n.map(|n| n.to_string_lossy().into_owned()))
+        })
+        .flatten()
+        .collect();
+    crate::games::slug(name, &taken)
+}
+
+/// Write the profile `made`, and let its drives be used where the
+/// profiles of `library` keep to their folder: the player picked them.
+pub fn save(made: &DiscGame, library: &Path) -> Result<String, String> {
+    let id = made.save()?;
+    let games = library.join("games");
+    for file in &made.files {
+        let drives = crate::config::parse(&file.text, &games, None).drives;
+        crate::games::allow_kept(&games, drives);
+    }
+    Ok(id)
 }
 
 /// The profile, in the games folder of `library`, that installs the game
@@ -128,14 +170,18 @@ pub fn profile(
     }
     let platform = platform(installer)?;
     let file = installer.file_name().unwrap_or_default().to_string_lossy();
+    // The prompt finds a file by its name in code page 437, which most
+    // letters outside ASCII don't come through.
+    if !file.is_ascii() {
+        return Err("Rename the installer first, with only plain letters (A to Z)".to_string());
+    }
     let start = crate::launch::dos_path(&format!("D:\\{}", file))
         .map_err(|e| format!("Rename the installer first: {}", e))?;
     let beside = installer.parent().unwrap_or(Path::new(""));
-    let path = make_config::rust_dos_path(&name, folder, library);
-    let id = path.file_stem().unwrap_or_default();
-    let changes = crate::games::saves_dir(&library.join("games"))
-        .join(id)
-        .join("D");
+    let games = library.join("games");
+    let id = free_id(&name, library);
+    let path = games.join(format!("{}.conf", id));
+    let changes = crate::games::saves_dir(&games).join(id).join("D");
     let game = Game {
         name: name.clone(),
         settings: Profile::RustDos.base_settings(platform),
@@ -143,7 +189,23 @@ pub fn profile(
         ..Game::default()
     };
     let text = make_config::installer_file_text(&game, folder, beside, &changes);
-    let text = crate::config::output_text(&library.join("games"), crate::games::with_uuid(&text));
+    // A path that a `[drives]` line can't hold would leave its drive out,
+    // and the installer would run on the player's own C:.
+    let read = crate::config::parse(&text, &games, None);
+    let (c, d) = (read.drive(2), read.drive(3));
+    if c.is_none_or(|c| c.path != folder) {
+        let folder = folder.display();
+        return Err(format!(
+            "{folder} can't be a drive: pick a folder with a plainer name"
+        ));
+    }
+    if d.is_none_or(|d| d.path != beside || d.opts.overlay.as_deref() != Some(&*changes)) {
+        let beside = beside.display();
+        return Err(format!(
+            "{beside} can't be a drive: move the installer to another folder"
+        ));
+    }
+    let text = crate::config::output_text(&games, crate::games::with_uuid(&text));
     Ok(DiscGame {
         name,
         installer: Some(start),
@@ -248,6 +310,53 @@ mod tests {
         assert!(crate::config::autoexec_lines(&text).is_empty());
         assert!(!text.contains("almanac"), "{text}");
         assert!(make_config::installer_only(&text).is_none());
+    }
+
+    /// A Windows 3.1 setup is one whatever its size, though its segments
+    /// end after what is read of a download.
+    #[test]
+    fn a_large_windows_3_1_setup_is_a_windows_program() {
+        let mut ne = vec![0u8; 0x1_2200];
+        let mut put = |at: usize, bytes: &[u8]| ne[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0, b"MZ");
+        put(0x3C, &[0x40]);
+        put(0x40, b"NE");
+        // The entry table and its length; one segment; the tables.
+        put(0x44, &[0x4D, 0, 1]);
+        put(0x5C, &[1]);
+        put(0x62, &[0x40, 0, 0x48, 0, 0x48, 0, 0x4D, 0, 0x4D]);
+        // For Windows. The segment is 200h bytes at 90h sectors.
+        put(0x76, &[2]);
+        put(0x80, &[0x90, 0, 0, 2]);
+        put(0x88, &[1, b'A']);
+        let installer = dir("win16").join("SETUP.EXE");
+        std::fs::write(&installer, ne).unwrap();
+        assert_eq!(platform(&installer).unwrap(), "win16");
+    }
+
+    /// Folders with white space that isn't a plain space are read back, and
+    /// a deleted game's saves aren't the new game's.
+    #[test]
+    fn any_white_space_is_quoted_and_old_saves_are_left_alone() {
+        let dir = dir("full\u{3000}width");
+        let library = dir.join("config");
+        std::fs::create_dir_all(library.join("saves/quake/D")).unwrap();
+        let installer = dir.join("INSTALL.BAT");
+        std::fs::write(&installer, "").unwrap();
+        let folder = dir.join("no\u{a0}break");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("desktop.ini"), "").unwrap();
+        let made = profile(&installer, "Quake", &folder, &library).unwrap();
+        assert_eq!(made.files[0].path, library.join("games/quake-2.conf"));
+        let config = crate::config::parse(&made.files[0].text, &library.join("games"), None);
+        assert_eq!(config.drive(2).unwrap().path, folder);
+        let d = config.drive(3).unwrap();
+        assert_eq!(d.path, dir);
+        assert_eq!(d.opts.overlay, Some(library.join("saves/quake-2/D")));
+        let named = dir.join("f\u{fc}r.exe");
+        std::fs::write(&named, "MZ").unwrap();
+        let refused = profile(&named, "G", &dir.join("g"), &library).unwrap_err();
+        assert!(refused.contains("Rename the installer"), "{refused}");
     }
 
     #[test]

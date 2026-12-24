@@ -298,9 +298,7 @@ impl ConfigUi {
     /// Ask which of the programs its installer put on C: starts the game
     /// `id`, whose profile only runs that installer yet. False when it
     /// has a start, or nothing is installed: there is nothing to ask. Nor
-    /// is there while the installer still runs. A batch file that only
-    /// copies leaves its game active at the prompt (`games::ended`), and
-    /// that one is asked about.
+    /// is there while the installer still runs.
     pub fn show_unfinished(&mut self, id: &str, host: &mut dyn Host) -> bool {
         if host.active_game().as_deref() == Some(id) && host.program_running() {
             return false;
