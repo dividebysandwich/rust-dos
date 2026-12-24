@@ -215,6 +215,11 @@ fn the_mouses_hardware_text_cursor_lights_its_scan_lines() {
     let (x, y) = (10 * width / 80, 10 * frame.height as usize / 25);
     assert!((0..8).all(|line| lit(x + 3, y + line) == (line < 4)));
     assert_eq!(cursor_lines(&cpu), Vec::<usize>::new(), "the BIOS's cursor");
+    // Nor where the front end leaves the pointer out: the mouse still has
+    // the CRTC's cursor.
+    let mut hidden = Frame::new(frame.width, frame.height);
+    video::overlay::draw_cursors_with_pointer(&mut hidden, &cpu.bus, true, false);
+    assert!(hidden.rgba.chunks(4).all(|p| p[..3] != [0xDD; 3]), "a hidden pointer");
     let frame = text_picture(&mut cpu, false);
     assert_ne!(frame.rgba[(y * width + x) * 4..][..3], [0xDD; 3], "blinked off");
     // Cursor Start's bit 5 turns the CRTC's cursor off.

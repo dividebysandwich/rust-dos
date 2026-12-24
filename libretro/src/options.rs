@@ -578,6 +578,15 @@ fn definitions() -> Vec<Definition> {
             ]),
         },
         Definition {
+            key: "direct_touch",
+            desc: "Direct touch",
+            info: "Tap to left-click, hold for a left press or tap with two fingers to \
+                   right-click. Replaces relative mouse input. No dragging.",
+            category: "input",
+            target: Target::Core,
+            values: values(&[("off", "Off"), ("on", "On"), ("hidden", "On, hide pointer")]),
+        },
+        Definition {
             key: "analog_mouse",
             desc: "Right stick moves the mouse",
             info: "The right analog stick of the gamepad in port 1 moves the mouse, with L2 and R2 its buttons.",
@@ -663,6 +672,12 @@ impl Values {
 
     pub fn analog_mouse(&self) -> bool {
         self.get("analog_mouse") == Some("true")
+    }
+
+    /// Whether a touch puts the pointer under the finger and clicks, in
+    /// place of the frontend's mouse and the right stick's.
+    pub fn direct_touch(&self) -> bool {
+        matches!(self.get("direct_touch"), Some("on" | "hidden"))
     }
 
     /// The OS image to start games in.

@@ -13,7 +13,18 @@ use crate::win32::user32::cursor::{self, CursorImage, PIXEL_SET, PIXEL_XOR};
 /// cursor while Windows shows it over `frame`, which is the picture of
 /// `bus`'s current video mode.
 pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
-    if let Some((image, rect)) = windows_cursor(frame, bus) {
+    draw_cursors_with_pointer(frame, bus, cursor_visible, true);
+}
+
+/// A touchscreen can omit the pointer without hiding the blinking
+/// text caret or changing what the guest sees.
+pub fn draw_cursors_with_pointer(
+    frame: &mut Frame,
+    bus: &Bus,
+    cursor_visible: bool,
+    show_pointer: bool,
+) {
+    if show_pointer && let Some((image, rect)) = windows_cursor(frame, bus) {
         draw_windows_cursor(frame, image, rect);
     }
     // The 3dfx card's picture has neither of the others.
@@ -23,9 +34,10 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
     let width = frame.width as usize;
     // The mouse's software cursor changes the cell in text memory, which
     // the CRTC's cursor still shows over, so it goes first. Its hardware
-    // cursor is the CRTC's, which then isn't the BIOS's.
+    // cursor is the CRTC's, which then isn't the BIOS's, even where the
+    // pointer is left out.
     let mouse_text = mouse_text_cell(bus);
-    if let Some((cell, shape)) = mouse_text {
+    if show_pointer && let Some((cell, shape)) = mouse_text {
         draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
     }
     let crtc_taken = matches!(mouse_text, Some((_, TextCursor::Hardware { .. })));
@@ -39,7 +51,8 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
             }
         }
     }
-    if mouse_text.is_none()
+    if show_pointer
+        && mouse_text.is_none()
         && let Some(mouse) = mouse_cursor(frame, bus)
     {
         match mouse.shape {
@@ -412,15 +425,22 @@ pub fn frame_to_mouse(bus: &Bus, frame: &Frame, (x, y): (i32, i32)) -> (i32, i32
 }
 
 /// Convert a position in screenshot pixels (`frame_size`, as
-/// `/api/input/mouse` takes it) into the driver's virtual coordinates.
-/// A range of 2048 and up, which `virtual_screen` leaves out for programs
-/// that steer by motion, is spanned to its last pixel: a position has to
-/// reach the whole range, such as Allegro's eight virtual pixels to a
-/// screen pixel. The rows of the driver's whole-mode range that the CRTC
-/// doesn't show are left out, as `frame_to_mouse` leaves them
+/// `/api/input/mouse` takes it) into the driver's virtual coordinates
+/// (see `position_to_mouse`).
+pub fn screen_to_mouse(bus: &Bus, at: (i32, i32)) -> (i32, i32) {
+    position_to_mouse(bus, super::frame_size(bus), at)
+}
+
+/// Convert a position on a picture of `w` x `h` pixels into the driver's
+/// virtual coordinates, for input that names the place the pointer goes
+/// to: `/api/input/mouse`'s, or a finger on a touchscreen. A range of
+/// 2048 and up, which `virtual_screen` leaves out for programs that steer
+/// by motion, is spanned to its last pixel: a position has to reach the
+/// whole range, such as Allegro's eight virtual pixels to a screen pixel.
+/// The rows of the driver's whole-mode range that the CRTC doesn't show
+/// are left out, as `frame_to_mouse` leaves them
 /// (`MouseState::leaves_out_rows`).
-pub fn screen_to_mouse(bus: &Bus, (x, y): (i32, i32)) -> (i32, i32) {
-    let (w, h) = super::frame_size(bus);
+pub fn position_to_mouse(bus: &Bus, (w, h): (u32, u32), (x, y): (i32, i32)) -> (i32, i32) {
     let (w, h) = (w as i32, h as i32);
     let px = x.clamp(0, w - 1);
     let py = y.clamp(0, h - 1);

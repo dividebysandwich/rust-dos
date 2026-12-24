@@ -268,6 +268,19 @@ no program runs.
 * **Mouse**: RetroArch's mouse is the DOS mouse (*Mouse speed* scales it).
   With *Right stick moves the mouse*, the gamepad's right stick moves it and
   R2 and L2 are its buttons.
+* **Direct touch** (off by default): tap to left-click instead of using
+  the frontend's relative mouse. Put a second finger down within 100 ms
+  to right-click at the first finger's position. The right button stays
+  down until both fingers lift. Otherwise a long press holds the left
+  button. Moving a finger does not drag. A second tap close to the first
+  and within 300 ms of it clicks in the same place, for a double-click.
+  While Direct touch is on, *Right stick moves the mouse* does nothing.
+  Choose *On, hide pointer* to hide the pointer the core draws, not a
+  game's own pointer. It is for programs that ask the mouse driver or the
+  built-in Windows where the pointer is. Leave it off for a system started
+  from a disk image, such as Windows 98, and for games that steer by the
+  mouse's motion: they only see how far the mouse moved, so their pointer
+  doesn't land under the finger.
 * **Gamepads**: ports 1 and 2 are the game port's joysticks (*Gamepad (game
   port joystick)*): the sticks, the D-pad and four buttons. As *Gamepad as
   keyboard*, a gamepad presses keys instead: the D-pad and the left stick
