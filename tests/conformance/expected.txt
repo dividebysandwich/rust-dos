@@ -45,7 +45,7 @@ comctl32/mru: mru: 75 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/mru: skipped mru.c:467
 comctl32/progress: progress: 19 tests executed (0 marked as todo, 0 failures), 0 skipped.
 comctl32/propsheet: propsheet: 37 tests executed (0 marked as todo, 0 failures), 0 skipped.
-comctl32/status: status: 499 tests executed (0 marked as todo, 9 failures), 0 skipped.
+comctl32/status: status: 643 tests executed (0 marked as todo, 9 failures), 0 skipped.
 comctl32/status: failed status.c:110
 comctl32/status: failed status.c:191
 comctl32/status: failed status.c:198

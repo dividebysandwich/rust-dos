@@ -59,5 +59,3 @@ rest:
   Arial's italic W ends at x 180, Times New Roman's bold italic W at
   170 and its italic f starts at 0, and Arial's upright A at 100 lacks
   the column Windows draws at x -1 (#4576).
-- GetGlyphOutlineA with GGO_METRICS returns 0 on Windows and 1 on
-  rust-dos (#4577).
