@@ -5,7 +5,7 @@
 #define WinMain render_main
 #include "../probe-d3drm-render/render.c"
 #undef WinMain
-#include "../probe-d3drm-builder/common.h"
+#include "common.h"
 
 static IDirect3DRMFrame3 *third(IDirect3DRMFrame2 *f) {
   IDirect3DRMFrame3 *t = NULL;

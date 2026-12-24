@@ -6,8 +6,7 @@ modes and a light's attenuation, on Windows 98 SE with DirectX 6.1 and the
 Voodoo3 3000 PCI driver 4.11.01.1151 in 86Box. The log is
 `places-win98se.txt`. The screen, the scene and the nine samples of the
 back buffer that follow each drawn line are those of `render.c` in
-`fixtures/probe-d3drm-render`, and `common.h` is
-`fixtures/probe-d3drm-builder`'s. Matrices and vectors are logged as the
+`fixtures/probe-d3drm-render`. Matrices and vectors are logged as the
 words of their floats.
 
 ## Build and run
@@ -83,3 +82,17 @@ frames under it.
 A light's setters take any value. A point light's brightness is divided by
 constant + linear x distance + quadratic x distance x distance, at each
 vertex. The range changes nothing. Types past 4 light as a point does.
+
+## What rust-dos does differently
+
+With `-DBUILTIN`, which leaves out Tick, `places.exe` gives the same log
+on the built-in Windows but for these:
+
+- LookAt's matrices, and those of a camera that follows one, differ in
+  the last bits of numbers next to 0: Windows has 7.6e-10 where rust-dos
+  has 0.
+- Fog of a quarter and of three quarters is one step of green off (b9e0
+  for ba00, 3e00 for 3de0).
+- After a Render, the render states 27 and 41 are 1 and 42 is 0. Windows
+  has 0, 0 and ffffffff here, and 1 for the first two in
+  `fixtures/probe-d3drm-render`. They don't change the picture.
