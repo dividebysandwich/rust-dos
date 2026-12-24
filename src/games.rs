@@ -2497,6 +2497,34 @@ mod tests {
         }
     }
 
+    /// `BOOT C:\X.IMG` can be a file on the game's C:, and one of the
+    /// computer's once the game deleted that. Nobody was asked about it.
+    #[cfg(windows)]
+    #[test]
+    fn a_boot_line_names_no_other_image_later() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("boot_later");
+        let _ = std::fs::remove_dir_all(&dir);
+        let host = dir.join("other/own.img");
+        let shown = host.display().to_string().replace('/', "\\");
+        let Some(inside) = shown.strip_prefix("C:\\") else { return };
+        let own = dir.join("Game").join(inside);
+        for file in [&host, &own] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, vec![0; 368_640]).unwrap();
+        }
+        let games = dir.join("games");
+        std::fs::create_dir_all(&games).unwrap();
+        let text =
+            format!("[game]\nname=A\nsource=1\n[drives]\nC=../Game\n[autoexec]\nBOOT {shown}\n");
+        let checked = mark_checked(&text, &games, None);
+        let start = || prepare("a", &Settings::default(), &checked, &games, None).unwrap();
+        assert!(start().boots.is_empty());
+        std::fs::remove_file(&own).unwrap();
+        let later = start();
+        assert!(later.boots.is_empty(), "{:?}", later.boots);
+        assert!(later.warnings.iter().any(|w| w.contains("own.img")), "{:?}", later.warnings);
+    }
+
     /// An image that a game wrote anew since its drives were looked at
     /// doesn't bring in one from another folder; one seen then does.
     #[test]
