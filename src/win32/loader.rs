@@ -552,10 +552,37 @@ fn write_module_record(
     memory.write_32(bus, record + RECORD_PATH_LEN, lengths)
 }
 
-/// The command line of a program DOS started: its path and the PSP's
-/// command tail.
+/// The command line of the Win32 program at `path` that DOS started, as
+/// Windows 98 SE gives it to one that COMMAND.COM starts
+/// (fixtures/probe-dos-command-line): its path in 8.3 names, however it
+/// was typed, in quotes for a program of the GUI subsystem, and the PSP's
+/// command tail, or a blank when that is empty.
 pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
-    format!("{}{}", path, dos_command_tail(cpu))
+    let gui = cpu.peek_program_file(path).is_some_and(|file| {
+        pe::Headers::parse(&file).is_ok_and(|h| h.subsystem == pe::SUBSYSTEM_GUI)
+    });
+    let short = super::kernel32::path::short_path(cpu, path);
+    let mut tail = dos_command_tail(cpu);
+    if tail.is_empty() {
+        tail.push(' ');
+    }
+    match gui {
+        true => format!("\"{short}\"{tail}"),
+        false => format!("{short}{tail}"),
+    }
+}
+
+/// The path that GetModuleFileNameA gives a Win32 program that DOS
+/// started as `path`: its long names, in upper case, also when it was
+/// started by its 8.3 ones, as Windows 98 SE gives it
+/// (fixtures/probe-dos-command-line). `path` itself if the drive doesn't
+/// find the file by that one.
+pub fn module_path(cpu: &mut Cpu, path: String) -> String {
+    let long = crate::interrupts::lfn::long_path(cpu, &path).to_ascii_uppercase();
+    match cpu.peek_program_file(&long) {
+        Some(_) => long,
+        None => path,
+    }
 }
 
 /// The command tail in the current PSP, as DOS gave it to the program:
@@ -2242,7 +2269,7 @@ pub(super) fn roll_back(
 
 #[cfg(test)]
 mod tests {
-    use super::{builtin_for, directory_of, stubs};
+    use super::{builtin_for, directory_of, pe, stubs};
     use crate::cpu::Cpu;
 
     #[test]
@@ -2277,6 +2304,42 @@ mod tests {
             assert_eq!(super::peek_32(bus, &memory, addr), Some(base + 0x4000));
             process.modules.clear();
         }
+    }
+
+    /// The lines of fixtures/probe-dos-command-line on Windows 98 SE: a
+    /// program started from DOS gets its short path, in quotes only when
+    /// it is a GUI program, so that its C runtime finds the arguments.
+    #[test]
+    fn a_program_dos_starts_gets_its_short_path() {
+        let root = crate::test_dir::path("win32-dos-command-line");
+        std::fs::create_dir_all(root.join("A B")).unwrap();
+        for (name, subsystem) in [
+            ("My Tool (1).exe", pe::SUBSYSTEM_GUI),
+            ("A B/CHILD.EXE", pe::SUBSYSTEM_CONSOLE),
+        ] {
+            let mut image = pe::Builder::exe(0x40_0000);
+            image.subsystem(subsystem);
+            std::fs::write(root.join(name), image.build()).unwrap();
+        }
+        let mut cpu = Cpu::new(root);
+        cpu.current_psp = 0x1000;
+        for (typed, arguments, line) in [
+            ("My Tool (1).exe", "/x", "\"C:\\MYTOOL~1.EXE\" /x"),
+            ("MYTOOL~1.EXE", "/x", "\"C:\\MYTOOL~1.EXE\" /x"),
+            ("My Tool (1).exe", "", "\"C:\\MYTOOL~1.EXE\" "),
+            ("A B\\CHILD.EXE", "-a \"b c\"", "C:\\AB~1\\CHILD.EXE -a \"b c\""),
+            ("A B\\CHILD.EXE", "", "C:\\AB~1\\CHILD.EXE "),
+        ] {
+            let path = cpu.program_path(typed);
+            cpu.set_command_tail(0x1000, arguments);
+            assert_eq!(super::dos_command_line(&mut cpu, &path), line, "{typed}");
+        }
+        for typed in ["MYTOOL~1.EXE", "my tool (1).exe"] {
+            let path = cpu.program_path(typed);
+            assert_eq!(super::module_path(&mut cpu, path), "C:\\MY TOOL (1).EXE");
+        }
+        let path = cpu.program_path("AB~1\\CHILD.EXE");
+        assert_eq!(super::module_path(&mut cpu, path), "C:\\A B\\CHILD.EXE");
     }
 
     #[test]

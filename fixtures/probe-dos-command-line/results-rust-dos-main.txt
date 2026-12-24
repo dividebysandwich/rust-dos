@@ -1,0 +1,122 @@
+== a GUI program
+CHILD
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+CHILD -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+child.exe   -a  b
+  gives [C:\PRB\CHILD.EXE -a  b]
+  from [C:\PRB\CHILD.EXE]
+"CHILD" -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+"CHILD.EXE" -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+C:\PRB\CHILD.EXE -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+"C:\PRB\CHILD.EXE" -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+..\PRB\CHILD -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+"My Tool (1).exe"
+  gives [C:\PRB\MY TOOL (1).EXE]
+  from [C:\PRB\MY TOOL (1).EXE]
+"My Tool (1).exe" /x
+  gives [C:\PRB\MY TOOL (1).EXE /x]
+  from [C:\PRB\MY TOOL (1).EXE]
+"my tool (1)" /x
+  gives [C:\PRB\MY TOOL (1).EXE /x]
+  from [C:\PRB\MY TOOL (1).EXE]
+MYTOOL~1.EXE /x
+  gives [C:\PRB\MYTOOL~1.EXE /x]
+  from [C:\PRB\MYTOOL~1.EXE]
+"MYTOOL~1.EXE" /x
+  gives [C:\PRB\MYTOOL~1.EXE /x]
+  from [C:\PRB\MYTOOL~1.EXE]
+LongProgramName.exe /x
+  gives [C:\PRB\LONGPROGRAMNAME.EXE /x]
+  from [C:\PRB\LONGPROGRAMNAME.EXE]
+"C:\PRB\A B\CHILD.EXE" -a "b c"
+  gives [C:\PRB\A B\CHILD.EXE -a "b c"]
+  from [C:\PRB\A B\CHILD.EXE]
+"C:\PRB\A B"\CHILD.EXE -a b
+  gives [C:\PRB\A B\CHILD.EXE -a b]
+  from [C:\PRB\A B\CHILD.EXE]
+CD "A B"
+CHILD -a b
+  gives [C:\PRB\AB~1\CHILD.EXE -a b]
+  from [C:\PRB\AB~1\CHILD.EXE]
+"My Tool (1).exe" /x
+  gives [C:\PRB\AB~1\MY TOOL (1).EXE /x]
+  from [C:\PRB\AB~1\MY TOOL (1).EXE]
+CD ..
+PATH C:\PRB\A B;C:\WINDOWS;C:\WINDOWS\COMMAND
+ONPATH -a b
+  gives [C:\PRB\A B\ONPATH.EXE -a b]
+  from [C:\PRB\A B\ONPATH.EXE]
+== a console program
+CHILD
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+CHILD -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+child.exe   -a  b
+  gives [C:\PRB\CHILD.EXE -a  b]
+  from [C:\PRB\CHILD.EXE]
+"CHILD" -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+"CHILD.EXE" -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+C:\PRB\CHILD.EXE -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+"C:\PRB\CHILD.EXE" -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+..\PRB\CHILD -a b
+  gives [C:\PRB\CHILD.EXE -a b]
+  from [C:\PRB\CHILD.EXE]
+"My Tool (1).exe"
+  gives [C:\PRB\MY TOOL (1).EXE]
+  from [C:\PRB\MY TOOL (1).EXE]
+"My Tool (1).exe" /x
+  gives [C:\PRB\MY TOOL (1).EXE /x]
+  from [C:\PRB\MY TOOL (1).EXE]
+"my tool (1)" /x
+  gives [C:\PRB\MY TOOL (1).EXE /x]
+  from [C:\PRB\MY TOOL (1).EXE]
+MYTOOL~1.EXE /x
+  gives [C:\PRB\MYTOOL~1.EXE /x]
+  from [C:\PRB\MYTOOL~1.EXE]
+"MYTOOL~1.EXE" /x
+  gives [C:\PRB\MYTOOL~1.EXE /x]
+  from [C:\PRB\MYTOOL~1.EXE]
+LongProgramName.exe /x
+  gives [C:\PRB\LONGPROGRAMNAME.EXE /x]
+  from [C:\PRB\LONGPROGRAMNAME.EXE]
+"C:\PRB\A B\CHILD.EXE" -a "b c"
+  gives [C:\PRB\A B\CHILD.EXE -a "b c"]
+  from [C:\PRB\A B\CHILD.EXE]
+"C:\PRB\A B"\CHILD.EXE -a b
+  gives [C:\PRB\A B\CHILD.EXE -a b]
+  from [C:\PRB\A B\CHILD.EXE]
+CD "A B"
+CHILD -a b
+  gives [C:\PRB\AB~1\CHILD.EXE -a b]
+  from [C:\PRB\AB~1\CHILD.EXE]
+"My Tool (1).exe" /x
+  gives [C:\PRB\AB~1\MY TOOL (1).EXE /x]
+  from [C:\PRB\AB~1\MY TOOL (1).EXE]
+CD ..
+PATH C:\PRB\A B;C:\WINDOWS;C:\WINDOWS\COMMAND
+ONPATH -a b
+  gives [C:\PRB\A B\ONPATH.EXE -a b]
+  from [C:\PRB\A B\ONPATH.EXE]

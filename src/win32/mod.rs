@@ -2033,7 +2033,9 @@ pub(crate) fn running_shows_console(cpu: &Cpu) -> bool {
 const SW_HIDE: u16 = 0;
 
 /// The command line `program` starts with: its own, or the PSP's, which
-/// DOS has written by now. An InstallShield engine that DOS started in
+/// DOS has written by now. A Windows 3.1 program gets its path and the
+/// tail, of which only the tail is its command line
+/// (`win16::task::start`). An InstallShield engine that DOS started in
 /// its launcher's place gets the launcher's command tail before its own
 /// arguments (`launcher`).
 fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
@@ -2043,6 +2045,9 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
             let tail = loader::dos_command_tail(cpu);
             let arguments = launcher::own_first(&tail, arguments.clone());
             format!("{} {}", program.path, arguments)
+        }
+        (None, None) if program.win16 => {
+            format!("{}{}", program.path, loader::dos_command_tail(cpu))
         }
         (None, None) => loader::dos_command_line(cpu, &program.path),
     }
@@ -2054,7 +2059,8 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
 fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
-    let path = program.path;
+    let by_dos = program.line.is_none() && program.engine_arguments.is_none();
+    let mut path = program.path;
     if program.win16 {
         crate::win16::task::start(cpu, &path, &line, environment)?;
         return Ok(cpu.bus.win32.win16.pid);
@@ -2063,6 +2069,9 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    if by_dos {
+        path = loader::module_path(cpu, path);
+    }
     // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
     // SE gives a GUI program started from a DOS box a standard handle for
     // each, and none for those on the console (the probe's `redir` run in
