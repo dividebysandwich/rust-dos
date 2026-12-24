@@ -783,7 +783,11 @@ fn leave_line(threads: &mut [Thread], object: u32, t: usize) {
             Some((u, &mut *wait.place))
         })
         .collect();
-    let Some(place) = places.iter().find(|(u, _)| *u == t).map(|(_, place)| **place) else {
+    let Some(place) = places
+        .iter()
+        .find(|(u, _)| *u == t)
+        .map(|(_, place)| **place)
+    else {
         return;
     };
     if places.iter().any(|(u, other)| *u != t && **other == place) {

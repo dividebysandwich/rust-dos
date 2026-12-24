@@ -5752,7 +5752,11 @@ fn a_thread_resumed_after_its_critical_section_was_left_gets_in() {
         section_waiter_comes(a, l, f, 1)?;
         a.push(dword_ptr(l.at(0x2C)))?;
         a.call(f("SuspendThread"))?;
-        for name in ["LeaveCriticalSection", "EnterCriticalSection", "LeaveCriticalSection"] {
+        for name in [
+            "LeaveCriticalSection",
+            "EnterCriticalSection",
+            "LeaveCriticalSection",
+        ] {
             a.push(l.data)?;
             a.call(f(name))?;
         }
