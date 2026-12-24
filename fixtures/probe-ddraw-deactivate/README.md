@@ -128,3 +128,20 @@ drivers nor the order of the activations explains why the desktop's mode
 stayed in the first run. The DirectX and driver versions of its image
 weren't written down. The built-in Windows does what the other five runs
 show (#4204).
+
+## What the program does besides
+
+Built under another name the program does one more thing, by the letter
+after `DDACT`. These ran on the Voodoo3 with DirectX 6.1:
+
+- **`DDACTN.EXE`** sets the level with DDSCL_NOWINDOWCHANGES
+  (`results-win98se-v3-nowindowchanges-86box.txt`). Its window isn't
+  minimized, and nothing resizes it. The desktop's mode comes with
+  WM_DISPLAYCHANGE all the same, before WM_ACTIVATEAPP (FALSE), and as
+  Notepad closes the program's mode does, before WM_ACTIVATEAPP (TRUE).
+- **`DDACTM.EXE`** calls RestoreDisplayMode while Notepad is in front
+  (`results-win98se-v3-restoredisplaymode-86box.txt`). It returns DD_OK,
+  and the program's mode comes back with the window as without it.
+- **`DDACTP.EXE`** releases its primary surface then
+  (`results-win98se-v3-primary-released-86box.txt`). The mode that
+  SetDisplayMode set comes back here too.

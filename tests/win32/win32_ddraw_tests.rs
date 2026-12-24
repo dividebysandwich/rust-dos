@@ -4347,8 +4347,9 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
 
 /// A game's window in exclusive mode with a primary surface, at 800x600
 /// if it `sets` a mode, minimized and restored: the screen's size at each
-/// step, and whether the surface is lost at the end.
-fn restored_ddraw_mode_program(sets: bool) -> (Vec<u8>, u32) {
+/// step, and whether the surface is lost at the end. With `gives_back` it
+/// calls RestoreDisplayMode while it is minimized.
+fn restored_ddraw_mode_program(sets: bool, gives_back: bool) -> (Vec<u8>, u32) {
     const S_SHOW_WINDOW: usize = 16;
     const S_DISPATCH_MESSAGE: usize = 17;
     const SW_MINIMIZE: u32 = 6;
@@ -4390,8 +4391,12 @@ fn restored_ddraw_mode_program(sets: bool) -> (Vec<u8>, u32) {
             a.jmp(next)?;
             a.set_label(&mut empty)?;
             screen_metrics(a, l, &mut c)?;
+            if show == SW_MINIMIZE && gives_back {
+                c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+            } else {
+                c.com(a, l, FRONT, S_IS_LOST, &[])?;
+            }
         }
-        c.com(a, l, FRONT, S_IS_LOST, &[])?;
         finish(a, l)
     })
 }
@@ -4400,27 +4405,29 @@ fn restored_ddraw_mode_program(sets: bool) -> (Vec<u8>, u32) {
 /// surface is lost, as on Windows 98 SE with S3's and 3dfx's drivers
 /// (`fixtures/probe-ddraw-deactivate`). On main the desktop's mode stayed,
 /// and Hopkins FBI, which sets its mode only once, drew stripes across the
-/// desktop. A game in the desktop's mode keeps its surface.
+/// desktop. RestoreDisplayMode meanwhile doesn't change that. A game in
+/// the desktop's mode keeps its surface.
 #[test]
 fn a_restored_window_has_its_mode_again() {
     const DDERR_SURFACELOST: u32 = 0x8876_01C2;
-    for (card, sets) in [
-        (FlipCard::S3, true),
-        (FlipCard::Virge, true),
-        (FlipCard::Voodoo3, true),
-        (FlipCard::Virge, false),
+    for (card, sets, gives_back) in [
+        (FlipCard::S3, true, false),
+        (FlipCard::Virge, true, false),
+        (FlipCard::Voodoo3, true, false),
+        (FlipCard::Virge, true, true),
+        (FlipCard::Virge, false, false),
     ] {
-        let (program, data) = restored_ddraw_mode_program(sets);
-        let mut cpu = machine_with_card(&format!("restored_{sets}"), program, card);
+        let (program, data) = restored_ddraw_mode_program(sets, gives_back);
+        let mut cpu = machine_with_card(&format!("restored_{sets}_{gives_back}"), program, card);
         run_until_done(&mut cpu, data);
-        let r = results(&mut cpu, data, 18);
+        let r = results(&mut cpu, data, 19);
         let own = if sets { [800, 600] } else { [640, 480] };
         assert_eq!(r[1..5], [0; 4], "{card:?}: {r:?}");
         assert_eq!(r[5..7], own, "{card:?}: the game's");
         assert_eq!(r[10..12], [640, 480], "{card:?}: minimized");
-        assert_eq!(r[15..17], own, "{card:?}: restored");
+        assert_eq!(r[16..18], own, "{card:?}: restored");
         let lost = if sets { DDERR_SURFACELOST } else { 0 };
-        assert_eq!(r[17], lost, "{card:?}: the surface");
+        assert_eq!(r[18], lost, "{card:?}: the surface");
     }
 }
 
