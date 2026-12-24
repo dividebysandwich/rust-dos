@@ -4,11 +4,11 @@ the carrier), mixed down to 16-bit mono 11025 Hz WAVE files. The touch
 tones, pulse clicks and ringing are synthesized in src/modem_sound.rs from
 the number dialed.
 
-Both are cut from a copy of "The Sound of dial-up Internet", which William
-Termini recorded from an iMac G3 in 2008 and released under CC0 1.0 (public
-domain dedication) as wtermini on Freesound in 2020:
+Both are cut from "The Sound of dial-up Internet", which William Termini
+recorded from an iMac G3 in 2008 and released under CC0 1.0 (public domain
+dedication) as wtermini on Freesound in 2020:
 
     https://freesound.org/people/wtermini/sounds/546450/
 
-LICENSE has the text of CC0 1.0. The copy came with other lossy compression
-and twice as loud. The handshake starts at 6.14 s of the file on Freesound.
+LICENSE has the text of CC0 1.0. The handshake starts at 6.14 s of the
+recording there.
