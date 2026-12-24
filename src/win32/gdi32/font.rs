@@ -2544,7 +2544,9 @@ fn realize_with(
         ascent = Some(r.ascent * y_scale);
         let logged = matches!(fi, SERIF_FACE | SMALL_FACE | COURIER_FACE | FIXEDSYS_FACE);
         let twice = match fi {
-            COURIER_FACE | FIXEDSYS_FACE => 2 * device_width > 3 * r.average,
+            COURIER_FACE | FIXEDSYS_FACE => {
+                2 * device_width >= 3 * r.average + (y_scale == 1) as i32
+            }
             _ => 3 * device_width >= 5 * r.average,
         };
         let by_width = matches!(fi, COURIER_FACE | FIXEDSYS_FACE) && device_width > 0;
