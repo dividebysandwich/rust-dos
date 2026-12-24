@@ -2262,7 +2262,7 @@ fn realize_with(
         return realize_truetype(log, sys, f, device_height, device_width, outline);
     }
     if let Sets::Japanese(i) = face.charset {
-        return realize_japanese(log, sys, i, (device_height, device_width), outline);
+        return realize_japanese(log, sys, i, (device_height, device_width));
     }
     let (cell, internal) = match device_height {
         0 => (face.cell, (face.cell + 3) / 6),
@@ -2481,14 +2481,15 @@ fn realize_japanese(
     sys: &System,
     i: usize,
     (height, width): (i32, i32),
-    outline: &mut OutlineOf,
 ) -> Realized {
     let face = &japanese::FACES[i];
     let s = japanese::size(i, height, width);
     let weight = if log.weight == 0 { 400 } else { log.weight };
     let bold = weight >= 600;
     let page = sys.code_page(nls::SHIFTJIS_CHARSET);
-    let latin = outline(face.latin);
+    // Liberation's on every machine: the thin strokes of a real Courier New
+    // don't bear the narrowing, and the "0" lost its corners there.
+    let latin = outlines::liberation(face.latin);
     let id = latin.as_ref().map_or(0, |o| o.id);
     let key = Key {
         page: page.number() as u16,

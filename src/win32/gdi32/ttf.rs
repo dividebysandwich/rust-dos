@@ -416,8 +416,15 @@ impl Ttf {
                     joins: matches!(c, Some(0x5F | 0xAF | 0x203E)),
                 });
                 let within = thin.is_some();
+                // "_" is lower in the Latin fonts than the cell of the
+                // Japanese faces goes: it takes the cell's last row then.
+                let mut ascent = m.ascent;
+                if cell.is_some() && c == Some(0x5F) {
+                    let low = (ascent as f32 - pen.lowest()).ceil() as i32;
+                    ascent -= (low - m.height).max(0);
+                }
                 let (mut rows, stride, mut offset, clipped) =
-                    pen.fill(stretch, m.ascent, m.height, thin);
+                    pen.fill(stretch, ascent, m.height, thin);
                 if let Some(cell) = cell
                     && !within
                 {
@@ -678,6 +685,13 @@ struct Cell {
 }
 
 impl Path {
+    /// The lowest point of the outline, up from the baseline; 0 for an
+    /// empty one.
+    fn lowest(&self) -> f32 {
+        let points = self.segments.iter().flat_map(|s| s.points());
+        points.map(|p| p.1).reduce(f32::min).unwrap_or(0.0)
+    }
+
     /// The outline filled one bit a pixel, stretched across by
     /// `stretch`, in a cell `height` rows high whose baseline is `ascent`
     /// rows down: each row's lit pixels from the column `offset` (the
