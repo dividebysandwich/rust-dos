@@ -2009,7 +2009,8 @@ const TASK_RESOURCE: u16 = 18;
 /// A key for the help viewer's windows is none of the program's: the
 /// viewer is another process on Windows, whose messages never come to the
 /// program's loop. Here they do, and Alt+F4 in the help would close the
-/// program where its table has that key (#5262).
+/// program where its table has that key (#5262). A window of the program's
+/// own that the viewer owns is still the program's.
 pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, handle, at) = (args[0], args[1], args[2]);
     let Some(table) = accel_table(cpu, handle) else {
@@ -2031,7 +2032,7 @@ pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => return Some(0),
     };
     let state = user(cpu);
-    if super::winhelp::is_viewer_window(state, state.top_level(m[0])) {
+    if super::winhelp::is_viewer_frame(state, state.top_level(m[0])) {
         return Some(0);
     }
     let input = &state.input;

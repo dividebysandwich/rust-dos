@@ -35,10 +35,10 @@ python tools/guest_probe.py --kind windows \
 
 ## What it shows
 
-- On Windows 98 SE the help's window belongs to another process. None of
-  the keys pressed in it come to the program's loop, and none is an
-  accelerator. Alt+F4 closes the help. One key message comes to the
-  program after that, when its window is the active one again.
+- On Windows 98 SE the help's window belongs to another process. F5
+  pressed in it brings the program no key message. Alt+F4 closes the help,
+  and in that step one key message comes to the program, on rust-dos two.
+  Neither key is an accelerator. The log doesn't say which message it was.
 - On rust-dos the viewer belongs to the program's thread, so its keys do
   come out of PeekMessage. TranslateAccelerator took both on main, and the
   help stayed open. With the fix it takes neither, and Alt+F4 closes the

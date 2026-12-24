@@ -119,13 +119,21 @@ pub const POPUP_CLASS: &str = "MS_WINPOPUP";
 /// so `input::app_of` tells them apart by this. No thread has this id.
 pub const APP: u32 = 0xFFFF_4850;
 
-/// Whether `hwnd` is a top-level window of the viewer: its frame, a
-/// popup, or a window that one of them owns, such as the message box of
-/// Version Information, which is WINHLP32's on Windows too.
+/// Whether `hwnd` is the viewer's frame or its popup.
 ///
 /// Only the system's classes are the viewer's. A copy of the real
 /// WINHLP32.EXE registers MS_WINHELP itself, and is a program like any
 /// other, whose accelerators work.
+pub fn is_viewer_frame(state: &super::State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .and_then(|w| state.classes.get(w.class as usize)?.as_ref())
+        .is_some_and(|c| c.system && (c.name == FRAME_CLASS || c.name == POPUP_CLASS))
+}
+
+/// Whether `hwnd` is a top-level window of the viewer: its frame, a
+/// popup, or a window that one of them owns, such as the message box of
+/// Version Information, which is WINHLP32's on Windows too.
 pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
     let mut h = hwnd;
     // A chain of owners has no loop, but each step is a window more.
@@ -133,8 +141,7 @@ pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
         let Some(w) = state.window(h) else {
             return false;
         };
-        let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
-        if class.is_some_and(|c| c.system && (c.name == FRAME_CLASS || c.name == POPUP_CLASS)) {
+        if is_viewer_frame(state, h) {
             return true;
         }
         h = w.owner;
@@ -1387,15 +1394,19 @@ mod tests {
             ..Class::default()
         }));
         let own = state.classes.len() as u32 - 1;
-        let mut open = |class: u32| {
+        let mut open = |class: u32, owner: u32| {
             let window = Window {
                 class,
+                owner,
                 ..Window::default()
             };
             state.new_window(window).unwrap()
         };
-        let (viewer, program) = (open(system), open(own));
-        assert!(is_viewer_window(state, viewer));
-        assert!(!is_viewer_window(state, program));
+        let (viewer, program) = (open(system, 0), open(own, 0));
+        // A window of the program's that has the viewer for its owner.
+        let owned = open(own, viewer);
+        assert!(is_viewer_window(state, viewer) && is_viewer_frame(state, viewer));
+        assert!(!is_viewer_window(state, program) && !is_viewer_frame(state, program));
+        assert!(is_viewer_window(state, owned) && !is_viewer_frame(state, owned));
     }
 }
