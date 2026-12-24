@@ -3183,9 +3183,8 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// such a control's style. Windows 98 SE's RICHED32 does that
 /// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
 /// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
-/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
-/// all but its Rich Edit 1.0 emulation), so its control keeps the
-/// edit's style. The scroll bars of either show only while the text
+/// ES_AUTOHSCROLL, as an edit does (fixtures/probe-rich-edit-ole), so its
+/// control keeps the edit's style. The scroll bars of either show only while the text
 /// doesn't fit, unless the control has ES_DISABLENOSCROLL.
 ///
 /// Rich Edit 1.0 shows its selection before it first has the focus, and
@@ -3210,6 +3209,7 @@ pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
                 w.style &= !WS_HSCROLL;
             }
             e.style &= !CHAR_STYLES;
+            e.host.options = asked & rich::ES_SELECTIONBAR;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
             }

@@ -46,8 +46,8 @@
 //!   mask doesn't keep them.
 //! - EM_GETOLEINTERFACE gives an IRichEditOle (`ole`), for a text
 //!   without objects. EM_SETOLECALLBACK keeps the program's callback and
-//!   releases it with the control, but for Rich Edit 2.0's while the
-//!   program holds the interface.
+//!   releases it with the control, unless the program holds the
+//!   interface then.
 //! - EM_SETOPTIONS and EM_GETOPTIONS have the control's options, and
 //!   EM_SETTARGETDEVICE says where its lines wrap. MFC's CRichEditView
 //!   sends all of these to each control it makes (#5252).
@@ -368,7 +368,7 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
             Some(ole::give(cpu, dll, hwnd, lp))
         }
         EM_SETOLECALLBACK => rich::set_ole_callback(cpu, hwnd, lp, rich_10),
-        EM_SETTARGETDEVICE => rich::set_target_device(cpu, hwnd, wp, lp),
+        EM_SETTARGETDEVICE => rich::set_target_device(cpu, hwnd, wp, lp, rich_10),
         EM_SETOPTIONS => rich::set_options(cpu, hwnd, wp, lp, rich_10),
         EM_GETOPTIONS => Some(rich::options(cpu, hwnd)),
         _ => controls::edit_proc(cpu, args),

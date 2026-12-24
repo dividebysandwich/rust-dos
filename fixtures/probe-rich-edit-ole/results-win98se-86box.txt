@@ -444,4 +444,86 @@ RichEdit20A with ES_AUTOHSCROLL, the interface released before the control goes
   DestroyWindow
     callback Release to 3
   destroyed
+RICHEDIT, options one by one
+  made without a scroll bar: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  ECO_AUTOHSCROLL added: style 94000084, EM_GETOPTIONS 00000080, lines 4
+  and removed: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  EM_SETREADONLY 1: style 94000804, EM_GETOPTIONS 00000800, lines 4
+  with it, a typed letter adds 0
+  ES_READONLY through SetWindowLong: style 94000804, EM_GETOPTIONS 00000000, lines 4
+  with it, a typed letter adds 1
+  ECO_READONLY added: style 94000804, EM_GETOPTIONS 00000800, lines 4
+  with it, a typed letter adds 0
+  and removed: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  with it, a typed letter adds 1
+  EM_SETTARGETDEVICE the window, 0: 1, lines 82
+  EM_SETTARGETDEVICE 0, 1440: 1, lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 9000: 1, lines 1
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 9
+  EM_SETTARGETDEVICE the window, -1440: 1, lines 82
+  EM_SETTARGETDEVICE 0, -1: 1, lines 1
+  made with WS_HSCROLL alone: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  after it: style 94100004, EM_GETOPTIONS 00000000, lines 1
+  made with ES_SELECTIONBAR and ES_SAVESEL: style 95008004, EM_GETOPTIONS 01008000, lines 2
+  ActivateAs two registered classes: 80070057
+  ImportDataObject null faults
+    the text is "one two"
+  ImportDataObject null faults
+    the text is "one two"
+  ImportDataObject of its own data: 00000000
+    the text is "oneone two"
+  GetClipboardData range 2..2 flags 2: 00000000 null
+    callback AddRef to 4
+  DestroyWindow with the interface held and nothing copied
+  destroyed
+    callback AddRef to 5
+    callback GetClipboardData 0..3 flags 2
+    callback AddRef to 6
+  DestroyWindow with text copied and no interface asked for
+    callback Release to 5
+    callback Release to 4
+  destroyed
+  the clipboard emptied
+RichEdit20A, options one by one
+  made without a scroll bar: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  ECO_AUTOHSCROLL added: style 94000084, EM_GETOPTIONS 00000080, lines 4
+  and removed: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  EM_SETREADONLY 1: style 94000804, EM_GETOPTIONS 00000800, lines 4
+  with it, a typed letter adds 0
+  ES_READONLY through SetWindowLong: style 94000804, EM_GETOPTIONS 00000000, lines 4
+  with it, a typed letter adds 1
+  ECO_READONLY added: style 94000804, EM_GETOPTIONS 00000800, lines 4
+  with it, a typed letter adds 0
+  and removed: style 94000004, EM_GETOPTIONS 00000000, lines 4
+  with it, a typed letter adds 1
+  EM_SETTARGETDEVICE the window, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1440: 1, lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 9000: 1, lines 1
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 8
+  EM_SETTARGETDEVICE the window, -1440: 1, lines 4
+  EM_SETTARGETDEVICE 0, -1: 1, lines 1
+  made with WS_HSCROLL alone: style 94000004, EM_GETOPTIONS 00000080, lines 1
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  after it: style 94000004, EM_GETOPTIONS 00000080, lines 1
+  made with ES_SELECTIONBAR and ES_SAVESEL: style 95008004, EM_GETOPTIONS 01008000, lines 2
+  ActivateAs two registered classes: 80070057
+  ImportDataObject null, clipboard empty: 00000000
+    the text is "one two"
+  ImportDataObject null, clipboard with text: 00000000
+    the text is "CLIPone two"
+  ImportDataObject of its own data: 00000000
+    the text is "CLICLIPone two"
+  GetClipboardData range 2..2 flags 2: 00000000 null
+    callback AddRef to 5
+  DestroyWindow with the interface held and nothing copied
+  destroyed
+    callback AddRef to 6
+    callback GetClipboardData 0..3 flags 2
+  DestroyWindow with text copied and no interface asked for
+    callback Release to 5
+  destroyed
+  the clipboard emptied
 done

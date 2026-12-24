@@ -7051,21 +7051,21 @@ fn a_program_that_never_calls_urlmon_starts() {
 /// SetHostNames of the IRichEditOle that EM_GETOLEINTERFACE gives, where a
 /// null pointer crashed Sydney 2000's readme viewer (#5252), and sends
 /// EM_SETOLECALLBACK, EM_SETOPTIONS and EM_SETTARGETDEVICE. The control is
-/// destroyed while the program holds the interface: Rich Edit 1.0 then
-/// releases the callback, and 2.0 doesn't. The results are Windows 98 SE's
-/// (fixtures/probe-rich-edit-ole).
+/// destroyed while the program holds the interface, so it doesn't release
+/// the callback. These results are Windows 98 SE's
+/// (fixtures/probe-rich-edit-ole), but for the program's last Release
+/// after that, which wasn't asked of Rich Edit 2.0.
 #[test]
 fn a_rich_edit_gives_what_mfc_asks_it_for() {
-    let rich_10 = mfc_rich_edit("rich_edit_ole", b"RICHED32.DLL\0", b"RICHEDIT\0", 1);
+    let rich_10 = mfc_rich_edit("rich_edit_ole", b"RICHED32.DLL\0", b"RICHEDIT\0");
     assert_eq!(rich_10, 0x7F, "Rich Edit 1.0's answers that are right");
-    let rich_20 = mfc_rich_edit("rich_edit_ole_20", b"RICHED20.DLL\0", b"RichEdit20A\0", 0);
+    let rich_20 = mfc_rich_edit("rich_edit_ole_20", b"RICHED20.DLL\0", b"RichEdit20A\0");
     assert_eq!(rich_20, 0x7F, "Rich Edit 2.0's answers that are right");
 }
 
 /// Send MFC's messages to a control of `class` from `dll`: a bit for each
-/// answer that is right, with `releases` calls of the callback's Release
-/// once the control is destroyed.
-fn mfc_rich_edit(test: &str, dll: &[u8], class: &[u8], releases: i32) -> u8 {
+/// answer that is right.
+fn mfc_rich_edit(test: &str, dll: &[u8], class: &[u8]) -> u8 {
     const EM_GETLINECOUNT: u32 = 0x00BA;
     const EM_GETOLEINTERFACE: u32 = 0x043C;
     const EM_SETOLECALLBACK: u32 = 0x0446;
@@ -7169,7 +7169,7 @@ fn mfc_rich_edit(test: &str, dll: &[u8], class: &[u8], releases: i32) -> u8 {
         a.push(esi)?;
         a.call(l.import(3))?;
         let skip = a.create_label();
-        a.cmp(word(RELEASED), releases)?;
+        a.cmp(word(RELEASED), 0)?;
         a.jne(skip)?;
         right(a, 0x20, skip)?;
         // The program's reference was the last one.

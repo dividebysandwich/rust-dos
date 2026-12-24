@@ -161,6 +161,127 @@ static void rest(const char *cls, int with_interface)
     say("  destroyed");
 }
 
+static HWND make(const char *cls, DWORD style, const char *text)
+{
+    HWND w = CreateWindow(cls, text, WS_POPUP | WS_VISIBLE | ES_MULTILINE | style, 10, 10, 200, 100, 0, 0, GetModuleHandle(0), 0);
+    pump();
+    return w;
+}
+
+static void state(HWND w, const char *what)
+{
+    say("  %s: style %08lX, EM_GETOPTIONS %08lX, lines %ld", what, GetWindowLong(w, GWL_STYLE), SendMessage(w, EM_GETOPTIONS, 0, 0), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+}
+
+static void type_x(HWND w, const char *what)
+{
+    int before = GetWindowTextLength(w);
+    SendMessage(w, WM_CHAR, 'x', 1);
+    say("  %s, a typed letter adds %d", what, GetWindowTextLength(w) - before);
+}
+
+static void clip(const char *text)
+{
+    HGLOBAL m;
+    OpenClipboard(0);
+    EmptyClipboard();
+    if (text) {
+        m = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, lstrlen(text) + 1);
+        lstrcpy(GlobalLock(m), text);
+        GlobalUnlock(m);
+        SetClipboardData(CF_TEXT, m);
+    }
+    CloseClipboard();
+}
+
+/* What the evidence pass asked for: the options and widths one by one. */
+static void more(const char *cls)
+{
+    static const CLSID paintbrush = {0x0003000A, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}}, package = {0x0003000C, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+    IRichEditOle *o = 0;
+    IDataObject *d = 0;
+    char t[200];
+    int i;
+    HDC dc;
+    HWND w = make(cls, 0, words);
+    say("%s, options one by one", cls);
+    state(w, "made without a scroll bar");
+    SendMessage(w, EM_SETOPTIONS, ECOOP_OR, ECO_AUTOHSCROLL);
+    state(w, "ECO_AUTOHSCROLL added");
+    SendMessage(w, EM_SETOPTIONS, ECOOP_AND, ~ECO_AUTOHSCROLL);
+    state(w, "and removed");
+    SendMessage(w, EM_SETREADONLY, 1, 0);
+    state(w, "EM_SETREADONLY 1");
+    type_x(w, "with it");
+    SendMessage(w, EM_SETREADONLY, 0, 0);
+    SetWindowLong(w, GWL_STYLE, GetWindowLong(w, GWL_STYLE) | ES_READONLY);
+    state(w, "ES_READONLY through SetWindowLong");
+    type_x(w, "with it");
+    SendMessage(w, EM_SETOPTIONS, ECOOP_OR, ECO_READONLY);
+    state(w, "ECO_READONLY added");
+    type_x(w, "with it");
+    SendMessage(w, EM_SETOPTIONS, ECOOP_AND, ~ECO_READONLY);
+    state(w, "and removed");
+    type_x(w, "with it");
+    dc = GetDC(w);
+    target(w, "the window, 0", (WPARAM)dc, 0);
+    target(w, "0, 1440", 0, 1440);
+    target(w, "0, 0", 0, 0);
+    target(w, "0, 9000", 0, 9000);
+    target(w, "the window, 1440", (WPARAM)dc, 1440);
+    target(w, "the window, -1440", (WPARAM)dc, -1440);
+    target(w, "0, -1", 0, -1);
+    ReleaseDC(w, dc);
+    DestroyWindow(w);
+
+    w = make(cls, WS_HSCROLL, words);
+    state(w, "made with WS_HSCROLL alone");
+    target(w, "0, 1", 0, 1);
+    state(w, "after it");
+    DestroyWindow(w);
+    w = make(cls, 0x01000000 | 0x8000, words);
+    state(w, "made with ES_SELECTIONBAR and ES_SAVESEL");
+    DestroyWindow(w);
+
+    w = make(cls, 0, "one two");
+    SendMessage(w, EM_GETOLEINTERFACE, 0, (LPARAM)&o);
+    TRY("ActivateAs", say("  ActivateAs two registered classes: %08lX", o->lpVtbl->ActivateAs(o, &paintbrush, &package)));
+    for (i = 0; i < 2; i++) {
+        clip(i ? "CLIP" : 0);
+        TRY("ImportDataObject null", say("  ImportDataObject null, clipboard %s: %08lX", i ? "with text" : "empty", o->lpVtbl->ImportDataObject(o, 0, 0, 0)));
+        GetWindowText(w, t, sizeof t);
+        say("    the text is \"%s\"", t);
+    }
+    SendMessage(w, EM_SETSEL, 0, 3);
+    TRY("GetClipboardData", o->lpVtbl->GetClipboardData(o, 0, RECO_COPY, &d));
+    SendMessage(w, EM_SETSEL, 0, 0);
+    if (d) TRY("ImportDataObject", say("  ImportDataObject of its own data: %08lX", o->lpVtbl->ImportDataObject(o, d, 0, 0)));
+    GetWindowText(w, t, sizeof t);
+    say("    the text is \"%s\"", t);
+    if (d) d->lpVtbl->Release(d);
+    data(o, 2, 2, 1, RECO_COPY);
+    o->lpVtbl->Release(o);
+    DestroyWindow(w);
+
+    /* What keeps the callback: the interface, or copied text. */
+    clip(0);
+    w = make(cls, 0, "one two");
+    SendMessage(w, EM_GETOLEINTERFACE, 0, (LPARAM)&o);
+    SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback);
+    say("  DestroyWindow with the interface held and nothing copied");
+    DestroyWindow(w);
+    say("  destroyed");
+    w = make(cls, 0, "one two");
+    SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback);
+    SendMessage(w, EM_SETSEL, 0, 3);
+    SendMessage(w, WM_COPY, 0, 0);
+    say("  DestroyWindow with text copied and no interface asked for");
+    DestroyWindow(w);
+    say("  destroyed");
+    clip(0);
+    say("  the clipboard emptied");
+}
+
 static void control(const char *cls, DWORD style, int rich_20)
 {
     IRichEditOle *o = 0, *again = 0;
@@ -261,6 +382,8 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR l, int s)
     for (n = 0; n < 2; n++) control("RichEdit20A", style[n], 1);
     for (n = 0; n < 2; n++) rest("RICHEDIT", n);
     for (n = 0; n < 2; n++) rest("RichEdit20A", n);
+    more("RICHEDIT");
+    more("RichEdit20A");
     OleUninitialize();
     say("done");
     return 0;

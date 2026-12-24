@@ -19,40 +19,53 @@ standard machine of `docs/guest-probes.md`.
   faults with a null lParam, and 2.0 answers 1.
 - The calls about one object (GetObject, ConvertObject, SetLinkAvailable,
   SetDvaspect, HandsOffStorage, SaveCompleted) give E_INVALIDARG without
-  objects, ActivateAs gives REGDB_E_CLASSNOTREG, and SetHostNames,
-  InPlaceDeactivate and ContextSensitiveHelp succeed.
+  objects, and SetHostNames, InPlaceDeactivate and ContextSensitiveHelp
+  succeed. ActivateAs gives REGDB_E_CLASSNOTREG for classes that aren't
+  registered, and E_INVALIDARG for two that are.
+- GetClipboardData succeeds with a null pointer for an empty range.
 - EM_SETOLECALLBACK releases the callback before and then takes a
-  reference to the new one. Rich Edit 1.0 releases it when the control is
-  destroyed. 2.0 does so only if the program doesn't hold the interface
-  then. 2.0 answers 0 to a null pointer and keeps the one it has.
-- Rich Edit 1.0's interface stays valid after the control is gone until
-  the program releases it. The probe doesn't call 2.0's then.
-- Null pointers make InsertObject and ImportDataObject fault in 1.0. In
-  2.0 InsertObject gives E_INVALIDARG and ImportDataObject succeeds.
-- EM_SETOPTIONS answers the options after it, and they are the control's
-  styles where a style has the bit. An operation that doesn't exist
-  changes nothing.
-- EM_SETTARGETDEVICE with a width of 0 wraps the lines at the window's
-  width, also while the control has ES_AUTOHSCROLL. A width without a
-  device stops the wrapping, and with a device the lines wrap at that
-  many twips. Taking ES_AUTOHSCROLL away with EM_SETOPTIONS doesn't make
-  the lines wrap.
+  reference to the new one. The control releases it when it is destroyed,
+  unless the program holds the interface then. 2.0 answers 0 to a null
+  pointer and keeps the one it has.
+- Rich Edit 1.0's interface can still be released after the control is
+  gone. The probe doesn't call 2.0's then.
+- EM_SETOPTIONS answers the options after it, and changes the styles that
+  have their bits. An operation that doesn't exist changes nothing.
+  EM_GETOPTIONS has the bits that the control was made with,
+  ES_SELECTIONBAR and ES_SAVESEL included, and those of EM_SETREADONLY.
+  A style that SetWindowLong adds isn't an option: the text stays
+  editable with such an ES_READONLY.
+- Adding ECO_AUTOHSCROLL doesn't stop the wrapping, and removing it
+  doesn't start it.
+- EM_SETTARGETDEVICE without a device wraps the lines at the window's
+  width for a width of 0, also while the control has ES_AUTOHSCROLL, and
+  not at all for any other width. With a device the lines wrap at that
+  many twips. A width of 0 or less is then the window's in 2.0, and leaves
+  no room in 1.0, where the 104 characters take 82 lines.
+- WS_HSCROLL alone doesn't stop the wrapping in 1.0. 2.0 takes it as
+  ES_AUTOHSCROLL.
 
 ## Where rust-dos differs
 
 - GetClientSite, GetClipboardData of some text, and InsertObject and
   ImportDataObject with an object give E_NOTIMPL. Windows gives a site and
-  an IDataObject with the text. The probe has no object to put in.
-- Where Rich Edit 1.0 faults on a null pointer, it answers as 2.0 does.
-- Rich Edit 2.0's interface has no ITextDocument.
+  an IDataObject with the text, and puts that object's text in (#5265).
 - The callback's methods for the clipboard, dropped data and the context
-  menu aren't called.
+  menu aren't called (#5265). In 1.0, text on the clipboard also holds
+  the callback, and a control whose text is there releases it even while
+  the program holds the interface.
+- A null pointer makes InsertObject and ImportDataObject fault in 1.0. In
+  2.0 ImportDataObject pastes the clipboard then. rust-dos gives
+  E_INVALIDARG and E_NOTIMPL.
+- ActivateAs gives REGDB_E_CLASSNOTREG for every class.
+- Rich Edit 2.0's interface has no ITextDocument, and gives itself for
+  IUnknown, where Windows gives another pointer (#5265).
 - ECO_SELECTIONBAR and Rich Edit 2.0's bits 40000h and 80000h are kept
-  and given back, and aren't in the window's style.
+  and given back, and aren't in the window's style. ECO_READONLY doesn't
+  put the scroll bars' styles back that a short text has hidden.
 
 The probe doesn't show what Rich Edit 2.0's interface does after the
-control is gone. rust-dos's stays valid while the program holds it, as
-1.0's does.
+control is gone. rust-dos's stays valid while the program holds it.
 
 ## Running it
 

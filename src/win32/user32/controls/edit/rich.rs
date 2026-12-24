@@ -545,19 +545,16 @@ fn unreserve(e: &mut Edit, which: impl Fn(u32) -> bool) {
 }
 
 /// The edit `hwnd` is destroyed: its fonts and its interface go. The
-/// calls release the program's callback, but Rich Edit 2.0 doesn't while
-/// the program holds the interface (fixtures/probe-rich-edit-ole). None,
-/// with nothing changed, when a page of theirs is missing: the message
-/// runs again.
+/// calls release the program's callback, unless the program holds the
+/// interface (fixtures/probe-rich-edit-ole). None, with nothing changed,
+/// when a page of theirs is missing: the message runs again.
 pub(super) fn destroyed(cpu: &mut Cpu, hwnd: u32) -> Option<Calls> {
     let mut calls = Calls::default();
     let Some(e) = edit_of(cpu, hwnd) else {
         return Some(calls);
     };
-    let rich_10 = e.flags & EF_RICH_10 != 0;
     let (object, callback) = (e.host.object, e.host.callback);
-    let held = ole::held(cpu, object);
-    if rich_10 || !held {
+    if !ole::held(cpu, object) {
         calls.method(cpu, callback, RELEASE);
     }
     if cpu.bus.guest_faulted() {
@@ -1110,13 +1107,19 @@ const STYLE_OPTIONS: u32 = 0x0000_99C0;
 /// ECO_SELECTIONBAR with two more of Rich Edit 2.0's, whose bits are
 /// WS_MAXIMIZE's, WS_SYSMENU's and WS_THICKFRAME's. Windows puts the last
 /// three in the window's style too. The control only keeps them.
+/// ES_SELECTIONBAR gives a new control the first of them.
+pub(super) const ES_SELECTIONBAR: u32 = 0x0100_0000;
 const OTHER_OPTIONS_10: u32 = 0x0100_0001;
 const OTHER_OPTIONS_20: u32 = 0x010C_0001;
 
-/// EM_GETOPTIONS.
+/// EM_GETOPTIONS: the control's own copy of the styles, which
+/// SetWindowLong doesn't change. An edit gives its copy ES_AUTOVSCROLL
+/// for WS_VSCROLL, so the window's says whether the program asked for it.
 pub fn options(cpu: &mut Cpu, hwnd: u32) -> u32 {
     user(cpu).window(hwnd).map_or(0, |w| {
-        w.style & STYLE_OPTIONS | w.control.edit.host.options
+        let e = &w.control.edit;
+        let own = e.style & (STYLE_OPTIONS & !ES_AUTOVSCROLL);
+        own | w.style & ES_AUTOVSCROLL | e.host.options
     })
 }
 
@@ -1166,14 +1169,24 @@ pub fn set_options(
     run(cpu, EDIT, calls, new)
 }
 
-/// EM_SETTARGETDEVICE(device, width): the lines wrap at `width` twips, at
-/// the window's with a width of 0, and not at all with another width and
-/// no device.
-pub fn set_target_device(cpu: &mut Cpu, hwnd: u32, device: u32, width: u32) -> Option<u32> {
-    let wrap = match (device, width) {
-        (_, 0) => WRAP_WINDOW,
+/// EM_SETTARGETDEVICE(device, width): the lines wrap at `width` twips.
+/// Without a device they wrap at the window's width for a width of 0, and
+/// not at all for another. A width below 1 on a device is the window's in
+/// Rich Edit 2.0, and none in 1.0, so that each word has lines of its own.
+pub fn set_target_device(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    device: u32,
+    width: u32,
+    rich_10: bool,
+) -> Option<u32> {
+    const NARROWEST: u32 = WRAP_WINDOW + 1;
+    let wrap = match (device, width as i32) {
+        (0, 0) => WRAP_WINDOW,
         (0, _) => WRAP_NONE,
-        (_, width) => width.max(WRAP_WINDOW + 1),
+        (_, 1..) => width.max(NARROWEST),
+        _ if rich_10 => NARROWEST,
+        _ => WRAP_WINDOW,
     };
     if let Some(e) = edit_of(cpu, hwnd) {
         e.host.wrap = wrap;

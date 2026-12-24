@@ -8,7 +8,7 @@
 //! (fixtures/probe-rich-edit-ole). What makes objects or takes them from
 //! elsewhere (GetClientSite, InsertObject, GetClipboardData and
 //! ImportDataObject) gives E_NOTIMPL, but for a null pointer or an empty
-//! selection.
+//! range.
 //!
 //! The control holds one reference to its interface until it is destroyed.
 //! The count is in the block, after `com`'s words.
@@ -61,7 +61,7 @@ macro_rules! apis {
             method("IRichEditOle_InPlaceDeactivate", 1, ole::done),
             method("IRichEditOle_ContextSensitiveHelp", 2, ole::done),
             method("IRichEditOle_GetClipboardData", 4, ole::get_clipboard_data),
-            method("IRichEditOle_ImportDataObject", 4, ole::import_data_object),
+            method("IRichEditOle_ImportDataObject", 4, ole::not_done),
         ]
     }};
 }
@@ -147,8 +147,8 @@ pub fn held(cpu: &mut Cpu, object: u32) -> bool {
 }
 
 /// The control whose interface `object` is has been destroyed: its
-/// reference goes. An interface that the program still holds stays valid
-/// until it is released, as Rich Edit 1.0's does.
+/// reference goes. An interface that the program still holds is there
+/// until it is released, as Rich Edit 1.0's is.
 pub fn control_destroyed(cpu: &mut Cpu, object: u32) {
     count(cpu, object, -1);
 }
@@ -204,11 +204,9 @@ pub fn insert_object(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if null { E_INVALIDARG } else { E_NOTIMPL })
 }
 
-/// ImportDataObject(this, data, format, picture), which succeeds for a
-/// null pointer in Rich Edit 2.0.
-pub fn import_data_object(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let null = args[1] == 0;
-    Some(if null { S_OK } else { E_NOTIMPL })
+/// ImportDataObject.
+pub fn not_done(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(E_NOTIMPL)
 }
 
 /// GetClientSite(this, out).
@@ -217,8 +215,8 @@ pub fn gives_nothing(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(E_NOTIMPL)
 }
 
-/// GetClipboardData(this, range, flags, out): an empty selection has no
-/// data, and the call succeeds.
+/// GetClipboardData(this, range, flags, out): an empty range has no data,
+/// and the call succeeds.
 pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, range, _, out] = args[..] else {
         return Some(E_INVALIDARG);
@@ -229,8 +227,15 @@ pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         0
     };
-    let (from, to) = rich::selection(cpu, hwnd);
-    Some(if range == 0 && from == to {
+    let (from, to) = if range == 0 {
+        rich::selection(cpu, hwnd)
+    } else if cpu.bus.guest_probe(range, 8, false) {
+        let bus = &mut cpu.bus;
+        (bus.guest_read_32(range), bus.guest_read_32(range + 4))
+    } else {
+        return Some(E_INVALIDARG);
+    };
+    Some(if from == to {
         S_OK
     } else {
         E_NOTIMPL
