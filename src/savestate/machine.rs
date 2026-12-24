@@ -544,6 +544,7 @@ mod tests {
             let overlay = Some(dir.join("saves"));
             booted_from(&[&image], crate::disk::MountOptions { overlay, ..opts(read_only) })
         };
+        crate::savestate::disks::delete_copies(&file);
         let first = boot(false);
         write_sector(&first, 0xD2);
         crate::savestate::disks::save_copies(&first, &file).unwrap();
@@ -552,7 +553,16 @@ mod tests {
         let state = save(&first);
         crate::savestate::disks::save_copies(&first, &file).unwrap();
         drop(first);
+        // It comes back where the disk is as it was.
+        let mut cpu = boot(true);
+        load_with_disks(&mut cpu, &state, &file).unwrap();
+        assert_eq!(sector(&cpu), 0xD2);
+        drop(cpu);
         write_sector(&boot(false), 0xD3);
+        let mut cpu = boot(true);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert_eq!(sector(&cpu), 0xD3);
+        drop(cpu);
         let mut cpu = boot(false);
         load_with_disks(&mut cpu, &state, &file).unwrap_err();
         assert_eq!(sector(&cpu), 0xD3);
@@ -634,6 +644,30 @@ mod tests {
         assert_eq!(sector(&cpu), 0xC1);
         assert_eq!(std::fs::read_dir(dir.join("saves")).unwrap().count(), 1);
         drop(cpu);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A setup whose delta file another run made in the meantime doesn't
+    /// count as one without changes, for a state that has none either.
+    #[test]
+    fn a_state_doesnt_replace_what_another_run_wrote() {
+        let dir = crate::test_dir::path("state-runs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, image) = (dir.join("slot.state"), dir.join("base.img"));
+        std::fs::write(&image, booter(1)).unwrap();
+        let boot = |saves: &str| {
+            let overlay = Some(dir.join(saves));
+            booted_from(&[&image], crate::disk::MountOptions { overlay, ..Default::default() })
+        };
+        let first = boot("one");
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let mut cpu = boot("two");
+        write_sector(&boot("two"), 0xC3);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        drop(cpu);
+        assert_eq!(sector(&boot("two")), 0xC3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

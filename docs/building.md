@@ -92,6 +92,12 @@ That leaves out:
   [CONFIGURATION.md](../CONFIGURATION.md) says. That's meant for
   archives such as Debian's *main*, whose packages may not need anything
   that isn't free.
+- The Gravis Ultrasound's patch set (`gravis-patches`), which has no
+  licence that lets others distribute it. Users can put their own copy in
+  Rust-DOS's `ultrasnd` folder. General MIDI plays with the system's
+  SoundFont, so the package should recommend one: on Debian
+  `timgm6mb-soundfont | sf2-soundfont-gm`. The sources compile with
+  `crates/gus/assets` deleted.
 - The features that need crates Debian doesn't have, or has only in an
   older version: VR headsets (`vr`), PDF and JPEG manuals (`manuals`), CHD
   images (`chd`) and 7z archives (`sevenz`). Each can be added to
@@ -100,9 +106,9 @@ That leaves out:
 The check for a newer version at startup is off by default in this build,
 as the distribution brings its users the new versions.
 
-CI builds this only for a change to the manifests, the downloads or its
-own workflow, so other changes can break it unnoticed: try the build
-before you package a version.
+CI builds this only for a change to the manifests, the downloads, the
+Ultrasound's patches or its own workflow, so other changes can break it
+unnoticed: try the build before you package a version.
 
 Debian builds packages without the network, and from its own packages of
 the crates where it has them. `python3 tools/debian_crates.py`, run on
@@ -112,7 +118,7 @@ Rust-DOS's, as Debian's
 [lightning-matrix](https://sources.debian.org/src/lightning-matrix/)
 does. They don't belong in this repository. To keep them few, Rust-DOS
 takes a range of versions of some crates, with the older ones that
-Debian has. `vendor/oxideav-indeo` is a changed copy that no package can
+Debian has. The crates in `vendor/` are changed copies that no package can
 replace yet ([vendor/README.md](../vendor/README.md)).
 
 Cargo resolves all that the manifests name before it compiles anything,

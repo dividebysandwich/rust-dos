@@ -3,6 +3,10 @@
 //! the texel formats' colour tables, and the conversions of the float
 //! registers. From DOSBox-X's voodoo_data.h, voodoo_types.h and voodoo_emu.cpp
 //! (`voodoo_init`, `init_tmu_shared`), which have them from MAME.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use std::sync::{Arc, OnceLock};
 

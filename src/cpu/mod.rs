@@ -852,7 +852,7 @@ use std::path::PathBuf;
 /// the sound cards' resources as SET lines in AUTOEXEC.BAT would (the
 /// configuration can change the cards).
 fn default_environment() -> Vec<(String, String)> {
-    let gus = crate::gus::GusConfig::default();
+    let gus = crate::ultrasnd::installed(crate::gus::GusConfig::default());
     vec![
         // Z: holds COMMAND.COM, as in DOSBox.
         ("PATH".to_string(), "C:\\;Z:\\".to_string()),
@@ -1211,6 +1211,7 @@ impl Cpu {
         crate::dpmi::process_ended(self, psp);
         crate::win32::process_ended(self, psp);
         crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
+        crate::ultrasnd::program_ended(&mut self.bus, psp);
         crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);

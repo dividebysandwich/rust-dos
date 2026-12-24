@@ -971,7 +971,7 @@ fn main() -> Result<ExitCode, String> {
             osd.show(note);
         }
         // And the machine.
-        for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
+        for (title, detail) in rust_dos::sound::take_notices(&mut cpu, &settings.sound) {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a

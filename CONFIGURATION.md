@@ -1430,9 +1430,9 @@ in the core or in a window whose driver gave ES, the card's 2D operations
 and reads stay on the CPU, as ES can't read its buffers back.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
-(`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, GPLv2, and
-the I2C code in `i2c_gpio.c` and `i2c_eeprom.c` for the DDC), checked
-against 3dfx's Voodoo3 specification.
+(`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, and the I2C
+code in `i2c_gpio.c` and `i2c_eeprom.c` for the DDC, under the GPL 2.0 or
+later), checked against 3dfx's Voodoo3 specification.
 
 ### The 3dfx OpenGL renderer
 
@@ -3017,8 +3017,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   configuration's `oplmode=opl3gold` imports as `adlibgold=true`. The
   card's sampled sound is the mixer's `adlibgold` channel; its FM goes
   through the card's output stage on the `fm` channel.
-* `soundfont` is a General MIDI SoundFont (`.sf2`) for music programs
-  send to the MPU-401 at 330h.
+* `soundfont` is a General MIDI SoundFont (`.sf2`, or compressed `.sf3`)
+  for music programs send to the MPU-401 at 330h. A large `.sf3` stops
+  rust-dos for some seconds, at the start or when it is picked.
 * `gus` installs the Gravis Ultrasound: `true` (the default) or `false`.
   `gusbase` (hex: 210, 220, 240, 250 or 260), `gusirq` and `gusdma` set
   its resources; the defaults are 240, 5 and 3. The `ULTRASND` and
@@ -3030,13 +3031,23 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   installer leaves them. The drive exists only if GUS is enabled.
 * `ultradir` is the DOS directory of the Ultrasound software and patches.
   It defaults to `\ULTRASND` on `gusdrive` (`X:\ULTRASND`), or to
-  `C:\ULTRASND` with `gusdrive=none`. To use patches of your own, set
-  `gusdrive=none` and put them in `ultradir`.
+  `C:\ULTRASND` with `gusdrive=none`. To use patches of your own, copy
+  them with their `ULTRASND.INI`, as the Gravis installer leaves them, to
+  the folder `ultrasnd` beside the configuration file's default location
+  (`~/.config/rust-dos/ultrasnd` on Linux): they take the built-in ones'
+  place on `gusdrive`. Or set `gusdrive=none` and put them in `ultradir`.
+  A Linux distribution's package may come without the built-in patches.
+  There is no drive then until yours are there, and rust-dos says so when
+  a game looks for them.
 * `midisynth` picks what plays the MPU-401's MIDI: `auto` (the default:
   the SoundFont if `soundfont` is set, else the Ultrasound patches listed
   in `ULTRASND.INI` in `ultradir`), `soundfont`, `gus`, `mt32`, `sc55`,
   `host`, or `none`. The built-in patches play even without the Ultrasound
-  (`gus=false`) unless `gusdrive` is `none`.
+  (`gus=false`) unless `gusdrive` is `none`. When the SoundFont can't be
+  loaded, the patches play instead, and with `gus`, a SoundFont that is set
+  plays where there are no patches. A build without the built-in patches
+  falls back to the system's General MIDI SoundFont, such as those of
+  Debian's packages `timgm6mb-soundfont` and `fluid-soundfont-gm`.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch
@@ -5529,8 +5540,9 @@ back:
   go back only over that image, with its changes in a delta file again. With
   no image in that drive (a folder as C:, or nothing), the drive is mounted
   as the state had it. A load over an image that is gone, has changed (a
-  `COMMIT` since changes it), or is mounted with `-inplace` or read-only
-  (`-ro`) is refused, and the message names the drive and the image.
+  `COMMIT` since changes it), or is mounted with `-inplace` is refused, and
+  the message names the drive and the image. So is one over a disk mounted
+  read-only (`-ro`), unless it has the state's contents already.
 - Any other disk (`-inplace`, a floppy) is copied whole (`slot1.C.img`,
   which takes no room where the filesystem shares data between files), and
   for an image of 64 MB or more the log says how big the copy is.
