@@ -90,6 +90,7 @@ static IMPORTS: &[(&str, &[&str])] = &[
             "SHELL32.DLL",
         ],
     ),
+    ("CTL3D32.DLL", &["KERNEL32.DLL", "USER32.DLL", "GDI32.DLL"]),
     (
         "D3D8.DLL",
         &[
@@ -472,7 +473,6 @@ static IMPORTS: &[(&str, &[&str])] = &[
             "RPCRT4.DLL",
         ],
     ),
-    ("CTL3D32.DLL", &["KERNEL32.DLL", "USER32.DLL", "GDI32.DLL"]),
     (
         "URLMON.DLL",
         &[
