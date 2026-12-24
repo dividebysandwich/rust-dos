@@ -5757,6 +5757,37 @@ fn ctl3d32_gives_an_edit_control_a_sunken_frame() {
     assert_eq!((r[14], r[15], r[16]), (1, 1, 0));
 }
 
+/// Ctl3dSubclassDlg gives a static text another procedure for the flag 10h,
+/// and leaves an icon alone, also for all flags (fixtures/probe-ctl3d).
+#[test]
+fn ctl3d32_leaves_an_icons_procedure() {
+    use Arg::*;
+    const SS_ICON: u32 = 3;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let mut imports = IMPORTS.to_vec();
+    imports.push(("CTL3D32.DLL", &["Ctl3dRegister", "Ctl3dSubclassDlg"]));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"Static\0");
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(NAME, 0, 60, 20, 0, 1),
+        child(NAME, SS_ICON, 60, 20, 0, 2),
+        call("GetWindowLongA", &[Res(3), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassDlg", &[Res(0), I(0xFFFF)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("GetWindowLongA", &[Res(3), I(GWL_WNDPROC)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3dico", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[5], 1);
+    assert_ne!(r[6], r[4], "the text's procedure");
+    assert_eq!(r[7], r[4], "the icon's procedure");
+}
+
 /// The frame of a control without a border goes along when the control
 /// moves, and Ctl3dUnsubclassCtl ends it (fixtures/probe-ctl3d).
 #[test]

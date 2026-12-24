@@ -89,3 +89,16 @@ The built-in one has the functions that the two programs call. It lacks
 the window procedures that the DLL exports (`BtnWndProc3d` and the like),
 `Ctl3dDlgProc` and `Ctl3dSetStyle`. A control of another class than its
 type for `Ctl3dSubclassCtlEx` keeps its look.
+
+The same programs on the built-in Windows give Windows 98 SE's answers and
+corners for the DLL, but for these, which come from USER32:
+
+- A dialog of a program for 3.10 looks as one for 4.0 does: a gray face,
+  and controls with WS_EX_CLIENTEDGE where Windows 98 SE keeps the white
+  face and WS_BORDER. Its windows have 4.0's frames, and its list boxes
+  aren't larger.
+- DefWindowProc gives 1 for WM_SETTEXT, where Windows 98 SE gives 0.
+- An empty list box has the background color of its DC, where Windows 98 SE
+  paints it with the brush of WM_CTLCOLORLISTBOX.
+- Each control asks for its color once for a repaint, where Windows 98 SE's
+  asked four times.

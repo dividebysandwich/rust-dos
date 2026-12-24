@@ -168,8 +168,9 @@ const STATIC_TEXTS: u32 = 0x10;
 const STATIC_FRAMES: u32 = 0x20;
 const ALL: u32 = 0xFFFF;
 
-/// A static control's SS_ types that are frames or rectangles.
+/// A static control's SS_ types: an icon, and the frames and rectangles.
 const SS_TYPE: u32 = 0x1F;
+const SS_ICON: u32 = 3;
 const SS_BLACKRECT: u32 = 4;
 const SS_GRAYRECT: u32 = 5;
 const SS_WHITERECT: u32 = 6;
@@ -185,6 +186,8 @@ fn kind(cpu: &mut Cpu, hwnd: u32) -> u32 {
     } else if class::is_class(state, hwnd, "ListBox") {
         LISTBOXES
     } else if !class::is_class(state, hwnd, "Static") {
+        0
+    } else if style & SS_TYPE == SS_ICON {
         0
     } else if (SS_BLACKRECT..=SS_WHITEFRAME).contains(&(style & SS_TYPE)) {
         STATIC_FRAMES
