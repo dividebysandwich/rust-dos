@@ -2023,13 +2023,13 @@ fn wiz_step_result(cpu: &mut Cpu, id: u32, c: &Ctx, back: bool) -> Vec<Op> {
         0 => sheet.active + 1,
         res => find_by_res_id(cpu, &sheet, res),
     };
-    // Next on the last page gives the page's first control the focus again,
-    // and Back on the first leaves it.
-    if index as i64 >= sheet.pages.len() as i64 {
-        return vec![then_op(T_PAGE_FOCUS, &[id])];
-    }
-    if index < 0 {
-        return Vec::new();
+    if index < 0 || index as usize >= sheet.pages.len() {
+        // Next on the last page gives the page's first control the focus
+        // again. Back on the first and a page that isn't there leave it.
+        return match c.last {
+            0 if !back => vec![then_op(T_PAGE_FOCUS, &[id])],
+            _ => Vec::new(),
+        };
     }
     let next = if back { T_BACK_K } else { T_NEXT_K };
     kill_active(cpu, &sheet, next, &[id, index as u32])
@@ -2387,7 +2387,9 @@ pub fn then(cpu: &mut Cpu, t: u16, c: &mut Ctx) -> Vec<Op> {
         T_PAGE_FOCUS => page_focus(cpu, id),
         T_PAGE_FOCUS_K => page_focus_set(cpu, id, c),
         T_LOSE_LOOK => lose_look(cpu, c),
-        T_WIZ_FOCUS if c.last & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) != 0 => vec![user(cpu, "SetFocus", &[c.word(0)])],
+        T_WIZ_FOCUS if c.last & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) != 0 => {
+            vec![user(cpu, "SetFocus", &[c.word(0)])]
+        }
         T_WIZ_FOCUS => Vec::new(),
         T_SC_BEGIN => sc_begin(cpu, id, c),
         T_SC_PLACE => sc_place(cpu, id, c),
@@ -2683,15 +2685,14 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             s.ops.push(user(cpu, "EnableWindow", &[finish, 1]));
             s.ops.extend(set_default(cpu, &sheet, IDC_FINISH_BUTTON));
             let back = item(cpu, hwnd, IDC_BACK_BUTTON);
-            // Next and Back, which go, leave it the focus.
+            // Back and Next leave it the focus as they go.
             let next = item(cpu, hwnd, IDC_NEXT_BUTTON);
             let focus = user32::input::focus(cpu);
-            if focus != 0 && [back, next].contains(&focus) {
+            if focus != 0 && (focus == back || focus == next && !sheet.has_finish) {
                 s.ops.push(user(cpu, "SetFocus", &[finish]));
             }
             s.ops.push(user(cpu, "ShowWindow", &[back, SW_HIDE]));
             if !sheet.has_finish {
-                let next = item(cpu, hwnd, IDC_NEXT_BUTTON);
                 s.ops.push(user(cpu, "ShowWindow", &[next, SW_HIDE]));
             }
         }

@@ -19,9 +19,10 @@ writes to `C:\SCROLL.TXT`.
 - EM_REPLACESEL, typing, an arrow key and EM_SCROLLCARET scroll to the caret.
   So a log always shows its end.
 - A control with several lines and neither ES_AUTOVSCROLL nor WS_VSCROLL
-  never scrolls, and takes no text that doesn't fit. WS_VSCROLL alone works
-  as ES_AUTOVSCROLL does. One with a single line and no ES_AUTOHSCROLL never
-  scrolls either.
+  never scrolls. WS_VSCROLL alone works as ES_AUTOVSCROLL does. One with a
+  single line and no ES_AUTOHSCROLL never scrolls either. Neither takes
+  text from EM_REPLACESEL or the keyboard that doesn't fit, though
+  WM_SETTEXT sets any.
 - ES_READONLY stops typing but not EM_REPLACESEL.
 - The focus makes no difference.
 

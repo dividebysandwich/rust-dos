@@ -4254,6 +4254,7 @@ fn a_wizards_message_leaves_a_sheets_focus_on_cancel() {
     const PSH_WIZARD: u32 = 0x0020;
     const PSH_MODELESS: u32 = 0x0400;
     const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
     const BM_SETSTYLE: u32 = 0x00F4;
     const GWL_STYLE: u32 = -16i32 as u32;
     const CANCEL: u32 = 2;
@@ -4287,15 +4288,54 @@ fn a_wizards_message_leaves_a_sheets_focus_on_cancel() {
         call("GetDlgItem", &[Res(1), I(NEXT)]),
         send(3, BM_SETSTYLE, I(1), I(1)),
         send(4, BM_SETSTYLE, I(0), I(1)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("GetDlgItem", &[Res(7), I(0x55)]),
+        send(8, BM_SETSTYLE, I(1), I(1)),
         send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
         call("GetWindowLongA", &[Res(3), I(GWL_STYLE)]),
         call("GetWindowLongA", &[Res(4), I(GWL_STYLE)]),
+        call("GetWindowLongA", &[Res(8), I(GWL_STYLE)]),
     ];
     let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
     page(&mut d);
     let (cpu, at) = run("wizard_default_look", &d, &calls);
     let r = results(&cpu, at, calls.len());
-    assert_eq!([r[8] & 0xF, r[9] & 0xF], [0, 1]);
+    assert_eq!([r[11] & 0xF, r[12] & 0xF, r[13] & 0xF], [0, 1, 1]);
+}
+
+/// Finish takes the focus from Next, which PSM_SETFINISHTEXT hides, and in
+/// a wizard with PSH_WIZARDHASFINISH as soon as Next can't be pressed, before
+/// Back (fixtures/probe-dialog-default-button).
+#[test]
+fn a_wizards_finish_button_takes_the_focus_from_next() {
+    use Arg::*;
+    const PSH_WIZARDHASFINISH: u32 = 0x0010;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSM_SETFINISHTEXTA: u32 = 0x0473;
+    const NEXT: u32 = 0x3024;
+    const FINISH: u32 = 0x3025;
+    let focus_after = |flags: u32, message: Call| {
+        let calls = [
+            call("InitCommonControls", &[]),
+            call("PropertySheetA", &[At(PSH_HEADER)]),
+            send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+            call("GetFocus", &[]),
+            call("GetDlgCtrlID", &[Res(3)]),
+            message,
+            call("GetFocus", &[]),
+            call("GetDlgCtrlID", &[Res(6)]),
+        ];
+        let d = sheet_data(&calls, flags | PSH_WIZARD | PSH_MODELESS);
+        let (cpu, at) = run("wizard_finish_focus", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        [r[4], r[7]]
+    };
+    let text = send(1, PSM_SETFINISHTEXTA, I(0), I(0));
+    assert_eq!(focus_after(0, text), [NEXT, FINISH]);
+    let back = send(1, PSM_SETWIZBUTTONS, I(0), I(1));
+    assert_eq!(focus_after(PSH_WIZARDHASFINISH, back), [NEXT, FINISH]);
 }
 
 /// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
