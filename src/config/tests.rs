@@ -825,6 +825,17 @@ fn locate_priority() {
         ))
     );
 
+    // Started in the folder of one of the user's own files, it is that.
+    assert_eq!(
+        locate(None, &exe, Some(&exe), Some(default.clone())),
+        Ok(Located::Found(exe.join(FILE_NAME), ConfigSource::ExeDir))
+    );
+    let home = default.parent().unwrap();
+    assert_eq!(
+        locate(None, home, None, Some(default.clone())),
+        Ok(Located::Found(default.clone(), ConfigSource::UserDefault))
+    );
+
     // Relative --config paths are taken from the working directory
     assert_eq!(
         locate(
@@ -2959,4 +2970,21 @@ fn files_are_written_under_the_current_names() {
     );
     replace_file(&path, b"[emulator]\nwin32_locale=ru-RU\n").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "[emulator]\nwindows_locale=ru-RU\n");
+}
+
+/// The programs of the host come from the user's own file: any other one
+/// that names them is told of, and one of the user's own isn't.
+#[test]
+fn only_the_users_own_file_names_programs() {
+    let base = crate::test_dir::path("config").join("programs");
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join(FILE_NAME), "[printer]\nopen_with=x\n").unwrap();
+    let default = Some(base.join("home/rust-dos.conf"));
+    for cli in [None, Some(Path::new(FILE_NAME))] {
+        let found = load(cli, &base, None, default.clone(), None).unwrap();
+        assert_eq!(found.left_out.len(), 1, "{:?}", found.left_out);
+    }
+    let own = load(None, &base, Some(&base), default, None).unwrap();
+    assert!(own.left_out.is_empty(), "{:?}", own.left_out);
 }

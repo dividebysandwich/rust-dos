@@ -680,6 +680,8 @@
 #fontpath=
 # The host printer (lp -d), if not the default one.
 #device=
+# Both programs are read only from your own file: this one in the per-user
+# directory, or the one beside the executable.
 # A program that prints the finished PDF in place of lp, with {file} for
 # the file (after the command if it has none): lpr -P office {file}.
 #print_command=

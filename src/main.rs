@@ -186,6 +186,13 @@ fn known_good_command(args: args::KnownGoodArgs) -> i32 {
 }
 
 fn main() -> Result<ExitCode, String> {
+    // Libraries loaded by name come from the program's folder, Windows'
+    // and PATH, and not from the current folder, which can be a game's.
+    #[cfg(windows)]
+    // SAFETY: an empty wide string, which Windows copies.
+    unsafe {
+        windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW([0u16].as_ptr());
+    }
     let mut args = startup::parse_args(command_line::args());
     rust_dos::hostdirs::init_portable(args.portable)?;
     match args.command.take() {
@@ -196,6 +203,7 @@ fn main() -> Result<ExitCode, String> {
                 Ok(taken) => taken,
                 Err(code) => std::process::exit(code),
             };
+            config_file::keep_from_machine(None);
             let code = rust_dos::cli::run(rust_dos::cli::RunOptions {
                 command: run.command,
                 dir: run.dir.unwrap_or_else(|| std::path::PathBuf::from(".")),
@@ -452,6 +460,7 @@ fn main() -> Result<ExitCode, String> {
         drives: mounted_drives(&cpu),
     };
     saved.report_sources(&mut cpu, None);
+    config_file::tell_left_out(&mut cpu, &config.left_out);
     if let Some(source) = &config.source {
         // A game started with --game has metadata of its own.
         let show = settings.known_good_notice && startup_game.is_none();

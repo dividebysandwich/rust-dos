@@ -206,7 +206,12 @@ impl DiskController {
         if existing.as_ref().is_some_and(|m| m.is_dir) {
             return Err(0x05);
         }
-        let writable = self.is_writable(drive);
+        // rust-dos's own files are there to read.
+        let protected = (create || mode & 0x03 != 0) && crate::own_files::protects(&path);
+        if create && protected {
+            return Err(0x05);
+        }
+        let writable = self.is_writable(drive) && !protected;
         // The access the host's handle has.
         let (read, write) = match mode & 0x03 {
             0 => (true, false),
@@ -487,7 +492,7 @@ impl DiskController {
         // A read-only file isn't replaced, even where the host would let
         // us (root on Unix writes files without write permission).
         let existing = hostfs::metadata(&path).ok();
-        if existing.as_ref().is_some_and(|m| m.readonly) {
+        if existing.as_ref().is_some_and(|m| m.readonly) || crate::own_files::protects(&path) {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&path);
@@ -556,6 +561,9 @@ impl DiskController {
             return Err(self.missing_error(filename));
         }
         self.check_writable(drive)?;
+        if crate::own_files::protects(&path) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&path);
         let removed = hostfs::remove_file(&path);
         self.host_dirs.changed();
@@ -686,6 +694,9 @@ impl DiskController {
             return Err(0x05);
         }
         let target = parent.join(self.entry_name(leaf));
+        if [&source, &target].iter().any(|path| crate::own_files::protects_name(path)) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&source);
         self.host_dirs.closed.drop_under(&target);
         // A name no entry has may still be one the host knows: a Windows
@@ -715,6 +726,7 @@ impl DiskController {
         };
         self.host_dirs.changed();
         if renamed.is_ok() {
+            crate::own_files::forget_folders();
             let from_leaf = from.rsplit(['\\', '/', ':']).next().unwrap_or(from);
             let from_leaf = self.dos_component(from_leaf);
             self.host_dirs.renamed(&source, &target, &from_leaf, leaf);

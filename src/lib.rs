@@ -109,6 +109,7 @@ pub mod null_audio;
 pub use rust_dos_mt32 as mt32;
 pub use rust_dos_opl as opl;
 pub mod os_images;
+pub mod own_files;
 pub mod overlay;
 pub mod padmap;
 pub mod pci;

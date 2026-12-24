@@ -4678,3 +4678,95 @@ fn fetched_files_are_fetched_when_first_opened() {
     // Read-only, as the other drives held in memory are.
     assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 1, PSP), Err(0x05));
 }
+
+/// Where C: is the program's own folder, as after a double click on it, a
+/// program can read rust-dos's files there and can't change them in any
+/// way, through an overlay's upper folder neither.
+#[test]
+fn programs_cannot_change_rust_doss_own_files() {
+    let base = scratch("own_files");
+    let app = base.join("app");
+    fs::create_dir_all(app.join("SUB")).unwrap();
+    fs::write(app.join("RUST-DOS.EXE"), b"program").unwrap();
+    fs::write(app.join("MUNT.DLL"), b"library").unwrap();
+    fs::write(app.join("OTHER.TXT"), b"other").unwrap();
+    let configs = [app.join("rust-dos.conf")];
+    let games = [app.join("games")];
+    let states = [app.join("STATES"), app.join("folders")];
+    fs::create_dir_all(app.join("STATES/dos")).unwrap();
+    fs::create_dir_all(app.join("STATES/empty")).unwrap();
+    fs::write(app.join("STATES/dos/slot1.state"), b"state").unwrap();
+    crate::own_files::with_protected(&app.join("RUST-DOS.EXE"), &configs, &games, &states, || {
+        let mut disk = DiskController::new(base.clone());
+        for name in ["C:\\APP\\RUST-DOS.EXE", "C:\\APP\\MUNT.DLL"] {
+            assert_eq!(disk.create_file(name, PSP), Err(0x05), "{name}");
+            assert_eq!(disk.open_file(name, 1, PSP), Err(0x05), "{name}");
+            assert_eq!(disk.delete_file(name), Err(0x05), "{name}");
+            assert_eq!(disk.rename_file(name, "C:\\APP\\X.BIN"), Err(0x05), "{name}");
+            assert_eq!(disk.rename_file("C:\\APP\\OTHER.TXT", name), Err(0x05), "{name}");
+            assert_eq!(disk.write_whole_file(name, b"x", None), Err(0x05), "{name}");
+            // To read, or to read and write as programs do that only read.
+            for mode in [0, 2] {
+                let file = disk.open_file(name, mode, PSP).unwrap();
+                assert!(disk.close_file(file));
+            }
+        }
+        // Ones that aren't there yet, and the folder.
+        assert_eq!(disk.create_file("C:\\APP\\NEW.DLL", PSP), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\OTHER.TXT", "C:\\APP\\NEW.DLL"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP", "C:\\OLD"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\SUB", "C:\\APP\\GAMES"), Err(0x05));
+        disk.long_name_call(|disk| {
+            assert_eq!(disk.create_file("C:\\APP\\rust-dos.conf", PSP), Err(0x05));
+        });
+        // The rest of the folder is the program's to use.
+        let file = disk.create_file("C:\\APP\\SAVE.DAT", PSP).unwrap();
+        assert!(disk.close_file(file));
+        disk.create_directory("C:\\APP\\GAMES").unwrap();
+        // A state names the drives that loading it mounts: it is there to
+        // read, and nothing goes in or takes the folders' names.
+        disk.long_name_call(|disk| {
+            let state = "C:\\APP\\STATES\\DOS\\slot1.state";
+            let file = disk.open_file(state, 0, PSP).unwrap();
+            assert!(disk.close_file(file));
+            assert_eq!(disk.open_file(state, 1, PSP), Err(0x05));
+            assert_eq!(disk.write_whole_file(state, b"x", None), Err(0x05));
+            assert_eq!(disk.delete_file(state), Err(0x05));
+            assert_eq!(disk.rename_file(state, "C:\\APP\\X.BIN"), Err(0x05));
+            assert_eq!(disk.rename_file("C:\\APP\\SAVE.DAT", state), Err(0x05));
+            assert_eq!(disk.create_file("C:\\APP\\STATES\\DOS\\slot2.state", PSP), Err(0x05));
+        });
+        assert_eq!(disk.rename_file("C:\\APP\\STATES\\DOS", "C:\\APP\\OLD"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\SUB", "C:\\APP\\STATES\\KEEN"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\SUB", "C:\\APP\\FOLDERS"), Err(0x05));
+        assert!(disk.create_directory("C:\\APP\\STATES\\KEEN").is_err());
+        assert!(disk.create_directory("C:\\APP\\FOLDERS").is_err());
+        assert_eq!(disk.remove_directory("C:\\APP\\STATES\\EMPTY"), Err(0x05));
+
+        // But no game's profile, a new one or a line more in one there is.
+        let profile = "C:\\APP\\GAMES\\game.conf";
+        fs::write(base.join("app/GAMES/game.conf"), b"[game]\n").unwrap();
+        disk.long_name_call(|disk| {
+            assert_eq!(disk.create_file("C:\\APP\\GAMES\\new.conf", PSP), Err(0x05));
+            assert_eq!(disk.open_file(profile, 1, PSP), Err(0x05));
+            assert_eq!(disk.write_whole_file(profile, b"x", None), Err(0x05));
+            assert_eq!(disk.delete_file(profile), Err(0x05));
+        });
+        disk.delete_file("C:\\APP\\OTHER.TXT").unwrap();
+
+        // Through a drive whose changes go to the folder.
+        let options = MountOptions { overlay: Some(app.clone()), ..MountOptions::default() };
+        disk.mount(4, &app.join("SUB"), options, false).unwrap();
+        assert!(disk.create_file("E:\\NEW.DLL", PSP).is_err());
+        let file = disk.create_file("E:\\NEW.TXT", PSP).unwrap();
+        assert!(disk.close_file(file));
+        // And as a disk of raw sectors.
+        let options = MountOptions { kind: DriveKind::Floppy, ..MountOptions::default() };
+        let refused = disk.mount(0, &app.join("MUNT.DLL"), options, false).unwrap_err();
+        assert!(refused.contains("own files"), "{refused}");
+    });
+    assert_eq!(fs::read(app.join("RUST-DOS.EXE")).unwrap(), b"program");
+    assert_eq!(fs::read(app.join("MUNT.DLL")).unwrap(), b"library");
+    assert_eq!(fs::read(app.join("STATES/dos/slot1.state")).unwrap(), b"state");
+    assert!(!app.join("NEW.DLL").exists() && !app.join("rust-dos.conf").exists());
+}

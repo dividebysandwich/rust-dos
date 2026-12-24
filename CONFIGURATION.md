@@ -108,12 +108,27 @@ Mistakes in the file are printed as warnings; the emulator still starts.
 Your own file is the one beside the executable (in [portable
 mode](#portable-mode), the one in its data folder), or without it the
 per-user one. A few settings are read from there only, whichever file the
-others come from: `hostaccess` of [`[network]`](#network), and the numbers
-of [`[phonebook]`](#phonebook) that may call this computer. So a game's
-configuration can't set them. In another file, `hostaccess` does nothing
-(with a warning if Rust-DOS starts with that file), and with `--no-config`
-it is off. The libretro core's own file is the one in the frontend's
-system folder, unless that is in the game's folder.
+others come from, so a game's configuration can't set them:
+
+* `print_command` and `open_with` of [`[printer]`](#printer) and `mt32lib`
+  of [`[sound]`](#sound), which start a program of your computer or load a
+  library;
+* `hostaccess` of [`[network]`](#network), and the numbers of
+  [`[phonebook]`](#phonebook) that may call this computer.
+
+In another file they do nothing, and with `--no-config` they are off.
+Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
+The libretro core's own file is the one in the frontend's system folder,
+unless that is in the game's folder.
+
+Programs in the emulated machine can't change Rust-DOS's own files, even
+where a drive shows them: the executable, the libraries and
+`portable.ini` beside it, your configuration files, and what Rust-DOS
+keeps beside them: the profiles in the `games` folder, the records of
+installed games, the save states, the downloaded phone book and the
+prompt's history. The folder `states` beside a configuration file in
+use is Rust-DOS's, and so is `folders` beside your own: a game that is on
+a drive with them can't make or change files there.
 
 ## Portable mode
 
@@ -2925,7 +2940,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   have no package of it: build it from munt's source. The Windows
   downloads (`mt32emu-2.dll` beside `rust-dos.exe`) and the Flatpak come
   with it, under munt's LGPL 2.1. `mt32lib` gives the library's path if
-  the system doesn't find it. The MT-32's ROMs are not part of it:
+  it is somewhere else (only in [your own
+  file](#your-own-configuration-file)): on Windows Rust-DOS looks
+  beside `rust-dos.exe` and in Windows' system folder, on macOS beside the
+  program and in Homebrew's and MacPorts' folders, and on Linux in the
+  system's library folders. The MT-32's ROMs are not part of it:
   `mt32roms` is the directory with a control ROM and a PCM ROM of the same
   model, whatever the files are called. Without the setting rust-dos looks
   in `mt32-roms` in its configuration directory, in DOSBox's `mt32-roms`,
@@ -3271,6 +3290,9 @@ message and the log say where it went.
   -print-to-default {file}` (with SumatraPDF's folder in the `PATH`).
 * `open_with` opens each file written with a program, such as `xdg-open`
   or a PDF viewer.
+
+`print_command` and `open_with` are read only from [your own
+file](#your-own-configuration-file).
 
 ### `[achievements]`
 

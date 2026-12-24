@@ -474,6 +474,8 @@ pub fn prepare_with_launcher(
     home: Option<&Path>,
     configure: Option<&LauncherOverrides<'_>>,
 ) -> Result<Prepared, String> {
+    // The settings that run programs of the host aren't used.
+    let left_out = config::host_code_notes(text);
     let own = config::parse(text, dir, home);
     // First, as a [launch] with a mistake makes no commands: its errors
     // say why.
@@ -514,6 +516,7 @@ pub fn prepare_with_launcher(
     settings.serial.phonebook.extend_from_slice(&base.serial.phonebook);
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
+    warnings.extend(left_out);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own

@@ -8,6 +8,9 @@
 //! `rust-dos.conf` in the per-user configuration directory, where a
 //! commented template is written on first start.
 //!
+//! One that came with a game, `./rust-dos.conf` among them, can't start
+//! programs of the host (`confine`).
+//!
 //! The settings window saves back into the file in use (`save`), changing
 //! only the lines of the settings and drives and keeping everything else.
 
@@ -31,6 +34,7 @@ use rust_dos_hostdirs::profile_dir;
 #[cfg(test)]
 use rust_dos_hostdirs::user_dir_for;
 
+mod confine;
 mod edit;
 mod own;
 mod parse;
@@ -41,12 +45,14 @@ pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
+pub(crate) use confine::resolved;
+pub use confine::LEFT_OUT;
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
     replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
     with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
-pub use own::{HostCode, host_access, host_code, set_host_code};
+pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
@@ -133,7 +139,19 @@ pub fn locate(
     }
     let local = cwd.join(FILE_NAME);
     if local.is_file() {
-        return Ok(Located::Found(local, ConfigSource::WorkingDir));
+        // Started in the folder of one of the user's own files, as a
+        // double click on the program starts it.
+        let same = |dir: Option<&Path>| {
+            dir.is_some_and(|dir| resolved(dir).is_some_and(|dir| Some(dir) == resolved(cwd)))
+        };
+        let source = if same(exe_dir) {
+            ConfigSource::ExeDir
+        } else if same(default.as_deref().and_then(Path::parent)) {
+            ConfigSource::UserDefault
+        } else {
+            ConfigSource::WorkingDir
+        };
+        return Ok(Located::Found(local, source));
     }
     if let Some(dir) = exe_dir {
         let portable = dir.join(FILE_NAME);
@@ -171,6 +189,9 @@ pub fn own_file(exe_dir: Option<&Path>, default: Option<PathBuf>) -> Option<Path
 pub struct Config {
     /// The file the settings came from, if any.
     pub source: Option<PathBuf>,
+    /// The lines of a file that isn't the user's own that aren't used, a
+    /// message for each (`confine`). They are among `warnings` too.
+    pub left_out: Vec<String>,
     /// True if `source` was just created from the template.
     pub created: bool,
     /// The registry keys in the `.reg` file beside `source`, with the
@@ -810,6 +831,11 @@ pub fn load(
 
     let absolute = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
     let base_dir = absolute.parent().unwrap_or(cwd);
+    let foreign = own.as_deref().and_then(resolved) != resolved(&path);
+    let mut left_out = Vec::new();
+    if foreign {
+        left_out = host_code_notes(&text);
+    }
     let mut config = parse(&text, base_dir, home);
     if !config.errors.is_empty() {
         let errors: Vec<String> =
@@ -821,8 +847,9 @@ pub fn load(
         .into_iter()
         .map(|w| format!("{}: {}", path.display(), w))
         .collect();
-    let same = |own: &Path| fs::canonicalize(own).ok() == fs::canonicalize(&path).ok();
-    if own::given_host_access(&text) == Some(true) && !own.as_deref().is_some_and(same) {
+    config.warnings.extend(left_out.iter().map(|note| format!("{}: {note}", path.display())));
+    config.left_out = left_out;
+    if foreign && own::given_host_access(&text) == Some(true) {
         let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
         config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));
     }

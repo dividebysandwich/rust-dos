@@ -198,6 +198,19 @@ pub(crate) fn find_game(config: Option<&std::path::Path>, query: &str) -> Result
     Ok((entry, text, dir))
 }
 
+/// Tell those of `warnings` that say what of a configuration isn't used
+/// (`config::LEFT_OUT`) over the picture: who started rust-dos by a double
+/// click sees neither the terminal nor the log.
+pub(crate) fn tell_left_out(cpu: &mut Cpu, warnings: &[String]) {
+    let title = "Part of this game's configuration isn't used";
+    for note in warnings.iter().filter_map(|w| w.strip_prefix(config::LEFT_OUT)) {
+        let notice = (title.to_string(), note.to_string());
+        if !cpu.bus.notices.contains(&notice) {
+            cpu.bus.notices.push(notice);
+        }
+    }
+}
+
 /// A configuration problem: shown on the terminal and written to the log.
 pub(crate) fn config_warning(cpu: &mut Cpu, msg: &str) {
     eprintln!("[CONFIG] Warning: {}", msg);
@@ -215,7 +228,47 @@ pub(crate) fn banner_notes(config: &config::Config, no_config: bool) -> Vec<(Str
         None if no_config => "none (--no-config)".to_string(),
         None => "none".to_string(),
     };
-    vec![("Config file: ".to_string(), file)]
+    let left_out = config.left_out.iter().map(|note| {
+        let note = note.strip_prefix(config::LEFT_OUT).unwrap_or(note);
+        (config::LEFT_OUT.to_string(), note.to_string())
+    });
+    std::iter::once(("Config file: ".to_string(), file)).chain(left_out).collect()
+}
+
+/// Take the host's programs from the user's own configuration file
+/// (`config::host_code`), whichever file is used (`used`), and keep the
+/// machine from changing it (`keep_from_machine`).
+pub(crate) fn protect_own_files(used: Option<&std::path::Path>) {
+    let home = rust_dos::hostdirs::home_dir();
+    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
+    config::set_host_code(own.as_deref(), home.as_deref());
+    keep_from_machine(used);
+}
+
+/// Keep the machine from changing the program, the user's own
+/// configuration files, the one used (`used`), and what beside them names
+/// folders or other computers: the game profiles, the installed games that
+/// are remembered, the save states, the fetched phone book and the prompt's
+/// history (own_files.rs). The per-user file is among them where one beside
+/// the program goes before it: another copy of rust-dos reads it.
+pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
+    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
+    let users = own.into_iter().chain(config::default_path());
+    let used = used.map(std::path::Path::to_path_buf);
+    let mut files: Vec<PathBuf> = users.chain(used).collect();
+    let folders: Vec<PathBuf> = files
+        .iter()
+        .filter_map(|file| rust_dos::hostdirs::library_dir(Some(file)))
+        .chain(config::user_dir())
+        .collect();
+    let games = files.iter().filter_map(|file| games_dir(Some(file)));
+    // Only the records in it: the C: of a game can have this name.
+    let installed = folders.iter().map(|dir| dir.join("installed"));
+    let records: Vec<PathBuf> = games.chain(installed).collect();
+    let states: Vec<PathBuf> = folders.iter().map(|dir| dir.join("states")).collect();
+    files.extend(rust_dos::serial::phonebook::cache_path());
+    files.extend(rust_dos::cmdline::default_history_file());
+    rust_dos::own_files::protect(&files, &records, &states);
 }
 
 /// Find and parse the configuration file (see config.rs for the lookup
@@ -225,10 +278,13 @@ pub(crate) fn banner_notes(config: &config::Config, no_config: bool) -> Vec<(Str
 /// log once there is one (see `create_cpu`).
 pub(crate) fn load_config(args: &Args) -> Result<config::Config, String> {
     if args.no_config {
+        // They aren't read now, but the next start may read them.
+        keep_from_machine(None);
         return Ok(config::Config::default());
     }
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let home = rust_dos::hostdirs::home_dir();
+    protect_own_files(None);
     let config = config::load(
         args.config.as_deref(),
         &cwd,
@@ -236,9 +292,8 @@ pub(crate) fn load_config(args: &Args) -> Result<config::Config, String> {
         config::default_path(),
         home.as_deref(),
     )?;
-    // After it, as it can write the per-user file.
-    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
-    config::set_host_code(own.as_deref(), home.as_deref());
+    // Again: the load can have written the per-user file.
+    protect_own_files(config.source.as_deref());
     if config.created
         && let Some(path) = &config.source
     {

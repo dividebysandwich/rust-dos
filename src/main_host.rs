@@ -122,6 +122,7 @@ impl MainHost<'_, '_> {
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
+        crate::config_file::tell_left_out(self.cpu, &prepared.warnings);
         for warning in &prepared.warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
