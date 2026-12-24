@@ -31,9 +31,11 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
     out = _lcreat("C:\\PRB\\NRESPRB.TXT", 0);
     look("whole table", "C:\\PRB\\WHOLE.DLL");
+    look("whole table with another name", "C:\\PRB\\BOTH.DLL");
     look("no empty name, a zero after the table", "C:\\PRB\\ZERO.DLL");
     look("no empty name, another name after the table", "C:\\PRB\\JUNK.DLL");
     look("cut in the last ordinal", "C:\\PRB\\ORDINAL.DLL");
+    look("cut before the last ordinal", "C:\\PRB\\NOORD.DLL");
     look("cut in the last name", "C:\\PRB\\NAME.DLL");
     look("no empty name, at the end of the file", "C:\\PRB\\FILEEND.DLL");
     put("done");

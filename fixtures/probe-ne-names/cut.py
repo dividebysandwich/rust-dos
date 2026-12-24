@@ -19,13 +19,18 @@ while table[at]:
     at += table[at] + 3
 assert at + 1 == size and names[-1] == b"NONRES", names
 bare = table[:-1]
-junk = b"\x04JUNK\x01\x00\x00"
+# JUNK has NONRES's ordinal, so looking it up works wherever the name is
+# found. The byte after the cut in the last ordinal isn't 0, so an
+# ordinal that takes it is another one, which the module doesn't have.
+junk = b"\x04JUNK\x02\x00\x00"
 
 for name, kept, after in [
     ("WHOLE", table, b""),
+    ("BOTH", bare + junk, b""),
     ("ZERO", bare, b"\0" * 16),
     ("JUNK", bare, junk),
-    ("ORDINAL", bare[:-1], bare[-1:] + junk),
+    ("ORDINAL", bare[:-1], b"\x01" + junk),
+    ("NOORD", bare[:-2], bare[-2:] + junk),
     ("NAME", bare[:-4], bare[-4:] + junk),
     ("FILEEND", bare, b""),
 ]:
