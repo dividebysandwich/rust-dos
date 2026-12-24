@@ -201,6 +201,17 @@ fn quoted(text: &str) -> String {
     if text.contains(' ') { format!("\"{}\"", text) } else { text.to_string() }
 }
 
+/// The batch line that starts the program file `name` in the current
+/// folder, whatever characters a host's file name has that would end a
+/// command's name or stand for a variable: `Setup (1).exe`, `A=B.EXE`.
+pub fn program_line(name: &str) -> String {
+    let name = literal(name);
+    match name.contains([' ', '\t', '=', ',', ';']) {
+        true => format!("\"{}\"", name),
+        false => name,
+    }
+}
+
 /// `split`, for a path that may be empty.
 fn split_or_empty(path: &str) -> (&str, &str, &str) {
     if path.len() < 3 { ("", "", "") } else { split(path) }
@@ -297,6 +308,19 @@ mod tests {
 
     fn lines(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    /// The prompt takes the whole of a dropped file's name for the
+    /// program: a second download is `Setup (1).exe`.
+    #[test]
+    fn a_host_file_name_is_one_command() {
+        for name in ["My Setup (1).exe", "A=B.EXE", "A,B;C.EXE", "DOOM.EXE"] {
+            let line = program_line(name);
+            let (program, rest) = crate::command::split_command(&line);
+            assert_eq!((&*crate::command::unquote(program), rest), (name, ""), "{line}");
+        }
+        assert_eq!(program_line("DOOM.EXE"), "DOOM.EXE");
+        assert_eq!(program_line("100%.EXE"), "100%%.EXE");
     }
 
     #[test]

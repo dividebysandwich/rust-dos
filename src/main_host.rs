@@ -302,7 +302,8 @@ impl MainHost<'_, '_> {
                         return format!("{}: is {}; quit the program running to start {}", disk::drive_letter(d), name(&dir), name(&program));
                     }
                     let letter = disk::drive_letter(d);
-                    self.cpu.queue_batch_lines([format!("{}:", letter), "CD \\".to_string(), name(&program)]);
+                    let start = rust_dos::launch::program_line(&name(&program));
+                    self.cpu.queue_batch_lines([format!("{}:", letter), "CD \\".to_string(), start]);
                     format!("Starting {} from {}:", name(&program), letter)
                 })
             }
