@@ -1592,6 +1592,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
     ("ODSC", "the discs of open files that aren't in their drives: the run changes no disc"),
+    ("JOIN", "the discs that joined a drive's own: the run changes no disc"),
 ];
 
 /// Parts of the save state that the run doesn't change, and why.
