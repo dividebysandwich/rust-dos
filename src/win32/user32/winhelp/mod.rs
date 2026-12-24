@@ -688,8 +688,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_VERSION => match t.step {
             0 => {
                 // The Version Information box, laid out as Windows 98
-                // SE's: the version of its WinHelp, whose this one is,
-                // then the file's title.
+                // SE's, with the version its WinHelp gives, a line of our
+                // own in place of the copyright, and the file's title.
                 let (text, caption) = (t.scratch + S_TEXT, t.scratch);
                 write_str(cpu, caption, "Version Information", 32);
                 let about = format!(
