@@ -421,7 +421,7 @@ fn set_text(cpu: &Cpu, hwnd: u32, text: &[u8]) -> Vec<Op> {
 /// Windows 98 SE's sheets then keep the text they have, and do the rest of
 /// what the message says (fixtures/probe-propsheet-null-text).
 fn message_text(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
-    match kernel32::bad_string_ptr(cpu, at, 0x1_0000) {
+    match crate::win32::kernel32::bad_string_ptr(cpu, at, 0x1_0000) {
         true => None,
         false => user32::bytes_at(cpu, at),
     }
