@@ -1386,6 +1386,47 @@ fn a_batch_file_starts_only_with_a_line_that_names_one() {
     assert_eq!(ran, ["B one", "C one"]);
 }
 
+/// ShellExecuteA with a directory that isn't there starts the program in
+/// the root of its drive, and a DOS program without parameters gets an
+/// empty command tail (fixtures/probe-application-name, lines.c, on
+/// Windows 98 SE).
+#[test]
+fn shellexecute_starts_a_dos_program_in_the_root_for_a_missing_directory() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetCurrentDirectoryA", "Sleep"]),
+        ("SHELL32.DLL", &["ShellExecuteA"]),
+    ];
+    let mut data = Vec::new();
+    for text in ["C:\\SUB", "TAIL.COM", "C:\\NONE"] {
+        data.extend_from_slice(text.as_bytes());
+        data.resize(data.len().next_multiple_of(0x10), 0);
+    }
+    let caller = program(imports, &data, |a, l| {
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        for argument in [1, l.at(0x20) as i32, 0, l.at(0x10) as i32, 0, 0] {
+            a.push(argument)?;
+        }
+        a.call(l.import(2))?;
+        a.mov(ebx, eax)?;
+        a.push(2000)?;
+        a.call(l.import(1))?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    // Writes the length byte of its command tail to TAIL.TXT in the
+    // current directory.
+    let mut tail = vec![
+        0xB4, 0x3C, 0x33, 0xC9, 0xBA, 0x1A, 0x01, 0xCD, 0x21, 0x8B, 0xD8, 0xB4, 0x40, 0xB9, 0x01,
+        0x00, 0xBA, 0x80, 0x00, 0xCD, 0x21, 0xB4, 0x4C, 0xCD, 0x21, 0x90,
+    ];
+    tail.extend_from_slice(b"TAIL.TXT\0");
+    let files = [("T.EXE", caller), ("SUB/TAIL.COM", tail)];
+    let base = boot_scratch("missing_directory", &files);
+    assert!(run_in(&base, "T.EXE") > 32, "TAIL.COM starts");
+    assert_eq!(fs::read(base.join("TAIL.TXT")).unwrap(), [0]);
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.

@@ -2371,8 +2371,10 @@ fn inherit_block(cpu: &mut Cpu) -> Vec<u8> {
 
 /// The full path of the program `name` for the _spawn and _exec
 /// functions: from the current directory, a name without an extension
-/// with ".COM", ".EXE" and ".BAT" in turn. A batch file then starts only
-/// if argv[0] has its extension (kernel32/process.rs, `spawn_in`). Those
+/// with ".COM", ".EXE", ".BAT" and ".CMD" in turn. A batch file then
+/// starts only if argv[0] has its extension (kernel32/process.rs,
+/// `spawn_in`), and a .CMD never does. A drive without a path in front of
+/// the name isn't taken. Those
 /// with a p in their name (`on_path`) look in PATH's directories next for
 /// a name without a path. None of them looks in the running program's
 /// directory or the system's (fixtures/probe-application-name, Windows 98
@@ -2383,10 +2385,13 @@ fn find_program(cpu: &mut Cpu, name: &str, on_path: bool) -> Option<String> {
     use super::super::kernel32::files;
     let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
     let has_path = file.len() != name.len();
+    if name.len() == file.len() + 2 && name.as_bytes()[1] == b':' {
+        return None;
+    }
     let extensions: &[&str] = if file.contains('.') {
         &[""]
     } else {
-        &[".COM", ".EXE", ".BAT"]
+        &[".COM", ".EXE", ".BAT", ".CMD"]
     };
     let mut directories = vec![files::current_directory(cpu)];
     if on_path && !has_path {

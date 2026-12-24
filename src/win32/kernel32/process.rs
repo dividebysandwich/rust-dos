@@ -346,13 +346,27 @@ fn spawn_in(
         Some(app) => Some((program_given(cpu, app)?, app)),
         None => None,
     };
+    let line_decides = given.as_ref().is_some_and(|(path, _)| {
+        let com = path.ends_with(".COM");
+        path.ends_with(".BAT")
+            || com
+                && cpu
+                    .peek_program_file(path)
+                    .is_some_and(|file| dosvm::is_program(path, &file))
+    });
     // The program, its command line and the arguments in that.
     let (path, line, arguments, launch_name) = match (given, line) {
-        // COMMAND.COM gets a batch file's line and runs what that names:
-        // BAT.BAT with "ONLY.BAT a" runs ONLY.BAT. "BAT a" and a line of
-        // blanks give error 2 (fixtures/probe-application-name, lines.c).
-        (Some((path, _)), Some(line)) if path.ends_with(".BAT") => {
-            let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
+        // With a batch file or a DOS .COM, what the line names runs: BAT.BAT
+        // with "ONLY.BAT a" runs ONLY.BAT. "BAT a", "argv0 a" and a line
+        // that begins with a blank give error 2
+        // (fixtures/probe-application-name, lines.c).
+        (Some(_), Some(line)) if line_decides => {
+            let found = if line.starts_with([' ', '\t']) {
+                None
+            } else {
+                program_in_line(cpu, line)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
             let command_line = found.command_line(line);
             (found.path, command_line, found.args, found.name)
         }

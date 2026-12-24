@@ -34,10 +34,11 @@ isn't found, and nor is an empty one: error 2. A directory gives error 5,
 and a file without an extension 1157. Any other extension starts.
 lpCurrentDirectory doesn't change where the program is looked for.
 
-A batch file as lpApplicationName (`lines.c`) runs what the command line
-names, with its extension: `BAT.BAT` with the line `ONLY.BAT a` runs
-ONLY.BAT. `BAT a`, `argv0 a b` and a blank line give error 2. Without a
-command line, BAT.BAT itself runs.
+With a batch file or a DOS .COM as lpApplicationName (`lines.c`), what the
+command line names runs: `BAT.BAT` with the line `ONLY.BAT a` runs
+ONLY.BAT, and with `INCUR a` INCUR.EXE. A line whose first word finds
+nothing (`BAT a`, `DOSC a`, `argv0 a`), one of blanks and one that begins
+with a blank give error 2. Without a command line the file itself runs.
 
 With the name in the command line, CreateProcessA looks in the calling
 program's directory, the current one, the system directory, the Windows
@@ -45,23 +46,26 @@ directory and PATH's, and adds `.EXE`. A relative path such as
 `RUNSUB\INRUN.EXE` is looked for in each of them too. WinExec does the
 same.
 
-ShellExecuteExA and FindExecutableA look in the directory they are given,
-or the current one without it, and then in the system directory, the
-Windows directory and PATH's. They don't look in the calling program's,
-nor in the current one when they are given another, even one that isn't
-there.
+ShellExecuteExA and FindExecutableA look for programs, and ShellExecuteExA
+for documents too, in the directory they are given, or the current one
+without it, and then in the system directory, the Windows directory and
+PATH's. They don't look in the calling program's, nor in the current one
+when they are given another, even one that isn't there. (IEXPLORE.EXE is found through App Paths besides, as
+`fixtures/probe-iexplore-exe` shows.) With a directory that isn't there,
+ShellExecuteExA starts the program in the root of its drive, and with a
+drive that isn't there it answers 5. A Windows program without parameters
+gets a blank after its quoted path, and a DOS program an empty tail.
 
-MSVCRT.DLL's `_spawnv` looks in the current directory alone. A name
-without an extension gets `.COM` before `.EXE`. `_spawnvp` goes on to
-PATH's directories. Neither looks in the calling program's directory, nor
-in the system or Windows directory unless PATH has it, and Windows 98
-SE's own PATH has `C:\WINDOWS` (`fixtures/probe-win98-environment`).
-
-`_spawnl` of `ONLY` finds ONLY.BAT, and starts it if argv[0] is
-`ONLY.BAT`. With `ONLY` there it fails, as CreateProcessA does. A `.CMD`
-file never starts. Microsoft's C runtime library reference ("_spawn,
-_wspawn Functions") says that PATH isn't searched for a name with a drive
-or a slash.
+MSVCRT.DLL's `_spawnl`, `_spawnv`, `_execl` and `_execv` look in the
+current directory alone. A name without an extension gets `.COM`, `.EXE`,
+`.BAT` and `.CMD` in turn, but a batch file starts only if argv[0] names
+one with its extension, and a `.CMD` never. `C:INCUR.EXE` isn't found.
+`_spawnlp`, `_spawnvp`, `_execlp` and `_execvp` go on to PATH's
+directories. None of them looks in the calling program's directory, nor
+in the Windows directory unless PATH has it, which Windows 98 SE's own
+PATH does (`fixtures/probe-win98-environment`). Microsoft's C runtime
+library reference ("_spawn, _wspawn Functions") says that PATH isn't
+searched for a name with a drive or a slash.
 
 ## Where rust-dos differs
 
@@ -71,10 +75,11 @@ or a slash.
   `_spawnvp` looks there after PATH's directories, whatever PATH is.
 - A batch file with a line that names another batch file that isn't there
   (`NONE.BAT a`): Windows' CreateProcessA succeeds and nothing runs.
-  rust-dos gives error 2.
-- ShellExecuteExA with a directory that isn't there starts a program that
-  it finds elsewhere in `C:\`. rust-dos starts it in the current
-  directory.
+  rust-dos gives error 2. A batch file in the calling program's own
+  directory isn't found there on Windows either, and rust-dos runs it.
+- ShellExecuteExA doesn't look in App Paths.
+- A DOS program with an `.EXE` as lpApplicationName wasn't tried. rust-dos
+  runs it with any command line.
 
 ## Running it
 
