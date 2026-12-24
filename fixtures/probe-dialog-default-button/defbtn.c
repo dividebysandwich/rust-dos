@@ -5,7 +5,9 @@
  * WM_GETDLGCODE, BM_SETSTYLE and WM_SETFOCUS that the controls get while
  * it opens, then the look of each push button, the focus and DM_GETDEFID,
  * then sends the key and logs the WM_COMMAND it makes. Edit and rich edit
- * controls show which keys they leave to the dialog. */
+ * controls show which keys they leave to the dialog. The dialog's own
+ * DM_GETDEFID and DM_SETDEFID are logged too. In the last cases a dialog
+ * has a child dialog with buttons 16 and 17. */
 #include <windows.h>
 #include <string.h>
 
@@ -36,6 +38,12 @@ typedef struct {
     int hidden;   /* the dialog has no WS_VISIBLE, WM_INITDIALOG shows it */
     int modeless;
     int vk;       /* 0: Enter */
+    int move;     /* the first button's WM_SETFOCUS: 1 SetFocus, 2 WM_NEXTDLGCTL to the second */
+    int look;     /* WM_INITDIALOG gives this button BS_DEFPUSHBUTTON */
+    int child;    /* the last two controls are in a child dialog: 1 plain, 2 with DS_CONTROL */
+    int childno;  /* the child's WM_INITDIALOG returns FALSE */
+    int late;     /* the child is made once the dialog is open */
+    int control;  /* the dialog itself has DS_CONTROL */
 } CASE;
 
 static const CASE cases[] = {
@@ -77,13 +85,45 @@ static const CASE cases[] = {
     KEYS("rich edit 2, lines", R2, MULTI),
     KEYS("rich edit 2, lines, read-only", R2, MULTI | ES_READONLY),
     KEYS("rich edit 2, lines, ES_WANTRETURN", R2, MULTI | ES_WANTRETURN),
+#define PD {{B, PUSH, 6}, {B, DEF, 7}}
+    {"push button and default push button, WM_NEXTDLGCTL to the first, TRUE", PD, 0, 0, 6},
+    {"push button and default push button, WM_NEXTDLGCTL to the first, FALSE", PD, 1, 0, 6},
+    {"push button given the look and default push button", PD, 0, 0, 0, 0, 0, 0, 0, 0, 6},
+    {"push button given the look and default push button, FALSE", PD, 1, 0, 0, 0, 0, 0, 0, 0, 6},
+    {"push button and push button given the look", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 0, 7},
+    {"two push buttons, WM_SETFOCUS of the first calls SetFocus", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 1},
+    {"two push buttons, WM_SETFOCUS of the first sends WM_NEXTDLGCTL", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 2},
+    {"push button and default push button, WM_SETFOCUS of the first calls SetFocus", PD, 0, 0, 0, 0, 0, 0, 0, 1},
+#define CH(a, b, c) {{B, PUSH, 6}, {B, a, 7}, {B, b, 16}, {B, c, 17}}
+#define CHILD(n, no, kind, childno, late) \
+    {"child dialog with push buttons" n, CH(DEF, PUSH, PUSH), no, 0, 0, 0, 0, 0, 0, 0, 0, kind, childno, late}, \
+    {"child dialog with a default push button" n, CH(DEF, PUSH, DEF), no, 0, 0, 0, 0, 0, 0, 0, 0, kind, childno, late}
+    CHILD("", 0, 1, 0, 0),
+    CHILD(", FALSE", 1, 1, 0, 0),
+    CHILD(", the child's FALSE", 0, 1, 1, 0),
+    CHILD(", made late", 0, 1, 0, 1),
+    CHILD(", DS_CONTROL", 0, 2, 0, 0),
+    CHILD(", DS_CONTROL, FALSE", 1, 2, 0, 0),
+    CHILD(", DS_CONTROL, made late", 0, 2, 0, 1),
+/* The focus goes into the child: the dialog's own buttons have no tab stop. */
+#define INSIDE(b, c) {{B, PUSH & ~WS_TABSTOP, 6}, {B, DEF & ~WS_TABSTOP, 7}, {B, b, 16}, {B, c, 17}}
+#define FIRST(n, no, childno) \
+    {"focus in the child, push buttons" n, INSIDE(PUSH, PUSH), no, 0, 0, 0, 0, 0, 0, 0, 0, 2, childno}, \
+    {"focus in the child, default push button first" n, INSIDE(DEF, PUSH), no, 0, 0, 0, 0, 0, 0, 0, 0, 2, childno}, \
+    {"focus in the child, default push button second" n, INSIDE(PUSH, DEF), no, 0, 0, 0, 0, 0, 0, 0, 0, 2, childno}
+    FIRST("", 0, 0),
+    FIRST(", FALSE", 1, 0),
+    FIRST(", the child's FALSE", 0, 1),
+    {"two push buttons, the dialog has DS_CONTROL", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
+    {"push button and default push button, the dialog has DS_CONTROL", PD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
+    {"two push buttons, the dialog has DS_CONTROL and is modeless", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1},
 };
 
 static HANDLE out;
 static const CASE *now;
 static HWND ctl[4];
 static WNDPROC old[4];
-static HWND dialog;
+static HWND dialog, child;
 static int logging, over, skip;
 
 static void say(const char *fmt, ...)
@@ -101,7 +141,7 @@ static void say(const char *fmt, ...)
 
 static int id_of(HWND w)
 {
-    return w ? w == dialog ? -2 : GetDlgCtrlID(w) : -1;
+    return w ? w == dialog ? -2 : w == child ? -3 : GetDlgCtrlID(w) : -1;
 }
 
 static LRESULT CALLBACK sub(HWND w, UINT m, WPARAM wp, LPARAM lp)
@@ -120,6 +160,10 @@ static LRESULT CALLBACK sub(HWND w, UINT m, WPARAM wp, LPARAM lp)
         say("  %d gets BM_SETSTYLE %X, %d", id_of(w), wp, lp);
     else if (logging && m == WM_SETFOCUS)
         say("  %d gets the focus", id_of(w));
+    if (logging && m == WM_SETFOCUS && w == ctl[0] && now->move == 1)
+        SetFocus(ctl[1]);
+    if (logging && m == WM_SETFOCUS && w == ctl[0] && now->move == 2)
+        SendMessageA(dialog, WM_NEXTDLGCTL, (WPARAM)ctl[1], TRUE);
     return r;
 }
 
@@ -135,18 +179,50 @@ static void look(void)
     say("%s", b);
 }
 
-static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+static DLGTEMPLATE *make(DWORD *mem, const CASE *k, int from, int to, DWORD style);
+
+/* Keep the controls from..to-1, which are in the dialog `w`. */
+static void watch(HWND w, int from, int to)
 {
     int i;
+    for (i = from; i < to; i++) {
+        ctl[i] = now->c[i].cls ? GetDlgItem(w, now->c[i].id) : NULL;
+        if (ctl[i])
+            old[i] = (WNDPROC)SetWindowLongA(ctl[i], GWL_WNDPROC, (LONG)sub);
+    }
+}
+
+static BOOL CALLBACK child_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    if (m == WM_INITDIALOG) {
+        child = w;
+        watch(w, 2, 4);
+        say("  the child's WM_INITDIALOG with %d, returns %d", id_of((HWND)wp), !now->childno);
+        return !now->childno;
+    }
+    if (logging && (m == DM_GETDEFID || m == DM_SETDEFID))
+        say("  the child gets %s", m == DM_GETDEFID ? "DM_GETDEFID" : "DM_SETDEFID");
+    if (logging && m == WM_COMMAND && (HIWORD(wp) == 0 || HIWORD(wp) == 1))
+        say("  the child's WM_COMMAND %d, %d from %d", LOWORD(wp), HIWORD(wp), lp ? id_of((HWND)lp) : 0);
+    return m == WM_COMMAND;
+}
+
+static void make_child(HWND w)
+{
+    static DWORD mem[256];
+    DWORD style = WS_CHILD | WS_VISIBLE | (now->child == 2 ? DS_CONTROL : 0);
+    DLGTEMPLATE *t = make(mem, now, 2, 4, style);
+    t->y = 48;
+    CreateDialogIndirectParamA(GetModuleHandleA(NULL), t, w, child_proc, 0);
+}
+
+static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
     (void)lp;
     switch (m) {
     case WM_INITDIALOG:
         dialog = w;
-        for (i = 0; i < 4; i++) {
-            ctl[i] = now->c[i].cls ? GetDlgItem(w, now->c[i].id) : NULL;
-            if (ctl[i])
-                old[i] = (WNDPROC)SetWindowLongA(ctl[i], GWL_WNDPROC, (LONG)sub);
-        }
+        watch(w, 0, now->child ? 2 : 4);
         say("  WM_INITDIALOG with %d", id_of((HWND)wp));
         logging = 1;
         if (now->hidden)
@@ -157,12 +233,20 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             SetFocus(GetDlgItem(w, now->focus));
         if (now->next)
             SendMessageA(w, WM_NEXTDLGCTL, (WPARAM)GetDlgItem(w, now->next), TRUE);
+        if (now->look)
+            SendMessageA(GetDlgItem(w, now->look), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE);
+        if (now->child && !now->late)
+            make_child(w);
         say("  returns %d", !now->no);
-        SetTimer(w, 1, 400, NULL);
+        SetTimer(w, now->late ? 3 : 1, 400, NULL);
         return !now->no;
     case WM_TIMER:
         KillTimer(w, wp);
-        if (wp == 1) {
+        if (wp == 3) {
+            say("  the child is made");
+            make_child(w);
+            SetTimer(w, 1, 400, NULL);
+        } else if (wp == 1) {
             logging = 0;
             look();
             logging = 1;
@@ -177,6 +261,11 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 EndDialog(w, 0);
         }
         return TRUE;
+    case DM_GETDEFID:
+    case DM_SETDEFID:
+        if (logging)
+            say("  the dialog gets %s", m == DM_GETDEFID ? "DM_GETDEFID" : "DM_SETDEFID");
+        return FALSE;
     case WM_COMMAND:
         if (logging && (HIWORD(wp) == 0 || HIWORD(wp) == 1))
             say("  WM_COMMAND %d, %d from %d", LOWORD(wp), HIWORD(wp), lp ? id_of((HWND)lp) : 0);
@@ -192,32 +281,28 @@ static WORD *text(WORD *p, const char *s)
     return p;
 }
 
-static void run(const CASE *k)
+/* The template of a dialog with the controls from..to-1 of `k`. */
+static DLGTEMPLATE *make(DWORD *mem, const CASE *k, int from, int to, DWORD style)
 {
-    static DWORD mem[512];
     DLGTEMPLATE *t = (DLGTEMPLATE *)mem;
     WORD *p = (WORD *)(t + 1);
     int i;
-    now = k;
-    over = logging = 0;
-    dialog = NULL;
-    memset(ctl, 0, sizeof ctl);
-    memset(mem, 0, sizeof mem);
-    t->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | (k->hidden ? 0 : WS_VISIBLE);
+    memset(mem, 0, 256 * sizeof *mem);
+    t->style = style;
     t->x = 20;
     t->y = 20;
     t->cx = 160;
-    t->cy = 100;
+    t->cy = (short)(style & WS_CHILD ? 46 : 100);
     *p++ = 0;
     *p++ = 0;
     p = text(p, "defbtn");
-    for (i = 0; i < 4 && k->c[i].cls; i++) {
+    for (i = from; i < to && k->c[i].cls; i++) {
         DLGITEMTEMPLATE *c;
         p = (WORD *)(((DWORD)p + 3) & ~3);
         c = (DLGITEMTEMPLATE *)p;
         c->style = k->c[i].style;
         c->x = 10;
-        c->y = (short)(5 + i * 22);
+        c->y = (short)(5 + (i - from) * 22);
         c->cx = 100;
         c->cy = 18;
         c->id = (WORD)k->c[i].id;
@@ -225,7 +310,20 @@ static void run(const CASE *k)
         p = text(p, k->c[i].cls[0] == 'B' ? "b" : "");
         *p++ = 0;
     }
-    t->cdit = (WORD)i;
+    t->cdit = (WORD)(i - from);
+    return t;
+}
+
+static void run(const CASE *k)
+{
+    static DWORD mem[256];
+    DLGTEMPLATE *t;
+    now = k;
+    over = logging = 0;
+    dialog = child = NULL;
+    memset(ctl, 0, sizeof ctl);
+    t = make(mem, k, 0, k->child ? 2 : 4,
+             WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | (k->hidden ? 0 : WS_VISIBLE) | (k->control ? DS_CONTROL : 0));
     say("%s", k->name);
     if (k->modeless) {
         MSG m;
@@ -247,11 +345,12 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
     out = CreateFileA("C:\\DEFBTN.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
     LoadLibraryA("RICHED32.DLL");
     LoadLibraryA("RICHED20.DLL");
-    Sleep(1500);
-    /* Once unlogged: Windows' own desktop takes the focus from the first
-     * window while it starts. */
+    Sleep(8000);
+    /* Unlogged: Windows' own desktop takes the focus from the first
+     * windows while it starts. */
     skip = 1;
-    run(&cases[0]);
+    for (i = 0; i < 4; i++)
+        run(&cases[0]);
     skip = 0;
     for (i = 0; i < (int)(sizeof cases / sizeof *cases); i++)
         run(&cases[i]);

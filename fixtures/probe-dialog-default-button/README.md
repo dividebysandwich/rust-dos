@@ -31,18 +31,26 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
 - In a program whose header expects Windows 3.x, 16-bit or 32-bit, a push
   button that gets the focus gets the look and Enter presses it too, but
   the template's default button keeps its look beside it.
-- An edit or rich edit control with several lines keeps Enter for itself,
-  read-only ones too, so Enter does nothing on a wizard page that opens
-  with the focus in one.
+- In an ordinary dialog, an edit or rich edit control with several lines
+  and no ES_WANTRETURN passes Enter on, read-only ones too: the default
+  button gets the focus and is pressed. On a page of a wizard or a property
+  sheet, Enter in one does nothing.
 - On a page of a property sheet, a push button that has the focus is the
-  sheet's default button. A wizard gives its own default button the focus
-  when the page has only a push button.
+  sheet's default button. If the template makes it a default push button,
+  it and the sheet's OK both have the look, the sheet's DM_GETDEFID gives
+  OK, and Enter presses the page's button. A wizard gives its own default
+  button the focus when the page has only a push button or a static
+  control.
 
 The logs named `-rust-dos.txt` are rust-dos's. `sheet` differs in the last
-point: Enter presses the sheet's OK or Finish button there. Both versions
-of `def16` give the same log as Windows, line for line. `defbtn`, and
-`defbtn-3` like it, differs from Windows only in the messages: every look,
-focus, DM_GETDEFID and WM_COMMAND is the same. rust-dos sends fewer
+point. A wizard page's push button keeps the focus there, and Enter presses
+it if the template makes it a default push button, where Windows presses
+Finish. On a wizard page with only a static control nothing has the focus,
+and Enter does nothing. On a property sheet's page with a push button that
+isn't a default one, the log has Enter pressing the sheet's OK. Both
+versions of `def16` give the same log as Windows, line for line. `defbtn`,
+and `defbtn-3` like it, differs from Windows only in the messages: every
+look, focus, DM_GETDEFID and WM_COMMAND is the same. rust-dos sends fewer
 WM_GETDLGCODEs and BM_SETSTYLEs when a key moves the focus from an edit
 control and when WM_INITDIALOG sends WM_NEXTDLGCTL, some WM_GETDLGCODEs
 come in another order, and a rich edit control's lacks DLGC_WANTTAB (2).

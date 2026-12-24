@@ -161,6 +161,9 @@ const IDC_SUNKEN_LINE: u32 = 12326;
 const IDC_SUNKEN_LINEHEADER: u32 = 12327;
 
 const DM_SETDEFID: u32 = 0x0401;
+const BM_SETSTYLE: u32 = 0x00F4;
+const DLGC_DEFPUSHBUTTON: u32 = 0x0010;
+const DLGC_UNDEFPUSHBUTTON: u32 = 0x0020;
 const DWL_MSGRESULT: u32 = 0;
 const DLGC_WANTMESSAGE: u32 = 0x0004;
 const TCM_INSERTITEMA: u32 = 0x1307;
@@ -239,6 +242,8 @@ const T_ISDLG: u16 = 35;
 const T_ISDLG_K: u16 = 36;
 const T_RESULT_LAST: u16 = 37;
 const T_HELP: u16 = 38;
+const T_INIT_FOCUS: u16 = 39;
+const T_INIT_FOCUS_K: u16 = 40;
 
 /// A page of a sheet.
 #[derive(Clone, Debug, Default)]
@@ -1729,6 +1734,7 @@ fn init(cpu: &mut Cpu, hwnd: u32, id: u32) -> Option<u32> {
     }
     s.ops.push(then_op(T_INIT_TABS, &[id]));
     s.ops.push(then_op(T_INIT_LAYOUT, &[id]));
+    s.ops.push(then_op(T_INIT_FOCUS, &[id]));
     // Wizards set their focus themselves.
     s.result = (!wizard(&sheet)) as u32;
     put(cpu, id, sheet);
@@ -1809,6 +1815,47 @@ fn init_end(cpu: &mut Cpu, id: u32) -> Vec<Op> {
         Arg::V(0),
     )];
     ops.extend(unchanged(cpu, id, 0));
+    ops
+}
+
+/// The control that a property sheet opens with the focus on, asked
+/// whether it is a push button.
+fn init_focus(cpu: &mut Cpu, id: u32) -> Vec<Op> {
+    let Some(sheet) = get(cpu, id).filter(|sheet| !wizard(sheet)) else {
+        return Vec::new();
+    };
+    let control = dialog::first_tab_stop(cpu, sheet.hwnd);
+    if control == 0 {
+        return Vec::new();
+    }
+    vec![
+        send(cpu, control, WM_GETDLGCODE, 0, Arg::V(0)),
+        then_op(T_INIT_FOCUS_K, &[id, control]),
+    ]
+}
+
+/// A push button gets the focus from the sheet, whose WM_INITDIALOG then
+/// returns FALSE: a plain one becomes the default button in OK's place,
+/// and one that the page's template made a default button keeps its look
+/// beside OK's. In a dialog of the program's own, the button would lose
+/// it to OK (fixtures/probe-dialog-default-button, sheet.c and defbtn.c,
+/// on Windows 98 SE). Another control gets the focus from the dialog
+/// manager.
+fn init_focus_button(cpu: &mut Cpu, id: u32, c: &mut Ctx) -> Vec<Op> {
+    let (code, control) = (c.last, c.word(1));
+    let Some(sheet) = get(cpu, id) else {
+        return Vec::new();
+    };
+    if code & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) == 0 {
+        return Vec::new();
+    }
+    c.result = 0;
+    let mut ops = vec![user(cpu, "SetFocus", &[control])];
+    if code & DLGC_UNDEFPUSHBUTTON != 0 {
+        let button = user32::user(cpu).window(control).map_or(0, |w| w.id);
+        ops.push(send(cpu, sheet.hwnd, DM_SETDEFID, button, Arg::V(0)));
+        ops.push(send(cpu, control, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
+    }
     ops
 }
 
@@ -2230,6 +2277,8 @@ pub fn then(cpu: &mut Cpu, t: u16, c: &mut Ctx) -> Vec<Op> {
         T_INIT_TABS => init_tabs(cpu, id, c),
         T_INIT_LAYOUT => init_layout(cpu, id),
         T_INIT_END => init_end(cpu, id),
+        T_INIT_FOCUS => init_focus(cpu, id),
+        T_INIT_FOCUS_K => init_focus_button(cpu, id, c),
         T_SC_BEGIN => sc_begin(cpu, id, c),
         T_SC_PLACE => sc_place(cpu, id, c),
         T_SC_RESULT => sc_result(cpu, id, c),

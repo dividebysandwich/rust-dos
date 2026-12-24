@@ -1646,13 +1646,14 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 return goto(114);
             }
-            if value != 0 && (style & DS_CONTROL == 0 || style & WS_VISIBLE != 0) {
+            if value != 0 && style & DS_CONTROL == 0 {
                 // TRUE asks for the first control with WS_TABSTOP, which
                 // WM_INITDIALOG may have changed. It gets the focus as
                 // DEFDLG_SetFocus gives it, so an edit control's text
                 // starts selected, as on Windows 98. A SetFocus of the
                 // dialog procedure's own, which returns FALSE, selects
-                // nothing.
+                // nothing. A DS_CONTROL dialog takes no focus as it opens,
+                // visible or not (fixtures/probe-dialog-default-button).
                 let focus = next_tab(state, hwnd, 0, false);
                 update_info(state, hwnd, |i| i.focus = focus);
                 if focus != 0 {
@@ -2305,10 +2306,6 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         // control, or a button that had the look already, the dialog's
         // default button has it. In a Windows 3.x program nothing loses
         // the look. The messages are Windows 98 SE's.
-        //
-        // A default push button on a page of a property sheet keeps its
-        // look beside the sheet's own, so that Enter presses the page's
-        // (fixtures/probe-dialog-default-button/sheet.c).
         650 => send(cpu, t.var(S_NEW), WM_GETDLGCODE, 0, 0, 651),
         651 => {
             t.set(S_CODE, value);
@@ -2322,13 +2319,10 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if value & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) == 0 {
                 return goto(655);
             }
-            let new = t.var(S_NEW);
-            if value & DLGC_DEFPUSHBUTTON != 0 && parent_of(user(cpu), new) != hwnd {
-                return goto(658);
-            }
             let mut list = Vec::new();
             dialog_controls(user(cpu), hwnd, &mut list);
             // From the focused control around to it.
+            let new = t.var(S_NEW);
             let at = list.iter().position(|&w| w == new).unwrap_or(0);
             list.rotate_left(at);
             set_list(t, &list);
