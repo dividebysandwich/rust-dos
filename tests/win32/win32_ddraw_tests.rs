@@ -4345,10 +4345,12 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "released");
 }
 
-/// A game's window in exclusive mode at 800x600 with a primary surface,
-/// minimized and restored: the screen's size at each step.
-fn restored_ddraw_mode_program() -> (Vec<u8>, u32) {
+/// A game's window in exclusive mode with a primary surface, at 800x600
+/// if it `sets` a mode, minimized and restored: the screen's size at each
+/// step, and whether the surface is lost at the end.
+fn restored_ddraw_mode_program(sets: bool) -> (Vec<u8>, u32) {
     const S_SHOW_WINDOW: usize = 16;
+    const S_DISPATCH_MESSAGE: usize = 17;
     const SW_MINIMIZE: u32 = 6;
     const SW_RESTORE: u32 = 9;
     let mut d = screen_data();
@@ -4356,7 +4358,7 @@ fn restored_ddraw_mode_program() -> (Vec<u8>, u32) {
     let dlls = [
         SCREEN_USER32,
         ("DDRAW.DLL", &["DirectDrawCreate"][..]),
-        ("USER32.DLL", &["ShowWindow"][..]),
+        ("USER32.DLL", &["ShowWindow", "DispatchMessageA"][..]),
     ];
     program(&dlls, &d, |a, l| {
         let mut c = Calls { next: 0 };
@@ -4366,42 +4368,61 @@ fn restored_ddraw_mode_program() -> (Vec<u8>, u32) {
         let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
         c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
         let mode = [Arg::I(800), Arg::I(600), Arg::I(16)];
-        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        if sets {
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        } else {
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        }
         let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
         c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
         screen_metrics(a, l, &mut c)?;
         for show in [SW_MINIMIZE, SW_RESTORE] {
             c.api(a, l, S_SHOW_WINDOW, &[Arg::Val(HWND), Arg::I(show)])?;
-            let none = Arg::I(WM_USER);
-            let peek = [Arg::At(MSG), Arg::I(0), none, none, Arg::I(PM_REMOVE)];
+            // Every message in the queue.
+            let any = Arg::I(0);
+            let peek = [Arg::At(MSG), any, any, any, Arg::I(PM_REMOVE)];
+            let (mut next, mut empty) = (a.create_label(), a.create_label());
+            a.set_label(&mut next)?;
             c.api(a, l, S_PEEK_MESSAGE, &peek)?;
+            a.test(eax, eax)?;
+            a.jz(empty)?;
+            c.api(a, l, S_DISPATCH_MESSAGE, &[Arg::At(MSG)])?;
+            a.jmp(next)?;
+            a.set_label(&mut empty)?;
             screen_metrics(a, l, &mut c)?;
         }
+        c.com(a, l, FRONT, S_IS_LOST, &[])?;
         finish(a, l)
     })
 }
 
-/// Whose mode a game's window comes back to depends on the display
-/// driver (`fixtures/probe-ddraw-deactivate`): with S3's for the ViRGE
-/// Windows 98 SE has the game's mode again, with 3dfx's for the Voodoo3
-/// the desktop's. On main it was the desktop's with both, and Hopkins
-/// FBI, which sets its mode only once, drew stripes across the desktop.
+/// A game's window that is restored has the game's mode again, and its
+/// surface is lost, as on Windows 98 SE with S3's and 3dfx's drivers
+/// (`fixtures/probe-ddraw-deactivate`). On main the desktop's mode stayed,
+/// and Hopkins FBI, which sets its mode only once, drew stripes across the
+/// desktop. A game in the desktop's mode keeps its surface.
 #[test]
-fn a_restored_window_has_its_mode_again_on_the_virge() {
+fn a_restored_window_has_its_mode_again() {
     use rust_dos::video::adapter::Adapter;
-    for (adapter, after) in [
-        (Adapter::S3Virge, [800, 600]),
-        (Adapter::Voodoo3, [640, 480]),
+    const DDERR_SURFACELOST: u32 = 0x8876_01C2;
+    for (adapter, sets) in [
+        (Adapter::S3, true),
+        (Adapter::S3Virge, true),
+        (Adapter::Voodoo3, true),
+        (Adapter::S3Virge, false),
     ] {
-        let (program, data) = restored_ddraw_mode_program();
+        let (program, data) = restored_ddraw_mode_program(sets);
         let mut cpu = machine("restored_ddraw_mode", program);
         *cpu.bus.vga.adapter = adapter;
         run_until_done(&mut cpu, data);
-        let r = results(&mut cpu, data, 15);
+        let r = results(&mut cpu, data, 18);
+        let own = if sets { [800, 600] } else { [640, 480] };
         assert_eq!(r[1..5], [0; 4], "{adapter:?}: {r:?}");
-        assert_eq!(r[5..7], [800, 600], "{adapter:?}: the game's");
-        assert_eq!(r[9..11], [640, 480], "{adapter:?}: minimized");
-        assert_eq!(r[13..15], after, "{adapter:?}: restored");
+        assert_eq!(r[5..7], own, "{adapter:?}: the game's");
+        assert_eq!(r[10..12], [640, 480], "{adapter:?}: minimized");
+        assert_eq!(r[15..17], own, "{adapter:?}: restored");
+        let lost = if sets { DDERR_SURFACELOST } else { 0 };
+        assert_eq!(r[17], lost, "{adapter:?}: the surface");
     }
 }
 

@@ -733,6 +733,9 @@ const APP_PROC: usize = 3;
 const APP_MSG: usize = 4;
 const APP_WP: usize = 6;
 const APP_LP: usize = 7;
+/// The wParam and lParam of the WM_DISPLAYCHANGE that `WINDOW_REACTIVATE`
+/// has to send; 0 for none.
+const APP_NOTICE: usize = 8;
 
 /// DirectDraw's procedure took WM_ACTIVATEAPP for the window of
 /// exclusive mode; the task returns what the program's procedure does.
@@ -750,13 +753,13 @@ const APP_LP: usize = 7;
 /// DirectDraw makes the window cover the screen (SetWindowPos with
 /// SWP_NOZORDER and SWP_NOACTIVATE) and topmost (HWND_TOPMOST,
 /// SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE), and then the program's
-/// procedure gets WM_ACTIVATEAPP. Its surfaces restore in whichever
-/// mode it is. Whose mode that is depends on the display driver: S3's
-/// ViRGE driver has the program's again before WM_ACTIVATEAPP comes, and
-/// 3dfx's keeps the desktop's, so that the program has to set its own.
-/// `fixtures/probe-ddraw-deactivate` found all of this on Windows 98 SE
-/// with both cards (#3220, #4204). The other cards weren't probed and
-/// keep the desktop's.
+/// procedure gets WM_ACTIVATEAPP. In between the program's mode is set
+/// again, and the windows get WM_DISPLAYCHANGE once the window covers the
+/// screen. Its surfaces stay lost until it restores them.
+/// `fixtures/probe-ddraw-deactivate` found this on Windows 98 SE with an
+/// S3 Trio64, a ViRGE and three setups of a Voodoo3 (#3220, #4204). The
+/// mode set again is that of the object's primary surface: a program that
+/// released it keeps the desktop's.
 ///
 /// In exclusive mode in the desktop's mode, which the object didn't set,
 /// GDI gets the screen and its palette back, and every window is painted
@@ -878,52 +881,68 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"
             ));
             let after_dos = crate::win32::dosvm::deactivated_by_dos(&cpu.bus.win32, queue);
-            let s3 = *cpu.bus.vga.adapter == crate::video::adapter::Adapter::S3Virge;
-            if after_dos || s3 && moves {
-                crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
-                // The windows get WM_DISPLAYCHANGE before this one gets
-                // WM_ACTIVATEAPP, as in `dosscr.c`'s logs and
-                // `probe-ddraw-deactivate`'s on the ViRGE.
+            crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+            let again = moves && !display::has_primary_mode(cpu, id);
+            if after_dos || again {
+                // The windows get WM_DISPLAYCHANGE once the window covers
+                // the screen, before it gets WM_ACTIVATEAPP, as in
+                // `probe-ddraw-deactivate`'s logs.
                 let (_, notice) = user32::sysparams::holding_notice(cpu, |cpu| {
-                    super::display::primary_mode_again(cpu, id)
+                    display::primary_mode_again(cpu, id)
                 });
                 if let Some((wparam, lparam)) = notice {
-                    let message = [
-                        user32::message::HWND_BROADCAST,
-                        user32::sysparams::WM_DISPLAYCHANGE,
-                        wparam,
-                        lparam,
-                    ];
-                    let notify = user32::address_of(cpu, "SendNotifyMessageA");
-                    return Next::call(notify, &message, 9);
+                    t.set(APP_NOTICE, wparam);
+                    t.set(APP_NOTICE + 1, lparam);
                 }
             }
             t.step = 10;
             app_step(cpu, t, value)
         }
-        (9 | 10, WINDOW_REACTIVATE) => {
+        (10, WINDOW_REACTIVATE) => {
             show_primary_palette(cpu, id);
             if !moves {
-                return deliver(cpu, t, 3);
+                t.step = 2;
+                return app_step(cpu, t, value);
             }
             // With a device window that DirectDraw made, the focus window
             // stays where the program put it, and the device window,
-            // hidden as the activation left, is shown again.
-            if let Some(device) = made_device_window(cpu, id) {
-                let args = [device, SW_SHOWNA];
-                return Next::call(user32::address_of(cpu, "ShowWindow"), &args, 2);
-            }
+            // hidden as the activation left, covers the screen and is
+            // shown again.
+            let (window, next) = match made_device_window(cpu, id) {
+                Some(device) => (device, 8),
+                None => (hwnd, 1),
+            };
             let (w, h) = user32::sysparams::screen_size(cpu);
             let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-            let args = [hwnd, 0, 0, 0, w as u32, h as u32, flags];
-            Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 1)
+            let args = [window, 0, 0, 0, w as u32, h as u32, flags];
+            Next::call(user32::address_of(cpu, "SetWindowPos"), &args, next)
         }
+        (8, WINDOW_REACTIVATE) => match made_device_window(cpu, id) {
+            Some(device) => {
+                let args = [device, SW_SHOWNA];
+                Next::call(user32::address_of(cpu, "ShowWindow"), &args, 2)
+            }
+            None => {
+                t.step = 2;
+                app_step(cpu, t, value)
+            }
+        },
         (1, WINDOW_REACTIVATE) => {
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
             let args = [hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags];
             Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 2)
         }
-        (2, WINDOW_REACTIVATE) => deliver(cpu, t, 3),
+        (2, WINDOW_REACTIVATE) if t.var(APP_NOTICE) != 0 => {
+            let message = [
+                user32::message::HWND_BROADCAST,
+                user32::sysparams::WM_DISPLAYCHANGE,
+                t.var(APP_NOTICE),
+                t.var(APP_NOTICE + 1),
+            ];
+            let notify = user32::address_of(cpu, "SendNotifyMessageA");
+            Next::call(notify, &message, 9)
+        }
+        (2 | 9, WINDOW_REACTIVATE) => deliver(cpu, t, 3),
         _ => Next::Done(value),
     }
 }

@@ -627,10 +627,18 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
-/// The DirectDraw object `id` has the screen again after a DOS program
-/// took it: the mode of its primary surface is set again, with its
-/// palette, as Windows 98 SE's DirectDraw does when the window is
-/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
+/// Whether the display has the mode of the primary surface of the
+/// DirectDraw object `id`, or that has none: nothing to set again.
+pub fn has_primary_mode(cpu: &mut Cpu, id: u32) -> bool {
+    let mode = display_mode(cpu);
+    primary_of(cpu, id).is_none_or(|(own, _)| own == mode)
+}
+
+/// The DirectDraw object `id` has the screen again after a DOS program or
+/// another program's window took it: the mode of its primary surface is
+/// set again, with its palette, as Windows 98 SE's DirectDraw does when
+/// the window is restored (fixtures/probe-dos-child-suspended,
+/// `dosscr.c`, and fixtures/probe-ddraw-deactivate).
 pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
     let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
         return;
