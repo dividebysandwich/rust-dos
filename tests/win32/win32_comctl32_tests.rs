@@ -147,6 +147,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetModuleHandleA",
             "InterlockedExchange",
             "FindResourceA",
+            "LoadLibraryA",
             "LoadResource",
             "SizeofResource",
         ],
@@ -5807,6 +5808,57 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(inside, outside, "in the brush the window is erased with");
     assert_eq!(r[25], 0, "a range that runs backwards doesn't play");
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
+}
+
+/// SHELL32's clips open by their numbers and give the control their size.
+/// They come from the module that made the control, as on Windows 98 SE
+/// (fixtures/probe-shell-avi), or from the one that ACM_OPEN's wParam
+/// names, as Microsoft's reference of ACM_OPEN says. On main ACM_OPEN returned 0,
+/// and Delphi's TAnimate raised "Cannot open AVI.". It finds the resource
+/// itself too.
+#[test]
+fn an_animation_control_opens_the_shells_clips() {
+    use Arg::*;
+    const ACM_OPENA: u32 = 0x0464;
+    const S_ANIMATE: u32 = 0x260;
+    const S_SHELL: u32 = 0x280;
+    const S_AVI: u32 = 0x2A0;
+    const RECT: u32 = FREE;
+    const RECT2: u32 = FREE + 0x10;
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, S_ANIMATE, b"SysAnimate32\0");
+    put(&mut d, S_SHELL, b"SHELL32.DLL\0");
+    put(&mut d, S_AVI, b"AVI\0");
+    let style = I(WS_CHILD | WS_VISIBLE);
+    let control = |instance: Arg| {
+        let place = [I(10), I(10), I(5), I(5)];
+        let [x, y, w, h] = place;
+        let args = [I(0), At(S_ANIMATE), I(0), style, x, y, w, h, Res(1), I(7), instance, I(0)];
+        call("CreateWindowExA", &args)
+    };
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        call("LoadLibraryA", &[At(S_SHELL)]),
+        control(Res(2)),
+        send(3, ACM_OPENA, I(0), I(152)),
+        call("GetClientRect", &[Res(3), At(RECT)]),
+        control(I(0)),
+        send(6, ACM_OPENA, Res(2), I(160)),
+        call("GetClientRect", &[Res(6), At(RECT2)]),
+        send(6, ACM_OPENA, Res(2), I(153)),
+        call("FindResourceA", &[Res(2), I(152), At(S_AVI)]),
+        call("SizeofResource", &[Res(2), Res(10)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let (cpu, at) = run_machine(machine("shell_clips", exe), at);
+    let r = results(&cpu, at, calls.len());
+    let size = |at: u32| [peek(&cpu, at + 8), peek(&cpu, at + 12)];
+    assert_eq!((r[4], size(at + RECT)), (1, [48, 45]), "the control's module");
+    assert_eq!((r[7], size(at + RECT2)), (1, [272, 60]), "the module given");
+    assert_eq!(r[9], 0, "no such clip");
+    assert!(r[10] != 0 && r[11] > 0x100, "{:X}, {} bytes", r[10], r[11]);
 }
 
 /// The hot key control takes keys with the modifiers the thread's key
