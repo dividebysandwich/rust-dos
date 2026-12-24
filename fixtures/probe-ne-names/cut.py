@@ -57,6 +57,7 @@ write("NOORD.DLL", dll, bare[:-2], bare[-2:] + junk)
 write("NAME.DLL", dll, bare[:-4], bare[-4:] + junk)
 write("FILEEND.DLL", dll, bare)
 write("PASTONE.DLL", dll, bare, over=1)
+write("WHOLPAST.DLL", dll, table, over=40)
 write("PASTEND.DLL", dll, bare, over=40)
 write("OFFEND.DLL", dll, bare, past=4096)
 # Tables of 32 bytes, the size in BIVBX102.DLL. Windows gives memory in
@@ -72,3 +73,4 @@ for name, kept, after in [
 program = read("impord.exe")
 write("IMPCUT.EXE", program, program[2][:-1], b"\x04JUNK\x01\x00\x00")
 write("IMPPAST.EXE", program, program[2][:-1], over=40)
+write("IMPOFF.EXE", program, program[2][:-1], past=4096)

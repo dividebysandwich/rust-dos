@@ -15,8 +15,8 @@ static void put(LPCSTR text) {
     _lwrite(out, "\r\n", 2);
 }
 
-/* Fill the memory that Windows may read a table into, so that what it
- * finds after one isn't 0 by chance. */
+/* Fill free memory with 55h, which makes a 0 by chance after a table
+ * less likely. Whether Windows reads the table into it isn't known. */
 static void fill(void) {
     static HGLOBAL blocks[300];
     int n;
@@ -72,7 +72,7 @@ static void start(LPCSTR what, LPCSTR program, LPCSTR dll) {
     OpenFile(FOLDER "NRESIMP.TXT", &of, OF_DELETE);
     fill();
     result = WinExec(program, SW_SHOWNOACTIVATE);
-    until = GetTickCount() + 2000;
+    until = GetTickCount() + 5000;
     while (GetTickCount() < until)
         while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
     in = _lopen(FOLDER "NRESIMP.TXT", READ);
@@ -112,6 +112,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     look("32 bytes, no empty name", FOLDER "FULL32.DLL");
     look("32 bytes, cut in the last ordinal", FOLDER "ORD32.DLL");
     look("the size runs 1 byte past the file", FOLDER "PASTONE.DLL");
+    look("the empty name is there, the size runs past the file", FOLDER "WHOLPAST.DLL");
     look("the size runs 40 bytes past the file", FOLDER "PASTEND.DLL");
     look("the table starts past the file", FOLDER "OFFEND.DLL");
     start("import by ordinal, whole table", FOLDER "IMPORD.EXE", FOLDER "WHOLE.DLL");
@@ -127,9 +128,20 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
           FOLDER "PASTEND.DLL");
     start("a program with no empty name", FOLDER "IMPCUT.EXE", FOLDER "WHOLE.DLL");
     start("a program whose size runs past the file", FOLDER "IMPPAST.EXE", FOLDER "WHOLE.DLL");
+    start("a program whose table starts past the file", FOLDER "IMPOFF.EXE", FOLDER "WHOLE.DLL");
+    start("from COMMAND.COM, a whole table", "COMMAND.COM /C " FOLDER "IMPORD.EXE",
+          FOLDER "WHOLE.DLL");
+    start("from COMMAND.COM, no empty name", "COMMAND.COM /C " FOLDER "IMPCUT.EXE",
+          FOLDER "WHOLE.DLL");
+    start("from COMMAND.COM, the size runs past the file", "COMMAND.COM /C " FOLDER "IMPPAST.EXE",
+          FOLDER "WHOLE.DLL");
     icons(instance, "a program with a whole table", FOLDER "IMPORD.EXE");
     icons(instance, "a program with no empty name", FOLDER "IMPCUT.EXE");
     icons(instance, "a program whose size runs past the file", FOLDER "IMPPAST.EXE");
+    icons(instance, "a program whose table starts past the file", FOLDER "IMPOFF.EXE");
+    icons(instance, "a DLL with a whole table", FOLDER "WHOLE.DLL");
+    icons(instance, "a DLL with no empty name", FOLDER "FULL32.DLL");
+    icons(instance, "a DLL whose size runs past the file", FOLDER "PASTEND.DLL");
     put("done");
     _lclose(out);
     return 0;

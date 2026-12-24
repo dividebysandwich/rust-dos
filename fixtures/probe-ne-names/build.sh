@@ -16,6 +16,7 @@ wlink option quiet system windows_dll name nresdll.dll file nresdll.obj \
     option description "'names'" export NONRES.2, RESIDENT.3 resident
 python icon.py nresimp.ico
 wrc -q -r -bt=windows nresimp.rc
+wrc -q nresimp.res nresdll.dll
 wcl -q -c -bt=windows -zW -ml -fo=impord.obj nresimp.c
 wlink option quiet system windows name impord.exe file impord.obj \
     import NONRES NRESDLL.2

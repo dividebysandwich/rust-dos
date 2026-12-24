@@ -11,15 +11,15 @@ int FAR PASCAL NONRES(void);
 #endif
 
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show) {
-    char text[40];
+    char text[80];
     HFILE out = _lcreat("C:\\PRB\\NRESIMP.TXT", 0);
     (void)instance, (void)previous, (void)line, (void)show;
-    /* A call of an import that Windows couldn't resolve would end the
-     * program with a message. */
+    /* An import that Windows couldn't resolve isn't called: what a call
+     * does isn't known here. */
     if (GetProcAddress(GetModuleHandle("NRESDLL"), EXPORT))
         wsprintf(text, "starts, its import gives %d", NONRES());
     else
-        lstrcpy(text, "starts without its import");
+        lstrcpy(text, "starts, GetProcAddress doesn't find its import");
     _lwrite(out, text, lstrlen(text));
     _lclose(out);
     return 0;

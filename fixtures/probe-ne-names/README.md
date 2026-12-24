@@ -7,18 +7,19 @@ probe records what Windows 98 SE does with such modules.
 
 ## The program
 
-`cut.py` makes 14 variants of `nresdll.dll`, whose function NONRES has
+`cut.py` makes 15 variants of `nresdll.dll`, whose function NONRES has
 its name in the table and whose RESIDENT has its in the table of resident
 names. Each variant has its table at the end of the file.
 
 - Two tables are whole, and one of these has a second name, JUNK.
 - The header's size cuts nine: at the empty name, in or before the last
   ordinal, in the last name, and with the file ending there.
-- Three of the nine are 32 bytes, the size in BIVBX102.DLL. Windows
-  gives memory in steps of 32 bytes, so a block for such a table has
-  nothing over in which a 0 could end it.
-- Two run past the end of the file, by 1 and by 40 bytes, and one starts
-  4096 bytes past it.
+- Three of the nine are 32 bytes, the size in BIVBX102.DLL. GlobalAlloc
+  gives 32 bytes for that size, and more for the other cut sizes
+  (`fixtures/probe-win16-globaldosalloc`), so a table read into such a
+  block would have nothing after it.
+- Three run past the end of the file: by 1 byte, by 40, and by 40 with
+  the empty name there. One starts 4096 bytes past it.
 
 JUNK has NONRES's ordinal, so GetProcAddress finds it wherever Windows
 reads the name, as the whole table with JUNK shows. Where the size cuts
@@ -28,13 +29,14 @@ which the module doesn't have.
 
 `nresprb.c` loads each variant, calls NONRES by its name and by its
 ordinal and RESIDENT by its name, and looks JUNK up. Before each load it
-fills 300 blocks of memory with 55h and frees them, so that a 0 after
-the table isn't there by chance. Then it starts `impord.exe` and
-`impname.exe`, which import NONRES by ordinal and by name, with some of
-the variants as their NRESDLL.DLL. It also starts two copies of
-`impord.exe` whose own table is cut or runs past the end of the file,
-and counts their icons with ExtractIcon. The results go to
-`C:\PRB\NRESPRB.TXT`.
+fills 300 blocks of memory with 55h and frees them, which makes a 0 by
+chance after the table less likely. Whether Windows reads the table into
+that memory isn't known. Then it starts `impord.exe` and `impname.exe`,
+which import NONRES by ordinal and by name, with some of the variants as
+their NRESDLL.DLL. It also starts copies of `impord.exe` whose own table
+is cut, runs past the end of the file or starts past it, some of them
+through COMMAND.COM too, and counts the icons of programs and DLLs with
+ExtractIcon. The results go to `C:\PRB\NRESPRB.TXT`.
 
 `build.sh` builds it all with Open Watcom 2.0 beta (the build of
 2026-10-01). The variants go to `C:\PRB` on the guest.
@@ -47,9 +49,9 @@ and counts their icons with ExtractIcon. The results go to
   (`results-rust-dos-main.txt`) and the pull request's branch at
   2dc182771 (`results-rust-dos-branch.txt`).
 
-With a `--put` for each DLL that `cut.py` makes and for the four programs
-`IMPORD.EXE`, `IMPNAME.EXE`, `IMPCUT.EXE` and `IMPPAST.EXE`, as for
-`WHOLE.DLL`:
+With a `--put` for each DLL that `cut.py` makes and for the programs
+`IMPORD.EXE`, `IMPNAME.EXE`, `IMPCUT.EXE`, `IMPPAST.EXE` and
+`IMPOFF.EXE`, as for `WHOLE.DLL`:
 
 ```
 rust-dos-lock shared --name guest-probe-ne-names -- \
@@ -69,17 +71,22 @@ rust-dos-lock shared --name guest-probe-ne-names -- \
 - The table ends where the header's size says. JUNK is found inside the
   table and not after it.
 - A last ordinal without its high byte still works, with 0 for that
-  byte. It is neither the 1 that follows in the file nor, in the table
-  of 32 bytes, what an earlier block of memory held.
+  byte, where the next byte in the file is 1.
 - A last name that is cut, or that has no byte of its ordinal, isn't
   found.
 - Where the table runs past the end of the file, even by a byte, no name
   in it is found, not even NONRES, which is there whole.
 - A program that imports a function by ordinal gets it from each of the
   variants tried. One that imports it by a name that isn't found starts
-  all the same, without the function.
-- A program whose own table is cut or runs past the end of the file
-  starts, and ExtractIcon finds its icon.
+  too. It asks GetProcAddress for the name before it calls its import,
+  gets nothing and leaves the call out, so what the import itself holds
+  isn't known.
+- A program whose own table is cut, runs past the end of the file or
+  starts past it starts, from COMMAND.COM too. ExtractIcon finds the icon
+  of such programs and of DLLs whose table is cut or runs past the end.
 
-The branch gives the same results. Main refuses each module and program
-whose table is cut or runs past the end of the file.
+The branch gives the same results but for the three programs started
+through COMMAND.COM, which don't run on rust-dos with a whole table
+either: that is #4218's matter. Main loads the variants whose table is
+whole, and no other. It starts and finds no icon in a program with a
+table that isn't, and a program whose NRESDLL.DLL has one writes nothing.

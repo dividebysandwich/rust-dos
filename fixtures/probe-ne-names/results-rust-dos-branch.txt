@@ -10,6 +10,7 @@ no empty name, at the end of the file: loads; NONRES gives 7, ordinal 2 7, RESID
 32 bytes, no empty name: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
 32 bytes, cut in the last ordinal: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
 the size runs 1 byte past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+the empty name is there, the size runs past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
 the size runs 40 bytes past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
 the table starts past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
 import by ordinal, whole table: starts, its import gives 7
@@ -17,11 +18,19 @@ import by ordinal, cut before the last ordinal: starts, its import gives 7
 import by ordinal, the size runs past the file: starts, its import gives 7
 import by name, whole table: starts, its import gives 7
 import by name, 32 bytes, no empty name: starts, its import gives 7
-import by name, cut before the last ordinal: starts without its import
-import by name, the size runs past the file: starts without its import
+import by name, cut before the last ordinal: starts, GetProcAddress doesn't find its import
+import by name, the size runs past the file: starts, GetProcAddress doesn't find its import
 a program with no empty name: starts, its import gives 7
 a program whose size runs past the file: starts, its import gives 7
+a program whose table starts past the file: starts, its import gives 7
+from COMMAND.COM, a whole table: writes nothing
+from COMMAND.COM, no empty name: writes nothing
+from COMMAND.COM, the size runs past the file: writes nothing
 a program with a whole table: ExtractIcon counts 1, the first is there
 a program with no empty name: ExtractIcon counts 1, the first is there
 a program whose size runs past the file: ExtractIcon counts 1, the first is there
+a program whose table starts past the file: ExtractIcon counts 1, the first is there
+a DLL with a whole table: ExtractIcon counts 1, the first is there
+a DLL with no empty name: ExtractIcon counts 1, the first is there
+a DLL whose size runs past the file: ExtractIcon counts 1, the first is there
 done
