@@ -73,9 +73,9 @@ pub struct Display {
     /// When the last flip of the primary surface shows, by the clock's
     /// nanoseconds.
     pub flip_at: u64,
-    /// The buffer that flip takes off the screen: its offset in video
-    /// memory, and until when the flip holds surfaces, by the clock's
-    /// nanoseconds.
+    /// The buffer that flip takes off the screen, or that a flip refused
+    /// since was to show (`flip_refused_to`): its offset in video memory,
+    /// and until when the flip holds surfaces, by the clock's nanoseconds.
     leaving: crate::savestate::Since<{ LEAVING_SAVED }, (u32, u64)>,
     /// The polls of that flip, or of the 3D-only card's pending swap,
     /// that found it still to show: calls of Flip, GetFlipStatus or Lock.
@@ -188,6 +188,16 @@ pub fn flip_refused(cpu: &mut Cpu) {
     }
 }
 
+/// The Voodoo3's driver refused a flip to the buffer at `offset` of video
+/// memory, with one still to show: from then on it holds that buffer, and
+/// no longer the one that is still on the screen
+/// (`fixtures/probe-flip-chains`).
+pub fn flip_refused_to(cpu: &mut Cpu, offset: u32) {
+    if let Some((_, until)) = leaving(cpu) {
+        *state(cpu).display.leaving = (offset, until);
+    }
+}
+
 /// When the display has taken its picture of the last flip of the primary
 /// surface, by the clock's nanoseconds, while it hasn't: a few
 /// microseconds after the flip shows. A flip that waits for the last one
@@ -266,8 +276,7 @@ pub fn flip_unshown(cpu: &mut Cpu) -> Option<u64> {
 /// flip as the ViRGE's does (`fixtures/probe-flip-chains`). Here the queue
 /// holds one, and the second waits: the display goes over to a flip's
 /// buffer at once, so of two flips in a frame it would never show the
-/// first.
-/// An attached back buffer's caps don't count.
+/// first. An attached back buffer's caps don't count.
 ///
 /// The Banshee does as the Voodoo3 does, and the ToadForce, which stands
 /// for GeForce-class cards, refuses no flip of any chain. Neither was

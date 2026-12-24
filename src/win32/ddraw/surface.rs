@@ -2237,12 +2237,15 @@ pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// surface's flips, or fail if it isn't to wait.
 ///
 /// Until the retrace that shows one begins, the Voodoo3's driver holds the
-/// textures, the buffer that is still on the screen and the front one,
-/// which the flip has yet to show. Of a chain made with DDSCAPS_3DDEVICE it
-/// holds the other back buffers too, and at 16 bits every surface in video
-/// memory (`fixtures/probe-flip-chains`). The ToadForce, whose card wasn't
-/// probed, holds the buffer on the screen and the front one of any chain. A
-/// surface in system memory is the program's own. S3's drivers hold the
+/// textures and the surfaces with DDSCAPS_3DDEVICE, of the chain or not,
+/// the buffer that is still on the screen and the front one, which the flip
+/// has yet to show. A flip it refuses meanwhile makes it hold the buffer
+/// that was to be shown instead of the one on the screen
+/// (`display::flip_refused_to`). At 16 bits a chain made with
+/// DDSCAPS_3DDEVICE holds every surface in video memory
+/// (`fixtures/probe-flip-chains`). The ToadForce, whose card wasn't probed,
+/// holds the buffer on the screen and the front one of any chain. A surface
+/// in system memory is the program's own. S3's drivers hold the
 /// buffer that is still on the screen, from blits to it and 3D drawing too
 /// (`drawing_held`). The other cards, which weren't probed, hold none.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
@@ -2260,8 +2263,7 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         return None;
     }
     let (leaving, until) = display::leaving(cpu)?;
-    // The Voodoo3's: that of a texture at 8 bits is a judgement.
-    if card && caps & DDSCAPS_TEXTURE != 0 {
+    if card && caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE) != 0 {
         return Some(until);
     }
     let cpu = &*cpu;
@@ -2278,8 +2280,7 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         Some(f) => st.surface(f),
         None => exclusive_primary(st),
     }?;
-    let buffers = front.is_some() && chain.caps[0] & DDSCAPS_3DDEVICE != 0;
-    (buffers || display::flips_always_wait(cpu, chain)).then_some(until)
+    display::flips_always_wait(cpu, chain).then_some(until)
 }
 
 /// The primary surface of the DirectDraw object in exclusive mode, which is
@@ -2621,16 +2622,13 @@ pub const DDFLIP_DONOTWAIT: u32 = 0x20;
 /// retrace, and a flip that doesn't wait fails the same way while a swap
 /// waits.
 pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let s = args.first().and_then(|&this| surface_of(cpu, this).ok());
-    let s = s.and_then(|(_, id)| state(cpu).surface(id).cloned());
-    let always_waits = s.is_some_and(|s| display::flips_always_wait(cpu, &s));
-    flip_waiting(cpu, args, always_waits)
+    flip_waiting(cpu, args, false)
 }
 
-/// `flip`, which waits for the last one whatever its flags if
-/// `always_waits`. Direct3D 8's Present doesn't: what it does with flips
-/// still to show wasn't probed.
-pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u32> {
+/// `flip`, or Direct3D 8's Present (`presents`), which waits for the last
+/// one only as its flags say: what it does with flips still to show wasn't
+/// probed.
+pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], presents: bool) -> Option<u32> {
     let [this, target, flags] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
@@ -2736,25 +2734,37 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
     // and fails or waits as its flags say, unless it is a copy: with S3's
     // drivers that is done when Flip returns, and none is refused. The
     // Voodoo3 has shown the last once the retrace has begun, or if that was
-    // a copy, and the flip only waits then.
-    let refuses = screen::is_card(cpu) && !display::flips_always_wait(cpu, &s);
+    // a copy, and the flip only waits then. A flip with DDFLIP_NOVSYNC
+    // fails or waits there too with one still to show.
+    let none_refused = display::flips_always_wait(cpu, &s);
+    let refuses = screen::is_card(cpu) && !none_refused;
     let pending = match refuses {
         true => display::flip_unshown(cpu),
         false => display::flip_pending(cpu),
     };
-    let always_waits = always_waits
+    let always_waits = none_refused && !presents
         || copies && display::flips_as_s3(cpu)
         || refuses && pending.is_none();
     let vsync = flags & DDFLIP_NOVSYNC == 0 || display::flips_as_s3(cpu);
+    let checks = match vsync {
+        true => always_waits || pending.is_some(),
+        false => refuses && !presents && pending.is_some(),
+    };
     if primary
-        && vsync
-        && (always_waits || pending.is_some())
+        && checks
         && let Some(taken) = display::picture_pending(cpu).max(pending)
     {
         // Flip runs again when the display has that picture: the call that
         // ends the wait stands for the polls until then, the last of which
         // flips.
-        return still_to_show(cpu, taken, wait || always_waits);
+        let waits = wait || always_waits;
+        if refuses && !waits {
+            let to = order.get(1).and_then(|&m| state(cpu).surface(m));
+            if let Some(to) = to.map(|s| s.bits) {
+                display::flip_refused_to(cpu, to);
+            }
+        }
+        return still_to_show(cpu, taken, waits);
     }
     // A flip of the primary surface is a frame, which the frame rate cap
     // may hold back (`frame_held`): one waiting for the retrace shows
