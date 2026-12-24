@@ -2254,9 +2254,11 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes
   that came in one call, and `run_writes` the writes in those runs. Each
-  triangle the built-in Glide draws is a run, and so is each row of its
-  grLfbWriteRegion, except a 16-bit pixel alone in its dword at either
-  end of the row, which is a bus write of its own. A run is split after
+  row of the built-in Glide's grLfbWriteRegion is a run, except a 16-bit
+  pixel alone in its dword at either end of the row, which is a bus
+  write of its own. So is each triangle it draws, unless
+  `whole_triangles` counts it: a Banshee or Voodoo3 with no swap waiting
+  takes a triangle whole, with no register writes. A run is split after
   each write that the machine has to act on first, such as one that
   waits for a full FIFO. The bus reads the held swap and the emulated
   time once for a run.

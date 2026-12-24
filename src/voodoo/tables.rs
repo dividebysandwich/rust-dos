@@ -257,6 +257,30 @@ pub fn float_to_int64(data: u32, fixedbits: i32) -> i64 {
     if data & 0x8000_0000 != 0 { result.wrapping_neg() } else { result }
 }
 
+/// `float_to_int32` of `v` with `BITS` of fraction. A value that fits is
+/// the product cut off towards zero, which the host's own conversion
+/// gives; one that doesn't, or NaN, goes the long way.
+#[inline]
+pub fn to_fixed32<const BITS: i32>(v: f32) -> i32 {
+    let scaled = v * (1u64 << BITS) as f32;
+    if scaled.abs() < (1u32 << 31) as f32 {
+        scaled as i32
+    } else {
+        float_to_int32(v.to_bits(), BITS)
+    }
+}
+
+/// `float_to_int64` of `v`, the same way.
+#[inline]
+pub fn to_fixed64<const BITS: i32>(v: f32) -> i64 {
+    let scaled = v * (1u64 << BITS) as f32;
+    if scaled.abs() < (1u64 << 63) as f32 {
+        scaled as i64
+    } else {
+        float_to_int64(v.to_bits(), BITS)
+    }
+}
+
 /// Four ARGB texels weighed by the 8-bit fractions `u` and `v`, two
 /// components at a time as the original does it in 32-bit arithmetic.
 #[inline]
@@ -284,6 +308,22 @@ mod tests {
         assert_eq!(float_to_int32(0.0f32.to_bits(), 12), 0);
         assert_eq!(float_to_int64(0.5f32.to_bits(), 32), 1 << 31);
         assert_eq!(float_to_int64(3.0f32.to_bits(), 32), 3 << 32);
+    }
+
+    /// The quick conversions against the registers' own, at every
+    /// exponent with either sign: zeros, denormals, infinities and NaNs,
+    /// and the values about the edges of what fits.
+    #[test]
+    fn floats_convert_as_the_float_registers_do() {
+        for high in 0..=0x1FFu32 {
+            for mantissa in [0, 1, 2, 0x3F_FFFF, 0x40_0000, 0x55_5555, 0x7F_FFFE, 0x7F_FFFF] {
+                let bits = high << 23 | mantissa;
+                let v = f32::from_bits(bits);
+                assert_eq!(to_fixed32::<4>(v), float_to_int32(bits, 4), "{bits:08X}");
+                assert_eq!(to_fixed32::<12>(v), float_to_int32(bits, 12), "{bits:08X}");
+                assert_eq!(to_fixed64::<32>(v), float_to_int64(bits, 32), "{bits:08X}");
+            }
+        }
     }
 
     #[test]
