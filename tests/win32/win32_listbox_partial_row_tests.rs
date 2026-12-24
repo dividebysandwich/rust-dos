@@ -429,6 +429,26 @@ fn a_drag_out_of_a_list_scrolls_a_row_or_a_column_each_time() {
             c.check(top + 1, true);
         }
         c.send(WM_LBUTTONUP, 0, point(105, 20));
+        // Columns of 150 pixels: none is whole.
+        c.list(LBS_MULTICOLUMN);
+        c.send(WM_LBUTTONDOWN, 1, point(10, 20));
+        for top in [2, 4, 6, 8, 8] {
+            c.send(WM_MOUSEMOVE, 1, point(105, 20));
+            c.top_row(top);
+            c.send(LB_GETCURSEL, 0, 0);
+            c.check(top + 1, true);
+        }
+        c.send(WM_LBUTTONUP, 0, point(105, 20));
+        // Rows of any height, here two whole ones of 15 pixels.
+        c.list(LBS_OWNERDRAWVARIABLE);
+        c.send(WM_LBUTTONDOWN, 1, point(10, 20));
+        for top in (1..=8).chain([8]) {
+            c.send(WM_MOUSEMOVE, 1, point(10, 45));
+            c.top_row(top);
+            c.send(LB_GETCURSEL, 0, 0);
+            c.check((top + 2).min(9), true);
+        }
+        c.send(WM_LBUTTONUP, 0, point(10, 45));
     });
     assert_eq!(run("drag", program), 0);
 }

@@ -43,7 +43,8 @@ It writes `C:\PRB\PARTIAL.TXT`, ended by `done`. Run it with
   doesn't show. At the end of the list one more move shows the last item.
   Above the list each move takes the item that scrolls in. To the right and
   the left of a list of several columns it does the same with columns.
-  LBS_NOSEL, LBS_EXTENDEDSEL and LBS_MULTIPLESEL change nothing in this.
+  Lists with LBS_NOSEL, LBS_EXTENDEDSEL, LBS_MULTIPLESEL and
+  LBS_OWNERDRAWVARIABLE scroll and move the caret in the same way.
 - **LBS_NOSEL.** LB_SETCURSEL returns the index and scrolls,
   LB_GETCURSEL and LB_GETSEL give it, and clicks and the arrow keys change
   it. LB_SETCARETINDEX works until an item is current, and LB_SETSEL never
@@ -59,6 +60,4 @@ It writes `C:\PRB\PARTIAL.TXT`, ended by `done`. Run it with
 rust-dos differs in how it asks an owner to draw: Windows sends
 WM_DRAWITEM with ODA_SELECT for the items that change, before
 LB_SETCURSEL returns. rust-dos draws the list again with the next
-WM_PAINT, with ODA_DRAWENTIRE. In a list with LBS_OWNERDRAWVARIABLE a drag
-downwards goes to the item under the ones that fit, where Windows goes one
-further (heights of 20).
+WM_PAINT, with ODA_DRAWENTIRE.

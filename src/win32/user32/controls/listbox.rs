@@ -1414,19 +1414,9 @@ impl Ctx {
         } else if y >= l.height {
             dir = 3;
         }
-        if dir == 0 || dir == 3 && l.style & LBS_OWNERDRAWVARIABLE != 0 {
-            let mut index = l.item_from_point(x, y);
-            if index == -1 {
-                index = l.focus;
-            }
-            if dir == 3 {
-                index = l.top + l.current_page_size();
-                if index == l.focus {
-                    index += 1;
-                }
-                index = index.min(l.count() - 1);
-            }
-            if index != self.l.focus {
+        if dir == 0 {
+            let index = l.item_from_point(x, y);
+            if index != -1 && index != l.focus {
                 self.move_caret(cpu, index, false);
             }
             return;
@@ -1449,9 +1439,10 @@ impl Ctx {
         let index = match dir {
             1 => l.top,
             2 => l.top + row,
-            3 => l.top + l.page,
+            3 => l.top + l.current_page_size(),
             _ => {
-                let whole = (l.width / l.column_width.max(1)).max(1);
+                // None, with a column wider than the list.
+                let whole = l.width / l.column_width.max(1);
                 let last = (l.count() - 1) / l.page.max(1) * l.page;
                 (l.top + l.page * whole).min(last) + row
             }
