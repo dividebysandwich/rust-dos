@@ -118,7 +118,7 @@ static void suspended(int priority)
     HANDLE t[2];
     DWORD id;
     int i, at_leave, later, resumed;
-    order_at = 0;
+    arrived = order_at = 0;
     for (i = 0; i < 2; i++) {
         go[i] = CreateEventA(NULL, FALSE, FALSE, NULL);
         t[i] = CreateThread(NULL, 0, waiter, (void *)i, 0, &id);
@@ -153,7 +153,7 @@ static void only_suspended(void)
     HANDLE t, other;
     DWORD id;
     int entered_other, resumed;
-    order_at = 0;
+    arrived = order_at = 0;
     inside = 0;
     go[0] = CreateEventA(NULL, FALSE, TRUE, NULL);
     EnterCriticalSection(&section);
@@ -182,7 +182,7 @@ static void resumed_early(void)
     HANDLE t[2];
     DWORD id;
     int i;
-    order_at = 0;
+    arrived = order_at = 0;
     EnterCriticalSection(&section);
     for (i = 0; i < 2; i++) {
         go[i] = CreateEventA(NULL, FALSE, TRUE, NULL);
@@ -260,7 +260,7 @@ static void crowd(const char *name, LPTHREAD_START_ROUTINE run, int a, int b, in
 {
     HANDLE t[3];
     int priority[3], i;
-    DWORD id, end;
+    DWORD id, end, took, began = GetTickCount();
     priority[0] = a;
     priority[1] = b;
     priority[2] = c;
@@ -276,12 +276,13 @@ static void crowd(const char *name, LPTHREAD_START_ROUTINE run, int a, int b, in
     while ((int)(end - GetTickCount()) > 0)
         ;
     stop = 1;
+    took = GetTickCount() - began;
     WaitForMultipleObjects(3, t, TRUE, 10000);
     line("%s, priorities %d %d %d, 2 s: entries %s %s %s", name, a, b, c,
          entered[0] > 20 ? "many" : entered[0] ? "few" : "none",
          entered[1] > 20 ? "many" : entered[1] ? "few" : "none",
          entered[2] > 20 ? "many" : entered[2] ? "few" : "none");
-    line("  counts %ld %ld %ld", entered[0], entered[1], entered[2]);
+    line("  counts %ld %ld %ld, over after %lu ms", entered[0], entered[1], entered[2], took);
     for (i = 0; i < 3; i++)
         CloseHandle(t[i]);
 }
@@ -414,7 +415,7 @@ static void resume_and_enter(int priority)
  * before it has run: whether another thread can enter then. */
 static void suspended_after(void)
 {
-    int i, other_in = 0, had_run = 0, at_end = 0;
+    int i, other_in = 0, had_run = 0, stayed = 0, at_end = 0;
     DWORD id;
     for (i = 0; i < 20; i++) {
         HANDLE t, other;
@@ -428,8 +429,8 @@ static void suspended_after(void)
         had_run += in_count;
         other = CreateThread(NULL, 0, once, NULL, 0, &id);
         Sleep(100);
-        if (!in_count)
-            other_in += inside;
+        stayed += in_count == 0;
+        other_in += inside;
         ResumeThread(t);
         WaitForSingleObject(t, 5000);
         WaitForSingleObject(other, 5000);
@@ -437,8 +438,8 @@ static void suspended_after(void)
         CloseHandle(t);
         CloseHandle(other);
     }
-    line("waiter suspended right after the leave: it had been in %d of 20 times, else another thread got in %d times; "
-         "both in at the end %d times", had_run, other_in, at_end);
+    line("waiter suspended right after the leave: it had been in %d of 20 times; 100 ms later it hadn't %d times, and "
+         "another thread had %d times; both in at the end %d times", had_run, stayed, other_in, at_end);
 }
 
 /* Three threads wait, those of `stopped` suspended at the leave.
@@ -449,7 +450,7 @@ static void places(int stopped_a, int stopped_b, int resumed_first)
     HANDLE t[3];
     DWORD id;
     int i;
-    order_at = 0;
+    arrived = order_at = 0;
     order[0] = order[1] = order[2] = -1;
     EnterCriticalSection(&section);
     for (i = 0; i < 3; i++) {
@@ -512,7 +513,7 @@ static void queue(int a, int b, int c)
 {
     HANDLE t[3];
     int priority[3], i;
-    DWORD id, end;
+    DWORD id, end, took, began = GetTickCount();
     priority[0] = a;
     priority[1] = b;
     priority[2] = c;
@@ -529,9 +530,11 @@ static void queue(int a, int b, int c)
     while ((int)(end - GetTickCount()) > 0)
         ;
     stop = 1;
+    took = GetTickCount() - began;
     WaitForMultipleObjects(3, t, TRUE, 10000);
     line("threads that come back, priorities %d %d %d", a, b, c);
-    line("  counts %ld %ld %ld, passed over an earlier one %ld", entered[0], entered[1], entered[2], passed);
+    line("  counts %ld %ld %ld, passed over an earlier one %ld, over after %lu ms", entered[0], entered[1], entered[2],
+         passed, took);
     line("  waits over 5 ms %ld %ld %ld, the longest %ld %ld %ld ms", long_waits[0], long_waits[1], long_waits[2],
          longest_wait[0], longest_wait[1], longest_wait[2]);
     for (i = 0; i < 3; i++)

@@ -714,8 +714,7 @@ pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 }
 
 /// The threads of the running process that wait for the section `object`:
-/// each one's index and its place among them (`Wait::place`), those that
-/// are suspended included.
+/// each one's index and its place among them (`Wait::place`).
 fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '_ {
     let threads = win32.processes[win32.running].threads.iter().enumerate();
     threads.filter_map(move |(t, thread)| {
@@ -727,19 +726,18 @@ fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '
 /// LeaveCriticalSection's trap, after its code left the section and found
 /// other threads counted in (`LOCK` at 0 or below): the one that has
 /// waited for the section the longest gets it, whatever the threads'
-/// priorities, and if its priority is higher than the running thread's it
-/// runs before LeaveCriticalSection returns, as on Windows 98 SE
+/// priorities, as on Windows 98 SE
 /// (`fixtures/probe-critical-section-waiters`). Giving it to the first in
 /// the threads' order kept a thread out for good while two before it came
 /// back again and again: the one that reads NHL 2000's title film from the
-/// disc (#5183).
+/// disc (#5183). With none waiting yet, one was switched out between its
+/// count and its trap, and the hand-over is kept for the first to reach
+/// its trap (`critical_section_wait`).
 ///
-/// A suspended thread that came before it loses its place: once it is
-/// resumed, it comes to the section again, behind the threads that wait
-/// then, or gets in if the section is free. With no other thread waiting,
-/// or none waiting yet because one was switched out between its count and
-/// its trap, the hand-over is kept for the first to reach its trap
-/// (`critical_section_wait`).
+/// Windows 98 SE differs in three things, which the probe shows too
+/// (#5012): a thread of a higher priority runs before
+/// LeaveCriticalSection returns, one that is suspended is passed over, and
+/// the leaving thread can get the section back before one that waits.
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -748,25 +746,17 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     }
     let win32 = &mut cpu.bus.win32;
     let p = win32.running;
-    while let Some((t, _)) = waiters(win32, object).min_by_key(|&(_, place)| place) {
-        let threads = &mut win32.processes[p].threads;
-        leave_line(threads, object, t);
-        if threads[t].suspended > 0 {
-            thread::call_again(win32, (p, t));
-            continue;
-        }
-        let tib = threads[t].tib;
-        thread::end_wait(win32, (p, t), 0);
-        cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
-        cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
-        cpu.set_eax(0);
-        if thread::give_way_to_higher(cpu) {
-            return None;
-        }
+    let Some((t, _)) = waiters(win32, object).min_by_key(|&(_, place)| place) else {
+        cpu.bus
+            .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
         return Some(0);
-    }
-    cpu.bus
-        .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
+    };
+    let threads = &mut win32.processes[p].threads;
+    leave_line(threads, object, t);
+    let tib = threads[t].tib;
+    thread::end_wait(win32, (p, t), 0);
+    cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
+    cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
     Some(0)
 }
 

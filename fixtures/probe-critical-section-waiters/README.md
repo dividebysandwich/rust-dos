@@ -56,9 +56,9 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
   LeaveCriticalSection returns, 20 of 20 times each for priorities 1, 2
   and 15 above a main thread of 0. One of the same or a lower priority
   isn't.
-- With two such threads waiting, both are through before
-  LeaveCriticalSection returns, 20 of 20 times for each pair of
-  priorities.
+- With two such threads waiting, both had been in before
+  LeaveCriticalSection returned, 20 of 20 times for each pair of
+  priorities. Here the first one ends right after it leaves.
 - A higher priority of a thread further back doesn't count: behind a first
   one of priority 0 or -1, threads of 1, 2 and 15 didn't make it run
   before LeaveCriticalSection returned, but for 1 of 100 times.
@@ -72,25 +72,32 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
 - Only the leave counts for that. A thread that was suspended and resumed
   before the leave, or that is suspended behind the one that gets in, keeps
   its place.
-- A thread that got the section at the leave has it, even if it is
-  suspended before it runs: no other thread got in.
+- A thread of the leaving one's priority that got the section at the
+  leave has it before it runs: suspended right after the leave, it kept
+  another thread out for 100 ms, 20 of 20 times.
 - Leaving a section that the thread is in twice lets nobody in. The second
   leave does.
-- No thread is kept out in any of the crowds.
+- No thread is kept out in any of the crowds. Nor is the main thread, of
+  priority 0, by threads of a higher priority that hand the section round:
+  it ended each crowd, which it has to run for, after 2.0 to 3.8 s instead
+  of 2.
 - A thread that leaves the section and enters it again can get it back
   before those that wait. One of priority 2 that had been asleep did, 50 of
   50 times, and one of priority -1, 0 or 1 didn't. In the crowds of threads
-  that come back, a waiting thread was passed over in 6,550 of 7,074
+  that come back, a waiting thread was passed over in 6,569 of 6,741
   entries at equal priorities.
-
-In 2 of the 15 rounds of `three waiters`, the count of the threads that
-got in is 4 or 5, and their order is missing. Why isn't known. The other
-rounds of the same cases agree with each other.
 
 ## The built-in Windows
 
-`results-rust-dos.txt` is its log. It differs from Windows 98 SE's in one
-thing: a thread that leaves the section and enters it again never gets it
-back before one that waits (#5012). So the case with priority 2 gives 50,
-no thread that waits is passed over, and the numbers of entries are
-smaller, by far where a thread enters without a pause.
+`results-rust-dos.txt` is its log. The threads that wait get in in the
+order they came there too, and no thread is kept out. It differs in three
+things (#5012):
+
+- A thread of a higher priority that gets in doesn't run before
+  LeaveCriticalSection returns. It runs at the next timer event, or when
+  the leaving thread stops or its turn of 20 ms ends.
+- A suspended thread gets the section like any other, and nobody else is
+  in until it is resumed.
+- A thread that leaves the section and enters it again never gets it back
+  before one that waits. So the numbers of entries are smaller, by far
+  where a thread enters without a pause.

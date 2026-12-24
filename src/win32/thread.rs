@@ -667,7 +667,8 @@ fn next_where(win32: &Win32, after: Option<At>, pick: impl Fn(At) -> bool) -> Op
 pub fn reschedule(cpu: &mut Cpu) {
     let ctx = Context::of(cpu);
     save(cpu, ctx);
-    if resume_preempted(cpu) {
+    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
+        run(cpu, at, used);
         return;
     }
     let win32 = &cpu.bus.win32;
@@ -750,7 +751,8 @@ pub fn yield_turn(cpu: &mut Cpu) -> bool {
 /// Run the first thread that can run, or else the idle loop, with nothing
 /// running to save (its process ended).
 pub fn run_next(cpu: &mut Cpu) {
-    if resume_preempted(cpu) {
+    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
+        run(cpu, at, used);
         return;
     }
     match next_ready(&cpu.bus.win32, None) {
@@ -790,30 +792,6 @@ fn take_preempted(win32: &mut Win32, pick: impl Fn(&Win32, At) -> bool) -> Optio
         }
     }
     None
-}
-
-/// The running thread stopped: the thread it or an earlier one took the
-/// processor from goes on (`take_preempted`), and true. A ready thread of
-/// a higher priority than that one runs before it, as on Windows 98 SE: of
-/// two that wait for a critical section, both of a higher priority than
-/// the thread that leaves it, the first lets the second in, and both are
-/// done before the third goes on
-/// (`fixtures/probe-critical-section-waiters`).
-fn resume_preempted(cpu: &mut Cpu) -> bool {
-    let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) else {
-        return false;
-    };
-    let win32 = &mut cpu.bus.win32;
-    let thread = &win32.processes[at.0].threads[at.1];
-    let (id, priority) = (thread.id, thread.priority);
-    match higher(win32, priority).filter(|&next| Some(next) != current(win32)) {
-        Some(next) => {
-            win32.preempted.push((id, used));
-            enter(cpu, next);
-        }
-        None => run(cpu, at, used),
-    }
-    true
 }
 
 /// Run the idle loop, in the running process: no thread runs.
@@ -916,12 +894,12 @@ pub fn preempt(cpu: &mut Cpu) {
     }
 }
 
-/// A call made a thread ready (ResumeThread, or LeaveCriticalSection's
-/// hand-over): if one of a higher priority than the running thread is
-/// ready, it runs at once, as Windows gives the processor to the ready
-/// thread of the highest priority whenever one becomes ready, and true.
-/// The caller has set its result in EAX: the call returns when the running
-/// thread goes on, with the rest of its turn.
+/// A call made a thread ready (ResumeThread): if one of a higher priority
+/// than the running thread is ready, it runs at once, as Windows gives
+/// the processor to the ready thread of the highest priority whenever one
+/// becomes ready, and true. The caller has set its result in EAX: the
+/// call returns when the running thread goes on, with the rest of its
+/// turn.
 pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
     let win32 = &cpu.bus.win32;
     let Some((p, t)) = current(win32) else {
@@ -1309,16 +1287,6 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
     thread.ctx.gpr[EAX] = result;
     for id in wait.objects {
         win32.objects.release(id);
-    }
-}
-
-/// End the wait of the thread `at` so that it makes the call that waits
-/// again when it goes on: its trap runs once more.
-pub fn call_again(win32: &mut Win32, (p, t): At) {
-    let thread = &mut win32.processes[p].threads[t];
-    if thread.wait.is_some() {
-        thread.ctx.eip = thread.ctx.eip.wrapping_sub(super::TRAP_LEN);
-        end_wait(win32, (p, t), 0);
     }
 }
 
