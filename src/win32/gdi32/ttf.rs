@@ -553,6 +553,59 @@ impl Segment {
             Segment::Cubic(p) => p,
         }
     }
+
+    /// The segment as straight lines, eight for a curve.
+    fn lines(&self) -> Vec<[(f32, f32); 2]> {
+        let points = self.points();
+        let steps = if points.len() == 2 { 1 } else { 8 };
+        // De Casteljau's way to the point `i` steps along.
+        let at = |i: i32| {
+            let part = i as f32 / steps as f32;
+            let mut p = points.to_vec();
+            while p.len() > 1 {
+                p = (p.windows(2))
+                    .map(|w| {
+                        let mix = |a: f32, b: f32| a + (b - a) * part;
+                        (mix(w[0].0, w[1].0), mix(w[0].1, w[1].1))
+                    })
+                    .collect();
+            }
+            p[0]
+        };
+        (0..steps).map(|i| [at(i), at(i + 1)]).collect()
+    }
+}
+
+/// Where the line across the pixels at `y` is inside the outline `lines`,
+/// each part from left to right, with their points put in place by `place`.
+fn spans(
+    lines: &[[(f32, f32); 2]],
+    y: f32,
+    place: impl Fn((f32, f32)) -> (f32, f32),
+) -> Vec<(f32, f32)> {
+    let mut crossings: Vec<(f32, i32)> = lines
+        .iter()
+        .filter_map(|&[a, b]| {
+            let (a, b) = (place(a), place(b));
+            if (a.1 <= y) == (b.1 <= y) {
+                return None;
+            }
+            let x = a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1);
+            Some((x, if a.1 <= y { 1 } else { -1 }))
+        })
+        .collect();
+    crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut parts, mut winding, mut from) = (Vec::new(), 0, 0.0);
+    for (x, way) in crossings {
+        if winding == 0 {
+            from = x;
+        }
+        winding += way;
+        if winding == 0 {
+            parts.push((from, x));
+        }
+    }
+    parts
 }
 
 impl OutlinePen for Path {
@@ -594,9 +647,9 @@ impl Path {
     /// the pixel. A row is the return's second number of words, with a
     /// column to spare right of the glyph for a bold font's smear. A
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
-    /// return's fourth tells. With `thin`, a part of a row that covers no
-    /// pixel by half lights the most covered one, if that is covered by a
-    /// third, or the part, a slanted line's, is about half a pixel in all.
+    /// return's fourth tells. With `thin`, a part of the glyph that crosses
+    /// the middle of a row without lighting a pixel there lights the one at
+    /// its middle, as a TrueType rasterizer's dropout control does.
     fn fill(
         &self,
         stretch: f32,
@@ -644,31 +697,7 @@ impl Path {
             }
         }
         let top = top as i32;
-        // The most covered pixel of the run of covered ones that the
-        // rasterizer is in, where it is, and what the run covers in all: a
-        // stem's.
-        let mut run: Option<(f32, u32, u32, f32)> = None;
-        let faint = |most: f32, all: f32| most < 0.5 && (most >= 1.0 / 3.0 || all >= 0.45);
-        let mut stems = Vec::new();
         r.for_each_pixel_2d(|x, y, coverage| {
-            if thin {
-                let goes_on = coverage > 0.05 && x > 0;
-                if (!goes_on || run.is_some_and(|r| r.2 != y))
-                    && let Some((most, x, y, all)) = run.take()
-                    && faint(most, all)
-                {
-                    stems.push((x, y));
-                }
-                if goes_on {
-                    let (most, at, _, all) = run.unwrap_or((0.0, x, y, 0.0));
-                    let (most, at) = if coverage > most {
-                        (coverage, x)
-                    } else {
-                        (most, at)
-                    };
-                    run = Some((most, at, y, all + coverage));
-                }
-            }
             let row = top + y as i32;
             if coverage >= 0.5
                 && let Some(x) = x.checked_sub(1)
@@ -680,15 +709,19 @@ impl Path {
                 rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        if let Some((most, x, y, all)) = run
-            && faint(most, all)
-        {
-            stems.push((x, y));
-        }
-        for (x, y) in stems {
-            let (x, row) = (x as usize - 1, top + y as i32);
-            if x < MOST_WIDTH as usize && (0..height as i32).contains(&row) {
-                rows[row as usize * stride + x / 64] |= 1 << (x % 64);
+        if thin {
+            let place = |(x, y): (f32, f32)| (x * stretch - left, ascent as f32 - y);
+            let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
+            for (y, row) in rows.chunks_mut(stride).enumerate() {
+                for (from, to) in spans(&lines, y as f32 + 0.5, &place) {
+                    let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
+                    let last = 64 * stride as i32 - 1;
+                    let (first, end) = (from.floor() as i32, to.floor() as i32);
+                    if !(first.clamp(0, last)..=end.clamp(0, last)).any(lit) {
+                        let x = (((from + to) / 2.0).floor() as i32).clamp(0, last);
+                        row[x as usize / 64] |= 1 << (x % 64);
+                    }
+                }
             }
         }
         (rows, stride, left as i32, full > MOST_WIDTH)
@@ -877,6 +910,25 @@ pub(super) mod tests {
     /// The font `sample` makes.
     pub(in super::super) fn ttf(family: &str, symbol: bool) -> Vec<u8> {
         sample(family, symbol)
+    }
+
+    /// A thin slanted line, as the digit 2 has in Courier New, lights a
+    /// pixel in each row it goes through. In The Tower's fields it had
+    /// gaps, since it covers no pixel by half.
+    #[test]
+    fn a_thin_slanted_line_has_no_gaps() {
+        let mut path = Path::default();
+        path.move_to(0.0, 0.0);
+        path.line_to(7.0, 10.0);
+        path.line_to(7.5, 10.0);
+        path.line_to(0.5, 0.0);
+        path.close();
+        let (thin, stride, ..) = path.fill(0.8, 10, 10, true);
+        assert_eq!(stride, 1);
+        let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
+        assert_eq!(lit, [1; 10]);
+        let (plain, ..) = path.fill(0.8, 10, 10, false);
+        assert!(plain.contains(&0));
     }
 
     /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
