@@ -4345,6 +4345,66 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "released");
 }
 
+/// A game's window in exclusive mode at 800x600 with a primary surface,
+/// minimized and restored: the screen's size at each step.
+fn restored_ddraw_mode_program() -> (Vec<u8>, u32) {
+    const S_SHOW_WINDOW: usize = 16;
+    const SW_MINIMIZE: u32 = 6;
+    const SW_RESTORE: u32 = 9;
+    let mut d = screen_data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    let dlls = [
+        SCREEN_USER32,
+        ("DDRAW.DLL", &["DirectDrawCreate"][..]),
+        ("USER32.DLL", &["ShowWindow"][..]),
+    ];
+    program(&dlls, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (640, 480))?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, S_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        screen_metrics(a, l, &mut c)?;
+        for show in [SW_MINIMIZE, SW_RESTORE] {
+            c.api(a, l, S_SHOW_WINDOW, &[Arg::Val(HWND), Arg::I(show)])?;
+            let none = Arg::I(WM_USER);
+            let peek = [Arg::At(MSG), Arg::I(0), none, none, Arg::I(PM_REMOVE)];
+            c.api(a, l, S_PEEK_MESSAGE, &peek)?;
+            screen_metrics(a, l, &mut c)?;
+        }
+        finish(a, l)
+    })
+}
+
+/// Whose mode a game's window comes back to depends on the display
+/// driver (`fixtures/probe-ddraw-deactivate`): with S3's for the ViRGE
+/// Windows 98 SE has the game's mode again, with 3dfx's for the Voodoo3
+/// the desktop's. On main it was the desktop's with both, and Hopkins
+/// FBI, which sets its mode only once, drew stripes across the desktop.
+#[test]
+fn a_restored_window_has_its_mode_again_on_the_virge() {
+    use rust_dos::video::adapter::Adapter;
+    for (adapter, after) in [
+        (Adapter::S3Virge, [800, 600]),
+        (Adapter::Voodoo3, [640, 480]),
+    ] {
+        let (program, data) = restored_ddraw_mode_program();
+        let mut cpu = machine("restored_ddraw_mode", program);
+        *cpu.bus.vga.adapter = adapter;
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 15);
+        assert_eq!(r[1..5], [0; 4], "{adapter:?}: {r:?}");
+        assert_eq!(r[5..7], [800, 600], "{adapter:?}: the game's");
+        assert_eq!(r[9..11], [640, 480], "{adapter:?}: minimized");
+        assert_eq!(r[13..15], after, "{adapter:?}: restored");
+    }
+}
+
 /// A window on the desktop, the screen's size, the desktop's own mode
 /// (EnumDisplaySettingsA's ENUM_REGISTRY_SETTINGS), then
 /// ChangeDisplaySettingsA to 1024x768 and the screen's size, then the

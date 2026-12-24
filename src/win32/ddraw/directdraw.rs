@@ -750,10 +750,13 @@ const APP_LP: usize = 7;
 /// DirectDraw makes the window cover the screen (SetWindowPos with
 /// SWP_NOZORDER and SWP_NOACTIVATE) and topmost (HWND_TOPMOST,
 /// SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE), and then the program's
-/// procedure gets WM_ACTIVATEAPP. The mode stays the desktop's: the
-/// program sets its own again, and its surfaces restore in whichever
-/// mode it is. `fixtures/probe-ddraw-deactivate` found all of this on
-/// Windows 98 SE (#3220).
+/// procedure gets WM_ACTIVATEAPP. Its surfaces restore in whichever
+/// mode it is. Whose mode that is depends on the display driver: S3's
+/// ViRGE driver has the program's again before WM_ACTIVATEAPP comes, and
+/// 3dfx's keeps the desktop's, so that the program has to set its own.
+/// `fixtures/probe-ddraw-deactivate` found all of this on Windows 98 SE
+/// with both cards (#3220, #4204). The other cards weren't probed and
+/// keep the desktop's.
 ///
 /// In exclusive mode in the desktop's mode, which the object didn't set,
 /// GDI gets the screen and its palette back, and every window is painted
@@ -785,8 +788,7 @@ const APP_LP: usize = 7;
 /// After a DOS program, Windows 98 SE's DirectDraw set the program's
 /// mode again as its window was restored, at 640x480x16 on an S3 card
 /// and on a Voodoo3 (`dosscr.c`), and so does `WINDOW_REACTIVATE` here
-/// (`display::primary_mode_again`). After another program's window,
-/// `probe-ddraw-deactivate` at 800x600 on a Voodoo3 kept the desktop's.
+/// (`display::primary_mode_again`), whatever the card.
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{
         HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
@@ -875,10 +877,13 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"
             ));
-            if crate::win32::dosvm::deactivated_by_dos(&cpu.bus.win32, queue) {
+            let after_dos = crate::win32::dosvm::deactivated_by_dos(&cpu.bus.win32, queue);
+            let s3 = *cpu.bus.vga.adapter == crate::video::adapter::Adapter::S3Virge;
+            if after_dos || s3 && moves {
                 crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
                 // The windows get WM_DISPLAYCHANGE before this one gets
-                // WM_ACTIVATEAPP, as in `dosscr.c`'s logs.
+                // WM_ACTIVATEAPP, as in `dosscr.c`'s logs and
+                // `probe-ddraw-deactivate`'s on the ViRGE.
                 let (_, notice) = user32::sysparams::holding_notice(cpu, |cpu| {
                     super::display::primary_mode_again(cpu, id)
                 });
