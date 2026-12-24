@@ -37,21 +37,41 @@
     {
      "type": "key",
      "key": "Escape"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "5652d24fd8872ccfce5e6c8a",
+     "label": "title",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 35000,
+   "after": {
+    "wait": "title",
+    "ms": 1000,
+    "limit_ms": 60000
+   },
    "shot": "title",
    "input": [
     {
      "type": "key",
      "key": "Return"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "db896d2aaa6ca48ffc63d919",
+     "label": "menu",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 45000,
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 90000
+   },
    "shot": "menu",
    "input": [
     {
@@ -59,11 +79,21 @@
      "action": "click",
      "x": 127,
      "y": 208
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ddad2ac7a02ab56c5acd8097",
+     "label": "teams",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 55000,
+   "after": {
+    "wait": "teams",
+    "ms": 1000,
+    "limit_ms": 120000
+   },
    "shot": "teams",
    "input": [
     {
@@ -71,11 +101,21 @@
      "action": "click",
      "x": 604,
      "y": 467
+    },
+    {
+     "type": "wait_frame",
+     "hash": "954baede1bbbe0277a24fac7",
+     "label": "stadium",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 65000,
+   "after": {
+    "wait": "stadium",
+    "ms": 1000,
+    "limit_ms": 150000
+   },
    "shot": "stadium",
    "input": [
     {
@@ -83,11 +123,21 @@
      "action": "click",
      "x": 604,
      "y": 467
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e7b1c781b7f9027539b3a26d",
+     "label": "controllers",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 75000,
+   "after": {
+    "wait": "controllers",
+    "ms": 1000,
+    "limit_ms": 180000
+   },
    "shot": "controllers",
    "input": [
     {
@@ -95,25 +145,38 @@
      "action": "click",
      "x": 604,
      "y": 467
-    }
-   ]
-  },
-  {
-   "ms": 100000,
-   "shot": "walk-on",
-   "input": [
+    },
     {
-     "type": "key",
-     "key": "Escape"
+     "type": "wait_mode",
+     "width": 1024,
+     "height": 768,
+     "label": "match",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 110000,
+   "after": {
+    "wait": "match",
+    "ms": 5000,
+    "limit_ms": 250000
+   },
+   "shot": "walk-on"
+  },
+  {
+   "after": {
+    "wait": "match",
+    "ms": 25000,
+    "limit_ms": 270000
+   },
    "shot": "kick-off"
   },
   {
-   "ms": 130000,
+   "after": {
+    "wait": "match",
+    "ms": 45000,
+    "limit_ms": 290000
+   },
    "shot": "play"
   }
  ],
