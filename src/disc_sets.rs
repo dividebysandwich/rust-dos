@@ -306,10 +306,18 @@ impl Notices {
         within: Option<&Path>,
     ) -> String {
         bus.disks_in &= !(1 << drive);
-        let (text, others) = bus.disc_text(drive);
+        let (mut text, others) = bus.disc_text(drive);
+        // While there are others to pick, how many were in says nothing.
+        let chooses = bus.disc_is_chosen(drive, within);
+        if let Some((images, at)) = bus.disk.images(drive).filter(|_| chooses) {
+            let mut among = choices(&images[at], kind(bus, drive), within);
+            among.extend(images.iter().cloned());
+            let name = crate::disc_names::in_message(&images[at], &among, false);
+            text = format!("{} {}", crate::disk::drive_name(drive), name);
+        }
         let first = !std::mem::replace(&mut self.changed, true);
         match key.filter(|_| first && others) {
-            Some(key) => with_key(text, key, kind(bus, drive), bus.disc_is_chosen(drive, within)),
+            Some(key) => with_key(text, key, kind(bus, drive), chooses),
             None => text,
         }
     }
@@ -516,7 +524,7 @@ mod tests {
         assert_eq!(bus.disc_text(3).0, "D: Play CD, disc 1 of 2");
         std::fs::copy(&discs[0], discs[0].with_file_name("Game (Extras).iso")).unwrap();
         let told = Notices::default().changed(&mut bus, 3, Some("Ctrl+F4"), None);
-        assert_eq!(told, "D: Play CD, disc 1 of 2. Ctrl+F4 chooses a disc");
+        assert_eq!(told, "D: Play CD. Ctrl+F4 chooses a disc");
         assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
 
         // A file that is no disc stays out, and the disc stays in.

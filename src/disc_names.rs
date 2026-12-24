@@ -75,7 +75,8 @@ pub fn in_message(path: &Path, among: &[PathBuf], counted: bool) -> String {
     shortened(&name, MESSAGE)
 }
 
-/// The name of the disc at `path` in a list of `among`, in `width` columns.
+/// The name of the disc at `path` in a list of `among`, in `width` columns:
+/// the title and what tells it apart from the others of that title.
 pub fn in_list(path: &Path, among: &[PathBuf], width: usize) -> String {
     let name = stem(path);
     // One of two files that differ in the extension or the folder.
@@ -91,12 +92,10 @@ pub fn in_list(path: &Path, among: &[PathBuf], width: usize) -> String {
         let folder = path.parent().map(stem_of_folder).unwrap_or_default();
         return with_own(&name, &format!(" [{}]", folder), width);
     }
-    if name.chars().count() <= width {
-        return name;
-    }
     let (title, _, own) = told_apart(path, among);
     match own.is_empty() {
-        true => shortened(&name, width),
+        true if title.is_empty() => shortened(&name, width),
+        true => shortened(&title, width),
         false => with_own(&title, &format!(" ({})", own.join(", ")), width),
     }
 }
@@ -179,7 +178,13 @@ mod tests {
         let paths = SWAT.map(PathBuf::from);
         let short = "SWAT 3 - Close Q...s Battle (Tactics CD)";
         assert_eq!(in_list(&paths[1], &paths, 40), short);
-        assert_eq!(in_list(&paths[1], &paths, 90), stem(&paths[1]));
+        let whole =
+            ["Play CD", "Tactics CD"].map(|n| format!("SWAT 3 - Close Quarters Battle ({n})"));
+        assert_eq!([0, 1].map(|i| in_list(&paths[i], &paths, 90)), whole);
+        let others =
+            ["Myst (USA).iso", "Riven (Disc 1).iso", "Riven (Disc 2).iso"].map(PathBuf::from);
+        let names = [0, 1, 2].map(|i| in_list(&others[i], &others, 40));
+        assert_eq!(names, ["Myst", "Riven (Disc 1)", "Riven (Disc 2)"]);
         let folders = ["1/Game.cue", "2/Game.cue"].map(PathBuf::from);
         assert_eq!(in_list(&folders[1], &folders, 40), "Game [2]");
         let kinds = ["Game.img", "Game.ima"].map(PathBuf::from);
