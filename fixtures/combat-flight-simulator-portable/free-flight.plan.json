@@ -1,0 +1,184 @@
+{
+  "cycles": 30000,
+  "start_time": "1999-06-01 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "installed",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {
+        "/api/win32": [
+          "active"
+        ],
+        "/api/status": [
+          "program",
+          "process_depth",
+          "video.voodoo.gpu_2d.direct_grants"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 2700,
+      "shot": "intro",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 6000,
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 540,
+          "y": 185
+        }
+      ]
+    },
+    {
+      "ms": 10000,
+      "shot": "free-flight",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 560,
+          "y": 447
+        }
+      ]
+    },
+    {
+      "ms": 20000,
+      "shot": "loading"
+    },
+    {
+      "ms": 45000,
+      "shot": "cockpit",
+      "input": [
+        {
+          "type": "key",
+          "key": "e",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 50000,
+      "shot": "engine",
+      "input": [
+        {
+          "type": "key",
+          "key": "0",
+          "hold_ms": 300
+        }
+      ]
+    },
+    {
+      "ms": 65000,
+      "shot": "take-off",
+      "input": [
+        {
+          "type": "key",
+          "key": "down",
+          "hold_ms": 2500
+        }
+      ]
+    },
+    {
+      "ms": 72000,
+      "shot": "airborne",
+      "input": [
+        {
+          "type": "key",
+          "key": "right",
+          "hold_ms": 2000
+        }
+      ]
+    },
+    {
+      "ms": 76000,
+      "shot": "turning",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 78500,
+      "shot": "exit-flight",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 300
+        }
+      ]
+    },
+    {
+      "ms": 89000,
+      "shot": "back",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 50,
+          "y": 447
+        }
+      ]
+    },
+    {
+      "ms": 92000,
+      "shot": "home",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 595,
+          "y": 440
+        }
+      ]
+    },
+    {
+      "ms": 95000,
+      "shot": "exit-game",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 300
+        }
+      ]
+    },
+    {
+      "ms": 98000,
+      "shot": "prompt"
+    }
+  ],
+  "click_settle_ms": 50
+}

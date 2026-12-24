@@ -32,7 +32,7 @@ mod time;
 mod undname;
 
 pub(super) use iostream::{class_of, is_iostream};
-pub(super) use mbcs::mbschr;
+pub(super) use mbcs::{mbschr, mbspbrk};
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
 pub(super) use strftime::strftime;
@@ -595,7 +595,7 @@ fn set_doserrno(cpu: &mut Cpu, code: u32) {
 fn set_dos_error(cpu: &mut Cpu, code: u32) {
     set_doserrno(cpu, code);
     let errno = match code {
-        2 | 3 | 15 | 18 | 53 | 161 => ENOENT,
+        2 | 3 | 15 | 18 | 53 | 161 | 206 => ENOENT,
         4 => EMFILE,
         5 | 16 | 19 | 32 | 33 | 36 | 65 | 67 | 82 | 108 | 158 => EACCES,
         6 | 130 => EBADF,

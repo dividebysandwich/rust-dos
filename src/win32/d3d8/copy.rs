@@ -332,6 +332,12 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     0xFF00_0000 | (c & 0xFF) << 16 | c & 0xFF00 | (c >> 16) & 0xFF
                 })
                 .collect()
+        } else if screen::desktop(cpu).bpp == 16 {
+            raw.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| 0xFF00_0000 | screen::from_565(u16::from_le_bytes(*p)))
+                .collect()
         } else {
             raw.as_chunks::<4>()
                 .0

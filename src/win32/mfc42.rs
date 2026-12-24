@@ -5,12 +5,24 @@
 //! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 mod archive;
+mod checks;
+mod dialog_init;
 mod disk;
+mod exceptions;
+mod exchange;
+mod fonts;
+mod lists;
+mod messages;
+mod strings;
+mod targets;
+mod thread;
+mod windows;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
 use super::user32::window::{
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_DISABLED, WS_MINIMIZE,
+    WS_VISIBLE,
 };
 use super::{call, msvcrt, process, user32};
 use crate::cpu::Cpu;
@@ -76,6 +88,80 @@ pub static DLL: Dll = Dll {
         },
         runtime_var("CUIntArray_class", 1943),
         runtime_var("CBrush_class", 1794),
+        // The map. The room after it held its entries before there were
+        // more.
+        Var {
+            name: "CWinApp_messageMap",
+            ordinal: 4274,
+            size: 56,
+        },
+        runtime_var("CException_class", 1832),
+        runtime_var("CFileException_class", 1835),
+        // The longest name needs more room than runtime_var gives.
+        Var {
+            name: "CArchiveException_class",
+            ordinal: 1789,
+            size: 48,
+        },
+        Var {
+            name: "ExceptionTables",
+            ordinal: 0,
+            size: 84,
+        },
+        Var {
+            name: "CFileTable",
+            ordinal: 0,
+            size: 92,
+        },
+        runtime_var("CBitmap_class", 1792),
+        runtime_var("CCheckListBox_class", 1797),
+        runtime_var("CComboBox_class", 1802),
+        runtime_var("CEdit_class", 1829),
+        runtime_var("CFont_class", 1838),
+        runtime_var("CListBox_class", 1847),
+        runtime_var("CListCtrl_class", 1848),
+        runtime_var("CPalette_class", 1900),
+        runtime_var("CRichEditCtrl_class", 1916),
+        runtime_var("CScrollBar_class", 1919),
+        runtime_var("CSpinButtonCtrl_class", 1927),
+        runtime_var("CStatic_class", 1929),
+        Var {
+            name: "TargetMaps",
+            ordinal: 0,
+            size: targets::MAPS_SIZE,
+        },
+        Var {
+            name: "CCmdTargetTable",
+            ordinal: 0,
+            size: 88,
+        },
+        runtime_var("CImageList_class", 1846),
+        Var {
+            name: "CListCtrl_messageMap",
+            ordinal: 4243,
+            size: 8,
+        },
+        Var {
+            name: "ListTables",
+            ordinal: 0,
+            size: lists::TABLES_SIZE,
+        },
+        // The map's entries, which outgrew the room after it.
+        Var {
+            name: "CWinApp_entries",
+            ordinal: 0,
+            size: 96,
+        },
+        Var {
+            name: "CCheckListBox_messageMap",
+            ordinal: 4225,
+            size: 8,
+        },
+        Var {
+            name: "CCheckListBox_entries",
+            ordinal: 0,
+            size: checks::ENTRIES,
+        },
     ],
     init: Some(init),
     term: None,
@@ -98,6 +184,13 @@ const fn class_api<const N: usize>(name: &'static str) -> Api {
     api(name, 0, 0, |_, _| Some(stubs::var_address(index(), N)))
 }
 
+// The same accessor, exported by ordinal.
+const fn class_method<const N: usize>(name: &'static str, ordinal: u16) -> Api {
+    api(name, ordinal, 0, |_, _| {
+        Some(stubs::var_address(index(), N))
+    })
+}
+
 const fn window_var(name: &'static str, ordinal: u16) -> Var {
     Var {
         name,
@@ -118,10 +211,23 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (0, "CWnd_GetRuntimeClass"),
         (5, "CCmdTarget_OnCmdMsg"),
         (12, "DialogParentMap"),
+        (23, "CWnd_Create"),
+        (24, "CWnd_DestroyWindow"),
+        (32, "CWnd_OnCommand"),
         (38, "CWnd_PreTranslateMessage"),
         (40, "CWnd_WindowProc"),
+        (43, "CWnd_PostNcDestroy"),
         (44, "CWnd_OnChildNotify"),
     ] {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        let handler = super::stub_tables::address_for_new(bus, index(), api);
+        process.memory.write_32(bus, table + slot * 4, handler)?;
+    }
+    let methods = targets::METHODS
+        .iter()
+        .chain(targets::WINDOW_METHODS)
+        .chain(&windows::CWND_SLOTS);
+    for &(slot, name) in methods {
         let api = APIS.iter().position(|a| a.name == name)?;
         let handler = super::stub_tables::address_for_new(bus, index(), api);
         process.memory.write_32(bus, table + slot * 4, handler)?;
@@ -130,24 +236,28 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     for (i, handle) in order.into_iter().enumerate() {
         let object = stubs::var_address(index(), 1 + i);
         process.memory.write_32(bus, object, table)?;
+        for (offset, field) in targets::fields() {
+            process.memory.write_32(bus, object + offset, field)?;
+        }
         process.memory.write_32(bus, object + 32, handle)?;
     }
     // A derived dialog can import the map directly, without calling
     // GetMessageMap on a stock dialog first.
     let map = stubs::var_address(index(), 5);
-    let resolve = |name| {
+    let resolve = |bus: &crate::bus::Bus, name: &str| {
         let api = APIS.iter().position(|a| a.name == name)?;
         Some(super::stub_tables::address_for_new(bus, index(), api))
     };
-    let target = resolve("DialogTargetMap")?;
-    let window_type = resolve("CWnd_GetRuntimeClass")?;
-    let target_type = resolve("TargetClass")?;
-    let object_type = resolve("ObjectClass")?;
-    let end_type = resolve("DialogEndMap")?;
-    let factory = resolve("CreateCWnd")?;
-    let parent = resolve("DialogParentMap")?;
-    let ok = resolve("DialogOkCommand")?;
-    let cancel = resolve("DialogCancelCommand")?;
+    let target = resolve(bus, "DialogTargetMap")?;
+    let window_type = resolve(bus, "CWnd_GetRuntimeClass")?;
+    let target_type = resolve(bus, "TargetClass")?;
+    let object_type = resolve(bus, "ObjectClass")?;
+    let end_type = resolve(bus, "DialogEndMap")?;
+    let factory = resolve(bus, "CreateCWnd")?;
+    let parent = resolve(bus, "DialogParentMap")?;
+    let ok = resolve(bus, "DialogOkCommand")?;
+    let cancel = resolve(bus, "DialogCancelCommand")?;
+    let exit = resolve(bus, "CWinApp_OnAppExit")?;
     // The exported descriptors are compared by address, even for
     // base classes. The accessors are called without an object.
     // See fixtures/probe-mfc42-hierarchy.
@@ -156,30 +266,47 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (8, "CCmdTarget", 32, object_type, 0),
         (9, "CObject", 4, end_type, 0),
         (10, "CWnd", 64, target_type, factory),
-        (11, "CWinApp", 196, resolve("ThreadClass")?, 0),
+        (11, "CWinApp", 196, resolve(bus, "ThreadClass")?, 0),
         (12, "CWinThread", 108, target_type, 0),
         (13, "CDialog", 96, window_type, 0),
-        (14, "CDC", 16, object_type, resolve("CreateCDC")?),
-        (15, "CClientDC", 20, resolve("DCClass")?, 0),
-        (16, "CPaintDC", 84, resolve("DCClass")?, 0),
-        (17, "CGdiObject", 8, object_type, resolve("CreateGDI")?),
+        (14, "CDC", 16, object_type, resolve(bus, "CreateCDC")?),
+        (15, "CClientDC", 20, resolve(bus, "DCClass")?, 0),
+        (16, "CPaintDC", 84, resolve(bus, "DCClass")?, 0),
+        (17, "CGdiObject", 8, object_type, resolve(bus, "CreateGDI")?),
         (18, "CPtrList", 28, object_type, 0),
-        (19, "CObList", 28, object_type, resolve("CreateObList")?),
+        (19, "CObList", 28, object_type, resolve(bus, "CreateObList")?),
         (20, "CFile", 16, object_type, 0),
-        (21, "CMemFile", 40, resolve("FileClass")?, 0),
+        (21, "CMemFile", 40, resolve(bus, "FileClass")?, 0),
         (22, "CSyncObject", 8, object_type, 0),
-        (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
-        (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
-        (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
+        (23, "CEvent", 8, resolve(bus, "SyncObjectClass")?, 0),
+        (24, "CMenu", 8, object_type, resolve(bus, "CreateMenuObject")?),
+        (25, "CObArray", 20, object_type, resolve(bus, "CreateCObArray")?),
         (28, "CDynLinkLibrary", 64, target_type, 0),
         (30, "CUIntArray", 20, object_type, 0),
-        (31, "CBrush", 8, resolve("GdiClass")?, 0),
+        (31, "CBrush", 8, resolve(bus, "GdiClass")?, 0),
+        (33, "CException", 8, object_type, 0),
+        (34, "CFileException", 20, resolve(bus, "ExceptionClass")?, 0),
+        (35, "CArchiveException", 16, resolve(bus, "ExceptionClass")?, 0),
+        (38, "CBitmap", 8, resolve(bus, "GdiClass")?, 0),
+        (39, "CCheckListBox", 72, resolve(bus, "ListBoxClass")?, 0),
+        (40, "CComboBox", 64, window_type, 0),
+        (41, "CEdit", 64, window_type, 0),
+        (42, "CFont", 8, resolve(bus, "GdiClass")?, 0),
+        (43, "CListBox", 64, window_type, 0),
+        (44, "CListCtrl", 64, window_type, 0),
+        (45, "CPalette", 8, resolve(bus, "GdiClass")?, 0),
+        (46, "CRichEditCtrl", 64, window_type, 0),
+        (47, "CScrollBar", 64, window_type, 0),
+        (48, "CSpinButtonCtrl", 64, window_type, 0),
+        (49, "CStatic", 64, window_type, 0),
+        (52, "CImageList", 8, object_type, resolve(bus, "CreateImageList")?),
     ];
     let library_methods = [
-        (0, resolve("DynLinkClass")?),
-        (5, resolve("CCmdTarget_OnCmdMsg")?),
+        (0, resolve(bus, "DynLinkClass")?),
+        (5, resolve(bus, "CCmdTarget_OnCmdMsg")?),
         (12, target),
     ];
+    targets::init_maps(bus, process, end_type)?;
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
     for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
@@ -194,6 +321,33 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd, target)?;
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
+    let app = app_map();
+    let list = stubs::var_address(index(), 55);
+    let update = resolve(bus, "CWinApp_OnUpdateRecentFileMenu")?;
+    let open = resolve(bus, "CWinApp_OnOpenRecentFile")?;
+    // The recent files have the IDs E110h to E11Fh.
+    let entries = [
+        [WM_COMMAND, 0, ID_APP_EXIT, ID_APP_EXIT, 12, exit],
+        [WM_COMMAND, messages::UPDATE_CODE, 0xe110, 0xe110, 44, update],
+        [WM_COMMAND, 0, 0xe110, 0xe11f, 2, open],
+    ];
+    process.memory.write_32(bus, app, target)?;
+    process.memory.write_32(bus, app + 4, list)?;
+    for (i, word) in entries.into_iter().flatten().enumerate() {
+        process.memory.write_32(bus, list + i as u32 * 4, word)?;
+    }
+    // CWnd's map comes next: CListBox's has no entries.
+    let map = stubs::var_address(index(), 56);
+    let list = stubs::var_address(index(), 57);
+    process.memory.write_32(bus, map, parent)?;
+    process.memory.write_32(bus, map + 4, list)?;
+    for (i, (msg, signature, name)) in checks::HANDLERS.into_iter().enumerate() {
+        let entry = list + i as u32 * 24;
+        let handler = resolve(bus, name)?;
+        for (offset, word) in [(0, msg), (16, signature), (20, handler)] {
+            process.memory.write_32(bus, entry + offset, word)?;
+        }
+    }
     // The default module starts with MFC itself as the last library.
     // Keep only the serial classes we implement, in their observed
     // order. See fixtures/probe-mfc42-dynlink.
@@ -223,7 +377,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
             process.memory.write_32(bus, class + i as u32 * 4, field)?;
         }
     }
-    Some(())
+    lists::init(bus, process)
 }
 
 const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
@@ -247,7 +401,7 @@ static APIS: &[Api] = &[
     api("CWnd_ctor", 567, 0, window_ctor),
     api("CWnd_dtor", 692, 0, window_dtor),
     api("CDialog_DoModal", 2514, 0, modal),
-    api("CDialog_OnInitDialog", 4710, 0, on_init),
+    api("CDialog_OnInitDialog", 4710, 0, dialog_init::on_init_dialog),
     api("CDialog_OnOK", 4853, 0, on_ok),
     api("CDialog_OnCancel", 4376, 0, on_cancel),
     api("DDX_Control", 2302, 3, control),
@@ -271,7 +425,7 @@ static APIS: &[Api] = &[
     api("CWinApp_ExitInstance", 2725, 0, exit_instance),
     api("CWnd_WindowProc", 6374, 3, window_proc),
     api("ControlProc", 0, 4, control_proc),
-    api("CDataExchange_Fail", 2737, 0, fail),
+    api("CDataExchange_Fail", 2737, 0, exchange::fail),
     api("CPtrList_ctor", 501, 1, ptr_list),
     api("CPtrList_dtor", 773, 0, drop_list),
     api("CSyncObject_ctor", 543, 1, sync_object),
@@ -292,7 +446,7 @@ static APIS: &[Api] = &[
     api("CWnd_CreateRect", 6442, 8, create_rect),
     api("CWnd_CreateEx", 2152, 11, create_window),
     api("CWnd_Default", 2379, 0, default_message),
-    api("CreationHook", 0, 3, creation_hook),
+    api("CreationHook", 0, 3, windows::creation_hook),
     api("AttachedProc", 0, 4, attached_proc),
     api("CDC_FromHandle", 2859, 1, dc_from_handle),
     api("CWnd_FromHandle", 2864, 1, window_from_handle),
@@ -344,10 +498,12 @@ static APIS: &[Api] = &[
     api("CWnd_CheckDlgButton", 1779, 2, check_button),
     api("CWnd_CheckRadioButton", 1783, 3, check_radio),
     api("CWnd_IsDlgButtonChecked", 4055, 1, button_checked),
-    api("DialogMap", 0, 0, dialog_map),
-    api("DialogExchange", 0, 1, dialog_exchange),
+    api("DialogMap", 3361, 0, dialog_map),
+    // CWnd::DoDataExchange, which CDialog doesn't override.
+    api("DialogExchange", 2502, 1, dialog_exchange),
     api("CCommandLineInfo_ParseParam", 5220, 3, parse_param),
-    api("DialogParentMap", 0, 0, dialog_parent_map),
+    // CWnd::GetMessageMap. The name is from before it had its ordinal.
+    api("DialogParentMap", 3402, 0, dialog_parent_map),
     api("DialogOkCommand", 0, 0, dialog_ok_command),
     api("DialogCancelCommand", 0, 0, dialog_cancel_command),
     api("DialogTargetMap", 0, 0, dialog_target_map),
@@ -363,11 +519,11 @@ static APIS: &[Api] = &[
     api("AfxBeginThread", 1105, 6, begin_thread),
     api("ThreadEntry", 0, 1, thread_entry),
     api("DeleteCDC", 0, 1, delete_dc_wrapper),
-    api("CDC_SelectFont", 0, 1, select_graphics_object),
-    api("CDC_SetBkColor", 0, 1, |cpu, args| {
+    api("CDC_SelectFont", 5789, 1, select_graphics_object),
+    api("CDC_SetBkColor", 5873, 1, |cpu, args| {
         change_attribute(cpu, args[0], super::gdi32::dc::set_bk_color)
     }),
-    api("CDC_SetTextColor", 0, 1, |cpu, args| {
+    api("CDC_SetTextColor", 6172, 1, |cpu, args| {
         change_attribute(cpu, args[0], super::gdi32::dc::set_text_color)
     }),
     Api {
@@ -394,7 +550,7 @@ static APIS: &[Api] = &[
     api("TargetClass", 0, 0, |_, _| {
         Some(stubs::var_address(index(), 8))
     }),
-    api("ObjectClass", 0, 0, |_, _| {
+    api("ObjectClass", 3663, 0, |_, _| {
         Some(stubs::var_address(index(), 9))
     }),
     api("CreateCWnd", 0, 0, |cpu, _| {
@@ -447,16 +603,19 @@ static APIS: &[Api] = &[
     }),
     api("CreateGDI", 0, 0, create_gdi),
     api("CreateObList", 0, 0, create_list),
-    class_api::<11>("AppClass"),
+    class_method::<11>("AppClass", 3738),
     class_api::<12>("ThreadClass"),
-    class_api::<13>("DialogClass"),
+    class_method::<13>("DialogClass", 3597),
     class_api::<14>("DCClass"),
     class_api::<15>("ClientDCClass"),
     class_api::<16>("PaintDCClass"),
-    class_api::<17>("GdiClass"),
+    class_method::<17>("GdiClass", 3626),
     class_api::<18>("PtrListClass"),
     class_api::<19>("ObListClass"),
-    class_api::<20>("FileClass"),
+    Api {
+        ordinal: 3614,
+        ..class_api::<20>("FileClass")
+    },
     class_api::<21>("MemFileClass"),
     class_api::<22>("SyncObjectClass"),
     class_api::<23>("EventClass"),
@@ -490,7 +649,7 @@ static APIS: &[Api] = &[
     class_api::<28>("DynLinkClass"),
     api("CObArray_SetSize", 6141, 2, resize_array),
     api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
-    api("CDialog_EndDialog", 2645, 1, end_dialog),
+    api("CDialog_EndDialog", 2645, 1, windows::end_dialog),
     api("AfxTermExtensionModule", 1253, 2, term_extension),
     api("CUIntArray_ctor", 559, 0, init_uint_array),
     api("CUIntArray_dtor", 812, 0, |cpu, _| drop_array(cpu, false)),
@@ -499,9 +658,8 @@ static APIS: &[Api] = &[
     api("DeleteCUIntArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
     api("CDialog_Create", 2086, 2, create_dialog),
     api("ModelessProc", 0, 4, modeless_proc),
-    // CDialog has a distinct command entry. Share the supported
-    // command-map dispatch with CCmdTarget.
-    api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
+    // CDialog::OnCmdMsg. The name is from before it had its ordinal.
+    api("DialogOnCmdMsg", 4425, 4, messages::dialog_on_cmd_msg),
     api("CDC_dtor", 640, 0, dc_dtor),
     api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
     api("CString_FindChar", 2763, 1, string_find_char),
@@ -510,12 +668,219 @@ static APIS: &[Api] = &[
     api("CDC_SaveDC", 5736, 0, save_dc),
     api("CDC_RestoreDC", 5678, 1, restore_dc),
     api("CBrush_ctor", 283, 1, brush_ctor),
-    class_api::<31>("BrushClass"),
+    class_method::<31>("BrushClass", 3573),
     api("DeleteBrush", 0, 1, delete_brush),
     api("CGdiObject_Detach", 2452, 0, gdi_detach),
     api("CDC_SelectPalette", 5791, 2, select_palette),
     api("CButton_OnChildNotify", 4396, 4, button_notify),
-    api("CWnd_OnChildNotify", 4407, 4, |_, _| Some(0)),
+    api("CWnd_OnChildNotify", 4407, 4, messages::child_notify),
+    api("CWnd_OnCommand", 4441, 2, messages::on_command),
+    api("CWnd_OnCtlColor", 4480, 3, messages::on_ctl_color),
+    api("CDialog_OnCtlColor", 4476, 3, messages::on_ctl_color),
+    api("CWnd_OnMeasureItem", 4774, 2, messages::on_measure_item),
+    api("CComboBox_OnChildNotify", 4398, 4, messages::combo_notify),
+    api("CWnd_PostNcDestroy", 5241, 0, |_, _| Some(0)),
+    api("CWnd_ModifyStyle", 4284, 3, modify_style),
+    api("CWnd_IsWindowEnabled", 4123, 0, is_window_enabled),
+    api("CWnd_GetWindowTextBuffer", 3873, 2, window_text_buffer),
+    api("CComboBox_GetLBText", 3317, 2, combo_text),
+    api("CComboBox_dtor", 616, 0, window_dtor),
+    api("CEdit_dtor", 656, 0, window_dtor),
+    api("CSpinButtonCtrl_dtor", 793, 0, window_dtor),
+    api("CStatic_dtor", 795, 0, window_dtor),
+    api("CPen_ctor", 472, 3, pen_ctor),
+    api("CDC_SelectBrush", 5787, 1, select_graphics_object),
+    api("CDC_SelectStockObject", 5794, 1, select_stock_object),
+    api("DeletePen", 0, 1, delete_brush),
+    api("CWnd_OnCompareItem", 4446, 2, messages::on_compare_item),
+    api("CWnd_OnDeleteItem", 4496, 2, messages::on_delete_item),
+    api("CWinApp_GetMessageMap", 3401, 0, |_, _| Some(app_map())),
+    api("CWinApp_OnAppExit", 4357, 0, on_app_exit),
+    api("CWnd_OnChildMessage", 0, 2, messages::on_child_message),
+    api("CTestCmdUI_Enable", 0, 1, messages::enable_command),
+    api("CTestCmdUI_Ignore", 0, 1, |_, _| Some(0)),
+    api("CListBox_VKeyToItem", 6366, 2, messages::key_to_item),
+    api("CListBox_CharToItem", 1771, 2, messages::key_to_item),
+    api("CWnd_UpdateData", 6334, 1, update_data),
+    api("CListBox_OnChildNotify", 4401, 4, messages::list_notify),
+    // Its own part, dragging, has no counterpart here yet.
+    api("CDragListBox_OnChildNotify", 4399, 4, messages::list_notify),
+    api("CHeaderCtrl_OnChildNotify", 4400, 4, button_notify),
+    api("CListCtrl_OnChildNotify", 4402, 4, button_notify),
+    api("CStatusBarCtrl_OnChildNotify", 4405, 4, button_notify),
+    api("CTabCtrl_OnChildNotify", 4406, 4, button_notify),
+    api("CComboBox_DrawItem", 2578, 1, |_, _| Some(0)),
+    api("CComboBox_MeasureItem", 4218, 1, |_, _| Some(0)),
+    api("CComboBox_CompareItem", 2023, 1, |_, _| Some(0)),
+    api("CComboBox_DeleteItem", 2411, 1, |_, _| Some(0)),
+    api("CListBox_DrawItem", 2581, 1, |_, _| Some(0)),
+    api("CListBox_MeasureItem", 4219, 1, |_, _| Some(0)),
+    api("CListBox_CompareItem", 2024, 1, |_, _| Some(0)),
+    api("CListBox_DeleteItem", 2413, 1, |_, _| Some(0)),
+    api("CButton_DrawItem", 2575, 1, |_, _| Some(0)),
+    api("CHeaderCtrl_DrawItem", 2580, 1, |_, _| Some(0)),
+    api("CListCtrl_DrawItem", 2582, 1, |_, _| Some(0)),
+    api("CStatusBarCtrl_DrawItem", 2586, 1, |_, _| Some(0)),
+    api("CTabCtrl_DrawItem", 2587, 1, |_, _| Some(0)),
+    api("CString_Right", 5710, 2, strings::right),
+    api("CString_MidCount", 4278, 3, strings::mid),
+    api("CString_FindOneOf", 2784, 1, strings::find_one_of),
+    Api {
+        conv: Conv::Cdecl,
+        ..api("CString_FormatResource", 2817, 2, strings::format_resource)
+    },
+    api("CUIntArray_SetAtGrow", 5862, 2, set_at_grow),
+    api("AfxIsValidAddress", 1187, 3, valid_address),
+    api("CException_ctor", 350, 0, exceptions::construct),
+    class_api::<33>("ExceptionClass"),
+    class_method::<34>("FileExceptionClass", 3616),
+    class_api::<35>("ArchiveExceptionClass"),
+    api("ObjectSerialize", 0, 1, |_, _| Some(0)),
+    api("ObjectAssertValid", 0, 0, |_, _| Some(0)),
+    api("CException_GetErrorMessage", 0, 3, exceptions::no_message),
+    api("CFileException_GetErrorMessage", 3127, 3, exceptions::file_message),
+    api("CArchiveException_GetErrorMessage", 3123, 3, exceptions::archive_message),
+    api("CException_ReportError", 5651, 2, exceptions::report),
+    api("CFileException_OsErrorToException", 5208, 1, exceptions::os_error_to_exception),
+    api("AfxMessageBox", 1200, 3, exceptions::message_box),
+    api("CWinApp_DoMessageBox", 2512, 3, exceptions::do_message_box),
+    api("CFile_default_ctor", 354, 0, disk::construct),
+    api("CFile_Open", 5186, 3, disk::open_method),
+    api("CFont_CreatePointFont", 2243, 3, fonts::create_point_font),
+    api("DeleteCFile", 0, 1, disk::delete),
+    class_method::<7>("ButtonClass", 3574),
+    class_method::<38>("BitmapClass", 3571),
+    class_method::<39>("CheckListBoxClass", 3577),
+    class_method::<40>("ComboBoxClass", 3582),
+    class_method::<41>("EditClass", 3610),
+    class_method::<42>("FontClass", 3619),
+    class_method::<43>("ListBoxClass", 3639),
+    class_method::<44>("ListCtrlClass", 3640),
+    class_method::<45>("PaletteClass", 3692),
+    class_method::<46>("RichEditCtrlClass", 3708),
+    class_method::<47>("ScrollBarClass", 3711),
+    class_method::<48>("SpinButtonCtrlClass", 3719),
+    class_method::<49>("StaticClass", 3721),
+    api("CCmdTarget_ctor", 290, 0, targets::construct),
+    api("CCmdTarget_GetCommandMap", 2976, 0, targets::command_map),
+    api("CCmdTarget_GetConnectionHook", 2982, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetConnectionMap", 2985, 0, targets::connection_map),
+    api("CCmdTarget_GetDispatchIID", 3079, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetDispatchMap", 3081, 0, targets::dispatch_map),
+    api("CCmdTarget_GetEventSinkMap", 3136, 0, targets::event_sink_map),
+    api("CCmdTarget_GetExtraConnectionPoints", 3147, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetInterfaceHook", 3259, 1, |_, _| Some(0)),
+    api("CCmdTarget_GetInterfaceMap", 3262, 0, targets::interface_map),
+    api("CCmdTarget_GetTypeInfoCount", 3825, 0, |_, _| Some(0)),
+    api("CCmdTarget_GetTypeLib", 3830, 2, targets::type_library),
+    api("CCmdTarget_GetTypeLibCache", 3831, 0, |_, _| Some(0)),
+    api("CCmdTarget_IsInvokeAllowed", 4080, 1, |_, _| Some(1)),
+    api("CCmdTarget_OnCreateAggregates", 4465, 0, |_, _| Some(1)),
+    api("CCmdTarget_OnFinalRelease", 4622, 0, targets::final_release),
+    api("CWnd_OnFinalRelease", 4627, 0, targets::window_final_release),
+    api("CWnd_OnAmbientProperty", 4353, 3, targets::ambient_property),
+    api("CWnd_SetOccDialogInfo", 6055, 1, |_, _| Some(0)),
+    api("CDialog_SetOccDialogInfo", 6052, 1, targets::set_dialog_info),
+    api("CWnd_OnWndMsg", 5163, 4, windows::on_wnd_msg),
+    api("CWnd_DefWindowProc", 2385, 3, windows::def_window_proc),
+    api("CWnd_OnNotify", 4837, 3, windows::on_notify),
+    api("CWnd_OnParentNotify", 4881, 2, windows::on_parent_notify),
+    api("CWnd_OnNcDestroy", 4809, 0, windows::on_nc_destroy),
+    api("CWnd_PreSubclassWindow", 5277, 0, |_, _| Some(0)),
+    api("CWnd_PreCreateWindow", 5261, 1, windows::pre_create_window),
+    api("CWnd_CalcWindowRect", 1727, 2, windows::calc_window_rect),
+    api("CWnd_OnToolHitTest", 5065, 3, windows::on_tool_hit_test),
+    api("CWnd_GetScrollBarCtrl", 3749, 1, |_, _| Some(0)),
+    api("CWnd_ContinueModal", 2055, 0, windows::continue_modal),
+    api("CWnd_EndModalLoop", 2648, 1, windows::end_modal_loop),
+    api("CWnd_GetSuperWndProcAddr", 3798, 0, |cpu, _| {
+        Some(cpu.ecx().wrapping_add(44))
+    }),
+    api("CWnd_CheckAutoCenter", 1776, 0, |_, _| Some(1)),
+    api("CDialog_CheckAutoCenter", 1775, 0, windows::check_auto_center),
+    api("CWnd_IsFrameWnd", 4078, 0, |_, _| Some(0)),
+    api("CWnd_IsDialogMessage", 4047, 1, windows::is_dialog_message),
+    api("CDialog_PreTranslateMessage", 5280, 1, windows::pre_translate_dialog),
+    api("CDialog_OnSetFont", 4998, 1, |_, _| Some(0)),
+    api("CDialog_PreInitDialog", 5265, 0, |_, _| Some(0)),
+    class_method::<52>("ImageListClass", 3634),
+    api("TempImageListClass", 0, 0, lists::temporary_class),
+    api("CreateImageList", 0, 0, lists::create_image_list),
+    api("CreateTempImageList", 0, 0, lists::create_temporary),
+    api("DeleteImageList", 0, 1, lists::delete_image_list),
+    api("ListNcDestroy", 0, 0, lists::nc_destroy),
+    api("CImageList_ctor", 384, 0, lists::image_ctor),
+    api("CImageList_dtor", 686, 0, lists::image_dtor),
+    api("CImageList_Attach", 1642, 1, lists::image_attach),
+    api("CImageList_FromHandle", 2862, 1, lists::image_from_handle),
+    api("CListCtrl_dtor", 693, 0, lists::list_dtor),
+    api("CListCtrl_GetItemData", 3286, 1, lists::item_data),
+    api("CListCtrl_GetMessageMap", 3370, 0, lists::message_map),
+    api("CListCtrl_InsertColumn", 3996, 5, lists::insert_column),
+    api("CListCtrl_InsertItem", 3998, 7, lists::insert_item),
+    api("CListCtrl_SetItem", 6007, 8, lists::set_item),
+    // These four are global functions, though they take a CDataExchange.
+    api("DDV_MaxChars", 2289, 3, exchange::max_chars),
+    api("DDV_MinMaxInt", 2294, 4, exchange::min_max_int),
+    api("DDX_TextInt", 2362, 3, exchange::text_int),
+    api("DDX_TextString", 2370, 3, exchange::text_string),
+    api("CRichEditCtrl_dtor", 781, 0, exchange::rich_dtor),
+    api("CRichEditCtrl_Create", 2111, 4, exchange::rich_create),
+    api("CRichEditCtrl_SetParaFormat", 6070, 1, exchange::rich_para_format),
+    api("CRichEditCtrl_SetSel", 6134, 2, exchange::rich_select),
+    api(
+        "CRichEditCtrl_SetSelectionCharFormat",
+        6136,
+        1,
+        exchange::rich_char_format,
+    ),
+    api("CWinThread_IsIdleMessage", 4079, 1, thread::is_idle_message),
+    api("CWinThread_ProcessMessageFilter", 5300, 2, thread::process_message_filter),
+    api("CWinThread_GetMainWnd", 3346, 0, thread::main_window),
+    api("CWinThread_Delete", 2396, 0, thread::delete),
+    api("CWinApp_ProcessWndProcException", 5302, 2, thread::window_exception),
+    // No document manager or list of recent files exists, as in a program
+    // that makes neither. OpenDocumentFile's own code then reads through a
+    // null pointer. The answer here is that no document opened.
+    api("CWinApp_OpenDocumentFile", 5199, 1, |_, _| Some(0)),
+    api("CWinApp_AddToRecentFileList", 1089, 1, |_, _| Some(0)),
+    api("CWinApp_SaveAllModified", 5731, 0, |_, _| Some(1)),
+    api("CWinApp_OnDDECommand", 4486, 1, |_, _| Some(0)),
+    api("CWinApp_OnUpdateRecentFileMenu", 5130, 1, thread::update_recent),
+    api("CWinApp_OnOpenRecentFile", 4862, 1, |_, _| Some(1)),
+    api("CWinApp_DoWaitCursor", 2554, 1, thread::do_wait_cursor),
+    api("CCmdTarget_BeginWaitCursor", 1669, 0, thread::begin_wait),
+    api("CCmdTarget_EndWaitCursor", 2652, 0, thread::end_wait),
+    api("CWinApp_WinHelp", 6375, 2, thread::app_help),
+    api("CWnd_WinHelp", 6376, 2, thread::window_help),
+    api("MessageFilterHook", 0, 3, thread::filter_hook),
+    api("CScrollBar_dtor", 783, 0, window_dtor),
+    api("CButton_Create", 2078, 5, checks::create_button),
+    api("CCheckListBox_Enable", 2615, 2, checks::enable),
+    api("CCheckListBox_GetCheck", 2937, 1, checks::get_check),
+    api("CCheckListBox_IsEnabled", 4060, 1, checks::is_enabled),
+    api("CCheckListBox_SetCheck", 5890, 2, checks::set_check),
+    api("CCheckListBox_SetCheckStyle", 5896, 1, checks::set_check_style),
+    api("CCheckListBox_OnChildNotify", 4397, 4, checks::child_notify),
+    api("CCheckListBox_DrawItem", 2576, 1, checks::draw_item),
+    api("CCheckListBox_MeasureItem", 4217, 1, |_, _| Some(0)),
+    api("CCheckListBox_OnGetCheckPosition", 4644, 9, checks::check_position),
+    api("CCheckListBox_OnCreate", 4453, 1, checks::on_create),
+    api("CCheckListBox_OnSetFont", 4997, 2, checks::on_set_font),
+    api("CCheckListBox_OnLButtonDown", 4758, 3, checks::on_button_down),
+    api("CCheckListBox_OnLButtonDblClk", 4754, 3, checks::on_double_click),
+    api("CCheckListBox_OnKeyDown", 4734, 3, checks::on_key_down),
+    api("CCheckListBox_OnLBAddString", 4744, 2, checks::on_add_string),
+    api("CCheckListBox_OnLBFindString", 4745, 2, checks::on_find_string),
+    api("CCheckListBox_OnLBFindStringExact", 4746, 2, checks::on_find_string_exact),
+    api("CCheckListBox_OnLBGetItemData", 4747, 2, checks::on_get_item_data),
+    api("CCheckListBox_OnLBGetText", 4748, 2, checks::on_get_text),
+    api("CCheckListBox_OnLBInsertString", 4749, 2, checks::on_insert_string),
+    api("CCheckListBox_OnLBSelectString", 4751, 2, checks::on_select_string),
+    api("CCheckListBox_OnLBSetItemData", 4752, 2, checks::on_set_item_data),
+    api("CCheckListBox_OnLBSetItemHeight", 4753, 2, checks::on_set_item_height),
+    api("CWnd_ExecuteDlgInit", 2719, 1, dialog_init::execute_named),
+    api("CWnd_ExecuteDlgInitData", 2718, 1, dialog_init::execute_data),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -623,6 +988,17 @@ fn set_at_grow(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = get(cpu, obj.wrapping_add(4));
     put(cpu, data.wrapping_add(index.checked_mul(4)?), args[1]);
     Some(0)
+}
+
+// AfxIsValidAddress(address, size, writable). NULL is never valid, and
+// no bytes always are elsewhere. See fixtures/probe-mfc42-exceptions.
+fn valid_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use disk::kernel;
+    let range = [args[0], args[1]];
+    let bad = args[0] == 0
+        || kernel(cpu, "IsBadReadPtr", &range)? != 0
+        || (args[2] != 0 && kernel(cpu, "IsBadWritePtr", &range)? != 0);
+    Some(u32::from(!bad))
 }
 
 fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
@@ -781,12 +1157,16 @@ fn term_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// The module state's m_bDLL, a byte. It starts as 1, and with 0 the end
+/// of the main window posts WM_QUIT (fixtures/probe-mfc42-window-slots).
+const IN_DLL: u32 = 20;
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {
         let exe = process(cpu).image_base;
         // AfxWinMain supplies the resource handle later.
         put(cpu, s + 8, exe);
+        put(cpu, s + IN_DLL, 1);
     }
     Some(s)
 }
@@ -827,12 +1207,19 @@ fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // application even though AfxFindResourceHandle returns the same
 // module for both.
 fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
-    let current = get(cpu, state() + 12);
-    let matches = |cpu: &mut Cpu, module| {
+    search_modules(cpu, |cpu, module| {
         let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
         super::set_last_error(cpu, 0);
         Some(entry != 0)
-    };
+    })
+}
+
+// The first module that `matches` accepts, or the application's.
+fn search_modules(
+    cpu: &mut Cpu,
+    matches: impl Fn(&mut Cpu, u32) -> Option<bool>,
+) -> Option<(u32, bool)> {
+    let current = get(cpu, state() + 12);
     if matches(cpu, current)? {
         return Some((current, true));
     }
@@ -858,9 +1245,26 @@ fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
     Some((current, false))
 }
 
-fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let s = module_state(cpu, &[])?;
-    Some(get(cpu, s + 12))
+// The text of a string resource, in the ANSI code page, or an empty one
+// where there is none. Each string is looked up on its own: a module whose
+// block of 16 lacks this one is passed over, as for the other resources.
+// See fixtures/probe-mfc42-load-string and probe-mfc42-file-table: Combat
+// Flight Simulator's OPTIONS.DLL formats a string that only its own table
+// has.
+fn resource_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
+    module_state(cpu, &[])?;
+    let mut text = Vec::new();
+    // No resource has a wider ID.
+    if id <= 0xFFFF {
+        let has_text = |units: Option<Vec<u16>>| units.is_some_and(|u| !u.is_empty());
+        let (module, _) = search_modules(cpu, |cpu, module| {
+            user32::resource::string_units(cpu, module, id).map(has_text)
+        })?;
+        let units = user32::resource::string_units(cpu, module, id)?.unwrap_or_default();
+        text = super::nls::ansi(cpu).encode(&units);
+    }
+    super::set_last_error(cpu, 0);
+    Some(text)
 }
 fn enable_controls(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     put(cpu, state() + 0x1114, 1);
@@ -880,13 +1284,42 @@ fn copy_name(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
     Some(at)
 }
 
+/// The program's path without its extension, and where its name starts.
+fn program_stem(cpu: &mut Cpu, instance: u32) -> Option<(Vec<u8>, usize)> {
+    let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
+    let name = module.path.rfind('\\').map_or(0, |at| at + 1);
+    let end = module.path[name..]
+        .rfind('.')
+        .map_or(module.path.len(), |at| name + at);
+    let folder = crate::dosstr::to_bytes(&module.path[..name]);
+    let path = crate::dosstr::to_bytes(&module.path[..end]);
+    Some((path, folder.len()))
+}
+
+/// The names that AfxWinMain gives an application that has set none: the
+/// program's, its help file's and its profile's.
+/// See fixtures/probe-mfc42-application.
+fn name_files(cpu: &mut Cpu, app: u32, instance: u32) -> Option<()> {
+    let (path, name) = program_stem(cpu, instance)?;
+    for (offset, from, extension) in [
+        (thread::PROGRAM_NAME, name, ""),
+        (thread::HELP_FILE, 0, ".HLP"),
+        (thread::PROFILE_NAME, name, ".INI"),
+    ] {
+        let field = app.wrapping_add(offset);
+        if get(cpu, field) == 0 {
+            let text = copy_name(cpu, &[&path[from..], extension.as_bytes()].concat())?;
+            put(cpu, field, text);
+        }
+    }
+    Some(())
+}
+
 fn default_name(cpu: &mut Cpu, instance: u32) -> Option<u32> {
     let title = user32::resource::string_units(cpu, instance, 0xe000)?.unwrap_or_default();
     let text = if title.is_empty() {
-        let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
-        let file = module.path.rsplit('\\').next().unwrap_or_default();
-        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-        crate::dosstr::to_bytes(stem)
+        let (path, name) = program_stem(cpu, instance)?;
+        path[name..].to_vec()
     } else {
         super::nls::ansi(cpu).encode(&title)
     };
@@ -911,17 +1344,38 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (24, "CWinThread_PreTranslateMessage"),
         (25, "CWinThread_PumpMessage"),
         (26, "CWinApp_OnIdle"),
+        (12, "CWinApp_GetMessageMap"),
         (35, "CWinApp_InitApplication"),
         (28, "CWinApp_ExitInstance"),
-    ] {
+        (37, "CWinApp_DoMessageBox"),
+    ]
+    .into_iter()
+    .chain(thread::THREAD_SLOTS)
+    {
         let handler = address(cpu, name);
         put(cpu, table + slot * 4, handler);
     }
+    targets::fill(cpu, table, targets::METHODS);
     put(cpu, this, table);
     put(cpu, s + 4, this);
+    targets::init_fields(cpu, this);
     put(cpu, this.wrapping_add(32), 0);
+    thread::construct(cpu, this);
     Some(this)
 }
+
+const WM_COMMAND: u32 = user32::message::WM_COMMAND;
+const ID_APP_EXIT: u32 = 0xe141;
+fn app_map() -> u32 {
+    stubs::var_address(index(), 32)
+}
+fn on_app_exit(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let main = get(cpu, cpu.ecx().wrapping_add(32));
+    let window = hwnd(cpu, main);
+    let vars = vec![APP_EXIT, window, user32::message::WM_CLOSE, 0, 0];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
 fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if get(cpu, state() + 4) == cpu.ecx() {
         let name = get(cpu, cpu.ecx().wrapping_add(APP_NAME));
@@ -948,22 +1402,28 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         name = default_name(cpu, args[0])?;
         put(cpu, field, name);
     }
+    name_files(cpu, app, args[0])?;
     put(cpu, state() + MODULE_NAME, name);
     // CWinApp exposes these fields before InitInstance.
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
         put(cpu, app.wrapping_add(offset), value);
     }
-    put(cpu, state() + 0x1110, 0);
     put(cpu, state() + 12, args[0]);
     put(cpu, state() + 8, args[0]);
+    thread::watch_messages(cpu);
     task::start(cpu, task::MFC42, vec![MAIN, app], 0)
 }
 fn init_application(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
 }
+/// CWinApp::ExitInstance: m_msgCur's wParam, which a message loop of the
+/// program's own may have put there (fixtures/probe-mfc42-application).
 fn exit_instance(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(get(cpu, state() + 0x1110))
+    let thread = cpu.ecx();
+    Some(get(cpu, thread.wrapping_add(LAST_MESSAGE + 8)))
 }
+/// CWinThread's m_msgCur, an MSG.
+const LAST_MESSAGE: u32 = 52;
 fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     init_window(cpu, this);
@@ -971,6 +1431,7 @@ fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn init_window(cpu: &mut Cpu, this: u32) {
     cpu.bus.guest_fill(this, 64, 0);
+    targets::init_fields(cpu, this);
     let table = window_table(cpu);
     let class = address(cpu, "CWnd_GetRuntimeClass");
     put(cpu, table, class);
@@ -982,9 +1443,22 @@ fn init_window(cpu: &mut Cpu, this: u32) {
     put(cpu, table + 38 * 4, pre);
     let proc = address(cpu, "CWnd_WindowProc");
     put(cpu, table + 40 * 4, proc);
-    let notify = address(cpu, "CWnd_OnChildNotify");
-    if notify != 0 {
-        put(cpu, table + 44 * 4, notify);
+    // An older state's image got these stubs when it was loaded.
+    for (slot, name) in [
+        (23, "CWnd_Create"),
+        (24, "CWnd_DestroyWindow"),
+        (32, "CWnd_OnCommand"),
+        (35, "DialogExchange"),
+        (43, "CWnd_PostNcDestroy"),
+        (44, "CWnd_OnChildNotify"),
+    ]
+    .into_iter()
+    .chain(windows::CWND_SLOTS)
+    {
+        let method = address(cpu, name);
+        if method != 0 {
+            put(cpu, table + slot * 4, method);
+        }
     }
     put(cpu, this, table);
 }
@@ -998,17 +1472,28 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (0, "DialogClass"),
         (5, "DialogOnCmdMsg"),
         (12, "DialogMap"),
+        (23, "CWnd_Create"),
+        (24, "CWnd_DestroyWindow"),
+        (32, "CWnd_OnCommand"),
         (35, "DialogExchange"),
         (40, "CWnd_WindowProc"),
+        (43, "CWnd_PostNcDestroy"),
         (44, "CWnd_OnChildNotify"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
         (52, "CDialog_OnCancel"),
-    ] {
+    ]
+    .into_iter()
+    .chain(windows::CWND_SLOTS)
+    .chain(windows::CDIALOG_SLOTS)
+    {
         let handler = address(cpu, name);
         put(cpu, table + slot * 4, handler);
     }
+    targets::fill(cpu, table, targets::METHODS);
+    targets::fill(cpu, table, targets::WINDOW_METHODS);
+    targets::fill(cpu, table, &[(47, "CDialog_SetOccDialogInfo")]);
     put(cpu, this, table);
     put(cpu, this.wrapping_add(64), args[0]);
     put(cpu, this.wrapping_add(68), args[0]);
@@ -1061,21 +1546,23 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let (module, found) = resource_lookup(cpu, &[name, 5])?;
     if !found {
+        super::set_last_error(cpu, 0);
         return Some(0);
     }
-    let app = get(cpu, state() + 4);
-    let parent = if args[1] == 0 && app != 0 {
-        get(cpu, app.wrapping_add(32))
+    let owner = if args[1] == 0 {
+        windows::main_window(cpu)
     } else {
-        args[1]
+        hwnd(cpu, args[1])
     };
-    let owner = hwnd(cpu, parent);
-    task::start(cpu, task::MFC42, vec![MODELESS, obj, module, name, owner], 0)
+    task::start(cpu, task::MFC42, vec![MODELESS, obj, module, name, owner, 1], 12)
 }
 
 fn button_notify(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let item = args[2];
-    if args[0] != user32::message::WM_DRAWITEM || item == 0 {
+    if args[0] != user32::message::WM_DRAWITEM {
+        return messages::child_notify(cpu, args);
+    }
+    if item == 0 {
         return Some(0);
     }
     let obj = cpu.ecx();
@@ -1089,20 +1576,32 @@ fn modeless_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Link before OnInitDialog and keep routing messages through the
     // object's WindowProc after Create returns. The saved DefDlgProc
     // handles WM_CLOSE and posts the Cancel command.
-    if attach_window(cpu, args[3], args[0])? == 0 {
+    let own = created_node(cpu, args[0]).is_some_and(|node| get(cpu, node + 4) == args[3]);
+    if !own && attach_window(cpu, args[3], args[0])? == 0 {
         return Some(0);
     }
     dialog_proc(cpu, args)
 }
 
 fn modal(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    task::start(cpu, task::MFC42, vec![MODAL, cpu.ecx()], 4)
+    task::start(cpu, task::MFC42, vec![MODAL, cpu.ecx(), 1], 16)
 }
 fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[window, msg, wp, lp] = args else {
         unreachable!()
     };
     if msg == 0x110 {
+        // The dialog's creation is over.
+        if let Some(record) = windows::pending_create(cpu)
+            && get(cpu, record + 4) == 0
+        {
+            windows::end_creation(cpu, record);
+        }
+        // A modal dialog's object handles its messages from here on, as
+        // a modeless one's does from ModelessProc.
+        if created_node(cpu, window).is_none() {
+            attach_window(cpu, lp, window)?;
+        }
         put(cpu, lp.wrapping_add(32), window);
         let rect = user32::user(cpu).screen_rect(window);
         let at_origin = u32::from(rect.left == 0 && rect.top == 0);
@@ -1116,19 +1615,41 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dlg) = modal_dialog(cpu, window) else {
         return Some(0);
     };
-
-    // The main thread exits with the wParam of the message it
-    // pumped. A posted command and a button click differ here.
-    let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
-    put(cpu, state() + 0x1110, last);
+    // The object's WindowProc has already routed a command. Only a
+    // dialog from an older state gets it here: one that was open, or
+    // one whose table has no GetMessageMap.
+    let table = get(cpu, dlg);
+    if created_node(cpu, window).is_some() && get(cpu, table.wrapping_add(12 * 4)) != 0 {
+        return Some(0);
+    }
+    keep_message(cpu, window);
     let id = wp & 0xffff;
     if wp >> 16 == 0 {
         return task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0);
     }
     Some(0)
 }
-fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 0], 16)
+/// Keep the message that a modal dialog's loop pumped where MFC's own loop
+/// has it, in the thread's m_msgCur: a program that ends after the dialog
+/// exits with its wParam. A command that was sent while the dialog was made
+/// leaves m_msgCur alone (fixtures/probe-mfc42-dialog).
+fn keep_message(cpu: &mut Cpu, window: u32) {
+    let thread = messages::thread_object(cpu);
+    if thread == 0 {
+        return;
+    }
+    if let Some(msg) = user32::dialog::pumped_message(cpu, window) {
+        for (word, offset) in msg.into_iter().zip((LAST_MESSAGE..).step_by(4)) {
+            put(cpu, thread.wrapping_add(offset), word);
+        }
+    }
+}
+/// CWnd::UpdateData(save). The mark in the last variable keeps the
+/// dialog open, where OnOK's exchange ends it.
+const ONLY_EXCHANGE: usize = 8;
+fn update_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let vars = vec![EXCHANGE, cpu.ecx(), args[0], 0, 0, 0, 0, 0, 1];
+    task::start(cpu, task::MFC42, vars, 16)
 }
 fn on_ok(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 1], 16)
@@ -1140,7 +1661,7 @@ fn on_ok(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 const MODAL_LOOP: u32 = 0x08;
 const CONTINUE_MODAL: u32 = 0x10;
 
-fn finish_modal(cpu: &mut Cpu, obj: u32, result: u32) -> u32 {
+fn finish_modal(cpu: &mut Cpu, obj: u32, result: u32) {
     let window = hwnd(cpu, obj);
     let at = obj.wrapping_add(40);
     let flags = get(cpu, at);
@@ -1149,27 +1670,32 @@ fn finish_modal(cpu: &mut Cpu, obj: u32, result: u32) -> u32 {
         put(cpu, at, flags & !CONTINUE_MODAL);
         user32::message::post_message(cpu, &[window, 0, 0, 0]);
     }
-    super::set_last_error(cpu, 0);
-    window
-}
-
-fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let window = finish_modal(cpu, cpu.ecx(), args[0]);
-    user32::dialog::end_dialog(cpu, &[window, args[0]])
 }
 
 fn on_cancel(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    end_dialog(cpu, &[2])
+    windows::end_dialog(cpu, &[2])
 }
 fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dlg = get(cpu, args[0].wrapping_add(4));
     let window = hwnd(cpu, dlg);
     let item = user32::dialog::get_dlg_item(cpu, &[window, args[1]])?;
     let obj = args[2];
-    if item != 0 && hwnd(cpu, obj) == 0 {
+    if hwnd(cpu, obj) == 0 {
+        if item == 0 {
+            return exchange::no_control(cpu, args[0]);
+        }
+        exchange::prepare(cpu, args[0], item, false);
+        if created_node(cpu, window).is_some()
+            && let Some(vars) = windows::subclass(cpu, obj, item, 0)
+        {
+            return task::start(cpu, task::MFC42, vars, 0);
+        }
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
-        let Some(head) = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])
+        let modal = task::current_scratch(cpu, task::MFC42, |_, v| {
+            v.starts_with(&[MODAL, dlg])
+        });
+        let Some(head) = modal
         else {
             // A modeless control must stay mapped after Create returns.
             // Use the ordinary window subclass and its WM_NCDESTROY
@@ -1231,7 +1757,13 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(node) = created_node(cpu, window).or_else(|| attachment(cpu, window)) else {
         return Some(0);
     };
-    let old = get(cpu, cpu.ecx().wrapping_add(44));
+    if let Some(vars) = windows::window_proc(cpu, args) {
+        if args[0] == user32::message::WM_COMMAND && modal_dialog(cpu, window).is_some() {
+            keep_message(cpu, window);
+        }
+        return task::start(cpu, task::MFC42, vars, 4);
+    }
+    let old = saved_proc(cpu, cpu.ecx());
     if args[0] == user32::message::WM_NCDESTROY {
         let vars = vec![NC_DESTROY, cpu.ecx(), node, old, window, args[1], args[2]];
         return task::start(cpu, task::MFC42, vars, 0);
@@ -1239,6 +1771,14 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = get(cpu, obj);
     if get(cpu, table.wrapping_add(12 * 4)) != 0 && created_node(cpu, window).is_some() {
+        if args[0] == user32::message::WM_COMMAND {
+            if modal_dialog(cpu, window).is_some() {
+                keep_message(cpu, window);
+            }
+            if let Some(vars) = messages::command_proc(cpu, old, window, args) {
+                return task::start(cpu, task::MFC42, vars, 0);
+            }
+        }
         if args[0] == 0x111 && args[1] & 0xffff != 0 && get(cpu, table.wrapping_add(5 * 4)) != 0 {
             let vars = vec![ROUTE, obj, args[1], args[2], old, window];
             let scratch = if args[2] == 0 { 40 } else { 0 };
@@ -1248,29 +1788,6 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return task::start(cpu, task::MFC42, vars, 0);
     }
     user32::message::call_window_proc(cpu, &[old, window, args[0], args[1], args[2]])
-}
-
-// UpdateData catches a validation failure before OnOK can EndDialog.
-// The direct callback has no guest frame to unwind in this case.
-// Do not skip a guest exception handler or another system callback.
-fn fail(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    if let Some(t) = task::callback_task(cpu, task::MFC42)
-        && t.var(0) == EXCHANGE
-        && t.step == 1
-        && t.scratch == cpu.ecx()
-        && let Some(tib) = process(cpu).current_thread().map(|t| t.tib)
-        && get(cpu, tib) == t.var(7)
-    {
-        cpu.set_ebx(t.var(3));
-        cpu.set_esi(t.var(4));
-        cpu.set_edi(t.var(5));
-        cpu.set_ebp(t.var(6));
-        call::unwound_to(cpu, t.resume.1);
-        call::finish(cpu, t.resume, 0);
-    } else {
-        super::fatal(cpu, "MFC42 validation with a guest exception handler", None);
-    }
-    None
 }
 
 // Temporary menu objects have their own private descriptor, with
@@ -1312,6 +1829,11 @@ fn menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn list_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![LIST, cpu.ecx(), args[0], args[1]], 0)
+}
+
+fn combo_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let vars = vec![COMBO_TEXT, cpu.ecx(), args[0], args[1]];
+    task::start(cpu, task::MFC42, vars, 0)
 }
 
 // CCommandLineInfo's ANSI fields and CWinApp::ParseCommandLine are
@@ -1418,6 +1940,9 @@ fn dialog_control_id(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 // See fixtures/probe-mfc42-focus.
 const FOCUS: u32 = 50;
 const CAPTION: u32 = 51;
+const TEXT_BUFFER: u32 = 65;
+const APP_EXIT: u32 = 67;
+const UPDATE: u32 = 69;
 
 fn set_focus(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
@@ -1430,6 +1955,17 @@ fn get_style(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
     task::start(cpu, task::MFC42, vec![CAPTION, window, args[0]], 0)
+}
+
+fn window_text_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    let vars = vec![TEXT_BUFFER, window, args[0], args[1]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
+fn is_window_enabled(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::is_window_enabled(cpu, &[window])
 }
 
 fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1542,7 +2078,12 @@ fn is_kind_of(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // method instead of calling the method. See probe-mfc42-command.
 fn on_cmd_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let code = args[1];
-    if !matches!(code >> 16, 0 | 0x111) {
+    let update = code == messages::UPDATE_CODE;
+    let notify = matches!(
+        code >> 16,
+        user32::message::WM_NOTIFY | messages::REFLECTED_NOTIFY
+    );
+    if !update && !notify && !matches!(code >> 16, 0 | 0x111 | messages::REFLECTED_COMMAND) {
         return Some(0);
     }
     let obj = cpu.ecx();
@@ -1550,20 +2091,33 @@ fn on_cmd_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, table.wrapping_add(12 * 4)) == 0 {
         return Some(0);
     }
-    let vars = vec![TARGET, obj, args[0], code & 0xffff, args[3]];
+    if update || notify {
+        let vars = vec![UPDATE, obj, args[0], code, args[3], args[2]];
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
+    let vars = vec![TARGET, obj, args[0], code, args[3]];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
-// Signature 12 takes no arguments. Signature 13 receives the
-// command ID. Both ranges include their endpoints. See
-// fixtures/probe-mfc42-command and fixtures/probe-mfc42-controls.
+// Signature 12 takes no arguments. Signatures 2 and 13 receive the
+// command ID, and the result of 2 is the command's. An update's take the
+// CCmdUI (44), and the ID too (45). The ranges include their endpoints.
+// See fixtures/probe-mfc42-command, fixtures/probe-mfc42-controls and
+// fixtures/probe-mfc42-commands.
 fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     let target = t.var(1);
     let id = t.var(2);
-    let (code, info, first_map) = if t.var(0) == TARGET {
-        (t.var(3), t.var(4), 5)
-    } else {
-        (0, 0, 3)
+    let (code, info, first_map) = match t.var(0) {
+        UPDATE => (t.var(3), t.var(4), 6),
+        TARGET => (t.var(3), t.var(4), 5),
+        _ => (0, 0, 3),
+    };
+    let update = t.var(0) == UPDATE && code == messages::UPDATE_CODE;
+    let notify = t.var(0) == UPDATE && !update;
+    let (msg, code) = match code >> 16 {
+        _ if update => (0x111, code),
+        0 => (0x111, code),
+        msg => (msg, code & 0xffff),
     };
     if map == 0 || t.vars[first_map..].contains(&map) || t.vars.len() >= first_map + 256 {
         return Next::Done(0);
@@ -1577,8 +2131,15 @@ fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         if signature == 0 {
             break;
         }
-        if matches!(signature, 12 | 13)
-            && get(cpu, entry) == 0x111
+        let command = if update {
+            matches!(signature, 44 | 45)
+        } else if notify {
+            matches!(signature, 38..=41)
+        } else {
+            matches!(signature, 2 | 12 | 13 | 35)
+        };
+        if command
+            && get(cpu, entry) == msg
             && get(cpu, entry.wrapping_add(4)) == code
             && get(cpu, entry.wrapping_add(8)) <= id
             && get(cpu, entry.wrapping_add(12)) >= id
@@ -1589,9 +2150,44 @@ fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 put(cpu, info.wrapping_add(4), handler);
                 return Next::Done(1);
             }
+            // A notification's handler gets the header and where its
+            // result goes, after the ID for a range. The _EX ones, 39 and
+            // 41, say whether they took it.
+            if notify {
+                let extra = t.var(5);
+                if extra == 0 {
+                    return Next::Done(0);
+                }
+                let result = get(cpu, extra);
+                let header = get(cpu, extra.wrapping_add(4));
+                let args = [id, header, result];
+                let first = usize::from(signature <= 39);
+                let step = if matches!(signature, 39 | 41) { 5 } else { 2 };
+                cpu.set_ecx(target);
+                return Next::call(handler, &args[first..], step);
+            }
+            if update {
+                let ui = t.var(5);
+                if ui == 0 {
+                    return Next::Done(0);
+                }
+                let args = [ui, id];
+                let count = if signature == 45 { 2 } else { 1 };
+                cpu.set_ecx(target);
+                return Next::call(handler, &args[..count], 4);
+            }
             cpu.set_ecx(target);
+            // ON_COMMAND_EX: the method says whether it took the command.
+            if signature == 2 {
+                return Next::call(handler, &[id], 5);
+            }
             if signature == 13 {
                 return Next::call(handler, &[id], 2);
+            }
+            // ON_CONTROL_REFLECT_EX: the method says whether the parent
+            // still gets the notification.
+            if signature == 35 {
+                return Next::call(handler, &[], 3);
             }
             return Next::call(handler, &[], 2);
         }
@@ -1681,9 +2277,7 @@ fn string_assign(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     assign(cpu, cpu.ecx(), &bytes)
 }
 fn load_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = resource(cpu, &[])?;
-    let units = user32::resource::string_units(cpu, module, args[0])?.unwrap_or_default();
-    let text = super::nls::ansi(cpu).encode(&units);
+    let text = resource_text(cpu, args[0])?;
     assign(cpu, cpu.ecx(), &text)?;
     Some(u32::from(!text.is_empty()))
 }
@@ -1927,6 +2521,7 @@ fn event_release(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn begin_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = msvcrt::heap_alloc(cpu, 108)?;
     cpu.bus.guest_fill(obj, 108, 0);
+    targets::init_fields(cpu, obj);
     put(cpu, obj + 40, 1);
     put(cpu, obj + 80, args[1]);
     put(cpu, obj + 84, args[0]);
@@ -2062,11 +2657,12 @@ fn join(cpu: &mut Cpu, args: &[u32], first: Part, second: Part) -> Option<u32> {
 // A variable-argument member takes this on the stack, before the
 // format string. See fixtures/probe-mfc42-hierarchy.
 fn string_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let format = msvcrt::cstr(cpu, args[1])?;
+    format_bytes(cpu, args[0], &format)
+}
+fn format_bytes(cpu: &mut Cpu, dest: u32, format: &[u8]) -> Option<u32> {
     let at = msvcrt::varargs(cpu, 2);
-    let fmt: Vec<_> = msvcrt::cstr(cpu, args[1])?
-        .into_iter()
-        .map(u16::from)
-        .collect();
+    let fmt: Vec<_> = format.iter().copied().map(u16::from).collect();
     let mut list = msvcrt::format::Args { at };
     let text = msvcrt::format::printf(cpu, &fmt, &mut list, false)?;
     let bytes: Vec<_> = text
@@ -2074,7 +2670,7 @@ fn string_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .map(|c| c as u8)
         .take_while(|&b| b != 0)
         .collect();
-    assign(cpu, args[0], &bytes)
+    assign(cpu, dest, &bytes)
 }
 fn append_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let suffix = string_bytes(cpu, args[0])?;
@@ -2318,39 +2914,15 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A child created without an explicit class uses the stock MFC
     // window class.
     // See fixtures/probe-mfc42-child.
-    if args[1] == 0 && args[3] & WS_CHILD != 0 {
-        let arrow = user32::resource::system_cursor(cpu, user32::resource::IDC_ARROW);
-        vars[3] = ensure_class(
-            cpu,
-            state() + 0x11c0,
-            "AfxWnd42".into(),
-            instance,
-            [0x0b, 0, arrow, 0],
-        )?;
+    let table = get(cpu, cpu.ecx());
+    let asks = get(cpu, table.wrapping_add(25 * 4)) != 0;
+    if !asks && args[1] == 0 && args[3] & WS_CHILD != 0 {
+        vars[3] = windows::child_class(cpu)?;
         if vars[3] == 0 {
             return Some(0);
         }
     }
-    task::start(cpu, task::MFC42, vars, 12)
-}
-
-fn pending_create(cpu: &Cpu) -> Option<u32> {
-    task::current_scratch(cpu, task::MFC42, |step, vars| {
-        step == 1 && vars.first() == Some(&CREATE)
-    })
-}
-
-// Attach in USER32's creation hook. WM_NCCREATE already reaches
-// the derived CWnd's WindowProc with a usable window handle.
-fn creation_hook(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let scratch = pending_create(cpu)?;
-    let hook = get(cpu, scratch);
-    let obj = get(cpu, scratch + 4);
-    if args[0] == user32::window::HCBT_CREATEWND && obj != 0 {
-        put(cpu, scratch + 4, 0);
-        attach_window(cpu, obj, args[1])?;
-    }
-    user32::hook::call_next_hook_ex(cpu, &[hook, args[0], args[1], args[2]])
+    task::start(cpu, task::MFC42, vars, 60)
 }
 
 fn attach_window(cpu: &mut Cpu, obj: u32, window: u32) -> Option<u32> {
@@ -2405,7 +2977,11 @@ fn wnd_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn subclass(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    attach_window(cpu, cpu.ecx(), args[0])
+    let obj = cpu.ecx();
+    if let Some(vars) = windows::subclass(cpu, obj, args[0], 1) {
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
+    attach_window(cpu, obj, args[0])
 }
 fn unsubclass(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
@@ -2430,8 +3006,13 @@ fn create_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     create_rect(cpu, &extended)
 }
 fn modify_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    change_style(cpu, args, user32::window::GWL_EXSTYLE as u32)
+}
+fn modify_style(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    change_style(cpu, args, user32::window::GWL_STYLE as u32)
+}
+fn change_style(cpu: &mut Cpu, args: &[u32], index: u32) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
-    let index = (-20i32) as u32;
     let old = user32::window::get_window_long(cpu, &[window, index])?;
     let new = (old & !args[0]) | args[1];
     if old == new {
@@ -2448,44 +3029,39 @@ fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn center(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
-    let owner = hwnd(cpu, args[0]);
-    let rect = user32::user(cpu).screen_rect(window);
+    let over = hwnd(cpu, args[0]);
+    let args = centered(cpu, window, over);
+    user32::window::set_window_pos(cpu, &args)
+}
+
+/// SetWindowPos's arguments that center a window over another, or without
+/// one over its owner, or the parent of a child.
+fn centered(cpu: &mut Cpu, window: u32, over: u32) -> [u32; 7] {
+    let work = user32::sysparams::work_area(cpu);
+    let user = user32::user(cpu);
+    let rect = user.screen_rect(window);
     // Child placement is relative to the parent client area. Clamp
     // in screen coordinates first, then convert for SetWindowPos.
-    let (work, bounds, left, top) = if user32::user(cpu).is_child_window(window) {
-        let user = user32::user(cpu);
+    let (work, bounds, left, top) = if user.is_child_window(window) {
         let work = user.screen_client(user.parent(window));
-        let bounds = if owner == 0 {
-            work
-        } else {
-            user.screen_client(owner)
-        };
+        let bounds = if over == 0 { work } else { user.screen_client(over) };
         (work, bounds, work.left, work.top)
     } else {
-        let work = user32::sysparams::work_area(cpu);
-        let bounds = if owner == 0 {
-            work
-        } else {
-            user32::user(cpu).screen_rect(owner)
-        };
+        // A hidden or minimized window doesn't count.
+        let owner = user.window(window).map_or(0, |w| w.owner);
+        let over = if over == 0 { owner } else { over };
+        let shown = user
+            .window(over)
+            .is_some_and(|w| w.style & (WS_VISIBLE | WS_MINIMIZE) == WS_VISIBLE);
+        let bounds = if shown { user.screen_rect(over) } else { work };
         (work, bounds, 0, 0)
     };
-    let x = bounds.left + (bounds.width() - rect.width()) / 2;
-    let y = bounds.top + (bounds.height() - rect.height()) / 2;
+    let x = bounds.left + bounds.width() / 2 - rect.width() / 2;
+    let y = bounds.top + bounds.height() / 2 - rect.height() / 2;
     let x = x.min(work.right - rect.width()).max(work.left) - left;
     let y = y.min(work.bottom - rect.height()).max(work.top) - top;
-    user32::window::set_window_pos(
-        cpu,
-        &[
-            window,
-            0,
-            x as u32,
-            y as u32,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-        ],
-    )
+    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+    [window, 0, x as u32, y as u32, 0, 0, flags]
 }
 fn create_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let factory = get(cpu, cpu.ecx().wrapping_add(12));
@@ -2554,6 +3130,7 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
             put(cpu, obj + 8, handle);
         }
     } else {
+        targets::init_fields(cpu, obj);
         let table = window_table(cpu);
         put(cpu, obj, table);
         put(cpu, obj + 32, handle);
@@ -2604,6 +3181,7 @@ impl GraphicsClass {
             for (slot, name) in [
                 (9, "CDC_SaveDC"),
                 (10, "CDC_RestoreDC"),
+                (11, "CDC_SelectStockObject"),
                 (12, "CDC_SelectFont"),
                 (13, "CDC_SetBkColor"),
                 (14, "CDC_SetTextColor"),
@@ -2693,7 +3271,9 @@ fn delete_dc_wrapper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
     let obj = cpu.ecx();
-    if handle == 0 || get(cpu, obj.wrapping_add(4)) != 0 {
+    // An object takes another handle than the one it holds, which stays
+    // mapped to it and isn't deleted (fixtures/probe-mfc42-file-table).
+    if handle == 0 {
         return Some(0);
     }
     if let Some(node) = find_node(cpu, map, handle) {
@@ -2816,6 +3396,24 @@ fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(obj)
 }
 
+// CPen(style, width, color). The runtime class is CGdiObject's here.
+const PEN_TABLE: u32 = 0xec0;
+fn pen_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let table = state() + PEN_TABLE;
+    let class = address(cpu, "GdiClass");
+    let delete = address(cpu, "DeletePen");
+    put(cpu, table, class);
+    put(cpu, table + 4, delete);
+    put(cpu, obj, table);
+    put(cpu, obj.wrapping_add(4), 0);
+    let handle = super::gdi32::create_pen(cpu, args)?;
+    if gdi_attach(cpu, &[handle])? != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(obj)
+}
+
 // A closed handle contributes no level and leaves last error alone.
 // A fresh CDC returns zero on the Windows 98 SE system runtime.
 fn save_level(cpu: &mut Cpu, handle: u32) -> Option<u32> {
@@ -2913,13 +3511,27 @@ fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(wrapper)
 }
 
+// Each selection clears last error, even one that selects nothing. See
+// fixtures/probe-mfc42-members.
+fn select_both(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    let old = change_attribute(cpu, handle, super::gdi32::dc::select_object)?;
+    let wrapper = from_handle(cpu, old, GDI_OBJECTS)?;
+    super::set_last_error(cpu, 0);
+    Some(wrapper)
+}
+
+fn select_stock_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = super::gdi32::get_stock_object(cpu, args)?;
+    select_both(cpu, handle)
+}
+
 fn select_graphics_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
+        super::set_last_error(cpu, 0);
         return Some(0);
     }
     let handle = get(cpu, args[0].wrapping_add(4));
-    let old = change_attribute(cpu, handle, super::gdi32::dc::select_object)?;
-    from_handle(cpu, old, GDI_OBJECTS)
+    select_both(cpu, handle)
 }
 // A CDC draws on its output context. When a separate attribute
 // context is present, positions stay in step but pixels do not.
@@ -2971,6 +3583,7 @@ fn set_text_align(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::gdi32::dc::set_text_align(cpu, &[attr, args[0]])
 }
 fn clear_temporaries(cpu: &mut Cpu) {
+    lists::clear_temporaries(cpu);
     for map in [TEMP_WINDOWS, TEMP_DCS, TEMP_GDI] {
         let head = state() + map;
         let mut node = get(cpu, head);
@@ -3057,6 +3670,9 @@ fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
 fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let node = created_node(cpu, args[0])?;
     let obj = get(cpu, node + 4);
+    // Last error is 0 when a handler starts, and after a message that no
+    // map has. See fixtures/probe-mfc42-signatures.
+    super::set_last_error(cpu, 0);
     let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node, args[0]];
     task::start(cpu, task::MFC42, vars, 12)
 }
@@ -3145,17 +3761,28 @@ fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(msg)
 }
 
+/// CWnd::Default: the message that the thread is handling, whichever
+/// object got it, goes to this object's window. Outside one it is a
+/// message of zeros. fixtures/probe-mfc42-commands shows this for the
+/// messages that WindowProc offers to a control.
 fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    let scratch = task::current_scratch(cpu, task::MFC42, |_, vars| {
-        vars.first() == Some(&ATTACHED) && vars.get(1) == Some(&obj)
-    })?;
     let window = hwnd(cpu, obj);
-    let old = get(cpu, obj.wrapping_add(44));
-    let msg = get(cpu, scratch);
-    let wp = get(cpu, scratch + 4);
-    let lp = get(cpu, scratch + 8);
+    let [msg, wp, lp] = messages::last_message(cpu);
+    if let Some(vars) = windows::default(cpu, obj, [msg, wp, lp]) {
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
+    let old = saved_proc(cpu, obj);
     user32::message::call_window_proc(cpu, &[old, window, msg, wp, lp])
+}
+
+/// The procedure that a window had before its object. An object that
+/// only has the handle, by CWnd::Attach, saved none.
+fn saved_proc(cpu: &mut Cpu, obj: u32) -> u32 {
+    match get(cpu, obj.wrapping_add(44)) {
+        0 => user32::address_of(cpu, "DefWindowProcA"),
+        old => old,
+    }
 }
 
 const CREATE: u32 = 10;
@@ -3191,6 +3818,12 @@ const STYLE: u32 = 31;
 
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![RUN, cpu.ecx()], 0)
+}
+/// Whether the thread's object has a virtual IsIdleMessage. One from an
+/// older state doesn't.
+fn asks_idle(cpu: &mut Cpu, obj: u32) -> bool {
+    let table = get(cpu, obj);
+    get(cpu, table.wrapping_add(thread::IS_IDLE_MESSAGE * 4)) != 0
 }
 fn pump(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![PUMP, cpu.ecx()], 0)
@@ -3229,22 +3862,19 @@ pub(super) fn modal_draw(cpu: &mut Cpu, proc: u32, args: &[u32]) -> Option<Optio
     if proc == 0 || proc != address(cpu, "DialogProc") || !control_draw(cpu, msg, lp) {
         return None;
     }
+    // The object's WindowProc has seen the request already.
+    if created_node(cpu, window).is_some() {
+        return None;
+    }
     let dlg = modal_dialog(cpu, window)?;
     let vars = vec![MODAL_DRAW, dlg, msg, wp, lp, 0, window];
     Some(task::start(cpu, task::MFC42, vars, 0))
 }
 
-// DRAWITEMSTRUCT starts with CtlType. Restrict reflection to the
-// measured control types. In particular a menu carries an HMENU
-// instead of a child HWND.
+// DRAWITEMSTRUCT starts with CtlType. A menu's request carries an
+// HMENU in place of a control's HWND. See fixtures/probe-mfc42-routing.
 fn control_draw(cpu: &mut Cpu, msg: u32, lp: u32) -> bool {
-    const ODT_STATIC: u32 = 5;
-    msg == user32::message::WM_DRAWITEM
-        && lp != 0
-        && matches!(
-            get(cpu, lp),
-            user32::controls::button::ODT_BUTTON | ODT_STATIC
-        )
+    msg == user32::message::WM_DRAWITEM && lp != 0 && get(cpu, lp) != messages::ODT_MENU
 }
 
 fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
@@ -3252,12 +3882,23 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     let msg = t.var(2);
     let wp = t.var(3);
     let lp = t.var(4);
-    let draw = control_draw(cpu, msg, lp)
-        && (t.var(0) == MODAL_DRAW || t.var(5) == user32::address_of(cpu, "DefDlgProcA"));
+    let draw = msg == user32::message::WM_DRAWITEM && lp != 0;
     // Keep the original seven task words in place for saved callbacks.
     // As in button_command, remember the maps already searched.
     const FIRST_MAP: usize = 7;
-    let search = map != 0 && !t.vars[FIRST_MAP..].contains(&map) && t.vars.len() < FIRST_MAP + 256;
+    // ON_MESSAGE names one of the seven Win32 color messages, and
+    // ON_WM_CTLCOLOR names WM_CTLCOLOR for all of them. All the maps are
+    // searched for the message itself first, then for WM_CTLCOLOR. A zero
+    // among the maps marks the start of the second search.
+    let color = messages::is_ctl_color(msg);
+    let again = t.vars[FIRST_MAP..].iter().position(|&m| m == 0);
+    let first = again.map_or(FIRST_MAP, |at| FIRST_MAP + at + 1);
+    let search = map != 0 && !t.vars[first..].contains(&map) && t.vars.len() < first + 256;
+    let key = if again.is_some() {
+        user32::message::WM_CTLCOLOR
+    } else {
+        msg
+    };
     let mut entry = if search {
         get(cpu, map.wrapping_add(4))
     } else {
@@ -3273,45 +3914,73 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         if sig == 0 || cpu.bus.guest_faulted() {
             break;
         }
-        if get(cpu, entry) == msg
+        if get(cpu, entry) == key
             && get(cpu, entry.wrapping_add(4)) == 0
             && get(cpu, entry.wrapping_add(8)) == 0
         {
             let handler = get(cpu, entry.wrapping_add(20));
             let x = lp as i16 as i32 as u32;
             let y = (lp as i32 >> 16) as u32;
+            let (wp_lo, wp_hi) = (wp & 0xffff, wp >> 16);
+            let (lp_lo, lp_hi) = (lp & 0xffff, lp >> 16);
+            let signed = |v: u32| v as u16 as i16 as u32;
+            let window = |cpu: &mut Cpu, h| from_handle(cpu, h, WINDOWS).unwrap_or(0);
+            // See fixtures/probe-mfc42-signatures.
             let args = match sig {
-                1 => vec![from_handle(cpu, wp, DCS).unwrap_or(0)],
-                10 | 14 => vec![wp, lp],
-                12 => vec![],
-                16 | 17 => vec![wp, lp & 0xffff, lp >> 16],
+                1 | 20 => vec![from_handle(cpu, wp, DCS).unwrap_or(0)],
+                2 | 13 => vec![wp],
+                3 | 8 => vec![window(cpu, wp), signed(lp_lo), lp_hi],
+                // OnCtlColor: a CDC, a CWnd and the kind of control.
+                4 if color => vec![
+                    from_handle(cpu, wp, DCS).unwrap_or(0),
+                    window(cpu, lp),
+                    msg - user32::message::WM_CTLCOLORMSGBOX,
+                ],
+                6 | 28 => vec![wp_lo, window(cpu, lp), wp_hi],
+                7 => vec![wp_lo, wp_hi],
+                9 | 31 | 36 | 42 => vec![lp],
+                // 32 and 33: an ID and an owner-draw structure.
+                10 | 14 | 18 | 32 | 33 | 37 | 43 => vec![wp, lp],
+                11 => vec![wp_lo, wp_hi, menu(cpu, &[lp]).unwrap_or(0)],
+                12 | 35 => vec![],
+                // WM_NCHITTEST (34) returns its hit code.
+                15 | 34 => vec![x, y],
+                16 | 17 => vec![wp, lp_lo, lp_hi],
+                19 => vec![
+                    u32::from(hwnd(cpu, obj) == lp),
+                    window(cpu, lp),
+                    window(cpu, wp),
+                ],
+                21 => vec![menu(cpu, &[wp]).unwrap_or(0)],
+                22 => vec![menu(cpu, &[wp]).unwrap_or(0), lp_lo, lp_hi],
                 // WM_SETFOCUS and WM_KILLFOCUS pass a CWnd pointer.
                 // See fixtures/probe-mfc42-focus-map.
-                23 => vec![from_handle(cpu, wp, WINDOWS).unwrap_or(0)],
+                23 => vec![window(cpu, wp)],
+                24 => vec![window(cpu, wp), lp_lo, lp_hi],
+                25 => vec![window(cpu, wp), x, y],
+                26 => vec![window(cpu, wp), lp],
+                27 => vec![wp, window(cpu, lp)],
+                29 => vec![signed(wp_lo), signed(wp_hi), window(cpu, lp)],
+                30 => vec![signed(wp_lo), signed(wp_hi)],
+                48 => vec![wp_lo, wp_hi, lp],
+                44 => vec![window(cpu, lp)],
+                45 => vec![window(cpu, wp), lp],
+                46 => vec![wp_lo, wp_hi, lp_lo, lp_hi],
+                47 => vec![wp, lp],
                 49 => vec![wp, x, y],
-                28 => vec![
-                    wp & 0xffff,
-                    from_handle(cpu, lp, WINDOWS).unwrap_or(0),
-                    wp >> 16,
-                ],
-                // WM_NCHITTEST takes a signed CPoint by value and
-                // returns its hit code. See probe-mfc42-inherited.
-                34 => vec![x, y],
-                36 => vec![lp],
-                _ => {
-                    super::fatal(
-                        cpu,
-                        &format!("MFC42 message signature {sig} for {msg:#x}"),
-                        None,
-                    );
-                    return Next::Stop;
-                }
+                // The notifications' signatures, 38 to 41, and those past
+                // the last end the message without a call.
+                _ => return handled(cpu, t, 0),
             };
             if draw {
                 super::set_last_error(cpu, 0);
             }
             cpu.set_ecx(obj);
-            let step = if matches!(sig, 1 | 10 | 34) { 2 } else { 3 };
+            let step = match sig {
+                1..=11 | 33..=35 | 42 | 45 | 46 => 2,
+                32 | 43 => 5,
+                _ => 3,
+            };
             return Next::call(handler, &args, step);
         }
         entry = entry.wrapping_add(24);
@@ -3326,11 +3995,59 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             return Next::call(base, &[], 1);
         }
     }
-    // A dialog reflects the request to the child wrapper. The
+    if t.var(0) == REFLECTED {
+        return Next::Done(0);
+    }
+    if t.var(0) == WND_MSG && !color {
+        let maps = t.vars[FIRST_MAP..].to_vec();
+        if let Some(next) = windows::unmapped(cpu, t, &maps) {
+            return next;
+        }
+    }
+    if color && again.is_none() && !cpu.bus.guest_faulted() {
+        t.vars.push(0);
+        return member(cpu, obj, 12, &[], 1);
+    }
+    // CWnd's own handlers of these offer them to the control first.
+    if color && address(cpu, "CWnd_OnCtlColor") != 0 {
+        let dc = from_handle(cpu, wp, DCS).unwrap_or(0);
+        let child = from_handle(cpu, lp, WINDOWS).unwrap_or(0);
+        let kind = msg - user32::message::WM_CTLCOLORMSGBOX;
+        let target = address(cpu, "CWnd_OnCtlColor");
+        cpu.set_ecx(obj);
+        return Next::call(target, &[dc, child, kind], 2);
+    }
+    let item_method = match msg {
+        user32::message::WM_MEASUREITEM => Some(("CWnd_OnMeasureItem", 5)),
+        user32::message::WM_DELETEITEM => Some(("CWnd_OnDeleteItem", 5)),
+        user32::message::WM_COMPAREITEM => Some(("CWnd_OnCompareItem", 2)),
+        _ => None,
+    };
+    if let Some((name, step)) = item_method
+        && lp != 0
+        && address(cpu, name) != 0
+    {
+        let target = address(cpu, name);
+        cpu.set_ecx(obj);
+        return Next::call(target, &[wp, lp], step);
+    }
+    if messages::offers_to_child(msg) && address(cpu, "CWnd_OnChildMessage") != 0 {
+        let target = address(cpu, "CWnd_OnChildMessage");
+        cpu.set_ecx(obj);
+        let child = messages::offered_child(msg, wp, lp);
+        return Next::call(target, &[child, msg], 2);
+    }
+    // The parent reflects the request to the child wrapper. The
     // LRESULT pointer is null. See fixtures/probe-mfc42-owner-button.
+    // The control gets the thread's message, which differs only in a
+    // direct call. See fixtures/probe-mfc42-commands.
     if draw {
         super::set_last_error(cpu, 0);
-        let child = get(cpu, lp.wrapping_add(20));
+        let child = if control_draw(cpu, msg, lp) {
+            get(cpu, lp.wrapping_add(20))
+        } else {
+            0
+        };
         // NC_DESTROY clears the HWND before removing the map node.
         if child != 0
             && let Some(node) = created_node(cpu, child).or_else(|| attachment(cpu, child))
@@ -3338,10 +4055,14 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
             let control = get(cpu, node + 4);
             let table = get(cpu, control);
             if get(cpu, table.wrapping_add(44 * 4)) != 0 {
+                let [msg, wp, lp] = messages::last_message(cpu);
                 return member(cpu, control, 44, &[msg, wp, lp, 0], 4);
             }
         }
         return unclaimed_draw(cpu, t);
+    }
+    if t.var(0) == WND_MSG {
+        return Next::Done(0);
     }
     Next::call(
         user32::address_of(cpu, "CallWindowProcA"),
@@ -3350,10 +4071,26 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     )
 }
 
+// The end of a message that a map has. A reflected one's result goes to
+// the caller's variable, and the control says that it took the message.
+fn handled(cpu: &mut Cpu, t: &Task, value: u32) -> Next {
+    if !matches!(t.var(0), REFLECTED | WND_MSG) {
+        return Next::Done(value);
+    }
+    if t.var(5) != 0 {
+        put(cpu, t.var(5), value);
+    }
+    Next::Done(1)
+}
+
 // Give a replacement DWL_DLGPROC its normal side effects. MFC
 // returns TRUE even if that procedure sets a different result.
 fn unclaimed_draw(cpu: &mut Cpu, t: &Task) -> Next {
     super::set_last_error(cpu, 0);
+    if t.var(0) == WND_MSG {
+        let message = messages::last_message(cpu);
+        return member(cpu, t.var(1), 42, &message, 5);
+    }
     if t.var(0) == MODAL_DRAW {
         // The default modal procedure leaves a cleared message
         // result on a miss. Calling DefDlgProc here would reenter.
@@ -3374,12 +4111,67 @@ const INIT: u32 = 3;
 const COMMAND: u32 = 4;
 const EXCHANGE: u32 = 5;
 const LIST: u32 = 6;
+const COMBO_TEXT: u32 = 66;
 const CONTROL: u32 = 7;
 const DESTROY: u32 = 8;
 const NC_DESTROY: u32 = 9;
 const MODELESS: u32 = 55;
 const DRAW_BUTTON: u32 = 56;
 const MODAL_DRAW: u32 = 57;
+const REFLECTED: u32 = 68;
+const WND_MSG: u32 = 90;
+
+/// The last variable of the ATTACHED task of WM_INITDIALOG: whether MFC
+/// may center the dialog, and then the message's result. The dialog's
+/// place comes before it.
+fn place(t: &mut Task) -> &mut u32 {
+    t.vars.last_mut().unwrap()
+}
+
+/// Where a dialog is that MFC may still center: a hidden top-level one.
+fn unplaced(cpu: &mut Cpu, obj: u32) -> Option<[u32; 2]> {
+    let window = hwnd(cpu, obj);
+    let w = user32::user(cpu).window(window)?;
+    (w.style & (WS_VISIBLE | WS_CHILD) == 0)
+        .then_some([w.rect.left as u32, w.rect.top as u32])
+}
+
+/// Whether the end of WM_INITDIALOG may center the dialog: it is where it
+/// was before, and has no owner or a disabled one, as DoModal leaves it.
+fn may_center(cpu: &mut Cpu, t: &Task) -> bool {
+    let at = t.vars.len() - 3;
+    if !unplaced(cpu, t.var(1)).is_some_and(|now| t.vars[at..].starts_with(&now)) {
+        return false;
+    }
+    let window = hwnd(cpu, t.var(1));
+    let user = user32::user(cpu);
+    let owner = user.window(window).map_or(0, |w| w.owner);
+    user.window(owner).is_none_or(|o| o.style & WS_DISABLED != 0)
+}
+
+/// DoModal's end: the window that it disabled itself is enabled again.
+fn end_modal(cpu: &mut Cpu, t: &mut Task, result: u32) -> Next {
+    let Some(&top) = t.vars.get(4) else {
+        return Next::Done(result);
+    };
+    t.vars.push(result);
+    Next::call(user32::address_of(cpu, "EnableWindow"), &[top, 1], 3)
+}
+
+fn center_dialog(cpu: &mut Cpu, obj: u32, step: u16) -> Option<Next> {
+    let window = hwnd(cpu, obj);
+    user32::user(cpu).window(window)?;
+    let args = centered(cpu, window, 0);
+    Some(Next::call(user32::address_of(cpu, "SetWindowPos"), &args, step))
+}
+
+fn create(cpu: &mut Cpu, t: &Task) -> Next {
+    if !windows::watch_creation(cpu, t.scratch, t.var(1)) {
+        return Next::Done(0);
+    }
+    let target = user32::address_of(cpu, "CreateWindowExA");
+    Next::call(target, &t.vars[2..14], 1)
+}
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -3411,6 +4203,29 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
     }
     match (t.var(0), t.step) {
+        (58..=64 | messages::CHILD_MESSAGE | messages::CHILD_HEADER, _) => {
+            messages::step(cpu, t, value)
+        }
+        (kind, _) if windows::KINDS.contains(&kind) => {
+            windows::step(cpu, t, value)
+        }
+        (APP_EXIT, 0) => Next::call(user32::address_of(cpu, "SendMessageA"), &t.vars[1..5], 1),
+        (TEXT_BUFFER, 0) => Next::call(
+            user32::address_of(cpu, "GetWindowTextA"),
+            &t.vars[1..4],
+            1,
+        ),
+        (kind, _) if thread::KINDS.contains(&kind) => thread::step(cpu, t, value),
+        (kind, _) if checks::KINDS.contains(&kind) => checks::step(cpu, t, value),
+        (kind, _) if dialog_init::KINDS.contains(&kind) => dialog_init::step(cpu, t, value),
+        (exceptions::REPORT, _) => exceptions::report_step(cpu, t, value),
+        (targets::FINAL, _) => targets::final_step(cpu, t),
+        (exceptions::BOX, _) => exceptions::box_step(cpu, t, value),
+        (lists::SEND | lists::TEARDOWN | lists::DROP, _) => lists::step(cpu, t, value),
+        (exchange::DDX, _) => exchange::text_step(cpu, t, value),
+        (exchange::REFUSE, _) => exchange::refuse_step(cpu, t),
+        (exchange::MESSAGE, _) => exchange::message_step(cpu, t, value),
+        (exchange::RICH, _) => exchange::rich_step(cpu, t, value),
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {
             let flags = t.var(4) | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOMOVE;
@@ -3550,7 +4365,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (RUN, 1) if value == 0 => member(cpu, obj, 26, &[t.var(2)], 2),
+        // Variable 3 is set once OnIdle has nothing left to do.
+        (RUN, 1) if value == 0 && t.vars.get(3).is_none_or(|&done| done == 0) => {
+            member(cpu, obj, 26, &[t.var(2)], 2)
+        }
         (RUN, 2) if value != 0 => {
             t.set(2, t.var(2).wrapping_add(1));
             Next::call(
@@ -3559,9 +4377,22 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (RUN, 1 | 2) => member(cpu, obj, 25, &[], 3),
-        (RUN, 3) if value != 0 => {
-            t.set(2, 0);
+        (RUN, 1 | 2) => {
+            if t.step == 2 {
+                t.set(3, 1);
+            }
+            member(cpu, obj, 25, &[], 3)
+        }
+        (RUN, 3) if value != 0 && asks_idle(cpu, obj) => {
+            let msg = obj.wrapping_add(52);
+            member(cpu, obj, thread::IS_IDLE_MESSAGE, &[msg], 5)
+        }
+        // A pumped message, and whether OnIdle runs again after it.
+        (RUN, 3 | 5) if value != 0 || t.step == 5 => {
+            if value != 0 {
+                t.set(2, 0);
+                t.set(3, 0);
+            }
             Next::call(
                 user32::address_of(cpu, "PeekMessageA"),
                 &[obj.wrapping_add(52), 0, 0, 0, 0],
@@ -3574,11 +4405,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &[obj.wrapping_add(52), 0, 0, 0],
             1,
         ),
-        (PUMP, 1) if value == 0 => {
-            let code = get(cpu, obj.wrapping_add(60));
-            put(cpu, state() + 0x1110, code);
-            Next::Done(0)
-        }
+        (PUMP, 1) if value == 0 => Next::Done(0),
         (PUMP, 1) => member(cpu, obj, 24, &[obj.wrapping_add(52)], 2),
         (PUMP, 2) if value != 0 => Next::Done(1),
         (PUMP, 2) => Next::call(
@@ -3611,6 +4438,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(0)
         }
+        (REFLECTED | WND_MSG, 0) => member(cpu, obj, 12, &[], 1),
+        (REFLECTED | WND_MSG, 1) => mapped_message(cpu, t, value),
+        (REFLECTED | WND_MSG, 2) => handled(cpu, t, value),
+        (REFLECTED | WND_MSG, 3) => handled(cpu, t, 0),
+        (WND_MSG, 4) if value == 0 => unclaimed_draw(cpu, t),
+        // CDialog's OnSetFont or PreInitDialog has run.
+        (WND_MSG, 6) => windows::call_default(cpu, t, 2),
+        (REFLECTED | WND_MSG, _) => handled(cpu, t, 1),
         (MAP_MESSAGE | MODAL_DRAW, 0) => member(cpu, obj, 12, &[], 1),
         (MAP_MESSAGE | MODAL_DRAW, 1) => mapped_message(cpu, t, value),
         (MAP_MESSAGE | MODAL_DRAW, 3) => Next::Done(0),
@@ -3635,36 +4470,28 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(obj)
         }
-        (CREATE, 0) => {
-            // A parent can create another CWnd during WM_CREATE. Use
-            // one hook per thread so CallNextHookEx never dispatches
-            // a second copy with the innermost frame's hook handle.
-            let hook = if let Some(outer) = pending_create(cpu) {
-                get(cpu, outer)
-            } else {
-                put(cpu, t.scratch + 8, 1);
-                let handler = address(cpu, "CreationHook");
-                let tid = user32::current_tid(cpu);
-                user32::hook::set_windows_hook_ex(cpu, &[5, handler, 0, tid]).unwrap_or(0)
-            };
-            if hook == 0 {
-                return Next::Done(0);
-            }
-            put(cpu, t.scratch, hook);
-            put(cpu, t.scratch + 4, obj);
-            Next::call(user32::address_of(cpu, "CreateWindowExA"), &t.vars[2..], 1)
+        (CREATE, 0) => match windows::ask_pre_create(cpu, t, t.scratch + 12) {
+            Some(next) => next,
+            None => create(cpu, t),
+        },
+        (CREATE, 3) if value == 0 => {
+            windows::post_nc_destroy(cpu, obj, 4).unwrap_or(Next::Done(0))
         }
+        (CREATE, 3) => {
+            windows::take_create_struct(cpu, t, t.scratch + 12);
+            create(cpu, t)
+        }
+        (CREATE, 4) => Next::Done(0),
         (CREATE, 1) => {
-            if get(cpu, t.scratch + 8) != 0 {
-                let hook = get(cpu, t.scratch);
-                user32::hook::unhook_windows_hook_ex(cpu, &[hook]);
+            if windows::end_creation(cpu, t.scratch)
+                && value == 0
+                && let Some(next) = windows::post_nc_destroy(cpu, obj, 4)
+            {
+                return next;
             }
             let window = hwnd(cpu, obj);
-            if value == 0 && window != 0 {
-                if let Some(node) = created_node(cpu, window) {
-                    forget_node(cpu, WINDOWS, node);
-                }
-                put(cpu, obj.wrapping_add(32), 0);
+            if value == 0 {
+                windows::drop_lost_window(cpu, obj);
             }
             Next::Done(u32::from(value != 0 && window == value))
         }
@@ -3672,12 +4499,32 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             for i in 0..3 {
                 put(cpu, t.scratch + i * 4, t.var(i as usize + 2));
             }
+            if t.var(2) == user32::message::WM_INITDIALOG {
+                let at = unplaced(cpu, obj);
+                t.vars.extend(at.unwrap_or_default());
+                t.vars.push(u32::from(at.is_some()));
+            }
             member(cpu, obj, 40, &[t.var(2), t.var(3), t.var(4)], 1)
         }
         (ATTACHED, 1) if t.var(2) == user32::message::WM_NCDESTROY => {
             forget_node(cpu, WINDOWS, t.var(5));
             Next::Done(value)
         }
+        // The end of a dialog's WM_INITDIALOG. A dialog that it didn't
+        // move can go to the center, before its first queued command.
+        (ATTACHED, 1)
+            if t.var(2) == user32::message::WM_INITDIALOG
+                && *place(t) != 0
+                && windows::asks_auto_center(cpu, obj)
+                && may_center(cpu, t) =>
+        {
+            *place(t) = value;
+            member(cpu, obj, windows::CHECK_AUTO_CENTER, &[], 2)
+        }
+        (ATTACHED, 2) if value != 0 => {
+            center_dialog(cpu, obj, 3).unwrap_or(Next::Done(*place(t)))
+        }
+        (ATTACHED, 2 | 3) => Next::Done(*place(t)),
         (MAIN, 0) => member(cpu, obj, 35, &[], 1),
         (MAIN, 1) if value != 0 => member(cpu, obj, 22, &[], 2),
         (MAIN, 1) => Next::Done(u32::MAX),
@@ -3700,14 +4547,29 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // call returns, before the override itself returns.
             put(cpu, obj.wrapping_add(32), 0);
             put(cpu, t.var(2).wrapping_add(8), 0);
-            Next::Done(value)
+            // PostNcDestroy comes last and often deletes the object.
+            let table = get(cpu, obj);
+            if address(cpu, "CWnd_PostNcDestroy") == 0
+                || get(cpu, table.wrapping_add(43 * 4)) == 0
+            {
+                return Next::Done(value);
+            }
+            t.set(5, value);
+            member(cpu, obj, 43, &[], 2)
         }
+        (NC_DESTROY, 2) => Next::Done(t.var(5)),
         (DESTROY, 0) => Next::call(user32::address_of(cpu, "DestroyWindow"), &[t.var(2)], 1),
         (DESTROY, 1) => {
             put(cpu, obj.wrapping_add(32), 0);
+            super::set_last_error(cpu, 0);
             Next::Done(0)
         }
         (MODELESS, 0) => {
+            // CDialog sets the flag for a modeless dialog too.
+            let flags = get(cpu, obj.wrapping_add(40));
+            put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
+            put(cpu, obj.wrapping_add(48), u32::MAX);
+            windows::watch_creation(cpu, t.scratch, obj);
             let proc = address(cpu, "ModelessProc");
             Next::call(
                 user32::address_of(cpu, "CreateDialogParamA"),
@@ -3715,7 +4577,24 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 1,
             )
         }
-        (MODELESS, 1) => Next::Done(u32::from(value != 0)),
+        (MODELESS, 1) => {
+            // A task of an older state neither set the flag nor hooked.
+            let new = t.vars.len() == 6;
+            let never_came = new && windows::end_creation(cpu, t.scratch);
+            super::set_last_error(cpu, 0);
+            if value == 0 {
+                windows::drop_lost_window(cpu, obj);
+                if never_came && let Some(next) = windows::post_nc_destroy(cpu, obj, 2) {
+                    return next;
+                }
+            } else if new && get(cpu, obj.wrapping_add(40)) & CONTINUE_MODAL == 0 {
+                // OnInitDialog has ended the dialog
+                // (fixtures/probe-mfc42-exchange).
+                return Next::call(user32::address_of(cpu, "DestroyWindow"), &[value], 2);
+            }
+            Next::Done(u32::from(value != 0))
+        }
+        (MODELESS, _) => Next::Done(0),
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
             let name = get(cpu, obj.wrapping_add(64));
@@ -3726,12 +4605,26 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some((_, false)) => return Next::Done(u32::MAX),
                 None => return Next::Stop,
             };
-            let parent = get(cpu, obj.wrapping_add(84));
-            let owner = hwnd(cpu, parent);
+            // USER32 disables the owner. MFC also disables the window that
+            // owns the popup which became the owner.
+            let owner = match t.vars.get(3) {
+                Some(&owner) => owner,
+                None => {
+                    let parent = get(cpu, obj.wrapping_add(84));
+                    let [owner, top] = windows::modal_owner(cpu, parent);
+                    let enabled = |w: &user32::window::Window| w.style & WS_DISABLED == 0;
+                    if top != owner && user32::user(cpu).window(top).is_some_and(enabled) {
+                        t.vars.extend([owner, top]);
+                        return Next::call(user32::address_of(cpu, "EnableWindow"), &[top, 0], 0);
+                    }
+                    owner
+                }
+            };
             let flags = get(cpu, obj.wrapping_add(40));
             put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
             put(cpu, obj.wrapping_add(48), u32::MAX);
             let proc = address(cpu, "DialogProc");
+            windows::watch_creation(cpu, t.scratch + 4, obj);
             Next::call(
                 user32::address_of(cpu, "DialogBoxParamA"),
                 &[module, name, owner, proc, obj],
@@ -3739,8 +4632,16 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODAL, 1) => {
+            let never_came = t.vars.len() >= 3 && windows::end_creation(cpu, t.scratch + 4);
             let flags = get(cpu, obj.wrapping_add(40));
-            put(cpu, obj.wrapping_add(40), flags & !(MODAL_LOOP | CONTINUE_MODAL));
+            // Its window didn't come, or went again before the loop. The
+            // result is -1 either way.
+            let failed = matches!(value, 0 | u32::MAX)
+                && flags & (MODAL_LOOP | CONTINUE_MODAL) == CONTINUE_MODAL;
+            if !failed {
+                put(cpu, obj.wrapping_add(40), flags & !(MODAL_LOOP | CONTINUE_MODAL));
+            }
+            windows::drop_lost_window(cpu, obj);
             put(cpu, obj.wrapping_add(32), 0);
             let mut node = get(cpu, t.scratch);
             let mut visited = std::collections::HashSet::new();
@@ -3751,48 +4652,43 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 msvcrt::heap_free(cpu, node);
                 node = next;
             }
-
-            Next::Done(value)
+            super::set_last_error(cpu, 0);
+            if failed && never_came
+                && let Some(next) = windows::post_nc_destroy(cpu, obj, 2)
+            {
+                return next;
+            }
+            end_modal(cpu, t, if failed { u32::MAX } else { value })
+        }
+        (MODAL, 2) => {
+            super::set_last_error(cpu, 0);
+            end_modal(cpu, t, u32::MAX)
+        }
+        (MODAL, _) => {
+            super::set_last_error(cpu, 0);
+            Next::Done(t.var(5))
         }
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
             let flags = get(cpu, obj.wrapping_add(40));
-            if flags & CONTINUE_MODAL != 0 {
+            if flags & CONTINUE_MODAL != 0 && windows::is_modal(cpu, obj) {
                 put(cpu, obj.wrapping_add(40), flags | MODAL_LOOP);
+                let window = hwnd(cpu, obj);
+                user32::dialog::end_with_loop(cpu, window);
             }
-            // An unpositioned top-level dialog is centered after its
-            // InitDialog override, before the first queued command.
-            let window = hwnd(cpu, obj);
-            let area = user32::sysparams::work_area(cpu);
-            let Some(w) = user32::user(cpu).window(window) else {
-                return Next::Done(value);
-            };
-            let rect = w.rect;
-            if t.var(2) == 0
-                || rect.left != 0
-                || rect.top != 0
-                || w.style & (WS_VISIBLE | WS_CHILD) != 0
-            {
+            // The end of the message centers the dialog, or this does for
+            // one from an older state.
+            let later = messages::last_message(cpu)[0] == user32::message::WM_INITDIALOG
+                && windows::asks_auto_center(cpu, obj);
+            if t.var(2) == 0 || later || unplaced(cpu, obj) != Some([0, 0]) {
                 return Next::Done(value);
             }
-            let x = area.left + area.width() / 2 - rect.width() / 2;
-            let y = area.top + area.height() / 2 - rect.height() / 2;
-            t.set(2, value);
-            Next::call(
-                user32::address_of(cpu, "SetWindowPos"),
-                &[
-                    window,
-                    0,
-                    x as u32,
-                    y as u32,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                ],
-                2,
-            )
+            t.set(3, value);
+            center_dialog(cpu, obj, 2).unwrap_or(Next::Done(value))
         }
-        (INIT, 2) => Next::Done(t.var(2)),
+        // A state of an older build keeps the result in variable 2.
+        (INIT, 2) if t.vars.len() == 3 => Next::Done(t.var(2)),
+        (INIT, 2) => Next::Done(t.var(3)),
         (COMMAND, 0) => member(cpu, obj, t.var(2), &[], 1),
         (COMMAND, 1) => Next::Done(1),
         (PARSE, _) => {
@@ -3840,14 +4736,22 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.vars.push(value);
             Next::call(base, &[], 1)
         }
-        (BUTTON | TARGET, 0) => member(cpu, obj, 12, &[], 1),
+        (BUTTON | TARGET | UPDATE, 0) => member(cpu, obj, 12, &[], 1),
         // Dialogs already constructed in older images had no
         // GetMessageMap slot. Keep their virtual OK and Cancel.
         (BUTTON, 1) if value == 0 && t.vars.len() == 3 && matches!(t.var(2), 1 | 2) => {
             member(cpu, obj, 50 + t.var(2), &[], 2)
         }
-        (BUTTON | TARGET, 1) => button_command(cpu, t, value),
-        (BUTTON | TARGET, 2) => Next::Done(1),
+        (BUTTON | TARGET | UPDATE, 1) => button_command(cpu, t, value),
+        (UPDATE, 4) => {
+            // The handler asks with m_bContinueRouting for another one.
+            let at = t.var(5).wrapping_add(messages::CONTINUE_ROUTING);
+            let more = get(cpu, at);
+            put(cpu, at, 0);
+            Next::Done(u32::from(more == 0))
+        }
+        (BUTTON | TARGET | UPDATE, 2) => Next::Done(1),
+        (BUTTON | TARGET, 3) => Next::Done(u32::from(value != 0)),
         (EXCHANGE, 0) => {
             let tib = process(cpu).current_thread().unwrap().tib;
             t.set(3, cpu.ebx());
@@ -3857,22 +4761,34 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(7, get(cpu, tib));
             put(cpu, t.scratch, t.var(2));
             put(cpu, t.scratch + 4, obj);
+            super::set_last_error(cpu, 0);
             member(cpu, obj, 35, &[t.scratch], 1)
         }
+        (EXCHANGE, 1) if t.var(ONLY_EXCHANGE) != 0 => Next::Done(1),
         (EXCHANGE, 1) if t.var(2) != 0 => {
-            let window = finish_modal(cpu, obj, 1);
-            Next::call(user32::address_of(cpu, "EndDialog"), &[window, 1], 2)
+            let target = address(cpu, "CDialog_EndDialog");
+            cpu.set_ecx(obj);
+            Next::call(target, &[1], 2)
         }
+        // OnInitDialog's exchange in a state from before dialog_init.rs:
+        // a dialog whose first exchange fails closes with -1.
+        (EXCHANGE, exchange::FAILED) if t.var(2) == 0 && t.var(ONLY_EXCHANGE) == 0 => {
+            let target = address(cpu, "CDialog_EndDialog");
+            cpu.set_ecx(obj);
+            Next::call(target, &[u32::MAX], exchange::FAILED + 1)
+        }
+        (EXCHANGE, exchange::FAILED..) => Next::Done(0),
         (EXCHANGE, _) => Next::Done(1),
-        (LIST, 0) => {
+        (LIST | COMBO_TEXT, 0) => {
             let window = hwnd(cpu, obj);
+            let length = if t.var(0) == LIST { 0x18a } else { 0x149 };
             Next::call(
                 user32::address_of(cpu, "SendMessageA"),
-                &[window, 0x18a, t.var(2), 0],
+                &[window, length, t.var(2), 0],
                 1,
             )
         }
-        (LIST, 1) => {
+        (LIST | COMBO_TEXT, 1) => {
             let Some(size) = value.checked_add(1) else {
                 return Next::Done(u32::MAX);
             };
@@ -3882,13 +4798,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(4, p);
             t.set(5, value);
             let window = hwnd(cpu, obj);
+            let text = if t.var(0) == LIST { 0x189 } else { 0x148 };
             Next::call(
                 user32::address_of(cpu, "SendMessageA"),
-                &[window, 0x189, t.var(2), p],
+                &[window, text, t.var(2), p],
                 2,
             )
         }
-        (LIST, 2) => {
+        (LIST | COMBO_TEXT, 2) => {
             // An owner-drawn list without strings returns a DWORD.
             // Stop at an embedded NUL or the end of the returned item.
             if value <= t.var(5)

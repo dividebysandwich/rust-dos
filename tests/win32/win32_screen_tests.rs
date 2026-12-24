@@ -500,14 +500,15 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
     assert_eq!(r[4], 0x0000_00FF, "SetPixel");
-    // The screen has the color in 5-6-5, which reads back widened.
-    assert_eq!(r[6], 0x0010_3452, "GetPixel");
+    // The screen has the color in 5-6-5, half a step taken off first, and
+    // GetPixel gives the step after it (fixtures/probe-dib-to-16bit).
+    assert_eq!(r[6], 0x0010_3458, "GetPixel");
     assert_eq!(r[7], 0, "GetDisplayMode");
     // The card's mode: 640x480, 5-6-5, 1280 bytes a row, from 0.
     assert_eq!(card_mode(&cpu), (640, 480, 1, 1280));
     assert_eq!(card_reg(&cpu, VID_DESKTOP_START_ADDR), 0);
     assert_eq!(card_word(&cpu, 200 * 1280 + 300 * 2), 0xF800);
-    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x51A2);
+    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x5181);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     // DirectDraw's mode is the desktop's: 16 bits, 5-6-5.
     let mode = |o: u32| peek(&cpu, data + MODE + o);
@@ -523,6 +524,13 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
 /// chain, a pixel written to the back buffer through Lock and a flip
 /// that shows it (step 2); then the mode given back (step 3).
 fn fullscreen_program() -> (Vec<u8>, u32) {
+    flipping_program(0)
+}
+
+/// `fullscreen_program` that makes `more` flips one after the other
+/// after step 2, each waiting for the last to show, and stops at step 3
+/// after them.
+fn flipping_program(more: u32) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(
         &mut d,
@@ -585,6 +593,12 @@ fn fullscreen_program() -> (Vec<u8>, u32) {
         c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
         c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
         wait(a, l, 2)?;
+        for _ in 0..more {
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+        }
+        if more > 0 {
+            wait(a, l, 3)?;
+        }
         c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
         c.com(
             a,
@@ -676,6 +690,53 @@ fn a_flip_on_the_card_counts_as_a_frame() {
         next_retrace(&mut cpu);
     }
     assert_eq!(cpu.bus.frames_drawn - before, 1);
+}
+
+/// A flip made as the retrace has begun shows from the picture's first
+/// line, a millisecond later, and the next flip waits only for that: two
+/// frames in one refresh, which counted as one.
+#[test]
+fn two_flips_before_one_retrace_count_as_two_frames() {
+    let (program, data) = flipping_program(2);
+    assert_eq!(frames_of_two_flips(machine("two_flips", program), data), 2);
+    let (program, data) = flipping_program(2);
+    let cpu = vesa_machine("two_flips_toadforce", Adapter::ToadForce, program);
+    assert_eq!(frames_of_two_flips(cpu, data), 2);
+}
+
+/// An S3 goes over to a flip's surface at the retrace: the first of two
+/// before it never shows.
+#[test]
+fn two_flips_before_one_retrace_count_as_one_frame_on_an_s3() {
+    let (program, data) = flipping_program(2);
+    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program);
+    assert_eq!(frames_of_two_flips(cpu, data), 1);
+}
+
+/// The frames counted for the last two flips of `flipping_program(2)`,
+/// made between one retrace and the next.
+fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
+    run_until(&mut cpu, data, 1);
+    go_on(&mut cpu, data);
+    run_until(&mut cpu, data, 2);
+    frames_over_retraces(&mut cpu);
+    // On to the start of a retrace.
+    let next_retrace_ns = |cpu: &Cpu| {
+        let timing = cpu.bus.vga.peek_timing();
+        timing.next_retrace(cpu.bus.clock.now_ns())
+    };
+    let at = next_retrace_ns(&cpu);
+    while cpu.bus.clock.now_ns() < at {
+        cpu.bus.clock.icount += cpu.bus.clock.cycles_per_ms() as u64 / 20;
+        cpu.bus.sync_display();
+    }
+    let next = next_retrace_ns(&cpu);
+    let before = cpu.bus.frames_drawn;
+    go_on(&mut cpu, data);
+    run_until(&mut cpu, data, 3);
+    assert!(cpu.bus.clock.now_ns() < next, "both flips in one refresh");
+    frames_over_retraces(&mut cpu);
+    cpu.bus.frames_drawn - before
 }
 
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same
@@ -2664,10 +2725,10 @@ fn a_high_color_desktop_on_an_s3_has_16_bits() {
     let r = results(&cpu, data, 8);
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
-    assert_eq!(r[6], 0x0010_3452, "GetPixel, 5-6-5 widened");
+    assert_eq!(r[6], 0x0010_3458, "GetPixel, 5-6-5");
     assert_eq!(r[7], 0, "GetDisplayMode");
     let at = 200 * 1280 + 301 * 2;
-    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0xA2, 0x51]);
+    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0x81, 0x51]);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     let mode = |o: u32| peek(&cpu, data + MODE + o);
     assert_eq!((mode(0x0C), mode(0x08), mode(0x10)), (640, 480, 1280));

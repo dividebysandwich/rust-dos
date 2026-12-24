@@ -49,10 +49,8 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   software rasterizer. To run the OpenGL renderer on the host's GPU,
   leave `SDL_VIDEO_DRIVER` unset and pass `--hidden`: the window is made
   with its OpenGL context but never shown, and the 3dfx cards and the
-  ToadForce draw with OpenGL by default. Set `renderer=software` for a
-  run that has to draw them on the CPU without `--deterministic`, and
-  `renderer=opengl` for a `--deterministic` run that has to draw them
-  with OpenGL.
+  ToadForce draw with OpenGL by default, with `--deterministic` too. Set
+  `renderer=software` for a run that has to draw them on the CPU.
 - **A smaller OpenGL:** `RUST_DOS_GL_MAX_TEXTURE_SIZE=1024` makes the
   3dfx renderer lay out a Banshee's or Voodoo3's memory as if OpenGL
   allowed textures of no more than 1024 texels a side, and
@@ -96,6 +94,20 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   `mktemp` for every run keeps the loop from reading a port left there by
   an earlier run, or one written by another run of the same script, and
   from failing to find the file before the shell creates it.
+- **Address:** open the server by IP address or as `localhost`:
+  `http://127.0.0.1:<port>/`, or `http://192.168.1.20:<port>/` from
+  another computer when it listens on that address. A computer's name
+  gets 403, in a browser and in scripts, and so do `0.0.0.0` and a
+  request without a `Host` header. If only a name leads there, find its
+  address first, or send `-H 'Host: localhost'` with curl.
+- **Web pages:** the server answers its own page and programs such as
+  curl. It refuses changes and sockets that a browser asks for another
+  web page (403, with the reason in `error`), and no other page can show
+  its pages in a frame. On `127.0.0.1` and `localhost`, a link on another
+  page is refused too: type or paste the address. At other addresses,
+  browsers don't tell where a link or a picture comes from, and those
+  open. A script that sends an `Origin` header has to send the server's
+  own, `http://127.0.0.1:<port>`.
 - **Output:** the emulator log doesn't go to stdout. It goes to
   `rust-dos.log` in the per-user config directory, replaced on every start.
   Read it through `/api/log` instead, which can filter it. When running
@@ -142,10 +154,10 @@ The first row that fits decides:
   broken fix look good, so a check of the finished fix at `auto` uses
   release.
 - **`--deterministic` keeps a slow run in step, but changes what runs:**
-  the Voodoo cards and the ToadForce draw in software, `cycles` is fixed,
-  and input arrives only while the machine is paused ("Deterministic
-  comparisons" in `docs/comparing-builds.md`). Use it only when the bug
-  shows under it, and never for a bug in OpenGL drawing, in
+  `cycles` is fixed, input arrives only while the machine is paused, and
+  while OpenGL draws a 3D card the window's frames come at fixed emulated
+  times ("Deterministic comparisons" in `docs/comparing-builds.md`). Use
+  it only when the bug shows under it, and never for a bug in
   `cycles=auto` pacing or in the timing of live input.
 - **Never take a speed from quick.** A performance bug is measured on
   release builds, before and after.
@@ -244,15 +256,15 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   DOS prompt), `cs_ip`, the video mode and `video.adapter` (the display
   adapter `machine` gives programs), `paused`, `input_queue`, and
   `cycles_per_ms`, the current CPU speed. `memory` has the RAM's size (`mb`)
-  and whether it is the default for the CPU and the display adapter
-  (`derived`: true while `memsize` isn't set; after a save state is loaded,
-  while the state's size is the default for its CPU and adapter). `cpu` has
-  the processor's `model` and whether it is the default for the display
-  adapter (`derived`: true while `cpu` isn't set; after a save state is
-  loaded, while the state's model is the default for its adapter). `paused`
-  (with `stop` and `stop_seq`) says whether the debugger has stopped the
-  machine, at a breakpoint or otherwise. `cpu_state` is the processor's own
-  state: `Running`, or `Halted` after HLT until an interrupt. It stays
+  and whether it is the default for the CPU, the display adapter and
+  `builtin_windows` (`derived`: true while `memsize` isn't set; after a save
+  state is loaded, while the state's size is the default for its hardware).
+  `cpu` has the processor's `model` and whether it is the default for the
+  display adapter (`derived`: true while `cpu` isn't set; after a save state
+  is loaded, while the state's model is the default for its adapter).
+  `paused` (with `stop` and `stop_seq`) says whether the debugger has stopped
+  the machine, at a breakpoint or otherwise. `cpu_state` is the processor's
+  own state: `Running`, or `Halted` after HLT until an interrupt. It stays
   `Running` while the machine is paused, so wait for a stop with `paused` or
   the journal's `paused` entry, not with `cpu_state`. `video.name` names the
   picture on the monitor, `video.width`/`height` give its size, and
@@ -340,36 +352,48 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   a plan). `peak_reset` is `on_request` in a build that works this way.
   Builds from before the parameter set the peak back to 0 at every read, and
   their `audio` has no `peak_reset`.
-- **Find what ran the sound device dry with `/api/underruns`.** The queue
-  is looked at once a video frame. `dry_checks` counts the looks that found
-  it empty (`audio.underruns` of `/api/status`), and `events` the stretches
-  of them in a row. A dry check fills the queue up to its target, with
-  silence if it has to, so each check after the first in a stretch means
-  the device played all of that and ran out again: three in a row are
-  three gaps with the target's length of sound or silence between them,
-  and one event. A check while the machine is paused or in the settings
-  window counts as neither and ends a stretch. The first check after the
-  start finds the queue empty, so `events` starts at 1.
+- **Find what ran the sound device dry with `/api/underruns`.** The queue is
+  looked at once a video frame, and in a protected-mode program at
+  `cycles=auto` also every 10 ms of the host's time in a frame that takes
+  longer. `dry_checks` counts the looks that found it empty
+  (`audio.underruns` of `/api/status`), and `events` the stretches of them
+  in a row. A dry check fills the queue up to its target, with silence if it
+  has to, so each check after the first in a stretch means the device played
+  all of that and ran out again: three in a row are three gaps with the
+  target's length of sound or silence between them, and one event. A check
+  while the machine is paused or in the settings window counts as neither
+  and ends a stretch. The first check after the start finds the queue empty,
+  so `events` starts at 1.
 
-  The other way the sound breaks up is a skip: a frame after a stall
-  brings more than two frames' sound beyond the target, and the oldest
-  of it is dropped. `drops` counts the checks that dropped sound and
-  `dropped_ms` how much (in `/api/status`, `audio.drops` and
-  `audio.dropped_frames`). They leave out what fast forward and
-  `--unpaced` drop: those bring more sound than plays on purpose, and the
-  device gets silence for it. Gaps and skips don't show in `/ws/audio`
-  or recordings, which get the sound before the queue. The log has an
-  `[AUDIO]` line about new gaps and drops at most once a second, and the
-  sound overlay (Ctrl+Shift+A) shows the counts on the picture.
+  The other way the sound breaks up is a skip: a frame after a stall brings
+  sound that leaves more than 83 ms beyond the target queued, or more than
+  150 ms in all, and the oldest of it is dropped. (Two frames' sound beyond
+  the target always stays.) What stays plays up to 0.5% faster, which takes
+  5 ms a second out of the queue. `drops` counts the checks that dropped
+  sound and `dropped_ms` how much (in `/api/status`, `audio.drops` and
+  `audio.dropped_frames`). They leave out what fast forward and `--unpaced`
+  drop: those bring more sound than plays on purpose, and the device gets
+  silence for it. Gaps and skips don't show in `/ws/audio` or recordings,
+  which get the sound before the queue. The log has an `[AUDIO]` line about
+  new gaps and drops at most once a second, and the sound overlay
+  (Ctrl+Shift+A) shows the counts on the picture.
 
-  The first check of a stretch after the device played sound keeps the
-  queue 10 ms longer from then on, up to 60 ms over `blocksize` and
-  `prebuffer`, and a minute without a dry check takes 10 ms of that off
-  again. `queue_growth_ms` is what it keeps on top now (in `/api/status`,
-  `audio.queue_growth_frames`), and each record's `target_ms` includes
-  it. So stalls of the host come with fewer gaps after the first, and a
-  count of dry checks over a run reads a little lower than it did with a
-  fixed queue; compare counts of runs of one build only.
+  The first dry check after a frame without one, once the device has played
+  sound, keeps the queue 10 ms longer from then on, up to 60 ms over
+  `blocksize` and `prebuffer`, and a minute without a dry check takes 10 ms
+  of that off again. `queue_growth_ms` is what it keeps on top now (in
+  `/api/status`, `audio.queue_growth_frames`), and each record's `target_ms`
+  includes it. So stalls of the host come with fewer gaps after the first,
+  and a count of dry checks over a run reads a little lower than it did with
+  a fixed queue; compare counts of runs of one build only.
+
+  At `cycles=auto`, `held_batches` counts the frames that ran slower than
+  the speed `auto` set, because the queue was short and the host couldn't
+  run them in time (`src/soundguard.rs`), and `held_ms` the emulated time
+  their programs lost to it. `look_wait_ms` is the longest one of the checks
+  inside a frame waited after it was due, `look_wait_emulated_ns` when that
+  was, and `look_late_ms` how much of such a wait was the helper thread's at
+  most.
 
   `audio_driver` says what the counts ran on. Measure underruns on a real
   sound device, muted (on Windows, `SDL_AUDIO_DRIVER=wasapi` and `--mute`),
@@ -534,7 +558,9 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   reply comes once the front end has taken them, or is 400 for a name
   SDL doesn't know. It doesn't queue or wait, and a recording has the
   keys that reach the machine as the window's. Only the program has it,
-  not the libretro core.
+  not the libretro core. They also answer a box that the window opens by
+  itself, such as the one about a game's wrong `GLIDE2X.OVL`; a run with
+  `--hidden` or `--deterministic` has no such box.
 
 ### Scripts that wait for the machine
 
@@ -783,7 +809,11 @@ curl -s "$H/api/log?limit=50&format=text"
     model.
   - `[BIOS] Unhandled INT xx AH=yy`: a BIOS function the emulator doesn't
     implement.
-  - `[DOS] ...`: file operations and program loading.
+  - `[DOS] ...`: file operations and program loading. `Couldn't create`,
+    `Couldn't open` and the like, from `[W32]` too, have the full path, the
+    error and the reason where it is known (`src/file_trouble.rs`).
+  - `[HINT] ...`: the hint shown to the player when a program that couldn't
+    write a file then gives up.
   - Filter with `?grep=Unhandled` or `?grep=TRIPWIRE`.
 
 ### Stop a program at a specific point
@@ -1841,7 +1871,10 @@ Errors:
 
 `--deterministic` makes two runs of the same program with the same input
 come out the same: the same instructions, memory and pictures at the same
-emulated time, however fast the host is.
+emulated time, however fast the host is. Where OpenGL draws a 3D card, the
+pictures depend on the host's GPU and driver ("OpenGL in a deterministic
+run" in [comparing-builds.md](comparing-builds.md)), and
+`renderer=software` makes them the same everywhere.
 
 ```sh
 SDL_VIDEO_DRIVER=dummy \
@@ -2105,9 +2138,10 @@ counts what the OpenGL renderer costs and misses:
 - `writes`: the times pixels the processor wrote into a surface the
   GPU had newer pixels of went to the GPU's copy as rectangles, with
   nothing read back. A surface written in parts of pixels or in too
-  many rectangles is read back instead, and counts under `program`.
-  `lock` counts the times the program read such a surface and the
-  card fetched its pixels from the GPU to answer.
+  many rectangles is read back instead, and counts under `program`,
+  unless its pixels were fetched for the program's reads: they fill
+  the rectangles. `lock` counts the times the program read such a
+  surface and the card fetched its pixels from the GPU to answer.
 - `counts`: the renderer's own, null with `software`: `batches` and
   `runs` (draw calls), `transformed_runs` (those of them whose
   vertices the GPU's vertex shader took to the screen, where the card
@@ -2133,13 +2167,11 @@ counts what the OpenGL renderer costs and misses:
   commands whose work went to the GPU at the run's end), and
   `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
 
-A run with `--deterministic` draws the card in software with
-`renderer=auto`, so that its pictures are the same on every host, and
-with OpenGL with `renderer=opengl`. To compare the two renderers at
-equal emulated times, run each setting. The program runs the same in both
-as long as it doesn't act on the pixels it reads, and the frames
-differ only where the renderers do. Check `renderer` before trusting
-identical pictures.
+To compare the two renderers at equal emulated times, run
+`renderer=opengl` and `renderer=software` with `--deterministic`. The
+program runs the same in both as long as it doesn't act on the pixels it
+reads, and the frames differ only where the renderers do. Check
+`renderer` before trusting identical pictures.
 
 Screenshots, `/ws/screen` and recordings show the surface at the
 card's `MODE_START` (in `mode.start`), with either renderer. After a
@@ -2210,9 +2242,9 @@ it), `clock` (the video clock Glide turns on first), `base` (BAR0),
 (swaps waiting for the retrace), `fifo_writes` behind them, `triangles`
 drawn, the `fbiInit` registers and `init_enable`, `opengl` (true while
 OpenGL draws the window's picture again) and `renderer` (what draws the
-card's 3D now: `opengl`, or `software` where `renderer=software`, the window
-has neither OpenGL 3 nor OpenGL ES 3.0, or `auto` is in a `--deterministic`
-run). `/api/stats` has the same value as `voodoo_renderer`. While it shows,
+card's 3D now: `opengl`, or `software` with `renderer=software` or where the
+window has neither OpenGL 3 nor OpenGL ES 3.0). `/api/stats` has the same
+value as `voodoo_renderer`. While it shows,
 `fps` counts its buffer swaps. With OpenGL (and `--hidden` or a window),
 `/api/screenshot` and the screen stream are OpenGL's picture, read back at
 the card's resolution, in a `--deterministic` run too, where they leave out
@@ -2530,7 +2562,8 @@ it:
   mutex's `owner` and `count`, a thread's `exit_code`...), `name` and
   `refs` (handles of it and the system's holds). `std` lists the handles
   of standard input, output and error.
-- `page_file`, in pages: its `size` (twice the machine's memory), the
+- `page_file`, in pages: its `size` (262144, which is 1 GB; in a state
+  saved before it had that size, twice the machine's memory), the
   committed pages it holds (`used`), the physical pages of programs' own
   memory and modules' images that may go out to it (`pageable`), and
   since start the pages of zeros given a physical page (`zero_ins`, most
@@ -2798,9 +2831,10 @@ linear address in one process (`lin:0040212B@FFFEE7A7`); see
   second) stays near 1, `frame.fps` is the frames the program draws a second
   (the top-level `fps` counts the window's frames; a frame is a retrace
   after which the picture changed: the program's own drawing, a page flip, a
-  3dfx buffer swap, a blit or flip of DirectDraw's primary surface, or GDI's
-  drawing that changed pixels on the screen, so a repaint of the same pixels
-  counts as none), and `cpu_use` is the percent of the wall time the
+  blit to DirectDraw's primary surface, or GDI's drawing that changed pixels
+  on the screen, so a repaint of the same pixels counts as none; each 3dfx
+  buffer swap is one too, and on a Banshee, Voodoo3 or ToadForce each flip of
+  DirectDraw's primary surface, also when two come before one retrace), and `cpu_use` is the percent of the wall time the
   emulator's main thread works (running the machine and drawing the
   picture), so 100 minus it is that thread's time to spare, on one host
   core. `audio_driver` is what played the sound during the run. Its

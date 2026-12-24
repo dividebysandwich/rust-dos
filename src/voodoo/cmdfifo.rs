@@ -306,7 +306,7 @@ impl Voodoo {
         match header >> 30 {
             0 => {
                 // Behind what is drawn.
-                self.flush();
+                self.flush_drawn_here();
                 for n in 0..count {
                     let (data, mask) = (self.fifo_next(), bytes(n));
                     let old = self.fifo_peek(target << 2);

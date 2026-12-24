@@ -49,6 +49,7 @@ pub mod f80;
 pub mod fat;
 pub mod fdc;
 pub mod file_commands;
+pub mod file_trouble;
 pub mod filter_commands;
 pub mod fixed_vec;
 pub mod frame_cap;
@@ -133,6 +134,8 @@ pub mod shared_disk;
 pub use rust_dos_tandy as sn76489;
 pub use rust_dos_gameblaster as gameblaster;
 pub mod sound;
+pub mod soundguard;
+pub mod soundwatch;
 pub mod stats;
 #[cfg(test)]
 mod test_dir;

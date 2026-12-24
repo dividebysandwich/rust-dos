@@ -1,0 +1,363 @@
+_stat 'C:\WFILEDIR\A.TXT' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 05000000 70BE3F37 5EDF3F37 5EDF3F37
+_stat 'a.txt' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 05000000 70BE3F37 5EDF3F37 5EDF3F37
+_stat 'C:\WFILEDIR\RO.TXT' = 0 errno 0 doserrno 0 last 0
+    02000000 00002481 01000000 0000CCCC 02000000 09000000 70BE3F37 5EDF3F37 5EDF3F37
+_stat 'C:\WFILEDIR\P.EXE' = 0 errno 0 doserrno 0 last 0
+    02000000 0000FF81 01000000 0000CCCC 02000000 02000000 70BE3F37 5EDF3F37 5EDF3F37
+_stat 'C:\WFILEDIR\long name.text' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 04000000 70BE3F37 5EDF3F37 5EDF3F37
+_stat 'C:\WFILEDIR\SUB' = 0 errno 0 doserrno 0 last 0
+    02000000 0000FF41 01000000 0000CCCC 02000000 00000000 807F2B6B 60DB2B6B 5EDB2B6B
+_stat 'C:\WFILEDIR\SUB\' = -1 errno 2 doserrno 2 last 3
+_stat 'C:\' = 0 errno 0 doserrno 0 last 2
+    02000000 0000FF41 01000000 0000CCCC 02000000 00000000 8016CF12 8016CF12 8016CF12
+_stat 'C:' = -1 errno 2 doserrno 2 last 0
+_stat '\' = 0 errno 0 doserrno 0 last 2
+    02000000 0000FF41 01000000 0000CCCC 02000000 00000000 8016CF12 8016CF12 8016CF12
+_stat '.' = 0 errno 0 doserrno 0 last 0
+    02000000 0000FF41 01000000 0000CCCC 02000000 00000000 807F2B6B 60DB2B6B 5EDB2B6B
+_stat '' = -1 errno 2 doserrno 2 last 161
+_stat 'C:\WFILEDIR\NONE' = -1 errno 2 doserrno 2 last 2
+_stat 'C:\NODIR\X' = -1 errno 2 doserrno 2 last 3
+_stat 'C:\WFILEDIR\*.TXT' = -1 errno 2 doserrno 2 last 0
+_stat 'C:/WFILEDIR/A.TXT' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 05000000 70BE3F37 5EDF3F37 5EDF3F37
+_stat 'Z:\X' = -1 errno 2 doserrno 2 last 3
+_stat 'NUL' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 C9000000 5EDB2B6B 5EDB2B6B 5EDB2B6B
+_wstat 'C:\WFILEDIR\A.TXT' = -1 errno 2 doserrno 2 last 120
+_wstat 'a.txt' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\RO.TXT' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\P.EXE' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\long name.text' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\SUB' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\SUB\' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:' = -1 errno 2 doserrno 2 last 0
+_wstat '\' = -1 errno 2 doserrno 2 last 120
+_wstat '.' = -1 errno 2 doserrno 2 last 120
+_wstat '' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\NONE' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\NODIR\X' = -1 errno 2 doserrno 2 last 120
+_wstat 'C:\WFILEDIR\*.TXT' = -1 errno 2 doserrno 2 last 0
+_wstat 'C:/WFILEDIR/A.TXT' = -1 errno 2 doserrno 2 last 120
+_wstat 'Z:\X' = -1 errno 2 doserrno 2 last 120
+_wstat 'NUL' = -1 errno 2 doserrno 2 last 120
+_wstat of a Greek letter = -1 errno 2 doserrno 2 last 120
+_stati64 'C:\WFILEDIR\A.TXT' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 CCCCCCCC 05000000 00000000 70BE3F37 5EDF3F37 5EDF3F37 CCCCCCCC
+_stati64 'a.txt' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 CCCCCCCC 05000000 00000000 70BE3F37 5EDF3F37 5EDF3F37 CCCCCCCC
+_stati64 'C:\WFILEDIR\RO.TXT' = 0 errno 0 doserrno 0 last 0
+    02000000 00002481 01000000 0000CCCC 02000000 CCCCCCCC 09000000 00000000 70BE3F37 5EDF3F37 5EDF3F37 CCCCCCCC
+_stati64 'C:\WFILEDIR\P.EXE' = 0 errno 0 doserrno 0 last 0
+    02000000 0000FF81 01000000 0000CCCC 02000000 CCCCCCCC 02000000 00000000 70BE3F37 5EDF3F37 5EDF3F37 CCCCCCCC
+_stati64 'C:\WFILEDIR\long name.text' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 CCCCCCCC 04000000 00000000 70BE3F37 5EDF3F37 5EDF3F37 CCCCCCCC
+_stati64 'C:\WFILEDIR\SUB' = 0 errno 0 doserrno 0 last 0
+    02000000 0000FF41 01000000 0000CCCC 02000000 CCCCCCCC 00000000 00000000 807F2B6B 60DB2B6B 5EDB2B6B CCCCCCCC
+_stati64 'C:\WFILEDIR\SUB\' = -1 errno 2 doserrno 2 last 3
+_stati64 'C:\' = 0 errno 0 doserrno 0 last 2
+    02000000 0000FF41 01000000 0000CCCC 02000000 CCCCCCCC 00000000 00000000 8016CF12 8016CF12 8016CF12 CCCCCCCC
+_stati64 'C:' = -1 errno 2 doserrno 2 last 0
+_stati64 '\' = 0 errno 0 doserrno 0 last 2
+    02000000 0000FF41 01000000 0000CCCC 02000000 CCCCCCCC 00000000 00000000 8016CF12 8016CF12 8016CF12 CCCCCCCC
+_stati64 '.' = 0 errno 0 doserrno 0 last 0
+    02000000 0000FF41 01000000 0000CCCC 02000000 CCCCCCCC 00000000 00000000 807F2B6B 60DB2B6B 5EDB2B6B CCCCCCCC
+_stati64 '' = -1 errno 2 doserrno 2 last 161
+_stati64 'C:\WFILEDIR\NONE' = -1 errno 2 doserrno 2 last 2
+_stati64 'C:\NODIR\X' = -1 errno 2 doserrno 2 last 3
+_stati64 'C:\WFILEDIR\*.TXT' = -1 errno 2 doserrno 2 last 0
+_stati64 'C:/WFILEDIR/A.TXT' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 CCCCCCCC 05000000 00000000 70BE3F37 5EDF3F37 5EDF3F37 CCCCCCCC
+_stati64 'Z:\X' = -1 errno 2 doserrno 2 last 3
+_stati64 'NUL' = 0 errno 0 doserrno 0 last 0
+    02000000 0000B681 01000000 0000CCCC 02000000 CCCCCCCC C9000000 00000000 5EDB2B6B 5EDB2B6B 5EDB2B6B CCCCCCCC
+_wstati64 'C:\WFILEDIR\A.TXT' = -1 errno 2 doserrno 2 last 120
+_wstati64 'a.txt' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\RO.TXT' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\P.EXE' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\long name.text' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\SUB' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\SUB\' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:' = -1 errno 2 doserrno 2 last 0
+_wstati64 '\' = -1 errno 2 doserrno 2 last 120
+_wstati64 '.' = -1 errno 2 doserrno 2 last 120
+_wstati64 '' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\NONE' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\NODIR\X' = -1 errno 2 doserrno 2 last 120
+_wstati64 'C:\WFILEDIR\*.TXT' = -1 errno 2 doserrno 2 last 0
+_wstati64 'C:/WFILEDIR/A.TXT' = -1 errno 2 doserrno 2 last 120
+_wstati64 'Z:\X' = -1 errno 2 doserrno 2 last 120
+_wstati64 'NUL' = -1 errno 2 doserrno 2 last 120
+_wstati64 of a Greek letter = -1 errno 2 doserrno 2 last 120
+_fstat of A.TXT = 0 errno 0 doserrno 0 last 0
+    00000000 0000B681 01000000 0000CCCC 00000000 05000000 70BE3F37 5EDF3F37 5EDF3F37
+_fstat of RO.TXT = 0 errno 0 doserrno 0 last 0
+    00000000 00002481 01000000 0000CCCC 00000000 09000000 70BE3F37 5EDF3F37 5EDF3F37
+_fstat of P.EXE = 0 errno 0 doserrno 0 last 0
+    00000000 0000B681 01000000 0000CCCC 00000000 02000000 70BE3F37 5EDF3F37 5EDF3F37
+_fstat of NUL = 0 errno 0 doserrno 0 last 0
+    dev fd rdev fd, 00000020 01000000 0000CCCC
+_fstat of 60 = -1 errno 9 doserrno 0 last 0
+_fstat of -1 = -1 errno 9 doserrno 0 last 0
+_fstati64 of A.TXT = 0 errno 0 doserrno 0 last 0
+    00000000 0000B681 01000000 0000CCCC 00000000 CCCCCCCC 05000000 00000000 807F2B6B 5EDF3F37 5EDF3F37 CCCCCCCC
+_fstati64 of RO.TXT = 0 errno 0 doserrno 0 last 0
+    00000000 00002481 01000000 0000CCCC 00000000 CCCCCCCC 09000000 00000000 807F2B6B 5EDF3F37 5EDF3F37 CCCCCCCC
+_fstati64 of P.EXE = 0 errno 0 doserrno 0 last 0
+    00000000 0000B681 01000000 0000CCCC 00000000 CCCCCCCC 02000000 00000000 807F2B6B 5EDF3F37 5EDF3F37 CCCCCCCC
+_fstati64 of NUL = 0 errno 0 doserrno 0 last 0
+    dev fd rdev fd, 00000020 01000000 0000CCCC
+_fstati64 of 60 = -1 errno 9 doserrno 0 last 0
+_fstati64 of -1 = -1 errno 9 doserrno 0 last 0
+_access 'A.TXT' 0 = 0 errno 0 doserrno 0 last 0
+_access 'A.TXT' 1 = 0 errno 0 doserrno 0 last 0
+_access 'A.TXT' 2 = 0 errno 0 doserrno 0 last 0
+_access 'A.TXT' 4 = 0 errno 0 doserrno 0 last 0
+_access 'A.TXT' 6 = 0 errno 0 doserrno 0 last 0
+_access 'A.TXT' 8 = 0 errno 0 doserrno 0 last 0
+_access 'RO.TXT' 0 = 0 errno 0 doserrno 0 last 0
+_access 'RO.TXT' 1 = 0 errno 0 doserrno 0 last 0
+_access 'RO.TXT' 2 = -1 errno 13 doserrno 5 last 0
+_access 'RO.TXT' 4 = 0 errno 0 doserrno 0 last 0
+_access 'RO.TXT' 6 = -1 errno 13 doserrno 5 last 0
+_access 'RO.TXT' 8 = 0 errno 0 doserrno 0 last 0
+_access 'SUB' 0 = 0 errno 0 doserrno 0 last 0
+_access 'SUB' 1 = 0 errno 0 doserrno 0 last 0
+_access 'SUB' 2 = 0 errno 0 doserrno 0 last 0
+_access 'SUB' 4 = 0 errno 0 doserrno 0 last 0
+_access 'SUB' 6 = 0 errno 0 doserrno 0 last 0
+_access 'SUB' 8 = 0 errno 0 doserrno 0 last 0
+_access 'C:\' 0 = 0 errno 0 doserrno 0 last 0
+_access 'C:\' 1 = 0 errno 0 doserrno 0 last 0
+_access 'C:\' 2 = 0 errno 0 doserrno 0 last 0
+_access 'C:\' 4 = 0 errno 0 doserrno 0 last 0
+_access 'C:\' 6 = 0 errno 0 doserrno 0 last 0
+_access 'C:\' 8 = 0 errno 0 doserrno 0 last 0
+_access 'NONE' 0 = -1 errno 2 doserrno 2 last 2
+_access 'NONE' 1 = -1 errno 2 doserrno 2 last 2
+_access 'NONE' 2 = -1 errno 2 doserrno 2 last 2
+_access 'NONE' 4 = -1 errno 2 doserrno 2 last 2
+_access 'NONE' 6 = -1 errno 2 doserrno 2 last 2
+_access 'NONE' 8 = -1 errno 2 doserrno 2 last 2
+_access 'C:\NODIR\X' 0 = -1 errno 2 doserrno 3 last 3
+_access 'C:\NODIR\X' 1 = -1 errno 2 doserrno 3 last 3
+_access 'C:\NODIR\X' 2 = -1 errno 2 doserrno 3 last 3
+_access 'C:\NODIR\X' 4 = -1 errno 2 doserrno 3 last 3
+_access 'C:\NODIR\X' 6 = -1 errno 2 doserrno 3 last 3
+_access 'C:\NODIR\X' 8 = -1 errno 2 doserrno 3 last 3
+_access '' 0 = -1 errno 2 doserrno 161 last 161
+_access '' 1 = -1 errno 2 doserrno 161 last 161
+_access '' 2 = -1 errno 2 doserrno 161 last 161
+_access '' 4 = -1 errno 2 doserrno 161 last 161
+_access '' 6 = -1 errno 2 doserrno 161 last 161
+_access '' 8 = -1 errno 2 doserrno 161 last 161
+_access '*.TXT' 0 = -1 errno 2 doserrno 2 last 2
+_access '*.TXT' 1 = -1 errno 2 doserrno 2 last 2
+_access '*.TXT' 2 = -1 errno 2 doserrno 2 last 2
+_access '*.TXT' 4 = -1 errno 2 doserrno 2 last 2
+_access '*.TXT' 6 = -1 errno 2 doserrno 2 last 2
+_access '*.TXT' 8 = -1 errno 2 doserrno 2 last 2
+_waccess 'A.TXT' 0 = -1 errno 22 doserrno 120 last 120
+_waccess 'A.TXT' 1 = -1 errno 22 doserrno 120 last 120
+_waccess 'A.TXT' 2 = -1 errno 22 doserrno 120 last 120
+_waccess 'A.TXT' 4 = -1 errno 22 doserrno 120 last 120
+_waccess 'A.TXT' 6 = -1 errno 22 doserrno 120 last 120
+_waccess 'A.TXT' 8 = -1 errno 22 doserrno 120 last 120
+_waccess 'RO.TXT' 0 = -1 errno 22 doserrno 120 last 120
+_waccess 'RO.TXT' 1 = -1 errno 22 doserrno 120 last 120
+_waccess 'RO.TXT' 2 = -1 errno 22 doserrno 120 last 120
+_waccess 'RO.TXT' 4 = -1 errno 22 doserrno 120 last 120
+_waccess 'RO.TXT' 6 = -1 errno 22 doserrno 120 last 120
+_waccess 'RO.TXT' 8 = -1 errno 22 doserrno 120 last 120
+_waccess 'SUB' 0 = -1 errno 22 doserrno 120 last 120
+_waccess 'SUB' 1 = -1 errno 22 doserrno 120 last 120
+_waccess 'SUB' 2 = -1 errno 22 doserrno 120 last 120
+_waccess 'SUB' 4 = -1 errno 22 doserrno 120 last 120
+_waccess 'SUB' 6 = -1 errno 22 doserrno 120 last 120
+_waccess 'SUB' 8 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\' 0 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\' 1 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\' 2 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\' 4 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\' 6 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\' 8 = -1 errno 22 doserrno 120 last 120
+_waccess 'NONE' 0 = -1 errno 22 doserrno 120 last 120
+_waccess 'NONE' 1 = -1 errno 22 doserrno 120 last 120
+_waccess 'NONE' 2 = -1 errno 22 doserrno 120 last 120
+_waccess 'NONE' 4 = -1 errno 22 doserrno 120 last 120
+_waccess 'NONE' 6 = -1 errno 22 doserrno 120 last 120
+_waccess 'NONE' 8 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\NODIR\X' 0 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\NODIR\X' 1 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\NODIR\X' 2 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\NODIR\X' 4 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\NODIR\X' 6 = -1 errno 22 doserrno 120 last 120
+_waccess 'C:\NODIR\X' 8 = -1 errno 22 doserrno 120 last 120
+_waccess '' 0 = -1 errno 22 doserrno 120 last 120
+_waccess '' 1 = -1 errno 22 doserrno 120 last 120
+_waccess '' 2 = -1 errno 22 doserrno 120 last 120
+_waccess '' 4 = -1 errno 22 doserrno 120 last 120
+_waccess '' 6 = -1 errno 22 doserrno 120 last 120
+_waccess '' 8 = -1 errno 22 doserrno 120 last 120
+_waccess '*.TXT' 0 = -1 errno 22 doserrno 120 last 120
+_waccess '*.TXT' 1 = -1 errno 22 doserrno 120 last 120
+_waccess '*.TXT' 2 = -1 errno 22 doserrno 120 last 120
+_waccess '*.TXT' 4 = -1 errno 22 doserrno 120 last 120
+_waccess '*.TXT' 6 = -1 errno 22 doserrno 120 last 120
+_waccess '*.TXT' 8 = -1 errno 22 doserrno 120 last 120
+_fullpath 'A.TXT' in place 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath '..\X' in place 'C:\X' errno 0 doserrno 0 last 0
+_fullpath 'C:\a\..\b\.\c' in place 'C:\b\c' errno 0 doserrno 0 last 0
+_fullpath 'C:' in place 'C:\WFILEDIR\' errno 0 doserrno 0 last 0
+_fullpath '' in place 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_fullpath '\X' in place 'C:\X' errno 0 doserrno 0 last 0
+_fullpath 'C:Y' in place 'C:\WFILEDIR\Y' errno 0 doserrno 0 last 0
+_fullpath 'sub/z' in place 'C:\WFILEDIR\sub\z' errno 0 doserrno 0 last 0
+_fullpath 'D:Q' in place 'D:\Q' errno 0 doserrno 0 last 0
+_fullpath 'Z:Q' in place 'Z:\Q' errno 0 doserrno 0 last 0
+_fullpath 'C:\DIR\' in place 'C:\DIR\' errno 0 doserrno 0 last 0
+_fullpath 'a. ' in place 'C:\WFILEDIR\a. ' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 260 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath without a buffer, 260 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 16 0 errno 34 doserrno 0 last 111
+_fullpath without a buffer, 16 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 15 0 errno 34 doserrno 0 last 111
+_fullpath without a buffer, 15 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 14 0 errno 34 doserrno 0 last 111
+_fullpath without a buffer, 14 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 3 0 errno 34 doserrno 0 last 111
+_fullpath without a buffer, 3 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 1 0 errno 34 doserrno 0 last 111
+_fullpath without a buffer, 1 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of 17 characters in 0 0 errno 34 doserrno 0 last 111
+_fullpath without a buffer, 0 'C:\WFILEDIR\A.TXT' errno 0 doserrno 0 last 0
+_fullpath of no path 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_wfullpath 'A.TXT' = 0 errno 22 doserrno 120 last 120
+_wfullpath '..\X' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'C:\a\..\b\.\c' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'C:' = 0 errno 22 doserrno 120 last 120
+_wfullpath '' = 0 errno 0 doserrno 0 last 120
+_wfullpath '\X' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'C:Y' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'sub/z' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'D:Q' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'Z:Q' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'C:\DIR\' = 0 errno 22 doserrno 120 last 120
+_wfullpath 'a. ' = 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 260 0 errno 22 doserrno 120 last 120
+_wfullpath without a buffer, 260 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 16 0 errno 22 doserrno 120 last 120
+_wfullpath without a buffer, 16 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 15 0 errno 22 doserrno 120 last 120
+_wfullpath without a buffer, 15 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 14 0 errno 22 doserrno 120 last 120
+_wfullpath without a buffer, 14 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 3 0 errno 22 doserrno 120 last 120
+_wfullpath without a buffer, 3 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 1 0 errno 22 doserrno 120 last 120
+_wfullpath without a buffer, 1 0 errno 22 doserrno 120 last 120
+_wfullpath of 17 characters in 0 0 errno 34 doserrno 0 last 120
+_wfullpath without a buffer, 0 0 errno 22 doserrno 120 last 120
+_wfullpath of no path 0 errno 0 doserrno 0 last 120
+_getdcwd 0 in place 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd 3 in place 'C:\WFILEDIR' errno 0 doserrno 0 last 2
+_getdcwd 4 = 0 errno 13 doserrno 15 last 0
+_getdcwd 26 = 0 errno 13 doserrno 15 last 0
+_getdcwd 27 = 0 errno 13 doserrno 15 last 161
+_getdcwd -1 = 0 errno 13 doserrno 15 last 161
+_getdcwd of 11 characters in 260 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd without a buffer, 260 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd of 11 characters in 12 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd without a buffer, 12 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd of 11 characters in 11 0 errno 34 doserrno 0 last 0
+_getdcwd without a buffer, 11 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd of 11 characters in 1 0 errno 34 doserrno 0 last 0
+_getdcwd without a buffer, 1 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_getdcwd of 11 characters in 0 0 errno 34 doserrno 0 last 0
+_getdcwd without a buffer, 0 'C:\WFILEDIR' errno 0 doserrno 0 last 0
+_wgetdcwd 0 = 0 errno 0 doserrno 0 last 120
+_wgetdcwd 3 = 0 errno 0 doserrno 0 last 120
+_wgetdcwd 4 = 0 errno 13 doserrno 15 last 0
+_wgetdcwd 26 = 0 errno 13 doserrno 15 last 0
+_wgetdcwd 27 = 0 errno 13 doserrno 15 last 161
+_wgetdcwd -1 = 0 errno 13 doserrno 15 last 161
+_wgetdcwd of 11 characters in 260 0 errno 0 doserrno 0 last 120
+_wgetdcwd without a buffer, 260 0 errno 0 doserrno 0 last 120
+_wgetdcwd of 11 characters in 12 0 errno 0 doserrno 0 last 120
+_wgetdcwd without a buffer, 12 0 errno 0 doserrno 0 last 120
+_wgetdcwd of 11 characters in 11 0 errno 0 doserrno 0 last 120
+_wgetdcwd without a buffer, 11 0 errno 0 doserrno 0 last 120
+_wgetdcwd of 11 characters in 1 0 errno 0 doserrno 0 last 120
+_wgetdcwd without a buffer, 1 0 errno 0 doserrno 0 last 120
+_wgetdcwd of 11 characters in 0 0 errno 0 doserrno 0 last 120
+_wgetdcwd without a buffer, 0 0 errno 0 doserrno 0 last 120
+getenv 'WFILE' 'first' errno 0 doserrno 0 last 120
+getenv 'wfile' 'first' errno 0 doserrno 0 last 0
+getenv 'NOSUCH' 0 errno 0 doserrno 0 last 0
+getenv '' 0 errno 0 doserrno 0 last 0
+getenv 'WFILE=1' 0 errno 0 doserrno 0 last 0
+getenv 'WFIL' 0 errno 0 doserrno 0 last 0
+_putenv 0
+getenv 'WFILE' 'second' errno 0 doserrno 0 last 0
+getenv 'wfile' 'second' errno 0 doserrno 0 last 0
+getenv 'NOSUCH' 0 errno 0 doserrno 0 last 0
+getenv '' 0 errno 0 doserrno 0 last 0
+getenv 'WFILE=1' 0 errno 0 doserrno 0 last 0
+getenv 'WFIL' 0 errno 0 doserrno 0 last 0
+_wputenv 0
+getenv 'WFILE' 'third' errno 0 doserrno 0 last 0
+getenv 'wfile' 'third' errno 0 doserrno 0 last 0
+getenv 'NOSUCH' 0 errno 0 doserrno 0 last 0
+getenv '' 0 errno 0 doserrno 0 last 0
+getenv 'WFILE=1' 0 errno 0 doserrno 0 last 0
+getenv 'WFIL' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFILE' 'third' errno 0 doserrno 0 last 0
+_wgetenv 'wfile' 'third' errno 0 doserrno 0 last 0
+_wgetenv 'NOSUCH' 0 errno 0 doserrno 0 last 0
+_wgetenv '' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFILE=1' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFIL' 0 errno 0 doserrno 0 last 0
+_putenv 0
+_wgetenv 'WFILE' 'second' errno 0 doserrno 0 last 0
+_wgetenv 'wfile' 'second' errno 0 doserrno 0 last 0
+_wgetenv 'NOSUCH' 0 errno 0 doserrno 0 last 0
+_wgetenv '' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFILE=1' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFIL' 0 errno 0 doserrno 0 last 0
+_wputenv 0
+_wgetenv 'WFILE' 'third' errno 0 doserrno 0 last 0
+_wgetenv 'wfile' 'third' errno 0 doserrno 0 last 0
+_wgetenv 'NOSUCH' 0 errno 0 doserrno 0 last 0
+_wgetenv '' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFILE=1' 0 errno 0 doserrno 0 last 0
+_wgetenv 'WFIL' 0 errno 0 doserrno 0 last 0
+rename 'R1.TXT' 'R2.TXT' = 0 errno 0 doserrno 0 last 0
+rename 'R1.TXT' 'R3.TXT' = -1 errno 2 doserrno 2 last 2
+rename 'R2.TXT' 'A.TXT' = -1 errno 17 doserrno 183 last 183
+rename 'R2.TXT' 'r2.txt' = 0 errno 0 doserrno 0 last 0
+rename 'R2.TXT' 'C:\NODIR\X' = -1 errno 2 doserrno 3 last 3
+rename 'SUB' 'SUB2' = 0 errno 0 doserrno 0 last 0
+rename 'SUB2\' 'SUB\' = 0 errno 0 doserrno 0 last 0
+rename 'R2.TXT' 'R1.TXT' = 0 errno 0 doserrno 0 last 0
+rename '' 'X' = -1 errno 2 doserrno 161 last 161
+rename 'A.TXT' '' = -1 errno 2 doserrno 161 last 161
+rename 'A.TXT' 'Z:\A' = -1 errno 13 doserrno 5 last 5
+rename 'A*.TXT' 'B.TXT' = -1 errno 2 doserrno 2 last 2
+_wrename 'R1.TXT' 'R2.TXT' = -1 errno 22 doserrno 120 last 120
+_wrename 'R1.TXT' 'R3.TXT' = -1 errno 22 doserrno 120 last 120
+_wrename 'R2.TXT' 'A.TXT' = -1 errno 22 doserrno 120 last 120
+_wrename 'R2.TXT' 'r2.txt' = -1 errno 22 doserrno 120 last 120
+_wrename 'R2.TXT' 'C:\NODIR\X' = -1 errno 22 doserrno 120 last 120
+_wrename 'SUB' 'SUB2' = -1 errno 22 doserrno 120 last 120
+_wrename 'SUB2\' 'SUB\' = -1 errno 22 doserrno 120 last 120
+_wrename 'R2.TXT' 'R1.TXT' = -1 errno 22 doserrno 120 last 120
+_wrename '' 'X' = -1 errno 22 doserrno 120 last 120
+_wrename 'A.TXT' '' = -1 errno 22 doserrno 120 last 120
+_wrename 'A.TXT' 'Z:\A' = -1 errno 22 doserrno 120 last 120
+_wrename 'A*.TXT' 'B.TXT' = -1 errno 22 doserrno 120 last 120
+done

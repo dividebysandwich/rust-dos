@@ -11,6 +11,41 @@ to memory-mapped devices, and the recompiler's translations.
 A profile runs only when asked for. Without one the emulator runs the same
 machine code as a build without the profiler (see [Cost](#cost)).
 
+## OpenGL first
+
+Profile, optimize and time a program that uses a 3dfx card or the
+ToadForce with the OpenGL renderer on the host's GPU, unless the change
+is about the software renderer or the user asks for it. OpenGL is what
+`renderer=auto` picks wherever the window has it, so it is what players
+run. The software renderer's profile says nothing about the cost of
+OpenGL's drawing. The other cards, such as the S3 ViRGE, are always
+drawn on the CPU.
+
+- Pass `--hidden --mute` and leave `SDL_VIDEO_DRIVER` unset, or open a
+  window. SDL's dummy video driver has no OpenGL. Set `renderer=opengl`
+  in a copy of the scene's configuration: many of those in `fixtures/`
+  have `renderer=software`, for hashes that every host repeats.
+- Pass `--deterministic` with a fixed `--cycles`, so that main and a
+  branch replay the same scene, a fight included, with the same
+  instructions and triangles ("OpenGL in a deterministic run" in
+  [comparing-builds.md](comparing-builds.md)). "Comparing builds", below,
+  says how to profile such a run.
+- Before you read a profile, check that OpenGL draws: `renderer` under
+  `video.voodoo` in `/api/status` is `opengl`, or under
+  `video.toadforce` it is `OpenGL`. The log's `[DISPLAY]` line names the
+  GPU. If it names a software OpenGL, the profile doesn't count.
+- The profile samples the emulation thread, so the time the GPU and the
+  driver's own threads take shows only as waiting. Look at the
+  renderer's counts too. For a 3dfx card they are in `video.voodoo`,
+  such as `triangles` and `gpu_read_backs`. For the ToadForce they are
+  in `video.toadforce.host`, such as `read_backs`, `declined_draws` and
+  `counts`.
+- Leave out of the profiled window what asks for a picture, such as a
+  screenshot: with OpenGL it is read back from the GPU.
+- Profile the scenes that are heavy in play, such as a fight with
+  enemies around, and use a quiet scene of the same program as the
+  control.
+
 ## Starting a profile
 
 From the debug server (`--debug-server`, see
@@ -182,6 +217,12 @@ Feed it to [inferno](https://github.com/jonhoo/inferno)
 The counts are exact, but the input's timing depends on the host, so
 compare shares and rates rather than single samples. A difference of a
 few tenths of a percent in a zone with few samples is noise.
+
+A `--deterministic` run takes input only while the machine is paused, and
+`duration_ms` counts the host's time. So pause at a fixed emulated time,
+start the profile without `duration_ms`, send the input and resume with
+`until_ms`. At that stop, end the profile with `{"enabled":false}`. Both
+builds then profile the same emulated time.
 
 ## Profiling Windows games
 

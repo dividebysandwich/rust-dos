@@ -347,7 +347,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The guest may release other viewports during a notification.
     // Re-find our list position after all calls have returned.
     if task::current_scratch(cpu, task::VIEWPORT_DESTROY, |_, vars| {
-        vars.first() == Some(&at)
+        vars.contains(&at)
     })
     .is_some()
     {
@@ -356,20 +356,92 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::VIEWPORT_DESTROY, vec![at], 0)
 }
 
+/// Give a reference of each of these viewports up, as an array that goes
+/// does. The task takes those that go one after the other.
+pub(super) fn release_all(cpu: &mut Cpu, ports: &[u32]) -> Option<u32> {
+    let mut last = Vec::new();
+    for &at in ports {
+        let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+        if n != 0 {
+            cpu.bus.guest_write_32(at + REFS, n);
+        } else if task::current_scratch(cpu, task::VIEWPORT_DESTROY, |_, vars| {
+            vars.contains(&at)
+        })
+        .is_none()
+        {
+            last.push(at);
+        }
+    }
+    if last.is_empty() {
+        return Some(0);
+    }
+    task::start(cpu, task::VIEWPORT_DESTROY, last, 0)
+}
+
+/// Bring a viewport in before it is counted. False if it is none.
+pub(super) fn hold(cpu: &mut Cpu, at: u32) -> bool {
+    object(cpu, at) == Some((FIRST, at)) && {
+        cpu.bus.guest_probe(at, SIZE as usize, true);
+        true
+    }
+}
+
+/// Bring in the list of viewports.
+pub(super) fn reach_links(cpu: &mut Cpu) {
+    let _ = links(cpu);
+}
+
+/// Bring in what the last release of a viewport touches, but for its
+/// camera, which others can hold too (`scene::reach_all`).
+pub(super) fn reach(cpu: &mut Cpu, at: u32) {
+    if !hold(cpu, at) || !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        return;
+    }
+    reach_links(cpu);
+    let mut seen = std::collections::HashSet::new();
+    let mut node = callbacks();
+    while cpu.bus.guest_probe(node, 4, true) {
+        node = cpu.bus.guest_read_32(node);
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        cpu.bus.guest_probe(node, CALLBACK_SIZE, true);
+    }
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    super::reach(cpu, owner);
+}
+
+/// The viewports of a device, the oldest first.
+pub(super) fn of_device(cpu: &mut Cpu, device: u32) -> Option<Vec<u32>> {
+    let mut list = links(cpu)?;
+    list.retain(|&at| cpu.bus.guest_read_32(at + DEVICE) == device);
+    list.reverse();
+    Some(list)
+}
+
 pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next {
     let at = task.var(0);
+    if task.step == 0 {
+        // The callback of one before it can have taken a reference.
+        let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+        if n != 0 {
+            cpu.bus.guest_write_32(at + REFS, n);
+            // This is an array's release, whose own count is 0.
+            return after(cpu, task, 0);
+        }
+    }
     // Windows 98 SE passes the original Object (Viewport1) to the
     // cdecl callback even for final Release through Viewport2.
     match take_callback(cpu, at, None) {
         Ok(Some((target, arg))) => return Next::call(target, &[at, arg], 1),
-        Err(()) => return Next::Done(D3DRMERR_BADVALUE),
+        Err(()) => return after(cpu, task, D3DRMERR_BADVALUE),
         Ok(None) => {}
     }
     let Some(nodes) = links(cpu) else {
-        return Next::Done(D3DRMERR_BADVALUE);
+        return after(cpu, task, D3DRMERR_BADVALUE);
     };
     let Some(i) = nodes.iter().position(|&n| n == at) else {
-        return Next::Done(D3DRMERR_BADVALUE);
+        return after(cpu, task, D3DRMERR_BADVALUE);
     };
     let prev = if i == 0 { head() } else { nodes[i - 1] + NEXT };
     let next = cpu.bus.guest_read_32(at + NEXT);
@@ -388,7 +460,23 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
     com::free_interface(cpu, at);
-    Next::Done(0)
+    after(cpu, task, 0)
+}
+
+/// Go on after the end of the task's first viewport: with the next one, then
+/// with what went with the cameras' frames, in the task for it.
+fn after(cpu: &mut Cpu, task: &mut Task, result: u32) -> Next {
+    if task.vars.len() > 1 {
+        task.vars.remove(0);
+        return Next::call(0, &[], 0);
+    }
+    let leaving = super::visual::take_leaving(cpu);
+    if leaving.is_empty() {
+        return Next::Done(result);
+    }
+    task.kind = task::RETAINED_DESTROY;
+    task.vars = std::iter::once(result).chain(leaving).collect();
+    Next::call(0, &[], 0)
 }
 
 fn relation(cpu: &mut Cpu, args: &[u32], field: u32) -> Option<u32> {
@@ -505,7 +593,7 @@ pub(super) fn set_camera(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::frame::increment(cpu, camera);
     cpu.bus.guest_write_32(at + CAMERA, camera);
     super::frame::release(cpu, &[old]);
-    Some(0)
+    super::visual::settle(cpu, 0)
 }
 
 /// Configure(x, y, width, height): the part of the device's target that
@@ -535,21 +623,33 @@ pub(super) fn configure(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// ForceUpdate(x1, y1, x2, y2).
 pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(object(cpu, args[0]).map_or(D3DRMERR_BADVALUE, |_| 0))
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let [_, x1, y1, x2, y2] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let device = cpu.bus.guest_read_32(at + DEVICE);
+    let w = super::device::width(cpu, &[device])?;
+    let h = super::device::height(cpu, &[device])?;
+    if x1 > x2 || y1 > y2 || x2 > w || y2 > h {
+        return Some(BAD_VALUE);
+    }
+    Some(0)
 }
 
 /// How a viewport projects what its camera sees.
-struct Lens {
+pub(super) struct Lens {
     /// The middle of the viewport on the target.
-    center: [f64; 2],
+    pub center: [f64; 2],
     /// Pixels per unit: at a distance of 1 with a perspective, else at
     /// any.
-    scale: [f64; 2],
-    front: f64,
-    back: f64,
-    perspective: bool,
+    pub scale: [f64; 2],
+    pub front: f64,
+    pub back: f64,
+    pub perspective: bool,
     /// The type is one of D3DRMPROJECTIONTYPE's.
-    known: bool,
+    pub known: bool,
 }
 
 // D3DRMPROJECTIONTYPE. The right-handed ones mirror x.
@@ -557,7 +657,7 @@ const ORTHOGRAPHIC: u32 = 1;
 const RIGHT_HAND_PERSPECTIVE: u32 = 2;
 const RIGHT_HAND_ORTHOGRAPHIC: u32 = 3;
 
-fn lens(cpu: &mut Cpu, at: u32) -> Lens {
+pub(super) fn lens(cpu: &mut Cpu, at: u32) -> Lens {
     let [x, y, w, h] =
         [X, Y, WIDTH, HEIGHT].map(|field| f64::from(cpu.bus.guest_read_32(at + field)));
     let mut set = DEFAULTS;
@@ -591,6 +691,50 @@ fn lens(cpu: &mut Cpu, at: u32) -> Lens {
         perspective,
         known: view.projection <= RIGHT_HAND_ORTHOGRAPHIC,
     }
+}
+
+/// The viewport's block, if `this` is one of its interfaces.
+pub(super) fn block(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    object(cpu, this).map(|(_, at)| at)
+}
+
+/// The block of a viewport's camera.
+pub(super) fn camera_of(cpu: &mut Cpu, at: u32) -> u32 {
+    cpu.bus.guest_read_32(at + CAMERA)
+}
+
+/// How a render sees the scene, or None without a device.
+pub(super) fn view_of(cpu: &mut Cpu, at: u32) -> Option<super::render::View> {
+    let wrapper = cpu.bus.guest_read_32(at + DEVICE);
+    let wrapper = super::device::base(cpu, wrapper)?;
+    let device = super::device::immediate_id(cpu, wrapper)?;
+    let quality = super::device::texture_quality(cpu, &[wrapper])?;
+    let mode = super::device::render_mode(cpu, &[wrapper])?;
+    let area = [X, Y, WIDTH, HEIGHT].map(|field| cpu.bus.guest_read_32(at + field));
+    let camera = cpu.bus.guest_read_32(at + CAMERA);
+    let (place, view) = super::frame::transform::camera(cpu, camera);
+    let lens = lens(cpu, at);
+    let mut projection = [0.0f64; 16];
+    projection[0] = lens.scale[0] * 2.0 / f64::from(area[2].max(1));
+    projection[5] = lens.scale[1] * -2.0 / f64::from(area[3].max(1));
+    projection[10] = 1.0 / (lens.back - lens.front);
+    if lens.perspective {
+        projection[10] *= lens.back;
+        projection[11] = 1.0;
+    } else {
+        projection[15] = 1.0;
+    }
+    projection[14] = -lens.front * projection[10];
+    Some(super::render::View {
+        device,
+        wrapper,
+        quality,
+        mode,
+        area,
+        eye: [place[12], place[13], place[14]],
+        view,
+        projection: projection.map(|v| v as f32),
+    })
 }
 
 /// Transform(dst, src): a point of the scene to the target's pixels, a

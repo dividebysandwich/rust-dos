@@ -898,6 +898,20 @@ pub(super) fn resource_named(
     data_of(cpu, module, &kind, &name)
 }
 
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let number = name.strip_prefix('#').and_then(|n| n.parse().ok());
+    let name = number.map_or_else(|| Res::Name(name.to_string()), Res::Id);
+    data_of(cpu, module, &Res::Id(kind), &name)
+}
+
 /// `named_resource_data` with `name` a Unicode string, or an id.
 pub(super) fn named_resource_data_w(
     cpu: &mut Cpu,
@@ -991,7 +1005,7 @@ fn data_entry(cpu: &Cpu, entry: u32) -> Option<(u32, u32)> {
 
 /// LoadResource(module, resource): the address of its data, which is in
 /// the module's image.
-pub(super) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = resource_module(cpu, args[0]);
     let found = base.zip((args[1] != 0).then(|| data_entry(cpu, args[1])).flatten());
     match found {

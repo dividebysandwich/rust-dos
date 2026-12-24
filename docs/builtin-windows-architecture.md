@@ -238,8 +238,26 @@ CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
 keeps a camera and a weak link to the device wrapper. The DLL's
 viewport list lets the last device release clear just that wrapper's
 links. The viewport interfaces share one reference count and one
-application value. Drawing still reports missing calls. See
-`fixtures/probe-d3drm-device` and `fixtures/probe-d3drm-viewport`.
+application value. See `fixtures/probe-d3drm-device` and
+`fixtures/probe-d3drm-viewport`.
+
+A mesh, a texture or a material is a block of interfaces in guest
+memory. Its reference count, groups, vertices and callbacks are host state
+(`d3drm/visual.rs`). When its last reference goes, a task runs the
+program's destroy callbacks before the block is freed. A viewport's
+Render (`d3drm/render.rs`) lights the vertices itself and draws the
+groups through the program's immediate-mode device, whose transforms,
+viewport and texture it puts back, which is rust-dos's choice. The render
+states stay as the probe's log has them. A texture's pixels go into a
+DirectDraw surface when it is first drawn, after Changed, and when the
+texture quality starts or stops to want mipmaps. They come from the
+program's image, or from the surface that the texture was made from and
+holds references of. A material's highlight goes into the vertices'
+specular color (`d3drm/material.rs` has the object). Pick
+(`d3drm/pick.rs`) looks for the point in the scene itself and draws
+nothing. Fog and update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
+`fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
@@ -300,6 +318,13 @@ It writes new lines only after checking that no entry has moved:
 ```sh
 RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
 ```
+
+A DLL's COM vtables follow its stubs, so a function added to a DLL that
+has some moves them, while the objects of older saved states point at
+the old place. The table test doesn't see that. Such a change also adds
+the counts of functions and vtables before it to `stubs::legacy_layouts`,
+which puts the new stub after the vtables, and the DLL to the list in
+`stub_tables::mend_process` that gives older images the stub.
 
 CI runs these tests in the Linux AArch64 job's early **Check the built-in
 function tables** step. Let that step check routine changes. It names
@@ -500,6 +525,10 @@ against that DLL's results in `undname_vc6.txt`).
   `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`, `SETUPAPI.DLL` and
   `WINTRUST.DLL` from Windows 98 on (`loader::from_windows_98`), and a DLL
   that `windows_replaced_dlls` replaces with one of the folder's not at all.
+  `URLMON.DLL`, also from Windows 98 on, has no file: the built-in one lacks
+  most functions, and a setup has to see that it should copy its own, which
+  the loader takes first (`loader::supplied_wins`), as it does an
+  `IPHLPAPI.DLL`.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI runtime
   for modal dialogs and applications with a main window. Its methods take
   the object in ECX and use the stdcall return sequence for explicit
@@ -531,25 +560,53 @@ against that DLL's results in `undname_vc6.txt`).
   (no arguments). The stock entries call virtual OnOK or OnCancel.
   Ordinal 4234 exports the same map that a stock CDialog returns
   from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+
+  CreateEx and both kinds of dialog attach the object in a CBT hook,
+  before the window's first message (`mfc42/windows.rs`). From then on the
+  object's WindowProc gives each message to virtual OnWndMsg, and what
+  that doesn't handle to virtual DefWindowProc, which calls the window's
+  former procedure. The modal loop is still USER32's, so ContinueModal
+  isn't asked. WM_NOTIFY goes to virtual OnNotify, which offers it to the
+  control and then calls OnCmdMsg. WM_COMMAND goes to virtual OnCommand.
+  It offers the notification to the control's OnChildNotify, then calls
+  virtual OnCmdMsg with the command. CDialog::OnCmdMsg passes a command
+  with an ID from 8000h to EFFFh that its own maps lack to the parent or
+  owner, then to the application, whose stock map has ID_APP_EXIT, or on a
+  worker thread to the object that AfxBeginThread returned. The control's
+  notifications are dropped while UpdateData runs, and a menu command that
+  its update handler disables doesn't run. Colors, scrolling, and the
+  messages of owner-drawn items also go to the control first
+  (`mfc42/messages.rs`). PostNcDestroy is called last, once the object no
+  longer holds a window. See `fixtures/probe-mfc42-routing`,
+  `fixtures/probe-mfc42-commands` and `fixtures/probe-mfc42-window-slots`.
+
   SetWindowPos accepts the four z-order objects exported by ordinal,
   including the one LEGO Island uses to size its configuration dialog.
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
-  A direct call to CDataExchange::Fail from DoDataExchange without a
-  prepared control rejects the edit without closing the dialog. The
-  application destroys its CDialog only after DoModal returns. Destroying
-  a still-attached dialog, restoring focus to a prepared edit, validation
-  across guest exception handlers, allocation failure through
-  CMemoryException and extension DLL resource chains are unsupported.
+  A value that DDX_Text or a DDV check refuses shows a box, gives its
+  control the focus and leaves DoDataExchange, as CDataExchange::Fail
+  does without the box. UpdateData then returns FALSE, and a dialog whose
+  first exchange fails closes with -1, or Create returns FALSE
+  (`mfc42/exchange.rs`). The application destroys its CDialog only after
+  DoModal returns. Destroying a still-attached dialog, validation across
+  guest exception handlers and allocation failure through
+  CMemoryException are unsupported. Dialog templates and strings that the
+  application lacks come from the registered extension libraries.
+
+  CImageList and CListCtrl use COMCTL32's image lists and list view
+  (`mfc42/lists.rs`). At WM_NCDESTROY, CListCtrl takes away the image
+  lists that CImageList objects have, before the control destroys its own.
 
   When InitInstance succeeds, Run invokes the application's idle and
   message handlers until PumpMessage sees WM_QUIT. The application and
   its windows can inspect messages before USER32 dispatches them. A
   creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
-  looks up handlers in the derived class's message map. The supported
-  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
-  chains, accelerator tables and tooltips are outside this subset.
+  looks up handlers in the derived class's message map, then in its base
+  classes' maps. `mapped_message` has every signature, as
+  `fixtures/probe-mfc42-signatures` measured them. Accelerator tables and
+  tooltips are outside this subset.
 
   Nested window creation shares the thread's creation hook. Child
   centering uses parent client coordinates. The drawing wrappers expose
@@ -648,26 +705,32 @@ All output goes through the emulated video hardware (`screen.rs`):
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
   with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. The System font's 16-pixel size, VGASYS.FON's, is
-  drawn with the glyphs of Wine's System font (`gdi32/system16.rs`, from
-  `tools/gen_system_glyphs.py`), which has VGASYS.FON's widths. The
-  characters code page 437 lacks (Central European, Cyrillic, Greek, Turkish
-  and Baltic letters) are drawn from FreeDOS's CPIDOS fonts in the same
-  three sizes, which `tools/gen_cpi_glyphs.py` extracts into
-  `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those of its
-  character set's code page; the raster faces have the system locale's
-  character set, Arial, Times New Roman and Courier New the six of WGL4, and
-  the font mapper weighs the character set over the face as Windows does.
-  Arial, Times New Roman and Courier New move on by Windows 98's widths
-  (`gdi32/truetype.bin`) and are drawn from the outlines of Windows' own
-  font files where the machine has them (the `windows_fonts` setting,
-  `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
-  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
-  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
-  listed with the built-in ones, a font that names one is drawn with its
-  glyphs at the nearest size, and a save state keeps their bytes. With
-  `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps a
-  system palette in the DAC as Windows does on a 256-colour display:
+  wide as its glyph there. Its sizes over 8 points are drawn from the
+  outlines of the bundled Liberation Sans, one bit a pixel, with columns
+  beside the stems dropped or doubled where Windows' width differs
+  (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.
+  MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have glyphs
+  drawn for them (`gdi32/small.rs`); which size a height gets and the widths
+  are Windows' (`fixtures/probe-raster-widths`). The System font's 16-pixel
+  size, VGASYS.FON's, is drawn with the glyphs of Wine's System font
+  (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  VGASYS.FON's widths. The characters code page 437 lacks (Central European,
+  Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
+  CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
+  extracts into `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those
+  of its character set's code page; the raster faces have the system
+  locale's character set, Arial, Times New Roman and Courier New the six of
+  WGL4, and the font mapper weighs the character set over the face as
+  Windows does. Arial, Times New Roman and Courier New move on by Windows
+  98's widths (`gdi32/truetype.bin`) and are drawn from the outlines of
+  Windows' own font files where the machine has them (the `windows_fonts`
+  setting, `gdi32/outlines.rs`), else of the Liberation fonts, which have
+  the same advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT
+  resources of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their
+  faces are listed with the built-in ones, a font that names one is drawn
+  with its glyphs at the nearest size, and a save state keeps their bytes.
+  With `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps
+  a system palette in the DAC as Windows does on a 256-colour display:
   palettes realized in the foreground or the background, `PC_RESERVED`
   entries for `AnimatePalette`, `SetSystemPaletteUse`, and
   `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE` for the windows
@@ -782,19 +845,20 @@ what `ddraw/dxt_blt.rs` and `video/dxt.rs` do:
 AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions
 decompress and draw their frames (`vfw/`). AVIStreamGetFrame decompresses
 a video stream's frames to a DIB of the program's choice, 24 bits a pixel
-by default, from the last key frame on. The codecs are four of those
-Windows 98 installs: Indeo Video 3 and 5, decoded by the `oxideav-indeo`
-crate, Indeo Video Interactive 4, and Cinepak. Indeo 5 key frames match
-FFmpeg's, but for frames that both decoders refuse as damaged, where the
-picture before stays. Indeo 5's frames that depend on earlier ones have
-not been compared with a reference. Cinepak's pictures match FFmpeg's
-exactly, every tenth frame of Wages of War's two Cinepak movies.
-ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
-before it starts, to see that it is there.
+by default, from the last key frame on. The codecs are Indeo Video 3 and
+5, decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4,
+Cinepak and Video 1. Indeo 5 key frames match FFmpeg's, but for frames
+that both decoders refuse as damaged, where the picture before stays.
+Indeo 5's frames that depend on earlier ones have not been compared with a
+reference. Cinepak's pictures match FFmpeg's exactly, every tenth frame of
+Wages of War's two Cinepak movies. ICInfo lists them as installed `vidc`
+codecs, under the drivers that Windows 98 SE's SYSTEM.INI names. It lists
+Indeo 4 too, which 98 SE's doesn't: a program that asks whether it is
+there before it plays a movie, as Age of Empires does, finds it. The
+registry has the same keys for them as 98 SE (`MediaResources\icm`), and
+none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
+handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
+Indeo 5 before it starts, to see that it is there.
 
 ## Sound and input
 
@@ -949,7 +1013,11 @@ checked with a probe program there:
   plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
   SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
   (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
-  worksheets from them. It doesn't record them yet (#4197).
+  worksheets from them. It doesn't record those yet (#4197). It does
+  record metafiles (`gdi32/record.rs`: a CreateMetaFile DC, whose drawing
+  calls each add their record) and makes an enhanced metafile of one
+  (`gdi32/convert.rs`: SetWinMetaFileBits), as Windows 98 SE does
+  (`fixtures/probe-metafile-record`).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).

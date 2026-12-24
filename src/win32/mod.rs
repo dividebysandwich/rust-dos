@@ -63,6 +63,7 @@ pub(crate) mod loader;
 mod lz32;
 pub(crate) mod mapping;
 pub(crate) mod memory;
+pub mod memory_hint;
 mod mpr;
 mod msacm32;
 mod msimg32;
@@ -79,12 +80,13 @@ pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
-mod olesvr32;
+pub(crate) mod olesvr32;
 mod opengl32;
 mod pace;
 mod pif;
 mod advpack;
 pub(crate) mod realmode;
+mod rasapi32;
 mod regedit;
 mod regsvr32;
 pub(crate) mod registry;
@@ -112,6 +114,7 @@ pub(crate) mod thread;
 pub use thread::times as thread_times;
 pub mod trace;
 pub mod trace3d;
+mod urlmon;
 pub mod user32;
 pub mod version;
 mod verdll;
@@ -697,6 +700,12 @@ pub struct Win32 {
     /// put back keep (`hardware::keep_depth_pick`) until the depth is
     /// set again.
     pub depth_picked: bool,
+    /// The most the page file holds, for a test in which the memory runs
+    /// out; None for what it always has (`memory::PAGE_FILE_BYTES`).
+    pub page_file_bytes: Option<u32>,
+    /// The pages read back lately, for the hint that the programs use
+    /// more memory than the machine has.
+    paging_hint: memory_hint::Paging,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -913,6 +922,8 @@ impl Win32 {
             version: self.version,
             depth: self.depth,
             depth_picked: self.depth_picked,
+            page_file_bytes: self.page_file_bytes,
+            paging_hint: self.paging_hint.over_reset(),
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -2063,17 +2074,16 @@ fn create_process(
     )
 }
 
-/// The program file `file`, read from `path`, as a game fix patches it
-/// before it loads, or None when no fix applies.
-fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
-    if !cpu.bus.game_fixes {
+/// The program or DLL file `file`, read from `path`, as a game fix
+/// patches it before it loads, or None when no fix applies.
+fn patch_at_load(bus: &mut crate::bus::Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
+    if !bus.game_fixes {
         return None;
     }
-    let bus = &cpu.bus;
     let (fix, patched) =
         crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
-    cpu.bus.game_fix_applied(fix.name);
-    cpu.bus.log_string(&format!(
+    bus.game_fix_applied(fix.name);
+    bus.log_string(&format!(
         "[game fix] {}: {} ({}): {} patched as it loads",
         fix.name, fix.game, fix.reason, path
     ));
@@ -2146,7 +2156,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     let shipped = with_process(cpu, |process, bus| {
         let base = process.image_base;
         let memory = &process.memory;
-        let shipped = crate::game_fixes::decrypted_code_is_shipped(code, |at, buf| {
+        let shipped = crate::game_fixes::code_is_shipped(code, |at, buf| {
             memory
                 .read(bus, base.wrapping_add(at as u32), buf)
                 .is_some()
@@ -2297,6 +2307,8 @@ pub(crate) fn create_process_from(
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
+        // A new session, which hasn't had its hint about paging.
+        cpu.bus.win32.paging_hint = memory_hint::Paging::default();
     }
     // A program whose file a game fix patches as it loads (`game_fixes`:
     // Test Drive 4's race camera). A Win16 program's fixes are its task's
@@ -2304,7 +2316,7 @@ pub(crate) fn create_process_from(
     if !win16 {
         cpu.bus.log_listed_misses(crate::game_fixes::Start::Win32, path, file);
     }
-    let patched = patch_at_load(cpu, path, file);
+    let patched = patch_at_load(&mut cpu.bus, path, file);
     let file = patched.as_deref().unwrap_or(file);
     let console = rust_dos_pe::Headers::parse(file)
         .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
@@ -2596,6 +2608,11 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // The running thread's time up to now is its own, before its process
     // may go and the next thread or the idle loop takes over.
     thread::charge(cpu);
+    memory_hint::ended(cpu, index, code);
+    if let Some(process) = cpu.bus.win32.processes.get(index) {
+        let program = crate::file_trouble::Program::Windows(process.id);
+        crate::file_trouble::ended(cpu, program);
+    }
     if !remove_process(cpu, index, code) {
         return;
     }
@@ -2927,16 +2944,43 @@ fn guest_caller(cpu: &Cpu) -> Option<String> {
 /// The program called a function a built-in DLL doesn't have yet. When
 /// guest code (`loader::GUEST`) calls it, the call fails: it returns 0
 /// with ERROR_CALL_NOT_IMPLEMENTED, and its stub pops the arguments.
+/// In a state from an older build, the DLL can have the function by now:
+/// the call goes on at its stub.
 fn missing(cpu: &mut Cpu, index: u32) {
     let (dll, function) = process(cpu)
         .missing
         .get(index as usize)
         .cloned()
         .unwrap_or_default();
+    if let Some(stub) = added_since(cpu, &dll, &function) {
+        cpu.set_eip(stub);
+        return;
+    }
     if let Some(result) = not_written(cpu, &dll, &function, 0) {
         cpu.set_eax(result);
         cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     }
+}
+
+/// The stub of `function` (a name, or `#` and an ordinal) of the built-in
+/// DLL `dll`, for a program that was bound before the DLL had it. None
+/// when the DLL lacks it still, or the process's image has no such stub.
+fn added_since(cpu: &Cpu, dll: &str, function: &str) -> Option<u32> {
+    let d = stubs::find_dll(dll)?;
+    let dll = stubs::DLLS[d];
+    let ordinal = function
+        .strip_prefix('#')
+        .and_then(|n| n.parse::<u16>().ok());
+    let i = dll.apis.iter().position(|a| {
+        a.ordinal != 0 && ordinal.map_or(a.name == function, |n| a.ordinal == n)
+    })?;
+    let api = &dll.apis[i];
+    if !api.conv.is_trap() || !version::exports(cpu.bus.win32.os, dll.name, api.name) {
+        return None;
+    }
+    let at = stub_tables::address(cpu, d, i);
+    let stub = stubs::stub(stubs::id(d, i), api.args, api.conv);
+    (process_bytes(cpu, at, stub.len())? == stub).then_some(at)
 }
 
 /// A call of `function`, which the built-in DLL `dll` exports but has
@@ -3282,11 +3326,13 @@ crate::state_fields!(Win32 {
 } skip {
     enabled,
     on_demand,
+    paging_hint,
     guest_dlls,
     guest_replace,
     version,
     depth,
     depth_picked,
+    page_file_bytes,
     desktop,
     locale,
     shims,

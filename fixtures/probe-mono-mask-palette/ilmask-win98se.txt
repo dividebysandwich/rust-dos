@@ -1,0 +1,28 @@
+Windows 0a04, 8 bits, active 1
+== nothing realized
+CLR_DEFAULT: added at 0, first pixel 40, key ff000000: the mask 00 00, the program's bitmap then has 40 and 200
+CLR_DEFAULT: added at 0, first pixel 41, key ff000000: the mask 00 00, the program's bitmap then has 41 and 200
+CLR_DEFAULT: added at 0, first pixel 100, key ff000000: the mask 00 00, the program's bitmap then has 100 and 200
+CLR_DEFAULT: added at 0, first pixel 20, key ff000000: the mask 00 00, the program's bitmap then has 20 and 200
+CLR_DEFAULT: added at 0, first pixel 249, key ff000000: the mask 00 00, the program's bitmap then has 0 and 200
+rgb own: added at 0, first pixel 40, key 004dc80a: the mask 00 00, the program's bitmap then has 40 and 200
+rgb own: added at 0, first pixel 41, key 004dc80a: the mask 00 00, the program's bitmap then has 41 and 200
+rgb own: added at 0, first pixel 6, key 004dc80a: the mask 00 00, the program's bitmap then has 0 and 200
+palettergb own: added at 0, first pixel 40, key 024dc80a: the mask 00 00, the program's bitmap then has 40 and 200
+white: added at 0, first pixel 255, key 00ffffff: the mask 00 00, the program's bitmap then has 0 and 200
+white: added at 0, first pixel 20, key 00ffffff: the mask 00 00, the program's bitmap then has 20 and 200
+red: added at 0, first pixel 249, key 000000ff: the mask 00 00, the program's bitmap then has 0 and 200
+== the palette in front: realized 255
+CLR_DEFAULT: added at 0, first pixel 40, key ff000000: the mask 00 00, the program's bitmap then has 40 and 200
+CLR_DEFAULT: added at 0, first pixel 41, key ff000000: the mask 00 00, the program's bitmap then has 41 and 200
+CLR_DEFAULT: added at 0, first pixel 100, key ff000000: the mask 00 00, the program's bitmap then has 100 and 200
+CLR_DEFAULT: added at 0, first pixel 20, key ff000000: the mask 00 00, the program's bitmap then has 20 and 200
+CLR_DEFAULT: added at 0, first pixel 249, key ff000000: the mask 00 00, the program's bitmap then has 0 and 200
+rgb own: added at 0, first pixel 40, key 004dc80a: the mask 00 00, the program's bitmap then has 40 and 200
+rgb own: added at 0, first pixel 41, key 004dc80a: the mask 00 00, the program's bitmap then has 41 and 200
+rgb own: added at 0, first pixel 6, key 004dc80a: the mask 00 00, the program's bitmap then has 0 and 200
+palettergb own: added at 0, first pixel 40, key 024dc80a: the mask 00 00, the program's bitmap then has 40 and 200
+white: added at 0, first pixel 255, key 00ffffff: the mask 00 00, the program's bitmap then has 0 and 200
+white: added at 0, first pixel 20, key 00ffffff: the mask 00 00, the program's bitmap then has 20 and 200
+red: added at 0, first pixel 249, key 000000ff: the mask 00 00, the program's bitmap then has 0 and 200
+done

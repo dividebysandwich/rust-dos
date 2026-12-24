@@ -1,0 +1,109 @@
+Windows 4.10 build 40a08ae ' A '
+module loaded
+RASAPI32.DLL 4.10.0.2222
+RasEnumDevices: the A function's address
+RasGetEntryProperties: the A function's address
+RasValidateEntryName: the A function's address
+RasRenameEntry: the A function's address
+RasDeleteEntry: the A function's address
+== RasEnumDevicesA
+devices, first, cb 0: 0 error 0 cb 0 count 0 device cb 512 connection 5555 size 0 changed 0 last -1
+devices, NULL cb: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 98 changed 0 last -1
+devices, bad size: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 4 changed 0 last -1
+devices, the first that lists: 0 error 4660 cb 0 count 0 device cb 512 connection 5555 size 98 changed 0 last -1
+devices, the second: 0 error 4660 cb 0 count 0 device cb 512 connection 5555 size 98 changed 0 last -1
+devices, cb read-only: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 98 changed 0 last -1
+devices, cb read-only and 0: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 98 changed 0 last -1
+devices, count read-only: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 98 changed 0 last -1
+devices, buffer read-only: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+== RasGetEntryPropertiesA
+properties, cb read-only: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+properties, cb read-only and 0: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+properties, entry read-only: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+properties, device buffer read-only: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+properties, device cb read-only: 1024023 error 126 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 1764 last 1767
+properties, entry 4 bytes over the edge: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+properties, device buffer 4 bytes over the edge: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+properties, device buffer 1 byte before the edge: 1784 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e8 changed 0 last -1
+== the others: errors and pointers
+get params: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+get params, no name: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+get params, dwSize 0: 610 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+get params, NULL flag: 610 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+get params, bad params: 1024023 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+get params, params read-only: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+get params, bad flag: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+get params, named book: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+set params: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+set params, remove: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+set params, no name: 623 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+set params, dwSize 0: 610 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+set params, bad params: 1024023 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+status, read-only: 6 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+status, right size: 6 error 4660 cb 1768 count 77 device cb 512 connection 5555 size a0 changed 0 last -1
+projection: 6 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 28 changed 0 last -1
+projection, bad buffer: 6 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 28 changed 0 last -1
+projection, bad cb: 1024023 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 28 changed 0 last -1
+hang up: 6 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+error string 623: 0 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 6e6e6143 changed 30 last 33
+error string 623, 1 byte: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+error string 5: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+error string 751: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+error string 5, bad buffer: 87 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+validate None: 0 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+validate a*b: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+validate, bad pointer: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+validate, named book: 0 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+validate, bad book: 0 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename None: 621 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename None, named book: 621 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename, bad old: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename, bad new: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename, NULL old: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename, NULL new: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename to a*b: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename '': 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete '': 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename 'a*b': 621 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete 'a*b': 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename '  ': 621 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete '  ': 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename 'Other': 621 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete 'Other': 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename 257 characters: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+rename 256 characters: 621 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete, named book: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete, bad name: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+delete, NULL: 123 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 0 changed 0 last -1
+names X fail: 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f 20 22 2a 2f 3a 3c 3e 3f 5c 7c, a result other than 123: 0
+names aXb fail: 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f 22 2a 2f 3a 3c 3e 3f 5c 7c, a result other than 123: 0
+error string from 740: 0, buffer text
+error string from 751: 87, buffer empty string
+error string from 757: 87, buffer left alone
+== RasDialA
+dial: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+dial, dwSize 0: 610 error 4660 cb 1768 count 77 device cb 512 connection 0 size 0 changed 0 last -1
+dial, NULL connection: 610 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+dial, bad params: 1024023 error 4660 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+dial, params read-only: 610 error 4660 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+dial, bad connection: 1024023 error 4660 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+dial, connection read-only: 1024023 error 126 cb 1768 count 77 device cb 512 connection 5555 size 41c changed 0 last -1
+dial function 0: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial function 1: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial function 2: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial window: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial type 5: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial named book: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial extensions: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial extensions of a wrong size: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+dial bad extensions: 623 error 6 cb 1768 count 77 device cb 512 connection 0 size 41c changed 0 last -1
+  0 notifications, the first 0 0 0
+done

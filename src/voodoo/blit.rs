@@ -375,7 +375,7 @@ impl Voodoo {
         match command & COMMAND {
             SCREEN_TO_SCREEN => self.flush_in(&rows),
             RECT_FILL => self.flush_in(&rows[..1]),
-            _ => self.flush(),
+            _ => self.flush_drawn_here(),
         }
         self.mirror_sync();
         let at = blt_addr;
@@ -745,12 +745,10 @@ impl Voodoo {
         if queue.is_none() && self.writes_queue() {
             // The rows it has left to write, whose pixels it may read.
             let (base, stride) = self.blt_dst();
-            self.flush_in(&[blt_rows(
-                base,
-                stride,
-                self.blt.y,
-                self.blt.y + self.blt.rows,
-            )]);
+            let rows = blt_rows(base, stride, self.blt.y, self.blt.y + self.blt.rows);
+            if self.workers_queue() || self.gpu.get_mut().tracker.buffers_in(rows.0, rows.1) {
+                self.flush_in(&[rows]);
+            }
         }
         if synced {
             debug_assert!(
@@ -1753,14 +1751,15 @@ mod tests {
     #[test]
     fn gpu_reads_of_the_lfb_leave_the_buffer_to_software_until_it_cools() {
         // Test Drive 4 reads two pixels of the back buffer twice a frame
-        // to see whether the sun shows. The rows read turn hot: what is
-        // drawn into that buffer after is drawn in software, and the
-        // next read finds it in the memory without waiting for the GPU.
+        // to see whether the sun shows. At the second wait in a frame
+        // the rows read turn hot: what is drawn into that buffer after is
+        // drawn in software, and the next read finds it in the memory
+        // without waiting for the GPU.
         // The buffer stays with software while the game goes on reading
-        // it, though nothing is behind the GPU there to read back: it
-        // would otherwise go back to the renderer once a period
-        // (`HOT_FRAMES`) and wait for the GPU at the next read. A period
-        // without reads gives it back to the renderer.
+        // it, though nothing is behind the GPU there to read back. It
+        // goes back to the renderer for a frame, to see if the game still
+        // waits too often, after one period (`HOT_FRAMES`) and then after
+        // two. A period without reads gives it back for good.
         use crate::voodoo::gpu::HOT_FRAMES;
         let mut v = glide_card(2);
         v.set_mirror(true);
@@ -1784,6 +1783,10 @@ mod tests {
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
         v.lfb_read(100 << 9 | 5);
         let before = gpu_only(&v);
+        fill(&mut v, 0x0000_F800);
+        assert_eq!(gpu_only(&v), before + 1, "on the GPU after one wait");
+        v.lfb_read(100 << 9 | 5);
+        let before = gpu_only(&v);
         fill(&mut v, 0x00F8_0000);
         assert_eq!(gpu_only(&v), before, "drawn in software");
         log.borrow_mut().clear();
@@ -1796,11 +1799,16 @@ mod tests {
         assert_eq!(reads, 0, "{:?}", log.borrow());
         for _ in 0..3 * HOT_FRAMES {
             v.take_mirror();
+            let jobs = gpu_only(&v);
             fill(&mut v, 0x00F8_0000);
-            assert_eq!(v.lfb_read(100 << 9 | 5) & 0xFFFF, 0xF800);
+            // In the frame it tries, the renderer's pixels (`Renderer`).
+            let software = gpu_only(&v) == jobs;
+            let pixel = v.lfb_read(100 << 9 | 5) & 0xFFFF;
+            assert_eq!(pixel == 0xF800, software, "{pixel:04X}");
         }
-        assert_eq!(gpu_only(&v), before, "still drawn in software");
-        for _ in 0..2 * HOT_FRAMES {
+        assert_eq!(gpu_only(&v), before + 2, "software but for two frames");
+        let before = gpu_only(&v);
+        for _ in 0..3 * HOT_FRAMES {
             v.take_mirror();
         }
         fill(&mut v, 0x0000_00F8);
@@ -1832,6 +1840,8 @@ mod tests {
         };
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
         v.lfb_read(100 << 9 | 5);
+        assert!(on_the_gpu(&mut v), "one wait");
+        v.lfb_read(100 << 9 | 5);
         for _ in 0..5 * crate::voodoo::gpu::HOT_FRAMES {
             v.take_mirror();
         }
@@ -1847,6 +1857,8 @@ mod tests {
         assert!(!on_the_gpu(&mut v), "read again");
         v.after_load();
         assert!(on_the_gpu(&mut v), "loaded");
+        v.lfb_read(100 << 9 | 5);
+        assert!(on_the_gpu(&mut v), "the first wait since the load");
         v.lfb_read(100 << 9 | 5);
         v.gpu_tick(61_510);
         assert!(!on_the_gpu(&mut v), "no period ended");
@@ -1940,6 +1952,11 @@ mod tests {
         // whose rows are hot, so it is drawn in software with it.
         let (mut v, gpu_only) = hot_card();
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
+        v.lfb_read(100 << 9 | 5);
+        write(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);
+        write(&mut v, CLIP_LEFT_RIGHT, 300);
+        write(&mut v, CLIP_LOW_Y_HIGH_Y, 200);
+        write(&mut v, FASTFILL_CMD, 0);
         v.lfb_read(100 << 9 | 5);
         let before = gpu_only(&v);
         write(&mut v, FBZ_MODE, 1 | 1 << 10 | 1 << 14);

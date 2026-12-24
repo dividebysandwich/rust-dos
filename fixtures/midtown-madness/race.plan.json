@@ -1,0 +1,151 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "video.toadforce.commands"
+    ]
+   }
+  },
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "video.voodoo.triangles"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 60000,
+   "shot": "disk-space",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "detect",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 120000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -225,
+     "dy": -45
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "vehicles",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 470,
+     "dy": 232
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "shot": "race-start"
+  },
+  {
+   "ms": 142000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 152000,
+   "shot": "driving"
+  }
+ ]
+}

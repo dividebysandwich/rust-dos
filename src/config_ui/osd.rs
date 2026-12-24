@@ -11,6 +11,7 @@
 
 use super::badge::Badge;
 use super::draw::{self, Grid, Layout};
+use super::rooms::wrap;
 use crate::video::Frame;
 use web_time::{Duration, Instant};
 
@@ -19,6 +20,17 @@ const SHOWN: Duration = Duration::from_millis(2000);
 /// How long a notification shows, and a big one.
 const NOTIFIED: Duration = Duration::from_millis(3500);
 const NOTIFIED_BIG: Duration = Duration::from_millis(6000);
+/// How long a remark shows, not counting the time something covers it.
+const REMARKED: Duration = Duration::from_millis(10_000);
+
+/// A message that has a time of its own to show, which stops while
+/// something covers it. A frame drawn without messages (`pass`) counts.
+struct Remark {
+    text: String,
+    left: Duration,
+    /// When it was last seen to show, or None while it doesn't.
+    seen: Option<Instant>,
+}
 
 #[derive(Default)]
 pub struct Osd {
@@ -27,6 +39,15 @@ pub struct Osd {
     busy: Option<String>,
     /// A message that shows until `clear_lasting`.
     lasting: Option<String>,
+    /// A message that shows until the next key (`key_pressed`).
+    until_key: Option<String>,
+    /// What may help with what the program shows, under the others, for
+    /// as long as `set_hint` gives it.
+    hint: Option<String>,
+    /// A message under all the others (`remark`), and whether it is held
+    /// back (`hold_remark`).
+    remark: Option<Remark>,
+    remark_held: bool,
     /// A message that shows until the time.
     passing: Option<(String, Instant)>,
     /// Messages to pass, each after the one before, and whether the one
@@ -50,6 +71,9 @@ impl Osd {
     pub fn is_empty(&self) -> bool {
         self.busy.is_none()
             && self.lasting.is_none()
+            && self.until_key.is_none()
+            && self.hint.is_none()
+            && self.remark.is_none()
             && self.passing.is_none()
             && self.next.is_empty()
             && self.queued.is_empty()
@@ -92,8 +116,57 @@ impl Osd {
         self.lasting = Some(text.into());
     }
 
+    /// Show `text` until the player presses a key or a button.
+    pub fn show_until_key(&mut self, text: impl Into<String>) {
+        self.until_key = Some(text.into());
+    }
+
+    /// The player pressed a key or a button.
+    pub fn key_pressed(&mut self) {
+        self.until_key = None;
+    }
+
     pub fn clear_lasting(&mut self) {
         self.lasting = None;
+    }
+
+    /// Show `text` while no other message does, until the next call.
+    pub fn set_hint(&mut self, text: Option<String>) {
+        self.hint = text;
+    }
+
+    /// Show `text` for ten seconds in all, not counting the time another
+    /// message is in its place or it is held back.
+    pub fn remark(&mut self, text: impl Into<String>) {
+        self.remark = Some(Remark { text: text.into(), left: REMARKED, seen: None });
+    }
+
+    /// Take the remark away, if there is one.
+    pub fn clear_remark(&mut self) {
+        self.remark = None;
+    }
+
+    /// Hold the remark back while `held`, for what it would cover.
+    pub fn hold_remark(&mut self, held: bool) {
+        self.remark_held = held;
+    }
+
+    /// Let the remark's time go by up to `now`, if it shows.
+    fn pass_remark(&mut self, now: Instant) {
+        let covered = self.busy.is_some()
+            || self.passing.is_some()
+            || self.lasting.is_some()
+            || self.until_key.is_some()
+            || self.hint.is_some()
+            || self.remark_held;
+        let Some(remark) = self.remark.as_mut() else { return };
+        if let Some(seen) = remark.seen {
+            remark.left = remark.left.saturating_sub(now.saturating_duration_since(seen));
+        }
+        remark.seen = (!covered).then_some(now);
+        if remark.left.is_zero() {
+            self.remark = None;
+        }
     }
 
     /// Show `text` over every other message until the next call, which
@@ -144,6 +217,7 @@ impl Osd {
     fn text_at(&mut self, now: Instant) -> Option<&str> {
         // The messages to pass wait their turn under it.
         if self.busy.is_some() {
+            self.pass_remark(now);
             return self.busy.as_deref();
         }
         if self.passing.as_ref().is_some_and(|(_, until)| now >= *until) {
@@ -155,7 +229,14 @@ impl Osd {
             self.passing = Some((text, now + SHOWN));
             self.passing_next = true;
         }
-        self.passing.as_ref().map(|(text, _)| text.as_str()).or(self.lasting.as_deref())
+        self.pass_remark(now);
+        self.passing
+            .as_ref()
+            .map(|(text, _)| text.as_str())
+            .or(self.until_key.as_deref())
+            .or(self.lasting.as_deref())
+            .or(self.hint.as_deref())
+            .or(self.remark.as_ref().filter(|_| !self.remark_held).map(|r| r.text.as_str()))
     }
 
     /// Let the messages' time go by for a frame that is shown without
@@ -183,20 +264,29 @@ impl Osd {
         }
         let Some(text) = self.text_at(now) else { return };
         // A message of several lines (rewind's, with the keys that step)
-        // shows them under each other, the first bright.
+        // shows them under each other, the first bright. A line too long
+        // for the picture goes on under itself.
         let (width, height) = (frame.width as usize, frame.height as usize);
-        let longest = text.lines().map(|line| line.chars().count()).max().unwrap_or(0);
-        let cols = (longest + 2).min(width / 8);
-        if cols < 3 {
+        if width / 8 < 3 {
             return;
         }
         let cell_h = if height >= 300 { 16 } else { 8 };
-        let rows = text.lines().count().clamp(1, (height / cell_h).max(1));
+        let most = (height / cell_h).max(1);
+        let mut lines = Vec::new();
+        for (i, line) in text.lines().enumerate() {
+            let color = if i == 0 { draw::BRIGHT } else { draw::TEXT };
+            let parts = wrap(line, width / 8 - 2, most);
+            lines.extend(parts.into_iter().map(|part| (part, color)));
+        }
+        let longest = lines.iter().map(|(line, _)| line.chars().count()).max().unwrap_or(0);
+        if longest == 0 {
+            return;
+        }
+        let (cols, rows) = (longest + 2, lines.len().min(most));
         let layout = Layout { x: (width - cols * 8) / 2, y: below.unwrap_or(0) + cell_h / 2, cell_h, cols, rows };
         let mut grid = Grid::new(cols, rows);
-        for (row, line) in text.lines().take(rows).enumerate() {
-            let color = if row == 0 { draw::BRIGHT } else { draw::TEXT };
-            grid.text_to(1, row, line, color, cols - 1);
+        for (row, (line, color)) in lines.iter().take(rows).enumerate() {
+            grid.text_to(1, row, line, *color, cols - 1);
         }
         draw::render(&grid, &layout, frame);
     }
@@ -204,16 +294,28 @@ impl Osd {
     fn draw_notice(&mut self, frame: &mut Frame, now: Instant) {
         let (width, height) = (frame.width as usize, frame.height as usize);
         let Some((title, detail)) = self.notice_at(now) else { return };
-        let len = title.chars().count().max(detail.chars().count());
-        let cols = (len + 4).min(width / 8);
         let cell_h = if height >= 300 { 16 } else { 8 };
-        if cols < 3 || height < cell_h * 4 {
+        if width / 8 < 5 {
             return;
         }
-        let layout = Layout { x: (width - cols * 8) / 2, y: height - cell_h * 7 / 2, cell_h, cols, rows: 2 };
-        let mut grid = Grid::new(cols, 2);
-        grid.text_to(2, 0, title, draw::KEY, cols - 1);
-        grid.text_to(2, 1, detail, draw::TEXT, cols - 1);
+        // A line too long for the picture goes on under itself.
+        let mut lines = Vec::new();
+        for (text, color) in [(title, draw::KEY), (detail, draw::TEXT)] {
+            let parts = wrap(text, width / 8 - 4, 3);
+            lines.extend(parts.into_iter().map(|part| (part, color)));
+        }
+        let rows = lines.len();
+        if rows == 0 || height < cell_h * (rows + 2) {
+            return;
+        }
+        let longest = lines.iter().map(|(line, _)| line.chars().count()).max().unwrap_or(0);
+        let cols = longest + 4;
+        let y = height - cell_h * (rows * 2 + 3) / 2;
+        let layout = Layout { x: (width - cols * 8) / 2, y, cell_h, cols, rows };
+        let mut grid = Grid::new(cols, rows);
+        for (row, (line, color)) in lines.iter().enumerate() {
+            grid.text_to(2, row, line, *color, cols - 1);
+        }
         draw::render(&grid, &layout, frame);
     }
 
@@ -243,6 +345,50 @@ mod tests {
     }
 
     #[test]
+    fn a_hint_shows_under_the_other_messages_until_it_goes() {
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.set_hint(Some("More memory may help".to_string()));
+        assert!(!osd.is_empty());
+        osd.show_at("Sound off", start);
+        assert_eq!(osd.text_at(start), Some("Sound off"));
+        assert_eq!(osd.text_at(start + SHOWN), Some("More memory may help"));
+        osd.set_hint(None);
+        assert_eq!(osd.text_at(start + SHOWN), None);
+        assert!(osd.is_empty());
+    }
+
+    /// A remark's time stops while another message shows or it is held
+    /// back, before it has shown and after.
+    #[test]
+    fn a_remark_has_its_time_without_the_others() {
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_lasting("Fast forward");
+        osd.remark("The game uses more memory");
+        assert_eq!(osd.text_at(start), Some("Fast forward"));
+        let later = start + 3 * REMARKED;
+        assert_eq!(osd.text_at(later), Some("Fast forward"));
+        osd.clear_lasting();
+        assert_eq!(osd.text_at(later), Some("The game uses more memory"));
+        // Paused after 4 seconds, for long, and then in the settings.
+        let paused = later + Duration::from_secs(4);
+        osd.show_lasting("Paused");
+        assert_eq!(osd.text_at(paused), Some("Paused"));
+        let settings = paused + 3 * REMARKED;
+        osd.clear_lasting();
+        osd.hold_remark(true);
+        assert_eq!(osd.text_at(settings), None);
+        let again = settings + 3 * REMARKED;
+        osd.hold_remark(false);
+        assert_eq!(osd.text_at(again), Some("The game uses more memory"));
+        let last = again + Duration::from_millis(5999);
+        assert_eq!(osd.text_at(last), Some("The game uses more memory"));
+        assert_eq!(osd.text_at(again + Duration::from_secs(6)), None);
+        assert!(osd.is_empty());
+    }
+
+    #[test]
     fn a_message_shows_for_a_moment_over_the_lasting_one() {
         let mut osd = Osd::new();
         let start = Instant::now();
@@ -269,6 +415,19 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    #[test]
+    fn a_hint_stays_until_a_key() {
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_until_key("The game ended with an error");
+        osd.show_at("Game has ended", start);
+        assert_eq!(osd.text_at(start), Some("Game has ended"));
+        let later = start + Duration::from_secs(600);
+        assert_eq!(osd.text_at(later), Some("The game ended with an error"));
+        osd.key_pressed();
+        assert!(osd.text_at(later).is_none() && osd.is_empty());
     }
 
     #[test]
@@ -310,6 +469,29 @@ mod tests {
         assert!(one > 0 && one <= 10, "{} rows", one);
         assert!(three >= 3 * 8 - 2, "{} rows against {}", three, one);
         assert!(three <= 3 * 8 + 4, "{} rows", three);
+        // A line too long for the picture goes on under itself: the size
+        // that the hint about too little memory names was cut off.
+        let two = lit_rows(&"word ".repeat(12));
+        assert!((2 * 8 - 2..=2 * 8 + 4).contains(&two), "{} rows", two);
+    }
+
+    // The notice that a program ended for want of memory names the size to
+    // pick at the end of its second line, which a narrow picture cut off.
+    #[test]
+    fn a_long_notification_goes_on_under_itself() {
+        let top = |detail: &str| {
+            let mut osd = Osd::new();
+            osd.notify("Title", detail, true);
+            let mut frame = Frame::new(320, 200);
+            osd.draw_at(&mut frame, Instant::now());
+            (0..200)
+                .find(|&y| {
+                    let row = &frame.rgba[y * 320 * 4..(y + 1) * 320 * 4];
+                    row.as_chunks::<4>().0.iter().any(|p| p[..3].iter().any(|&b| b != 0))
+                })
+                .expect("drawn")
+        };
+        assert_eq!(top("Short") - top(&"word ".repeat(12)), 8);
     }
 
     #[test]

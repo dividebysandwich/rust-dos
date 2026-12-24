@@ -24,9 +24,9 @@ plan that this folder had before used such an image.
 
 ## tutorial: from power-on to the first level's tutorial
 
-`tutorial.plan.json` with `toadforce.conf` (ToadForce, drawn in software
-in the deterministic run, Pentium II, 128 MB, the built-in Windows 98
-SE). The autoexec starts `RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
+`tutorial.plan.json` with `toadforce.conf` (ToadForce, drawn in software,
+Pentium II, 128 MB, the built-in Windows 98 SE). The autoexec starts
+`RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
 
     python fixtures/run.py fixtures/grom/tutorial.plan.json --setup toadforce
       --exe EXE --work DIR --name NAME --arg game=C_FOLDER --arg disc=MDS

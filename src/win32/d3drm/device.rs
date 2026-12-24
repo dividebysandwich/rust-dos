@@ -176,6 +176,71 @@ pub(super) fn texture_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     setting(cpu, args[0], 3)
 }
 
+/// SetRenderMode(flags): how groups with an alpha of less than 1 draw
+/// (`render`).
+pub(super) fn set_render_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    super::scene::state(cpu, |s| match args[1] {
+        0 => s.render_modes.remove(&at),
+        mode => s.render_modes.insert(at, mode),
+    });
+    Some(0)
+}
+
+pub(super) fn render_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = base(cpu, args[0]).unwrap_or(0);
+    Some(super::scene::state(cpu, |s| {
+        s.render_modes.get(&at).copied().unwrap_or(0)
+    }))
+}
+
+/// SetBufferCount(count): a number that the program can read back.
+pub(super) fn set_buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if args[1] == 0 {
+        return Some(super::BAD_VALUE);
+    }
+    super::scene::state(cpu, |s| s.buffers.insert(at, args[1]));
+    Some(0)
+}
+
+pub(super) fn buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(super::scene::state(cpu, |s| {
+        s.buffers.get(&at).copied().unwrap_or(1)
+    }))
+}
+
+/// Bring a device in before it is counted. False if it is none.
+pub(super) fn hold(cpu: &mut Cpu, at: u32) -> bool {
+    base(cpu, at) == Some(at) && {
+        cpu.bus.guest_probe(at, SIZE as usize, true);
+        true
+    }
+}
+
+/// Bring in what the last release of a device touches.
+pub(super) fn reach(cpu: &mut Cpu, at: u32) {
+    if !hold(cpu, at) || !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        return;
+    }
+    super::viewport::reach_links(cpu);
+    let first = stubs::var_address(dll_index(), super::VAR_DEVICE_OWNER);
+    cpu.bus.guest_probe(first, 8, true);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    super::reach(cpu, owner);
+    for field in [D3D, DEVICE, TARGET] {
+        let held = cpu.bus.guest_read_32(at + field);
+        cpu.bus.guest_probe(held, com::HEADER as usize, true);
+    }
+}
+
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, d3d, device, out) = (args[0], args[1], args[2], args[3]);
     let Some(owner) = super::root(cpu, this) else {
@@ -255,6 +320,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Retain the supplied Direct3D object even when another made
     // the device.
     retain_draw(cpu, d3d, legacy);
+    super::scene::state(cpu, |s| s.devices.push(at));
     cpu.bus
         .guest_write_32(out, at + version as u32 * com::HEADER);
     Some(0)
@@ -315,6 +381,12 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     }
     cpu.bus.guest_write_32(at + REFS, 0);
+    super::scene::state(cpu, |s| {
+        s.render_modes.remove(&at);
+        s.buffers.remove(&at);
+        s.shone.retain(|&device| device != at);
+        s.devices.retain(|&device| device != at);
+    });
     let owner = cpu.bus.guest_read_32(at + ROOT);
     let d3d = cpu.bus.guest_read_32(at + D3D);
     let immediate = cpu.bus.guest_read_32(at + DEVICE);
@@ -352,6 +424,12 @@ pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     dimension(cpu, args[0], HEIGHT)
+}
+
+/// The immediate mode device's id, of the wrapper at `at`.
+pub(super) fn immediate_id(cpu: &mut Cpu, at: u32) -> Option<u32> {
+    let device = cpu.bus.guest_read_32(at + DEVICE);
+    ddraw::this(cpu, device).map(|(_, id)| id)
 }
 
 fn immediate(cpu: &mut Cpu, args: &[u32], vt: usize) -> Option<u32> {

@@ -33,6 +33,7 @@ imp_freesel     dw 0FFFFh, 0    ; 5Ch FreeSelector (176)
 imp_presto      dw 0FFFFh, 0    ; 60h PrestoChangoSelector (177)
 imp_yield       dw 0FFFFh, 0    ; 64h Yield (29)
 imp_pdb         dw 0FFFFh, 0    ; 68h GetCurrentPDB (37)
+imp_getproc     dw 0FFFFh, 0    ; 6Ch GetProcAddress (50)
         times 80h-$ db 0
 
 ; Fixed entry points, which the table's relocations and segment 2 name.
@@ -47,6 +48,10 @@ path            db 'C:\PRB\SELF.TXT', 0
 ; stack too. Bits 3 and 4 choose what BootApp returns (.done).
 ; mkself.py sets it, in the byte before the imports.
 boot_loads = 3Fh
+; With bit 5 of it, BootApp logs first what GetProcAddress gives for the
+; function DUNZIP of the second module that the program imports from.
+s_proc          db ' proc=', 0
+s_func          db 'DUNZIP', 0
 s_boot          db 'BootApp task=', 0
 s_load          db 'LoadAppSeg seg=', 0
 s_alloc         db 'BootApp MyAlloc seg=', 0
@@ -192,6 +197,22 @@ boot_app:
         mov si, s_file
         mov ax, [bp+6]
         call put
+        test byte [cs:boot_loads], 20h
+        jz .logged
+        mov es, [bp+8]
+        mov bx, [es:28h]
+        push word [es:bx+2]             ; the second module reference
+        push cs
+        push s_func
+        call far dword [cs:imp_getproc]
+        mov [bp-0Ch], ax
+        mov si, s_proc
+        mov ax, dx
+        call put
+        mov si, s_colon
+        mov ax, [bp-0Ch]
+        call put
+.logged:
         lea si, [bp+BUF]
         call flush
 

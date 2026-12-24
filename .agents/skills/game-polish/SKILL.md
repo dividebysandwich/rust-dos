@@ -54,6 +54,10 @@ trusted and `docs/writing-tests.md` before running a suite test.
    `-boot` and operating-system boot commands from game configs. Use a
    separate Windows installation only as a reference system where
    `docs/real-behaviour.md` permits it.
+   For a Windows game with Direct3D or OpenGL drawing that runs on both
+   `svga_voodoo3` and `svga_toadforce`, choose the card from evidence,
+   as "A 3D game that both cards can run: compare them" in
+   `.claude/skills/game-polish/SKILL.md` says, and report the choice.
 4. If a Windows installer, launcher or game fails, follow “When a game
    doesn't run” in `CONFIGURATION.md`. Save relevant `[W32]` or
    `[W16]` lines and check whether a DOS stub ran. If
@@ -110,7 +114,9 @@ audio, input, timing, performance, UI or emulator gap:
 1. Capture the nearest pre-failure state if possible, a screenshot,
    relevant log lines and status. Reproduce once and record frequency.
 2. Briefly narrow the cause. For a slow scene, profile about 30 seconds
-   with `/api/profile` and follow `docs/profiling.md`.
+   with `/api/profile` and follow `docs/profiling.md`. Profile a 3D game
+   with OpenGL on the host's GPU unless asked otherwise, in a session
+   started with `--hidden --mute` and without `SDL_VIDEO_DRIVER=dummy`.
 3. Record title, settings, steps, expected and actual behavior, artifact
    locations and suspected cause in the private `findings.md`. Keep
    moving through the game and investigate in depth during repairs.

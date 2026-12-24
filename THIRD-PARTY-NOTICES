@@ -510,9 +510,9 @@ freely, subject to the following restrictions:
 ========================================================================
 
 The Liberation fonts 2.1.5 (https://github.com/liberationfonts), whose
-outlines draw Arial, Times New Roman and Courier New on the built-in
-Windows, ship unchanged in src/win32/gdi32/liberation/ and inside the
-programs. Their copyright notice and licence:
+outlines draw Arial, Times New Roman, Courier New and the larger sizes of
+MS Sans Serif on the built-in Windows, ship unchanged in
+src/win32/gdi32/liberation/ and inside the programs. Their copyright notice and licence:
 
 Digitized data copyright (c) 2010 Google Corporation
 	with Reserved Font Arimo, Tinos and Cousine.

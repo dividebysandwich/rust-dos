@@ -12,7 +12,9 @@
 
 use crate::autospeed::{AutoSpeed, Backlog};
 use crate::bus::Bus;
+use crate::soundguard::SoundGuard;
 use crate::video::crt::CrtTiming;
+use std::collections::VecDeque;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -23,6 +25,18 @@ const FRAME: Duration = Duration::from_micros(16_667);
 /// How far emulated time may fall behind the wall clock before the backlog
 /// is dropped rather than caught up.
 pub(crate) const MAX_LAG: Duration = Duration::from_millis(50);
+/// The emulated time a program can lose to `SoundGuard` before the host has
+/// time to spare again. The loads measured (Grom, GLQuake, MechCommander)
+/// took up to 0.3 s of it.
+const MOST_OWED: Duration = Duration::from_secs(1);
+/// A host that shows each frame though it is behind (`Pacer::each_batch`)
+/// runs batches at least this many times as long as what each one costs it
+/// besides (its picture above all), so that this is about a twentieth of
+/// its time at most.
+const BATCH_SHARE: u32 = 20;
+/// Two backlogs dropped within this time can be a host that is always
+/// behind. A single one is a hiccup's.
+const DROPS_WITHIN: Duration = Duration::from_secs(10);
 /// A backlog of this much is one gap: running frames, it is dropped at
 /// `MAX_LAG`. The frontend stopped (a page in the background, a window
 /// being dragged, the host asleep), which says nothing of whether the host
@@ -839,6 +853,11 @@ pub struct Pacer {
     /// catches it up or drops it: part of how far behind the wall clock
     /// the frame left the machine, but neither lag nor time lost.
     blocked: Duration,
+    /// The emulated time the program lost to `SoundGuard`, less the time
+    /// the host has had to spare since (`unwatch_sound`).
+    owed: Duration,
+    /// The last batch lost some of it.
+    slowed: bool,
     /// Whether the frames run by the wall clock (`batch_end`). A frontend
     /// that runs them at its own pace (libretro) drops nothing, so that
     /// `lost_ns` says nothing and the host estimate is all there is.
@@ -861,10 +880,100 @@ pub struct Pacer {
     presented: bool,
     /// The emulated time the batch covers, a frame's.
     period: Duration,
+    /// Whether the frontend lets a host that is always behind show each
+    /// frame (`show_each_frame`), and whether this one does now
+    /// (`each_batch`), what running and pictures cost it, and when it last
+    /// dropped a backlog.
+    each_frame: bool,
+    each_now: bool,
+    cost: HostCost,
+    dropped: Option<Instant>,
+    /// Whether the last batch left a part of the backlog for the next,
+    /// which then follows at once.
+    more: bool,
     /// Whether the log has said that a fixed or `max` speed is past what
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
     real_most_hinted: bool,
+}
+
+/// What the host's time went into over about the last emulated second
+/// (`Pacer::frame_took`).
+#[derive(Default)]
+struct HostCost {
+    /// The frames that ran something, the last one last.
+    frames: VecDeque<FrameCost>,
+    /// The emulated time counted up to, in ns.
+    until: u64,
+    /// What `frames` come to (`HostCost::load`): the host's time for an
+    /// emulated second, and for a batch besides that.
+    running: f64,
+    batch: Duration,
+}
+
+struct FrameCost {
+    /// The emulated time run, and the host's time that goes with it.
+    ran: Duration,
+    running: Duration,
+    /// The rest: what a batch costs however little it runs.
+    batch: Duration,
+}
+
+/// `values` with what the two highest have over the third taken off them:
+/// one or two hiccups (the window moved, a disk that stalls) say nothing
+/// about the host's speed, while work that comes in bursts has more.
+fn without_hiccups(values: impl Iterator<Item = f64> + Clone) -> impl Iterator<Item = f64> {
+    let mut top = [0.0f64; 3];
+    for value in values.clone() {
+        if let Some(at) = top.iter().position(|&t| value > t) {
+            top[at..].rotate_right(1);
+            top[at] = value;
+        }
+    }
+    values.map(move |value| value.min(top[2]))
+}
+
+impl HostCost {
+    /// Counting anew from the emulated time `until` (ns).
+    fn from(until: u64) -> Self {
+        Self {
+            until,
+            ..Self::default()
+        }
+    }
+
+    /// A frame ran up to the emulated time `now` (ns).
+    fn frame(&mut self, now: u64, running: Duration, batch: Duration) {
+        let ran = Duration::from_nanos(now.saturating_sub(self.until));
+        self.until = now;
+        if ran.is_zero() {
+            return;
+        }
+        self.frames.push_back(FrameCost {
+            ran,
+            running,
+            batch,
+        });
+        let mut all: Duration = self.frames.iter().map(|f| f.ran).sum();
+        while all > Duration::from_secs(1) && self.frames.len() > 1 {
+            all -= self.frames.pop_front().map_or(all, |f| f.ran);
+        }
+        let ran = self.frames.iter().map(|f| f.ran.as_secs_f64());
+        let speed = |f: &FrameCost| f.running.as_secs_f64() / f.ran.as_secs_f64();
+        let speeds = without_hiccups(self.frames.iter().map(speed));
+        let running: f64 = speeds.zip(ran).map(|(speed, ran)| speed * ran).sum();
+        self.running = running / all.as_secs_f64();
+        let batches = without_hiccups(self.frames.iter().map(|f| f.batch.as_secs_f64()));
+        let mean = batches.sum::<f64>() / self.frames.len() as f64;
+        self.batch = Duration::from_secs_f64(mean);
+    }
+
+    /// Whether the host is behind however few batches it runs: with ones
+    /// of `MAX_LAG`, which spread what each costs as far as it goes,
+    /// running still takes longer than real time.
+    fn too_slow(&self) -> bool {
+        self.running + self.batch.as_secs_f64() / MAX_LAG.as_secs_f64() > 1.0
+    }
 }
 
 impl Pacer {
@@ -892,6 +1001,8 @@ impl Pacer {
             ran: false,
             backlog: Backlog::default(),
             blocked: Duration::ZERO,
+            owed: Duration::ZERO,
+            slowed: false,
             wall_paced: false,
             anchor_wall: now,
             anchor_ticks: 0,
@@ -901,8 +1012,63 @@ impl Pacer {
             deadline: None,
             presented: false,
             period: FRAME,
+            each_frame: false,
+            each_now: false,
+            cost: HostCost::default(),
+            dropped: None,
+            more: false,
             real_most_hinted: false,
         }
+    }
+
+    /// Let a host that is always behind a fixed speed show each frame
+    /// (`each_batch`): for a frontend that starts its next frame when it
+    /// is done with one. One whose host calls for the frames (a browser)
+    /// needs each batch to catch up with the clock.
+    pub fn show_each_frame(&mut self) {
+        self.each_frame = true;
+    }
+
+    /// The frame just shown took the host `running` for what comes with the
+    /// emulated time, and `batch` for the rest of its work, such as the
+    /// picture, which it would save with fewer batches.
+    pub fn frame_took(&mut self, clock: &Clock, running: Duration, batch: Duration) {
+        self.cost.frame(clock.now_ns(), running, batch);
+        self.each_now &= self.cost.too_slow();
+    }
+
+    /// The host was `behind`, more than `MAX_LAG`, and that backlog is
+    /// dropped: for the second time in a while on a host too slow for
+    /// the speed, each frame is shown from now on. The backlog after a
+    /// pause or a stopped frontend doesn't count (`lose`).
+    ///
+    /// `max` and `Auto` find a speed that the host keeps up with, and
+    /// `Auto` tells one that it doesn't by how long its frames get.
+    fn drops(&mut self, behind: u64, now: Instant) {
+        if !self.ran || ticks_to_duration(behind) >= GAP {
+            return;
+        }
+        let again = self.dropped.replace(now);
+        self.each_now |= self.each_frame
+            && matches!(self.speed, CpuSpeed::Fixed(_))
+            && again.is_some_and(|at| now.saturating_duration_since(at) < DROPS_WITHIN)
+            && self.cost.too_slow();
+    }
+
+    /// The longest batch on a host that is always behind. None on any
+    /// other, whose batches run all the way to the wall clock.
+    ///
+    /// Each batch shows one picture. Run to the wall clock, on a host that
+    /// is always a little behind each is longer than the one before, up to
+    /// `MAX_LAG`: 4 % behind, it showed 37 of 58 frames a second. That
+    /// saves the pictures' time, which a host needs where it can catch up
+    /// with it, and so such a host never gets here (`too_slow`). Where it
+    /// can't, the rest is dropped in the end all the same. So a batch is
+    /// one frame, or longer where a picture is dear (`BATCH_SHARE`), and
+    /// the next follows without a wait.
+    fn each_batch(&self) -> Option<Duration> {
+        let most = (self.cost.batch * BATCH_SHARE).max(FRAME);
+        (self.each_now && most < MAX_LAG).then_some(most)
     }
 
     /// Start or stop fast forwarding. When it stops, emulated time goes on
@@ -953,10 +1119,20 @@ impl Pacer {
     /// Make `now` the wall-clock time of the clock's emulated time.
     fn anchor_to(&mut self, clock: &Clock, now: Instant) {
         self.blocked = Duration::ZERO;
+        self.cost_anew(clock);
         self.anchor_wall = now;
         self.anchor_ticks = clock.now_ticks();
         self.next_frame = now;
         self.deadline = None;
+    }
+
+    /// Measure what the host's time goes into from `clock`'s time on, for
+    /// another speed or another place in the program.
+    fn cost_anew(&mut self, clock: &Clock) {
+        self.cost = HostCost::from(clock.now_ns());
+        self.each_now = false;
+        self.dropped = None;
+        self.more = false;
     }
 
     pub fn fast_forward(&self) -> bool {
@@ -979,6 +1155,10 @@ impl Pacer {
         }
         self.speed = speed;
         self.real_most_hinted = false;
+        // What the host's time went into was at the speed before.
+        self.cost = HostCost::from(self.cost.until);
+        self.each_now = false;
+        self.dropped = None;
     }
 
     /// Change the frame rate `Auto` aims for (`auto_fps`), None for the
@@ -998,6 +1178,66 @@ impl Pacer {
     /// system busy all the host has (`auto_busy_os`).
     pub fn set_busy_os(&mut self, on: bool) {
         self.auto.set_busy_os(on);
+    }
+
+    /// Whether the machine's sound is to keep up with the wall clock
+    /// through the next batch (`SoundGuard`): at `Auto`, whose speed is the
+    /// emulator's to pick, while there is sound to keep going, and in
+    /// protected mode. The null output has nobody to hear a gap. A real-
+    /// mode program's interrupt handlers may need the speed it has: slower,
+    /// one is interrupted by the next until its stack is full.
+    pub fn guards_sound(&self, cpu: &crate::cpu::Cpu) -> bool {
+        let bus = &cpu.bus;
+        matches!(self.speed, CpuSpeed::Auto(_))
+            && !(self.fast_forward || self.unpaced.is_some() || bus.mixer.unpaced)
+            && cpu.pm_latched
+            && bus.audio_device.as_ref().is_some_and(|device| device.name() != "null")
+            && bus.audio_feed.sounding()
+            && self.owed < MOST_OWED
+    }
+
+    /// The machine goes on from a state, or at another speed setting: what
+    /// `SoundGuard` measured and took before is of another program or speed.
+    pub fn forget_held_sound(&mut self, bus: &mut Bus) {
+        self.owed = Duration::ZERO;
+        bus.audio_feed.held.forget();
+    }
+
+    /// Watch the batch that starts at `now`, if it is to be `watched`
+    /// (`guards_sound`, with a `soundwatch::Helper` to ask for the looks).
+    pub fn watch_sound(&self, bus: &mut Bus, watched: bool, now: Instant) {
+        if watched {
+            let guard = SoundGuard::new(bus, now, self.auto.least_held());
+            bus.audio_feed.looks.begin(guard, now);
+        } else {
+            bus.audio_feed.held.forget();
+        }
+    }
+
+    /// The batch is over at `now`: its program goes back to its speed.
+    /// Gives the host's time the looks at the sound took, which wasn't the
+    /// program's.
+    ///
+    /// `Auto` doesn't count what the program lost as lag: what a load loses
+    /// says nothing of the speed after it, and counted, it set a limit that
+    /// kept Grom's level at 105,000 cycles/ms, with 31 frames a second
+    /// instead of 59. Nor does it go by the frames of a measurement that
+    /// lost much, unless it left out the one before (`autospeed::SLOWED`). A
+    /// speed over what the host runs goes on losing time, though, with no
+    /// backlog to show it, so past `MOST_OWED` there is no guard, and `Auto`
+    /// sees the host fall behind.
+    pub fn unwatch_sound(&mut self, bus: &mut Bus, now: Instant) -> Duration {
+        let Some((guard, spent)) = bus.audio_feed.looks.end(now, bus.clock.now_ns()) else {
+            return Duration::ZERO;
+        };
+        self.owe(guard.finish(bus, now));
+        spent
+    }
+
+    /// The last batch's program lost `lost` to `SoundGuard`.
+    fn owe(&mut self, lost: Duration) {
+        self.owed += lost;
+        self.slowed = !lost.is_zero();
     }
 
     /// `end_frame` for `cpu`'s machine. `Auto` takes its CPU model, whose
@@ -1237,13 +1477,19 @@ impl Pacer {
         }
         let wall =
             self.anchor_ticks + duration_to_ticks(now.saturating_duration_since(self.anchor_wall));
+        self.more = false;
         let target = if wall > emulated + duration_to_ticks(MAX_LAG) {
+            self.drops(wall - emulated, now);
             self.anchor_wall = now;
             self.anchor_ticks = emulated + duration_to_ticks(FRAME);
             self.lose(wall - self.anchor_ticks, blocked);
             self.anchor_ticks
         } else {
-            wall.max(emulated)
+            let most = self
+                .each_batch()
+                .map(|most| emulated + duration_to_ticks(most));
+            self.more = most.is_some_and(|most| most < wall);
+            most.unwrap_or(wall).min(wall).max(emulated)
         };
         clock.icount_at(target)
     }
@@ -1343,6 +1589,12 @@ impl Pacer {
         self.last_ns = ns;
         let frame_ns = self.period.as_nanos() as f64;
         let waited = std::mem::take(&mut self.waited);
+        // A batch slowed down leaves a fifth of its time over by itself
+        // (`soundguard::SHARE`), which is no time the host has to spare at
+        // the program's speed.
+        if !std::mem::take(&mut self.slowed) {
+            self.owed = self.owed.saturating_sub(self.period.saturating_sub(exec + overhead));
+        }
         let ideal_of = |ns_per_instr: f64, overhead_ns: f64, per_run: f64| {
             let budget_ns = (frame_ns * MAX_BUSY_SHARE - overhead_ns).max(frame_ns * 0.1);
             budget_ns / ns_per_instr / (frame_ns / 1_000_000.0) * per_run
@@ -1551,14 +1803,25 @@ impl Pacer {
             self.next_frame = Instant::now();
             return;
         }
+        let wait = self.until_next_frame(Instant::now());
+        if !wait.is_zero() {
+            std::thread::sleep(wait);
+        }
+    }
+
+    /// How long after `now` the next video frame is due: at once while the
+    /// last batch left a part of the backlog (`batch_end`).
+    fn until_next_frame(&mut self, now: Instant) -> Duration {
+        if std::mem::take(&mut self.more) {
+            self.next_frame = now;
+            return Duration::ZERO;
+        }
         self.next_frame += FRAME;
-        let now = Instant::now();
-        if self.next_frame > now {
-            std::thread::sleep(self.next_frame - now);
-        } else if now - self.next_frame > FRAME {
+        if now.saturating_duration_since(self.next_frame) > FRAME {
             // Too far behind to catch up; start counting from now.
             self.next_frame = now;
         }
+        self.next_frame.saturating_duration_since(now)
     }
 }
 
@@ -2860,6 +3123,245 @@ mod tests {
         assert_eq!(cpu.bus.host_blocked, crate::hostio::Kept::default());
     }
 
+    /// A speed over what the host runs isn't hidden for long: once the
+    /// program lost `MOST_OWED` the batches run without a guard, until the
+    /// host had time to spare.
+    #[test]
+    fn the_guard_stands_aside_for_a_speed_the_host_never_runs() {
+        struct Speaker;
+        impl crate::audio::AudioOutput for Speaker {
+            fn name(&self) -> &str {
+                "test"
+            }
+            fn queued_frames(&self) -> usize {
+                0
+            }
+            fn queue(&mut self, _: &[i16]) -> Result<(), String> {
+                Ok(())
+            }
+            fn target_frames(&self) -> usize {
+                1400
+            }
+        }
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        cpu.bus.audio_device = Some(Box::new(Speaker));
+        cpu.pm_latched = true;
+        assert!(!pacer.guards_sound(&cpu), "no sound yet");
+        cpu.bus.audio_feed.silent = 0;
+        assert!(pacer.guards_sound(&cpu));
+        cpu.pm_latched = false;
+        assert!(!pacer.guards_sound(&cpu), "a real-mode program");
+        cpu.pm_latched = true;
+        let ms = Duration::from_millis;
+        let frame = |pacer: &mut Pacer, bus: &Bus, exec| {
+            pacer.end_frame(bus, false, 100_000, exec, Duration::ZERO)
+        };
+        // Slowed in every frame, which leaves a fifth of its time over
+        // (`soundguard::SHARE`): that pays nothing back.
+        for _ in 0..300 {
+            pacer.owe(ms(4));
+            frame(&mut pacer, &cpu.bus, FRAME * 4 / 5);
+        }
+        assert!(!pacer.guards_sound(&cpu));
+        for _ in 0..60 {
+            frame(&mut pacer, &cpu.bus, ms(5));
+        }
+        assert!(pacer.guards_sound(&cpu));
+        // Another speed starts over, and one that isn't `Auto`'s has none.
+        pacer.owed = ms(2000);
+        pacer.set_speed(CpuSpeed::Auto(5000));
+        pacer.forget_held_sound(&mut cpu.bus);
+        assert!(pacer.guards_sound(&cpu));
+        pacer.set_speed(CpuSpeed::Fixed(5000));
+        assert!(!pacer.guards_sound(&cpu));
+    }
+
+    /// A game whose frame takes `frame` instructions and is shown at a
+    /// retrace: at 1.5 million, 60 a second from 90,000 a ms on.
+    struct Shooter {
+        frame: u64,
+        left: u64,
+        shown: u64,
+    }
+
+    impl Default for Shooter {
+        fn default() -> Self {
+            Self {
+                frame: 1_500_000,
+                left: 0,
+                shown: 0,
+            }
+        }
+    }
+
+    impl Shooter {
+        fn ran(&mut self, bus: &mut Bus, ran: u64) {
+            self.left += ran;
+            if self.left >= self.frame {
+                let retrace = bus.clock.now_ticks() / frame_ticks();
+                if retrace > self.shown {
+                    self.left -= self.frame;
+                    self.shown = retrace;
+                    bus.activity.swapped(1);
+                } else {
+                    self.left = self.frame;
+                }
+            }
+        }
+    }
+
+    /// One frame of `cpu`'s program on a host that takes `ns_each` for an
+    /// instruction, looked at every 10 ms, with the queue short if
+    /// `short`. `ran` hears of the instructions run, a piece at a time.
+    fn guarded_frame(
+        cpu: &mut crate::cpu::Cpu,
+        pacer: &mut Pacer,
+        now: &mut Instant,
+        (ns_each, short): (f64, bool),
+        mut ran: impl FnMut(&mut Bus, u64),
+    ) {
+        cpu.bus.audio_feed.low = short && pacer.owed < MOST_OWED;
+        let start = *now;
+        let before = cpu.bus.clock.icount;
+        let end = cpu.bus.clock.now_ticks() + frame_ticks();
+        let mut guard = SoundGuard::new(&mut cpu.bus, start, 20_000);
+        let mut looked = start;
+        while cpu.bus.clock.now_ticks() < end {
+            let run = cpu.bus.clock.cycles_per_ms() as u64 / 4;
+            cpu.bus.clock.icount += run;
+            ran(&mut cpu.bus, run);
+            *now += Duration::from_nanos((run as f64 * ns_each) as u64);
+            if *now - looked >= Duration::from_millis(10) {
+                if let Some(speed) = guard.slower(&mut cpu.bus, *now) {
+                    guard.slow_to(&mut cpu.bus, speed);
+                }
+                looked = *now;
+            }
+        }
+        pacer.owe(guard.finish(&mut cpu.bus, *now));
+        let executed = cpu.bus.clock.icount - before;
+        if let Some(next) = pacer.end_cpu_frame(cpu, executed, *now - start, Duration::ZERO) {
+            cpu.bus.set_cycles_per_ms(next);
+        }
+    }
+
+    /// A load the host runs at a quarter of the speed of the code around
+    /// it, with the queue short all along: after it, `Auto` is no lower
+    /// than where the same load leaves it without the guard. (Told of the
+    /// time the program lost, it kept Grom's level at 31 frames a second.)
+    #[test]
+    fn a_guarded_load_leaves_auto_the_speed_it_has_without_a_guard() {
+        let after = |guarded: bool| {
+            let (mut cpu, mut pacer) = boosted();
+            let mut now = Instant::now();
+            let costs = [(LOAD_NS * 4.0, 40), (LOAD_NS, 300)];
+            for ns_each in costs.iter().flat_map(|&(ns, n)| std::iter::repeat_n(ns, n)) {
+                let host = (ns_each, guarded);
+                cpu.bus.activity.io_bytes += 250_000;
+                guarded_frame(&mut cpu, &mut pacer, &mut now, host, |_, _| {});
+            }
+            (cpu.bus.clock.cycles_per_ms(), cpu.bus.audio_feed.held.batches)
+        };
+        let ((with, held), (without, none)) = (after(true), after(false));
+        assert!(held > 20, "{held} batches slowed");
+        assert_eq!(none, 0);
+        assert!(with as f64 >= without as f64 * 0.98, "{with} against {without}");
+    }
+
+    /// A game that `Auto` found the speed of draws fewer frames an emulated
+    /// second while its batches are slowed down. That says nothing of the
+    /// speed `Auto` set, which the batches didn't run at: it stays.
+    #[test]
+    fn the_frames_of_slowed_batches_dont_move_the_speed() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        cpu.bus.set_cycles_per_ms(60_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        // As the program's frames are, which `batch_end` paces. No frame
+        // here lags: with the guard, the time keeps up.
+        pacer.wall_paced = true;
+        let mut now = Instant::now();
+        // The host runs 400,000 a ms.
+        let mut shooter = Shooter::default();
+        let mut game = |bus: &mut Bus, ran| shooter.ran(bus, ran);
+        let host = 1e6 / 400_000.0;
+        for _ in 0..3000 {
+            guarded_frame(&mut cpu, &mut pacer, &mut now, (host, false), &mut game);
+        }
+        let settled = cpu.bus.clock.cycles_per_ms();
+        assert!((80_000..200_000).contains(&settled), "{settled}");
+        let mut speeds = Vec::new();
+        for _ in 0..90 {
+            guarded_frame(&mut cpu, &mut pacer, &mut now, (host * 12.0, true), &mut game);
+            speeds.push(cpu.bus.clock.cycles_per_ms());
+        }
+        assert!(cpu.bus.audio_feed.held.batches > 80);
+        for _ in 0..120 {
+            guarded_frame(&mut cpu, &mut pacer, &mut now, (host, false), &mut game);
+            speeds.push(cpu.bus.clock.cycles_per_ms());
+        }
+        speeds.dedup();
+        assert_eq!(speeds, [settled]);
+    }
+
+    /// A game whose stalls slow some of its batches down every half second,
+    /// for as long as it runs, at a speed too low for it: `Auto` still
+    /// finds the speed it needs.
+    #[test]
+    fn a_game_that_stalls_again_and_again_still_gets_its_speed() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        cpu.bus.set_cycles_per_ms(60_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        pacer.wall_paced = true;
+        let mut now = Instant::now();
+        let mut game = Shooter::default();
+        let host = 1e6 / 400_000.0;
+        for frame in 0..60 * 60 {
+            // Six frames in thirty take the host 25 times as long.
+            let stalls = frame % 30 < 6;
+            let host = if stalls { (host * 25.0, true) } else { (host, false) };
+            let ran = |bus: &mut Bus, ran| game.ran(bus, ran);
+            guarded_frame(&mut cpu, &mut pacer, &mut now, host, ran);
+        }
+        let share = cpu.bus.audio_feed.held.time.as_secs_f64() / 60.0;
+        assert!(share > 0.1, "{share} of the time lost");
+        let speed = cpu.bus.clock.cycles_per_ms();
+        assert!((80_000..=400_000).contains(&speed), "{speed}");
+    }
+
+    /// The same stalls on a host that can't run the speed the game needs:
+    /// the measurements taken in spite of them ask for more, and get no
+    /// more than the host runs.
+    #[test]
+    fn a_game_that_stalls_gets_no_more_than_the_host_runs() {
+        const HOST: f64 = 110_000.0;
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        cpu.bus.set_cycles_per_ms(60_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        pacer.wall_paced = true;
+        let mut now = Instant::now();
+        // 60 frames a second would take 300,000 a ms.
+        let mut game = Shooter {
+            frame: 5_000_000,
+            ..Shooter::default()
+        };
+        let mut most = 0;
+        for frame in 0..60 * 60 {
+            let stalls = frame % 30 < 6;
+            let host = (1e6 / HOST * if stalls { 25.0 } else { 1.0 }, stalls);
+            let ran = |bus: &mut Bus, ran| game.ran(bus, ran);
+            guarded_frame(&mut cpu, &mut pacer, &mut now, host, ran);
+            most = most.max(cpu.bus.clock.cycles_per_ms());
+        }
+        let share = cpu.bus.audio_feed.held.time.as_secs_f64() / 60.0;
+        assert!(share > 0.05, "{share} of the time lost");
+        assert!(most > 70_000, "it asked for more: {most}");
+        assert!(most as f64 <= HOST, "{most}");
+    }
+
     /// A frame blocked a second drops its backlog, as any frame that far
     /// behind does, but loses nothing of it, where it would have lost the
     /// second. (Longer than `GAP`, a backlog counts as a pause either way.)
@@ -3262,6 +3764,247 @@ mod tests {
         assert_eq!(refresh.retraces(clock.now_ns()), first + 3);
         let (next, _) = pacer.deadline.unwrap();
         assert!(next >= late);
+    }
+
+    /// What it takes a host to run an emulated second, in seconds, after so
+    /// many of its own.
+    type Cost = fn(f64) -> f64;
+
+    /// A made-up host for a machine at a fixed speed (`run`).
+    struct MadeUp {
+        cost: Cost,
+        /// For each batch: the work before its picture, and the picture.
+        batch: Duration,
+        picture: Duration,
+        /// The seconds after which it stops for 100 ms.
+        hiccups: &'static [f64],
+    }
+
+    impl Default for MadeUp {
+        fn default() -> Self {
+            Self {
+                cost: |_| 0.5,
+                batch: Duration::from_micros(200),
+                picture: Duration::from_micros(400),
+                hiccups: &[],
+            }
+        }
+    }
+
+    /// Ten seconds of it, from the third on, when a host that is behind
+    /// has settled into it.
+    #[derive(Debug, PartialEq)]
+    struct Seen {
+        /// The emulated seconds and the pictures for one of the host's,
+        /// and the share of it that it slept.
+        speed: f64,
+        pictures: f64,
+        idle: f64,
+        /// The longest time from a batch to the next.
+        gap: Duration,
+    }
+
+    impl MadeUp {
+        /// With the desktop's pacing, or with `each` false as before
+        /// `show_each_frame`.
+        fn run(&self, each: bool) -> Seen {
+            let start = Instant::now();
+            let from = start + Duration::from_secs(3);
+            let mut clock = Clock::new(100_000);
+            let mut pacer = Pacer::new(CpuSpeed::Fixed(100_000), None, start);
+            pacer.each_frame = each;
+            let mut now = start;
+            let mut hiccups = self.hiccups.iter();
+            let mut hiccup = hiccups.next();
+            let mut begun = None;
+            let (mut pictures, mut idle, mut gap) = (0, Duration::ZERO, Duration::ZERO);
+            while now < from + Duration::from_secs(10) {
+                let (at, before) = (now, clock.now_ns());
+                let end = pacer.batch_end(&clock, now);
+                clock.icount = end.max(clock.icount);
+                let ran = Duration::from_nanos(clock.now_ns() - before);
+                let since = (now - start).as_secs_f64();
+                let mut running = ran.mul_f64((self.cost)(since));
+                if hiccup.is_some_and(|&at| since > at) {
+                    hiccup = hiccups.next();
+                    running += Duration::from_millis(100);
+                }
+                now += running + self.batch + self.picture;
+                pacer.frame_took(&clock, running, self.batch + self.picture);
+                // `end_frame`'s.
+                pacer.ran = !ran.is_zero();
+                let slept = pacer.until_next_frame(now);
+                now += slept;
+                if begun.is_some() {
+                    pictures += 1;
+                    idle += slept;
+                    gap = gap.max(now - at);
+                } else if now >= from {
+                    begun = Some((now, clock.now_ns()));
+                }
+            }
+            let (begun, ns) = begun.unwrap();
+            let wall = (now - begun).as_secs_f64();
+            Seen {
+                speed: (clock.now_ns() - ns) as f64 / 1e9 / wall,
+                pictures: f64::from(pictures) / wall,
+                idle: idle.as_secs_f64() / wall,
+                gap,
+            }
+        }
+    }
+
+    #[test]
+    fn a_host_always_behind_shows_each_frame_it_runs() {
+        // A few percent behind, far behind, and with dearer pictures.
+        let costs: [(Cost, u64); 3] = [(|_| 1.02, 400), (|_| 1.4, 400), (|_| 1.02, 600)];
+        for (n, (cost, picture)) in costs.into_iter().enumerate() {
+            let host = MadeUp {
+                cost,
+                picture: Duration::from_micros(picture),
+                ..MadeUp::default()
+            };
+            let (before, now) = (host.run(false), host.run(true));
+            let seen = format!("{n} {before:?} {now:?}");
+            assert!(now.pictures > 60.0 * now.speed * 0.97, "{seen}");
+            assert!(before.pictures < 60.0 * before.speed * 0.8, "{seen}");
+            assert!(now.speed > before.speed * 0.97, "{seen}");
+            assert!(now.gap < before.gap / 2, "{seen}");
+        }
+    }
+
+    #[test]
+    fn a_host_that_keeps_up_runs_as_before() {
+        // With time to spare, and only just: from 0.95 on it keeps up by
+        // showing fewer pictures, which it has to go on with.
+        let costs: [Cost; 5] = [|_| 0.3, |_| 0.9, |_| 0.95, |_| 0.965, |_| 0.975];
+        for (n, cost) in costs.into_iter().enumerate() {
+            for hiccups in [&[][..], &[5.0], &[4.0, 4.3, 7.0, 9.5, 12.0]] {
+                let host = MadeUp {
+                    cost,
+                    picture: Duration::from_micros(700),
+                    hiccups,
+                    ..MadeUp::default()
+                };
+                let now = host.run(true);
+                assert_eq!(now, host.run(false), "{n} {hiccups:?}");
+                // 100 ms of the ten seconds for each hiccup.
+                let least = 0.996 - 0.012 * hiccups.len() as f64;
+                assert!(now.speed > least, "{n} {hiccups:?} {now:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_host_that_keeps_up_again_goes_back_to_whole_batches() {
+        // Two heavy seconds, and then a scene that it keeps up with, but
+        // not with a picture for each frame.
+        let host = MadeUp {
+            cost: |at| if at < 2.0 { 1.3 } else { 0.975 },
+            batch: Duration::from_micros(500),
+            picture: Duration::from_micros(400),
+            ..MadeUp::default()
+        };
+        let now = host.run(true);
+        assert!(now.speed > 0.99, "{now:?}");
+    }
+
+    #[test]
+    fn a_host_behind_with_dear_pictures_runs_as_before() {
+        // A driver that waits for the display in the present, say. A
+        // picture for each frame would take the speed to 0.55.
+        let host = MadeUp {
+            cost: |_| 1.02,
+            picture: Duration::from_millis(13),
+            ..MadeUp::default()
+        };
+        assert_eq!(host.run(true), host.run(false));
+    }
+
+    /// `pacer` after `count` batches of 17 ms, with what `cost` says each
+    /// takes for a second of it and 800 us for the batch besides.
+    fn batches(pacer: &mut Pacer, clock: &mut Clock, count: u32, cost: impl Fn(u32) -> f64) {
+        for n in 0..count {
+            clock.icount += 17_000;
+            let running = Duration::from_millis(17).mul_f64(cost(n));
+            pacer.frame_took(clock, running, Duration::from_micros(800));
+            pacer.ran = true;
+        }
+    }
+
+    /// A pacer that goes a frame at a time, and its clock and time.
+    fn behind() -> (Pacer, Clock, Instant) {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(CpuSpeed::Fixed(1000), None, start);
+        pacer.show_each_frame();
+        let mut clock = Clock::new(1000);
+        batches(&mut pacer, &mut clock, 60, |_| 1.1);
+        let lag = duration_to_ticks(MAX_LAG) + 1;
+        pacer.drops(lag, start);
+        assert_eq!(pacer.each_batch(), None);
+        let now = start + Duration::from_secs(1);
+        pacer.drops(lag, now);
+        assert_eq!(pacer.each_batch(), Some(FRAME));
+        (pacer, clock, now)
+    }
+
+    #[test]
+    fn only_a_host_too_slow_for_a_fixed_speed_goes_a_frame_at_a_time() {
+        let (pacer, mut clock, now) = behind();
+        let lag = duration_to_ticks(MAX_LAG) + 1;
+        let cost = pacer.cost;
+        for (speed, ran, lag, each) in [
+            (CpuSpeed::Fixed(1000), true, lag, true),
+            (CpuSpeed::Auto(1000), true, lag, false),
+            (CpuSpeed::Max, true, lag, false),
+            // After a pause, and after the frontend stopped.
+            (CpuSpeed::Fixed(1000), false, lag, false),
+            (CpuSpeed::Fixed(1000), true, duration_to_ticks(GAP), false),
+        ] {
+            let mut pacer = Pacer::new(speed, None, now);
+            pacer.show_each_frame();
+            pacer.cost.until = clock.now_ns();
+            batches(&mut pacer, &mut clock, 60, |_| 1.1);
+            pacer.ran = ran;
+            pacer.drops(lag, now);
+            pacer.drops(lag, now);
+            assert_eq!(pacer.each_batch().is_some(), each, "{speed:?} {ran}");
+            // Another speed is measured afresh.
+            pacer.set_speed(CpuSpeed::Fixed(900));
+            assert_eq!(pacer.each_batch(), None);
+        }
+        assert!(cost.too_slow());
+    }
+
+    #[test]
+    fn hiccups_dont_make_a_host_slow_and_bursts_do() {
+        let start = Instant::now();
+        let slow = |cost: &dyn Fn(u32) -> f64| {
+            let mut pacer = Pacer::new(CpuSpeed::Fixed(1000), None, start);
+            let mut clock = Clock::new(1000);
+            batches(&mut pacer, &mut clock, 100, cost);
+            pacer.cost.too_slow()
+        };
+        assert!(!slow(&|_| 0.98));
+        assert!(!slow(&|n| if n == 70 || n == 90 { 7.0 } else { 0.98 }));
+        // A frame worked out in one batch of three, the rest halted.
+        assert!(slow(&|n| if n % 3 == 0 { 3.1 } else { 0.0 }));
+        assert!(!slow(&|n| if n % 3 == 0 { 2.8 } else { 0.0 }));
+    }
+
+    #[test]
+    fn a_backlog_is_run_in_frames_one_after_the_other() {
+        let (mut pacer, mut clock, now) = behind();
+        pacer.anchor_wall = now;
+        pacer.anchor_ticks = clock.now_ticks();
+        let from = clock.now_ns();
+        let now = now + Duration::from_millis(45);
+        for (ends, more) in [(16_667, true), (33_333, true), (45_000, false)] {
+            clock.icount = pacer.batch_end(&clock, now);
+            let ran = (clock.now_ns() - from) as i64 / 1000;
+            assert!((ran - ends).abs() < 2000, "{ran} {ends}");
+            assert_eq!(pacer.until_next_frame(now).is_zero(), more);
+        }
     }
 
     #[test]

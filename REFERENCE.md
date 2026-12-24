@@ -67,7 +67,7 @@ programs, the prompt has these commands:
 | `LOADHIGH` (`LH`) | load a program into upper memory |
 | `MEM [/C\|/D\|/F\|/M name]` | the memory used and free, as in MS-DOS 6.22; `/C` lists the programs in memory, `/F` the free blocks, `/M` one program's blocks and `/D` all of them |
 | `DOSCONFIG` | open the settings window |
-| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program; at the prompt with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
+| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program, in a batch file too; with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
 | `EXIT` | quit Rust-DOS, or go back from `COMMAND` |
 | `COMMAND [/C command \| /K command]` | a second prompt, until `EXIT`; `/C` runs the command and goes back, `/K` runs it and stays |
 
@@ -347,12 +347,19 @@ the CRT shaders). `?section.key=value` sets any
 as they are, and a game profile's own settings still win over them
 (`[autoexec]` and `[drives]` can't be set this way).
 
+A game that another site's address names gets a C: apart from yours, and
+starts once you click *Start*. A link found on another site shows the
+commands it runs first (`?run=`, `?conf=`). See
+[web/README.md](web/README.md#games-from-other-sites), also for a site
+whose games are on another server.
+
 For a site that shows the page in an iframe, `?embed=1` shows the screen
 alone, without the bar and the status line, `?parent=ORIGIN` (repeatable,
 an origin such as `https://games.example`, never `*`) lets the page at
-that origin drive it with `postMessage` messages, and `?autostart=0`
-waits for that page's `start` message, or a click on *Start*, before DOS
-starts. [web/README.md](web/README.md#embedding) lists the messages.
+that origin drive it with `postMessage` messages, if it is the page's
+own origin or its `index.html` lists it, and `?autostart=0` waits for
+that page's `start` message, or a click on *Start*, before DOS starts.
+[web/README.md](web/README.md#embedding) lists the messages.
 
 An archive can carry its own settings: a `rust-dos.conf` at the
 archive's root, or in the one directory that holds all its files,
@@ -398,7 +405,9 @@ the core.
 
 `--debug-server` starts a local HTTP/WebSocket interface on
 `127.0.0.1:8086` (or `--debug-server ADDR`) for scripted and LLM-driven
-debugging. It has no authentication, so keep it on localhost. With port 0
+debugging. It has no authentication, so keep it on localhost. Other web
+pages can't use it, and it takes an IP address or `localhost` in its
+address, no other name ([details](docs/llm-debugging.md)). With port 0
 (`--debug-server 127.0.0.1:0`) the system picks a free port, and the
 `Debug server listening on` line on stdout gives the address.
 

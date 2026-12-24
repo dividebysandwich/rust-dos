@@ -65,7 +65,8 @@
 //! bitmap drawn through a palette keeps meaning the same entries of it.
 //! Windows 95 OSR2.5 does all this (#2038's probes), apart from
 //! SetPaletteEntries followed by a realization in the foreground, which
-//! kept the entries (#2041); SetSystemPaletteUse wasn't probed.
+//! kept the entries (#2041); of SetSystemPaletteUse only the entries
+//! that colors draw with were probed (`DeviceMap::solid`).
 //!
 //! RealizePalette returns how many entries' mappings changed, or for a
 //! palette that kept its mapping how many of its entries now show
@@ -369,13 +370,12 @@ impl DeviceMap {
         self
     }
 
-    /// PALETTEINDEX(`i`): the logical palette's entry, wrapping around
-    /// its end.
+    /// The index `i` of a DIB_PAL_COLORS table: the logical palette's
+    /// entry, or its first one past its end
+    /// (fixtures/probe-dib-explicit-palette).
     pub fn index(&self, i: usize) -> u32 {
-        match self.map.len() {
-            0 => 0,
-            n => self.map[i % n] as u32,
-        }
+        let entry = self.map.get(i).or(self.map.first());
+        entry.map_or(0, |&e| e as u32)
     }
 
     /// PALETTEINDEX(`i`) as drawn: on the screen with the palette in the
@@ -387,12 +387,14 @@ impl DeviceMap {
     /// colours in the background"). A PC_EXPLICIT entry draws the
     /// system palette's entry it names: its `logical` color is that
     /// index, not a color to look for. That is main's behaviour, which
-    /// no probe or document here shows for 98 SE (#4792).
+    /// no probe or document here shows for 98 SE (#4792). An index past
+    /// the palette's end draws its first entry
+    /// (fixtures/probe-mono-mask-palette, "a palette of 16 entries").
     pub fn index_drawn(&self, i: usize) -> u32 {
         match self.map.len() {
             0 => 0,
             n => {
-                let k = i % n;
+                let k = if i < n { i } else { 0 };
                 if self.explicit.get(k) == Some(&true) {
                     return self.map[k] as u32;
                 }
@@ -401,9 +403,15 @@ impl DeviceMap {
         }
     }
 
-    /// An RGB color, as pens, brushes and text draw it: the nearest
-    /// static color.
+    /// An RGB color, as pens, brushes and text draw it: the entry of the
+    /// nearest of the 20 static colors. With SYSPAL_NOSTATIC it is the
+    /// same entry, whatever color the program's palette put there
+    /// (fixtures/probe-mono-mask-palette: magenta is 253).
     pub fn solid(&self, color: u32) -> u32 {
+        if self.statics.len() < 20 {
+            let entry = super::surface::nearest(static_colors(), color);
+            return if entry < 10 { entry } else { entry + 236 };
+        }
         nearest_of(&self.statics, color) as u32
     }
 
@@ -550,6 +558,14 @@ impl DeviceMap {
 /// order: all but its entries 8, 9, 10 and 11 (the four colors of the
 /// 20 static ones that aren't VGA colors).
 const VGA_OF_DEFAULT: [usize; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19];
+
+/// The color a PC_EXPLICIT entry that names `n` has where no hardware
+/// palette holds it, on surfaces of more than 8 bits a pixel and in the
+/// tables of DIB sections on such a desktop: the 16 VGA colors, over and
+/// over (fixtures/probe-dib-explicit-palette).
+pub fn explicit_color(n: u32) -> u32 {
+    super::static_colors()[VGA_OF_DEFAULT[n as usize & 15]]
+}
 
 /// The ordered dither's thresholds, 0 to 63, rows from the top.
 const BAYER: [[u8; 8]; 8] = [
@@ -1585,6 +1601,126 @@ mod tests {
         let map = DeviceMap::new(cpu, hpal).on_screen(cpu);
         assert_eq!(system_colors(cpu)[100], a_color(90));
         assert_eq!(map.index_drawn(1), 100);
+    }
+
+    /// A blit from an 8-bit bitmap to a monochrome one sets the pixels
+    /// whose value SetPixel stores for the source DC's background color,
+    /// where the palette has a color twice too: Hell Cab makes its
+    /// pictures' masks with PALETTEINDEX(255), a white its palette has at
+    /// two entries. The values are Windows 98 SE's and 3.11's
+    /// (fixtures/probe-mono-mask-palette), but for PALETTEINDEX(255) here,
+    /// whose entry RealizePalette shares with 20 there (#5057).
+    #[test]
+    fn a_mask_blit_matches_the_entry_the_background_color_draws_with() {
+        use crate::win32::gdi32::{bitmap, draw};
+        let (mut cpu, src) = palette_machine();
+        let cpu = &mut cpu;
+        // The probe's palette: the static colors at the ends, and white,
+        // black and a color of its own twice between them.
+        let system = system_colors(cpu);
+        let entries = (0..256).map(|i| match i {
+            20 => entry_of(0xFF_FFFF | (PC_NOCOLLAPSE as u32) << 24),
+            30 => entry_of((PC_NOCOLLAPSE as u32) << 24),
+            40 | 41 => entry_of(0x4D_C80A | (PC_NOCOLLAPSE as u32) << 24),
+            10..246 => entry_of(a_color(i as u32 - 10) | (PC_NOCOLLAPSE as u32) << 24),
+            _ => entry_of(system[i]),
+        });
+        let palette = Palette {
+            entries: entries.collect(),
+            mapping: Vec::new(),
+            ..Palette::default()
+        };
+        let hpal = add(cpu, Kind::Palette { palette });
+        gdi(cpu).primary_palette = hpal;
+        select(cpu, src, hpal);
+        realize(cpu, src);
+
+        let dst = dc::create_compatible_dc(cpu, &[0]).unwrap();
+        let mono = bitmap::create_bitmap(cpu, &[256, 1, 1, 1, 0]).unwrap();
+        dc::select_object(cpu, &[dst, mono]);
+        // A bitmap of 8 bits a pixel, its values 0 to 255.
+        let color = bitmap::create_bitmap(cpu, &[256, 1, 1, 8, 0]).unwrap();
+        dc::select_object(cpu, &[src, color]);
+        let fill = |cpu: &mut Cpu| {
+            let row: Vec<u8> = (0..=255).collect();
+            match gdi(cpu).get_mut(color).map(|o| &mut o.kind) {
+                Some(Kind::Bitmap { bitmap }) => bitmap.bits[..256].copy_from_slice(&row),
+                _ => panic!("no bitmap"),
+            }
+        };
+        fill(cpu);
+        let matches = |cpu: &mut Cpu, bk: u32| {
+            dc::set_bk_color(cpu, &[src, bk]);
+            draw::bit_blt(cpu, &[dst, 0, 0, 256, 1, src, 0, 0, 0x00CC_0020]);
+            (0..256)
+                .filter(|&x| draw::get_pixel(cpu, &[dst, x, 0]) == Some(0xFF_FFFF))
+                .collect::<Vec<u32>>()
+        };
+        for (bk, value) in [
+            (0x0100_0014, 20),
+            (0x0100_001E, 30),
+            (0x0100_0028, 40),
+            (0x0100_0029, 41),
+            (0xFF_FFFF, 255),
+            (0, 0),
+            (0xFF, 249),
+            (0x4D_C80A, 6),
+            (0x02FF_FFFF, 20),
+            (0x024D_C80A, 40),
+        ] {
+            assert_eq!(matches(cpu, bk), [value], "background {bk:08X}");
+        }
+        // An index past the end of a short palette is its first entry.
+        let short = Palette {
+            entries: (0..16).map(|i| entry_of(a_color(200 + i))).collect(),
+            mapping: (10..26).collect(),
+            ..Palette::default()
+        };
+        let short = add(cpu, Kind::Palette { palette: short });
+        select(cpu, src, short);
+        for (index, value) in [(0, 10), (3, 13), (15, 25), (16, 10), (19, 10), (200, 10)] {
+            assert_eq!(matches(cpu, 0x0100_0000 | index), [value], "index {index}");
+        }
+        select(cpu, src, hpal);
+        // WHITENESS, BLACKNESS and their ROP2s store the last and the
+        // first entry, which the masks for white and black match.
+        for (rop, bk) in [(0x00FF_0062, 0xFF_FFFF), (0x42, 0)] {
+            draw::pat_blt(cpu, &[src, 7, 0, 1, 1, rop]);
+            let set = matches(cpu, bk);
+            assert!(set.contains(&7), "{rop:08X}: {set:?}");
+        }
+        fill(cpu);
+        // With only black and white kept by the system, a color draws with
+        // the entry it has in the system's 20.
+        gdi(cpu).system_use = static_uses(SYSPAL_NOSTATIC);
+        for (bk, value) in [
+            (0xFF_FFFF, 255),
+            (0, 0),
+            (0xFF, 249),
+            (0x4D_C80A, 6),
+            (0xFF_00FF, 253),
+            (0xC0_C0C0, 7),
+            (0x024D_C80A, 40),
+        ] {
+            assert_eq!(matches(cpu, bk), [value], "SYSPAL_NOSTATIC, background {bk:08X}");
+        }
+        // GetNearestColor still gives the static color, whatever color the
+        // entry has.
+        gdi(cpu).system_palette[253] = entry_of(0x63_02FD);
+        for (color, near) in [
+            (0xFF_00FF, 0xFF_00FF),
+            (0x4D_C80A, 0x80_8000),
+            (0x024D_C80A, 0x4D_C80A),
+        ] {
+            assert_eq!(dc::get_nearest_color(cpu, &[src, color]), Some(near));
+        }
+        gdi(cpu).system_use = static_uses(SYSPAL_STATIC);
+        // The default palette has 20 entries.
+        let default = gdi(cpu).stock(DEFAULT_PALETTE);
+        select(cpu, src, default);
+        for bk in [0x0100_0014, 0x0100_001E, 0x0100_00FF] {
+            assert_eq!(matches(cpu, bk), [0], "background {bk:08X}");
+        }
     }
 
     /// An entry of a color the system palette has takes that entry, in

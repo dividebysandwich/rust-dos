@@ -1,0 +1,612 @@
+version 4.21.0.7022
+Right (5710)
+ -2 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ 0 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ 1 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=1 cap=1 nul=1 [f]
+ 5 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=5 cap=5 nul=1 [bcdef]
+ 6 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ 7 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ 1000 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+Mid (4278)
+ 0,6 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ 0,3 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=3 cap=3 nul=1 [abc]
+ 2,3 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=3 cap=3 nul=1 [cde]
+ 2,100 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=4 cap=4 nul=1 [cdef]
+ 6,1 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ 7,1 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ -1,2 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=2 cap=2 nul=1 [ab]
+ -3,6 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ -3,9 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ 3,0 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ 3,-1 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ 0,7 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ 0,0 ret=1 same=0 source refs=1
+  result nil=1 refs=-1 len=0 cap=0 nul=1 []
+ 1,1879048192 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=5 cap=5 nul=1 [bcdef]
+ 0,2147483647 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=6 cap=6 nul=1 [abcdef]
+ 1,5 ret=1 same=0 source refs=1
+  result nil=0 refs=1 len=5 cap=5 nul=1 [bcdef]
+ embedded NUL: right len=4 first=0
+ embedded NUL: mid len=4 bytes=98,0,100,101
+  right of empty nil=1 refs=-1 len=0 cap=0 nul=1 []
+  mid of empty nil=1 refs=-1 len=0 cap=0 nul=1 []
+FindOneOf (2784)
+ set 0: -1
+ set 1: 7
+ set 2: 2
+ set 3: 4
+ set 4: -1
+ set 5: 2
+ set 6: 8
+ set 7: -1
+ after an embedded NUL: -1
+ empty string: -1, empty set: -1
+Format (2817)
+  id 110 nil=0 refs=1 len=14 cap=45 nul=1 [-7 and text|q%]
+  id 101 nil=0 refs=1 len=5 cap=45 nul=1 [alpha]
+  absent id nil=0 refs=1 len=0 cap=45 nul=1 []
+  absent id over text nil=0 refs=1 len=0 cap=45 nul=1 []
+  empty resource nil=0 refs=1 len=0 cap=45 nul=1 []
+  empty text nil=0 refs=1 len=0 cap=45 nul=1 []
+  empty text to a new string nil=1 refs=-1 len=0 cap=0 nul=1 []
+  600 bytes: len=600 cap=600 last=w
+CUIntArray::SetAtGrow (5862)
+ [0]=b size=1 max=1 grow=0
+   0: b
+ [3]=16 size=4 max=5 grow=0
+   0: b
+   1: 0
+   2: 0
+   3: 16
+ [3]=21 size=4 max=5 grow=0
+   0: b
+   1: 0
+   2: 0
+   3: 21
+ [1]=ffffffff size=4 max=5 grow=0
+   0: b
+   1: ffffffff
+   2: 0
+   3: 21
+ [4]=2c size=5 max=5 grow=0
+   0: b
+   1: ffffffff
+   2: 0
+   3: 21
+   4: 2c
+ [9]=37 size=10 max=10 grow=0
+   0: b
+   1: ffffffff
+   2: 0
+   3: 21
+   4: 2c
+   5: 0
+   6: 0
+   7: 0
+   8: 0
+   9: 37
+ [40]=42 size=41 max=41 grow=0
+   0: b
+   1: ffffffff
+   2: 0
+   3: 21
+   4: 2c
+   5: 0
+   6: 0
+   7: 0
+   8: 0
+   9: 37
+ step 16: size=3 max=3 grow=16
+AfxIsValidAddress (1187)
+ null: 0 bytes 0, 1 byte 0, writable 0
+ page: 1 1, one more: 0 0, last byte: 1
+ reserved: 0 0, 0 bytes 1 1
+ read only: 1 0, 0 bytes 1, writable 2 0
+ constant: 1
+CFile (354)
+  ret=1 next=cccccccc
+  new handle=0 close=0 name nil=1 []
+Open (5186)
+ mode 0: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 1: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 2: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=2 read=1 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 10: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 20: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=r- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 30: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-w size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 40: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=rw size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 42: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=rw size=10 at=2 read=1 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 11: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 22: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=r- size=10 at=2 read=1 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 80: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 8000: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 4000: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 1001: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=1 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 1002: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=1 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 3001: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 3002: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=2 read=1 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 1041: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=rw size=1 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 1000: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=0 at=0 read=0 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 9012: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=1 at=1 read=0 write=1
+  closed handle=0 close=0 name nil=1 []
+ mode 100: 1 cause=99 error=98
+  open handle=1 close=1 name nil=0 [C:\ORD.BIN]
+  others=-- size=10 at=1 read=1 write=0
+  closed handle=0 close=0 name nil=1 []
+ mode 3: 0 cause=1 error=87
+  open handle=0 close=0 name nil=0 [C:\ORD.BIN]
+  closed handle=0 close=0 name nil=0 [C:\ORD.BIN]
+Open's errors
+ no error, small letters: 1 cause=99 error=98 name []
+  file handle=1 close=1 name nil=0 [C:\ord.bin]
+ no error, a relative path: 1 cause=99 error=98 name []
+  file handle=1 close=1 name nil=0 [C:\ORD.BIN]
+ absent file: 0 cause=2 error=2 name [ABSENT.BIN]
+  file handle=0 close=0 name nil=0 [C:\ABSENT.BIN]
+ absent file to write: 0 cause=2 error=2 name [ABSENT.BIN]
+  file handle=0 close=0 name nil=0 [C:\ABSENT.BIN]
+ absent folder: 0 cause=3 error=3 name [C:\NOWHERE\ABSENT.BIN]
+  file handle=0 close=0 name nil=0 [C:\NOWHERE\ABSENT.BIN]
+ absent folder, create: 0 cause=3 error=3 name [C:\NOWHERE\ABSENT.BIN]
+  file handle=0 close=0 name nil=0 [C:\NOWHERE\ABSENT.BIN]
+ absent drive: 0 cause=3 error=3 name [Q:\ABSENT.BIN]
+  file handle=0 close=0 name nil=0 [Q:\ABSENT.BIN]
+ a folder: 0 cause=5 error=5 name [C:\WINDOWS]
+  file handle=0 close=0 name nil=0 [C:\WINDOWS]
+ a folder, create: 0 cause=5 error=5 name [C:\WINDOWS]
+  file handle=0 close=0 name nil=0 [C:\WINDOWS]
+ no name: 0 cause=3 error=161 name []
+  file handle=0 close=0 name nil=1 []
+ bad name: 0 cause=2 error=2 name [a*b?.bin]
+  file handle=0 close=0 name nil=0 [C:\a*b?.bin]
+ read-only file, read: 1 cause=99 error=98 name []
+  file handle=1 close=1 name nil=0 [C:\ORD.BIN]
+ read-only file, write: 0 cause=5 error=5 name [ORD.BIN]
+  file handle=0 close=0 name nil=0 [C:\ORD.BIN]
+ read-only file, create: 0 cause=5 error=5 name [ORD.BIN]
+  file handle=0 close=0 name nil=0 [C:\ORD.BIN]
+ file in use: 0 cause=11 error=32 name [ORD.BIN]
+  file handle=0 close=0 name nil=0 [C:\ORD.BIN]
+ no exception object: 0
+  file handle=0 close=0 name nil=0 [C:\ABSENT.BIN]
+ again: 1
+  file handle=1 close=1 name nil=0 [C:\ORD.BIN]
+CFont::CreatePointFont (2243), 96 dots an inch
+ 10 points: 1
+  height=-13 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ 8.5 points: 1
+  height=-11 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ 0 points: 1
+  height=0 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ -12 points: 1
+  height=-16 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ long face: 1
+  height=-13 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [A face name that is longer than]
+  mapped=1 deleted=1 left=0
+ no face: 1
+  height=-13 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face []
+  mapped=1 deleted=1 left=0
+ DC: 1
+  height=-13 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ DC in MM_LOMETRIC: 1
+  height=-34 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ DC with 3 units a dot: 1
+  height=-39 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ DC with moved origins: 1
+  height=-39 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+ DC without an output: 1
+  height=-39 width=0 weight=0 charset=1 italic=0 precision=0,0,0 pitch=0 face [Arial]
+  mapped=1 deleted=1 left=0
+CException (350)
+ ret=1 auto=1 next=cccccccc
+ class [CException] size=8 schema=ffff factory=0
+ GetErrorMessage=0 text=0 help=0
+ ReportError slot is 5651=1
+ ReportError(0,0)
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text: a text of MFC's=1, holds the name=0
+  returned 1
+ ReportError(1,101)
+  box [PRB] owner=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [alpha]
+  returned 1
+ ReportError(0,404)
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text: a text of MFC's=0, holds the name=0
+  returned 1
+  deleted=1
+CFileException::GetErrorMessage (3127)
+ cause 0: 1 help=f1a0
+  text: a text of MFC's=1, holds the name=0
+ cause 1: 1 help=f1a1
+  text: a text of MFC's=1, holds the name=1
+ cause 2: 1 help=f1a2
+  text: a text of MFC's=1, holds the name=1
+ cause 3: 1 help=f1a3
+  text: a text of MFC's=1, holds the name=1
+ cause 4: 1 help=f1a4
+  text: a text of MFC's=1, holds the name=1
+ cause 5: 1 help=f1a5
+  text: a text of MFC's=1, holds the name=1
+ cause 6: 1 help=f1a6
+  text: a text of MFC's=1, holds the name=1
+ cause 7: 1 help=f1a7
+  text: a text of MFC's=1, holds the name=1
+ cause 8: 1 help=f1a8
+  text: a text of MFC's=1, holds the name=1
+ cause 9: 1 help=f1a9
+  text: a text of MFC's=1, holds the name=1
+ cause 10: 1 help=f1aa
+  text: a text of MFC's=1, holds the name=1
+ cause 11: 1 help=f1ab
+  text: a text of MFC's=1, holds the name=1
+ cause 12: 1 help=f1ac
+  text: a text of MFC's=1, holds the name=1
+ cause 13: 1 help=f1ad
+  text: a text of MFC's=1, holds the name=1
+ cause 14: 1 help=f1ae
+  text: a text of MFC's=1, holds the name=1
+ cause 15: 1 help=f1af
+  text: a text of MFC's=0, holds the name=0
+ cause 16: 1 help=f1b0
+  text: a text of MFC's=1, holds the name=0
+ no name: 1 help=f1a2 text=1
+ no help: 1
+ room 0: 1 cut there=0 left alone=1
+ room 1: 1 cut there=1 left alone=0
+ room 2: 1 cut there=1 left alone=0
+ room 8: 1 cut there=1 left alone=0
+ room 64: 1 cut there=1 left alone=0
+ ReportError(0,0)
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text: a text of MFC's=1, holds the name=0
+  returned 1
+ ReportError(0,101)
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text: a text of MFC's=1, holds the name=0
+  returned 1
+CArchiveException::GetErrorMessage (3123)
+ class [CArchiveException] size=16 schema=ffff factory=0
+ cause 0: 1 help=f1b0
+  text: a text of MFC's=1, holds the name=0
+ cause 1: 1 help=f1b1
+  text: a text of MFC's=1, holds the name=1
+ cause 2: 1 help=f1b2
+  text: a text of MFC's=1, holds the name=1
+ cause 3: 1 help=f1b3
+  text: a text of MFC's=1, holds the name=1
+ cause 4: 1 help=f1b4
+  text: a text of MFC's=1, holds the name=1
+ cause 5: 1 help=f1b5
+  text: a text of MFC's=1, holds the name=1
+ cause 6: 1 help=f1b6
+  text: a text of MFC's=1, holds the name=1
+ cause 7: 1 help=f1b7
+  text: a text of MFC's=1, holds the name=1
+ cause 8: 1 help=f1b8
+  text: a text of MFC's=0, holds the name=0
+ cause 9: 1 help=f1b9
+  text: a text of MFC's=0, holds the name=0
+CFileException::OsErrorToException (5208)
+ class [CFileException] size=20 schema=ffff factory=0
+ from -1: 1
+ from 0: 0
+ from 1: 1
+ from 2: 2
+ from 3: 3
+ from 4: 4
+ from 5: 5
+ from 6: 2
+ from 7: 1
+ from 11: 6
+ from 12: 5
+ from 13: 1
+ from 15: 3
+ from 16: 7
+ from 17: 3
+ from 18: 2
+ from 19: 5
+ from 20: 10
+ from 24: 9
+ from 26: 6
+ from 27: 9
+ from 28: 1
+ from 29: 5
+ from 30: 9
+ from 31: 1
+ from 32: 11
+ from 33: 12
+ from 34: 3
+ from 35: 1
+ from 36: 4
+ from 37: 1
+ from 38: 14
+ from 39: 13
+ from 40: 1
+ from 52: 3
+ from 54: 5
+ from 55: 3
+ from 56: 1
+ from 57: 10
+ from 58: 5
+ from 59: 10
+ from 60: 6
+ from 61: 1
+ from 62: 8
+ from 63: 1
+ from 64: 5
+ from 66: 6
+ from 67: 3
+ from 68: 4
+ from 69: 1
+ from 70: 3
+ from 71: 5
+ from 72: 1
+ from 80: 5
+ from 81: 1
+ from 82: 5
+ from 83: 1
+ from 85: 3
+ from 86: 5
+ from 87: 1
+ from 88: 10
+ from 89: 1
+ from 107: 2
+ from 108: 12
+ from 109: 1
+ from 111: 3
+ from 112: 13
+ from 113: 4
+ from 114: 6
+ from 115: 1
+ from 117: 10
+ from 118: 1
+ from 123: 3
+ from 126: 1
+ from 131: 9
+ from 133: 1
+ from 144: 3
+ from 145: 7
+ from 146: 1
+ from 154: 3
+ from 155: 1
+ from 161: 3
+ from 162: 1
+ from 167: 12
+ from 168: 1
+ from 170: 5
+ from 171: 1
+ from 182: 6
+ from 183: 5
+ from 184: 1
+ from 191: 6
+ from 192: 1
+ from 193: 6
+ from 194: 1
+ from 206: 3
+ from 207: 1
+ from 208: 3
+ from 209: 1
+ from 267: 3
+ from 268: 1
+ from 995: 10
+ from 998: 1
+ from 999: 5
+ from 1000: 1
+DoMessageBox (2512), a method of CWinApp's table: slot 0
+ slot 37
+ type 0
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+ type 1
+  box [PRB] owner=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 2
+ type 2
+  box [PRB] owner=0
+  button id=3 default=1
+  button id=4 default=0
+  button id=5 default=0
+  text [words]
+  returned 4
+ type 3
+  box [PRB] owner=0
+  button id=6 default=1
+  button id=7 default=0
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 7
+ type 4
+  box [PRB] owner=0
+  button id=6 default=1
+  button id=7 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 6
+ type 5
+  box [PRB] owner=0
+  button id=4 default=1
+  button id=2 default=0
+  text [words]
+  returned 2
+ type 10
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=1 question=0 exclamation=0 asterisk=0
+  text [words]
+  returned 1
+ type 20
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=1 exclamation=0 asterisk=0
+  text [words]
+  returned 1
+ type 30
+  box [PRB] owner=0
+  button id=1 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+ type 41
+  box [PRB] owner=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=0 asterisk=1
+  text [words]
+  returned 2
+ type 24
+  box [PRB] owner=0
+  button id=6 default=1
+  button id=7 default=0
+  icon hand=0 question=1 exclamation=0 asterisk=0
+  text [words]
+  returned 7
+ type 101
+  box [PRB] owner=0
+  button id=1 default=0
+  button id=2 default=1
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+AfxMessageBox (1200)
+  box [PRB] owner=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+a main window, shown, disabled and as the parent of the active one
+  box [PRB] owner=1
+  the main window owns it=1 and is enabled=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+  enabled after it=1
+  box [PRB] owner=1
+  the main window owns it=1 and is enabled=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+  enabled after it=0
+  box [PRB] owner=1
+  the main window owns it=0 and is enabled=0
+  button id=1 default=1
+  button id=2 default=0
+  icon hand=0 question=0 exclamation=1 asterisk=0
+  text [words]
+  returned 1
+  DoMessageBox override: [words] type=41 help=7
+overridden: 42
+CFile (353) of a folder that is absent, by a relative path
+unhandled e06d7363, 3 values
+ cause=3 error=3 name [NOWHERE\ABSENT.BIN]
+done

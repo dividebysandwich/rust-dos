@@ -56,8 +56,35 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_write_32(base + ROOT, root);
     cpu.bus.guest_write_32(base + TYPE, args[1]);
     cpu.bus.guest_write_32(base + COLOR, color);
+    if let [_, _, r, g, b, _] = args {
+        let exact = [r, g, b].map(|&word| step(super::float(word)));
+        super::scene::state(cpu, |s| s.light_colors.insert(base, exact));
+    }
     com::write_out(cpu, out, base);
     Some(0)
+}
+
+/// A channel of a light's color as it lights, in steps of 255. These are
+/// one above those of its D3DCOLOR for some values: three quarters of
+/// white give 192 on Windows 98 SE. The logs have quarters only, so the
+/// steps between them are a choice.
+pub(super) fn step(value: f32) -> f32 {
+    (value * 256.0).floor().clamp(0.0, 255.0) / 255.0
+}
+
+const PARALLEL_POINT: u32 = 4;
+
+/// A light's D3DRMLIGHTTYPE and its color, each channel from 0 to 1.
+pub(super) fn kind_and_color(cpu: &mut Cpu, base: u32) -> (u32, [f32; 3]) {
+    let kind = cpu.bus.guest_read_32(base + TYPE);
+    let packed = cpu.bus.guest_read_32(base + COLOR);
+    // A parallel point light takes its D3DCOLOR: a half gives 127
+    // (objects-win98se.txt, "light 3 before", 39e0), where a directional
+    // one gives 128.
+    let exact = super::scene::state(cpu, |s| s.light_colors.get(&base).copied());
+    let color = exact.filter(|_| kind != PARALLEL_POINT);
+    let color = color.unwrap_or([16, 8, 0].map(|shift| (packed >> shift & 0xff) as f32 / 255.0));
+    (kind, color)
 }
 
 pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -97,6 +124,8 @@ fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
         }
         let root = cpu.bus.guest_read_32(base + ROOT);
         super::release(cpu, &[root]);
+        super::scene::state(cpu, |s| s.light_colors.remove(&base));
+        super::scene::state(cpu, |s| s.light_cones.remove(&base));
         for i in 1..VIEWS {
             cpu.bus.guest_write_32(base + i * com::HEADER, 0);
         }
@@ -134,6 +163,72 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(object(cpu, args[0]).map_or(0, |base| cpu.bus.guest_read_32(base + COLOR)))
+}
+
+/// SetColor(color) and SetColorRGB(red, green, blue).
+pub(super) fn set_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(base, SIZE as usize, true) {
+        return None;
+    }
+    let packed = match args {
+        [_, packed] => {
+            super::scene::state(cpu, |s| s.light_colors.remove(&base));
+            packed | 0xff00_0000
+        }
+        &[_, r, g, b] => {
+            let [r, g, b] = [r, g, b].map(super::float);
+            let exact = [r, g, b].map(step);
+            super::scene::state(cpu, |s| s.light_colors.insert(base, exact));
+            super::color(r, g, b, 1.0)
+        }
+        _ => return Some(D3DRMERR_BADVALUE),
+    };
+    cpu.bus.guest_write_32(base + COLOR, packed);
+    Some(0)
+}
+
+/// SetUmbra (0) and SetPenumbra (1): a spot light's angles.
+pub(super) fn set_cone<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let angle = super::float(args[1]);
+    super::scene::state(cpu, |s| {
+        let cone = s.light_cones.entry(base).or_insert(NEW_CONE);
+        cone[WHICH] = angle;
+        // A smaller penumbra takes the umbra along. That a larger umbra
+        // does the same to the penumbra isn't in the log.
+        if cone[0] > cone[1] {
+            cone[1 - WHICH] = angle;
+        }
+    });
+    Some(0)
+}
+
+/// GetUmbra (0) and GetPenumbra (1).
+pub(super) fn angle<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let value = match object(cpu, args[0]) {
+        Some(base) => cone(cpu, base)[WHICH],
+        None => 0.0,
+    };
+    super::ret_float(cpu, value)
+}
+
+/// GetRange and the three attenuations, which nothing can set yet: the
+/// values of a new light.
+pub(super) fn reach_value<const WHOLE: u32>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let there = object(cpu, args[0]).is_some();
+    super::ret_float(cpu, if there { WHOLE as f32 } else { 0.0 })
+}
+
+/// A new light's umbra and penumbra, across the whole cone.
+const NEW_CONE: [f32; 2] = [0.4, 0.5];
+
+pub(super) fn cone(cpu: &mut Cpu, base: u32) -> [f32; 2] {
+    super::scene::state(cpu, |s| s.light_cones.get(&base).copied()).unwrap_or(NEW_CONE)
 }
 
 pub(super) fn kind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

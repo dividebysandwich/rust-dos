@@ -252,6 +252,12 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             }
         }
 
+        // A batch that takes the host long hands over its sound so far.
+        if cpu.bus.audio_feed.looks.wanted() {
+            crate::soundwatch::look(cpu);
+            continue;
+        }
+
         if HOT && cpu.state == CpuState::Halted && hook.while_halted(cpu) {
             return StopReason::Paused;
         }

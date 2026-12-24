@@ -17,8 +17,8 @@
 //!   display's retrace latch at every millisecond, and mixing the sound and
 //!   delivering input every `TICK_MS` milliseconds (`Boundary::tick`).
 //!
-//! With `renderer=opengl` the host's GPU draws the 3D cards here as in any
-//! other run. The program sees nothing of that but what it reads back from
+//! Unless `renderer=software`, the host's GPU draws the 3D cards here as in
+//! any other run. The program sees nothing of that but what it reads back from
 //! the card: pixels, which can differ between two GPUs or drivers, and a
 //! 3dfx card's pixel counters, which leave out what the GPU drew. Only a
 //! program that acts on those can run differently there.
@@ -148,8 +148,8 @@ impl Deterministic {
     /// While OpenGL draws a 3D card, a frame that runs at all runs to the
     /// end `next_frame` gives, on every host. Each frame hands a 3dfx
     /// card's recording to the renderer and composes its picture, which
-    /// the card goes by: rows the picture reads from the memory turn hot
-    /// (`Voodoo::banshee_scanout`), which chooses whether the GPU or the
+    /// the card goes by: rows the picture reads from the memory can turn
+    /// hot (`Voodoo::banshee_scanout`), which chooses whether the GPU or the
     /// rasterizer draws the pixels a program reads next, a picture held
     /// for a swap is the one composed last (`Scanout::held`), and the
     /// levels of the textures follow what the last frame showed

@@ -322,6 +322,9 @@ pub struct VoodooSettings {
     /// (`voodoo_readback=gpu`), or what the software renderer draws from
     /// the same commands (`exact`).
     pub gpu_reads: bool,
+    /// What a GLIDE2X.OVL of a game's that is for another board gives
+    /// (`voodoo_glide_file`).
+    pub glide_file: overlay::GlideFile,
 }
 
 impl Default for VoodooSettings {
@@ -337,6 +340,7 @@ impl Default for VoodooSettings {
             gamma: None,
             dither: true,
             gpu_reads: true,
+            glide_file: overlay::GlideFile::Ask,
         }
     }
 }
@@ -1200,7 +1204,8 @@ impl Voodoo {
 
     /// The same where what comes reads only `ranges` of the memory's
     /// bytes (`catch_up_in`). The rows of the 3D buffers read back there
-    /// turn hot (`gpu_catch_up_hot`).
+    /// turn hot if the program waits for them too often
+    /// (`gpu_catch_up_hot`).
     pub(crate) fn flush_in(&mut self, ranges: &[(u32, u32)]) {
         for &(start, end) in ranges {
             self.gpu_catch_up_hot(start, end);
@@ -1935,6 +1940,7 @@ impl Voodoo {
     /// is shown at once past it, and what was drawn after its mark stays
     /// noted for when it shows its buffer.
     fn shown_up_to(&mut self, mark: Option<u64>) {
+        self.gpu_shown();
         self.front_jobs = mark;
         if let Some(mark) = mark {
             let waiting = self.swap_marks.iter().flatten().copied().min();

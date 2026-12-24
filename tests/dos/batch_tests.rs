@@ -194,6 +194,65 @@ fn a_typed_batch_file_gets_its_arguments() {
     assert!(screen(&cpu).contains("[hello]"), "{}", screen(&cpu));
 }
 
+/// `win game` in a batch file finds what WIN.COM of Windows for Workgroups
+/// 3.11 does (fixtures/probe-win-program): a GAME.COM, one of the PATH's
+/// too, before a GAME.EXE and then a GAME.BAT. The batch file goes on after
+/// it. A GAME.BAT that runs already isn't started again, which is rust-dos's
+/// own rule, as it would go on for ever. The message for that stays on the
+/// screen when the output is redirected. One that has ended can be started
+/// again.
+#[test]
+fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
+    let calls: &[u8] = b"@echo off\r\nwin game\r\nif errorlevel 4 echo four\r\necho after\r\n";
+    let (three, four) = (exits_with(3), exits_with(4));
+    let bat: &[u8] = b"@echo inside\r\n";
+    let last: &[u8] = b"@win game";
+    let redirected: &[u8] = b"@win game >out.txt\r\n";
+    type Files<'a> = &'a [(&'a str, &'a [u8])];
+    // The files, whether P in the PATH has a GAME.COM, the batch file to
+    // start and what shows up on the screen.
+    let edit: &[u8] = b"@win edit.exe\r\n@echo after\r\n";
+    // The GAME.BAT in SUB isn't the one that runs.
+    let inner: &[u8] = b"@cd sub\r\n@win game\r\n@echo after\r\n";
+    let twice: &[u8] = b"@call game\r\n@win game\r\n@echo after\r\n";
+    let folder: &[u8] = b"@win sub\\game\r\n@echo after\r\n";
+    let cases: [(Files, bool, &str, &[&str]); 12] = [
+        (&[("GO.BAT", edit), ("EDIT.EXE", &four)], false, "GO.BAT", &["after"]),
+        (&[("GAME.BAT", inner)], false, "GAME.BAT", &["inside", "after"]),
+        (&[("GAME.BAT", folder)], false, "GAME.BAT", &["inside", "after"]),
+        (&[("GAME.BAT", calls), ("GAME.EXE", &four)], false, "GAME.BAT", &["four", "after"]),
+        (&[("GAME.BAT", calls), ("GAME.EXE", &four)], true, "GAME.BAT", &["after"]),
+        (&[("GO.BAT", calls), ("GAME.EXE", &four), ("GAME.BAT", bat)], false, "GO.BAT", &[
+            "four", "after",
+        ]),
+        (&[("GO.BAT", calls), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "after"]),
+        (&[("GO.BAT", twice), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "inside", "after"]),
+        (&[("GAME.BAT", calls)], false, "GAME.BAT", &["Bad command", "after"]),
+        (&[("GAME.BAT", calls)], false, "C:\\game", &["Bad command", "after"]),
+        (&[("GAME.BAT", last)], false, "GAME.BAT", &["Bad command"]),
+        (&[("GAME.BAT", redirected)], false, "GAME.BAT", &["Bad command"]),
+    ];
+    for (i, (files, in_path, start, expected)) in cases.into_iter().enumerate() {
+        let dir = scratch(&format!("win_game_{i}"), files);
+        std::fs::create_dir_all(dir.join("P")).unwrap();
+        std::fs::create_dir_all(dir.join("SUB")).unwrap();
+        std::fs::write(dir.join("SUB").join("GAME.BAT"), bat).unwrap();
+        if in_path {
+            std::fs::write(dir.join("P").join("GAME.COM"), &three).unwrap();
+        }
+        let mut cpu = machine(&dir);
+        cpu.set_env("PATH", "C:\\P");
+        cpu.bus.win32.enabled = true;
+        cpu.pending_command = Some(start.into());
+        run_batch_files(&mut cpu);
+        let screen = screen(&cpu);
+        for text in ["four", "after", "inside", "Bad command"] {
+            let times = expected.iter().filter(|&&t| t == text).count();
+            assert_eq!(screen.matches(text).count(), times, "case {i}, {text}: {screen}");
+        }
+    }
+}
+
 #[test]
 fn if_errorlevel_tests_the_last_program_s_exit_code() {
     let dir = scratch(
@@ -980,7 +1039,7 @@ fn the_end_of_a_batch_file_after_a_reload_gets_one_more_cr_lf() {
         screen_after_reload("reload_none", &["n"]),
         "C:\\>n\n\nC:\\>nop\n\nC:\\>\nC:\\>"
     );
-    // Nor does an .EXE program's, whose memory the loader clears.
+    // Nor does an .EXE program's.
     assert_eq!(
         screen_after_reload("reload_exe", &["x"]),
         "C:\\>x\n\nC:\\>nopx\n\nC:\\>\nC:\\>"
@@ -1359,4 +1418,17 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     cpu.pending_command = Some("T".into());
     run_batch_files(&mut cpu);
     assert_eq!(cpu.errorlevel, 5);
+}
+
+/// With `almanac_auto`, `win game` at the prompt asks the almanac about
+/// the game before it starts, as `game` does.
+#[test]
+fn win_asks_the_almanac_about_the_program_first() {
+    let dir = scratch("win_almanac", &[("GAME.EXE", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    cpu.bus.win32.enabled = true;
+    cpu.almanac.auto = true;
+    rust_dos::exec::run_command_line(&mut cpu, "win game");
+    let asked = rust_dos::almanac::waiting(&cpu).map(str::to_ascii_uppercase);
+    assert!(asked.is_some_and(|p| p.ends_with("GAME.EXE")), "{}", screen(&cpu));
 }

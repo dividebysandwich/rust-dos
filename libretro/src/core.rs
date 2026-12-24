@@ -199,6 +199,8 @@ impl Core {
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
+        // No window to ask in (`glide_box`).
+        cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
             let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
@@ -271,6 +273,8 @@ impl Core {
                 confirm_launch: None,
                 saved_drives,
                 notices: Vec::new(),
+                memory_hint: None,
+                file_hint: None,
                 program_closed: false,
             },
             content,
@@ -436,6 +440,24 @@ impl Core {
         // demand, as the program's OSD shows them.
         let machine = std::mem::take(&mut m.cpu.bus.notices);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
+        // A program lacks memory: once for each time the hint shows.
+        // Or it uses more than there is, which is told once a session.
+        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        let paging = rust_dos::win32::memory_hint::take_paging(&mut m.cpu);
+        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()).or(paging) {
+            let (problem, answer) = (hint.problem(), hint.answer());
+            let place = m.memory_place(hint.next.is_none());
+            m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));
+        }
+        m.memory_hint = hint;
+        // And while its error box is open after it couldn't write a file,
+        // or once it has ended.
+        let file = rust_dos::file_trouble::shown(&m.cpu).map(str::to_string);
+        let news = file.clone().filter(|_| m.file_hint != file);
+        m.file_hint = file;
+        for hint in [news, m.cpu.bus.file_trouble.ended.take()].into_iter().flatten() {
+            m.notices.push(hint.replace('\n', ". "));
+        }
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);
@@ -611,7 +633,7 @@ impl Core {
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, false, dir));
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
@@ -626,7 +648,7 @@ impl Core {
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
         let voodoo_gl = crate::gl::with_screen(|s| {
-            s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir)
+            s.cards.run_voodoo(bus, renderer, &voodoo_settings, dir)
         })
         .is_some_and(|run| run.shown);
         if !voodoo_gl

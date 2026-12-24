@@ -1,0 +1,229 @@
+module loaded, Windows c0000a04
+IsBadReadPtr of it 1
+imports KERNEL32.dll
+imports GDI32.dll
+imports USER32.dll
+imports ADVAPI32.dll
+imports MPR.dll
+imports NETAPI32.dll
+imports TAPI32.dll
+imports MSPWL32.dll
+imports SVRAPI.dll
+imports Secur32.dll
+imports WSOCK32.dll
+ordinal 546
+ordinal 547
+ordinal 548
+ordinal 549
+ordinal 550
+ordinal 551
+ordinal 552
+ordinal 553
+ordinal 554
+ordinal 555
+ordinal 556
+ordinal 557
+ordinal 558
+ordinal 559
+ordinal 560
+ordinal 561
+ordinal 562
+ordinal 563
+ordinal 564
+ordinal 565
+ordinal 566
+ordinal 567
+ordinal 568
+ordinal 569
+ordinal 570
+ordinal 571
+ordinal 572
+ordinal 573
+ordinal 574
+ordinal 575
+ordinal 576
+ordinal 577
+ordinal 578
+ordinal 579
+ordinal 580
+ordinal 581
+ordinal 582
+ordinal 583
+ordinal 584
+ordinal 585
+ordinal 586
+ordinal 587
+ordinal 588
+ordinal 589
+ordinal 590
+ordinal 591
+ordinal 612
+ordinal 613
+ordinal 614
+ordinal 615
+ordinal 616
+ordinal 617
+ordinal 618
+ordinal 700
+ordinal 701
+ordinal 702
+== round 1
+connections no buffer: 1024023 error 4660 cb 412 count 77 device cb 512 size 19c changed 0 last -1
+connections no cb: 1024023 error 4660 cb 412 count 77 device cb 512 size 19c changed 0 last -1
+connections no count: 1024023 error 4660 cb 412 count 77 device cb 512 size 19c changed 0 last -1
+connections sized, cb 1: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+connections sized, cb 2: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+connections sized, cb 3: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+connections sized, cb 4: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+entries no buffer: 1024023 error 4660 cb 264 count 77 device cb 512 size 108 changed 0 last -1
+entries no cb: 1024023 error 4660 cb 264 count 77 device cb 512 size 108 changed 0 last -1
+entries no count: 1024023 error 4660 cb 264 count 77 device cb 512 size 108 changed 0 last -1
+entries no book: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 1: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 2: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 3: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 4: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+devices no buffer: 1784 error 4660 cb 152 count 77 device cb 512 size 98 changed 0 last -1
+devices no cb: 87 error 4660 cb 152 count 77 device cb 512 size 98 changed 0 last -1
+devices no count: 87 error 4660 cb 152 count 77 device cb 512 size 98 changed 0 last -1
+devices sized, cb 1: 0 error 0 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+devices sized, cb 2: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+devices sized, cb 3: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+devices sized, cb 4: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+status no buffer: 1024023 error 4660 cb 0 count 77 device cb 512 size a0 changed 0 last -1
+== round 2
+connections no buffer: 1024023 error 4660 cb 412 count 77 device cb 512 size 19c changed 0 last -1
+connections no cb: 1024023 error 4660 cb 412 count 77 device cb 512 size 19c changed 0 last -1
+connections no count: 1024023 error 4660 cb 412 count 77 device cb 512 size 19c changed 0 last -1
+connections sized, cb 1: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+connections sized, cb 2: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+connections sized, cb 3: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+connections sized, cb 4: 0 error 4660 cb 0 count 0 device cb 512 size 19c changed 0 last -1
+entries no buffer: 1024023 error 4660 cb 264 count 77 device cb 512 size 108 changed 0 last -1
+entries no cb: 1024023 error 4660 cb 264 count 77 device cb 512 size 108 changed 0 last -1
+entries no count: 1024023 error 4660 cb 264 count 77 device cb 512 size 108 changed 0 last -1
+entries no book: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 1: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 2: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 3: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+entries sized, cb 4: 0 error 4660 cb 0 count 0 device cb 512 size 108 changed 0 last -1
+devices no buffer: 1784 error 4660 cb 152 count 77 device cb 512 size 98 changed 0 last -1
+devices no cb: 87 error 4660 cb 152 count 77 device cb 512 size 98 changed 0 last -1
+devices no count: 87 error 4660 cb 152 count 77 device cb 512 size 98 changed 0 last -1
+devices sized, cb 1: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+devices sized, cb 2: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+devices sized, cb 3: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+devices sized, cb 4: 0 error 4660 cb 0 count 0 device cb 512 size 98 changed 0 last -1
+status no buffer: 1024023 error 4660 cb 0 count 77 device cb 512 size a0 changed 0 last -1
+== RasGetEntryPropertiesA
+properties 'NULL' ask: 603 error 4660 cb 1768 count 77 device cb 512 size 0 changed 0 last -1
+properties 'NULL' ask 4096: 1784 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties 'NULL' cb 0: 603 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' cb 1767: 603 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' cb 1768: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' device buffer: 0 error 4660 cb 1768 count 77 device cb 0 size 6e8 changed 1764 last 1767
+properties 'NULL' no device cb: 0 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 1764 last 1767
+properties 'NULL' NULL cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' bad cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' bad buffer: 1784 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' bad device cb: 1024023 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' dwSize 0: 1784 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties 'NULL' dwSize 4: 1784 error 4660 cb 4096 count 77 device cb 512 size 4 changed 0 last -1
+properties 'NULL' dwSize 1764: 1784 error 4660 cb 4096 count 77 device cb 512 size 6e4 changed 0 last -1
+properties 'NULL' dwSize 1768: 87 error 4660 cb 4096 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'NULL' dwSize 1772: 1784 error 4660 cb 4096 count 77 device cb 512 size 6ec changed 0 last -1
+properties 'NULL' dwSize 2088: 1784 error 4660 cb 4096 count 77 device cb 512 size 828 changed 0 last -1
+properties '' ask: 603 error 4660 cb 1768 count 77 device cb 512 size 0 changed 0 last -1
+properties '' ask 4096: 1784 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties '' cb 0: 603 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' cb 1767: 603 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' cb 1768: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' device buffer: 0 error 4660 cb 1768 count 77 device cb 0 size 6e8 changed 1764 last 1767
+properties '' no device cb: 0 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 1764 last 1767
+properties '' NULL cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' bad cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' bad buffer: 1784 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' bad device cb: 1024023 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' dwSize 0: 1784 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties '' dwSize 4: 1784 error 4660 cb 4096 count 77 device cb 512 size 4 changed 0 last -1
+properties '' dwSize 1764: 1784 error 4660 cb 4096 count 77 device cb 512 size 6e4 changed 0 last -1
+properties '' dwSize 1768: 87 error 4660 cb 4096 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' dwSize 1772: 1784 error 4660 cb 4096 count 77 device cb 512 size 6ec changed 0 last -1
+properties '' dwSize 2088: 1784 error 4660 cb 4096 count 77 device cb 512 size 828 changed 0 last -1
+properties 'None' ask: 87 error 4660 cb 0 count 77 device cb 512 size 0 changed 0 last -1
+properties 'None' ask 4096: 87 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties 'None' cb 0: 87 error 4660 cb 0 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' cb 1767: 87 error 4660 cb 1767 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' cb 1768: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' device buffer: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' no device cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' NULL cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' bad cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' bad buffer: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' bad device cb: 1024023 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' dwSize 0: 87 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties 'None' dwSize 4: 87 error 4660 cb 4096 count 77 device cb 512 size 4 changed 0 last -1
+properties 'None' dwSize 1764: 87 error 4660 cb 4096 count 77 device cb 512 size 6e4 changed 0 last -1
+properties 'None' dwSize 1768: 87 error 4660 cb 4096 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'None' dwSize 1772: 87 error 4660 cb 4096 count 77 device cb 512 size 6ec changed 0 last -1
+properties 'None' dwSize 2088: 87 error 4660 cb 4096 count 77 device cb 512 size 828 changed 0 last -1
+properties 'a*b' ask: 87 error 4660 cb 0 count 77 device cb 512 size 0 changed 0 last -1
+properties 'a*b' ask 4096: 87 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties 'a*b' cb 0: 87 error 4660 cb 0 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' cb 1767: 87 error 4660 cb 1767 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' cb 1768: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' device buffer: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' no device cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' NULL cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' bad cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' bad buffer: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' bad device cb: 1024023 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' dwSize 0: 87 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties 'a*b' dwSize 4: 87 error 4660 cb 4096 count 77 device cb 512 size 4 changed 0 last -1
+properties 'a*b' dwSize 1764: 87 error 4660 cb 4096 count 77 device cb 512 size 6e4 changed 0 last -1
+properties 'a*b' dwSize 1768: 87 error 4660 cb 4096 count 77 device cb 512 size 6e8 changed 0 last -1
+properties 'a*b' dwSize 1772: 87 error 4660 cb 4096 count 77 device cb 512 size 6ec changed 0 last -1
+properties 'a*b' dwSize 2088: 87 error 4660 cb 4096 count 77 device cb 512 size 828 changed 0 last -1
+properties '  ' ask: 87 error 4660 cb 0 count 77 device cb 512 size 0 changed 0 last -1
+properties '  ' ask 4096: 87 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties '  ' cb 0: 87 error 4660 cb 0 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' cb 1767: 87 error 4660 cb 1767 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' cb 1768: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' device buffer: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' no device cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' NULL cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' bad cb: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' bad buffer: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' bad device cb: 1024023 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' dwSize 0: 87 error 4660 cb 4096 count 77 device cb 512 size 0 changed 0 last -1
+properties '  ' dwSize 4: 87 error 4660 cb 4096 count 77 device cb 512 size 4 changed 0 last -1
+properties '  ' dwSize 1764: 87 error 4660 cb 4096 count 77 device cb 512 size 6e4 changed 0 last -1
+properties '  ' dwSize 1768: 87 error 4660 cb 4096 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '  ' dwSize 1772: 87 error 4660 cb 4096 count 77 device cb 512 size 6ec changed 0 last -1
+properties '  ' dwSize 2088: 87 error 4660 cb 4096 count 77 device cb 512 size 828 changed 0 last -1
+properties bad name: 1024023 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties bad book: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties named book: 87 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' no device buffer, 0 bytes: 0 error 4660 cb 1768 count 77 device cb 0 size 6e8 changed 1764 last 1767
+properties '' device buffer, 0 bytes: 0 error 4660 cb 1768 count 77 device cb 0 size 6e8 changed 1764 last 1767
+properties '' cb 4096, no device cb: 0 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 1764 last 1767
+properties '' cb 1767, no device cb: 603 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties '' dwSize 0 cb 1767: 603 error 4660 cb 1768 count 77 device cb 512 size 0 changed 0 last -1
+properties '' bad device buffer: 1784 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 0 last -1
+properties bad book, no device cb: 0 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 1764 last 1767
+properties named book, no device cb: 0 error 4660 cb 1768 count 77 device cb 512 size 6e8 changed 1764 last 1767
+defaults: 0
+  +0 000006e8
+  +4 00002100
+  +184 00000007
+  +188 00000001
+without the A, '' ask: 603 error 4660 cb 1768 count 77 device cb 512 size 0 changed 0 last -1
+RasEnumDevicesW no
+RasGetEntryPropertiesW no
+RasGetSubEntryHandleA no
+RasGetAutodialParamA no
+RasSetAutodialParamA no
+RasConnectionNotificationA yes
+RasGetCredentialsA no
+RasGetConnectionStatistics no
+done

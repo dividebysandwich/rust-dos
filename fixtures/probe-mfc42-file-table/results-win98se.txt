@@ -1,0 +1,178 @@
+version 6.0.8447.0
+CFile's virtual table: ordinal@slot
+ 3614@0 3507@5 3176@6 3183@7 3180@8 5978@9 5186@10 2601@11 5773@12 6010@13 3318@14 5442@15 6385@16 4177@17 6312@18 958@19 2803@20 1979@21 2917@22
+deleted through slot 1
+ opened=1
+ returned the file=1
+ handle still open=0
+a child process that inherits handles
+ mode 40: the child can use the handle=1
+ mode c0: the child can use the handle=0
+FindOneOf in code page 932: 0
+ text 0 set 0: 3
+ text 0 set 1: 0
+ text 0 set 2: 2
+ text 1 set 0: -1
+ text 1 set 1: 0
+ text 1 set 2: 2
+ text 2 set 0: -1
+ text 2 set 1: 2
+ text 2 set 2: 1
+ text 3 set 0: -1
+ text 3 set 1: 2
+ text 3 set 2: -1
+strings of an extension library
+ LoadString before=0 empty=1
+ LoadString after=1 the library's=1
+ Format's text is there=1
+ LoadString of the program's own=1 [alpha]
+AfxMessageBox without a main window
+ no window
+  owner none=1 first=1 second=1, enabled first=0 second=0
+  returned 1, enabled after it first=0 second=0
+ a window, active
+  owner none=0 first=1 second=0, enabled first=0 second=0
+  returned 1, enabled after it first=1 second=0
+ two windows, the first active
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+ two windows, the second active
+  owner none=0 first=0 second=1, enabled first=1 second=0
+  returned 1, enabled after it first=1 second=1
+ the second owned by the first and active
+  owner none=0 first=0 second=1, enabled first=0 second=0
+  returned 1, enabled after it first=1 second=1
+ the second owned by the first, the first active
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+ the second a child of the first, with the focus
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+strings in blocks that the program or another library has too
+ library 0 loaded=1
+ library 1 loaded=1
+ LoadString 65=1 length 5 [alpha]
+ Format 65 length 5 [alpha]
+ LoadString 66=1 length 4 [beta]
+ Format 66 length 4 [beta]
+ LoadString 12c=1 length 10 [gamma of B]
+ Format 12c length 10 [gamma of B]
+ LoadString 12d=1 length 5 [delta]
+ Format 12d length 5 [delta]
+ LoadString 130=1 length 700 [xxxxxxxxxxxxxxxxxxxx]
+ Format 130 length 700 [xxxxxxxxxxxxxxxxxxxx]
+ LoadString 194=0 length 0 []
+ Format 194 length 0 []
+ LoadString ffffffff=0 length 0 []
+ Format ffffffff length 0 []
+ LoadString 10065=0 length 0 []
+ Format 10065 length 0 []
+ LoadString 1012c=0 length 0 []
+ Format 1012c length 0 []
+ LoadString fff0=0 length 0 []
+ Format fff0 length 0 []
+ReportError with the program's own DoMessageBox
+ a plain exception, ReportError(41, 0)
+  DoMessageBox: a text of MFC's=1, holds the name=0, type=41 help=0
+  returned 42
+ a plain exception, ReportError(41, 101)
+  DoMessageBox: length 5 [alpha] type=41 help=0
+  returned 42
+ a plain exception, ReportError(41, 102)
+  DoMessageBox: length 4 [beta] type=41 help=0
+  returned 42
+ a plain exception, ReportError(41, 304)
+  DoMessageBox: length 700 [xxxxxxxxxxxxxxxxxxxx] type=41 help=0
+  returned 42
+ a plain exception, ReportError(41, 404)
+  DoMessageBox: a text of MFC's=0, holds the name=0, type=41 help=0
+  returned 42
+ a plain exception, ReportError(41, -1)
+  DoMessageBox: a text of MFC's=0, holds the name=0, type=41 help=0
+  returned 42
+ a file exception, ReportError(0, 0)
+  DoMessageBox: a text of MFC's=1, holds the name=1, type=0 help=f1a2
+  returned 42
+ a file exception, ReportError(0, 101)
+  DoMessageBox: a text of MFC's=1, holds the name=1, type=0 help=f1a2
+  returned 42
+ a file exception without a message, ReportError(0, 0)
+  DoMessageBox: a text of MFC's=0, holds the name=0, type=0 help=f203
+  returned 42
+ a file exception without a message, ReportError(0, 101)
+  DoMessageBox: a text of MFC's=0, holds the name=0, type=0 help=f203
+  returned 42
+a main window with an owner, first, and a popup, third
+ the owner active
+  owner none=0 first=0 second=1, enabled first=0 second=0
+  owner third=0, enabled third=1
+  returned 1, enabled after it first=1 second=1
+ the main window active
+  owner none=0 first=0 second=1, enabled first=0 second=0
+  owner third=0, enabled third=1
+  returned 1, enabled after it first=1 second=1
+ its popup active
+  owner none=0 first=0 second=1, enabled first=0 second=0
+  owner third=0, enabled third=1
+  returned 1, enabled after it first=1 second=1
+ the main CWnd's window=0
+ a main CWnd without a window, the owner active
+  owner none=1 first=0 second=0, enabled first=1 second=1
+  owner third=0, enabled third=1
+  returned 1, enabled after it first=1 second=1
+ a main window that is a child of the first
+  owner none=0 first=1 second=0, enabled first=0 second=1
+  returned 1, enabled after it first=1 second=1
+CreatePointFont (2243) and Attach (1641) on a CFont with a font
+ CreatePointFont=1, another font=1, the first one exists=1
+ the first one's object=1, the second one's=1
+ Attach=1, the new handle=1, the old one exists=1
+ Attach of 0=0, handle kept=1
+Attach (1640) on a CDC with a device context
+ Attach=1, the new handle=1, the attribute one=1, the old one exists=1
+ the first one's object=1, the second one's=1
+ Attach of 0=0, handle kept=1
+Open (5186) on a CFile that is open
+ Open=1, another handle=1, the first one is open=1
+ absent: Open=0, handle none=1
+more modes
+ mode 2000: 1 size=7
+  others read=0
+  others write=0
+ mode 2001: 1 size=7
+  others read=0
+  others write=0
+ mode 50: 1 size=7
+  others read=0
+  others write=0
+ mode 60: 1 size=7
+  others read=0
+  others write=0
+ mode 70: 1 size=7
+  others read=0
+  others write=0
+OsErrorToException (5208) from 2000 to 20000
+ from 2000: 1
+cases in a process of their own
+ no CWinApp
+  box [C:\PRB.EXE]
+ CWinApp(0) before AfxWinMain
+  box [Error]
+ CWinApp("Named") before AfxWinMain
+  box [Named]
+ CWinApp("Named") in AfxWinMain
+  box [Named]
+ Mid(1, 7fffffff)
+  unhandled e06d7363, 3 values
+  class [CMemoryException], 7 of 7 table slots, slot 5 is 3127=0, slot 6 is 5651=1
+ Mid(1, 7ffffffe)
+  [bcdef]
+ CFile(353) of a file in use
+  unhandled e06d7363, 3 values
+  class [CFileException], 7 of 7 table slots, slot 5 is 3127=1, slot 6 is 5651=1
+  cause=11 error=32 name [C:\ORD.BIN]
+ CFile(353) of a read-only file, to write
+  unhandled e06d7363, 3 values
+  class [CFileException], 7 of 7 table slots, slot 5 is 3127=1, slot 6 is 5651=1
+  cause=5 error=5 name [C:\ORD.BIN]
+done

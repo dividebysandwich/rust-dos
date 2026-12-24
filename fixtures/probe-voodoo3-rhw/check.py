@@ -109,6 +109,8 @@ windows_resolution=800x600
 """
     if args.opengl:
         config += "renderer=opengl\nvoodoo_scale=1\n"
+    else:
+        config += "renderer=software\n"
     config += f"""[drives]
 C="{work}"
 [shell]

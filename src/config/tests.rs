@@ -99,37 +99,33 @@ fn renderer_is_auto_opengl_or_software() {
 fn auto_draws_the_3dfx_cards_with_opengl_where_the_window_has_it() {
     use crate::voodoo::Renderer as V;
     // What draws a 3dfx card for the text's renderer, where the window
-    // has OpenGL 3.2 or hasn't, in a deterministic run or not.
-    let drawn = |text: &str, window_gl: bool, deterministic: bool| {
+    // has OpenGL 3.2 or hasn't.
+    let drawn = |text: &str, window_gl: bool| {
         let config = parse(&format!("[emulator]\n{text}\n"), Path::new("/cfg"), None);
         assert!(config.errors.is_empty(), "{text}: {:?}", config.errors);
-        Settings::from_config(&config).voodoo_renderer().resolve(window_gl, deterministic)
+        Settings::from_config(&config).voodoo_renderer().resolve(window_gl)
     };
     // `auto`, the default: OpenGL in a window that has it, the
-    // rasterizer without OpenGL and in every deterministic run.
+    // rasterizer without OpenGL.
     for text in ["", "renderer=auto", "voodoo_renderer=auto"] {
-        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, false, false), V::Software, "{text}");
-        assert_eq!(drawn(text, true, true), V::Software, "{text}");
-        assert_eq!(drawn(text, false, true), V::Software, "{text}");
+        assert_eq!(drawn(text, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false), V::Software, "{text}");
     }
     // The pair an earlier settings window wrote by default reads as
     // `auto`.
     let old_default = "voodoo_renderer=software\ntoadforce_renderer=auto";
-    assert_eq!(drawn(old_default, true, false), V::OpenGl);
-    // `opengl` asks for OpenGL wherever it is, deterministic runs
-    // included, as before.
+    assert_eq!(drawn(old_default, true), V::OpenGl);
+    // `opengl` asks for OpenGL wherever it is.
     for text in ["renderer=opengl", "voodoo_renderer=opengl"] {
-        assert_eq!(drawn(text, true, false), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, true, true), V::OpenGl, "{text}");
-        assert_eq!(drawn(text, false, false), V::Software, "{text}");
+        assert_eq!(drawn(text, true), V::OpenGl, "{text}");
+        assert_eq!(drawn(text, false), V::Software, "{text}");
     }
     // `software` named in the file keeps the rasterizer, also with a
     // `toadforce_renderer=auto` line after `renderer=software`.
     let software = ["renderer=software", "voodoo_renderer=software"];
     for text in software.into_iter().chain(["renderer=software\ntoadforce_renderer=auto"]) {
-        for (window_gl, deterministic) in [(true, false), (true, true), (false, false)] {
-            assert_eq!(drawn(text, window_gl, deterministic), V::Software, "{text}");
+        for window_gl in [true, false] {
+            assert_eq!(drawn(text, window_gl), V::Software, "{text}");
         }
     }
 }
@@ -1778,6 +1774,7 @@ fn changed_settings() -> Settings {
             enabled: true,
             board: crate::voodoo::Board::Standard,
             texture_sampling: crate::voodoo::TextureSampling::Unfiltered,
+            glide_file: crate::voodoo::overlay::GlideFile::Card,
             scale: 3,
             scale_shader: false,
             msaa: 4,
@@ -2534,7 +2531,16 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     for (cpu, plain, with_card) in table {
         for adapter in Adapter::ALL {
             let wanted = if adapter == Adapter::ToadForce { with_card } else { plain };
-            assert_eq!(default_memsize(cpu, adapter), wanted, "{:?} {:?}", cpu, adapter);
+            let auto = Win32Mode::Auto;
+            assert_eq!(default_memsize(cpu, adapter, auto), wanted, "{:?} {:?}", cpu, adapter);
+            // With the built-in Windows on, no less than 64 MB.
+            let on = Settings {
+                cpu: Some(cpu),
+                machine: adapter,
+                win32: Win32Mode::On,
+                ..Settings::default()
+            };
+            assert_eq!(on.memory_mb(), wanted.max(64), "{:?} {:?} Windows", cpu, adapter);
             let settings = Settings { cpu: Some(cpu), machine: adapter, ..Settings::default() };
             assert_eq!(settings.memory_mb(), wanted, "{:?} {:?}", cpu, adapter);
             let memory = settings.memory();
@@ -2545,7 +2551,10 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
         }
     }
     // A 386 takes 64 MB, so that is what a ToadForce brings it to.
-    assert_eq!(default_memsize(I386, Adapter::ToadForce), I386.max_memsize());
+    assert_eq!(
+        default_memsize(I386, Adapter::ToadForce, Win32Mode::Auto),
+        I386.max_memsize()
+    );
 
     // From the configuration file.
     let memory = |text: &str| {
@@ -2562,6 +2571,12 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     assert_eq!((toadforce.mb, toadforce.derived), (128, true));
     assert_eq!(toadforce.source, "the default for a Pentium III with a ToadForce");
     assert_eq!(memory("[emulator]\nmachine=svga_toadforce\ncpu=386\n").mb, 64);
+    let windows = memory("[emulator]\nbuiltin_windows=true\n");
+    assert_eq!((windows.mb, windows.derived), (64, true));
+    assert_eq!(windows.source, "the default for a 486 with the built-in Windows on");
+    for off in ["auto", "false"] {
+        assert_eq!(memory(&format!("[emulator]\nbuiltin_windows={off}\n")).mb, 16, "{off}");
+    }
 }
 
 /// A `memsize` that is set is the memory, above the default or below it,
@@ -2576,6 +2591,7 @@ fn memsize_set_wins_over_the_default() {
         ("[emulator]\nmachine=svga_toadforce\nmemsize=16\n", 16),
         ("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\nmemsize=32\n", 32),
         ("[emulator]\nmemsize=16\n", 16),
+        ("[emulator]\nbuiltin_windows=true\nmemsize=16\n", 16),
         // Wherever its line is.
         ("[emulator]\nmemsize=24\ncpu=pentium_iii\nmachine=svga_toadforce\n", 24),
         // No further than the CPU takes.

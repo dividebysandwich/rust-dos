@@ -227,6 +227,10 @@ body.embed #stage { padding: 0; background: #000; }
   background: rgb(15 18 21 / 0.82);
 }
 .overlay p { max-width: 42ch; margin: 0; }
+/* Over the touch controls, which a small screen has in the same place. */
+#start { z-index: 2; }
+.start-box { display: grid; gap: 14px; justify-items: center; max-width: 100%; max-height: 100%; overflow: auto; }
+#start-commands { margin: 0; padding: 0; list-style: none; text-align: left; font-family: var(--mono); overflow-wrap: anywhere; }
 #loading { background: var(--ground); color: var(--muted); font-family: var(--mono); }
 #drop {
   border: 2px dashed var(--accent);

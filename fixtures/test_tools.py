@@ -41,6 +41,7 @@ CONFIG = """# Ours.
 [emulator]
 keyboard_layout=us
 machine=svga_toadforce
+renderer=opengl
 
 [autoexec]
 CLS
@@ -77,7 +78,6 @@ class Tools(unittest.TestCase):
             "setups": {
                 "gl": {
                     "window": "hidden",
-                    "toadforce_gl": True,
                     "renderer": ["video.toadforce.renderer", "OpenGL"],
                     "answers": {"/api/status": ["activity.flips"]},
                 }
@@ -451,8 +451,8 @@ class Run(Tools):
         self.assertNotIn("SDL_AUDIO_DRIVER", upper)
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_HELD"], "held")
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_DIR"], "lock")
-        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         self.assertEqual(upper["RUST_DOS_VOODOO_THREADS"], "0")
+        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         added = {"RUST_DOS_VOODOO_THREADS": "0"}
         added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
         self.assertEqual(result["same"]["environment"], added)
@@ -460,8 +460,26 @@ class Run(Tools):
         manifest = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(manifest["environment"], added)
 
+    def test_only_a_3d_card_and_opengl_need_a_renderer(self):
+        self.conf = CONFIG.replace("svga_toadforce\nrenderer=opengl", "svga_s3")
+        self.complete("a")
+        self.conf = CONFIG.replace("renderer=opengl\n", "")
+        self.plan["setups"]["gl"]["window"] = "none"
+        self.complete("b")
+
+    def test_the_old_key_for_a_toadforce_on_opengl_does_nothing(self):
+        self.plan["setups"]["gl"]["toadforce_gl"] = False
+        added = self.complete()["same"]["environment"]
+        self.assertEqual(added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
+
+    def test_only_a_toadforce_on_opengl_gets_the_variable_of_older_builds(self):
+        for renderer in (["video.voodoo.renderer", "opengl"], ["video.toadforce.renderer", "x"]):
+            setup = {"window": "hidden", "renderer": renderer}
+            _, added = self.run.environment(setup, "0")
+            self.assertEqual(added, {"RUST_DOS_VOODOO_THREADS": "0"})
+
     def test_a_run_with_no_window(self):
-        self.plan["setups"]["gl"] |= {"window": "none", "toadforce_gl": False}
+        self.plan["setups"]["gl"]["window"] = "none"
         added = self.complete()["same"]["environment"]
         expected = {"RUST_DOS_VOODOO_THREADS": "0", "SDL_VIDEO_DRIVER": "dummy"}
         self.assertEqual(added, expected)
@@ -478,7 +496,6 @@ class Run(Tools):
                 self.assertNotIn(key, {inside.upper() for inside in self.child_env})
                 environment = result["same"]["environment"]
                 self.assertIsNone(environment[key])
-                self.assertEqual(environment["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
                 manifest = self.root / "work" / name / "manifest.json"
                 manifest = json.loads(manifest.read_text(encoding="utf-8"))
                 self.assertEqual(manifest["environment"], environment)
@@ -1089,6 +1106,9 @@ class Run(Tools):
             ("keyboard_layout=us\n", "", "keyboard_layout isn't set"),
             ("keyboard_layout=us", "keyboard_layout=us\nkeyboard_layout=Auto", "is auto"),
             ("[emulator]\nkey", "[shell]\nkey", "keyboard_layout isn't set"),
+            ("renderer=opengl\n", "", "whether it draws the 3D card"),
+            ("renderer=opengl", "renderer=auto", "whether it draws the 3D card"),
+            ("svga_toadforce\nrenderer=opengl", "svga_s3\nvoodoo=true", "draws the 3D card"),
             ("CLS\n", "", "doesn't start with CLS"),
             ("CLS\n", "SET A=B\nCLS\n", "doesn't start with CLS"),
             ("GAME.EXE", "@mount d .", "has MOUNT"),
@@ -1451,7 +1471,6 @@ class Run(Tools):
             (lambda plan: plan["drives"]["C"].update(arg="Game"), "arg isn't a name"),
             (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
             (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
-            (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
             (
                 lambda plan: plan["setups"]["gl"].update(audio_peak=1),
                 "audio_peak isn't a bool",
@@ -2163,7 +2182,7 @@ class StateCache(Tools):
             ("video.voodoo.opengl", False, False),
         ):
             with self.subTest(path=path, value=value):
-                setup = {"toadforce_gl": False, "renderer": [path, value]}
+                setup = {"renderer": [path, value]}
                 self.assertIs(self.run.draws_with_opengl(setup), drawn)
 
     def test_a_changed_input_makes_a_new_state(self):
@@ -2433,10 +2452,6 @@ class Compare(Tools):
         saved = self.result("b")
         for change, why in (
             (lambda same: same["environment"].update(SDL_VIDEO_DRIVER="dummy"), "environment"),
-            (
-                lambda same: same["environment"].pop("RUST_DOS_TOADFORCE_GL_DETERMINISTIC"),
-                "environment",
-            ),
             (lambda same: same.update(plan="other"), "plan"),
             (lambda same: same.update(sdl="other"), "sdl"),
         ):
