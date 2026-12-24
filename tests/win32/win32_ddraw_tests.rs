@@ -4842,8 +4842,8 @@ fn the_dac_has_the_primarys_palette_while_it_has_one() {
 
 /// A program without a window sets an 8-bit mode on a desktop of 256
 /// colours that isn't on the screen yet: the DAC gets the system palette,
-/// and doesn't keep the text screen's colours. Windows has no such case,
-/// as its desktop is there before any program.
+/// and doesn't keep the text screen's colours. What Windows does there
+/// hasn't been probed.
 #[test]
 fn the_dac_doesnt_keep_the_text_screens_colors_in_an_8_bit_mode() {
     let (program, data) = program(&[USER32, DDRAW], &data(), |a, l| {

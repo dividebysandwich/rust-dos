@@ -52,9 +52,9 @@ left, runs the first game and "m" alone. So its log says what a game finds
 when no program has realized a palette since Windows started.
 
 All of it is from one display driver, the one Windows 98 SE has for the
-S3 ViRGE. No other card's was probed. The desktop is there before any
-program runs, so the probe can't ask what an 8-bit mode set from a text
-screen finds in the DAC.
+S3 ViRGE. No other card's was probed. The probe starts from the desktop,
+so it doesn't show what an 8-bit mode set from a text screen, over a raw
+VGA mode or over Glide finds in the DAC (#5326).
 
 What Windows 98 SE shows:
 
@@ -76,9 +76,10 @@ What Windows 98 SE shows:
 - AnimatePalette writes the entries from the lowest it changes to the
   highest, the one between them that it doesn't change too, and no others.
 - In exclusive mode, SetPalette(NULL) on the primary surface, and releasing
-  the surface, put the system palette in the DAC at once. Releasing a lost
-  surface doesn't, also once its own mode is back, and neither call does
-  after DDSCL_NORMAL. Restore writes nothing to the DAC.
+  the surface, put the system palette in the DAC at once. Neither does
+  after DDSCL_NORMAL. Releasing a surface that another 8-bit mode lost
+  writes nothing, in that mode or with its own mode back, and nor does
+  releasing or restoring one in its own mode after a high-colour one.
 - Setting the mode the display has writes nothing to the DAC and doesn't
   lose the primary surface, in exclusive mode or not.
 - Another 8-bit mode writes the colours again that Windows wrote last,
@@ -98,7 +99,9 @@ What Windows 98 SE shows:
   free either.
 
 The counts in "after 1.5 s" and "0.5 s on" (paints, WM_PALETTECHANGED and
-WM_QUERYNEWPALETTE, a byte each) can change from run to run.
+WM_QUERYNEWPALETTE, a byte each) can change from run to run. So can the
+palette that the system palette has at "back" in the game with GDI palettes
+alone, on the desktop of 16 bits a pixel: the launcher's or the game's.
 
 In an 8-bit mode the built-in Windows writes the DAC, and leaves it alone,
 at the same steps up to where a game comes back from being minimized. What

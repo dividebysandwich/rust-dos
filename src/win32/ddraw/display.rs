@@ -393,8 +393,10 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     // own, so the palette goes there now: Restore doesn't show it. Two
     // more cases take this path. After RestoreDisplayMode on a
     // high-colour desktop Windows 98 SE has the system palette until the
-    // game sets its own. After Glide or a raw VGA mode it hasn't been
-    // probed, and the DAC gets what `give_back` shows then.
+    // game sets its own. After Glide it hasn't been probed, and the DAC
+    // gets what `give_back` shows then. A raw VGA mode, not probed
+    // either, ends exclusive mode (`take_raw_vga`), so the system palette
+    // stays unless the program took exclusive mode again.
     if from_another && bpp == 8 && state(cpu).display.exclusive == owner {
         super::directdraw::show_primary_palette(cpu, owner);
     }
