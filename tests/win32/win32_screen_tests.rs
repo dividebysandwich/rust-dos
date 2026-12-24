@@ -4639,6 +4639,21 @@ fn with_cursors(cpu: &Cpu, at: &[(usize, usize)]) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// The pixels of the screen that drawing the cursors marks as drawn over
+/// the picture, and those that Windows' cursor set, by their index. The
+/// frame has marks of an earlier cursor, which go.
+fn cursor_marks(cpu: &Cpu) -> (Vec<usize>, Vec<usize>) {
+    let (width, height) = video::frame_size(&cpu.bus);
+    let mut frame = Frame::new(width, height);
+    frame.track_overlays(true);
+    frame.cursor_pixels = vec![7];
+    video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
+    let mask = frame.overlay_mask().unwrap();
+    let marked = (0..mask.len()).filter(|&at| mask[at] != 0).collect();
+    let set = frame.cursor_pixels.iter().map(|&at| at as usize).collect();
+    (marked, set)
+}
+
 /// The built-in Windows draws the cursor SetCursor set where the mouse
 /// is, on a desktop of 256 colours: the arrow's tip at the cursor's place
 /// is black and its inside white. ShowCursor(FALSE) takes it away.
@@ -4661,11 +4676,22 @@ fn the_cursor_shows(test: &str, board: Option<Board>) {
     assert_eq!(shown[1], [0xFF, 0xFF, 0xFF], "the arrow's inside");
     let background = shown[2];
     assert_ne!(background, [0xFF, 0xFF, 0xFF], "the background isn't white");
+    // The black pixels count as drawn over the picture like the white
+    // ones: a card's compositor and the upscalers go by that.
+    let (marked, set) = cursor_marks(&cpu);
+    let width = video::frame_size(&cpu.bus).0 as usize;
+    for (x, y) in [(100, 100), (101, 102)] {
+        assert!(marked.contains(&(y * width + x)), "({x}, {y}) is marked");
+        assert!(set.contains(&(y * width + x)), "({x}, {y}) is noted");
+    }
+    assert_eq!(marked, set, "the arrow inverts nothing");
+    assert!(!marked.contains(&(150 * width + 150)), "nothing beside it");
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
     assert_eq!(results(&cpu, data, 5)[4], u32::MAX, "ShowCursor(FALSE)");
     let hidden = with_cursors(&cpu, &points);
     assert_eq!(hidden[1], background, "no cursor over the window");
+    assert_eq!(cursor_marks(&cpu), (Vec::new(), Vec::new()), "nothing marked");
 }
 
 #[test]
