@@ -83,12 +83,16 @@ rust-dos-lock shared --name guest-probe-ne-names -- \
   starts past it, no name in it is found, whole ones included.
 - A program that imports a function by ordinal gets it from each of the
   variants tried. One that imports it by a name that isn't found starts
-  too. GetProcAddress doesn't find the name then, but the import holds an
-  address. What a call of it does is #5271's matter.
-- A program whose own table is cut, runs past the end of the file or
-  starts past it starts, from WinExec, from COMMAND.COM and from Win32's
-  CreateProcess. ExtractIcon, and Win32's ExtractIcon and ExtractIconEx,
-  find the icon of such programs and DLLs.
+  too. GetProcAddress doesn't find the name then. The import isn't null:
+  "an address" in the results means only that. What a call of it does is
+  #5271's matter.
+- A program whose own table lacks only the empty name, runs past the end
+  of the file or starts past it starts, from WinExec, from COMMAND.COM and
+  from Win32's CreateProcess. ExtractIcon, and Win32's ExtractIcon and
+  ExtractIconEx, find the icon of such programs and DLLs.
+
+`nresdll.dll` is marked for Windows 3.10. A library marked for 4.0, whose
+DllEntryPoint Windows finds by name, wasn't tried (#5279).
 
 The branch gives the same results but for the four programs started
 through COMMAND.COM, which write nothing within the 5 seconds that the
