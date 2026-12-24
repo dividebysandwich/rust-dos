@@ -3,7 +3,9 @@
  * for 60 ms, the second starts its call about 15 ms into that. A call
  * that waits takes 30 ms or more. The last lines: the lock released by
  * the second thread, and by the first one's end. Writes
- * C:\PRB\SYSCALLS.TXT. */
+ * C:\PRB\SYSCALLS.TXT. Built with MORE it calls another list, with
+ * Direct3D's methods in it, lets a thread that has the lock end with
+ * ExitThread, releases a locked surface, and writes C:\PRB\MORE.TXT. */
 #include <windows.h>
 #include <mmsystem.h>
 #include <ddraw.h>
@@ -35,13 +37,87 @@ static MSG msg;
 static DWORD dw, dw2;
 static void *ptr, *ptr2;
 
+#ifdef MORE
+#define LOG "C:\\PRB\\MORE.TXT"
+#else
+#define LOG "C:\\PRB\\SYSCALLS.TXT"
+#endif
+
 static void say(const char *t)
 {
-    FILE *f = fopen("C:\\PRB\\SYSCALLS.TXT", "a");
+    FILE *f = fopen(LOG, "a");
     fprintf(f, "%s\n", t);
     fclose(f);
 }
 
+#ifdef MORE
+#define CALLS(X) \
+    X(TranslateMessage(&down)) X(TranslateMessage(&quiet)) \
+    X(PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) \
+    X(LoadStringA(texts, text_id, text, 60)) \
+    X(SetTextColor(memory, dw++)) X(SetBkColor(memory, dw++)) \
+    X(GetSysColorBrush(COLOR_BTNFACE)) X(GetStockObject(NULL_PEN)) \
+    X(CharLowerA(text)) X(IsCharAlphaA('a')) X(OemToCharA("a", text)) \
+    X(CopyRect(&r1, &r2)) X(FillRect(memory, &r1, brush)) \
+    X(waveInGetNumDevs()) X(midiInGetNumDevs()) \
+    X(waveInGetDevCapsA(0, &wic, sizeof wic)) \
+    X(waveOutGetDevCapsW(0, &wcw, sizeof wcw)) \
+    X(midiOutGetDevCapsA(0, &moc, sizeof moc)) \
+    X(midiInGetDevCapsA(0, &mic, sizeof mic)) \
+    X(auxGetDevCapsA(0, &ac, sizeof ac)) \
+    X(mixerGetDevCapsA(0, &mc, sizeof mc)) \
+    X(joyGetDevCapsA(0, &jc, sizeof jc)) X(joyGetPos(0, &ji)) \
+    X(mciSendCommandA(MCI_ALL_DEVICE_ID, MCI_SYSINFO, MCI_SYSINFO_QUANTITY, (DWORD_PTR)&info)) \
+    X(mciSendCommandW(MCI_ALL_DEVICE_ID, MCI_SYSINFO, MCI_SYSINFO_QUANTITY, (DWORD_PTR)&info)) \
+    X(mciSendStringW(L"sysinfo all quantity", wide, 60, NULL)) \
+    X(mciExecute("sysinfo all quantity")) X(mciGetErrorStringA(257, text, 60)) \
+    X(PlaySoundW(NULL, NULL, 0)) X(sndPlaySoundW(NULL, 0)) \
+    X(waveOutGetVolume((HWAVEOUT)0, &dw2)) X(auxGetVolume(0, &dw2)) \
+    X(waveOutGetPosition(wave, &mm, sizeof mm)) \
+    X(waveOutPause(wave)) X(waveOutRestart(wave)) \
+    X(waveOutPrepareHeader(wave, &header, sizeof header)) \
+    X(waveOutWrite(wave, &header, sizeof header)) \
+    X(waveOutReset(wave)) \
+    X(waveOutUnprepareHeader(wave, &header, sizeof header)) \
+    X(midiOutShortMsg(midi, 0x4090)) X(midiOutReset(midi)) \
+    X(timeGetTime()) X(timeGetDevCaps(&tc, sizeof tc)) \
+    X(WaitForSingleObject(ended, 0)) X(GetPrivateProfileStringA("a", "b", "", text, 9, "C:\\A.INI")) \
+    X(IDirect3D2_AddRef(d3d)) X(IDirect3D2_Release(d3d)) \
+    X(IDirect3DDevice2_GetCaps(device, &hal, &hel)) \
+    X(IDirect3DDevice2_GetRenderState(device, D3DRENDERSTATE_ZENABLE, &dw2)) \
+    X(IDirect3DDevice2_SetRenderState(device, D3DRENDERSTATE_ZENABLE, 0)) \
+    X(IDirect3DDevice2_BeginScene(device)) \
+    X(IDirect3DDevice2_DrawPrimitive(device, D3DPT_TRIANGLELIST, D3DVT_TLVERTEX, corners, 3, 0)) \
+    X(IDirect3DDevice2_EndScene(device)) \
+    X(IDirect3DViewport2_Clear(view, 1, (D3DRECT *)&whole, D3DCLEAR_TARGET))
+
+BOOL WINAPI mciExecute(LPCSTR);
+static MSG down;
+static HMODULE texts;
+static UINT text_id;
+static WCHAR wide[64];
+static WAVEINCAPSA wic;
+static WAVEOUTCAPSW wcw;
+static MIDIOUTCAPSA moc;
+static MIDIINCAPSA mic;
+static AUXCAPSA ac;
+static MIXERCAPSA mc;
+static JOYCAPSA jc;
+static JOYINFO ji;
+static MCI_SYSINFO_PARMSA info;
+static HWAVEOUT wave;
+static HMIDIOUT midi;
+static MMTIME mm;
+static TIMECAPS tc;
+static char silence[2000];
+static WAVEHDR header = {silence, sizeof silence};
+static IDirect3D2 *d3d;
+static IDirect3DDevice2 *device;
+static IDirect3DViewport2 *view;
+static D3DDEVICEDESC hal, hel;
+static D3DTLVERTEX corners[3];
+static RECT whole = {0, 0, 640, 480};
+#else
 #define CALLS(X) \
     X(wsprintfA(text, "%d", 5)) X(CharUpperA(text)) X(CharNextA(text)) \
     X(lstrlenA(text)) X(SetRect(&r1, 0, 0, 5, 5)) \
@@ -116,6 +192,8 @@ static void say(const char *t)
     X(WinHelpA(NULL, NULL, HELP_QUIT, 0)) \
     X(RegOpenKeyExA(HKEY_CLASSES_ROOT, "nono", 0, KEY_READ, &hk))
 
+#endif
+
 static BYTE msgkeys[256];
 static MSG quiet;
 static DEVMODEA mode;
@@ -179,8 +257,92 @@ static DWORD WINAPI leaver(LPVOID unused)
     d.dwSize = sizeof d;
     IDirectDrawSurface_Lock(back, NULL, &d, DDLOCK_WAIT, NULL);
     Sleep(60);
+#ifdef MORE
+    ExitThread(0);
+#endif
     return 0;
 }
+
+#ifdef MORE
+static void set_up(void)
+{
+    static const char *const files[] = {"COMDLG32.DLL", "SHELL32.DLL"};
+    WAVEFORMATEX f = {WAVE_FORMAT_PCM, 1, 11025, 11025, 1, 8, 0};
+    D3DVIEWPORT2 v = {sizeof v, 0, 0, 640, 480, -1, 1, 2, 2, 0, 1};
+    char line[200];
+    int i;
+
+    down.hwnd = window;
+    down.message = WM_KEYDOWN;
+    down.wParam = 'A';
+    down.lParam = 0x1E0001;
+    for (i = 0; i < 2 && !text_id; i++) {
+        UINT id;
+        texts = LoadLibraryA(files[i]);
+        for (id = 1; id < 9000 && !text_id; id++)
+            if (LoadStringA(texts, id, text, 60))
+                text_id = id;
+    }
+    info.dwRetSize = sizeof wide;
+    info.lpstrReturn = (char *)wide;
+    info.wDeviceType = MCI_DEVTYPE_CD_AUDIO;
+    waveOutOpen(&wave, WAVE_MAPPER, &f, 0, 0, 0);
+    midiOutOpen(&midi, MIDI_MAPPER, 0, 0, 0);
+    mm.wType = TIME_BYTES;
+    hal.dwSize = hel.dwSize = sizeof hal;
+    IDirectDraw_QueryInterface(dd, &IID_IDirect3D2, (void **)&d3d);
+    IDirect3D2_CreateDevice(d3d, &IID_IDirect3DHALDevice, back, &device);
+    if (device) {
+        IDirect3D2_CreateViewport(d3d, &view, NULL);
+        IDirect3DDevice2_AddViewport(device, view);
+        IDirect3DViewport2_SetViewport2(view, &v);
+        IDirect3DDevice2_SetCurrentViewport(device, view);
+    }
+    for (i = 0; i < 3; i++) {
+        corners[i].sx = i == 1 ? 20 : 10;
+        corners[i].sy = i == 2 ? 20 : 10;
+        corners[i].sz = 0;
+        corners[i].rhw = 1;
+        corners[i].color = 0xFFFFFFFF;
+    }
+    sprintf(line, "string %u, wave %s, midi %s, device %s", text_id,
+            wave ? "there" : "missing", midi ? "there" : "missing",
+            device ? "there" : "missing");
+    say(line);
+}
+
+/* A locked surface is released: whether a call still waits. */
+static void release_locked(void)
+{
+    IDirectDrawSurface *s = NULL;
+    DDSURFACEDESC d;
+    char line[200];
+    HRESULT hr;
+    memset(&d, 0, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+    d.dwWidth = d.dwHeight = 64;
+    IDirectDraw_CreateSurface(dd, &d, &s, NULL);
+    if (!s)
+        return;
+    memset(&d, 0, sizeof d);
+    d.dwSize = sizeof d;
+    hr = IDirectDrawSurface_Lock(s, NULL, &d, DDLOCK_WAIT, NULL);
+    for (op = 0; op < COUNT; op++)
+        if (!strncmp(names[op], "FillRect", 8))
+            break;
+    ResetEvent(ended);
+    sprintf(line, "Lock gives %08lX, Release %lu", (long)hr,
+            IDirectDrawSurface_Release(s));
+    say(line);
+    SetEvent(go);
+    Sleep(100);
+    sprintf(line, "FillRect in the other thread after it: %s, %ld ms",
+            WaitForSingleObject(ended, 0) ? "still waits" : "returned", took);
+    say(line);
+}
+#endif
 
 static long hold(int o, HRESULT *off)
 {
@@ -250,6 +412,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     d.dwSize = sizeof d;
     d.dwFlags = DDSD_CAPS | DDSD_BACKBUFFERCOUNT;
     d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
+#ifdef MORE
+    d.ddsCaps.dwCaps |= DDSCAPS_3DDEVICE;
+#endif
     d.dwBackBufferCount = 1;
     IDirectDraw_CreateSurface(dd, &d, &front, NULL);
     c.dwCaps = DDSCAPS_BACKBUFFER;
@@ -259,6 +424,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     sprintf(line, "surface %s, sound %s", back ? "there" : "missing",
             sound ? "there" : "missing");
     say(line);
+#ifdef MORE
+    set_up();
+#endif
     t = CreateThread(NULL, 0, second, NULL, 0, &id);
     for (o = 0; o < COUNT; o++) {
         long ms;
@@ -276,6 +444,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                       "gives %08lX", ms, (long)off);
         say(line);
     }
+#ifdef MORE
+    release_locked();
+#endif
     t = CreateThread(NULL, 0, leaver, NULL, 0, &id);
     Sleep(20);
     {

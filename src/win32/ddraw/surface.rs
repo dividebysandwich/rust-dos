@@ -36,7 +36,7 @@ use super::{
     DDERR_WRONGMODE, Format, Object, V_SURFACE1, V_SURFACE3, V_SURFACE4, V_SURFACE7, display,
     palette, state, voodoo,
 };
-use super::system_lock;
+use super::system_lock::{self, Woken};
 use crate::cpu::Cpu;
 use crate::video::dxt;
 use crate::win32::TRAP;
@@ -3144,9 +3144,9 @@ pub fn get_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(DD_OK)
 }
 
-/// Let go of the surface `id`'s DC, if it has one: whether that freed the
-/// system's lock, or None if it had none.
-fn end_dc(cpu: &mut Cpu, id: u32) -> Option<bool> {
+/// Let go of the surface `id`'s DC, if it has one: who that let go on, as
+/// `system_lock::release` gives it, or None if it had none.
+fn end_dc(cpu: &mut Cpu, id: u32) -> Option<Woken> {
     let s = state(cpu).surface(id).cloned()?;
     if s.dc == 0 {
         return None;
@@ -3169,19 +3169,23 @@ fn end_dc(cpu: &mut Cpu, id: u32) -> Option<bool> {
 
 /// ReleaseDC(this, dc).
 pub fn release_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let freed = hr!(let_dc_go(cpu, args));
+    system_lock::done(cpu, freed)
+}
+
+/// ReleaseDC's work: what `system_lock::done` needs at the end of the call.
+pub fn let_dc_go(cpu: &mut Cpu, args: &[u32]) -> Result<Woken, u32> {
     // Windows 98's DirectDraw releases the surface's DC whatever handle
     // it is given: Adrenix passes the address of its HDC variable, and
     // its cockpit surfaces would stay busy for good otherwise.
     let [this, _dc] = args[..] else {
-        return Some(DDERR_INVALIDPARAMS);
+        return Err(DDERR_INVALIDPARAMS);
     };
-    let (_, id) = hr!(surface_of(cpu, this));
-    let Some(freed) = end_dc(cpu, id) else {
-        return Some(DDERR_NODC);
-    };
+    let (_, id) = surface_of(cpu, this)?;
+    let freed = end_dc(cpu, id).ok_or(DDERR_NODC)?;
     shown(cpu, id);
     changed(cpu, id);
-    system_lock::done(cpu, freed)
+    Ok(freed)
 }
 
 /// GetSurfaceFromDC(this, dc, out).

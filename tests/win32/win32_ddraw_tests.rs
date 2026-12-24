@@ -8102,6 +8102,8 @@ enum Held {
     /// The back and the front buffer, locked. The back buffer's Unlock
     /// comes before the main thread lets go.
     Both,
+    /// The back buffer, locked again right after its Unlock.
+    Again,
 }
 
 /// What its second thread calls.
@@ -8226,6 +8228,7 @@ fn system_lock_program(held: Held, second: Second) -> (Vec<u8>, u32) {
             Held::Dc => com(a, BACK, S_GET_DC, &[Arg::At(SURFACE_DC)])?,
             Held::SystemMemory => com(a, OFFSCREEN, S_LOCK, &lock(DDLOCK_WAIT))?,
             Held::Front => com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT | DDLOCK_NOSYSLOCK))?,
+            Held::Again => com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?,
             Held::Both => {
                 com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
                 com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT))?;
@@ -8243,6 +8246,13 @@ fn system_lock_program(held: Held, second: Second) -> (Vec<u8>, u32) {
             Held::Dc => com(a, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
             Held::SystemMemory => com(a, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?,
             Held::Front | Held::Both => com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Again => {
+                com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+                com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
+                a.mov(dword_ptr(l.at(LETTING_GO)), 2)?;
+                sleep(a, 20)?;
+                com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            }
         }
         sleep(a, 20)?;
         finish(a, l)
@@ -8280,6 +8290,8 @@ fn another_threads_calls_wait_while_a_surface_is_locked() {
     assert!(second_waits("nosyslock_front", Held::Front, focus));
     // The first of two Unlocks doesn't free the lock.
     assert!(second_waits("two_focus", Held::Both, focus));
+    // A waiting thread gets in between two holds.
+    assert!(second_waits("again_focus", Held::Again, focus));
 }
 
 #[test]

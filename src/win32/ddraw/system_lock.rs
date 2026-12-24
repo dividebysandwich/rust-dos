@@ -138,19 +138,33 @@ pub fn hold(cpu: &mut Cpu, id: u32, flags: u32) {
     }
 }
 
-/// The surface `id` isn't locked any more, or its DC is gone: whether the
-/// mutex changed hands.
-pub fn release(cpu: &mut Cpu, id: u32) -> bool {
+/// The thread that waited for the mutex and can go on, if there is one: of
+/// several the first of the highest priority.
+pub type Woken = Option<u32>;
+
+/// The surface `id` isn't locked any more, or its DC is gone.
+pub fn release(cpu: &mut Cpu, id: u32) -> Woken {
     let_go(&mut cpu.bus.win32, |h| h.surface == id)
 }
 
-/// The end of a call that let go of the mutex if `freed`, with the result
-/// DD_OK: a waiting thread of a higher priority runs at once, or a program
-/// that locks again right away would keep it out.
-pub fn done(cpu: &mut Cpu, freed: bool) -> Option<u32> {
-    if freed {
+/// The end of a call that let the thread `woken` go on, with the result
+/// DD_OK: that thread runs at once if its priority isn't lower, or a program
+/// that locks again right away would keep it out for good.
+///
+/// On Windows 98 SE a thread of the same priority came in between 35 of 40
+/// holds of one that sleeps with the mutex, and 16 of one that doesn't
+/// (`holder.c`).
+pub fn done(cpu: &mut Cpu, woken: Woken) -> Option<u32> {
+    let mine = user32::current_tid(cpu);
+    let priority = |tid| {
+        let threads = cpu.bus.win32.processes.iter().flat_map(|p| &p.threads);
+        threads.filter(|t| t.id == tid).map(|t| t.priority).next()
+    };
+    if let Some(tid) = woken
+        && priority(tid) >= priority(mine)
+    {
         cpu.set_eax(DD_OK);
-        if thread::give_way_to_higher(cpu) {
+        if thread::give_way_to(cpu, tid) {
             return None;
         }
     }
@@ -172,21 +186,26 @@ pub fn holder(win32: &Win32) -> Option<u32> {
 
 /// End the holds that `which` picks. With the mutex free, or another
 /// thread's, the threads that wait for it make their calls again.
-fn let_go(win32: &mut Win32, which: impl Fn(&Hold) -> bool) -> bool {
+fn let_go(win32: &mut Win32, which: impl Fn(&Hold) -> bool) -> Woken {
     let before = holder(win32);
     win32.ddraw.system_lock.retain(|h| !which(h));
     if holder(win32) == before {
-        return false;
+        return None;
     }
+    let mut woken: Option<(i32, u32)> = None;
     for p in 0..win32.processes.len() {
         for t in 0..win32.processes[p].threads.len() {
             let wait = win32.processes[p].threads[t].wait.as_ref();
             if wait.is_some_and(|w| w.section == SECTION) {
                 thread::end_wait(win32, (p, t), 0);
+                let thread = &win32.processes[p].threads[t];
+                if woken.is_none_or(|(priority, _)| thread.priority > priority) {
+                    woken = Some((thread.priority, thread.id));
+                }
             }
         }
     }
-    true
+    woken.map(|(_, tid)| tid)
 }
 
 /// Whether a thread other than the running one holds the mutex.
