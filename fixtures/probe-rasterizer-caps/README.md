@@ -55,11 +55,10 @@ What rust-dos does differently:
 
 - It has Arial, Times New Roman and Courier New of Windows' TrueType
   fonts, and none of the others.
-- A Japanese system whose host has no Japanese TrueType font draws MS
-  Gothic from a font of fixed sizes: `GetFontData` and
-  `GetOutlineTextMetrics` fail for it, as for any raster font, while
-  `GetRasterizerCaps` still says that TrueType is there, for Arial and the
-  others.
+- MS Gothic and the other Japanese faces of a Japanese system
+  (`fixtures/probe-japanese-faces`) have no font file here, so
+  `GetFontData` fails for them, as for a raster font. Their
+  `GetOutlineTextMetrics` gives Windows' figures.
 - `GetGlyphOutline` gives bitmaps and metrics of the glyph upright and at
   its size, and fails for the outlines themselves (`GGO_NATIVE`) and for
   a matrix that turns or scales them.

@@ -1023,11 +1023,18 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let sans = face.eq_ignore_ascii_case(b"Helv")
         || face.eq_ignore_ascii_case(b"MS Shell Dlg")
         || face.eq_ignore_ascii_case(b"MS Sans Serif");
-    if sans && !win3 && h.point == 8 {
+    // The Japanese Windows' GUI font is MS UI Gothic, and these are MS Sans
+    // Serif there too (fixtures/probe-japanese-faces). DEFAULT_CHARSET has
+    // it drawn in Japanese (`gdi32::font`).
+    let japanese = nls::current(cpu).charset == nls::SHIFTJIS_CHARSET;
+    if sans && !win3 && h.point == 8 && !japanese {
         return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
     }
     let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
-        nls::current(cpu).charset
+        match nls::current(cpu).charset {
+            nls::SHIFTJIS_CHARSET => nls::DEFAULT_CHARSET,
+            charset => charset,
+        }
     } else {
         h.charset
     };

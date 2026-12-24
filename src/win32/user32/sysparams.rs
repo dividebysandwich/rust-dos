@@ -421,10 +421,14 @@ pub(crate) fn change_sys_colors(cpu: &mut Cpu, indices: &[u32], colors: &[u32]) 
 }
 
 /// The LOGFONTA of the screen's 8-point MS Sans Serif, bold or not, in
-/// the system locale's character set.
+/// the system locale's character set, or in DEFAULT_CHARSET on a Japanese
+/// Windows, which has the font drawn in Japanese (`gdi32::font`).
 pub fn sans_serif(cpu: &Cpu, bold: bool) -> Vec<u8> {
     let weight = if bold { 700 } else { 400 };
-    let charset = crate::win32::nls::current(cpu).charset;
+    let charset = match crate::win32::nls::current(cpu).charset {
+        crate::win32::nls::SHIFTJIS_CHARSET => crate::win32::nls::DEFAULT_CHARSET,
+        charset => charset,
+    };
     gdi32::font::logfont(-11, 0, weight, charset, 0x22, "MS Sans Serif")
 }
 
