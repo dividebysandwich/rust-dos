@@ -194,6 +194,9 @@ fn hold_for(cpu: &mut Cpu, surface: u32) {
 /// mutex while it waited. A thread that waited for the mutex runs first, if
 /// its priority isn't lower, as after an Unlock (`done`).
 pub fn wait_ended(win32: &mut Win32, tid: u32) {
+    if win32.ddraw.system_lock.is_empty() {
+        return;
+    }
     let woken = let_go(win32, |h| h.surface == IN_WAIT && h.tid == tid);
     if let Some(woken) = woken
         && priority(win32, woken) >= priority(win32, tid)
