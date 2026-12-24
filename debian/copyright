@@ -54,6 +54,15 @@ Copyright:
 License: GPL-2+
 
 Files:
+ crates/adlibgold/*
+ crates/audio-core/src/dsp.rs
+ src/disknoise.rs
+Copyright:
+ 2020-2026 The DOSBox Staging Team
+ 2026 the Rust-DOS authors
+License: GPL-2+
+
+Files:
  src/d86f.rs
  crates/soundblaster/src/awe32/*
 Copyright:
