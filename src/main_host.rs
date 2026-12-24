@@ -80,6 +80,14 @@ impl MainHost<'_, '_> {
         Ok((text, dir))
     }
 
+    /// Whether the game playing has a profile that only runs its
+    /// installer: what that installed belongs to the profile.
+    pub(crate) fn installs_game(&self) -> bool {
+        self.game.as_ref().and_then(|g| self.game_profile(&g.id).ok()).is_some_and(|(text, _)| {
+            rust_dos::make_config::installer_only(&text).is_some()
+        })
+    }
+
     /// The file the settings window saves to: the game's profile while one
     /// plays, else the configuration file.
     fn config_path(&self) -> Result<PathBuf, String> {
@@ -1175,6 +1183,65 @@ impl Host for MainHost<'_, '_> {
 
     fn add_disc_game(&mut self, game: &config_ui::DiscGame) -> Result<String, String> {
         game.save()
+    }
+
+    fn add_installer_game(
+        &mut self,
+        installer: &std::path::Path,
+        name: &str,
+        folder: &std::path::Path,
+    ) -> Result<String, String> {
+        let library = rust_dos::hostdirs::library_dir(self.saved.file.as_deref()).ok_or(
+            "Game profiles go beside the configuration file, and there is none (--no-config)",
+        )?;
+        let made = rust_dos::installer_game::profile(installer, name, folder, &library)?;
+        let id = made.save()?;
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Made the game profile {} for {}",
+            made.files[0].path.display(),
+            installer.display()
+        ));
+        Ok(id)
+    }
+
+    fn unfinished_install(
+        &mut self,
+        id: &str,
+    ) -> Option<Vec<rust_dos::win32::installed::InstalledItem>> {
+        let (text, dir) = self.game_profile(id).ok()?;
+        rust_dos::make_config::installer_only(&text)?;
+        let home = rust_dos::hostdirs::home_dir();
+        let config = config::parse(&text, &dir, home.as_deref());
+        let Some(mut c) = config.drive(2).cloned() else {
+            return Some(Vec::new());
+        };
+        // Where `games::overlay_drives` keeps what its installer writes.
+        if config.game_overlay && c.opts.overlay.is_none() {
+            c.opts.overlay = Some(games::saves_dir(&dir).join(id).join("C"));
+        }
+        Some(rust_dos::win32::installed::programs_on(self.cpu, &c))
+    }
+
+    fn finish_install(
+        &mut self,
+        id: &str,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<(), String> {
+        use rust_dos::make_config::LaunchFit;
+        let (text, dir) = self.game_profile(id)?;
+        match rust_dos::make_config::finish_install(&text, &item.launch()) {
+            LaunchFit::Added(new) => {
+                let path = dir.join(format!("{}.conf", id));
+                rust_dos::config::replace_file(&path, new.as_bytes())?;
+                let line = format!("[CONFIG] {} starts {}", path.display(), item.path);
+                self.cpu.bus.log_string(&line);
+                Ok(())
+            }
+            LaunchFit::HasLaunch | LaunchFit::OwnCommands => {
+                Err("The profile has changed and starts the game its own way".to_string())
+            }
+            LaunchFit::Unreadable(problem) => Err(problem),
+        }
     }
 
     fn current_directory(&self) -> String {

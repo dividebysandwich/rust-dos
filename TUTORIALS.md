@@ -735,7 +735,9 @@ window](#in-the-settings-window), after them).
    installs goes to `saves/enemy-infestation/C` in the configuration
    folder, and `installed` stays empty. **R** on the Games page deletes
    the install, and the next start runs the setup again.
-7. Find the game's program under `saves/enemy-infestation/C`
+7. When the setup has ended, Rust-DOS lists the programs it installed:
+   pick the one that starts the game. To do it on the command line
+   instead, find the game's program under `saves/enemy-infestation/C`
    (`Program Files/Enemy Infestation/EI.EXE` here), and run
    `make-config` again with it and `--force`:
 
@@ -778,8 +780,10 @@ The settings window makes the same profile without the command line:
    playing to save changes to that profile.
 
 When the almanac supplies the game's program, the profile starts it
-after installation. Otherwise each start runs the setup. Once the game
-is installed, finish the profile as step 7 says.
+after installation. Otherwise the window lists the installed programs
+once the setup has ended: pick the one that starts the game, and press
+**Enter**. The profile starts it from then on, so you can skip step 7.
+If you closed the list, press **Enter** on the game to see it again.
 
 The almanac's settings came from the game's name, so they are those for
 the game as a whole. To use those reported for your version, press

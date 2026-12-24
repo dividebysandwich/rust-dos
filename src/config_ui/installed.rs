@@ -8,20 +8,7 @@
 use super::draw::{self, Grid, Layout};
 use super::{ConfigUi, Hit, Host, Target, UiKey, fit};
 use crate::video::Frame;
-use crate::win32::installed::{InstalledGroup, InstalledItem};
-
-/// Windows' own programs that show a document: a setup's shortcut to one
-/// with a file to open is a Read Me or a help, not the game.
-const VIEWERS: [&str; 8] = [
-    "NOTEPAD.EXE",
-    "WRITE.EXE",
-    "WORDPAD.EXE",
-    "WINHELP.EXE",
-    "WINHLP32.EXE",
-    "MPLAYER.EXE",
-    "PBRUSH.EXE",
-    "MSPAINT.EXE",
-];
+use crate::win32::installed::{InstalledGroup, InstalledItem, game_programs};
 
 /// A row of the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,12 +23,15 @@ pub(super) enum Row {
 pub(super) struct Suggest {
     pub items: Vec<InstalledItem>,
     pub row: usize,
+    /// The game whose profile only runs its installer yet, by id and
+    /// name: the program goes into that profile, not a new one.
+    pub game: Option<(String, String)>,
 }
 
 impl ConfigUi {
     /// The first of the Games page's rows that is the section's.
     pub(super) fn installed_base(&self) -> usize {
-        self.games.len() + 1 + self.frontend.host_files as usize + self.disc_games as usize
+        self.games.len() + 1 + self.frontend.host_files as usize + 2 * self.disc_games as usize
             + self.restore_row().is_some() as usize
     }
 
@@ -103,33 +93,16 @@ impl ConfigUi {
         }
         host.remember_install(added);
         self.refresh_games(&*host);
-        // A shortcut that opens a document in Windows' own viewer (a Read
-        // Me in Notepad, a help file in WinHelp) isn't the game: the
-        // list has it, the offer doesn't.
-        let viewer = |i: &InstalledItem| {
-            let program = i.path.rsplit('\\').next().unwrap_or("");
-            !i.arguments.trim().is_empty()
-                && VIEWERS.iter().any(|v| program.eq_ignore_ascii_case(v))
-        };
-        let items: Vec<InstalledItem> = self
-            .installed
-            .iter()
-            .filter(|g| made(g))
-            .flat_map(|g| g.items.iter().filter(|i| i.program && !viewer(i)).cloned())
-            .collect();
-        // Its game first: a setup's own shortcuts (to set it up again or
-        // take it away) after the rest.
-        let mut items = items;
-        let setup = |i: &InstalledItem| {
-            let name = i.title.to_ascii_lowercase();
-            ["setup", "install", "uninst", "remove"]
+        // The list has the setup's documents too, the offer doesn't.
+        let items = game_programs(
+            self.installed
                 .iter()
-                .any(|w| name.contains(w))
-        };
-        items.sort_by_key(|i| setup(i));
+                .filter(|g| made(g))
+                .flat_map(|g| g.items.iter().cloned()),
+        );
         // Without a configuration file there is nowhere for a profile.
         if !items.is_empty() && host.can_add_games() {
-            self.suggest = Some(Suggest { items, row: 0 });
+            self.suggest = Some(Suggest { items, row: 0, game: None });
         }
     }
 
@@ -322,6 +295,29 @@ impl ConfigUi {
         }
     }
 
+    /// Ask which of the programs its installer put on C: starts the game
+    /// `id`, whose profile only runs that installer yet. False when it
+    /// has a start, or nothing is installed: there is nothing to ask. Nor
+    /// is there while the installer still runs.
+    pub fn show_unfinished(&mut self, id: &str, host: &mut dyn Host) -> bool {
+        if host.active_game().as_deref() == Some(id) {
+            return false;
+        }
+        let Some(items) = host.unfinished_install(id).filter(|i| !i.is_empty()) else {
+            return false;
+        };
+        self.show_page(super::Page::Games);
+        self.refresh_games(&*host);
+        let Some(row) = self.games.iter().position(|g| g.id == id) else {
+            return false;
+        };
+        self.row = row;
+        self.status = None;
+        let game = Some((id.to_string(), self.games[row].name.clone()));
+        self.suggest = Some(Suggest { items, row: 0, game });
+        true
+    }
+
     pub(super) fn suggest_key(&mut self, key: UiKey, host: &mut dyn Host) {
         let Some(suggest) = &mut self.suggest else {
             return;
@@ -331,12 +327,33 @@ impl ConfigUi {
             UiKey::Down => suggest.row = (suggest.row + 1).min(suggest.items.len() - 1),
             UiKey::Enter | UiKey::Char('y' | 'Y') => {
                 let item = suggest.items[suggest.row].clone();
+                let game = suggest.game.take();
                 self.suggest = None;
-                self.add_game(&item, host);
+                match game {
+                    None => self.add_game(&item, host),
+                    Some((id, name)) => match host.finish_install(&id, &item) {
+                        Ok(()) => {
+                            self.refresh_games(&*host);
+                            self.info(format!("{} is ready: Enter launches it", name));
+                        }
+                        Err(e) => self.error(e),
+                    },
+                }
+            }
+            UiKey::Char('i' | 'I') if suggest.game.is_some() => {
+                let game = suggest.game.take();
+                self.suggest = None;
+                if let Some((id, _)) = game {
+                    self.launch_selected(&id, host);
+                }
             }
             UiKey::Esc | UiKey::Char('n' | 'N') => {
+                let game = suggest.game.take();
                 self.suggest = None;
-                self.info("No profile made: Installed in Windows lists it");
+                match game {
+                    None => self.info("No profile made: Installed in Windows lists it"),
+                    Some(_) => self.info("Enter on the game asks for its program again"),
+                }
             }
             _ => {}
         }
@@ -347,17 +364,23 @@ impl ConfigUi {
         let cols = g.cols;
         let mut row = content.start + 1;
         let n = suggest.items.len();
-        let head = format!(
-            "The setup installed {} program{}.",
-            n,
-            if n == 1 { "" } else { "s" }
-        );
+        let head = match &suggest.game {
+            Some((_, name)) => format!("Which program starts {}?", name),
+            None => format!(
+                "The setup installed {} program{}.",
+                n,
+                if n == 1 { "" } else { "s" }
+            ),
+        };
         g.text_to(3, row, &fit(&head, cols - 6), draw::BRIGHT, cols - 3);
         row += 1;
         g.text_to(
             3,
             row,
-            "Add it to your games, as a profile to launch it and set it up?",
+            match &suggest.game {
+                Some(_) => "These are installed. The game starts with the one you pick.",
+                None => "Add it to your games, as a profile to launch it and set it up?",
+            },
             draw::TEXT,
             cols - 3,
         );
@@ -392,7 +415,10 @@ impl ConfigUi {
         g.text_to(
             3,
             row,
-            "The new profile starts it with:",
+            match &suggest.game {
+                Some(_) => "Its profile starts it with:",
+                None => "The new profile starts it with:",
+            },
             draw::DIM,
             cols - 3,
         );
@@ -402,7 +428,10 @@ impl ConfigUi {
         g.text_to(
             3,
             row + 2 + lines.len(),
-            "Enter: add it to your games    Esc: not now",
+            match &suggest.game {
+                Some(_) => "Enter: use it    I: run the installer again    Esc: not now",
+                None => "Enter: add it to your games    Esc: not now",
+            },
             draw::DIM,
             cols - 3,
         );

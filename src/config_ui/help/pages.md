@@ -89,8 +89,9 @@ doesn't switch profiles. Press **Enter** to start one.
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
 - *+ Install a game from its CD images*: makes a profile from a folder
-  with a game's CD images, with the settings the almanac has for it.
-  Its first start runs the setup.
+  with them, with the almanac's settings. Its first start installs.
+- *+ Install a game from an installer file*: the same for a game that
+  comes as a `SETUP.EXE` or a download, with no CD.
 - *Restore known-good settings*: shown while the configuration in use
   no longer has the settings its metadata says the game was validated
   with. **Enter** lists what differs and asks; **Enter** again writes
@@ -148,6 +149,25 @@ Pick a game's package (a zip or 7z archive, or a folder with a
 `goggame-*.info` file), or a DOSBox `.conf` file. The game becomes a
 profile with its settings, drives, CD images and manuals, and **Enter**
 on the Games page launches it.
+
+# Install a game from an installer file {#installer-game}
+
+Pick the installer, such as `SETUP.EXE` or `INSTALL.BAT`. Unpack a zip
+first: an installer often needs the files beside it.
+
+- **Game's name**: what the Games page lists it as.
+- **Install into**: an empty folder for the game, which becomes its
+  **C:**. It is made if it isn't there. *Browse...* picks another.
+- **Install** makes the profile and runs the installer. Its folder is
+  **D:**, and stays as it is: what an installer writes there goes to the
+  game's saves. If it asks for a drive, take **C**.
+
+When the installer has ended, the window lists the programs it
+installed. Pick the one that starts the game: from then on **Enter** on
+the game starts it. To be asked again later, press **Enter** on the game.
+
+Keep the installer's folder where it is: the game doesn't start when the
+folder of one of its drives is missing.
 
 # Install a game from its CD images {#disc-game}
 
