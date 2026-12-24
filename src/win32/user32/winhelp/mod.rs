@@ -423,6 +423,17 @@ fn free(cpu: &mut Cpu, v: Viewer) {
     }
 }
 
+/// lfHeight of a font of `half_points`. A font without a size, as the
+/// links in the help of Activision's Atari 2600 Action Pack have, gets
+/// GDI's default height, by lfHeight 0: Windows 98 SE draws them 15 pixels
+/// high (#5254, fixtures/probe-winhelp-font-size).
+fn font_height(half_points: u8) -> i32 {
+    match half_points {
+        0 => 0,
+        n => -layout::pixels(n as i32).max(1),
+    }
+}
+
 /// The font of the file's font `n`, made if it isn't yet.
 fn font(cpu: &mut Cpu, n: u16) -> u32 {
     let Some(v) = viewer(cpu) else {
@@ -453,7 +464,7 @@ fn font(cpu: &mut Cpu, n: u16) -> u32 {
         5 => 0x50,
         _ => 0,
     };
-    let height = -layout::pixels(f.half_points as i32).max(1);
+    let height = font_height(f.half_points);
     let weight = if f.bold { 700 } else { 400 };
     let mut log = gdi32::font::logfont(height, 0, weight, 0, family, face);
     log[20] = f.italic as u8;
@@ -1321,6 +1332,28 @@ pub fn topic_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::menu::{self, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED};
+
+    /// A font of the file without a size is as high as GDI's default, not
+    /// one pixel: the links in the Atari 2600 Action Pack's help are 15
+    /// pixels high on Windows 98 SE (fixtures/probe-winhelp-font-size).
+    #[test]
+    fn a_font_without_a_size_has_gdis_default_height() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::init(&mut cpu);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let mut height = |half_points: u8| {
+            let log = gdi32::font::logfont(font_height(half_points), 0, 400, 0, 0x20, "Arial");
+            let font = gdi32::Font { log };
+            let font = gdi32::add(&mut cpu, gdi32::Kind::Font { font });
+            gdi32::dc::select_object(&mut cpu, &[hdc, font]);
+            let mut r = Rect::default();
+            let flags = text::DT_SINGLELINE | text::DT_CALCRECT;
+            text::draw_text_bytes(&mut cpu, hdc, b"Keys", &mut r, flags)
+        };
+        assert!(height(0) >= 15 && height(0) < 20, "{}", height(0));
+        // 10 points.
+        assert_eq!(font_height(20), -13);
+    }
 
     /// Windows 98 SE's WinHelp shows File, Edit, Bookmark, Options and
     /// Help over a Windows 3.1 help file's buttons, with these items,

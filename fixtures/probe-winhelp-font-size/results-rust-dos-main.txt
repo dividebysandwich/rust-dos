@@ -1,0 +1,12 @@
+96 pixels an inch
+frame 1, topic window's class MS_WINTOPIC
+rows 10 to 22, 13 high, columns 7 to 83
+rows 31 to 43, 13 high, columns 31 to 128
+rows 45 to 45, 1 high, columns 30 to 129
+rows 48 to 52, 5 high, columns 54 to 70
+rows 55 to 76, 22 high, columns 30 to 138
+rows 79 to 95, 17 high, columns 30 to 96
+rows 100 to 112, 13 high, columns 31 to 73
+rows 114 to 114, 1 high, columns 30 to 74
+rows 121 to 137, 17 high, columns 30 to 149
+done
