@@ -945,23 +945,33 @@ pub mod tests {
     /// Make `name` a link to the folder `to`. False where the host won't.
     pub(crate) fn link_folder(to: &Path, name: &Path) -> bool {
         #[cfg(unix)]
-        return std::os::unix::fs::symlink(to, name).is_ok();
+        let made = std::os::unix::fs::symlink(to, name).is_ok();
         // A junction needs no rights. After a `/` mklink reads an option.
         #[cfg(windows)]
-        return std::process::Command::new("cmd")
+        let made = std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
             .args([name, to].map(|path| path.display().to_string().replace('/', "\\")))
             .output()
             .is_ok_and(|done| done.status.success());
+        made || no_link(name)
     }
 
     /// Make the link `name` to the file `to`, there or not, and whether it
     /// could be: Windows needs a right for it.
     pub(crate) fn link_file(to: &Path, name: &Path) -> bool {
         #[cfg(unix)]
-        return std::os::unix::fs::symlink(to, name).is_ok();
+        let made = std::os::unix::fs::symlink(to, name).is_ok();
         #[cfg(windows)]
-        return std::os::windows::fs::symlink_file(to, name).is_ok();
+        let made = std::os::windows::fs::symlink_file(to, name).is_ok();
+        made || no_link(name)
+    }
+
+    /// Say in the output, which the test harness would keep from a macro,
+    /// that a test goes no further.
+    fn no_link(name: &Path) -> bool {
+        let test = std::thread::current().name().unwrap_or("a test").to_string();
+        let _ = writeln!(io::stderr(), "SKIPPED {test}: no link {} here", name.display());
+        false
     }
 
     /// A disk that Windows mounts in a folder is this computer's.
