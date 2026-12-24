@@ -333,12 +333,12 @@ fn unalias(cpu: &mut Cpu, i: usize) {
         }
         return;
     }
-    let mapped: Vec<(u32, u32)> = with_memory(cpu, a.owner, |m, bus| {
+    let mapped: Vec<(u32, u32, bool)> = with_memory(cpu, a.owner, |m, bus| {
         let mut mapped = Vec::new();
         for page in 0..a.pages {
             let at = a.window + page * PAGE;
             if let Some(e) = m.take_entry(bus, at).filter(|e| e & PRESENT != 0) {
-                mapped.push((page, e & !(PAGE - 1)));
+                mapped.push((page, e & !(PAGE - 1), e & WRITABLE != 0));
             }
         }
         m.unreserve(a.window);
@@ -347,11 +347,16 @@ fn unalias(cpu: &mut Cpu, i: usize) {
     .unwrap_or_default();
     let first = a.address & !(PAGE - 1);
     with_memory(cpu, a.source, |m, bus| {
-        for (page, frame) in mapped {
+        for (page, frame, writable) in mapped {
             let lin = first.wrapping_add(page * PAGE);
             let now = m.entry(bus, lin);
             if now.is_some_and(|e| e & PRESENT != 0 && e & !(PAGE - 1) == frame) {
                 crate::win32::memory::unpin(bus, m.cr3, lin);
+                // What 16-bit code wrote set the dirty bit of the window's
+                // entry only.
+                if writable {
+                    m.note_written(bus, lin);
+                }
             }
         }
     });
@@ -359,6 +364,16 @@ fn unalias(cpu: &mut Cpu, i: usize) {
     if selector != 0 {
         free_selector(cpu, selector);
     }
+}
+
+/// Whether a window (`alias`) may map the page at `lin` of the process
+/// `pid`: 16-bit code can write there, without the page's own entry
+/// saying so.
+pub fn windowed(win16: &super::State, pid: u32, lin: u32) -> bool {
+    win16.aliases.iter().any(|a| {
+        let first = a.address & !(PAGE - 1);
+        a.source == pid && lin.wrapping_sub(first) / PAGE < a.pages
+    })
 }
 
 /// The `pages` pages from `first` of the process `source`, which an

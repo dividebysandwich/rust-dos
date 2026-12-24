@@ -2794,11 +2794,13 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     // Its memory is no longer shared with the Win16 process's, and its
     // task there ends (flat thunks).
     let pid = cpu.bus.win32.processes[index].id;
+    // Its views' files are written while they, and the windows 16-bit
+    // code has on them, are there.
+    kernel32::process_ending(cpu, pid);
     crate::win16::flat::process_ending(cpu, pid);
     if pid == cpu.bus.win32.win16.pid {
         crate::win16::dos::free_pdbs(cpu);
     }
-    kernel32::process_ending(cpu, pid);
     let shown = shows_console(&cpu.bus.win32, &cpu.bus.win32.processes[index]);
     let process = cpu.bus.win32.processes.remove(index);
     if let Some(console) = process.console.0 {
@@ -2936,6 +2938,14 @@ pub fn peek_paged(cpu: &Cpu, lin: u32, data: &mut [u8]) -> Option<()> {
 /// `kept_page` first.
 pub fn poke_paged(cpu: &mut Cpu, lin: u32, data: &[u8]) -> Option<()> {
     debugger_tables(cpu)?.write(&mut cpu.bus, lin, data)
+}
+
+/// The debugger wrote the present page at `lin`: if it is a view's, its
+/// file gets the page as when the program writes there.
+pub fn poked(cpu: &mut Cpu, lin: u32) {
+    if let Some(memory) = debugger_tables(cpu) {
+        memory.note_written(&mut cpu.bus, lin);
+    }
 }
 
 /// Whether the page at `lin` is one of a program's own memory, which goes

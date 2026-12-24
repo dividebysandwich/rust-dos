@@ -605,8 +605,9 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (base, len) = (section.base, section.pages.len() as u32 * PAGE);
     if last {
         crate::win32::with_process(cpu, |p, bus| {
+            // The pages stay the mapping's.
             for page in (base..base + len).step_by(PAGE as usize) {
-                p.memory.unmap(bus, page);
+                p.memory.take_entry(bus, page);
             }
             p.memory.unreserve(base);
         });

@@ -796,6 +796,16 @@ impl Memory {
         self.set_entry(bus, lin, phys & !0xFFF | flags | PRESENT)
     }
 
+    /// The page at `lin`, if it is there, was written by another way than
+    /// its entry: set the entry's bits as a write through it does.
+    pub fn note_written(&self, bus: &mut Bus, lin: u32) {
+        if let Some(at) = self.entry_at(bus, lin)
+            && bus.read_32(at) & PRESENT != 0
+        {
+            written(bus, at);
+        }
+    }
+
     /// The physical address `lin` is mapped to, if it is.
     pub fn translate(&self, bus: &Bus, lin: u32) -> Option<u32> {
         let table = bus.read_32((self.cr3 + 4 * (lin >> 22)) as usize);

@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::win16::flat::windowed;
 use crate::win32::memory::{
     self, PAGE, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY, protection,
     protection_bits,
@@ -427,7 +428,8 @@ fn read_making_room(bus: &mut Bus, index: usize, lin: u32) -> bool {
 /// Pages stay that a process gave another protection (VirtualProtect),
 /// which reading them again would undo, pages a wave device of a process
 /// with a view plays from, which the device reads without a page fault,
-/// and pages held for the instruction that faults (`memory::hold`).
+/// pages that a window of 16-bit code maps too (`flat::windowed`), and
+/// pages held for the instruction that faults (`memory::hold`).
 /// Whether it gave any back. Every process must be in the list, and the
 /// TLB is the caller's to flush.
 pub fn evict(bus: &mut Bus, last_resort: bool) -> bool {
@@ -465,7 +467,11 @@ pub fn evict(bus: &mut Bus, last_resort: bool) -> bool {
             let playing = viewers
                 .iter()
                 .any(|&(pid, _, _)| crate::win32::winmm::wave::plays_from(bus, pid, lin, PAGE));
-            if changed || playing || memory::held(bus, phys) {
+            // 16-bit code goes on using the physical page.
+            let windowed = viewers
+                .iter()
+                .any(|&(pid, _, _)| windowed(&bus.win32.win16, pid, lin));
+            if changed || playing || windowed || memory::held(bus, phys) {
                 continue;
             }
             let entries: Vec<usize> = entries.into_iter().map(|(at, _)| at).collect();
@@ -559,8 +565,9 @@ fn save_written(bus: &mut Bus, s: usize, i: usize) -> bool {
 
 /// Write the pages of the section at `index` in the pool to its file, if
 /// it maps one it may write: those a view wrote, whose entries have the
-/// dirty bit. The bits are cleared once the pages are written, which
-/// leaves the TLB stale (`Win32::tlb_stale`).
+/// dirty bit, and those that 16-bit code may write through a window of
+/// its own (`flat::windowed`). The bits are cleared once the pages are
+/// written, which leaves the TLB stale (`Win32::tlb_stale`).
 pub(crate) fn write_back(bus: &mut Bus, index: usize) {
     /// How much goes in one call: DOS's count of the bytes it wrote has
     /// 16 bits.
@@ -571,13 +578,14 @@ pub(crate) fn write_back(bus: &mut Bus, index: usize) {
     let (Some((_, sft)), PAGE_READWRITE) = (section.file, section.protect) else {
         return;
     };
-    let viewers: Vec<&memory::Memory> = bus
+    let viewers: Vec<(u32, &memory::Memory)> = bus
         .win32
         .processes
         .iter()
         .filter(|p| section.viewed_by(p.id))
-        .map(|p| &p.memory)
+        .map(|p| (p.id, &p.memory))
         .collect();
+    let win16 = &bus.win32.win16;
     // The runs of pages to write: their offset in the file, their
     // contents and the entries that say they were written.
     let mut runs: Vec<(u32, Vec<u8>, Vec<usize>)> = Vec::new();
@@ -586,15 +594,17 @@ pub(crate) fn write_back(bus: &mut Bus, index: usize) {
             continue;
         }
         let offset = i as u32 * PAGE;
+        let lin = section.base + offset;
         let dirty: Vec<usize> = viewers
             .iter()
-            .filter_map(|m| m.entry_at(bus, section.base + offset))
+            .filter_map(|(_, m)| m.entry_at(bus, lin))
             .filter(|&at| {
                 let entry = bus.read_32(at);
                 entry & !0xFFF == phys && entry & DIRTY != 0
             })
             .collect();
-        if dirty.is_empty() {
+        let windowed = || viewers.iter().any(|&(pid, _)| windowed(win16, pid, lin));
+        if dirty.is_empty() && !windowed() {
             continue;
         }
         let mut page = vec![0; (section.size - offset).min(PAGE) as usize];
@@ -610,10 +620,15 @@ pub(crate) fn write_back(bus: &mut Bus, index: usize) {
         }
     }
     for (offset, data, entries) in runs {
-        bus.win32.paging.written_back += data.len().div_ceil(PAGE as usize) as u64;
         if !write_file_at(bus, sft, offset, &data) {
+            bus.log_string(&format!(
+                "[W32] {} bytes a view wrote couldn't be written to its file at {:X}",
+                data.len(),
+                offset
+            ));
             continue;
         }
+        bus.win32.paging.written_back += data.len().div_ceil(PAGE as usize) as u64;
         for at in entries {
             let entry = bus.read_32(at);
             bus.write_32(at, entry & !DIRTY);
