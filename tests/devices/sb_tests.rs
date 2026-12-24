@@ -731,10 +731,10 @@ fn ticks(units: u64, rate: u64) -> u64 {
 
 /// A reset that ends a high-speed command's transfer leaves the DSP's
 /// settings and command E2h's sequence as they were. The next one gives
-/// them their start values: blocks of 2,048 bytes, and 10,000 Hz on the
-/// SB 2.0 and SB Pro (fixtures/probe-dsp-identification). Before, E2h's
-/// sequence started over at the first reset, and the second one left the
-/// rate and the block size.
+/// them their start values: blocks of 2,048 bytes, 10,000 Hz and the
+/// speaker off (fixtures/probe-dsp-identification). Before, E2h's sequence
+/// started over at the first reset, and the second one left the rate and
+/// the block size. An SB16 reported its speaker on after either.
 #[test]
 fn a_reset_that_ends_a_high_speed_transfer_keeps_the_dsps_settings() {
     for model in [SbModel::Sb2, SbModel::SbPro2, SbModel::Sb16] {
@@ -749,10 +749,12 @@ fn a_reset_that_ends_a_high_speed_transfer_keeps_the_dsps_settings() {
         reset_dsp(&mut cpu.bus);
         assert_eq!(identify_dma(&mut cpu, 0x76).0, 0x8A, "{model:?}");
         program_dma1(&mut cpu.bus, 0x20000, 4000, true);
-        for byte in [0x40, 131, 0x48, 0xE7, 0x03, 0x90] {
+        for byte in [0xD1, 0x40, 131, 0x48, 0xE7, 0x03, 0x90] {
             dsp_write(&mut cpu.bus, byte); // 8000 Hz, blocks of 1000
         }
         reset_dsp(&mut cpu.bus);
+        dsp_write(&mut cpu.bus, 0xD8);
+        assert_eq!(dsp_read(&mut cpu.bus), 0xFF, "{model:?}: the speaker");
         let answer = identify_dma(&mut cpu, 0x27).0;
         assert_eq!(answer, 0x0C, "{model:?}: the second call's answer");
         assert_eq!(block_ticks(&mut cpu.bus), ticks(1000, 8000), "{model:?}");
@@ -760,29 +762,37 @@ fn a_reset_that_ends_a_high_speed_transfer_keeps_the_dsps_settings() {
         reset_dsp(&mut cpu.bus);
         let answer = identify_dma(&mut cpu, 0x76).0;
         assert_eq!(answer, 0x8A, "{model:?}: a first call's answer");
-        let rate = if model == SbModel::Sb16 { 8000 } else { 10_000 };
-        assert_eq!(block_ticks(&mut cpu.bus), ticks(2048, rate), "{model:?}");
+        assert_eq!(block_ticks(&mut cpu.bus), ticks(2048, 10_000), "{model:?}");
+        reset_dsp(&mut cpu.bus);
+        dsp_write(&mut cpu.bus, 0xD8);
+        assert_eq!(dsp_read(&mut cpu.bus), 0x00, "{model:?}: the speaker");
     }
 }
 
-/// Such a reset leaves the rate of an SB16's command 41h too. It used to
-/// fall back to the last time constant's, 11025 Hz here.
+/// Such a reset leaves the rate of an SB16's command 41h too, and its
+/// speaker as D3h set it. The next one replaces the rate. The first one used
+/// to go back to the last time constant's, and to report the speaker on.
 #[test]
 fn a_reset_that_ends_a_high_speed_transfer_keeps_the_sb16s_rate() {
     let mut bus = sb16();
     reset_dsp(&mut bus);
     program_dma1(&mut bus, 0x20000, 4000, true);
-    for byte in [0x41, 0x1F, 0x40, 0x48, 0xE7, 0x03, 0x90] {
+    for byte in [0xD3, 0x41, 0x1F, 0x40, 0x48, 0xE7, 0x03, 0x90] {
         dsp_write(&mut bus, byte); // 8000 Hz, blocks of 1000
     }
     reset_dsp(&mut bus);
+    dsp_write(&mut bus, 0xD8);
+    assert_eq!(dsp_read(&mut bus), 0x00, "the speaker");
     assert_eq!(block_ticks(&mut bus), ticks(1000, 8000));
+    reset_dsp(&mut bus);
+    assert_eq!(block_ticks(&mut bus), ticks(2048, 10_000));
 }
 
 /// A driver sets bit 0 of the reset port, waits and clears it. A 91h block
-/// that ends in that wait ran as the reset started, so the DSP keeps its
-/// settings. Looking for the transfer only at the end took this for an
-/// ordinary reset, with blocks of 2048 and the speaker off.
+/// that ran as the reset started makes the DSP keep its settings. A real
+/// DSP stands still in that wait. Here the block goes on and can end, and
+/// looking for it only at the end took this for an ordinary reset, with
+/// blocks of 2048 and the speaker off.
 #[test]
 fn a_high_speed_block_that_ends_while_the_reset_is_held_keeps_the_settings() {
     let mut bus = sb_pro();

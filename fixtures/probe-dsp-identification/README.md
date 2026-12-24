@@ -44,18 +44,25 @@ versions the DSP makes each answer from two values that it keeps, and an
 ordinary reset gives both their start values again, as a power-on does.
 There is none of 2.01 and 3.00, which rust-dos's `sb2` and `sbpro1` give.
 
-The ordinary reset also gives the block size its start value, 2,048
-bytes, in all four versions. 2.02 and 3.02 set the time constant to 9Ch
-(10,000 Hz) too. What 4.05 and 4.13 do to the rate wasn't worked out.
-rust-dos's SB16 keeps the last time constant's rate at an ordinary reset,
-and drops one set with command 41h or 42h.
+The ordinary reset gives other settings their start values too, in all
+four versions: blocks of 2,048 bytes, a rate of 10,000 Hz (time constant
+9Ch) and the speaker off, which command D8h reports as 00h. 4.05 and 4.13
+keep one rate, which 40h, 41h and 42h all set, so the reset replaces one
+from any of them.
 
-Some resets aren't ordinary: the firmware then leaves the two values, the
-block size and the time constant alone, so the sequence goes on. In all
-four versions that is a reset that ends a high-speed transfer (90h, 91h,
-98h or 99h), and one that ends the DSP's MIDI UART mode (34h to 37h).
+Some resets aren't ordinary: the firmware then leaves all of these alone,
+so the sequence goes on. It tells them by a mark in the DSP's RAM, which it
+clears, so the next reset is an ordinary one. In all four versions the mark
+is there while a high-speed transfer (90h, 91h, 98h or 99h) runs and in the
+DSP's MIDI UART mode (34h to 37h). In 4.05 and 4.13 it seems to be there in
+the MPU-401's UART mode too, which no real card has confirmed.
+
+What counts is the moment the reset begins. The DSP is a microcontroller of
+the 8051 family, whose reset leaves its RAM as it is (Philips
+Semiconductors, 80C51 family hardware description, March 1995, "Reset").
+
 rust-dos does this for high-speed transfers. It doesn't have commands 34h
-to 37h.
+to 37h, and a reset in the MPU-401's UART mode is an ordinary one (#5278).
 
 ## Results
 

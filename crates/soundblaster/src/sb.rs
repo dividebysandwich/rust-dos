@@ -320,9 +320,9 @@ fn busy_slot(slot: u64) -> bool {
     picked(slot) && !picked(slot.wrapping_sub(1))
 }
 
-/// The time constant's rate and the block size that a power-on and an
-/// ordinary reset give the DSP. The rate is that of the DSPs 2.02 and 3.02,
-/// time constant 9Ch, and holds for the SB 2.0 and SB Pro.
+/// The rate and the block size that a power-on and an ordinary reset give
+/// the DSPs 2.02, 3.02, 4.05 and 4.13 (fixtures/probe-dsp-identification).
+/// The SB 2.0's 2.01 and the first SB Pro's 3.00 are taken to do the same.
 const START_RATE: u32 = 10_000;
 const START_BLOCK: u32 = 0x800;
 
@@ -341,12 +341,8 @@ impl SoundBlaster {
             params_needed: 0,
             read_buf: VecDeque::new(),
             test_reg: 0,
-            speaker_on: config.model.is_sb16(),
-            tc_rate: if config.model.is_sb16() {
-                11025
-            } else {
-                START_RATE
-            },
+            speaker_on: false,
+            tc_rate: START_RATE,
             sb16_rate: None,
             block_size: START_BLOCK,
             transfer: None,
@@ -402,27 +398,20 @@ impl SoundBlaster {
         // A reset in high-speed mode is how a driver leaves it. Creative's
         // hardware programming guide says it restores the DSP's parameters
         // to what they were before the mode began, and the DSP took no
-        // command since, so the speaker keeps its setting here. The
-        // firmware of real cards leaves the time constant, the block size
-        // and command E2h's sequence alone too, on the SB16 as well, and
-        // gives them their start values at any other reset
-        // (fixtures/probe-dsp-identification). What the SB16 does to its
-        // rate at those isn't known: here it drops one set with 41h or 42h
-        // and goes back to the last time constant's. The transfer, the
-        // pending IRQ and the read buffer go as on any reset, and the DSP
-        // answers AAh, as DOSBox-X does.
-        let sb16 = self.config.model.is_sb16();
-        if sb16 || !high_speed_command {
-            self.speaker_on = sb16;
-        }
+        // command since. The firmware of real cards leaves the rate, the
+        // block size, the speaker's setting and command E2h's sequence
+        // alone, on the SB16 as well, and gives them their start values at
+        // an ordinary reset (fixtures/probe-dsp-identification). An SB16's
+        // speaker setting shows only in command D8h's answer. The transfer,
+        // the pending IRQ and the read buffer go as on any reset, and the
+        // DSP answers AAh, as DOSBox-X does.
         if high_speed_command {
             self.e2_pending = None;
         } else {
+            self.speaker_on = false;
             self.block_size = START_BLOCK;
+            self.tc_rate = START_RATE;
             self.sb16_rate = None;
-            if !sb16 {
-                self.tc_rate = START_RATE;
-            }
             self.restart_dma_identification();
         }
         self.in_command = None;
@@ -707,7 +696,8 @@ impl SoundBlaster {
             0x5 => self.mixer_write(value),
             0x6 => {
                 // The transfer that runs as the reset starts says which
-                // kind it is: a 91h or 99h block can end before the 0 comes.
+                // kind it is: a real DSP stands still from here to the 0.
+                // Here a 91h or 99h block can end in between.
                 if value & 1 != 0 {
                     let high_speed = self.high_speed_command() || self.reset_stage == 2;
                     self.reset_stage = if high_speed { 2 } else { 1 };
