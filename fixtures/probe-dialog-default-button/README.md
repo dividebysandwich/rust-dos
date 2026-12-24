@@ -7,7 +7,8 @@ from templates in memory, logs the WM_GETDLGCODE and BM_SETSTYLE that the
 controls get while each opens, the look of the push buttons, the focus and
 DM_GETDEFID, then presses a key and logs the WM_COMMAND it makes. The cases
 vary the buttons, what WM_INITDIALOG returns and does with the focus, and
-the control that has the focus. `sheet.c` does the same with one page of a
+the control that has the focus, and put a dialog with buttons into another
+one. `sheet.c` does the same with one page of a
 wizard and of a property sheet. `def16.c` has the main cases of `defbtn.c`
 in a 16-bit program.
 
@@ -26,11 +27,21 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
 - With the focus on any other control, the template's default button keeps
   the look, and Enter presses it. A check box and an owner-drawn button
   count as other controls.
+- A button that already has the look as it gets the focus loses it, and
+  DM_GETDEFID's button gets it: WM_INITDIALOG gave it the look or sent
+  WM_NEXTDLGCTL, or the button is a default one in a child dialog.
+- If the button's WM_SETFOCUS moves the focus on, the button gets the look
+  all the same, and Enter presses what DM_GETDEFID names.
 - If WM_INITDIALOG returns FALSE, no look changes, whatever it did with
   SetFocus. WM_NEXTDLGCTL moves the look by itself.
+- A dialog with DS_CONTROL, child or not, doesn't move the focus or a look
+  as it opens, whatever its WM_INITDIALOG returns. A child dialog without
+  DS_CONTROL takes the focus and follows the rules above for its own
+  buttons.
 - In a program whose header expects Windows 3.x, 16-bit or 32-bit, a push
   button that gets the focus gets the look and Enter presses it too, but
-  the template's default button keeps its look beside it.
+  the template's default button keeps its look beside it. If the button is
+  in a child dialog, the other buttons lose it as above.
 - In an ordinary dialog, an edit or rich edit control with several lines
   and no ES_WANTRETURN passes Enter on, read-only ones too: the default
   button gets the focus and is pressed. On a page of a wizard or a property
@@ -42,15 +53,4 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
   button the focus when the page has only a push button or a static
   control.
 
-The logs named `-rust-dos.txt` are rust-dos's. `sheet` differs in the last
-point. A wizard page's push button keeps the focus there, and Enter presses
-it if the template makes it a default push button, where Windows presses
-Finish. On a wizard page with only a static control nothing has the focus,
-and Enter does nothing. On a property sheet's page with a push button that
-isn't a default one, the log has Enter pressing the sheet's OK. Both
-versions of `def16` give the same log as Windows, line for line. `defbtn`,
-and `defbtn-3` like it, differs from Windows only in the messages: every
-look, focus, DM_GETDEFID and WM_COMMAND is the same. rust-dos sends fewer
-WM_GETDLGCODEs and BM_SETSTYLEs when a key moves the focus from an edit
-control and when WM_INITDIALOG sends WM_NEXTDLGCTL, some WM_GETDLGCODEs
-come in another order, and a rich edit control's lacks DLGC_WANTTAB (2).
+The logs named `-rust-dos.txt` are rust-dos's. @RUST@

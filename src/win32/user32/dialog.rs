@@ -2305,11 +2305,13 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         // push button: every control loses the look first. With another
         // control, or a button that had the look already, the dialog's
         // default button has it. In a Windows 3.x program nothing loses
-        // the look. The messages are Windows 98 SE's.
+        // the look to a button that is the dialog's own. The messages are
+        // Windows 98 SE's.
         650 => send(cpu, t.var(S_NEW), WM_GETDLGCODE, 0, 0, 651),
         651 => {
             t.set(S_CODE, value);
-            if window::thread_expects_win3(cpu, hwnd) {
+            let own = parent_of(user(cpu), t.var(S_NEW)) == hwnd;
+            if own && window::thread_expects_win3(cpu, hwnd) {
                 return goto(if value & DLGC_UNDEFPUSHBUTTON != 0 {
                     654
                 } else {

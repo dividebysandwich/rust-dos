@@ -18,6 +18,7 @@ two push buttons, FALSE
   open: focus 6, DM_GETDEFID 534B:1, buttons 6:0 7:0
   6 gets WM_GETDLGCODE with key 0D = 2020
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 6, text 1
 two push buttons, SetFocus to the second, FALSE
@@ -27,6 +28,7 @@ two push buttons, SetFocus to the second, FALSE
   open: focus 7, DM_GETDEFID 534B:1, buttons 6:0 7:0
   7 gets WM_GETDLGCODE with key 0D = 2020
   7 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 7, text 1
 two push buttons, SetFocus to the second, TRUE
@@ -76,6 +78,7 @@ two push buttons, WM_NEXTDLGCTL to the second, TRUE
   after the key: focus 6, text 1
 two push buttons, DM_SETDEFID of the second
   WM_INITDIALOG with 6
+  the dialog gets DM_SETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets WM_GETDLGCODE 00 = 2020
   6 gets WM_GETDLGCODE 00 = 2020
@@ -135,6 +138,7 @@ push button and default push button, FALSE
   open: focus 6, DM_GETDEFID 534B:7, buttons 6:0 7:1
   6 gets WM_GETDLGCODE with key 0D = 2020
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   WM_COMMAND 7, 0 from 7
   after the key: focus 6, text 1
 push button and default push button, SetFocus to the first, FALSE
@@ -144,6 +148,7 @@ push button and default push button, SetFocus to the first, FALSE
   open: focus 6, DM_GETDEFID 534B:7, buttons 6:0 7:1
   6 gets WM_GETDLGCODE with key 0D = 2020
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   WM_COMMAND 7, 0 from 7
   after the key: focus 6, text 1
 default push button and push button
@@ -164,6 +169,7 @@ default push button and push button, SetFocus to the second, FALSE
   open: focus 7, DM_GETDEFID 534B:6, buttons 6:1 7:0
   7 gets WM_GETDLGCODE with key 0D = 2020
   7 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   WM_COMMAND 6, 0 from 6
   after the key: focus 7, text 1
 push button and IDOK
@@ -187,6 +193,7 @@ edit and two push buttons
   open: focus 5, DM_GETDEFID 534B:1, buttons 6:0 7:0
   5 gets WM_GETDLGCODE with key 0D = 0089
   5 gets WM_GETDLGCODE 00 = 0089
+  the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 5, text 0
 edit, push button and default push button
@@ -198,6 +205,7 @@ edit, push button and default push button
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 0089
   5 gets WM_GETDLGCODE 00 = 0089
+  the dialog gets DM_GETDEFID
   WM_COMMAND 7, 0 from 7
   after the key: focus 5, text 0
 check box and two push buttons
@@ -209,6 +217,7 @@ check box and two push buttons
   open: focus 5, DM_GETDEFID 534B:1, buttons 5:3 6:0 7:0
   5 gets WM_GETDLGCODE with key 0D = 2000
   5 gets WM_GETDLGCODE 00 = 2000
+  the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 5, text 1
 owner-drawn button and push button
@@ -220,6 +229,7 @@ owner-drawn button and push button
   open: focus 6, DM_GETDEFID 534B:1, buttons 6:B 7:0
   6 gets WM_GETDLGCODE with key 0D = 2000
   6 gets WM_GETDLGCODE 00 = 2000
+  the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 6, text 1
 owner-drawn button and default push button
@@ -231,6 +241,7 @@ owner-drawn button and default push button
   open: focus 6, DM_GETDEFID 534B:7, buttons 6:B 7:1
   6 gets WM_GETDLGCODE with key 0D = 2000
   6 gets WM_GETDLGCODE 00 = 2000
+  the dialog gets DM_GETDEFID
   WM_COMMAND 7, 0 from 7
   after the key: focus 6, text 1
 disabled push button and push button
@@ -254,6 +265,7 @@ static and push button without a tab stop
   open: focus 5, DM_GETDEFID 534B:1, buttons 6:0
   5 gets WM_GETDLGCODE with key 0D = 0100
   5 gets WM_GETDLGCODE 00 = 0100
+  the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 5, text 0
 edit, one line, Enter
@@ -265,6 +277,7 @@ edit, one line, Enter
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 0089
   5 gets WM_GETDLGCODE 00 = 0089
+  the dialog gets DM_GETDEFID
   WM_COMMAND 7, 0 from 7
   after the key: focus 5, text 0
 edit, one line, Esc
@@ -303,6 +316,7 @@ edit, lines, Enter
   5 gets WM_GETDLGCODE 00 = 008D
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008D
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2010
   7 gets the focus
   7 gets WM_GETDLGCODE 00 = 2010
@@ -311,6 +325,7 @@ edit, lines, Enter
   7 gets BM_SETSTYLE 0, 1
   5 gets WM_GETDLGCODE 00 = 008D
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 0D = 008D
@@ -356,6 +371,7 @@ edit, lines, read-only, Enter
   5 gets WM_GETDLGCODE 00 = 008D
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008D
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2010
   7 gets the focus
   7 gets WM_GETDLGCODE 00 = 2010
@@ -364,6 +380,7 @@ edit, lines, read-only, Enter
   7 gets BM_SETSTYLE 0, 1
   5 gets WM_GETDLGCODE 00 = 008D
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 0D = 008D
@@ -450,6 +467,7 @@ rich edit 1, one line, Enter
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008B
   5 gets WM_GETDLGCODE 00 = 008B
+  the dialog gets DM_GETDEFID
   WM_COMMAND 7, 0 from 7
   after the key: focus 5, text 0
 rich edit 1, one line, Esc
@@ -489,6 +507,7 @@ rich edit 1, lines, Enter
   5 gets WM_GETDLGCODE 00 = 008F
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008F
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2010
   7 gets the focus
   7 gets WM_GETDLGCODE 00 = 2010
@@ -497,6 +516,7 @@ rich edit 1, lines, Enter
   7 gets BM_SETSTYLE 0, 1
   5 gets WM_GETDLGCODE 00 = 008F
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 0D = 008F
@@ -542,6 +562,7 @@ rich edit 1, lines, read-only, Enter
   5 gets WM_GETDLGCODE 00 = 008F
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008F
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2010
   7 gets the focus
   7 gets WM_GETDLGCODE 00 = 2010
@@ -550,6 +571,7 @@ rich edit 1, lines, read-only, Enter
   7 gets BM_SETSTYLE 0, 1
   5 gets WM_GETDLGCODE 00 = 008F
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 0D = 008F
@@ -675,6 +697,7 @@ rich edit 2, lines, Enter
   5 gets WM_GETDLGCODE 00 = 008F
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008F
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2010
   7 gets the focus
   7 gets WM_GETDLGCODE 00 = 2010
@@ -683,6 +706,7 @@ rich edit 2, lines, Enter
   7 gets BM_SETSTYLE 0, 1
   5 gets WM_GETDLGCODE 00 = 008F
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 0D = 008F
@@ -728,6 +752,7 @@ rich edit 2, lines, read-only, Enter
   5 gets WM_GETDLGCODE 00 = 008F
   open: focus 5, DM_GETDEFID 534B:7, buttons 6:0 7:1
   5 gets WM_GETDLGCODE with key 0D = 008F
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2010
   7 gets the focus
   7 gets WM_GETDLGCODE 00 = 2010
@@ -736,6 +761,7 @@ rich edit 2, lines, read-only, Enter
   7 gets BM_SETSTYLE 0, 1
   5 gets WM_GETDLGCODE 00 = 008F
   6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
   7 gets WM_GETDLGCODE 00 = 2020
   7 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 0D = 008F
@@ -813,4 +839,510 @@ rich edit 2, lines, ES_WANTRETURN, Tab
   6 gets BM_SETSTYLE 1, 1
   5 gets WM_GETDLGCODE with key 09 = 008F
   after the key: focus 6, text 0
+push button and default push button, WM_NEXTDLGCTL to the first, TRUE
+  WM_INITDIALOG with 6
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  6 gets BM_SETSTYLE 1, 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+push button and default push button, WM_NEXTDLGCTL to the first, FALSE
+  WM_INITDIALOG with 6
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  6 gets BM_SETSTYLE 1, 1
+  returns 0
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+push button given the look and default push button
+  WM_INITDIALOG with 6
+  6 gets BM_SETSTYLE 1, 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2010
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2010
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+push button given the look and default push button, FALSE
+  WM_INITDIALOG with 6
+  6 gets BM_SETSTYLE 1, 1
+  returns 0
+  6 gets WM_GETDLGCODE 00 = 2010
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+push button and push button given the look
+  WM_INITDIALOG with 6
+  7 gets BM_SETSTYLE 1, 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:1, buttons 6:1 7:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+two push buttons, WM_SETFOCUS of the first calls SetFocus
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  7 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 7, DM_GETDEFID 534B:1, buttons 6:1 7:0
+  7 gets WM_GETDLGCODE with key 0D = 2020
+  7 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 1, 0 from 0
+  after the key: focus 7, text 1
+two push buttons, WM_SETFOCUS of the first sends WM_NEXTDLGCTL
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  7 gets WM_GETDLGCODE 00 = 2020
+  7 gets the focus
+  7 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets BM_SETSTYLE 1, 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 7, DM_GETDEFID 534B:1, buttons 6:1 7:1
+  7 gets WM_GETDLGCODE with key 0D = 2010
+  7 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 7, text 1
+push button and default push button, WM_SETFOCUS of the first calls SetFocus
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  7 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 7, DM_GETDEFID 534B:7, buttons 6:1 7:1
+  7 gets WM_GETDLGCODE with key 0D = 2010
+  7 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 7, text 1
+child dialog with push buttons
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with 16, returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets BM_SETSTYLE 1, 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:1 17:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with a default push button
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with 16, returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets BM_SETSTYLE 1, 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:1 17:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with push buttons, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with 16, returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets BM_SETSTYLE 1, 1
+  returns 0
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+child dialog with a default push button, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with 16, returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets BM_SETSTYLE 1, 1
+  returns 0
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:1 17:1
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+child dialog with push buttons, the child's FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with 16, returns 0
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:0 17:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with a default push button, the child's FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with 16, returns 0
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:0 17:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with push buttons, made late
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  the child is made
+  the child's WM_INITDIALOG with 16, returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+child dialog with a default push button, made late
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  the child is made
+  the child's WM_INITDIALOG with 16, returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:1 17:1
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+child dialog with push buttons, DS_CONTROL
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:0 17:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with a default push button, DS_CONTROL
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:0 17:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with push buttons, DS_CONTROL, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 0
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:0 17:0
+  6 gets WM_GETDLGCODE with key 0D = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 6, text 1
+child dialog with a default push button, DS_CONTROL, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 0
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:0 17:1
+  6 gets WM_GETDLGCODE with key 0D = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 6, text 1
+child dialog with push buttons, DS_CONTROL, made late
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  the child is made
+  the child's WM_INITDIALOG with -1, returns 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:0 17:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+child dialog with a default push button, DS_CONTROL, made late
+  WM_INITDIALOG with 6
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  the child is made
+  the child's WM_INITDIALOG with -1, returns 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:1 16:0 17:1
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
+focus in the child, push buttons
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  17 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  16 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:0 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+focus in the child, default push button first
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 1
+  16 gets WM_GETDLGCODE 00 = 2010
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2010
+  6 gets WM_GETDLGCODE 00 = 2020
+  16 gets WM_GETDLGCODE 00 = 2010
+  16 gets BM_SETSTYLE 0, 1
+  17 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  the dialog gets DM_GETDEFID
+  7 gets WM_GETDLGCODE 00 = 2020
+  7 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:0 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 16, text 1
+focus in the child, default push button second
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  17 gets WM_GETDLGCODE 00 = 2010
+  17 gets BM_SETSTYLE 0, 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  16 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:0 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+focus in the child, push buttons, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 0
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:0 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 16, text 1
+focus in the child, default push button first, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 0
+  16 gets WM_GETDLGCODE 00 = 2010
+  16 gets the focus
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+focus in the child, default push button second, FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 1
+  returns 0
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:0 17:1
+  16 gets WM_GETDLGCODE with key 0D = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 16, text 1
+focus in the child, push buttons, the child's FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 0
+  returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  17 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  16 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:0 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+focus in the child, default push button first, the child's FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 0
+  returns 1
+  16 gets WM_GETDLGCODE 00 = 2010
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2010
+  6 gets WM_GETDLGCODE 00 = 2020
+  16 gets WM_GETDLGCODE 00 = 2010
+  16 gets BM_SETSTYLE 0, 1
+  17 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  the dialog gets DM_GETDEFID
+  7 gets WM_GETDLGCODE 00 = 2020
+  7 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:1 16:0 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 16, text 1
+focus in the child, default push button second, the child's FALSE
+  WM_INITDIALOG with 6
+  the child's WM_INITDIALOG with -1, returns 0
+  returns 1
+  16 gets WM_GETDLGCODE 00 = 2020
+  16 gets the focus
+  16 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  16 gets WM_GETDLGCODE 00 = 2020
+  17 gets WM_GETDLGCODE 00 = 2010
+  17 gets BM_SETSTYLE 0, 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  16 gets BM_SETSTYLE 1, 1
+  open: focus 16, DM_GETDEFID 534B:7, buttons 6:0 7:0 16:1 17:0
+  16 gets WM_GETDLGCODE with key 0D = 2010
+  16 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 16, 0 from 16
+  after the key: focus 16, text 1
+two push buttons, the dialog has DS_CONTROL
+  WM_INITDIALOG with -1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:1, buttons 6:0 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 1, 0 from 0
+  after the key: focus 6, text 1
+push button and default push button, the dialog has DS_CONTROL
+  WM_INITDIALOG with -1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:0 7:1
+  6 gets WM_GETDLGCODE with key 0D = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 7, 0 from 7
+  after the key: focus 6, text 1
+two push buttons, the dialog has DS_CONTROL and is modeless
+  WM_INITDIALOG with -1
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:1, buttons 6:0 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 1, 0 from 0
+  after the key: focus 6, text 1
 done
