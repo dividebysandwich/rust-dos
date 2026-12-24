@@ -953,18 +953,26 @@ fn attach_builtin(
             .is_some_and(|phys| process.stub_pages.contains(&(phys >> 12)));
     if !mapped {
         memory.reserve_image(Some(dll.base), size, SHARED, SYSTEM)?;
-        memory.commit(bus, dll.base, size.next_multiple_of(PAGE), USER)?;
-        // Read only but for its variables.
-        for section in built.headers.sections.iter().filter(|s| s.writable()) {
-            let end = section.rva + section.mapped_size();
-            for page in (section.rva..end).step_by(PAGE as usize) {
-                if !memory.set_protection(bus, dll.base + page, PAGE_READWRITE) {
-                    return None;
-                }
-            }
-        }
-        for page in (dll.base..dll.base + size).step_by(PAGE as usize) {
+    }
+    // A mapping from a state of an older build can have fewer pages, in
+    // the same reservation.
+    if memory.region(dll.base)?.end() < dll.base + size {
+        return None;
+    }
+    for page in (dll.base..dll.base + size).step_by(PAGE as usize) {
+        if memory.entry(bus, page).is_none_or(|entry| entry == 0) {
+            memory.commit(bus, page, PAGE, USER)?;
             process.stub_pages.push(memory.translate(bus, page)? >> 12);
+        }
+    }
+    // Read only but for its variables, which can be where an older image
+    // has its exports.
+    for section in built.headers.sections.iter().filter(|s| s.writable()) {
+        let end = section.rva + section.mapped_size();
+        for page in (section.rva..end).step_by(PAGE as usize) {
+            if !memory.set_protection(bus, dll.base + page, PAGE_READWRITE) {
+                return None;
+            }
         }
     }
     if dll.name == "D3DRM.DLL" {

@@ -15,6 +15,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{self, CLASS_E_NOAGGREGATION, Guid};
+use crate::win32::kernel32::virtual_memory;
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::trace3d;
@@ -48,7 +49,7 @@ pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn callable(cpu: &mut Cpu, callback: u32) -> bool {
-    callback != 0 && crate::win32::kernel32::virtual_memory::allows(cpu, callback, 1, false)
+    callback != 0 && virtual_memory::allows(cpu, callback, 1, false)
 }
 
 /// The kinds of lists (the task's variable 0).
@@ -166,11 +167,13 @@ const HEL_DESC: u32 = 384;
 /// once the list has ended.
 const KEPT_VAR: usize = 1;
 const KEPT: u32 = HAL_DESC;
-pub const KEPT_SIZE: u32 = 3 * KEPT;
+/// Room for the three devices, and for the MMX one that Windows lists too
+/// (the probe): a variable can't grow later without moving what follows.
+pub const KEPT_SIZE: u32 = 4 * KEPT;
 
 /// Where `device` has its place in `KEPT_VAR`. None in a process whose
-/// DDRAW is from a state saved before the variable was there, and where its
-/// page can't be written.
+/// DDRAW is from a state saved before the variable was there. Its place is
+/// past that image or in its exports, which can't be written.
 fn kept_at(cpu: &mut Cpu, device: Listed) -> Option<u32> {
     let index = [Listed::Ramp, Listed::Rgb, Listed::Hal]
         .iter()
@@ -182,7 +185,8 @@ fn kept_at(cpu: &mut Cpu, device: Listed) -> Option<u32> {
         .modules
         .iter()
         .any(|m| m.base == base && at + KEPT <= m.base + m.size);
-    (mapped && cpu.bus.guest_probe(at, KEPT as usize, true)).then_some(at)
+    // This records no fault, which would stay with the program.
+    (mapped && virtual_memory::allows(cpu, at, KEPT, true)).then_some(at)
 }
 
 fn start(
