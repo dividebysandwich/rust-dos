@@ -1798,7 +1798,7 @@ const DDWAITVB_BLOCKEND: u32 = 4;
 
 /// WaitForVerticalBlank(this, flags, event): the thread waits for the
 /// next vertical retrace to begin, or for the next frame's picture to
-/// begin after it.
+/// begin after it, and holds the system's lock meanwhile.
 pub fn wait_for_vertical_blank(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, flags, _] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -1811,7 +1811,13 @@ pub fn wait_for_vertical_blank(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         DDWAITVB_BLOCKBEGINEVENT => return Some(DDERR_UNSUPPORTED),
         _ => return Some(DDERR_INVALIDPARAMS),
     };
-    wait_until(cpu, until, DD_OK)
+    super::system_lock::hold_in_wait(cpu);
+    let result = wait_until(cpu, until, DD_OK);
+    if result.is_some() {
+        let tid = user32::current_tid(cpu);
+        super::system_lock::wait_ended(&mut cpu.bus.win32, tid);
+    }
+    result
 }
 
 /// Make the thread wait until the clock's `until` nanoseconds, the
