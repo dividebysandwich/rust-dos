@@ -114,7 +114,7 @@ fn check(
             .any(|home| !within(&mount::expand_host_path(path, base, home), &roots))
     };
     // Why `spec`, a drive as it would be mounted, isn't one to use.
-    let spec_outside = |spec: &MountSpec| {
+    let spec_outside = |spec: &MountSpec, kept_apart: bool| {
         let opts = &spec.opts;
         let kept = opts.read_only || opts.overlay.is_some() || opts.kind == DriveKind::CdRom;
         let changes =
@@ -181,7 +181,7 @@ fn check(
                     .map_or("", |w| w.trim_start_matches("line 2: "));
                 return Some((value.to_string(), format!("which can't be mounted: {why}")));
             };
-            spec_outside(spec).filter(|_| !allowed.contains(spec))
+            spec_outside(spec, kept_apart).filter(|_| !allowed.contains(spec))
         })
     };
     // The setting's line as it would be used, which the parser reads.
@@ -200,10 +200,19 @@ fn check(
         let (_, value) = key_value(raw.trim()).filter(|_| is_path(section, key))?;
         homes.iter().any(leads_out).then(|| value.to_string())
     };
+    // BOOT mounts the images it names.
+    let drives = super::parse(text, base, home).drives;
+    let boot_outside = |line: &str| {
+        let specs = crate::boot_command::images_named([line], &drives);
+        let spec = specs.first().filter(|spec| !allowed.contains(spec))?;
+        let (path, why) = spec_outside(spec, false)?;
+        Some(("the image of BOOT".to_string(), path, why))
+    };
     let mut confined = Confined::default();
     for (section, raw) in lines(text) {
         let line = raw.trim();
-        let refused = key_value(line).and_then(|(key, value)| {
+        let boot = (section == Section::Autoexec).then(|| boot_outside(line));
+        let refused = boot.unwrap_or_else(|| key_value(line).and_then(|(key, value)| {
             let key = key.to_ascii_lowercase();
             let key = super::current_name(section, &key);
             let (path, why) = match section {
@@ -224,7 +233,7 @@ fn check(
                 }
             };
             Some((key.to_string(), path, why))
-        });
+        }));
         let Some((key, path, why)) = refused else {
             match whole_path(section, raw, base) {
                 Some(line) => confined.text.push_str(&line),
@@ -255,11 +264,18 @@ fn written_directly(path: &Path) -> bool {
     hostfs::is_dir(path) || floppy()
 }
 
+/// Whether a line of `section` can mount something: a drive, or the image
+/// that a BOOT in `[autoexec]` names.
+fn mounts(section: Section) -> bool {
+    matches!(section, Section::Drives | Section::Autoexec)
+}
+
 /// The drives that `confine` left out of a profile and that still are:
-/// the lines of `[drives]` under `OUTSIDE`, without it.
+/// the lines of `[drives]` under `OUTSIDE`, without it, and those of BOOT
+/// in `[autoexec]`.
 pub fn drives_outside(text: &str) -> Vec<String> {
     lines(text)
-        .filter(|(section, _)| *section == Section::Drives)
+        .filter(|(section, _)| mounts(*section))
         .filter_map(|(_, raw)| {
             raw.strip_prefix(OUTSIDE)
                 .map(|line| line.trim().to_string())
@@ -267,12 +283,12 @@ pub fn drives_outside(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `text` with those of the lines under `OUTSIDE` in its `[drives]` that
+/// `text` with those of the lines under `OUTSIDE` that mount something and
 /// are in `allowed` (as `drives_outside` gives them) in use again.
 pub fn allow_drives(text: &str, allowed: &[&str]) -> String {
     lines(text)
         .map(|(section, raw)| match raw.strip_prefix(OUTSIDE) {
-            Some(line) if section == Section::Drives && allowed.contains(&line.trim()) => line,
+            Some(line) if mounts(section) && allowed.contains(&line.trim()) => line,
             _ => raw,
         })
         .collect()

@@ -13,7 +13,7 @@ use crate::mount::{
     MountCmd, MountSpec, PathContext, parse_dos_mount_tokens, parse_drive_name, tokenize,
 };
 use crate::video::print_string;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const BOOT_USAGE: &str = concat!(
     "Boots an operating system from a disk image.\r\n",
@@ -68,11 +68,23 @@ fn parse(tokens: &[String]) -> Result<Request, String> {
     Ok(Request::Boot { drive: drive.unwrap_or(0), images })
 }
 
-/// The images that the BOOT lines of `lines` name by their whole host
+/// The images that the BOOT lines among `lines` name by their whole host
 /// paths, as the import of a DOSBox configuration writes them, each as the
-/// drive that BOOT puts it in.
-pub(crate) fn images_named(lines: &[String]) -> Vec<MountSpec> {
-    let of_line = |line: &String| {
+/// drive that BOOT puts it in. `C:\X.IMG` can also be a file on the C: of
+/// `drives`, which BOOT takes first: that isn't one.
+pub(crate) fn images_named<'a>(
+    lines: impl IntoIterator<Item = &'a str>,
+    drives: &[MountSpec],
+) -> Vec<MountSpec> {
+    let on_a_drive = |path: &Path| {
+        let text = path.to_string_lossy();
+        let (letter, rest) = text.split_once(':')?;
+        let drive = parse_drive_name(letter)?;
+        let spec = drives.iter().find(|spec| spec.drive == drive)?;
+        let rest = rest.trim_start_matches(['\\', '/']);
+        Some(crate::hostfs::is_file(spec.path.join(rest)))
+    };
+    let of_line = |line: &str| {
         let tokens = tokenize(line.trim().trim_start_matches('@')).ok()?;
         let (verb, args) = tokens.split_first()?;
         if !verb.eq_ignore_ascii_case("BOOT") {
@@ -81,16 +93,16 @@ pub(crate) fn images_named(lines: &[String]) -> Vec<MountSpec> {
         let Ok(Request::Boot { drive, images }) = parse(args) else {
             return None;
         };
-        let whole = images.into_iter().map(PathBuf::from);
-        let mut whole = whole.filter(|path| path.is_absolute() && crate::hostfs::is_file(path));
-        let path = whole.next()?;
+        let whole = |path: &PathBuf| path.is_absolute() && on_a_drive(path) != Some(true);
+        let mut images = images.into_iter().map(PathBuf::from).filter(whole);
+        let path = images.next()?;
         let opts = MountOptions {
-            more_images: whole.collect(),
+            more_images: images.collect(),
             ..MountOptions::default()
         };
         Some(MountSpec { drive, path, opts })
     };
-    lines.iter().filter_map(of_line).collect()
+    lines.into_iter().filter_map(of_line).collect()
 }
 
 fn parse_letter(text: &str) -> Result<u8, String> {

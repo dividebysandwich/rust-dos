@@ -48,6 +48,16 @@ struct Root {
     overlay: bool,
 }
 
+/// Where a game's changes go.
+#[derive(Debug)]
+struct Saves {
+    /// The folder for those of what its batch files mount.
+    mounts: PathBuf,
+    /// The folders of its own drives, as it started, by the names those
+    /// have.
+    drives: Vec<(String, PathBuf)>,
+}
+
 #[derive(Debug, Default)]
 struct Given {
     /// `guest_mounts=anywhere`.
@@ -57,9 +67,8 @@ struct Given {
     /// What was mounted before: a batch file that changes disks unmounts
     /// first.
     before: Vec<Root>,
-    /// Where the game that runs keeps its changes: its folder in the
-    /// saves.
-    saves: Option<PathBuf>,
+    /// The game that runs, if its changes are kept in its saves.
+    saves: Option<Saves>,
     /// The links that weren't followed, each told of once.
     links: BTreeSet<PathBuf>,
     notes: Vec<String>,
@@ -112,33 +121,45 @@ impl HostGuard {
     /// The game that starts keeps its changes in the folder `saves`, those
     /// of the drives that its batch files mount too. None: no game runs.
     pub fn keep_changes_in(&self, saves: Option<PathBuf>) {
-        self.0.borrow_mut().saves = saves;
+        let mut given = self.0.borrow_mut();
+        let own = |(&drive, roots): (&u8, &Vec<Root>)| {
+            let root = roots.iter().find(|root| !root.overlay)?;
+            Some((crate::disk::drive_key(drive), root.path.clone()))
+        };
+        let drives = given.mounted.iter().filter_map(own).collect();
+        given.saves = saves.map(|saves| Saves {
+            mounts: saves.join("mounts"),
+            drives,
+        });
     }
 
     /// Where the changes to `path` go, which a drive of the game shows
     /// with its own changes kept apart: a folder for each path, whatever
-    /// drive has it.
+    /// drive has it, that no other path has.
     fn changes_of(&self, path: &Path) -> Option<PathBuf> {
+        use sha2::{Digest, Sha256};
         let given = self.0.borrow();
         let saves = given.saves.as_ref()?;
+        // Without links and `..`.
         let path = crate::config::resolved(path)?;
-        let inside = |(&drive, roots): (&u8, &Vec<Root>)| {
-            let rest = roots
-                .iter()
-                .filter(|root| !root.overlay)
-                .find_map(|root| path.strip_prefix(&root.path).ok())?;
-            Some((crate::disk::drive_key(drive), rest.to_path_buf()))
+        let inside = |(drive, root): &(String, PathBuf)| {
+            let rest = path.strip_prefix(root).ok()?;
+            Some((drive.clone(), rest.to_path_buf()))
         };
-        let (mut name, rest) = match given.mounted.iter().find_map(inside) {
-            Some(found) => found,
-            // A system in an `os` folder.
-            None => (String::new(), PathBuf::from(path.file_name()?)),
-        };
-        for part in rest.components() {
-            name.push('+');
-            name.push_str(&part.as_os_str().to_string_lossy().to_lowercase());
+        // By its place in the game, which can move. A `+` of the folder's
+        // own is two.
+        if let Some((mut name, rest)) = saves.drives.iter().find_map(inside) {
+            for part in rest.components() {
+                let part = part.as_os_str().to_string_lossy();
+                name = format!("{name}+{}", part.replace('+', "++"));
+            }
+            return Some(saves.mounts.join(name));
         }
-        Some(saves.join("mounts").join(name))
+        // A system in an `os` folder.
+        let name = path.file_name()?.to_string_lossy();
+        let hash = Sha256::digest(path.as_os_str().as_encoded_bytes());
+        let hash: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+        Some(saves.mounts.join(format!("os+{name}+{hash}")))
     }
 
     /// The machine is given `path`, which no drive has: a folder with all
@@ -281,7 +302,7 @@ impl HostGuard {
         let is_one = |dir: PathBuf| {
             let given = self.0.borrow();
             let saves = given.saves.as_ref();
-            let saves = saves.and_then(|saves| crate::config::resolved(&saves.join("mounts")));
+            let saves = saves.and_then(|saves| crate::config::resolved(&saves.mounts));
             saves.is_some_and(|saves| dir.starts_with(saves))
                 || given
                     .roots()
@@ -607,8 +628,22 @@ mod tests {
         guard.keep_changes_in(Some(dir.join("other")));
         let first = mount(0);
         assert!(!first.read_only);
-        assert_eq!(first.overlay, Some(dir.join("other/mounts/C+game")));
+        assert_eq!(first.overlay, Some(dir.join("other/mounts/C+GAME")));
         assert_eq!(mount(1), first);
+        // No two folders have one place, and none is outside `mounts`.
+        fs::create_dir_all(dir.join("c/A/B")).unwrap();
+        fs::create_dir_all(dir.join("c/A+B")).unwrap();
+        let of = |path: &str| guard.changes_of(&dir.join(path)).unwrap();
+        assert_ne!(of("c/A/B"), of("c/A+B"));
+        assert_eq!(of("c/A/../GAME"), of("c/GAME"));
+        guard.mounted(2, &dir.join("c/A"), &kept);
+        assert_ne!(of("c/A/B"), dir.join("other/mounts/C+B"));
+        guard.mounted(2, &dir.join("c"), &kept);
+        for path in ["c", "c/A/..", "ro", "ro/../other", "c/A/B/../../.."] {
+            let place = of(path);
+            assert_eq!(place.parent(), Some(dir.join("other/mounts").as_path()));
+            assert!(place.file_name().is_some_and(|name| name != ".."));
+        }
         // As a state that was saved then names it.
         let again = guard.check_mount(0, &dir.join("c/GAME"), first.clone());
         assert_eq!(again, Ok(first));

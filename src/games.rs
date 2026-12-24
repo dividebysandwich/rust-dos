@@ -406,10 +406,9 @@ pub struct Prepared {
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
     pub autoexec: Vec<String>,
-    /// The disk images that its BOOT lines name, which it may use too: the
-    /// player's own profile says so, as one from a DOSBox configuration
-    /// they imported does. One that came with a game has to have them in
-    /// its folder.
+    /// The disk images that its BOOT lines name, which it may use too.
+    /// Those outside its folder were left out with their lines
+    /// (`config::confine`), unless the player allowed them.
     pub boots: Vec<MountSpec>,
     /// What RetroAchievements knows the game by (`achievements=`).
     pub achievements: Option<String>,
@@ -575,13 +574,9 @@ pub fn prepare_with_launcher(
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
     let registry = hostfs::read(reg).ok().map(|bytes| crate::dosstr::from_bytes(&bytes));
-    let own_profile = own.game_source.is_none() && kept_profiles(dir).is_none();
-    let boots = match own_profile {
-        true => crate::boot_command::images_named(&own.autoexec),
-        false => Vec::new(),
-    };
+    let lines = own.autoexec.iter().map(String::as_str);
     Ok(Prepared {
-        boots,
+        boots: crate::boot_command::images_named(lines, &own.drives),
         launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
         base: base.clone(),
@@ -690,6 +685,14 @@ fn kept_profiles(dir: &Path) -> Option<(PathBuf, Vec<MountSpec>)> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     let kept = kept.as_ref().filter(|kept| kept.are_in(dir))?;
     Some((kept.root.clone(), kept.allowed.clone()))
+}
+
+/// The drives of the profile `text`, and the images it boots.
+fn used_by(text: &str, dir: &Path, home: Option<&Path>) -> Vec<MountSpec> {
+    let own = config::parse(text, dir, home);
+    let lines = own.autoexec.iter().map(String::as_str);
+    let boots = crate::boot_command::images_named(lines, &own.drives);
+    own.drives.into_iter().chain(boots).collect()
 }
 
 /// The player imported a game whose profile in `dir` has the drives
@@ -1196,7 +1199,7 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
                 let reg = dir.join(format!("{}.reg", id));
                 hostfs::write(&reg, bytes).map_err(|e| format!("cannot write {}: {}", reg.display(), e))?;
             }
-            allow_kept(dir, config::parse(&text, dir, home).drives);
+            allow_kept(dir, used_by(&text, dir, home));
             hostfs::write(&path, config::output_text(dir, with_uuid(&text)))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
             warnings.extend(bring_metadata(&path, source).err());
@@ -1220,7 +1223,7 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
             confined_profile(&text, dir, &root, &[], home, &mut imported.warnings)
         }
     };
-    allow_kept(dir, config::parse(&text, dir, home).drives);
+    allow_kept(dir, used_by(&text, dir, home));
     let text = config::output_text(dir, with_uuid(&text));
     hostfs::create_dir_all(dir)
         .and_then(|()| hostfs::write(&path, text))
@@ -2400,30 +2403,40 @@ mod tests {
         assert!(has(&cpu, "home/letters"));
     }
 
-    /// A profile made from a DOSBox configuration that only boots a disk
-    /// image names it in its BOOT line. The game has the image then, and
-    /// one whose profile came in a package has not.
+    /// A DOSBox configuration that only boots a disk image: the game has
+    /// the image if it is in its folder. The player is asked about another,
+    /// whose line is left out until they allow it.
     #[test]
-    fn a_booted_image_is_the_games() {
+    fn a_booted_image_is_checked_as_a_drive_is() {
         let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("booted");
-        std::fs::create_dir_all(dir.join("conf")).unwrap();
-        let image = dir.join("booter.img");
-        std::fs::write(&image, vec![0; 368_640]).unwrap();
-        let text = |source: &str| {
-            let (c, image) = (dir.join("conf"), image.display());
-            format!("[game]\n{source}[drives]\nC={}\n[autoexec]\nboot \"{image}\"\n", c.display())
-        };
-        let boots = |source: &str| {
-            let base = Settings::default();
-            prepare("a", &base, &text(source), &dir, None).unwrap().boots
-        };
-        let own = boots("");
-        assert_eq!(own.iter().map(|b| b.path.clone()).collect::<Vec<_>>(), [image.clone()]);
-        assert!(boots("source=1\nchecked=1\n").is_empty());
-        let cpu = Cpu::new(dir.join("conf"));
-        assert!(cpu.bus.disk.guard.access(&image).is_none());
-        cpu.bus.disk.guard.give_drives(&own);
-        assert!(cpu.bus.disk.guard.access(&image).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["games", "Game", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        for file in ["Game/own.img", "other/own.img"] {
+            std::fs::write(dir.join(file), vec![0; 368_640]).unwrap();
+        }
+        let games = dir.join("games");
+        let base = Settings::default();
+        for (image, own) in [("own.img", true), ("../other/own.img", false)] {
+            let conf = dir.join("Game/dosbox.conf");
+            std::fs::write(&conf, format!("[autoexec]\nmount c .\nboot {image}\n")).unwrap();
+            let (id, _, _) = import(&games, &conf, None).unwrap();
+            let file = games.join(format!("{id}.conf"));
+            let text = std::fs::read_to_string(&file).unwrap();
+            let prepared = |text: &str| prepare(&id, &base, text, &games, None).unwrap();
+            let boots = prepared(&text).boots;
+            let asked = crate::outside_drives::find(&id, &text, &games, None);
+            assert_eq!((boots.len(), asked.is_none()), (usize::from(own), own), "{text}");
+            let Some(asked) = asked else {
+                assert!(boots[0].path.ends_with("Game/own.img"));
+                continue;
+            };
+            assert!(!text.contains("\nboot"), "{text}");
+            assert!(asked.drives[0].writes && asked.drives[0].paths[0].contains("other"));
+            let text = crate::outside_drives::allow(&text, &games, None, &asked);
+            assert_eq!(prepared(&text).boots.len(), 1, "{text}");
+        }
     }
 
     /// An image that a game wrote anew since its drives were looked at

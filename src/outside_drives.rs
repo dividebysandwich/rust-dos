@@ -5,7 +5,7 @@
 use crate::config;
 use crate::disk::DriveKind;
 use crate::mount::{MountSpec, display_host_path};
-use crate::{games, hostfs};
+use crate::{boot_command, games, hostfs};
 use std::path::{Path, PathBuf};
 
 /// What to ask the player about a game's profile.
@@ -65,6 +65,9 @@ pub fn find(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<Out
     let drives: Vec<OutsideDrive> = config::drives_outside(&text)
         .into_iter()
         .filter_map(|line| {
+            if let Some(spec) = boot_command::images_named([line.as_str()], &own.drives).first() {
+                return Some(outside_drive(line, spec, false));
+            }
             let config = config::parse(&format!("[drives]\n{line}\n"), dir, home);
             // One the parser doesn't take is no drive with its mark away.
             let spec = config.drives.into_iter().next()?;
@@ -144,7 +147,8 @@ pub fn shown(text: &str) -> String {
 pub fn allow(text: &str, dir: &Path, home: Option<&Path>, asked: &OutsideDrives) -> String {
     let (text, _) = games::looked_at(text, dir, home);
     let lines: Vec<&str> = asked.drives.iter().map(|d| d.line.as_str()).collect();
-    let drives = config::parse(&format!("[drives]\n{}\n", lines.join("\n")), dir, home).drives;
+    let mut drives = config::parse(&format!("[drives]\n{}\n", lines.join("\n")), dir, home).drives;
+    drives.extend(boot_command::images_named(lines.iter().copied(), &[]));
     games::allow_kept(dir, drives);
     games::mark_checked(&config::allow_drives(&text, &lines), dir, home)
 }
