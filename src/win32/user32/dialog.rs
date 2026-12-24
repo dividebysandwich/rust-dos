@@ -1052,6 +1052,9 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
             return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
         }
     }
+    if japanese {
+        log[23] = gdi32::font::realize_log(cpu, &log).charset;
+    }
     gdi32::font::new_font(cpu, log)
 }
 

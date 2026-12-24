@@ -29,8 +29,8 @@ from one run to the next.
   gives the font of 16 pixels to the em.
 - Any other size, a width other than the font's own average, bold, and
   `OUT_TT_PRECIS` give a TrueType font: Tahoma, Times New Roman for
-  `FF_ROMAN` and Lucida Console for a fixed pitch. The other output
-  precisions change nothing.
+  `FF_ROMAN` and Lucida Console for a fixed pitch. `OUT_STROKE_PRECIS`
+  gives Modern, and the other output precisions change nothing.
 - `ANSI_CHARSET` and the character sets of the TrueType fonts (Greek,
   Turkish, Baltic, Russian and Central European) give a TrueType font at
   any height but 0: Times New Roman, Arial for `FF_SWISS`, Courier New for a
@@ -43,8 +43,9 @@ from one run to the next.
   `SHIFTJIS_CHARSET` it gives the Japanese faces at every size, for the
   names of fonts without the character set too, such as Arial and MS Sans
   Serif. Only for `FF_SWISS`, `FF_SCRIPT` and `FF_DECORATIVE` do System and,
-  for a fixed pitch, Fixedsys come first, at heights around theirs (-16 to
-  -24, 16 to 24 and 0).
+  for a fixed pitch, Fixedsys come first, at heights around theirs. For
+  `FF_SWISS` without a fixed pitch these are -16 to -24, 16 to 24 and 0. The
+  others were asked for at -16 alone. `Tms Rmn` stays itself there.
 - `Helv`, `Helvetica`, `Tms Rmn` and `Times` give MS Sans Serif, Arial, MS
   Serif and Times New Roman. `MS Shell Dlg` gives MS Sans Serif on the
   English system and nothing of its own on the Japanese one.
@@ -82,8 +83,12 @@ from one run to the next.
 ## What rust-dos does differently
 
 - On a system that isn't Japanese, a name no font has gets MS Sans Serif, MS
-  Serif or Courier at every size and in every character set of theirs. A
-  Japanese system takes them where Windows takes a raster font.
+  Serif or Courier at every size and in every character set of theirs, and
+  so on a Japanese system in `ANSI_CHARSET`. In `DEFAULT_CHARSET` a Japanese
+  system takes the raster font that Windows takes at each size, but for
+  Modern, Terminal at 22 pixels and a width that is the font's own average.
+- Terminal is in `OEM_CHARSET` at every size there. System is bold in both
+  its character sets.
 - System, Fixedsys and Terminal have the Western sizes on a Japanese system
   too, where Windows has them 18 pixels high.
 - `GetCharWidth32` gives what `GetCharWidth` does.
@@ -91,8 +96,10 @@ from one run to the next.
   it, where Windows gives one inside it for most fonts.
 - `EnumFontFamiliesEx` lists each Japanese face once and without the names
   that start with "@".
-- It has no Tahoma, Lucida Console, Comic Sans MS and Wingdings. Arial
-  stands in for them, and Courier New for Lucida Console.
+- It has no Tahoma, Lucida Console, Comic Sans MS, Symbol, Webdings,
+  Wingdings and Marlett. Asked for by name, they are MS Sans Serif or the
+  raster font of the pitch and family. Where Windows takes one of them for
+  an unknown name, a Japanese face or Arial stands in.
 - Its glyphs for the Japanese faces are its own: Latin letters from
   Liberation, the others from the font in `C:\WINDOWS\FONTS` or Unifont, set
   into these widths. The 168 characters have the scaled width, a pixel off

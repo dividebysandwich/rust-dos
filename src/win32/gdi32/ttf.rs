@@ -595,7 +595,8 @@ impl Path {
     /// column to spare right of the glyph for a bold font's smear. A
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
     /// return's fourth tells. With `thin`, a part of a row that covers no
-    /// pixel by half but one by a third lights the most covered one.
+    /// pixel by half lights the most covered one, if that is covered by a
+    /// third, or the part, a slanted line's, is about half a pixel in all.
     fn fill(
         &self,
         stretch: f32,
@@ -644,20 +645,28 @@ impl Path {
         }
         let top = top as i32;
         // The most covered pixel of the run of covered ones that the
-        // rasterizer is in, and where it is: a stem's.
-        let mut run: Option<(f32, u32, u32)> = None;
+        // rasterizer is in, where it is, and what the run covers in all: a
+        // stem's.
+        let mut run: Option<(f32, u32, u32, f32)> = None;
+        let faint = |most: f32, all: f32| most < 0.5 && (most >= 1.0 / 3.0 || all >= 0.45);
         let mut stems = Vec::new();
         r.for_each_pixel_2d(|x, y, coverage| {
             if thin {
                 let goes_on = coverage > 0.05 && x > 0;
                 if (!goes_on || run.is_some_and(|r| r.2 != y))
-                    && let Some((most, x, y)) = run.take()
-                    && (1.0 / 3.0..0.5).contains(&most)
+                    && let Some((most, x, y, all)) = run.take()
+                    && faint(most, all)
                 {
                     stems.push((x, y));
                 }
-                if goes_on && run.is_none_or(|r| r.0 < coverage) {
-                    run = Some((coverage, x, y));
+                if goes_on {
+                    let (most, at, _, all) = run.unwrap_or((0.0, x, y, 0.0));
+                    let (most, at) = if coverage > most {
+                        (coverage, x)
+                    } else {
+                        (most, at)
+                    };
+                    run = Some((most, at, y, all + coverage));
                 }
             }
             let row = top + y as i32;
@@ -671,8 +680,8 @@ impl Path {
                 rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        if let Some((most, x, y)) = run
-            && (1.0 / 3.0..0.5).contains(&most)
+        if let Some((most, x, y, all)) = run
+            && faint(most, all)
         {
             stems.push((x, y));
         }

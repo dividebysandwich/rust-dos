@@ -1226,39 +1226,61 @@ fn missing_western(name: &str) -> bool {
         "Helvetica",
         "Tms Rmn",
         "Times",
+        "Arial Bold",
+        "Modern",
+        "Symbol",
+        "Wingdings",
+        "Webdings",
+        "Marlett",
     ];
     NAMES.iter().any(|n| n.eq_ignore_ascii_case(name))
 }
 
-/// Whether the Japanese Windows 98 SE has a raster font of the size that
-/// `log` asks for, which a font of an unknown name in DEFAULT_CHARSET gets
-/// there (fixtures/probe-japanese-faces).
-fn raster_size(log: &Log) -> bool {
+/// The raster font that the Japanese Windows 98 SE gives a font of an
+/// unknown name in DEFAULT_CHARSET, for the sizes it has one of
+/// (fixtures/probe-japanese-faces). Modern, which it takes for a few
+/// sizes, and the 22 pixels high Terminal aren't here.
+fn raster_of_size(log: &Log) -> Option<(usize, u8)> {
     let fixed = log.pitch_family & 3 == FIXED_PITCH;
     let em = log.height < 0;
     let h = log.height.unsigned_abs();
-    match (log.pitch_family & FF_FAMILY, fixed, em) {
-        (0 | FF_MODERN, true, _) if h == 0 => true,
-        (0 | FF_ROMAN | FF_SWISS, false, _) if h == 0 => true,
-        (0 | FF_MODERN, true, true) => {
-            matches!(h, 2 | 3 | 5 | 6 | 8 | 10..=13 | 16 | 18 | 20 | 22)
-        }
-        (0 | FF_MODERN, true, false) => {
-            matches!(h, 2 | 3 | 5 | 6 | 8 | 10..=13 | 15 | 16 | 18 | 20 | 22)
-        }
-        (FF_ROMAN, false, true) => matches!(h, 8 | 9 | 11 | 13 | 16 | 18 | 24 | 32),
-        (FF_ROMAN, false, false) => matches!(h, 10 | 11 | 13 | 16 | 19 | 21 | 27 | 35),
-        (0 | FF_SWISS, false, true) => {
-            matches!(h, 2..=5 | 7..=9 | 11 | 13 | 16 | 18 | 24 | 32)
-        }
-        (FF_SWISS, false, false) => {
-            matches!(h, 2 | 3 | 5 | 6 | 8 | 10 | 11 | 13 | 16 | 20 | 24 | 29 | 37)
-        }
-        (0, false, false) => matches!(
-            h,
-            1..=3 | 5 | 6 | 8 | 10 | 11 | 13 | 16 | 18..=21 | 24 | 27 | 29 | 35 | 37
-        ),
-        _ => false,
+    let sjis = nls::SHIFTJIS_CHARSET;
+    let ansi = |face| Some((face, ANSI_CHARSET));
+    match (log.pitch_family & FF_FAMILY, fixed) {
+        (0 | FF_MODERN, true) => match h {
+            0 | 13 | 16 | 20 => ansi(COURIER_FACE),
+            2 | 3 | 5 | 6 | 8 | 10 | 11 => Some((SMALL_FACE, sjis)),
+            12 if em => ansi(FIXEDSYS_FACE),
+            12 => Some((TERMINAL_FACE, OEM_CHARSET)),
+            15 if !em => ansi(FIXEDSYS_FACE),
+            18 => Some((FIXEDSYS_FACE, sjis)),
+            _ => None,
+        },
+        (FF_ROMAN, false) => match h {
+            0 | 11 | 13 | 16 => ansi(SERIF_FACE),
+            8 | 9 | 18 | 24 | 32 if em => ansi(SERIF_FACE),
+            10 | 19 | 21 | 27 | 35 if !em => ansi(SERIF_FACE),
+            _ => None,
+        },
+        (0, false) => match h {
+            0 | 13 | 16 => ansi(SERIF_FACE),
+            11 | 24 | 32 if em => ansi(SERIF_FACE),
+            19 | 21 | 27 | 35 if !em => ansi(SERIF_FACE),
+            2..=5 | 7..=9 if em => ansi(SMALL_FACE),
+            1..=3 | 5 | 6 | 8 | 10 | 11 if !em => ansi(SMALL_FACE),
+            20 | 24 | 29 | 37 if !em => ansi(SANS_FACE),
+            18 => Some((SYSTEM_FACE, sjis)),
+            _ => None,
+        },
+        (FF_SWISS, false) => match h {
+            0 | 13 | 16 | 24 => ansi(SANS_FACE),
+            11 | 18 | 32 if em => ansi(SANS_FACE),
+            20 | 29 | 37 if !em => ansi(SANS_FACE),
+            2..=5 | 7..=9 if em => ansi(SMALL_FACE),
+            2 | 3 | 5 | 6 | 8 | 10 | 11 if !em => ansi(SMALL_FACE),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -1274,8 +1296,15 @@ fn japanese_unknown(log: &Log) -> (usize, u8) {
     if fixed && !matches!(family, 0 | FF_ROMAN | FF_MODERN) {
         return (FIXEDSYS_FACE, nls::SHIFTJIS_CHARSET);
     }
-    if log.out_precision != OUT_TT_PRECIS && !bold && log.width == 0 && raster_size(log) {
-        return (face_by_family(log), ANSI_CHARSET);
+    if log.out_precision != OUT_TT_PRECIS && log.width == 0 {
+        if bold {
+            // System is a bold font of this size.
+            if log.height == -13 && !fixed && matches!(family, 0 | FF_SWISS) {
+                return (SYSTEM_FACE, ANSI_CHARSET);
+            }
+        } else if let Some(raster) = raster_of_size(log) {
+            return raster;
+        }
     }
     let face = match family {
         FF_SWISS => ARIAL_FACE,
@@ -1346,9 +1375,6 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
             }
             return (face, sys.sets(face)[0]);
         }
-        if face == TERMINAL_FACE {
-            return (face, OEM_CHARSET);
-        }
         if named.is_some() && has(face, want) {
             return (face, want);
         }
@@ -1372,7 +1398,7 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
         return (face, sys.sets(face)[0]);
     }
     // On a Japanese system a Japanese face, and Terminal, get MS Serif in a
-    // Western character set.
+    // Western character set at the sizes it has, which are all sizes here.
     let pf = match FACES[face].charset {
         Sets::Japanese(_) | Sets::Oem if sys.japanese() => FF_ROMAN | VARIABLE_PITCH,
         _ => FACES[face].pitch_family,
@@ -5434,7 +5460,14 @@ mod tests {
         let own = |name: &str| (name.to_string(), sjis);
         for (pitch, h, weight, precision, font) in [
             (0x00, -12, 400, 0, own(p_gothic)),
-            (0x00, -16, 400, 0, ansi("MS Sans Serif")),
+            (0x00, -16, 400, 0, ansi("MS Serif")),
+            (0x00, -18, 400, 0, own("System")),
+            (0x00, -7, 400, 0, ansi("Small Fonts")),
+            (0x00, 20, 400, 0, ansi("MS Sans Serif")),
+            (0x20, -16, 400, 0, ansi("MS Sans Serif")),
+            (0x20, -13, 700, 0, ansi("System")),
+            (0x01, -8, 400, 0, own("Small Fonts")),
+            (0x01, 15, 400, 0, ansi("Fixedsys")),
             (0x00, 22, 400, 0, own(p_gothic)),
             (0x01, -14, 400, 0, own(gothic)),
             (0x01, -13, 400, 0, ansi("Courier")),
@@ -5462,6 +5495,11 @@ mod tests {
         }
         for face in ["System", "Fixedsys"] {
             assert_eq!(pick(face, ANSI_CHARSET, 0, 0), ansi(face));
+        }
+        // Windows has a font of each of these names.
+        for name in ["Symbol", "Wingdings", "Marlett", "Tahoma"] {
+            let picked = pick(name, DEFAULT_CHARSET, 0, 0);
+            assert_eq!(picked, ansi("MS Sans Serif"), "{name}");
         }
         // The character set that a font reports finds the same font again.
         for name in ["Arial", "Times New Roman", "MS Sans Serif", "Courier"] {
