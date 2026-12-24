@@ -2108,6 +2108,7 @@ impl PageHost<'_> {
             input: None,
             pad: None,
             choose_after: false,
+            installs: false,
             saves_lock: None,
             lan: None,
         });
