@@ -3851,6 +3851,15 @@ fn a_disc_is_picked_from_those_beside_the_one_in_the_drive() {
     keys(&mut ui, &mut host, &[UiKey::Esc, UiKey::Esc]);
     assert!(!ui.is_open());
     assert_eq!(host.inserted.len(), 1);
+
+    // The question before a launch and the chooser are never open at once:
+    // Enter answers what shows.
+    let mut ui = opened(&host);
+    ui.confirm_game_launch("doom");
+    ui.show_insert_disc(3, &host);
+    assert!(!ui.awaiting_launch_confirmation());
+    ui.confirm_game_launch("doom");
+    assert!(ui.insert_disc.is_none() && ui.awaiting_launch_confirmation());
 }
 
 #[test]

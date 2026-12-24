@@ -57,7 +57,7 @@ impl ConfigUi {
             Some(insert) => insert.title(),
             None => " Rust-DOS settings ".to_string(),
         };
-        g.text((cols - title.len()) / 2, 0, &title, draw::BRIGHT);
+        g.text(cols.saturating_sub(title.len()) / 2, 0, &title, draw::BRIGHT);
         for row in 1..rows - 1 {
             g.char(0, row, 0xBA, draw::BORDER);
             g.char(cols - 1, row, 0xBA, draw::BORDER);
@@ -144,6 +144,7 @@ impl ConfigUi {
                 let color = if status.error { draw::ERROR } else { draw::GOOD };
                 g.text_to(2, status_row, &fit(&status.text, cols - 4), color, cols - 2);
             }
+            None if self.insert_disc.is_some() => {}
             // The program running behind the page, which the window
             // otherwise pauses: said instead of the file's name.
             None if self.runs_on_page() => {
@@ -151,7 +152,6 @@ impl ConfigUi {
                 g.background(1, status_row, cols - 2, draw::SELECT);
                 g.text_to(2, status_row, &fit(text, cols - 4), draw::BRIGHT, cols - 2);
             }
-            None if self.insert_disc.is_some() => {}
             None => {
                 let text = match &self.config_file {
                     _ if let Some(note) = self.origin_note() => note,

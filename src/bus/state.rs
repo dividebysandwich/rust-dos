@@ -29,6 +29,7 @@ const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
+const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const OPEN_DISC_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
@@ -652,6 +653,12 @@ impl Bus {
         if !labels.is_empty() {
             w.section(b"LABL", LABEL_VERSION, |w| labels.save(w));
         }
+        // The discs that joined those drives were mounted from, only with
+        // any, so other states are as they were.
+        let joined = disk.saved_joined();
+        if !joined.is_empty() {
+            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
+        }
         // The Ultrasound's memory first, where it stays in place for
         // rewind's deltas (rewind.rs) whatever the queues after it hold.
         w.section(b"SOUN", SOUND_VERSION, |w| {
@@ -1178,6 +1185,11 @@ impl Bus {
             labels.load(&mut r.section(b"LABL", LABEL_VERSION)?)?;
         }
         disk.restore_set_labels(&labels);
+        if r.next_is(b"JOIN") {
+            let mut joined = Vec::new();
+            joined.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
+            disk.restore_joined(joined);
+        }
         let mut section = r.section_of(b"SOUN", &SOUND_LOADS)?;
         load_device(gus, "Gravis Ultrasound", &mut section)?;
         load_all!(&mut section; opl, mpu, gus_line, tandy_sound);

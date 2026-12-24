@@ -106,8 +106,9 @@ impl DiskController {
                 }
                 // Two drives on one image would each think they know
                 // what's on it.
-                let elsewhere = (0..DRIVE_SLOTS)
-                    .find(|&d| d != drive && self.drive(d).is_some_and(|other| other.images.contains(&canonical)));
+                let elsewhere = (0..DRIVE_SLOTS).find(|&d| {
+                    d != drive && self.drive(d).is_some_and(|other| other.holds(&canonical))
+                });
                 if let Some(other) = elsewhere {
                     return Err(format!("{} is already mounted as {}", image.display(), drive_name(other)));
                 }
@@ -116,6 +117,7 @@ impl DiskController {
             let (kind, storage, volume_label, writable) =
                 Self::open_image(drive, &images[0], &opts, self.cd_pregap)?;
             self.close_drive_files(drive);
+            self.take_from_others(drive, &images);
             let shown = overlaid.as_ref().and_then(|o| o.shown(&images[0])).unwrap_or_else(|| images[0].clone());
             self.drives[drive as usize] = Some(Drive {
                 kind,
@@ -128,7 +130,7 @@ impl DiskController {
                 images,
                 image: 0,
                 media_changed: true,
-                asked: None,
+                own: None,
                 boot_cd: None,
                 shared: None,
                 overlay: overlaid,
@@ -170,7 +172,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: floppy_drive,
-            asked: None,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: overlaid,
@@ -542,7 +544,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: true,
-            asked: None,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
@@ -593,15 +595,7 @@ impl DiskController {
             return Ok(None);
         }
         let path = d.images[index].clone();
-        let mut opts = d.mount.as_ref().map(|m| m.opts.clone()).unwrap_or_default();
-        // The label a mount names is its own images', and not that of a
-        // disc that joined them.
-        if let Some(asked) = &d.asked {
-            let mut own = std::iter::once(&asked.path).chain(&asked.opts.more_images);
-            if !own.any(|own| hostfs::canonicalize(own).is_ok_and(|own| own == path)) {
-                opts.label = None;
-            }
-        }
+        let opts = d.mount_of(index).0.map(|m| m.opts).unwrap_or_default();
         let (kind, storage, volume_label, writable) =
             Self::open_image(drive, &path, &opts, self.cd_pregap)?;
         let d = self.drives[drive as usize].as_mut().unwrap();
@@ -648,31 +642,84 @@ impl DiskController {
         if let Some(mount) = d.mount.as_mut() {
             mount.opts.more_images.push(canonical.clone());
         }
+        if let Some(own) = &mut d.own {
+            own.push(canonical.clone());
+        }
         d.images.push(canonical);
         Ok(())
     }
 
     /// Whether the player mounted `drive` with a list of images, or added
-    /// some to it (`add_image`), rather than `set_images`.
+    /// some to it (`add_image`): `set_images` makes none of a drive.
     pub fn is_list(&self, drive: u8) -> bool {
-        self.drive(drive).is_some_and(|d| d.images.len() > 1 && d.asked.is_none())
+        self.drive(drive).is_some_and(|d| d.own_images().len() > 1)
+    }
+
+    /// The images `drive` changes between and which is in, if others
+    /// joined those it was mounted from (`set_images`): as people know
+    /// them, which outlasts the mount of an archive (`unshown`).
+    pub fn joined(&self, drive: u8) -> Option<(Vec<PathBuf>, usize)> {
+        let d = self.drive(drive).filter(|d| d.own.is_some())?;
+        Some((d.images.iter().map(|i| d.shown(i.clone())).collect(), d.image))
+    }
+
+    /// The path that `drive` has for an image of `joined`.
+    pub fn unshown(&self, drive: u8, image: &Path) -> PathBuf {
+        self.drive(drive).map_or_else(|| image.to_path_buf(), |d| d.unshown(image))
+    }
+
+    /// The image at `path` as `drive` keeps it, if it can join the drive's
+    /// others (`set_images`): a file that is there and in no other drive,
+    /// and none of rust-dos's own, since the machine writes to its disks.
+    pub fn joinable(&self, drive: u8, path: &Path) -> Result<PathBuf, String> {
+        let canonical = hostfs::canonicalize(path).map_err(|e| e.to_string())?;
+        if !hostfs::is_file(&canonical) {
+            return Err("it is not a disk or CD image".to_string());
+        }
+        if crate::own_files::protects(&canonical) {
+            return Err("it is one of rust-dos's own files".to_string());
+        }
+        let elsewhere = (0..DRIVE_SLOTS).find(|&d| {
+            d != drive && self.drive(d).is_some_and(|other| other.images.contains(&canonical))
+        });
+        match elsewhere {
+            Some(other) => Err(format!("it is in drive {}", drive_name(other))),
+            None => Ok(canonical),
+        }
+    }
+
+    /// Take `images`, which `drive` is mounted from now, out of those that
+    /// joined another drive's.
+    fn take_from_others(&mut self, drive: u8, images: &[PathBuf]) {
+        for (d, slot) in self.drives.iter_mut().enumerate() {
+            let Some(other) = slot.as_mut().filter(|o| d != drive as usize && o.own.is_some())
+            else {
+                continue;
+            };
+            let now = other.images[other.image].clone();
+            other.images.retain(|image| *image == now || !images.contains(image));
+            other.image = other.images.iter().position(|image| *image == now).unwrap_or(0);
+            if other.own.as_ref() == Some(&other.images) {
+                other.own = None;
+            }
+        }
     }
 
     /// Give a drive mounted from an image `images` to change between, the
-    /// one in among them: those that are there and in no other drive. The
-    /// configuration keeps the drive as it was mounted.
+    /// one in among them: those that are `joinable`. The drive's mount,
+    /// which the configuration keeps, stays as it was.
     pub fn set_images(&mut self, drive: u8, images: &[PathBuf]) -> Result<(), String> {
         let not_mounted = || format!("Drive {} isn't mounted from disk images", drive_name(drive));
         let (now, at) = self.images(drive).ok_or_else(not_mounted)?;
         let now = now[at].clone();
         let mut list: Vec<PathBuf> = Vec::new();
         for image in images {
-            let Ok(image) = hostfs::canonicalize(image) else {
-                continue;
-            };
-            let elsewhere = (0..DRIVE_SLOTS)
-                .any(|d| d != drive && self.drive(d).is_some_and(|other| other.images.contains(&image)));
-            if !elsewhere && hostfs::is_file(&image) && !list.contains(&image) {
+            // The one in is kept, also once its file is gone.
+            let image =
+                if *image == now { Ok(now.clone()) } else { self.joinable(drive, image) };
+            if let Ok(image) = image
+                && !list.contains(&image)
+            {
                 list.push(image);
             }
         }
@@ -680,16 +727,10 @@ impl DiskController {
             return Err(format!("{} is in drive {}", now.display(), drive_name(drive)));
         };
         let d = self.drives[drive as usize].as_mut().ok_or_else(not_mounted)?;
-        if d.images == list {
-            return Ok(());
-        }
-        if let Some(mount) = d.mount.as_mut() {
-            d.asked.get_or_insert_with(|| mount.clone());
-            mount.path = list[0].clone();
-            mount.opts.more_images = list[1..].to_vec();
-        }
-        d.image = at;
+        let own = d.own.take().unwrap_or_else(|| d.images.clone());
+        d.own = (list != own).then_some(own);
         d.images = list;
+        d.image = at;
         Ok(())
     }
 
@@ -712,6 +753,8 @@ impl DiskController {
             mount.path = d.images[0].clone();
             mount.opts.more_images = d.images[1..].to_vec();
         }
+        // The mount names all that are left.
+        d.own = None;
         Ok(())
     }
 

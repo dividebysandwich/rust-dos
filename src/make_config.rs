@@ -200,9 +200,9 @@ pub fn discs_in(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<(String, usize, PathBuf)> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file())
         .filter_map(|p| {
-            let rank = rank(&p)?;
+            // By name first: only a disc image's file is looked up.
+            let rank = rank(&p).filter(|_| p.is_file())?;
             let stem = p.file_stem()?.to_string_lossy().to_ascii_lowercase();
             Some((stem, rank, p))
         })

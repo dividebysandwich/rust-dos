@@ -74,6 +74,8 @@ fn commit(cpu: &mut Cpu, drive: u8) -> Result<String, String> {
     let info = cpu.bus.disk.drive_info(drive);
     // The image of a list that is in the drive, which goes back in after.
     let index = info.as_ref().map_or(0, |info| info.image_index);
+    // And those the player put in since, which aren't in the mount.
+    let joined = cpu.bus.disk.joined(drive);
     let spec = info.and_then(|info| info.mount).ok_or_else(|| {
         format!(
             "Drive {} wasn't mounted by MOUNT or the configuration",
@@ -97,9 +99,10 @@ fn commit(cpu: &mut Cpu, drive: u8) -> Result<String, String> {
     let mounted = cpu
         .bus
         .mount_drive(drive, &spec.path, spec.opts, true)
-        .and_then(|_| match index {
-            0 => Ok(None),
-            index => cpu.bus.select_image(drive, index),
+        .and_then(|_| match (joined, index) {
+            (Some(joined), _) => cpu.bus.rejoin_discs(drive, joined),
+            (None, 0) => Ok(()),
+            (None, index) => cpu.bus.select_image(drive, index).map(|_| ()),
         });
     let blocks = committed?;
     mounted?;

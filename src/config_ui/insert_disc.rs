@@ -27,6 +27,10 @@ impl InsertDisc {
         Some(insert)
     }
 
+    pub(super) fn drive(&self) -> u8 {
+        self.drives[self.at].drive
+    }
+
     /// The image in the drive.
     pub(super) fn current(&self) -> &Path {
         let info = &self.drives[self.at];
@@ -34,14 +38,16 @@ impl InsertDisc {
     }
 
     /// List the images for the drive shown: those that were in it, then
-    /// the others beside the one in it.
+    /// the others beside the one in it that aren't in another drive.
     fn list(&mut self) {
+        let others = self.drives.iter().enumerate().filter(|(i, _)| *i != self.at);
+        let elsewhere: Vec<&PathBuf> = others.flat_map(|(_, info)| &info.images).collect();
         let info = &self.drives[self.at];
         let current = self.current().to_path_buf();
         let mut images: Vec<PathBuf> =
             info.images.iter().filter(|image| **image != current).cloned().collect();
         for image in disc_sets::choices(&current, info.kind, self.within.as_deref()) {
-            if !images.contains(&image) {
+            if !images.contains(&image) && !elsewhere.contains(&&image) {
                 images.push(image);
             }
         }
@@ -88,6 +94,18 @@ impl ConfigUi {
         };
         let drives = host.drives().into_iter().filter(changes).collect();
         self.insert_disc = InsertDisc::new(drive, drives, host.game_folder());
+        // What was open over the window would hide it or take the keys.
+        self.put_away_manual();
+        self.manual = None;
+        self.setup = None;
+        self.glide_box = None;
+        self.outside_box = None;
+        self.suggest = None;
+        self.confirm_launch = None;
+        self.chooser = None;
+        self.browser = None;
+        self.popup = None;
+        self.help = None;
         self.status = None;
         self.insert_disc.is_some()
     }
@@ -128,7 +146,8 @@ impl ConfigUi {
     pub(super) fn draw_disc_now(&mut self, g: &mut Grid, row: usize) {
         let Some(insert) = &self.insert_disc else { return };
         let mut col = 2;
-        if insert.has_drives() {
+        // The file browser has the arrows for the host's drives.
+        if insert.has_drives() && self.browser.is_none() {
             for (char, key) in [(0x11, UiKey::Left), (0x10, UiKey::Right)] {
                 g.char(col, row, char, draw::KEY);
                 self.hits.push(Hit { row, col, width: 1, target: Target::Key(key) });
@@ -165,6 +184,14 @@ impl ConfigUi {
             }
         }
         self.hits.extend(hits);
+    }
+
+    /// The drives changed outside the window: show the one asked for as it
+    /// is now, or the page under it if it is gone.
+    pub(super) fn refresh_insert_disc(&mut self, host: &dyn Host) {
+        if let Some(drive) = self.insert_disc.as_ref().map(InsertDisc::drive) {
+            self.show_insert_disc(drive, host);
+        }
     }
 
     /// A click on a row of the list, or on one of its arrows.

@@ -5208,8 +5208,10 @@ names the key once. Which disc Ctrl+F4 puts in depends on the drive:
 
 - **The disc is one of a set.** Images in one folder whose names differ
   only in the disc's number, such as `Game (Disc 1).cue` and
-  `Game (Disc 2).cue` or `disk1.img` to `disk5.img`, are one. Mount any of
-  them, and Ctrl+F4 goes through all of them in order.
+  `Game (Disc 2).cue` or `disk1.img` to `disk5.img`, are one. A number
+  without such a word before it, as in `gk2-1.iso`, counts only for CDs
+  whose volume labels have it too. Mount any of them, and Ctrl+F4 goes
+  through all of them in order.
 - **The disc isn't.** A small window lists the other images of its folder,
   and those of the same game in the folders beside it. **Enter** puts the
   selected one in, *Pick another file...* finds one elsewhere, and
@@ -5225,7 +5227,11 @@ changed last. You can also drop an image on the window while a program
 runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
 was in it stays among those Ctrl+F4 changes, as after a change on the
 settings window's Drives page. Saving with **F2** keeps the drive as you
-mounted it.
+mounted it, and once a game started from the Games page has ended, the
+drive has the disc from before it again.
+
+In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
+drives mounted from a list.
 
 Files a program has open keep reading the disk they were opened on, and
 INT 13h's disk change line tells the program another disk went in. A CD

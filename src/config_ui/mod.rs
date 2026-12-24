@@ -1044,6 +1044,7 @@ impl ConfigUi {
 
     fn confirm_launch_request(&mut self, id: &str, variant: Option<String>, tool: bool, variant_selected: bool) {
         self.chooser = None;
+        self.insert_disc = None;
         self.status = None;
         self.confirm_launch = Some(launch::PendingLaunch { id: id.to_string(), variant, tool, variant_selected });
     }

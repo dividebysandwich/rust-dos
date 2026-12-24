@@ -1412,10 +1412,11 @@ A path to a disk or CD image (`.img`, `.ima`, `.vfd`, `.flp`, `.dsk`, `.cue`,
 what it holds unless `"type"` says; `GET /api/drive` then shows
 `"image":true` and the image's path. `"images":["/abs/disk2.img"]` adds
 more images to the drive, and `POST /api/drive/swap` puts the next one in
-every drive with a list, as Ctrl+F4 does for lists (`images` and `image_index` in
-`GET /api/drive` show which). A: and B: are always floppies, whatever
-`"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
-them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
+every drive that has several, as Ctrl+F4 does for lists (`images` and
+`image_index` in `GET /api/drive` show which). A: and B: are always
+floppies, whatever `"type"` says, and refuse CD images.
+`DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists them.
+At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
 
 `/api/drive/swap` runs when the request comes, which in deterministic
 mode is the pause the client sent it in. To change discs at a point of
@@ -1429,7 +1430,8 @@ the swap's `messages` and its `drive` (null for every drive), whose
 and a `drive` that isn't a drive letter or number refuses the whole
 batch with 400.
 
-A `swap` changes only drives mounted from a list. `{"type":"next_disc"}`
+A `swap` changes only drives that have several images: those of a list,
+and those that `next_disc` or the player added. `{"type":"next_disc"}`
 does what a player's Ctrl+F4 does ("Changing discs" in CONFIGURATION.md):
 it finds the other discs of a set, or opens the window that asks for one,
 which then takes keys and clicks as the settings window does. The front

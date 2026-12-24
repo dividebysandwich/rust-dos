@@ -1912,7 +1912,7 @@ pub struct ActiveGame {
     pub saved: Settings,
     /// What each drive had before it (`drives_before`), to put back what
     /// it, its commands or its player changed: SUBST and REMOUNT too.
-    pub replaced: Vec<(u8, Option<MountSpec>)>,
+    pub replaced: Vec<DriveBefore>,
     /// `Cpu::programs_loaded` as it was launched.
     pub programs_before: u64,
     /// The keys it presses once its program has started (`input=`), until
@@ -1975,10 +1975,27 @@ pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> 
     failed
 }
 
-/// What each drive has mounted (None: nothing, or a drive held in
-/// memory), as a game starts.
-pub fn drives_before(cpu: &Cpu) -> Vec<(u8, Option<MountSpec>)> {
-    (0..crate::disk::DRIVE_SLOTS).map(|d| (d, cpu.bus.disk.drive_info(d).and_then(|i| i.mount))).collect()
+/// What a drive had as a game started (`drives_before`).
+#[derive(Clone, Debug)]
+pub struct DriveBefore {
+    pub drive: u8,
+    /// Its mount: None for nothing, or a drive held in memory.
+    pub mount: Option<MountSpec>,
+    /// The discs that had joined those of the mount, and which was in
+    /// (`DiskController::joined`).
+    joined: Option<(Vec<PathBuf>, usize)>,
+}
+
+/// What each drive has mounted, as a game starts.
+pub fn drives_before(cpu: &Cpu) -> Vec<DriveBefore> {
+    let disk = &cpu.bus.disk;
+    (0..crate::disk::DRIVE_SLOTS)
+        .map(|drive| DriveBefore {
+            drive,
+            mount: disk.drive_info(drive).and_then(|info| info.mount),
+            joined: disk.joined(drive),
+        })
+        .collect()
 }
 
 /// Whether a program has started since `Cpu::programs_loaded` was
@@ -2044,16 +2061,23 @@ pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
 
 /// The drives as they were (`drives_before`) again, where they changed.
 /// Returns what couldn't be put back.
-pub fn restore_drives(cpu: &mut Cpu, before: Vec<(u8, Option<MountSpec>)>) -> Vec<String> {
+pub fn restore_drives(cpu: &mut Cpu, before: Vec<DriveBefore>) -> Vec<String> {
+    // The disc in the drive, where the mount doesn't tell it.
+    let disc_in = |joined: &Option<(Vec<PathBuf>, usize)>| {
+        joined.as_ref().map(|(images, at)| images[*at].clone())
+    };
     let mut errors = Vec::new();
-    for (drive, spec) in before.into_iter().rev() {
+    for DriveBefore { drive, mount: spec, joined } in before.into_iter().rev() {
         let info = cpu.bus.disk.drive_info(drive);
         let now = info.as_ref().and_then(|i| i.mount.clone());
-        if now == spec {
+        if now == spec && disc_in(&cpu.bus.disk.joined(drive)) == disc_in(&joined) {
             continue;
         }
         let result = match spec {
-            Some(spec) => cpu.bus.mount_drive(drive, &spec.path, spec.opts, true).map(|_| ()),
+            Some(spec) => match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
+                Ok(_) => joined.map_or(Ok(()), |joined| cpu.bus.rejoin_discs(drive, joined)),
+                Err(e) => Err(e),
+            },
             // Drives held in memory (the Ultrasound's patches) are the
             // settings', which are back already.
             None if info.is_some_and(|i| i.kind == crate::disk::DriveKind::Virtual) => continue,

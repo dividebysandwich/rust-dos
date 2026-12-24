@@ -644,15 +644,14 @@ struct Drive {
     /// again. A state keeps it in a section of its own (LABL).
     set_label: Option<String>,
     read_only: bool,
-    /// The mount as it was asked for, with every image in `images`, as a
-    /// save state keeps it.
+    /// The mount as it was asked for, which the configuration keeps.
     mount: Option<MountSpec>,
     /// The images of a drive mounted from images, and which one is in.
     images: Vec<PathBuf>,
     image: usize,
-    /// The mount as it was before `DiskController::set_images` gave the
-    /// drive other images, which is what the configuration keeps.
-    asked: Option<MountSpec>,
+    /// The images that `mount` names, while others that joined them
+    /// (`DiskController::set_images`) are among `images` too.
+    own: Option<Vec<PathBuf>>,
     /// Another disk went in since INT 13h last looked (AH=16h).
     media_changed: bool,
     /// For a host folder mounted as a CD, the disc made from it that a
@@ -698,6 +697,64 @@ impl Drive {
     /// directory or archive below; others as they are.
     fn shown(&self, path: PathBuf) -> PathBuf {
         self.overlay.as_ref().and_then(|o| o.shown(&path)).unwrap_or(path)
+    }
+
+    /// `shown` the other way: the path that the drive's images have for
+    /// one as people know it.
+    fn unshown(&self, path: &Path) -> PathBuf {
+        let inner = self.overlay.as_ref().and_then(|o| {
+            let inner = path.strip_prefix(&o.lower).ok()?;
+            Some(o.layer.root().join(inner))
+        });
+        inner.unwrap_or_else(|| path.to_path_buf())
+    }
+
+    /// The images the drive was mounted from, without those that joined
+    /// them.
+    fn own_images(&self) -> &[PathBuf] {
+        self.own.as_deref().unwrap_or(&self.images)
+    }
+
+    /// Whether the drive was mounted from `image` or has it in. One that
+    /// only joined its images leaves for a drive that is mounted from it
+    /// (`DiskController::take_from_others`).
+    fn holds(&self, image: &Path) -> bool {
+        self.own_images().iter().any(|own| own == image)
+            || self.images.get(self.image).is_some_and(|now| now == image)
+    }
+
+    /// The mount that has image `index` in the drive, and the image's
+    /// place in it, as a save state keeps them: the drive's own for an
+    /// image it was mounted from, and a mount of that image alone for one
+    /// that joined. The label a mount names is its own images'.
+    fn mount_of(&self, index: usize) -> (Option<MountSpec>, usize) {
+        let Some((own, image)) = self.own.as_ref().zip(self.images.get(index)) else {
+            return (self.mount.clone(), index);
+        };
+        if let Some(at) = own.iter().position(|i| i == image) {
+            return (self.mount.clone(), at);
+        }
+        let alone = self.mount.clone().map(|mut spec| {
+            spec.path = image.clone();
+            spec.opts.label = None;
+            spec.opts.more_images.clear();
+            spec.opts.variant = None;
+            spec
+        });
+        (alone, 0)
+    }
+
+    /// Leave of the drive what `mount_of` has of it: the images it was
+    /// mounted from, or the one in it if that joined them.
+    fn drop_joined(&mut self) {
+        let (mount, at) = self.mount_of(self.image);
+        let Some(own) = self.own.take() else {
+            return;
+        };
+        let now = self.images[self.image].clone();
+        self.images = if own.contains(&now) { own } else { vec![now] };
+        self.mount = mount;
+        self.image = at;
     }
 
     /// The drive's files, if they are held in memory.
@@ -1343,7 +1400,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
-            asked: None,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
@@ -1477,7 +1534,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
-            asked: None,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,

@@ -154,11 +154,8 @@ impl Bus {
     /// disk.
     pub fn drive_activity(&mut self, drive: u8, bytes: u32, access: crate::disknoise::Access) {
         self.drives_active |= 1 << drive;
-        let kind = self.disk.drive_kind(drive);
-        if matches!(kind, Some(DriveKind::Floppy | DriveKind::CdRom)) {
-            self.last_disc_drive = Some(drive);
-        }
-        match kind.and_then(crate::diskio::DiskClass::of) {
+        self.disc_used(drive);
+        match self.disk.drive_kind(drive).and_then(crate::diskio::DiskClass::of) {
             Some(class) => self.disk_activity(class, bytes, access),
             None => self.activity.io_bytes += bytes as u64,
         }
@@ -179,6 +176,7 @@ impl Bus {
     /// what the service read before. A drive that isn't a CD-ROM drive
     /// takes none.
     pub fn cd_read(&mut self, drive: u8, lba: i64, sectors: u32) {
+        self.disc_used(drive);
         self.cd_head(drive, |head, model, disc, at| {
             head.read(model, disc, at, lba, sectors.max(1))
         });
@@ -388,20 +386,74 @@ impl Bus {
 
     fn disk_went_in(&mut self, drive: u8) {
         self.disks_in |= 1 << drive;
+        self.disc_used(drive);
+    }
+
+    /// `drive` was read, written or given another disk, by whichever way:
+    /// DOS, the BIOS, MSCDEX or a booted system's own drivers. Ctrl+F4
+    /// changes the disc of the drive this was last said of (`next_disc`).
+    pub(super) fn disc_used(&mut self, drive: u8) {
         if matches!(self.disk.drive_kind(drive), Some(DriveKind::Floppy | DriveKind::CdRom)) {
             self.last_disc_drive = Some(drive);
         }
     }
 
     /// The drives whose disc the player can change to another image: CD
-    /// and floppy drives mounted from one.
+    /// and floppy drives mounted from one, those by number included.
     pub fn disc_drives(&self) -> Vec<u8> {
-        (0..crate::disk::LASTDRIVE)
+        (0..DRIVE_SLOTS)
             .filter(|&d| {
                 matches!(self.disk.drive_kind(d), Some(DriveKind::Floppy | DriveKind::CdRom))
                     && self.disk.images(d).is_some()
             })
             .collect()
+    }
+
+    /// The drives that Ctrl+F4 changes all at once, and the others not at
+    /// all while there are any, as in DOSBox: a booted system's CD of a
+    /// host folder, and the drives mounted from a list of images.
+    fn list_drives(&self) -> Vec<u8> {
+        let folder_cd = self
+            .booted_cd_drive()
+            .filter(|&d| self.boot.is_some() && self.disk.is_folder_cd(d));
+        let lists = (0..DRIVE_SLOTS).filter(|&d| self.disk.is_list(d));
+        folder_cd.into_iter().chain(lists).collect()
+    }
+
+    /// Whether Ctrl+F4 can get to the disc in `drive`.
+    pub fn key_changes(&self, drive: u8) -> bool {
+        let lists = self.list_drives();
+        lists.is_empty() || lists.contains(&drive)
+    }
+
+    /// The set of the disc in `drive` (`disc_sets::set_beside`) without the
+    /// discs that can't go in it, such as those in another drive: empty if
+    /// that leaves none to change to.
+    fn disc_set(&self, drive: u8) -> Vec<std::path::PathBuf> {
+        let Some((image, kind)) = self.disc_in(drive) else {
+            return Vec::new();
+        };
+        let mut set = disc_sets::set_beside(&image, kind);
+        set.retain(|disc| *disc == image || self.disk.joinable(drive, disc).is_ok());
+        if set.len() < 2 {
+            set.clear();
+        }
+        set
+    }
+
+    /// The images to offer in place of the one in `drive`
+    /// (`disc_sets::choices`), without those that can't go in it.
+    pub fn disc_choices(
+        &self,
+        drive: u8,
+        within: Option<&std::path::Path>,
+    ) -> Vec<std::path::PathBuf> {
+        let Some((image, kind)) = self.disc_in(drive) else {
+            return Vec::new();
+        };
+        let mut found = disc_sets::choices(&image, kind, within);
+        found.retain(|disc| self.disk.joinable(drive, disc).is_ok());
+        found
     }
 
     /// What Ctrl+F4 does: the next disk of every drive that the player
@@ -410,13 +462,10 @@ impl Bus {
     /// those that were in it, if there are no others to pick from.
     /// `within` is a running game's folder (`disc_sets::choices`).
     pub fn next_disc(&mut self, within: Option<&std::path::Path>) -> NextDisc {
-        let folder_cd = self
-            .booted_cd_drive()
-            .filter(|&d| self.boot.is_some() && self.disk.is_folder_cd(d));
-        let lists: Vec<u8> = (0..DRIVE_SLOTS).filter(|&d| self.disk.is_list(d)).collect();
-        if folder_cd.is_some() || !lists.is_empty() {
-            let drives = folder_cd.into_iter().chain(lists);
-            return NextDisc::Changed(drives.flat_map(|d| self.swap_images_in(Some(d))).collect());
+        let lists = self.list_drives();
+        if !lists.is_empty() {
+            let changed = lists.into_iter().flat_map(|d| self.swap_images_in(Some(d)));
+            return NextDisc::Changed(changed.collect());
         }
         let drives = self.disc_drives();
         let last = self.last_disc_drive.filter(|d| drives.contains(d));
@@ -425,10 +474,7 @@ impl Bus {
         let Some(drive) = last.or_else(first) else {
             return NextDisc::Nothing;
         };
-        let Some((image, kind)) = self.disc_in(drive) else {
-            return NextDisc::Nothing;
-        };
-        let set = disc_sets::set_beside(&image, kind);
+        let set = self.disc_set(drive);
         if !set.is_empty() {
             self.join_discs(drive, &set);
         }
@@ -442,15 +488,13 @@ impl Bus {
     /// no list and no set, and either no other disc was in it or there are
     /// some that weren't.
     pub fn disc_is_chosen(&self, drive: u8, within: Option<&std::path::Path>) -> bool {
-        let Some((image, kind)) = self.disc_in(drive) else {
+        let Some((listed, _)) = self.disk.images(drive) else {
             return false;
         };
-        if self.disk.is_list(drive) || !disc_sets::set_beside(&image, kind).is_empty() {
+        if self.disk.is_list(drive) || !self.disc_set(drive).is_empty() {
             return false;
         }
-        let (listed, _) = self.disk.images(drive).unwrap_or_default();
-        listed.len() < 2
-            || disc_sets::choices(&image, kind, within).iter().any(|c| !listed.contains(c))
+        listed.len() < 2 || self.disc_choices(drive, within).iter().any(|c| !listed.contains(c))
     }
 
     /// The image in `drive`, and the drive's kind.
@@ -479,16 +523,23 @@ impl Bus {
         let (before, _) =
             self.disk.images(drive).ok_or("The drive isn't mounted from a disk image")?;
         let before = before.to_vec();
-        let shown = |e: String| format!("{}: {}", path.display(), e);
-        let picked = crate::hostfs::canonicalize(path).map_err(|e| shown(e.to_string()))?;
-        if !before.contains(&picked) {
-            let mut list = before.clone();
-            list.push(picked.clone());
-            self.disk.set_images(drive, &list)?;
-        }
-        let at = self.disk.images(drive).and_then(|(i, _)| i.iter().position(|i| *i == picked));
-        let Some(at) = at else {
-            return Err(shown("it is in another drive".to_string()));
+        // One of the drive's own by the name the window has for it, which
+        // is all there is of an image in an archive.
+        let info = self.disk.drive_info(drive);
+        let listed = info.and_then(|info| info.images.iter().position(|image| image == path));
+        let at = match listed {
+            Some(at) => at,
+            None => {
+                let shown = crate::mount::display_host_path(path);
+                let picked =
+                    self.disk.joinable(drive, path).map_err(|e| format!("{}: {}", shown, e))?;
+                let mut list = before.clone();
+                list.push(picked.clone());
+                self.disk.set_images(drive, &list)?;
+                let (images, _) = self.disk.images(drive).unwrap_or_default();
+                let at = images.iter().position(|image| *image == picked);
+                at.ok_or_else(|| format!("{} can't go in the drive", shown))?
+            }
         };
         if let Err(e) = self.select_image(drive, at) {
             let _ = self.disk.set_images(drive, &before);
@@ -510,6 +561,26 @@ impl Bus {
         let _ = self.disk.set_images(drive, &list);
     }
 
+    /// Give `drive`, which was just mounted again as it was, the discs that
+    /// had joined it back (`DiskController::joined`), and the one of them
+    /// that was in.
+    pub fn rejoin_discs(
+        &mut self,
+        drive: u8,
+        (images, at): (Vec<std::path::PathBuf>, usize),
+    ) -> Result<(), String> {
+        let own: Vec<_> = images.iter().map(|image| self.disk.unshown(drive, image)).collect();
+        self.keep_discs(drive, &own);
+        let (now, _) = self.disk.images(drive).unwrap_or_default();
+        match now.iter().position(|image| *image == own[at]) {
+            Some(at) => self.select_image(drive, at).map(|_| ()),
+            None => {
+                let image = crate::mount::display_host_path(&images[at]);
+                Err(format!("{} can't go back in the drive", image))
+            }
+        }
+    }
+
     /// Why `next_disc` changed nothing (`NextDisc::Nothing`).
     pub fn no_disc_text(&self) -> String {
         match self.disk.drives_of_kind(DriveKind::CdRom).first() {
@@ -525,13 +596,13 @@ impl Bus {
     /// and whether it has others to change to, counting those of its set
     /// that `next_disc` would add.
     pub fn disc_text(&self, drive: u8) -> (String, bool) {
-        let letter = crate::disk::drive_name(drive);
+        let letter = disc_sets::drive_title(drive);
         let Some((image, kind)) = self.disc_in(drive) else {
             return (letter, false);
         };
         let (images, at) = self.disk.images(drive).unwrap_or_default();
         let set = match images.len() {
-            1 => disc_sets::set_beside(&image, kind),
+            1 => self.disc_set(drive),
             _ => Vec::new(),
         };
         let (at, images) = match set.iter().position(|i| *i == image) {
@@ -631,6 +702,7 @@ impl Bus {
         }
         let spec = self.disk.drive_info(from).and_then(|info| info.mount).ok_or("Drive not mounted, or not from the host")?;
         self.shared_in_use(from)?;
+        let joined = self.disk.joined(from);
         let current = self.disk.get_current_drive() == from;
         if from == crate::disk::DRIVE_C {
             self.disk.empty_drive_c();
@@ -643,6 +715,11 @@ impl Bus {
             let _ = self.mount_drive(from, &spec.path, spec.opts, from == crate::disk::DRIVE_C);
         } else if current {
             self.disk.set_current_drive(to);
+        }
+        if let Some(joined) = joined
+            && let Err(e) = self.rejoin_discs(if mounted.is_ok() { to } else { from }, joined)
+        {
+            self.log_string(&format!("[DISK] {}", e));
         }
         self.cdaudio.stop_drive(from);
         self.booted_media_changed(from);

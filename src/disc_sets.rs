@@ -45,8 +45,8 @@ fn numbered(name: &str) -> Option<Numbered> {
     let digits = |from: usize| lower[from..].iter().take_while(|c| c.is_ascii_digit()).count();
     // The last word with a number or a letter after it.
     for at in (0..lower.len()).rev() {
-        let Some(word) = WORDS.iter().find(|w| lower[at..].starts_with(&w.chars().collect::<Vec<_>>()))
-        else {
+        let here = |w: &&&str| lower[at..].iter().copied().take(w.len()).eq(w.chars());
+        let Some(word) = WORDS.iter().find(here) else {
             continue;
         };
         // Not the end of another word: "ABCD1" has no CD. "GameCD1" has.
@@ -102,14 +102,20 @@ fn extension(path: &Path) -> String {
 /// included, by name: a disc's descriptor and not the tracks it names.
 pub fn beside(image: &Path, kind: DriveKind) -> Vec<PathBuf> {
     match image.parent() {
-        Some(folder) => in_folder(folder, image, kind),
+        Some(folder) => in_folder(folder, image, kind, |_| true),
         None => vec![image.to_path_buf()],
     }
 }
 
 /// The images for a drive of `kind` in `folder`, for one that has or had
-/// `image`.
-fn in_folder(folder: &Path, image: &Path, kind: DriveKind) -> Vec<PathBuf> {
+/// `image`: those that `named` takes, by their names without the
+/// extension.
+fn in_folder(
+    folder: &Path,
+    image: &Path,
+    kind: DriveKind,
+    named: impl Fn(&str) -> bool,
+) -> Vec<PathBuf> {
     let ext = extension(image);
     let described = crate::make_config::DISC_EXTENSIONS.contains(&ext.as_str());
     let mut found = match kind {
@@ -119,7 +125,24 @@ fn in_folder(folder: &Path, image: &Path, kind: DriveKind) -> Vec<PathBuf> {
             _ => crate::mount::IMAGE_EXTENSIONS.contains(&e),
         }),
     };
-    found.truncate(MOST_BESIDE);
+    // By name first, since what follows looks up or opens every file, and
+    // this runs as a game starts.
+    found.retain(|p| named(&stem(p)));
+    if found.len() > MOST_BESIDE {
+        // Those of the image's set and title first.
+        let near = Nearness::to(&stem(image));
+        found.sort_by_cached_key(|p| (near.key(&stem(p)), p.clone()));
+        found.truncate(MOST_BESIDE);
+        found.sort();
+    }
+    // A link that leads out of the folder isn't one of its images: what
+    // came with a game could name any file of the player's that way, which
+    // `config::confine` keeps out of its drives.
+    let real = hostfs::canonicalize(folder).ok();
+    let of_folder = |p: &PathBuf| {
+        hostfs::canonicalize(p).is_ok_and(|p| p.parent().is_some() && p.parent() == real.as_deref())
+    };
+    found.retain(of_folder);
     if kind == DriveKind::Floppy {
         // By what they hold: `.img` is every kind's.
         let floppy = |path: &PathBuf| {
@@ -211,19 +234,21 @@ pub fn set_beside(image: &Path, kind: DriveKind) -> Vec<PathBuf> {
 /// The images to offer in place of `image`, in a drive of `kind`: those of
 /// its folder, or if there are none those of the folders beside it, as
 /// rips with a folder for each disc have them. The one with the next
-/// number is first, then the others its name goes with, then the rest.
-/// Folders beside it count when they are numbered as its own is, or for
-/// images of the same title, so that no other games' discs show up; and
-/// only inside `within`, a game's own folder, if it is given.
+/// number is first, then the others its name goes with, those of its title
+/// and the rest. Folders beside it count when they are numbered as its own
+/// is, or for images of the same title with another name, so that no other
+/// games' discs show up: many games have a `cd.iso`. They count only inside
+/// `within`, a game's own folder, if it is given.
 pub fn choices(image: &Path, kind: DriveKind, within: Option<&Path>) -> Vec<PathBuf> {
     if hostfs::is_layer(image) {
         return Vec::new();
     }
     let mut found = beside(image, kind);
     found.retain(|p| p != image);
+    let own_name = stem(image);
     if !found.is_empty() {
-        let own = numbered(&stem(image));
-        found.sort_by_cached_key(|p| (distance(own.as_ref(), &stem(p)), p.clone()));
+        let near = Nearness::to(&own_name);
+        found.sort_by_cached_key(|p| (near.key(&stem(p)), p.clone()));
         return found;
     }
     let Some((folder, above)) = image.parent().and_then(|folder| Some((folder, folder.parent()?)))
@@ -237,40 +262,81 @@ pub fn choices(image: &Path, kind: DriveKind, within: Option<&Path>) -> Vec<Path
     let entries = hostfs::read_dir(above).unwrap_or_default();
     let mut folders: Vec<PathBuf> =
         entries.into_iter().filter(|e| e.is_dir).map(|e| e.path).filter(|p| p != folder).collect();
-    folders.sort();
-    folders.truncate(MOST);
     let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let own = numbered(&name(folder));
-    folders.sort_by_cached_key(|p| (distance(own.as_ref(), &name(p)), p.clone()));
-    let title_here = title(&stem(image));
+    let near = Nearness::to(&name(folder));
+    folders.sort_by_cached_key(|p| (near.key(&name(p)), p.clone()));
+    folders.truncate(MOST);
+    let title_here = title(&own_name);
+    let same_title =
+        |other: &str| title(other) == title_here && !other.eq_ignore_ascii_case(&own_name);
     let mut found = Vec::new();
     for folder in &folders {
-        let numbered = !distance(own.as_ref(), &name(folder)).0;
-        let there = in_folder(folder, image, kind).into_iter();
-        found.extend(there.filter(|p| numbered || title(&stem(p)) == title_here));
+        let numbered = !near.key(&name(folder)).0;
+        // Without a title, no name in another game's folder counts.
+        if numbered || !title_here.is_empty() {
+            let wanted = |other: &str| numbered || same_title(other);
+            found.extend(in_folder(folder, image, kind, wanted));
+        }
     }
     found.truncate(MOST_BESIDE);
     found
 }
 
-/// The images of `choices` that are clearly discs of the same game as
-/// `image`: those with its title.
-pub fn same_game(image: &Path, kind: DriveKind, within: Option<&Path>) -> Vec<PathBuf> {
-    let title_here = title(&stem(image));
-    let mut found = choices(image, kind, within);
-    found.retain(|p| !title_here.is_empty() && title(&stem(p)) == title_here);
-    found
+/// Those of `choices` that are clearly discs of the same game as `image`:
+/// with its title, or with another number after the same word.
+pub fn same_game(image: &Path, mut choices: Vec<PathBuf>) -> Vec<PathBuf> {
+    let own_name = stem(image);
+    let title_here = title(&own_name);
+    let own = numbered(&own_name).filter(|n| n.worded);
+    choices.retain(|p| {
+        let other = stem(p);
+        // The last distance is the disc's own number.
+        let numbered = matches!(distance(own.as_ref(), &other), (false, n) if n != u32::MAX);
+        numbered || (!title_here.is_empty() && title(&other) == title_here)
+    });
+    choices
 }
 
 /// A game's title in the name of its disc: up to the first bracket, and
-/// without the disc's number.
+/// without the disc's number. Empty for a name that is only the disc's,
+/// such as `disk1.img` or `cd.iso`.
 fn title(name: &str) -> String {
     let title = name.split(['(', '[']).next().unwrap_or_default();
     let title = match numbered(title) {
         Some(numbered) if numbered.worded => numbered.rest.0,
         _ => title.to_lowercase(),
     };
-    title.trim_end_matches([' ', '_', '-', '.', '#']).to_string()
+    let title = title.trim_end_matches([' ', '_', '-', '.', '#']);
+    if WORDS.contains(&title) { String::new() } else { title.to_string() }
+}
+
+/// The order of the names of discs, or of their folders, as they go with
+/// one's.
+struct Nearness {
+    own: Option<Numbered>,
+    title: String,
+}
+
+impl Nearness {
+    fn to(name: &str) -> Self {
+        Self { own: numbered(name), title: title(name) }
+    }
+
+    /// Lower is nearer: the names numbered as this one is, the next number
+    /// first (`distance`), and then those of the same title. The first part
+    /// is false for the numbered ones.
+    fn key(&self, name: &str) -> (bool, u32, bool) {
+        let (other, after) = distance(self.own.as_ref(), name);
+        (other, after, self.title.is_empty() || title(name) != self.title)
+    }
+}
+
+/// A drive in the messages: `D:`, or `Disk 0:` for one mounted by number.
+pub fn drive_title(drive: u8) -> String {
+    match crate::disk::drive_number(drive) {
+        Some(number) => format!("Disk {}:", number),
+        None => crate::disk::drive_name(drive),
+    }
 }
 
 /// How far the disc `name` is from the one numbered `own`: 0 is the next.
@@ -310,13 +376,13 @@ impl Notices {
         // While there are others to pick, how many were in says nothing.
         let chooses = bus.disc_is_chosen(drive, within);
         if let Some((images, at)) = bus.disk.images(drive).filter(|_| chooses) {
-            let mut among = choices(&images[at], kind(bus, drive), within);
+            let mut among = bus.disc_choices(drive, within);
             among.extend(images.iter().cloned());
             let name = crate::disc_names::in_message(&images[at], &among, false);
-            text = format!("{} {}", crate::disk::drive_name(drive), name);
+            text = format!("{} {}", drive_title(drive), name);
         }
         let first = !std::mem::replace(&mut self.changed, true);
-        match key.filter(|_| first && others) {
+        match key.filter(|_| first && others && bus.key_changes(drive)) {
             Some(key) => with_key(text, key, kind(bus, drive), chooses),
             None => text,
         }
@@ -325,7 +391,8 @@ impl Notices {
     /// The messages for the drives that got a disc otherwise since the last
     /// call, such as at a game's start: one for each disc that has others
     /// to change to, or others of the same game to pick from, and none for
-    /// a player who changed one already. `within` is as `choices` has it.
+    /// a player who changed one already, or for a drive that the key doesn't
+    /// get to (`Bus::key_changes`). `within` is as `choices` has it.
     pub fn went_in(
         &mut self,
         bus: &mut Bus,
@@ -337,7 +404,9 @@ impl Notices {
             return Vec::new();
         };
         let mut messages = Vec::new();
-        for drive in bus.disc_drives().into_iter().filter(|d| drives & 1 << d != 0) {
+        let mut told_of = bus.disc_drives();
+        told_of.retain(|&d| drives & 1 << d != 0 && bus.key_changes(d));
+        for drive in told_of {
             let image = bus.disk.images(drive).map(|(images, at)| images[at].clone());
             let Some(image) = image.filter(|image| !self.told.contains(image)) else {
                 continue;
@@ -349,10 +418,10 @@ impl Notices {
                 self.told.push(image);
                 continue;
             }
-            let others = same_game(&image, kind, within);
+            let others = same_game(&image, bus.disc_choices(drive, within));
             if !others.is_empty() {
                 let name = crate::disc_names::in_message(&image, &others, false);
-                let text = format!("{} {}", crate::disk::drive_name(drive), name);
+                let text = format!("{} {}", drive_title(drive), name);
                 messages.push(with_key(text, key, kind, true));
                 self.told.push(image);
             }
@@ -442,7 +511,7 @@ mod tests {
     /// disc alone, for the same game's.
     #[test]
     fn the_next_disc_is_offered_first() {
-        let base = std::path::absolute("target/test_disc_sets").unwrap();
+        let base = crate::test_dir::path("disc_sets").join("next");
         let _ = std::fs::remove_dir_all(&base);
         let put = |path: &str| {
             let path = base.join(path);
@@ -467,10 +536,44 @@ mod tests {
         assert_eq!(within(&base.join("each")), [tactics]);
         assert!(within(&base.join("each/play")).is_empty(), "a package's folder isn't left");
     }
+
+    /// Among more folders than are looked into, the one of the next disc is
+    /// found by its name. A name that many games' images have doesn't make
+    /// them one game's, and a title beside the disc comes before the rest.
+    #[test]
+    fn other_games_do_not_crowd_out_the_discs_of_one() {
+        let base = crate::test_dir::path("disc_sets").join("crowd");
+        let _ = std::fs::remove_dir_all(&base);
+        let put = |path: String| {
+            let path = base.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"").unwrap();
+            path
+        };
+        for n in 0..=MOST {
+            put(format!("games/Another {n:02} (USA)/cd.iso"));
+        }
+        let first = put("games/Zork (Disc 1)/cd.iso".into());
+        let second = put("games/Zork (Disc 2)/cd.iso".into());
+        assert_eq!(choices(&first, DriveKind::CdRom, None), [second]);
+        let alone = put("games/Myst/cd.iso".into());
+        assert!(choices(&alone, DriveKind::CdRom, None).is_empty());
+
+        let play = put("flat/Game (Play CD).iso".into());
+        let another = put("flat/Another.iso".into());
+        let tactics = put("flat/Game (Tactics CD).iso".into());
+        let found = choices(&play, DriveKind::CdRom, None);
+        assert_eq!(found, [tactics.clone(), another]);
+        assert_eq!(same_game(&play, found), [tactics]);
+        for name in ["disk1", "cd", "Side A", "(Play)"] {
+            assert_eq!(title(name), "", "{name}");
+        }
+    }
+
     /// A bus with D: mounted from the first of the CD images `names`, all
     /// in one folder.
     fn with_discs(test: &str, names: &[&str]) -> (Bus, Vec<PathBuf>) {
-        let base = std::path::absolute("target/test_disc_sets").unwrap().join(test);
+        let base = crate::test_dir::path("disc_sets").join(test);
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("c")).unwrap();
         let mut discs = Vec::new();
@@ -548,13 +651,109 @@ mod tests {
         assert!(Notices::default().went_in(&mut bus, key, None).is_empty());
     }
 
+    /// The other disc of a set that is in a drive of its own can't go in
+    /// this one: the message at the start doesn't offer it, and Ctrl+F4 has
+    /// the player pick one. A disc that only joined a drive's leaves it for
+    /// the drive that is mounted from it.
+    #[test]
+    fn a_disc_in_another_drive_is_none_to_change_to() {
+        let key = Some("Ctrl+F4");
+        let names = ["Game (Disc 1).iso", "Game (Disc 2).iso"];
+        let (mut bus, discs) = with_discs("two_drives", &names);
+        let opts = crate::disk::MountOptions { kind: DriveKind::CdRom, ..Default::default() };
+        bus.mount_drive(4, &discs[1], opts.clone(), true).unwrap();
+        assert!(Notices::default().went_in(&mut bus, key, None).is_empty());
+        bus.last_disc_drive = Some(3);
+        assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
+        assert!(bus.insert_disc(3, &discs[1]).unwrap_err().ends_with("it is in drive E:"));
+
+        bus.unmount_drive(4).unwrap();
+        assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
+        assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
+        assert_eq!(bus.disc_text(3).0, "D: disc 1 of 2");
+        bus.mount_drive(4, &discs[1], opts, true).unwrap();
+        assert_eq!(bus.disk.images(3).unwrap().0.len(), 1);
+    }
+
+    /// REMOUNT, COMMIT and the end of a game mount a drive again: the discs
+    /// that joined its own are there again, with the same one in.
+    #[test]
+    fn a_drive_mounted_again_keeps_the_discs_that_joined() {
+        let names = ["Game (Disc 1).iso", "Game (Disc 2).iso"];
+        let (mut bus, discs) = with_discs("remount", &names);
+        let mount = |bus: &Bus, drive: u8| bus.disk.drive_info(drive).unwrap().mount.unwrap();
+        let asked = mount(&bus, 3);
+        assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
+        bus.remount_drive(3, 5).unwrap();
+        assert!(bus.disk.images(3).is_none());
+        assert_eq!(bus.disc_text(5).0, "F: disc 2 of 2");
+        assert_eq!((mount(&bus, 5).path, mount(&bus, 5).opts), (asked.path, asked.opts));
+
+        // One that is gone can't go back in, which leaves the drive's own.
+        let joined = bus.disk.joined(5).unwrap();
+        let opts = mount(&bus, 5).opts;
+        bus.mount_drive(5, &discs[0], opts, true).unwrap();
+        std::fs::remove_file(&discs[1]).unwrap();
+        assert!(bus.rejoin_discs(5, joined).is_err());
+        assert_eq!(bus.disk.images(5).unwrap().0.len(), 1);
+    }
+
+    /// Ctrl+F4 changes the drive read last, also when the program reads its
+    /// sectors through MSCDEX and no file.
+    #[test]
+    fn the_drive_whose_sectors_were_read_last_is_changed() {
+        let (mut bus, discs) = with_discs("read_last", &["Myst.iso", "Riven.iso"]);
+        let opts = crate::disk::MountOptions { kind: DriveKind::CdRom, ..Default::default() };
+        bus.mount_drive(4, &discs[1], opts, true).unwrap();
+        assert_eq!(bus.next_disc(None), NextDisc::Choose(4));
+        bus.cd_read(3, 16, 1);
+        assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
+    }
+
+    /// A booter's floppies have no DOS file system, so BOOT mounts them by
+    /// number: Ctrl+F4 changes those too.
+    #[test]
+    fn a_booters_floppies_are_changed_by_number() {
+        let base = crate::test_dir::path("disc_sets").join("booter");
+        std::fs::create_dir_all(&base).unwrap();
+        for name in ["disk1.img", "disk2.img"] {
+            std::fs::write(base.join(name), vec![0u8; 368_640]).unwrap();
+        }
+        let mut bus = Bus::new(base.clone());
+        let first = crate::disk::numbered_drive(0);
+        let opts = crate::disk::MountOptions { kind: DriveKind::Floppy, ..Default::default() };
+        bus.mount_drive(first, &base.join("disk1.img"), opts, true).unwrap();
+        assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
+        assert_eq!(bus.disc_text(first).0, "Disk 0: disk 2 of 2");
+    }
+
+    /// While a drive has a list, Ctrl+F4 changes no other, and no message
+    /// says that it does.
+    #[test]
+    fn a_list_keeps_the_key_from_the_other_drives() {
+        let names = ["Game (Disc 1).iso", "Game (Disc 2).iso", "A.iso", "B.iso"];
+        let (mut bus, discs) = with_discs("list", &names);
+        let opts = crate::disk::MountOptions {
+            kind: DriveKind::CdRom,
+            more_images: vec![discs[3].clone()],
+            ..Default::default()
+        };
+        bus.mount_drive(4, &discs[2], opts, true).unwrap();
+        let told = Notices::default().went_in(&mut bus, Some("Ctrl+F4"), None);
+        assert_eq!(told, ["E: A, disc 1 of 2. Ctrl+F4 changes discs"]);
+        assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
+        assert_eq!(bus.disk.images(3).unwrap().1, 0);
+        assert_eq!(bus.disk.images(4).unwrap().1, 1);
+    }
+
     /// Without a disc image that could be changed, Ctrl+F4 says so.
     #[test]
     fn ctrl_f4_says_when_there_is_no_disc_to_change() {
         let (mut bus, _) = with_discs("folder", &["c/A.TXT"]);
+        bus.unmount_drive(3).unwrap();
         assert_eq!(bus.next_disc(None), NextDisc::Nothing);
         assert_eq!(bus.no_disc_text(), "There is no CD or floppy image to change");
-        let folder = std::path::absolute("target/test_disc_sets/folder/c").unwrap();
+        let folder = crate::test_dir::path("disc_sets").join("folder/c");
         let opts = crate::disk::MountOptions { kind: DriveKind::CdRom, ..Default::default() };
         bus.mount_drive(3, &folder, opts, true).unwrap();
         assert_eq!(bus.next_disc(None), NextDisc::Nothing);

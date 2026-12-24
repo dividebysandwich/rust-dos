@@ -886,13 +886,26 @@ impl Host for MainHost<'_, '_> {
     }
 
     fn game_folder(&self) -> Option<PathBuf> {
-        self.game.as_ref()?;
-        // Its drives' paths have it in common.
-        let drives = self.cpu.bus.disk.mounted_drives();
+        let game = self.game.as_ref()?;
+        // What its own drives were mounted from has it in common: not the
+        // drives that were there before it, nor a disc the player put in,
+        // either of which can be anywhere.
+        let before = |drive: u8| {
+            let drive = game.replaced.iter().find(|before| before.drive == drive)?;
+            drive.mount.clone()
+        };
+        let drives = self.cpu.bus.disk.all_drives();
         let mut paths = drives
-            .iter()
-            .filter_map(|d| d.root.as_deref().or(d.image.as_deref()))
-            .map(rust_dos::hostfs::without_verbatim);
+            .into_iter()
+            .filter(|info| info.mount != before(info.drive))
+            .filter_map(|info| {
+                let path = rust_dos::hostfs::canonicalize_plain(info.mount?.path).ok()?;
+                // An image's own folder.
+                match rust_dos::hostfs::is_dir(&path) {
+                    true => Some(path),
+                    false => path.parent().map(std::path::Path::to_path_buf),
+                }
+            });
         let first = paths.next()?;
         let common = |a: PathBuf, b: PathBuf| {
             a.components().zip(b.components()).take_while(|(a, b)| a == b).map(|(a, _)| a).collect()

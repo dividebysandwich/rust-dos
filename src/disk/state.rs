@@ -62,6 +62,9 @@ pub(crate) struct SavedDisc {
 
 crate::state_fields!(SavedDisc { sft, name, index, image });
 
+/// A drive that discs joined (`DiskController::saved_joined`).
+pub(crate) type JoinedDiscs = (u8, String, Vec<(PathBuf, bool)>);
+
 /// Set in `SavedFile::refs` for a file a create call left to empty on its
 /// first use, which hasn't come: older states load with it clear.
 const EMPTY_ON_USE: u16 = 0x8000;
@@ -179,7 +182,10 @@ impl DiskController {
                 if !self.disc_out(sft) {
                     return None;
                 }
-                let index = self.drive(open.drive).and_then(|d| {
+                // By its path where discs joined the drive's: as the state
+                // is loaded, it has only what `mount_of` gives.
+                let drive = self.drive(open.drive).filter(|d| d.own.is_none());
+                let index = drive.and_then(|d| {
                     d.images.iter().position(|i| d.shown(i.clone()) == *image)
                 });
                 Some(SavedDisc {
@@ -192,6 +198,50 @@ impl DiskController {
             .collect();
         discs.sort_unstable_by_key(|disc| disc.sft);
         discs
+    }
+
+    /// The drives whose images others joined (`set_images`), which a save
+    /// state keeps in a section of their own: each drive's mount as it was
+    /// asked for, and its images with whether it was mounted from them.
+    /// Without the section, a drive has what `mount_of` gives, so a disc
+    /// that only joined can be gone from the host when the state loads.
+    pub(crate) fn saved_joined(&self) -> Vec<JoinedDiscs> {
+        (0..DRIVE_SLOTS)
+            .filter_map(|drive| {
+                let d = self.drive(drive)?;
+                let own = d.own.as_ref()?;
+                let images =
+                    d.images.iter().map(|i| (d.shown(i.clone()), own.contains(i))).collect();
+                Some((drive, state_value(d.mount.as_ref()?), images))
+            })
+            .collect()
+    }
+
+    /// Give the drives of a state just loaded the discs that had joined
+    /// theirs (`saved_joined`), but for those that are gone.
+    pub(crate) fn restore_joined(&mut self, joined: Vec<JoinedDiscs>) {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| "/".into());
+        for (drive, mount, images) in joined {
+            let asked = tokenize(&mount)
+                .ok()
+                .and_then(|tokens| parse_mount_spec(drive, &tokens, &cwd, None).ok());
+            let (Some(mut asked), Some(d)) = (asked, self.drive(drive)) else {
+                continue;
+            };
+            asked.opts.boot = d.mount.as_ref().is_some_and(|mount| mount.opts.boot);
+            let images: Vec<(PathBuf, bool)> =
+                images.into_iter().map(|(image, own)| (d.unshown(&image), own)).collect();
+            let all: Vec<PathBuf> = images.iter().map(|(image, _)| image.clone()).collect();
+            if self.set_images(drive, &all).is_err() {
+                continue;
+            }
+            if let Some(d) = self.drives[drive as usize].as_mut() {
+                let own: Vec<PathBuf> =
+                    images.into_iter().filter(|(_, own)| *own).map(|(image, _)| image).collect();
+                d.mount = Some(asked);
+                d.own = (d.images != own).then_some(own);
+            }
+        }
     }
 
     /// The open files on CD images and what they read. A load takes the
@@ -447,6 +497,23 @@ impl DiskController {
             }
             _ => false,
         };
+        // A disc that the drive changes to (`set_images`) goes in as the
+        // player puts it in: a mount of it would let go of an archive that
+        // others are in. The discs that joined come after the load
+        // (`restore_joined`).
+        let place = self.drive(drive).filter(|d| d.own.is_some()).and_then(|d| {
+            (0..d.images.len()).find(|&i| {
+                let (spec, at) = d.mount_of(i);
+                at == image && spec.as_ref().map(state_value) == mount
+            })
+        });
+        if let Some(at) = place {
+            // One that is gone fails at its mount below, which says so.
+            let _ = self.select_image(drive, at);
+        }
+        if let Some(d) = self.drives[drive as usize].as_mut() {
+            d.drop_joined();
+        }
         let now = self.drive(drive).and_then(|d| d.mount.as_ref()).map(state_value);
         if let Some(text) = mount
             .as_ref()
@@ -558,7 +625,10 @@ impl DiskController {
 /// and what the rest follows from.
 fn save_drive(index: u8, drive: &Option<Drive>, w: &mut Writer) {
     drive.is_some().save(w);
-    if let Some(Drive {
+    let Some(drive) = drive else {
+        return;
+    };
+    let Drive {
         kind,
         storage: _,
         current_dir,
@@ -566,29 +636,29 @@ fn save_drive(index: u8, drive: &Option<Drive>, w: &mut Writer) {
         // In a section of its own, after this one (bus/state.rs).
         set_label: _,
         read_only: _,
-        mount,
-        // Discs that joined are in the mount, and come back as its own.
-        asked: _,
+        // As `mount_of` has them for the image in the drive.
+        mount: _,
         images: _,
-        image,
+        image: _,
+        // In a section of its own too (`saved_joined`).
+        own: _,
         media_changed,
         boot_cd: _,
         shared: _,
         overlay: _,
-    }) = drive
-    {
-        // An empty mount string can never name a mount, even an empty
-        // path is quoted. Older readers reject it. Keep None for disks
-        // in memory and leave old states with that value alone.
-        if index == DRIVE_C && *kind == super::DriveKind::Virtual {
-            Some(String::new()).save(w);
-        } else {
-            mount.as_ref().map(state_value).save(w);
-        }
-        current_dir.save(w);
-        image.save(w);
-        media_changed.save(w);
+    } = drive;
+    let (mount, image) = drive.mount_of(drive.image);
+    // An empty mount string can never name a mount, even an empty path is
+    // quoted. Older readers reject it. Keep None for disks in memory and
+    // leave old states with that value alone.
+    if index == DRIVE_C && *kind == super::DriveKind::Virtual {
+        Some(String::new()).save(w);
+    } else {
+        mount.as_ref().map(state_value).save(w);
     }
+    current_dir.save(w);
+    image.save(w);
+    media_changed.save(w);
 }
 
 /// A drive's mount as a state has it. Whether it boots when Rust-DOS

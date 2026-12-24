@@ -4882,6 +4882,108 @@ fn a_state_finds_an_open_files_disc_in_its_archive() {
     assert!(state_with_discs(&disk).1.is_empty());
 }
 
+/// Load a state of `disk` into `loaded`, with the discs that joined its
+/// drives, as the bus does (bus/state.rs).
+fn load_with_joined(disk: &DiskController, loaded: &mut DiskController) -> Vec<String> {
+    let state = state_with_discs(disk);
+    let joined = disk.saved_joined();
+    let lost = load_with_discs(loaded, state);
+    loaded.restore_joined(joined);
+    lost
+}
+
+/// Discs that joined a drive's (`set_images`) leave its mount, which the
+/// configuration keeps, as it was, also in a state loaded in another run.
+/// The state has the one that is in, a file open on another, and the rest
+/// to change to but for those that are gone.
+#[test]
+fn a_state_keeps_the_discs_that_joined_a_drive() {
+    let base = scratch("joined_discs");
+    let (first, second) = two_discs();
+    for (name, bytes) in [("one.iso", &first), ("two.iso", &second), ("three.iso", &first)] {
+        fs::write(base.join(name), bytes).unwrap();
+    }
+    let discs = ["one.iso", "two.iso", "three.iso"].map(|name| base.join(name));
+    let mut disk = DiskController::new(base.clone());
+    let opts = MountOptions { label: Some("MINE".into()), ..cdrom() };
+    disk.mount(3, &discs[0], opts, true).unwrap();
+    let mount = |disk: &DiskController| disk.drive_info(3).unwrap().mount;
+    let asked = mount(&disk);
+    assert!(disk.saved_joined().is_empty());
+    let kept = disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+    disk.set_images(3, &discs).unwrap();
+    assert!(!disk.is_list(3));
+    disk.select_image(3, 1).unwrap();
+    assert_ne!(disk.volume_label(3).as_deref(), Some("MINE"), "the label is disc one's");
+    assert_eq!(mount(&disk), asked);
+
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_joined(&disk, &mut loaded);
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 7]);
+    assert_eq!(loaded.images(3).unwrap().1, 1);
+    assert_eq!(loaded.images(3).unwrap().0.len(), 3);
+    assert_eq!(mount(&loaded), asked);
+    assert!(!loaded.is_list(3));
+
+    // Into the machine that saved it, with another of them in since.
+    let state = (state_with_discs(&disk), disk.saved_joined());
+    disk.select_image(3, 2).unwrap();
+    load_with_discs(&mut disk, state.0);
+    disk.restore_joined(state.1);
+    assert_eq!(disk.images(3).unwrap().1, 1);
+    assert_eq!(mount(&disk), asked);
+
+    // One that isn't in is gone.
+    fs::remove_file(&discs[2]).unwrap();
+    let mut loaded = DiskController::new(base.clone());
+    load_with_joined(&disk, &mut loaded);
+    assert_eq!((loaded.images(3).unwrap().0.len(), loaded.images(3).unwrap().1), (2, 1));
+    assert_eq!(mount(&loaded), asked);
+}
+
+/// A disc put in a drive that is mounted from an archive is in the state by
+/// its own path: the archive's image has one of this run's only.
+#[test]
+fn a_state_keeps_a_disc_put_in_an_archives_drive() {
+    let base = scratch("joined_archive");
+    let (first, second) = two_discs();
+    let zip = crate::archive::zip::tests::zip(&[("GAME.ISO", &first, false)]);
+    fs::write(base.join("one.zip"), zip).unwrap();
+    fs::write(base.join("two.iso"), &second).unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
+    let asked = disk.drive_info(3).unwrap().mount;
+    let own = disk.images(3).unwrap().0[0].clone();
+    disk.set_images(3, &[own, base.join("two.iso")]).unwrap();
+
+    for (at, bytes) in [(1, [44; 7]), (0, [33; 7])] {
+        disk.select_image(3, at).unwrap();
+        let mut loaded = DiskController::new(base.clone());
+        load_with_joined(&disk, &mut loaded);
+        let file = loaded.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+        assert_eq!(loaded.read_file(file, 8).unwrap(), bytes);
+        assert_eq!(loaded.drive_info(3).unwrap().mount, asked);
+    }
+}
+
+/// Whether a drive boots is told and saved with its mount, also once other
+/// images joined its own.
+#[test]
+fn a_drive_that_discs_joined_can_be_made_the_one_that_boots() {
+    let base = scratch("joined_boot");
+    let (first, second) = two_discs();
+    fs::write(base.join("one.iso"), &first).unwrap();
+    fs::write(base.join("two.iso"), &second).unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.mount(3, &base.join("one.iso"), cdrom(), true).unwrap();
+    disk.set_images(3, &["one.iso", "two.iso"].map(|name| base.join(name))).unwrap();
+    for boots in [true, false] {
+        disk.set_boots(3, boots);
+        assert_eq!(disk.drive_info(3).unwrap().mount.unwrap().opts.boot, boots);
+    }
+}
+
 /// A state loaded into the machine that saved it takes the disc from the
 /// file the machine has open there, without reading the image again: one
 /// held in memory has no path to read it from.
