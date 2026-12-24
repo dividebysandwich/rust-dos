@@ -407,6 +407,9 @@ enum Chain {
     Plain16,
     Device8,
     Device16,
+    /// 8 bits, in system memory: a flip copies the back buffer to the
+    /// screen.
+    Copied,
 }
 
 impl Chain {
@@ -423,6 +426,10 @@ fn chain_data(chain: Chain) -> Vec<u8> {
     if matches!(chain, Chain::Device8 | Chain::Device16) {
         let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
         put32(&mut d, DESC + 0x68, caps | DDSCAPS_3DDEVICE);
+    }
+    if chain == Chain::Copied {
+        let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
+        put32(&mut d, DESC + 0x68, caps | DDSCAPS_SYSTEMMEMORY);
     }
     d
 }
@@ -939,16 +946,7 @@ const QUEUED: usize = 5;
 /// does. All through the first IDirectDrawSurface, where a flag of 0
 /// doesn't wait. POLLS counts the calls that have returned.
 fn flip_queue_program(chain: Chain) -> (Vec<u8>, u32) {
-    flip_queue_program_of(0, chain)
-}
-
-/// `flip_queue_program` with `caps` more for the chain.
-fn flip_queue_program_of(caps: u32, chain: Chain) -> (Vec<u8>, u32) {
     let mut d = chain_data(chain);
-    d[DESC as usize + 0x68..][..4]
-        .iter_mut()
-        .zip(caps.to_le_bytes())
-        .for_each(|(a, b)| *a |= b);
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
     put32(&mut d, LOCKED, 108);
     program(&[USER32, DDRAW], &d, |a, l| {
@@ -1003,9 +1001,9 @@ fn in_frames(cpu: &mut Cpu, times: &[u64]) -> Vec<u64> {
 /// The Voodoo3's driver refuses no flip of a 16-bit chain made with
 /// DDSCAPS_3DDEVICE, whatever its flags, and GetFlipStatus says they are
 /// done, while Lock of the back buffer is refused, or waits until the last
-/// has shown (`fixtures/probe-flip-pending`). It takes three flips ahead. Here each
-/// waits until the one before it has shown, so that the screen shows every
-/// picture.
+/// has shown (`fixtures/probe-flip-pending`). It takes three flips ahead.
+/// Here each waits until the one before it has shown, so that the screen
+/// shows every picture.
 #[test]
 fn a_card_that_flips_always_wait_refuses_none() {
     for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
@@ -1051,11 +1049,11 @@ fn a_voodoo3_queues_the_flips_of_16_bit_3d_chains_alone() {
 
 /// A flip of a chain in system memory copies the back buffer to the
 /// screen, and is done on the Voodoo3 when it returns: the next flip isn't
-/// refused, and Lock doesn't wait (`fixtures/probe-flip-chains`). Here the
-/// next one still waits until the display has shown the copy.
+/// refused (`fixtures/probe-flip-chains`). Here it still waits until the
+/// display has shown the copy.
 #[test]
 fn a_flip_that_copies_leaves_nothing_to_show_on_the_voodoo3() {
-    let (program, data) = flip_queue_program_of(DDSCAPS_SYSTEMMEMORY, Chain::Plain8);
+    let (program, data) = flip_queue_program(Chain::Copied);
     let mut cpu = machine_with_card("flip_queue_system", program, FlipCard::Voodoo3);
     let mut times = Vec::new();
     run_flip_queue(&mut cpu, data, 9, &mut times);
@@ -1432,7 +1430,8 @@ fn beside_the_chain_program(chain: Chain) -> (Vec<u8>, u32) {
 /// plain one is refused, and of a texture waits, without DDLOCK_WAIT too.
 /// GetDC of the back buffer waits as well (`fixtures/probe-flip-pending`).
 /// Beside other chains it holds the texture alone, and the second flip goes
-/// ahead after that wait (`fixtures/probe-flip-chains`). The ToadForce
+/// ahead after that wait (`fixtures/probe-flip-chains`; the 8-bit texture is
+/// a judgement). After a flip that copied it holds nothing. The ToadForce
 /// holds the chain's buffers alone, and the S3 only the back buffer, which
 /// is the one still on the screen. The plain SVGA holds none
 /// (`held_by_flip`).
@@ -1449,6 +1448,7 @@ fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
         (FlipCard::Voodoo3, Chain::Device16, all),
         (FlipCard::Voodoo3, Chain::Plain16, texture),
         (FlipCard::Voodoo3, Chain::Plain8, texture),
+        (FlipCard::Voodoo3, Chain::Copied, ([0; 6], [0, 0, 0, 0, 1, 1])),
         (FlipCard::ToadForce, Chain::Device16, none),
         (FlipCard::ToadForce, Chain::Plain8, none),
     ];

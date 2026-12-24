@@ -43,13 +43,13 @@ With one flip still to show:
 | `Flip(0)` through `IDirectDraw7` | made at once | waits for the frame | waits for the frame |
 | `Flip(0)` through `IDirectDraw` | not tried | not tried | refused |
 | `GetFlipStatus`, both flags | done | still drawing | still drawing |
-| `Lock`, `GetDC` of the front buffer | wait | wait | wait |
-| of the buffer still on the screen | wait | wait | wait |
+| `Lock` of the front buffer | waits | waits | waits |
+| `Lock`, `GetDC` of the buffer still on the screen | wait | wait | wait |
 | of the other back buffer, if there are two | wait | wait | at once |
 | of a plain surface in video memory | wait | at once | at once |
 | of a texture (16 and 32 bits) | waits | waits | waits |
 | of a surface in system memory (`Lock`) | at once | at once | at once |
-| `Blt`, `BltFast` to each buffer | at once | at once | at once |
+| `Blt` to each buffer, `BltFast` to the first back one | at once | at once | at once |
 
 - **The queue** of three flips is there for 16-bit chains made with
   `DDSCAPS_3DDEVICE` alone.
@@ -60,9 +60,9 @@ With one flip still to show:
 - **`Lock` of a texture** waits with `DDLOCK_DONOTWAIT` too. Of the other
   surfaces it is refused then.
 - **A flip made as a retrace begins** is still to show for a whole frame, for
-  the next flip as for `Lock`.
-- **After a flip with `DDFLIP_NOVSYNC`** the held surfaces take 0.1 ms, and a
-  flip right after it is refused.
+  `Lock` with every chain, and for the next flip where flips aren't queued.
+- **After a flip with `DDFLIP_NOVSYNC`** the held surfaces take 0.1 ms. A flip
+  right after it is refused where flips aren't queued.
 - **A flip of a chain in system memory** copies the picture before it
   returns. Nothing is pending after it: no call waits or is refused.
 - **`AddAttachedSurface`** doesn't take a back buffer for the primary surface

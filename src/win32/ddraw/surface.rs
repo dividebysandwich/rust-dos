@@ -2260,29 +2260,35 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         return None;
     }
     let (leaving, until) = display::leaving(cpu)?;
-    let front = links::front_of(state(cpu), id);
-    let front = front.filter(|&f| state(cpu).surface(f).is_some_and(Surface::is_primary));
-    let mut held = front.is_some() && (front == Some(id) || bits == leaving);
-    if card && !held {
-        let chain = front.or_else(|| chain_with(state(cpu), leaving));
-        let chain = chain.and_then(|f| state(cpu).surface(f).cloned());
-        held = caps & DDSCAPS_TEXTURE != 0
-            || chain.is_some_and(|c| {
-                display::flips_always_wait(cpu, &c)
-                    || front.is_some() && c.caps[0] & DDSCAPS_3DDEVICE != 0
-            });
+    // The Voodoo3's: that of a texture at 8 bits is a judgement.
+    if card && caps & DDSCAPS_TEXTURE != 0 {
+        return Some(until);
     }
-    held.then_some(until)
+    let cpu = &*cpu;
+    let st = &cpu.bus.win32.ddraw;
+    let front = links::front_of(st, id);
+    let front = front.filter(|&f| st.surface(f).is_some_and(Surface::is_primary));
+    if front.is_some() && (front == Some(id) || bits == leaving) {
+        return Some(until);
+    }
+    if !card {
+        return None;
+    }
+    let chain = match front {
+        Some(f) => st.surface(f),
+        None => exclusive_primary(st),
+    }?;
+    let buffers = front.is_some() && chain.caps[0] & DDSCAPS_3DDEVICE != 0;
+    (buffers || display::flips_always_wait(cpu, chain)).then_some(until)
 }
 
-/// The front buffer of the primary surface's flip chain with the buffer at
-/// `bits` of video memory.
-fn chain_with(st: &super::State, bits: u32) -> Option<u32> {
-    let fronts = st.ids(|o| o.surface.as_ref().is_some_and(Surface::is_primary));
-    fronts.into_iter().find(|&f| {
-        let ring = links::ring(st, f);
-        ring.iter().any(|&m| st.surface(m).is_some_and(|s| s.bits == bits))
-    })
+/// The primary surface of the DirectDraw object in exclusive mode, which is
+/// the one that flips.
+fn exclusive_primary(st: &super::State) -> Option<&Surface> {
+    let owner = st.display.exclusive;
+    let primary = |s: &&Surface| s.is_primary() && s.memory == MEM_VIDEO;
+    let owned = st.objects.iter().flatten().filter(|o| o.owner == owner);
+    owned.filter_map(|o| o.surface.as_ref()).find(primary)
 }
 
 /// What a blit to surface `id`, or 3D drawing on it, comes to while a flip
@@ -2728,9 +2734,9 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
     // the last, whatever its flags on a card that refuses none of the
     // chain's. On the others it does so only if the last is still to show,
     // and fails or waits as its flags say, unless it is a copy: with S3's
-    // and 3dfx's drivers that is done when Flip returns, and none is
-    // refused. The Voodoo3 has shown the last once the retrace has begun,
-    // and the flip only waits then.
+    // drivers that is done when Flip returns, and none is refused. The
+    // Voodoo3 has shown the last once the retrace has begun, or if that was
+    // a copy, and the flip only waits then.
     let refuses = screen::is_card(cpu) && !display::flips_always_wait(cpu, &s);
     let pending = match refuses {
         true => display::flip_unshown(cpu),
