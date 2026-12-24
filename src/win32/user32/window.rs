@@ -1884,8 +1884,8 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// The focus leaves windows that are going: no WM_KILLFOCUS, as on
-/// Windows.
+/// The focus and the capture leave windows that are going: no
+/// WM_KILLFOCUS or WM_CAPTURECHANGED, as on Windows.
 fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     let state = user(cpu);
     for a in &mut state.input.queues {
@@ -1895,6 +1895,11 @@ fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     }
     if list.contains(&state.input.capture) {
         state.input.capture = 0;
+        // The move that hiding the window brought went to the capture
+        // window and goes with it. The window under the cursor gets one
+        // now, as on Windows 98 SE (fixtures/probe-capture-hidden,
+        // "DestroyWindow").
+        super::input::window_moved(cpu, list[0], list[0], true);
     }
 }
 
@@ -2304,13 +2309,16 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // With no other window of the program activated, the one
                 // that has the capture gets WM_CANCELMODE, whose
                 // DefWindowProc answer releases it. A window hidden
-                // otherwise keeps it (fixtures/probe-capture-hidden).
+                // otherwise keeps it (fixtures/probe-capture-hidden). A
+                // queue that lost the foreground has no active window by
+                // now (DeactivateQueue), and one that was behind already
+                // may have activated another window of its own.
                 t.step = 6;
                 let state = user(cpu);
                 let capture = state.input.capture;
                 let queue = state.window_queue(hwnd);
-                let left = state.input.foreground != queue || state.activation(queue).active == 0;
-                if left && capture != 0 && state.window_queue(capture) == queue {
+                let none_active = state.activation(queue).active == 0;
+                if none_active && capture != 0 && state.window_queue(capture) == queue {
                     return send(cpu, capture, WM_CANCELMODE, 0, 0, 6);
                 }
             }

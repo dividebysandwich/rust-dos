@@ -437,7 +437,7 @@ impl Ctx {
         if drop {
             if self.c.state & CBF_DROPPED != 0 {
                 self.c.state &= !CBF_DROPPED;
-                self.out.call(cpu, "ShowWindow", &[self.c.list, SW_HIDE]);
+                self.hide_list(cpu);
             }
             if redraw && self.c.state & CBF_NOREDRAW == 0 {
                 let flags = RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW;
@@ -627,17 +627,25 @@ impl Ctx {
         }
     }
 
+    /// Hide the list's window. It gives up the capture first, as a hidden
+    /// window keeps it (fixtures/probe-capture-hidden): the move that the
+    /// hide brings would go to the list and select the item under the
+    /// cursor, and the clicks after it would too.
+    fn hide_list(&mut self, cpu: &Cpu) {
+        let list = self.c.list;
+        if cpu.bus.win32.user.input.capture == list {
+            self.out.call(cpu, "ReleaseCapture", &[]);
+        }
+        self.out.call(cpu, "ShowWindow", &[list, SW_HIDE]);
+    }
+
     /// Hide the list, and draw the text again, with `button` the button too.
     fn close_list(&mut self, cpu: &mut Cpu, button: bool) {
         if self.c.state & CBF_DROPPED == 0 {
             return;
         }
         self.c.state &= !CBF_DROPPED;
-        let list = self.c.list;
-        self.out.call(cpu, "ShowWindow", &[list, SW_HIDE]);
-        if user(cpu).input.capture == list {
-            self.out.call(cpu, "ReleaseCapture", &[]);
-        }
+        self.hide_list(cpu);
         let mut button = button;
         let rect = if self.c.kind() == CBS_DROPDOWN {
             self.c.button_rect
@@ -801,7 +809,12 @@ impl Ctx {
             // the list isn't open yet.
             if user(cpu).input.capture == self.hwnd {
                 self.out.call(cpu, "ReleaseCapture", &[]);
-                self.out.call(cpu, "SetCapture", &[self.c.list]);
+                // A list that closed with the button down, as when the
+                // owner hides the combo box, doesn't get the capture: it
+                // would take the next click unseen.
+                if self.c.state & CBF_DROPPED != 0 {
+                    self.out.call(cpu, "SetCapture", &[self.c.list]);
+                }
             }
         }
         if self.c.state & CBF_BUTTONDOWN != 0 {
@@ -817,6 +830,10 @@ impl Ctx {
         if self.c.state & CBF_BUTTONDOWN != 0 && !self.c.button_rect.contains(x, y) {
             self.c.state &= !CBF_BUTTONDOWN;
             self.repaint_button(cpu);
+        }
+        // A closed list tracks nothing.
+        if self.c.state & CBF_DROPPED == 0 {
+            return;
         }
         let state = user(cpu);
         let list = self.c.list;

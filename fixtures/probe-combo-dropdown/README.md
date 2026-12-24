@@ -30,9 +30,8 @@ that close it or move the combo box in CBN_SELENDOK and CBN_SELENDCANCEL.
   It is closed at CBN_CLOSEUP, and at the CBN_SELCHANGE after a click.
 - A press of the mouse button gives the combo box the capture once the
   list is open, and the list gets it when the button goes up. So an owner
-  that hides the combo box in CBN_DROPDOWN, which takes the capture away,
-  doesn't stop a drag onto the list. `CB_SHOWDROPDOWN` gives the capture
-  to the list at once.
+  that hides the combo box in CBN_DROPDOWN doesn't stop a drag onto the
+  list. `CB_SHOWDROPDOWN` gives the capture to the list at once.
 - An owner that opens the list in CBN_DROPDOWN gets CBN_DROPDOWN again,
   and one that closes it in CBN_SELENDOK or CBN_SELENDCANCEL gets
   CBN_SELENDCANCEL again.

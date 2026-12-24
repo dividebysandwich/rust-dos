@@ -4627,6 +4627,185 @@ fn a_hidden_window_keeps_the_capture() {
     assert_eq!(code, 3, "bits: none after the parent hid, kept by the child");
 }
 
+/// Dispatch the messages that are there, with PeekMessageA and
+/// DispatchMessageA at `peek` and `dispatch` and the MSG at `msg`.
+fn dispatch_all(
+    a: &mut CodeAssembler,
+    peek: AsmMemoryOperand,
+    dispatch: AsmMemoryOperand,
+    msg: i32,
+) -> Result<(), IcedError> {
+    let mut next = a.create_label();
+    let mut done = a.create_label();
+    a.set_label(&mut next)?;
+    for value in [1, 0, 0, 0, msg] {
+        a.push(value)?;
+    }
+    a.call(peek)?;
+    a.test(eax, eax)?;
+    a.je(done)?;
+    a.push(msg)?;
+    a.call(dispatch)?;
+    a.jmp(next)?;
+    a.set_label(&mut done)?;
+    a.nop()
+}
+
+/// A combo box's list gives up the capture before it hides, so the move
+/// that the hide brings doesn't go to it: the item under the pointer would
+/// become the choice after the list had closed.
+#[test]
+fn a_combo_box_closed_with_the_pointer_on_its_list_keeps_its_choice() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "SendMessageA",
+        "SetCursorPos",
+        "PeekMessageA",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const COMBO: u32 = 0x10;
+    const ITEM: u32 = 0x1A;
+    const MSG: u32 = 0x20;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    const CBS_DROPDOWNLIST: i32 = 3;
+    const CB_ADDSTRING: i32 = 0x0143;
+    const CB_GETCURSEL: i32 = 0x0147;
+    const CB_SETCURSEL: i32 = 0x014E;
+    const CB_SHOWDROPDOWN: i32 = 0x014F;
+    let mut data = vec![0u8; 0x40];
+    data[..7].copy_from_slice(b"STATIC\0");
+    data[COMBO as usize..][..9].copy_from_slice(b"COMBOBOX\0");
+    data[ITEM as usize..][..2].copy_from_slice(b"a\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, class, NULL, style | WS_VISIBLE, 0, 0, 200,
+        // 200, esi, NULL, NULL, NULL).
+        let create = |a: &mut CodeAssembler, class: u32, style: i32| -> Result<(), IcedError> {
+            for _ in 0..3 {
+                a.push(0)?;
+            }
+            a.push(esi)?;
+            for value in [200, 200, 0, 0, style | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(class) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        // SendMessageA to the combo box, in edi.
+        let send = |a: &mut CodeAssembler, msg: i32, wp: i32, lp: i32| -> Result<(), IcedError> {
+            for value in [lp, wp, msg] {
+                a.push(value)?;
+            }
+            a.push(edi)?;
+            a.call(f("SendMessageA"))
+        };
+        let pump = |a: &mut CodeAssembler| {
+            let msg = l.at(MSG) as i32;
+            dispatch_all(a, f("PeekMessageA"), f("DispatchMessageA"), msg)
+        };
+        a.xor(esi, esi)?;
+        create(a, 0, WS_POPUP)?;
+        a.mov(esi, eax)?;
+        create(a, COMBO, WS_CHILD | CBS_DROPDOWNLIST)?;
+        a.mov(edi, eax)?;
+        for _ in 0..5 {
+            send(a, CB_ADDSTRING, 0, l.at(ITEM) as i32)?;
+        }
+        send(a, CB_SHOWDROPDOWN, 1, 0)?;
+        // On an item below the first: the list tracks the pointer there.
+        a.push(50)?;
+        a.push(10)?;
+        a.call(f("SetCursorPos"))?;
+        pump(a)?;
+        send(a, CB_GETCURSEL, 0, 0)?;
+        a.xor(ebx, ebx)?;
+        a.cmp(eax, 0)?;
+        a.setg(bl)?;
+        // The first item chosen without the mouse, and the list closed.
+        send(a, CB_SETCURSEL, 0, 0)?;
+        send(a, CB_SHOWDROPDOWN, 0, 0)?;
+        pump(a)?;
+        send(a, CB_GETCURSEL, 0, 0)?;
+        a.cmp(eax, 1)?;
+        a.adc(ebx, ebx)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run("combo_list_closed_under_pointer", image);
+    assert_eq!(
+        code, 3,
+        "bits: the first item kept, the open list tracked the pointer"
+    );
+}
+
+/// As a window with the capture is destroyed, the window under the pointer
+/// gets a WM_MOUSEMOVE, as on Windows 98 SE (fixtures/probe-capture-hidden,
+/// "DestroyWindow"). The move that the hide brings goes to the capture
+/// window, and is lost with it.
+#[test]
+fn the_window_under_a_destroyed_capture_window_gets_a_mouse_move() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "SetCapture",
+        "SetCursorPos",
+        "DestroyWindow",
+        "PeekMessageA",
+        "DispatchMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const MSG: u32 = 0x10;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    const WM_MOUSEMOVE: i32 = 0x0200;
+    let mut data = vec![0u8; 0x30];
+    data[..7].copy_from_slice(b"BUTTON\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "BUTTON", NULL, style | WS_VISIBLE, 0, 0, 50,
+        // 50, esi, NULL, NULL, NULL).
+        let create = |a: &mut CodeAssembler, style: i32| -> Result<(), IcedError> {
+            for _ in 0..3 {
+                a.push(0)?;
+            }
+            a.push(esi)?;
+            for value in [50, 50, 0, 0, style | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        let msg = l.at(MSG) as i32;
+        a.xor(esi, esi)?;
+        create(a, WS_POPUP)?;
+        a.mov(esi, eax)?;
+        create(a, WS_CHILD)?;
+        a.mov(edi, eax)?;
+        a.push(10)?;
+        a.push(10)?;
+        a.call(f("SetCursorPos"))?;
+        a.push(edi)?;
+        a.call(f("SetCapture"))?;
+        dispatch_all(a, f("PeekMessageA"), f("DispatchMessageA"), msg)?;
+        a.push(edi)?;
+        a.call(f("DestroyWindow"))?;
+        for value in [1, WM_MOUSEMOVE, WM_MOUSEMOVE] {
+            a.push(value)?;
+        }
+        a.push(esi)?;
+        a.push(msg)?;
+        a.call(f("PeekMessageA"))?;
+        a.ret()
+    });
+    let (code, _) = run("destroyed_capture_window_move", image);
+    assert_eq!(code, 1, "a move for the window under the pointer");
+}
+
 /// Win32's GlobalCompact and LocalCompact give 0 however much is free, as
 /// on Windows 98 SE (fixtures/probe-win32-memory-status).
 #[test]

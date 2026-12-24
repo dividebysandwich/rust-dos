@@ -30,9 +30,10 @@ were taken, and at the end.
 ## What Windows 98 SE does
 
 - A window that is hidden keeps the capture, with the button down or not,
-  hidden by ShowWindow or by SetWindowPos, itself or its parent, a child
-  or a top-level window. It gets the move and the button's release.
-  Minimizing its parent leaves it the capture too.
+  hidden by ShowWindow or by SetWindowPos, a child or a top-level window.
+  A child also keeps it when SetWindowPos hides its parent or ShowWindow
+  minimizes it. With the button held, the window gets the move and the
+  button's release.
 - ShowWindow(SW_HIDE) that leaves the program with no active window sends
   WM_CANCELMODE to the window with the capture, and DefWindowProc lets the
   capture go. SetWindowPos(SWP_HIDEWINDOW) of the same window doesn't.
@@ -50,9 +51,13 @@ which starts the program at that moment.
 
 ## What rust-dos does differently
 
-- When the active window hides, Windows activates none of the program's
-  windows in this probe, though "top" is still there. rust-dos, where no
-  other program runs, activates "top", so the capture stays.
+- When ShowWindow hides "frame" while it is active, Windows activates none
+  of the program's windows, though "top" is still there. rust-dos
+  activates "top", so the capture stays. (When "top" hides while it is
+  active, both activate "frame".)
 - 16-bit windows get WM_CAPTURECHANGED.
+- With no button held, Windows gives the window with the capture nothing
+  as the pointer moves outside the program's windows (the parent hidden by
+  SetWindowPos or minimized, "top" hidden). rust-dos gives it the move.
 - The moves that a window appearing or going under the pointer brings come
   at other moments in some cases.
