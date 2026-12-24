@@ -894,22 +894,10 @@ fn resume_wait(
 /// place in the process's list to a new thread, and the process's end
 /// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    // AttachThreadInput's joins end with either thread. A thread that
-    // shared this one's queue takes back its own windows' activation, as
-    // its last detach would.
-    let attached = &mut win32.user.input.attached;
-    let left: Vec<u32> = attached
-        .iter()
-        .filter(|&&(from, queue, _)| queue == tid && from != tid)
-        .map(|&(from, _, _)| from)
-        .collect();
-    attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    // Its joins with other threads' queues end, and those threads keep
+    // their own windows' activation.
+    win32.user.part_from_all(tid);
     win32.user.input.boxed.retain(|&(_, queue)| queue != tid);
-    for from in left {
-        let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
-        let own = win32.user.queue_key(pid, from);
-        win32.user.leave_queue(from, own, tid);
-    }
     let queues = &mut win32.user.queues;
     let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
@@ -2102,6 +2090,13 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if t.var(GET_LOOKED) == 0 {
                     t.set(GET_LOOKED, 1);
                     look_starts(cpu, tid, f);
+                }
+                // A window that was active before its queue was joined with
+                // another hears so before what the other thread sends it.
+                if user(cpu).has_left(tid)
+                    && let Some(next) = super::input::take_activation(cpu, 4)
+                {
+                    return next;
                 }
                 // Messages other threads sent come first.
                 if let Some(next) = handle_sent(cpu, 1) {
