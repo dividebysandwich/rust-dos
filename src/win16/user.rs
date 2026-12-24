@@ -539,8 +539,11 @@ fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// LoadMenuIndirect(template): the menu of a 16-bit template, whose
-/// strings are in the ANSI code page.
+/// strings are in the ANSI code page. A null one gives no menu.
 fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return Some(0);
+    }
     let bytes = super::peek_upto(cpu, args[0], 0x8000);
     let converted = super::resource::menu32(crate::win32::nls::ansi(cpu), &bytes);
     let top = on_stack32(cpu, &converted);
@@ -936,7 +939,9 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 super::write_16(cpu, d(2) + 2 * i, v as u16);
             }
         }
-        P_RECT => {
+        // A null pointer, or one with a selector that isn't there, is 0
+        // here (`super::linear`), where the interrupt vectors are.
+        P_RECT if d(2) != 0 => {
             for i in 0..4 {
                 let v = super::read_32(cpu, d(1) + 4 * i);
                 super::write_16(cpu, d(2) + 2 * i, v as u16);
@@ -1856,10 +1861,11 @@ fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// with nothing selected, which DlgDirSelect leaves alone: an empty
 /// string. Windows 98 SE writes one for a combo box, and for a list box
 /// what its own buffer happened to hold (fixtures/probe-win16-user-31).
-/// None when the buffer's page isn't there: the call runs again, so it
-/// can't go on to USER32 yet.
+/// A null buffer gets nothing, as from USER32. None when the buffer's
+/// page isn't there: the call runs again, so it can't go on to USER32
+/// yet.
 fn no_selection(cpu: &mut Cpu, args: &[u32]) -> Option<()> {
-    if args[2] != 0 && dlg_item(cpu, args[0], args[3]) != 0 {
+    if args[1] != 0 && args[2] != 0 && dlg_item(cpu, args[0], args[3]) != 0 {
         cpu.bus.guest_write_8(args[1], 0);
     }
     (!cpu.bus.guest_faulted()).then_some(())

@@ -4,6 +4,7 @@
 
 use crate::win16;
 
+use rust_dos_ne as ne;
 use win16::{CODE, Code, program, program_named, run, run_with, run_with_prompts};
 
 /// ExitWindows's code for restarting Windows.
@@ -2673,5 +2674,65 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
     expect_buffer(&mut p.code, b"\0\0", 16);
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("user_31_functions", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn null_pointers_to_windows_3_1_functions_are_left_alone() {
+    // A null rectangle, menu template or buffer: the program goes on, and
+    // the interrupt vectors at linear address 0 stay as they are. Exit
+    // code 1, or which check failed.
+    const ZERO_SELECTOR: u16 = 183; // KERNEL's __0000H
+    const LOAD_MENU_INDIRECT: u16 = 220;
+    const GET_CLIP_CURSOR: u16 = 309;
+    const DLG_DIR_SELECT_EX: u16 = 422;
+    const DLG_DIR_SELECT_COMBO_BOX_EX: u16 = 423;
+    let mut p = Program::default();
+    p.create_window(b"LISTBOX\0", POPUP, [0, 0, 100, 100], false, 7);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    p.create_window(b"LISTBOX\0", CHILD, [0, 0, 50, 50], true, 8);
+    p.create_window(b"COMBOBOX\0", CHILD, [0, 50, 50, 50], true, 9);
+
+    let zero = p.code.here() + 1;
+    p.code.emit(&[
+        0xBF, 0xFF, 0xFF, // mov di,__0000H
+        0x8E, 0xC7, // mov es,di
+        0x26, 0x66, 0xFF, 0x36, 0x00, 0x00, // push dword es:[0]
+        0x26, 0x66, 0xFF, 0x36, 0x04, 0x00, // push dword es:[4]
+    ]);
+    let kernel = p.code.module("KERNEL");
+    let target = ne::Target::Ordinal {
+        module: kernel,
+        ordinal: ZERO_SELECTOR,
+    };
+    p.code.fixup(zero, ne::ADDR_OFFSET, target);
+
+    p.code.push(0).push(0).call("USER", GET_CLIP_CURSOR);
+    p.code.push(0).push(0).call("USER", LOAD_MENU_INDIRECT);
+    expect_ax(&mut p.code, 0, 2);
+    for (ordinal, id, fail) in [
+        (DLG_DIR_SELECT_EX, 8, 3),
+        (DLG_DIR_SELECT_COMBO_BOX_EX, 9, 4),
+    ] {
+        p.code
+            .emit(&[0x56]) // push si
+            .push(0)
+            .push(0)
+            .push(8)
+            .push(id)
+            .call("USER", ordinal);
+        expect_ax(&mut p.code, 0, fail);
+    }
+
+    p.code.emit(&[0x8E, 0xC7]); // mov es,di
+    for (at, fail) in [(4, 5), (0, 6)] {
+        p.code
+            .emit(&[0x66, 0x58]) // pop eax
+            .emit(&[0x26, 0x66, 0x3B, 0x06, at, 0x00]) // cmp eax,es:[at]
+            .emit(&[0x74, 0x06]) // je over the next
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    }
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_null_pointers", p.build());
     assert_eq!(exit, 1, "{log}");
 }
