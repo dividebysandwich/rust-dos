@@ -100,6 +100,10 @@ impl DiskController {
                     return Err(format!("{} is not a disk or CD image", image.display()));
                 }
                 let canonical = hostfs::canonicalize(image).map_err(|e| e.to_string())?;
+                // The machine writes to its disks' sectors.
+                if crate::own_files::protects(&canonical) {
+                    return Err(format!("{} is one of rust-dos's own files", image.display()));
+                }
                 // Two drives on one image would each think they know
                 // what's on it.
                 let elsewhere = (0..DRIVE_SLOTS)
@@ -618,6 +622,9 @@ impl DiskController {
             return Err(format!("{} is not a disk or CD image", path.display()));
         }
         let canonical = hostfs::canonicalize(path).map_err(|e| e.to_string())?;
+        if crate::own_files::protects(&canonical) {
+            return Err(format!("{} is one of rust-dos's own files", path.display()));
+        }
         let elsewhere = (0..DRIVE_SLOTS).find(|&d| self.drive(d).is_some_and(|other| other.images.contains(&canonical)));
         if let Some(other) = elsewhere {
             return Err(format!("{} is already mounted as {}", path.display(), drive_name(other)));

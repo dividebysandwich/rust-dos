@@ -48,7 +48,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "84b70135b1601a721a56af93",
+          "hash": "cbab1bfd00da88dd5f93219c",
           "label": "menu",
           "timeout_ms": 30000
         }
@@ -71,7 +71,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "d13ee280fa3df18eaf3dbe19",
+          "hash": "8f3261c2e81f8583db6c22ea",
           "label": "loaded",
           "timeout_ms": 30000
         }

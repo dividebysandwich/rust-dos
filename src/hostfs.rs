@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
@@ -220,9 +220,105 @@ pub fn backend_path(path: &Path) -> String {
     }
 }
 
+/// Whether `path` is on a share of another computer (`\\server\share`, also
+/// as `//server/share`, `\\?\UNC\server\share` or WebDAV's
+/// `\\server@SSL\share`), or names a device (`\\.\`), which can lead there.
+pub fn is_share(path: &Path) -> bool {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+}
+
+/// The computer and the share that `path` is on.
+pub fn share_of(path: &Path) -> Option<(String, String)> {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return None;
+    };
+    let (Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share)) = prefix.kind() else {
+        return None;
+    };
+    let lower = |name: &std::ffi::OsStr| name.to_string_lossy().to_lowercase();
+    Some((lower(server), lower(share)))
+}
+
+thread_local! {
+    /// The shares that paths may lead to, while `keep_off_shares` holds.
+    static SHARES: RefCell<Option<Vec<(String, String)>>> = const { RefCell::new(None) };
+    /// The calls for a path on a share.
+    #[cfg(test)]
+    pub(crate) static SHARE_CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// While it lives, nothing on another computer is there for this thread,
+/// but for the shares given: only looking for a file on a share signs in
+/// to that computer. For reading what came with a game.
+pub struct OffShares(Option<Vec<(String, String)>>);
+
+/// Stay off shares other than those that `but` and the user's own systems
+/// (os_images.rs) are on (`OffShares`).
+pub fn keep_off_shares(but: &[&Path]) -> OffShares {
+    let own = crate::os_images::dirs();
+    let own = own.iter().filter_map(|dir| share_of(dir));
+    let shares = but
+        .iter()
+        .filter_map(|path| share_of(path))
+        .chain(own)
+        .collect();
+    OffShares(SHARES.replace(Some(shares)))
+}
+
+impl Drop for OffShares {
+    fn drop(&mut self) {
+        let before = self.0.take();
+        let _ = SHARES.try_with(|shares| *shares.borrow_mut() = before);
+    }
+}
+
+/// The shares that nothing is on (`keep_off_shares`).
+struct NoShare;
+
+fn no_share<T>() -> io::Result<T> {
+    Err(io::Error::new(io::ErrorKind::NotFound, "a path on another computer isn't used"))
+}
+
+impl Backend for NoShare {
+    fn open(&self, _path: &Path, _mode: Mode) -> io::Result<Box<dyn Handle>> {
+        no_share()
+    }
+    fn metadata(&self, _path: &Path) -> io::Result<Meta> {
+        no_share()
+    }
+    fn read_dir(&self, _path: &Path) -> io::Result<Vec<Listed>> {
+        no_share()
+    }
+    fn create_dir(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn remove_file(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn remove_dir(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn rename(&self, _from: &Path, _to: &Path) -> io::Result<()> {
+        no_share()
+    }
+}
+
 /// The backend `path` goes to, if it isn't `std::fs`'s.
 fn backend(path: &Path) -> Option<Arc<dyn Backend>> {
     if !has_scheme(path) {
+        // Paths have a prefix on Windows only.
+        if !cfg!(windows) || !is_share(path) {
+            return None;
+        }
+        let off = |shares: &Vec<_>| !share_of(path).is_some_and(|share| shares.contains(&share));
+        if SHARES.with(|shares| shares.borrow().as_ref().is_some_and(off)) {
+            return Some(Arc::new(NoShare));
+        }
+        #[cfg(test)]
+        SHARE_CALLS.set(SHARE_CALLS.get() + 1);
         return None;
     }
     let s = path.as_os_str().as_encoded_bytes();

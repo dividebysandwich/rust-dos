@@ -243,6 +243,14 @@ fn folder_conf(dir: &Path, plan: &mut Plan) -> Result<bool, String> {
     let file = dir.join("rust-dos.conf");
     config::rename_in_file(&file);
     let Ok(text) = fs::read_to_string(&file) else { return Ok(false) };
+    // It came with the game: its paths are in the game's folder.
+    let home = home();
+    let confined = match has_autoexec(&text) {
+        true => config::confine_profile(&text, dir, home.as_deref()),
+        false => config::confine(&text, dir, dir, &[], home.as_deref()),
+    };
+    let text = confined.text;
+    plan.notes.extend(confined.notes);
     let name = dir.file_name().map_or("game".to_string(), |n| n.to_string_lossy().into_owned());
     if has_autoexec(&text) {
         plan.profile = Some(Profile { id: games::slug(&name, &[]), text, dir: dir.to_path_buf(), file: file.clone() });
@@ -276,6 +284,7 @@ fn imported(dirs: &Dirs, source: &Path) -> Result<Profile, String> {
 
 /// The lines of an m3u playlist: the images in it, relative to its folder.
 fn playlist(path: &Path) -> Result<Vec<PathBuf>, String> {
+    use rust_dos::hostfs::{is_share, share_of};
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
     let dir = path.parent().unwrap_or(Path::new("."));
     let images: Vec<PathBuf> = text
@@ -283,6 +292,14 @@ fn playlist(path: &Path) -> Result<Vec<PathBuf>, String> {
         .map(|l| l.trim().trim_start_matches('\u{FEFF}'))
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(|l| dir.join(l.split('|').next().unwrap_or(l)))
+        // A list on this computer opens nothing on another: looking for a
+        // file there would sign in to it. A device's path (`\\.\UNC\`) can
+        // lead there and has no share to compare.
+        .filter(|image| {
+            let share = share_of(image);
+            let same_share = share.is_some() && share == share_of(dir);
+            !is_share(image) || same_share
+        })
         .collect();
     if images.is_empty() {
         return Err(format!("{} lists no disk images", path.display()));
@@ -458,7 +475,10 @@ mod tests {
         let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
         fs::write(dir.join("disk1.img"), vec![0u8; 1_474_560]).unwrap();
         fs::write(dir.join("disk2.img"), vec![0u8; 1_474_560]).unwrap();
-        fs::write(dir.join("game.m3u"), "#EXTM3U\ndisk1.img\ndisk2.img\n").unwrap();
+        let shares = "\\\\server\\share\\a.img\n\\\\.\\UNC\\server\\share\\a.img";
+        let list = format!("#EXTM3U\ndisk1.img\n{shares}\n//server/share/a.img\ndisk2.img\n");
+        let list = if cfg!(windows) { list } else { "#EXTM3U\ndisk1.img\ndisk2.img\n".into() };
+        fs::write(dir.join("game.m3u"), list).unwrap();
         let plan = plan(Some(&dir.join("game.m3u")), &dirs, false, None).unwrap();
         assert_eq!(plan.disk_drive, Some(0));
         assert_eq!(plan.mounts[0].path, dir.join("disk1.img"));

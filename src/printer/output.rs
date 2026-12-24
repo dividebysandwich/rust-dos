@@ -243,7 +243,8 @@ impl Sink {
     /// A file written, opened with the `open_with` program if there is one.
     fn saved(&self, path: PathBuf) -> Vec<Event> {
         let mut events = Vec::new();
-        if let Some(program) = self.settings.open_with.as_deref().filter(|p| !p.trim().is_empty())
+        let program = crate::config::host_code().open_with;
+        if let Some(program) = program.as_deref().filter(|p| !p.trim().is_empty())
             && let Err(e) = run_command(program, &path, false)
         {
             events.push(Event::Error(e));
@@ -275,7 +276,8 @@ fn save_png(page: &Picture, path: &Path) -> Result<(), String> {
 fn spool(settings: &PrinterSettings, path: &Path) -> Result<String, String> {
     let printer = settings.device.as_deref().filter(|d| !d.trim().is_empty());
     let target = printer.map_or("the printer".to_string(), |d| format!("printer {}", d));
-    if let Some(command) = settings.print_command.as_deref().filter(|c| !c.trim().is_empty()) {
+    let command = crate::config::host_code().print_command;
+    if let Some(command) = command.as_deref().filter(|c| !c.trim().is_empty()) {
         run_command(command, path, true)?;
         // The command is done with it.
         let _ = std::fs::remove_file(path);
@@ -284,7 +286,8 @@ fn spool(settings: &PrinterSettings, path: &Path) -> Result<String, String> {
     #[cfg(windows)]
     {
         let script = format!("Start-Process -Verb Print -FilePath '{}'", path.display().to_string().replace('\'', "''"));
-        let status = std::process::Command::new("powershell")
+        let powershell = system_program(r"WindowsPowerShell\v1.0\powershell.exe");
+        let status = std::process::Command::new(powershell)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .status()
             .map_err(|e| format!("Can't start PowerShell to print: {}", e))?;
@@ -317,6 +320,14 @@ fn spool(settings: &PrinterSettings, path: &Path) -> Result<String, String> {
     }
 }
 
+/// The program `name` of Windows' system folder, by its full path: by its
+/// name alone, one in rust-dos's own folder would come first.
+#[cfg(windows)]
+fn system_program(name: &str) -> PathBuf {
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    PathBuf::from(windows).join("System32").join(name)
+}
+
 /// Run `command` on the file at `path`, through the shell: in place of
 /// `{file}`, or after the command. `wait` waits for it and fails if it
 /// does.
@@ -332,11 +343,17 @@ fn run_command(command: &str, path: &Path, wait: bool) -> Result<(), String> {
         let quoted = if cfg!(windows) { format!("\"{}\"", file) } else { format!("'{}'", file.replace('\'', "'\\''")) };
         let line =
             if command.contains("{file}") { command.replace("{file}", &quoted) } else { format!("{} {}", command, quoted) };
-        let mut shell = if cfg!(windows) {
-            let mut c = std::process::Command::new("cmd");
+        #[cfg(windows)]
+        let mut shell = {
+            let mut c = std::process::Command::new(system_program("cmd.exe"));
             c.args(["/C", &line]);
+            // A program is looked for on PATH, not in the current folder
+            // first, which can be the game's.
+            c.env("NoDefaultCurrentDirectoryInExePath", "1");
             c
-        } else {
+        };
+        #[cfg(not(windows))]
+        let mut shell = {
             let mut c = std::process::Command::new("sh");
             c.args(["-c", &line]);
             c
