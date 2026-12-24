@@ -1722,7 +1722,7 @@ mod tests {
         (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
         (236, 0x68A8_1B37_7121_5CFF), // the threads waiting for a critical section: their order, turns lent
         (237, 0xE5F9_802B_C7BB_5211), // rich edit's interface, callback, options, wrapping
-        (238, 0x0000_0000_0000_0000), // who holds the system's lock
+        (238, 0x11EF_AB49_E816_8A2B), // who holds the system's lock
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
