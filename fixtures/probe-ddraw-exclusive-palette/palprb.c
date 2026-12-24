@@ -133,13 +133,32 @@ static long ask(HWND launcher, UINT msg)
     return (long)r;
 }
 
+/* The game goes to the background as it is minimized, and comes back. */
+static void away(HWND w, HWND launcher, IDirectDrawSurface *primary)
+{
+    HRESULT hr;
+    ShowWindow(w, SW_MINIMIZE);
+    SetForegroundWindow(launcher);
+    pump(1500);
+    show("minimized", IsIconic(w));
+    show("launcher realizes", ask(launcher, WM_APP));
+    ShowWindow(w, SW_RESTORE);
+    SetForegroundWindow(w);
+    pump(1500);
+    show("back", GetForegroundWindow() == w);
+    hr = IDirectDrawSurface_IsLost(primary);
+    show("lost", hr);
+    hr = IDirectDrawSurface_Restore(primary);
+    show("Restore", hr);
+}
+
 typedef HRESULT (WINAPI *Create)(GUID *, IDirectDraw **, IUnknown *);
 
 static void game(void)
 {
     static PALETTEENTRY red[256];
     HWND launcher = FindWindowA("PalProbe", "launcher");
-    HWND w = CreateWindowExA(WS_EX_TOPMOST, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
+    HWND w = CreateWindowExA(0, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
         0, 0, 320, 200, NULL, NULL, GetModuleHandleA(NULL), NULL);
     Create create = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
     IDirectDraw *dd = NULL;
@@ -195,6 +214,10 @@ static void game(void)
     }
     hr = IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
     show("SetEntries", hr);
+    away(w, launcher, primary);
+    show("game realizes", realize(w, blue));
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette", hr);
     hr = IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
     show("normal", hr);
     hr = IDirectDraw_RestoreDisplayMode(dd);
@@ -207,19 +230,52 @@ static void game(void)
     DestroyWindow(w);
 }
 
-static void launch(const char *name)
+/* A game that never makes a DirectDraw palette. */
+static void gdi_game(void)
+{
+    HWND launcher = FindWindowA("PalProbe", "launcher");
+    HWND w = CreateWindowExA(0, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
+        0, 0, 320, 200, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    Create create = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
+    IDirectDraw *dd = NULL;
+    IDirectDrawSurface *primary = NULL;
+    DDSURFACEDESC d;
+    HRESULT hr;
+    HPALETTE blue = make(2);
+    pump(500);
+    create(NULL, &dd, NULL);
+    IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    hr = IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    show("GDI game, mode", hr);
+    d.dwSize = sizeof(d);
+    d.dwFlags = DDSD_CAPS;
+    d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE;
+    hr = IDirectDraw_CreateSurface(dd, &d, &primary, NULL);
+    show("primary", hr);
+    show("game realizes", realize(w, blue));
+    pump(1500);
+    show("after 1.5 s", 0);
+    show("launcher realizes", ask(launcher, WM_APP));
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("another 8-bit mode", hr);
+    show("game realizes", realize(w, blue));
+    away(w, launcher, primary);
+    show("game realizes", realize(w, blue));
+    show("once more", realize(w, blue));
+    IDirectDrawSurface_Release(primary);
+    IDirectDraw_Release(dd);
+    pump(500);
+    show("released", 0);
+    DestroyWindow(w);
+}
+
+static void run(char mode)
 {
     static STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     char cmd[80];
-    HWND w = CreateWindowExA(0, "PalProbe", "launcher", WS_POPUP | WS_VISIBLE,
-        0, 0, 400, 300, NULL, NULL, GetModuleHandleA(NULL), NULL);
-    line(name);
-    SetForegroundWindow(w);
-    pump(500);
-    show("launcher", 0);
     si.cb = sizeof(si);
-    wsprintfA(cmd, "%s g", exe);
+    wsprintfA(cmd, "%s %c", exe, mode);
     if (CreateProcessA(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
         int i;
         for (i = 0; i < 600 && WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT; ++i)
@@ -229,6 +285,20 @@ static void launch(const char *name)
     } else {
         line("no child");
     }
+}
+
+static void launch(const char *name)
+{
+    HWND w = CreateWindowExA(0, "PalProbe", "launcher", WS_POPUP | WS_VISIBLE,
+        0, 0, 400, 300, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    line(name);
+    SetForegroundWindow(w);
+    pump(500);
+    show("launcher", 0);
+    run('g');
+    pump(500);
+    show("launcher between", 0);
+    run('h');
     pump(500);
     show("launcher at the end", 0);
     DestroyWindow(w);
@@ -249,6 +319,10 @@ void start(void)
         game();
         ExitProcess(0);
     }
+    if (*cmd == ' ' && cmd[1] == 'h') {
+        gdi_game();
+        ExitProcess(0);
+    }
     green = make(1);
     yellow = make(3);
     Sleep(3000);
@@ -261,6 +335,12 @@ void start(void)
     show("ChangeDisplaySettings", ChangeDisplaySettingsA(&dm, 0));
     pump(1500);
     launch("== a desktop of 256 colours");
+    ChangeDisplaySettingsA(NULL, 0);
+    pump(1000);
+    dm.dmBitsPerPel = 16;
+    show("ChangeDisplaySettings", ChangeDisplaySettingsA(&dm, 0));
+    pump(1500);
+    launch("== a desktop of 16 bits a pixel");
     ChangeDisplaySettingsA(NULL, 0);
     line("done");
     ExitProcess(0);
