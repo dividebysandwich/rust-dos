@@ -384,7 +384,7 @@ pub fn windows_of(
 ) -> impl Iterator<Item = (u32, u32)> + '_ {
     win16.aliases.iter().filter_map(move |a| {
         let offset = lin.wrapping_sub(a.address & !(PAGE - 1));
-        (a.source == pid && offset / PAGE < a.pages).then_some((a.owner, a.window + offset))
+        (a.source == pid && offset / PAGE < a.pages).then(|| (a.owner, a.window + offset))
     })
 }
 
