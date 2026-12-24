@@ -576,12 +576,14 @@ pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
 /// started as `path`: its long names, in upper case, also when it was
 /// started by its 8.3 ones, as Windows 98 SE gives it
 /// (fixtures/probe-dos-command-line). `path` itself if the drive doesn't
-/// find the file by that one.
+/// find the file by the bytes that the program gets of that one: a
+/// character beyond U+00FF is a "?" there (`dosstr::to_bytes`).
 pub fn dos_module_path(cpu: &mut Cpu, path: String) -> String {
     let long = crate::interrupts::lfn::long_path(cpu, &path).to_ascii_uppercase();
-    match cpu.peek_program_file(&long) {
-        Some(_) => long,
-        None => path,
+    let given = crate::dosstr::from_bytes(&crate::dosstr::to_bytes(&long));
+    match cpu.bus.disk.is_program_file(&given) {
+        true => given,
+        false => path,
     }
 }
 
@@ -2316,6 +2318,7 @@ mod tests {
         for (name, subsystem) in [
             ("My Tool (1).exe", pe::SUBSYSTEM_GUI),
             ("A B/CHILD.EXE", pe::SUBSYSTEM_CONSOLE),
+            ("\u{423}\u{441}\u{442}.exe", pe::SUBSYSTEM_GUI),
         ] {
             let mut image = pe::Builder::exe(0x40_0000);
             image.subsystem(subsystem);
@@ -2338,6 +2341,11 @@ mod tests {
             let path = cpu.program_path(typed);
             assert_eq!(super::dos_module_path(&mut cpu, path), "C:\\MY TOOL (1).EXE");
         }
+        // A long name that the program couldn't open: the short one stays.
+        let names = cpu.bus.disk.long_names("C:\\").unwrap();
+        let (_, short) = names.iter().find(|(long, _)| !long.is_ascii()).unwrap();
+        let path = cpu.program_path(short);
+        assert_eq!(super::dos_module_path(&mut cpu, path.clone()), path);
         let path = cpu.program_path("AB~1\\CHILD.EXE");
         assert_eq!(super::dos_module_path(&mut cpu, path), "C:\\A B\\CHILD.EXE");
     }

@@ -206,12 +206,12 @@ fn quoted(text: &str) -> String {
 /// The batch lines that start the program file `name`, as the host has
 /// the name, in the root of the drive `drive`, a mounted host folder.
 ///
-/// A name with a blank goes by its DOS name: a Windows program started
-/// at the prompt finds the path it was started by at the start of its
-/// command line, without quotes, and would take what follows the blank
-/// for arguments. So does one with a letter beyond ASCII, which the
-/// prompt has as a code page 437 byte and the folder doesn't match, or
-/// with a quote, which no quotes keep.
+/// A name with a blank goes by its DOS name: a DOS program that starts
+/// itself or its overlay again, by the path it finds after its
+/// environment, may put that on a command line, where a blank ends it.
+/// So does one with a letter beyond ASCII, which the prompt has as a code
+/// page 437 byte and the folder doesn't match, or with a quote, which no
+/// quotes keep.
 pub fn program_commands(disk: &DiskController, drive: u8, name: &str) -> Vec<String> {
     let letter = drive_letter(drive);
     let alias = if name.is_ascii() && !name.contains([' ', '\t', '"']) {
@@ -389,8 +389,8 @@ mod tests {
         assert_eq!(program_line("100%.EXE"), "100%%.EXE");
     }
 
-    /// A name that the prompt or a Windows program's command line would
-    /// split, or that code page 437 changes, goes by its DOS name.
+    /// A name that a command line would split, or that code page 437
+    /// changes, goes by its DOS name.
     #[test]
     fn a_host_program_starts_by_a_name_that_dos_finds() {
         let dir = std::path::PathBuf::from("target/test_launch_program");
