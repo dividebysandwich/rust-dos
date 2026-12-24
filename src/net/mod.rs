@@ -33,8 +33,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use switch::Port;
 
-/// Fill `buf` with random bytes: from the operating system, or in the
-/// browser, where there is none to ask, from the clock.
+/// Fill `buf` with random bytes: from the operating system, or from the
+/// clock where it gives none, as in the browser.
 pub fn fill_random(buf: &mut [u8]) {
     #[cfg(not(target_arch = "wasm32"))]
     if getrandom::fill(buf).is_ok() {

@@ -15,6 +15,10 @@
 //! (setting the focus, finding and setting the default button) are
 //! subroutines of it: a step jumps to them with the step to go on with,
 //! which the task keeps on a small stack in its variables.
+//!
+//! Wine's dialog.c, defdlg.c and msgbox.c are under the LGPL 2.1 or later:
+//! Copyright 1993, 1994, 1996 Alexandre Julliard, Copyright 1995 Bernd
+//! Schmidt, Copyright 2004 Ivan Leo Puoti, Juan Lang.
 
 use super::message::{
     WM_ACTIVATE, WM_CHAR, WM_CHARTOITEM, WM_CLOSE, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR,
@@ -1031,11 +1035,7 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     if sans && !win3 && h.point == 8 && !japanese {
         return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
     }
-    let own = matches!(
-        h.charset,
-        nls::ANSI_CHARSET | nls::DEFAULT_CHARSET | nls::SHIFTJIS_CHARSET
-    );
-    let charset = if japanese && (sans || own) {
+    let charset = if japanese && (sans || h.charset != nls::SYMBOL_CHARSET) {
         nls::DEFAULT_CHARSET
     } else if sans || h.charset == nls::DEFAULT_CHARSET {
         nls::current(cpu).charset

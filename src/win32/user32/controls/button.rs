@@ -8,6 +8,10 @@
 //! and BM_SETCHECK and its parent WM_COMMAND. The painting steps here
 //! (`open`, `prepare`, `close`) and the notification (`notify`) serve
 //! the Static and ScrollBar classes as well.
+//!
+//! Wine's button.c is under the LGPL 2.1 or later: Copyright (C) 1993
+//! Johannes Ruscheinski, Copyright (C) 1993 David Metcalfe, Copyright (C)
+//! 1994 Alexandre Julliard.
 
 use super::{BUTTON, kind, start};
 use crate::cpu::Cpu;

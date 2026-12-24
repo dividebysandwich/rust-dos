@@ -6,7 +6,8 @@
 //! characters of code pages 1250 to 1254 and 1257 at the sizes up to 128
 //! pixels where they move off the scaled advance. These roughly match
 //! the real fonts' dimensions, so GDI's text takes as much room as on
-//! Windows.
+//! Windows. `tools/truetype_metrics.py` makes it from `truetype.txt`,
+//! where the numbers can be read and changed.
 //!
 //! Windows' fonts can't be shipped, so where the machine has none of
 //! its own (`outlines`), `font` draws the characters with the outlines

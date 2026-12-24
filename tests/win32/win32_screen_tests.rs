@@ -524,19 +524,19 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
 /// chain, a pixel written to the back buffer through Lock and a flip
 /// that shows it (step 2); then the mode given back (step 3).
 fn fullscreen_program() -> (Vec<u8>, u32) {
-    flipping_program(0)
+    flipping_program(0, 0)
 }
 
 /// `fullscreen_program` that makes `more` flips one after the other
 /// after step 2, each waiting for the last to show, and stops at step 3
-/// after them.
-fn flipping_program(more: u32) -> (Vec<u8>, u32) {
+/// after them. The chain has `caps` as well.
+fn flipping_program(more: u32, caps: u32) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(
         &mut d,
         DESC,
         DDSD_CAPS | DDSD_BACKBUFFERCOUNT,
-        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX,
+        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | caps,
         0,
         0,
         1,
@@ -693,29 +693,38 @@ fn a_flip_on_the_card_counts_as_a_frame() {
 }
 
 /// A flip made as the retrace has begun shows from the picture's first
-/// line, a millisecond later, and the next flip waits only for that: two
-/// frames in one refresh, which counted as one.
+/// line, a millisecond later. The next flip of a 16-bit 3D chain waits only
+/// for that, on the Voodoo3, and of any chain on the ToadForce: two frames
+/// in one refresh, which counted as one.
 #[test]
 fn two_flips_before_one_retrace_count_as_two_frames() {
-    let (program, data) = flipping_program(2);
-    assert_eq!(frames_of_two_flips(machine("two_flips", program), data), 2);
-    let (program, data) = flipping_program(2);
+    let (program, data) = flipping_program(2, DDSCAPS_3DDEVICE);
+    assert_eq!(
+        frames_of_two_flips(machine("two_flips", program), data),
+        (2, true)
+    );
+    let (program, data) = flipping_program(2, 0);
     let cpu = vesa_machine("two_flips_toadforce", Adapter::ToadForce, program);
-    assert_eq!(frames_of_two_flips(cpu, data), 2);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, true));
 }
 
-/// An S3 goes over to a flip's surface at the retrace: the first of two
-/// before it never shows.
+/// On an S3 a second flip waits until the last is a frame old
+/// (`fixtures/probe-flip-pending`), so that one made as a retrace has begun
+/// shows as well. On the Voodoo3 one of a chain without DDSCAPS_3DDEVICE
+/// waits for the retrace after it (`fixtures/probe-flip-chains`).
 #[test]
-fn two_flips_before_one_retrace_count_as_one_frame_on_an_s3() {
-    let (program, data) = flipping_program(2);
-    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program);
-    assert_eq!(frames_of_two_flips(cpu, data), 1);
+fn a_flip_waits_a_frame_for_one_made_in_the_retrace() {
+    let (program, data) = flipping_program(2, 0);
+    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program.clone());
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
+    let cpu = machine("two_flips_2d", program);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
 }
 
-/// The frames counted for the last two flips of `flipping_program(2)`,
-/// made between one retrace and the next.
-fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
+/// The frames counted for the last two flips of `flipping_program(2, _)`,
+/// the first made as a retrace begins, and whether the second was made
+/// before the next one.
+fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> (u64, bool) {
     run_until(&mut cpu, data, 1);
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
@@ -733,10 +742,17 @@ fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
     let next = next_retrace_ns(&cpu);
     let before = cpu.bus.frames_drawn;
     go_on(&mut cpu, data);
-    run_until(&mut cpu, data, 3);
-    assert!(cpu.bus.clock.now_ns() < next, "both flips in one refresh");
+    // In short batches, for the display to see the retrace in between, as
+    // it does in play (`Pacer::retrace_batch_end`).
+    while peek(&cpu, data + DONE) < 3 {
+        assert!(cpu.bus.clock.now_ns() < next + (next - at), "the flips");
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        cpu.bus.sync_display();
+    }
+    let one_refresh = cpu.bus.clock.now_ns() < next;
     frames_over_retraces(&mut cpu);
-    cpu.bus.frames_drawn - before
+    (cpu.bus.frames_drawn - before, one_refresh)
 }
 
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same

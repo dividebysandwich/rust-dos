@@ -32,8 +32,8 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::{FilesOnDiscs, SavedDisc};
-use host_dir::{DirCount, HostDirCache, SearchKey};
+pub(crate) use state::{FilesOnDiscs, SavedDisc, SavedImage};
+use host_dir::{DirCount, HostDirCache, HostStats, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
@@ -837,8 +837,10 @@ fn empty_created(open: &OpenFile) {
 
 /// What an open handle reads and writes.
 enum OpenData {
-    /// A host file, and its host path when it was opened for writing:
-    /// writes drop the searches of its folder (`HostDirCache::touched`).
+    /// A host file, and its host path when it was opened for writing, by
+    /// which writes tell the searches of its folder that it changed
+    /// (`HostDirCache::touched`). A rename by the guest moves the path
+    /// along (`written_files_moved`).
     Host(HostFile, Option<PathBuf>),
     /// A file held in memory, and the position, which the handles
     /// duplicated from this one share.
@@ -1274,6 +1276,15 @@ pub struct DiskController {
     /// The overlay folders of the drives the state being loaded mounts
     /// with other ones, by drive number (savestate/overlays.rs).
     pub overlays_from_state: Vec<(u8, PathBuf)>,
+    /// What a state being loaded keeps of the images its system writes to
+    /// (`saved_images`).
+    pub(crate) images_from_state: Vec<SavedImage>,
+    /// The drives that have another image than the state being loaded
+    /// names, and the file that its system wrote to (`check_image`).
+    other_images: Vec<(u8, Option<PathBuf>)>,
+    /// While a state loads, the drives it replaced, the latest last
+    /// (`put_drives_back`). None at any other time.
+    replaced: Option<Vec<state::Replaced>>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1357,6 +1368,9 @@ impl DiskController {
             copies_from: None,
             folders_from_state: Vec::new(),
             overlays_from_state: Vec::new(),
+            images_from_state: Vec::new(),
+            replaced: None,
+            other_images: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             listing_notes: RefCell::default(),

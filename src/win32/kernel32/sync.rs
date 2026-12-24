@@ -5,9 +5,11 @@
 
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error, string_at};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::call::{self, Call};
+use crate::win32::memory::Memory;
 use crate::win32::object::{self, Kind};
-use crate::win32::thread::{self, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
+use crate::win32::thread::{self, Thread, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
 use crate::win32::{TRAP, process, with_process};
 
 const INFINITE: u32 = 0xFFFF_FFFF;
@@ -303,9 +305,8 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
         all,
         deadline,
         timeout_result: WAIT_TIMEOUT,
-        section: 0,
-        queue: None,
-        alertable: crate::savestate::Since(past_trap(cpu, alertable)),
+        alertable: Since(past_trap(cpu, alertable)),
+        ..Wait::default()
     };
     thread::block(cpu, wait);
     None
@@ -658,7 +659,9 @@ pub(super) fn critical_section_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 /// DeleteCriticalSection's trap: the object of the CRITICAL_SECTION at
 /// `args[0]` goes back to the system heap. The CRITICAL_SECTION stays as
 /// it is, still pointing there, as on Windows 98. One that wasn't
-/// initialized raises an access violation.
+/// initialized raises an access violation. A thread that a leave passed
+/// over isn't let in any more when it is resumed: `resumed` would write to
+/// memory that is free or another block's by then.
 pub(super) fn critical_section_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let kind = cpu.bus.guest_read_8(at);
@@ -669,7 +672,13 @@ pub(super) fn critical_section_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     if kind != SECTION_TYPE {
         return super::super::seh::raise_from_call(cpu, 1, STATUS_ACCESS_VIOLATION, 0, &[]);
     }
-    with_process(cpu, |p, bus| p.system_free(bus, object));
+    with_process(cpu, |p, bus| {
+        let waits = p.threads.iter_mut().filter_map(|t| t.wait.as_mut());
+        for wait in waits.filter(|w| w.section == object) {
+            *wait.passed = false;
+        }
+        p.system_free(bus, object);
+    });
     Some(0)
 }
 
@@ -683,6 +692,8 @@ pub(super) fn critical_section_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 /// The owner can't tell: it is 0 both while a thread that left the
 /// section is on its way to the wake and while one that just counted
 /// itself in to a free section is about to write itself there.
+///
+/// The threads that wait get in in the order they came (`Wait::place`).
 pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -697,22 +708,88 @@ pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
         cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
         return Some(0);
     }
+    let win32 = &cpu.bus.win32;
+    let threads = &win32.processes[win32.running].threads;
+    let place = end_of_line(waiters(threads, object));
     thread::block(
         cpu,
         Wait {
             section: object,
+            place: Since(place),
             ..Wait::default()
         },
     );
     None
 }
 
+/// Those of a process's `threads` that wait for the section `object`: each
+/// one's place among them (`Wait::place`) and its index.
+fn waiters(threads: &[Thread], object: u32) -> impl Iterator<Item = (u32, usize)> + '_ {
+    (threads.iter().enumerate()).filter_map(move |(t, thread)| {
+        let wait = thread.wait.as_ref().filter(|w| w.section == object)?;
+        Some((*wait.place, t))
+    })
+}
+
+/// The place behind `line`, some of the `waiters` of a section.
+fn end_of_line(line: impl Iterator<Item = (u32, usize)>) -> u32 {
+    line.max().map_or(0, |(place, _)| place + 1)
+}
+
+/// The thread `t` of the process `p` was suspended and isn't any more. If
+/// a leave passed it over (`Wait::passed`), it comes to the section again,
+/// as on Windows 98 SE: it gets in if the section is free, and is behind
+/// the others that wait otherwise. There a thread that enters right after
+/// ResumeThread, of the same priority, is in before it; here it isn't.
+pub(super) fn resumed(cpu: &mut Cpu, (p, t): (usize, usize)) {
+    let process = &mut cpu.bus.win32.processes[p];
+    let memory = Memory::tables(process.memory.cr3);
+    let tib = process.threads[t].tib;
+    let Some(wait) = process.threads[t].wait.as_mut().filter(|w| *w.passed) else {
+        return;
+    };
+    *wait.passed = false;
+    let object = wait.section;
+    leave_line(&mut process.threads, object, t);
+    let handovers = memory.read_32(&cpu.bus, object.wrapping_add(HANDOVERS));
+    if let Some(handovers) = handovers.filter(|&n| n != 0) {
+        thread::end_wait(&mut cpu.bus.win32, (p, t), 0);
+        for (field, value) in [(HANDOVERS, handovers - 1), (OWNER, tib), (RECURSION, 1)] {
+            memory.write_32(&mut cpu.bus, object.wrapping_add(field), value);
+        }
+        return;
+    }
+    let threads = &mut cpu.bus.win32.processes[p].threads;
+    let place = end_of_line(waiters(threads, object).filter(|&(_, other)| other != t));
+    if let Some(wait) = threads[t].wait.as_mut() {
+        *wait.place = place;
+    }
+}
+
 /// LeaveCriticalSection's trap, after its code left the section and found
-/// other threads counted in (`LOCK` at 0 or below): the first that waits
-/// for the section, in the threads' order, gets it. With none waiting
-/// yet, one was switched out between its count and its trap, and the
-/// hand-over is kept for the first to reach its trap
-/// (`critical_section_wait`).
+/// other threads counted in (`LOCK` at 0 or below): the one that has
+/// waited for the section the longest gets it, whatever the threads'
+/// priorities, as on Windows 98 SE for threads that enter once
+/// (`fixtures/probe-critical-section-waiters`). Giving it to the first in
+/// the threads' order kept a thread out for good while two before it came
+/// back again and again: the one that reads NHL 2000's title film from the
+/// disc (#5183). With none waiting yet, one was switched out between its
+/// count and its trap, and the hand-over is kept for the first to reach
+/// its trap (`critical_section_wait`).
+///
+/// A suspended thread is passed over, and the section is free if no other
+/// waits, as there: the one behind it may be the one that resumes it.
+///
+/// If that thread's priority is higher than the leaving one's, it runs
+/// before LeaveCriticalSection returns, as there. Without that, it would
+/// wait for the next timer event or for the leaving thread to stop, and
+/// NBA Live 2000's sound threads kept each other waiting for a minute.
+///
+/// Windows 98 SE differs in more, which the probe shows too and its README
+/// lists (#5012): the leaving thread can get the section back before one
+/// that waits, a waiting thread of the same priority was in before the call
+/// returned in one of two programs, and with two higher threads waiting the
+/// second is in before it too (here only if it is higher than the first).
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -721,20 +798,67 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     }
     let win32 = &mut cpu.bus.win32;
     let p = win32.running;
-    let waiting = win32.processes[p]
-        .threads
-        .iter()
-        .position(|t| t.wait.as_ref().is_some_and(|w| w.section == object));
-    let Some(t) = waiting else {
+    let threads = &mut win32.processes[p].threads;
+    let first = waiters(threads, object)
+        .filter(|&(_, t)| threads[t].suspended == 0)
+        .min();
+    let passed: Vec<usize> = waiters(threads, object)
+        .filter(|&waiter| first.is_none_or(|first| waiter < first))
+        .map(|(_, t)| t)
+        .collect();
+    for t in passed {
+        if let Some(wait) = threads[t].wait.as_mut() {
+            *wait.passed = true;
+        }
+    }
+    let Some((_, t)) = first else {
         cpu.bus
             .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
         return Some(0);
     };
+    let mine = (win32.processes[p].current_thread()).map_or(0, |thread| thread.priority);
+    let threads = &mut win32.processes[p].threads;
+    leave_line(threads, object, t);
+    let (tid, tib) = (threads[t].id, threads[t].tib);
+    let higher = threads[t].priority > mine;
     thread::end_wait(win32, (p, t), 0);
-    let tib = win32.processes[p].threads[t].tib;
     cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
     cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
+    if higher {
+        cpu.set_eax(0);
+        if thread::lend_turn(cpu, tid) {
+            return None;
+        }
+    }
     Some(0)
+}
+
+/// The thread `t` leaves the line for the section `object`, and those
+/// behind it move up, so the places stay small and repeat where the
+/// threads' waits do, which an idle proof compares (`thread::Rotation`).
+/// The waits of a state from before `place` all have place 0: until the
+/// last of those has got in, nobody moves up, so that no thread that came
+/// later gets among them.
+fn leave_line(threads: &mut [Thread], object: u32, t: usize) {
+    let mut places: Vec<(usize, &mut u32)> = (threads.iter_mut().enumerate())
+        .filter_map(|(u, thread)| {
+            let wait = thread.wait.as_mut().filter(|w| w.section == object)?;
+            Some((u, &mut *wait.place))
+        })
+        .collect();
+    let Some(place) = places
+        .iter()
+        .find(|(u, _)| *u == t)
+        .map(|(_, place)| **place)
+    else {
+        return;
+    };
+    if places.iter().any(|(u, other)| *u != t && **other == place) {
+        return;
+    }
+    for (_, other) in places.iter_mut().filter(|(_, other)| **other > place) {
+        **other -= 1;
+    }
 }
 
 // The handlers below are the critical section functions of states saved

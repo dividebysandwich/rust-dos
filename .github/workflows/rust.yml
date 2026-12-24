@@ -367,6 +367,13 @@ jobs:
       - name: Test the 86Box game machine writer
         run: '"$FIXTURE_PYTHON" tools/test_game_86box.py -v'
 
+      # tools/truetype_metrics.py, on made-up fonts, and that the committed
+      # truetype.bin is what truetype.txt gives.
+      - name: Test the font metrics converter and check truetype.bin
+        run: |
+          "$FIXTURE_PYTHON" tools/test_truetype_metrics.py -v
+          "$FIXTURE_PYTHON" tools/truetype_metrics.py --check
+
       # FPU_SUM_ROUNDS: the differential test of the recompiler's x87 sums
       # (tests/cpu/dynrec_tests.rs) at full size, 2,097,152 operand pairs,
       # on both code generators. It takes about 10 s here at opt-level 1;
