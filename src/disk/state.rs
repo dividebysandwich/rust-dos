@@ -12,11 +12,11 @@ use super::{
     CharDevice, DRIVE_C, DRIVE_SLOTS, DiskController, Drive, LASTDRIVE, MountOptions, OpenData, OpenFile, drive_name,
 };
 use super::{FileData, FileId, Storage};
-use crate::diskimage::SavedDisk;
-use crate::mount::{MountSpec, mount_spec_value, parse_mount_spec, tokenize};
+use crate::diskimage::{DiskImage, SavedDisk};
+use crate::mount::{MountSpec, display_host_path, mount_spec_value, parse_mount_spec, tokenize};
 use crate::savestate::{Reader, Result, State, StateError, Writer};
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 crate::state_enum!(CharDevice {
@@ -85,6 +85,9 @@ impl DiskController {
             copies_from: _,
             folders_from_state: _,
             overlays_from_state: _,
+            // In a section of their own, before this one (bus/state.rs).
+            floppies_from_state: _,
+            other_images: _,
             shared_from_state: _,
             // In a section of their own, before this one (bus/state.rs).
             host_aliases: _,
@@ -274,6 +277,7 @@ impl DiskController {
     /// its files again. Returns the files that couldn't be opened.
     pub(crate) fn load_state(&mut self, r: &mut Reader) -> Result<Vec<String>> {
         self.host_dirs.forget();
+        self.other_images.clear();
         // Taken by this load alone: a failed load's roll back to the
         // machine from before mounts its drives where they were.
         let folders = std::mem::take(&mut self.folders_from_state);
@@ -426,9 +430,11 @@ impl DiskController {
         }
         // A booted system's disk image comes back from what the state file
         // keeps of it beside it, into the image this machine has in the
-        // drive. The image the state names may be one this machine doesn't
-        // mount (the original that the saving run's disk was a copy of),
-        // and taking it would write the copy over it. Changes over an image
+        // drive, if that is the image the state names or a copy of it
+        // (`check_image`). The image the state names may be one this
+        // machine doesn't mount (the original that the saving run's disk
+        // was a copy of), and taking it would write the copy over it.
+        // Changes over an image
         // left as it is need that image under a delta file: with no image
         // in the drive here (a folder, even one a booted system shares as
         // a disk, or nothing), the drive is mounted as the state has it,
@@ -498,11 +504,24 @@ impl DiskController {
             None if into_mounted => return Err(no_image()),
             None => return Err(StateError::Mismatch(format!("it has a drive {} and this machine hasn't", name))),
         };
-        for _ in 0..images {
-            if self.drive(drive).is_some_and(|d| d.image == image) {
-                break;
-            }
-            self.swap_image(drive).map_err(StateError::Mismatch)?;
+        // This machine may have the state's image at another place of its
+        // list.
+        let named = mount.as_deref().map(spec_of).transpose()?;
+        let named = named.as_ref().and_then(|spec| image_of(spec, image));
+        let is_named = |disk: &Self, at: usize| {
+            let here = disk.drive(drive).and_then(|d| image_of(d.mount.as_ref()?, at));
+            here.zip(named.clone()).is_some_and(|(here, named)| same_file(&here, &named))
+        };
+        let at = match into_mounted {
+            true => (0..images).find(|&at| is_named(self, at)).unwrap_or(image),
+            false => image,
+        };
+        if at < images {
+            self.select_image(drive, at).map_err(StateError::Mismatch)?;
+        }
+        let now = self.drive(drive).map_or(0, |d| d.image);
+        if saved.is_some() && (into_mounted || mount.is_none()) && !is_named(self, now) {
+            self.other_images.push((drive, named));
         }
         // The saved disk goes into the disk now in the drive once the state
         // is in (`revert_disks`), if the journal doesn't reach back to the
@@ -514,6 +533,45 @@ impl DiskController {
         d.current_dir = dir;
         d.media_changed = changed;
         Ok(())
+    }
+
+    /// The hashes of the floppy images that a booted system writes to, as
+    /// they were mounted (`DiskImage::as_mounted`), which a save state
+    /// keeps in a section of their own.
+    pub(crate) fn saved_floppies(&self) -> Vec<(u8, Vec<u8>)> {
+        (0..DRIVE_SLOTS)
+            .filter_map(|drive| {
+                let disk = self.bios_image(drive)?;
+                let kept = disk.journaling() && disk.writable();
+                Some((drive, disk.as_mounted().filter(|_| kept)?))
+            })
+            .collect()
+    }
+
+    /// Whether the state's copy `saved` of the disk in `drive` may go into
+    /// the disk that is there now: into the image that the state names, or
+    /// a copy of it.
+    fn check_image(&self, drive: u8, disk: &DiskImage, saved: &SavedDisk) -> Result<()> {
+        let other = self.other_images.iter().find(|(d, _)| *d == drive);
+        let (Some((_, named)), SavedDisk::Whole(copy)) = (other, saved) else {
+            return Ok(());
+        };
+        let hashes = self.floppies_from_state.iter().find(|(d, _)| *d == drive);
+        if disk.in_memory() || disk.is_copy_of(copy, hashes.map(|(_, hash)| &hash[..])) {
+            return Ok(());
+        }
+        let name = drive_name(drive);
+        let named = match named {
+            Some(image) => display_host_path(image),
+            None => "a disk without a file".to_string(),
+        };
+        Err(StateError::Media(format!(
+            "drive {} has {}, and the state is of {}: nothing was written. Put that image in the \
+             drive and load again",
+            name.trim_end_matches(':'),
+            display_host_path(disk.path()),
+            named
+        )))
     }
 
     /// The checkpoints of the disks of `drives`, which they go back to once
@@ -543,6 +601,7 @@ impl DiskController {
                     let name = drive_name(drive);
                     StateError::Media(format!("drive {}: {}", name.trim_end_matches(':'), e))
                 })?;
+                self.check_image(drive, &disk, &saved)?;
                 disk.offer_replacement(Some(saved));
             }
             if !disk.has_checkpoint(id) {
@@ -552,6 +611,21 @@ impl DiskController {
         }
         Ok(())
     }
+}
+
+/// The path that `spec` gives for image `at` of its list.
+fn image_of(spec: &MountSpec, at: usize) -> Option<PathBuf> {
+    match at {
+        0 => Some(spec.path.clone()),
+        _ => spec.opts.more_images.get(at - 1).cloned(),
+    }
+}
+
+/// Whether two paths are of one file on the host. Those of images in
+/// archives, which the host doesn't have, are compared as they are.
+fn same_file(a: &Path, b: &Path) -> bool {
+    let on_host = |path: &Path| crate::hostfs::canonicalize(path).ok();
+    a == b || on_host(a).zip(on_host(b)).is_some_and(|(a, b)| a == b)
 }
 
 /// A drive as a state has it: whether it is there, and how it was mounted
