@@ -3350,6 +3350,7 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
         return false;
     };
     let mode = dc::set_stretch_blt_mode(cpu, &[hdc, dc::BLACKONWHITE]);
+    let colors = icon_colors(cpu, hdc, (0, WHITE));
     let old = dc::select_object(cpu, &[mem, ic.mask]).unwrap_or(0);
     let blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
         let (x, y) = (at.0 as u32, at.1 as u32);
@@ -3373,11 +3374,25 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
     if old != 0 {
         dc::select_object(cpu, &[mem, old]);
     }
+    icon_colors(cpu, hdc, colors);
     if let Some(mode) = mode.filter(|&m| m != 0) {
         dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
     }
     dc::delete_dc(cpu, &[mem]);
     true
+}
+
+const WHITE: u32 = 0xFF_FFFF;
+
+/// Give the DC these text and background colours, and return the ones it
+/// had. An icon's mask is a two-colour bitmap, whose bits a blit turns
+/// into the DC's colours. Windows 98 SE's DrawIcon, DrawIconEx,
+/// DrawCaption and static controls draw an icon as if they were black on
+/// white (fixtures/probe-icon-colors).
+fn icon_colors(cpu: &mut Cpu, hdc: u32, (text, back): (u32, u32)) -> (u32, u32) {
+    let text = gdi32::dc::set_text_color(cpu, &[hdc, text]).unwrap_or(0);
+    let back = gdi32::dc::set_bk_color(cpu, &[hdc, back]).unwrap_or(WHITE);
+    (text, back)
 }
 
 /// A step passed to DrawIconEx, or the first step for an explicit small
@@ -3429,6 +3444,7 @@ fn draw_icon_step(
         gdi32::dc::COLORONCOLOR
     };
     let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, stretch]);
+    let colors = icon_colors(cpu, hdc, (0, WHITE));
     let blt = |cpu: &mut Cpu, bitmap: u32, sy: i32, rop: u32| {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
         let args = [
@@ -3457,6 +3473,7 @@ fn draw_icon_step(
             blt(cpu, ic.mask, h, rop);
         }
     }
+    icon_colors(cpu, hdc, colors);
     if let Some(mode) = mode.filter(|&m| m != 0) {
         gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
     }
@@ -4291,5 +4308,41 @@ mod tests {
         begin_paint(&mut cpu, &[hwnd, 0x1000]);
         let paint = user(&mut cpu).window(hwnd).expect("window").paint;
         assert_eq!(paint & (PAINT_BEGUN | PAINT_IN_DISPATCH), 0);
+    }
+
+    /// An icon looks the same whatever text and background colours the DC
+    /// has, and the DC keeps them. A program's dialog that sets its static
+    /// controls' colours showed the icon in them on a black square, as the
+    /// Atari 2600 Action Pack's settings did (#5255).
+    #[test]
+    fn an_icon_takes_no_text_colors() {
+        use gdi32::{bitmap, dc, draw};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let icon = super::super::resource::load_icon(&mut cpu, &[0, 32514]).unwrap();
+        let hdc = dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let paper = bitmap::create_bitmap(&mut cpu, &[32, 32, 1, 32, 0]).unwrap();
+        dc::select_object(&mut cpu, &[hdc, paper]);
+        let mut drawn = |text: u32, back: u32, flags: u32| -> Vec<u32> {
+            dc::set_text_color(&mut cpu, &[hdc, 0]);
+            draw::pat_blt(&mut cpu, &[hdc, 0, 0, 32, 32, 0x00FF_0062]);
+            dc::set_text_color(&mut cpu, &[hdc, text]);
+            dc::set_bk_color(&mut cpu, &[hdc, back]);
+            assert_eq!(
+                draw_icon_ex(&mut cpu, &[hdc, 0, 0, icon, 32, 32, 0, 0, flags]),
+                Some(1)
+            );
+            assert_eq!(dc::get_text_color(&mut cpu, &[hdc]), Some(text));
+            assert_eq!(dc::get_bk_color(&mut cpu, &[hdc]), Some(back));
+            (0..32 * 32)
+                .map(|i| draw::get_pixel(&mut cpu, &[hdc, i % 32, i / 32]).unwrap())
+                .collect()
+        };
+        for flags in [DI_NORMAL, DI_MASK, DI_IMAGE] {
+            let plain = drawn(0, WHITE, flags);
+            assert!(plain.iter().any(|&c| c != plain[0]), "flags {flags}");
+            assert!(drawn(WHITE, 0, flags) == plain, "flags {flags}");
+            assert!(drawn(0xFF_0000, 0x80_8080, flags) == plain, "flags {flags}");
+        }
     }
 }

@@ -299,6 +299,18 @@ impl ConfigUi {
                 true,
                 crate::make_config::DISC_EXTENSIONS,
             ),
+            Pick::InstallerFile => (
+                "Pick the game's installer",
+                String::new(),
+                false,
+                crate::installer_game::EXTENSIONS,
+            ),
+            Pick::InstallFolder => (
+                "Pick an empty folder to install the game into",
+                self.installer_game.as_ref().map(|v| v.browse_from()).unwrap_or_default(),
+                true,
+                &[][..],
+            ),
             Pick::AchievementsArchive => ("Pick the zip or .dosz the game came in", String::new(), false, &["zip", "dosz"][..]),
             Pick::Manual => ("Pick a manual: a PDF or a picture", String::new(), false, &["pdf", "png", "jpg", "jpeg", "gif"][..]),
             Pick::ImagePath => (
@@ -393,6 +405,8 @@ impl ConfigUi {
                         }
                         Err(e) => self.error(e),
                     },
+                    Pick::InstallerFile => self.open_installer_game(&path),
+                    Pick::InstallFolder => self.install_folder_picked(&path),
                     // An image picked stands for its folder.
                     Pick::DiscFolder => {
                         let dir = match path.is_dir() {

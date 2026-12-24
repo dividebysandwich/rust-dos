@@ -236,6 +236,7 @@ Each tutorial links to the settings it uses in
 | A DOS game with a 3dfx version | [With a 3dfx card](#a-dos-game-with-a-3dfx-card) | Nothing, or 3dfx's `GLIDE2X.OVL`, which the settings window downloads |
 | A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
 | A Windows game on CD that the almanac has | [With the almanac's settings](#a-windows-game-from-its-cd-image-with-the-almanacs-settings) | An image of the CD |
+| A DOS or Windows game whose installer is a file you downloaded, with no CD | [Its installer is a file](#a-game-whose-installer-is-a-file) | An empty folder to install it into |
 | A Windows game already installed on your PC, from GOG or anywhere else | [Installed on your PC](#a-windows-game-installed-on-your-pc) | Its registry keys, for some games |
 | A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
 | A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
@@ -735,7 +736,9 @@ window](#in-the-settings-window), after them).
    installs goes to `saves/enemy-infestation/C` in the configuration
    folder, and `installed` stays empty. **R** on the Games page deletes
    the install, and the next start runs the setup again.
-7. Find the game's program under `saves/enemy-infestation/C`
+7. When the setup has ended, Rust-DOS lists the programs it installed:
+   pick the one that starts the game. To do it on the command line
+   instead, find the game's program under `saves/enemy-infestation/C`
    (`Program Files/Enemy Infestation/EI.EXE` here), and run
    `make-config` again with it and `--force`:
 
@@ -778,8 +781,10 @@ The settings window makes the same profile without the command line:
    playing to save changes to that profile.
 
 When the almanac supplies the game's program, the profile starts it
-after installation. Otherwise each start runs the setup. Once the game
-is installed, finish the profile as step 7 says.
+after installation. Otherwise the window lists the installed programs
+once the setup has ended: pick the one that starts the game, and press
+**Enter**. The profile starts it from then on, so you can skip step 7.
+If you closed the list, press **Enter** on the game to see it again.
 
 The almanac's settings came from the game's name, so they are those for
 the game as a whole. To use those reported for your version, press
@@ -794,6 +799,130 @@ played, for the next player.
 See: [making a game's configuration](CONFIGURATION.md#making-a-games-configuration),
 [the almanac](docs/compatibility.md#the-almanac-first),
 [running the setup on first start](CONFIGURATION.md#running-the-setup-on-first-start).
+
+## A game whose installer is a file
+
+Some games come as an installer in a file or a folder, with no CD: a
+download such as `dxball19.exe`, or an unpacked zip with an
+`INSTALL.BAT` in it. You choose the folder the game gets installed into,
+drop the installer onto the Rust-DOS window, and Rust-DOS makes the
+game's profile. There is no file to write. The example is DX-Ball, a
+Windows game whose installer is the one file `dxball19.exe`.
+
+1. **Make two folders** on your computer: one for the installer, and an
+   empty one for the game.
+
+   ```
+   D:\Games\DX-Ball\
+   ├── installer\            the installer's folder
+   │   └── dxball19.exe      the file you downloaded
+   └── installed\            the game goes here: create it empty
+   ```
+
+   If the installer came in a zip, unpack all of it into `installer`.
+
+2. **Choose the folder to install into.** Start Rust-DOS and press
+   **Ctrl+F12**. On **Drives**, select **C:** and press **Enter**. Choose
+   **Browse...**, go to the `installed` folder, and choose **Use this
+   directory** and then **Mount**. This folder is now the emulator's
+   drive C:.
+
+3. **For a Windows game, choose the PC it expects.** On **Emulator**, set
+   **Video card** to *3dfx Voodoo3 (3D)*, **Processor** to *Pentium II*
+   and **Windows version** to *98 SE*. Don't press **F2**, which would
+   save them for every game: the game's own profile will record them.
+   Skip this step for a DOS game.
+
+4. **Drop the installer onto the window.** Close the settings window with
+   **Esc**, then drag `dxball19.exe` from your file manager onto the
+   Rust-DOS window. Its folder becomes drive D:, or the next free letter
+   if you have a D: already, and the installer starts. Keep the folder it
+   offers. If it asks for a drive, choose **C**.
+
+5. **Add the game.** When a Windows installer ends, Rust-DOS opens
+   **Games** and offers to add what it installed. Select the game and
+   press **Enter**. If you closed the offer, open the game's group under
+   **Installed in Windows**, select the game and press **A**. Do this
+   before you quit Rust-DOS, which forgets the settings from step 3.
+
+   If the game isn't listed, its installer made no Start Menu shortcut.
+   Add the game as after [a DOS installer](#a-dos-installer), with the
+   folder it was installed to and its program.
+
+6. **Play.** The game is now under **Game profiles** on **Games**. Select
+   it and press **Enter**, this time and every time after.
+
+The game itself is in your `installed` folder. What it writes once you
+start it from **Games**, such as saved games, goes to the profile's
+`saves` folder.
+
+Keep the `installer` folder where it is. The profile has it as drive D:,
+and Rust-DOS doesn't start a game when the folder of one of its drives is
+missing. To delete it, first remove that folder's line, `D=`, from the
+game's file in the `games` folder.
+
+If a Windows installer doesn't run, [getting the game
+installed](CONFIGURATION.md#getting-the-game-installed) has other ways.
+
+### A DOS installer
+
+Follow the same steps without step 3, and drop the installer's `.EXE` or
+`.BAT` file. The shareware version of Quake, for example, has an
+`INSTALL.BAT`, which asks for a drive and offers the folder `\QUAKE_SW`.
+
+A DOS installer doesn't tell Rust-DOS what it installed, so you add the
+game yourself in place of step 5. Quit the game if the installer started
+it, press **Ctrl+F12**, and on **Games** choose **+ New game from the
+current settings**. For Quake, enter `Quake` for **Name** and `QUAKE` for
+**Command**. **Directory** has the folder that the prompt is in: if that
+isn't `C:\QUAKE_SW`, delete it and enter `C:\QUAKE_SW`. Then choose
+**Create**.
+
+### With a profile file instead
+
+If you prefer to write the profile yourself, one file can both install
+the game and start it. `C=` is the folder to install into, and `D=` the
+folder that holds the installer:
+
+```ini
+# games/dxball.conf
+[game]
+name=DX-Ball
+windows=builtin
+
+[emulator]
+machine=svga_voodoo3
+cpu=pentium_ii
+windows_version=98se
+
+[drives]
+C=D:\Games\DX-Ball\installed
+D=D:\Games\DX-Ball\installer -ro
+
+[launch]
+game=C:\Program Files\DX-Ball\DXBall.exe
+installer=D:\dxball19.exe
+```
+
+```sh
+rust-dos --game dxball
+```
+
+The first start runs the installer, as `game=` isn't there yet, and then
+the game. Later starts run the game directly. Both paths under `[launch]`
+are paths inside the emulator, so `D:\dxball19.exe` is the file in your
+`installer` folder. `-ro` makes that drive read-only, so the installer
+can't change your download. Without `overlay=true`, the game's saves stay
+in `installed` too.
+
+A DOS game takes the same lines without `windows=` and `[emulator]`. For
+Quake, `[launch]` has `game=C:\QUAKE_SW\QUAKE.EXE` and
+`installer=D:\INSTALL.BAT`. Before you delete the installer, remove the
+`D=` and `installer=` lines.
+
+See: [`[drives]`](CONFIGURATION.md#drives),
+[`[launch]`](CONFIGURATION.md#launch),
+[a setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt).
 
 ## A Windows game installed on your PC
 

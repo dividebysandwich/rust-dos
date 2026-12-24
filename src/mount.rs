@@ -655,7 +655,7 @@ pub fn contract_home(path: &Path, home: Option<&Path>) -> String {
 }
 
 /// A token `tokenize` reads back as `s`: quoted if it contains whitespace.
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     if s.is_empty() || s.contains(char::is_whitespace) {
         format!("\"{}\"", s)
     } else {
