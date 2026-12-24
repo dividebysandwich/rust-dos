@@ -458,6 +458,7 @@ fn main() -> Result<ExitCode, String> {
         autoexec: config.autoexec.clone(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
+        almanac: None,
     };
     saved.report_sources(&mut cpu, None);
     config_file::tell_left_out(&mut cpu, &config.left_out);
