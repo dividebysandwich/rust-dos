@@ -417,6 +417,16 @@ fn set_text(cpu: &Cpu, hwnd: u32, text: &[u8]) -> Vec<Op> {
     ]
 }
 
+/// The text at `at` that a message brings, or None if it can't be read.
+/// Windows 98 SE's sheets then keep the text they have, and do the rest of
+/// what the message says (fixtures/probe-propsheet-null-text).
+fn message_text(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+    match kernel32::bad_string_ptr(cpu, at, 0x1_0000) {
+        true => None,
+        false => user32::bytes_at(cpu, at),
+    }
+}
+
 fn item(cpu: &mut Cpu, dlg: u32, id: u32) -> u32 {
     dialog::get_dlg_item(cpu, &[dlg, id]).unwrap_or(0)
 }
@@ -2621,15 +2631,15 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             put(cpu, id, sheet);
         }
         PSM_SETTITLEA => {
-            let text = if lp >= 0x1_0000 {
-                let t = user32::bytes_at(cpu, lp);
-                if cpu.bus.guest_faulted() {
-                    return None;
-                }
-                t
-            } else {
-                load_string(cpu, sheet.instance, lp)
+            let text = match lp {
+                0 => None,
+                // No such string empties the title.
+                1..0x1_0000 => Some(load_string(cpu, sheet.instance, lp).unwrap_or_default()),
+                _ => message_text(cpu, lp),
             };
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
             if let Some(text) = text {
                 s.ops = title_ops(cpu, hwnd, wp, &text);
             }
@@ -2675,12 +2685,12 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             s.ops = do_command(id, command).unwrap_or_default();
         }
         PSM_SETFINISHTEXTA => {
-            let text = user32::bytes_at(cpu, lp);
+            let text = message_text(cpu, lp);
             if cpu.bus.guest_faulted() {
                 return None;
             }
             let finish = item(cpu, hwnd, IDC_FINISH_BUTTON);
-            s.ops = set_text(cpu, finish, &text.unwrap_or_default());
+            s.ops = text.map_or_else(Vec::new, |text| set_text(cpu, finish, &text));
             s.ops.push(user(cpu, "ShowWindow", &[finish, SW_SHOW]));
             s.ops.push(user(cpu, "EnableWindow", &[finish, 1]));
             s.ops.extend(set_default(cpu, &sheet, IDC_FINISH_BUTTON));

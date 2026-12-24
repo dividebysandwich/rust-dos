@@ -230,6 +230,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "PeekMessageA",
             "SetWindowLongA",
             "GetDlgCtrlID",
+            "GetWindowTextLengthA",
         ],
     ),
 ];
@@ -4240,6 +4241,43 @@ fn a_wizards_buttons_take_the_focus_from_a_push_button() {
     assert_eq!(r[15], 0x55, "Next on the last page");
     assert_ne!(r[17], 0, "the page's dialog is made");
     assert_eq!([r[18] & 0xFFFF, r[19] & 0xFFFF], [1, 0x55]);
+}
+
+/// A text that can't be read leaves the one that is there, and the rest of
+/// the message still happens. A string that the program doesn't have empties
+/// the title (fixtures/probe-propsheet-null-text). Before, the first ended
+/// the program with an access violation.
+#[test]
+fn a_sheet_keeps_its_texts_when_a_message_brings_none() {
+    use Arg::*;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETTITLEA: u32 = 0x046F;
+    const PSM_SETFINISHTEXTA: u32 = 0x0473;
+    const FINISH: u32 = 0x3025;
+    const GWL_STYLE: u32 = -16i32 as u32;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetDlgItem", &[Res(1), I(FINISH)]),
+        call("GetWindowTextLengthA", &[Res(2)]),
+        send(1, PSM_SETFINISHTEXTA, I(0), I(0)),
+        send(1, PSM_SETFINISHTEXTA, I(0), I(0x7FFF_0000)),
+        call("GetWindowTextLengthA", &[Res(2)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_STYLE)]),
+        call("SetWindowTextA", &[Res(1), At(S_STATIC)]),
+        send(1, PSM_SETTITLEA, I(0), I(0)),
+        send(1, PSM_SETTITLEA, I(0), I(0x7FFF_0000)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+        send(1, PSM_SETTITLEA, I(0), I(0x10)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+    ];
+    let d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    let (cpu, at) = run("sheet_null_text", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert!(r[3] != 0 && r[6] == r[3], "the button keeps its text");
+    assert_ne!(r[7] & WS_VISIBLE, 0, "and shows");
+    assert_eq!([r[11], r[13]], ["Static".len() as u32, 0]);
 }
 
 /// On a sheet with tabs, PSM_SETWIZBUTTONS makes Cancel the default button
