@@ -1399,19 +1399,22 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::call(0, &[], 2);
             }
             let height = c.text_area_height(cpu);
-            measure_item(cpu, mis, c.id, -1, width, height - 6);
+            // 18 for the field and 16 for the items in the system font, and
+            // the field is as high as the owner says
+            // (fixtures/probe-listbox-partial-row).
+            measure_item(cpu, mis, c.id, -1, width, height - 2);
             let args = [c.c.owner, WM_MEASUREITEM, c.id, mis];
             c.finish(cpu);
             Next::call(send, &args, 1)
         }
         1 => {
             let original = c.text_area_height(cpu);
-            c.c.edit_height = 6 + cpu.bus.guest_read_32(mis + 16) as i32;
+            c.c.edit_height = (cpu.bus.guest_read_32(mis + 16) as i32).saturating_add(2);
             if c.c.style & CBS_OWNERDRAWFIXED == 0 {
                 c.finish(cpu);
                 return Next::call(0, &[], 2);
             }
-            measure_item(cpu, mis, c.id, 0, width, original);
+            measure_item(cpu, mis, c.id, 0, width, original - 4);
             t.set(3, 1);
             let args = [c.c.owner, WM_MEASUREITEM, c.id, mis];
             c.finish(cpu);
