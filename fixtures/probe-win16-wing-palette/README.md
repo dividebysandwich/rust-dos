@@ -42,3 +42,5 @@ with 55h bytes before a call.
   it alone. WING32.DLL writes one colour of 0.
 - For a bitmap that isn't a DIB section it returns 0 and writes a header
   of zeros.
+- CreateHalftonePalette is export 529 of its GDI.EXE, by the names in
+  that file's tables.
