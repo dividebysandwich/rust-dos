@@ -5831,15 +5831,20 @@ fn an_installer_file_becomes_a_game_that_starts_installing() {
         ui.key(UiKey::Char(c), &mut host);
     }
     let folder = |ui: &ConfigUi| ui.installer_game.as_ref().unwrap().folder.text();
-    assert_eq!(folder(&ui), dir.join("DX-Ball").display().to_string());
-    ui.key(UiKey::Tab, &mut host);
+    let beside = dir.parent().unwrap();
+    assert_eq!(folder(&ui), beside.join("DX-Ball").display().to_string());
+    // Enter goes on to the folder and to Install, and installs only there.
+    ui.key(UiKey::Enter, &mut host);
     ui.key(UiKey::Char('2'), &mut host);
     ui.key(UiKey::BackTab, &mut host);
     ui.key(UiKey::Char('!'), &mut host);
-    let own = dir.join("DX-Ball2");
+    let own = beside.join("DX-Ball2");
     assert_eq!(folder(&ui), own.display().to_string(), "the player's own folder stays");
     let mut g = Grid::new(80, 25);
     ui.draw_installer_game(&mut g, 3..19);
+    ui.key(UiKey::Enter, &mut host);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.installs.is_empty(), "the installer waits for Install");
     ui.key(UiKey::Enter, &mut host);
     assert!(ui.installer_game.is_none());
     assert_eq!(host.installs, [(installer, "DX-Ball!".to_string(), own)]);

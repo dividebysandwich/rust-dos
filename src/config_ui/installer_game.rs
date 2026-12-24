@@ -119,6 +119,10 @@ impl ConfigUi {
             }
             (UiKey::Tab | UiKey::Down, _) => view.step_focus(1),
             (UiKey::BackTab | UiKey::Up, _) => view.step_focus(-1),
+            // On to the next field, so that the folder is seen before the
+            // installer runs.
+            (UiKey::Enter, InstallerField::Name) => view.focus = InstallerField::Folder,
+            (UiKey::Enter, InstallerField::Folder) => view.focus = InstallerField::Install,
             (UiKey::Enter, InstallerField::Browse) => self.open_browser(Pick::InstallFolder),
             (UiKey::Enter, _) => {
                 let folder = view.folder.text();

@@ -73,7 +73,9 @@ fn is_free(folder: &Path) -> bool {
 }
 
 /// The folder to offer for the game `name`: one of its name beside the
-/// installer, with a number where that one has something in it.
+/// installer's folder, with a number where that one has something in it.
+/// Not inside the installer's folder, which the player may delete once
+/// the game is installed, unless that is the top of a drive.
 pub fn folder_for(installer: &Path, name: &str) -> PathBuf {
     // What no host takes in a name, nor a `[drives]` line in a path.
     let clean: String = name
@@ -84,7 +86,8 @@ pub fn folder_for(installer: &Path, name: &str) -> PathBuf {
         "" => "installed",
         clean => clean,
     };
-    let beside = installer.parent().unwrap_or(Path::new(""));
+    let own = installer.parent().unwrap_or(Path::new(""));
+    let beside = own.parent().unwrap_or(own);
     (1..)
         .map(|n| match n {
             1 => beside.join(clean),
@@ -238,13 +241,17 @@ mod tests {
     #[test]
     fn the_folder_offered_is_empty_and_has_a_name_the_host_takes() {
         let dir = dir("folder");
-        let installer = dir.join("setup.exe");
+        let installer = dir.join("installer/setup.exe");
         assert_eq!(folder_for(&installer, "Game: Two?"), dir.join("Game Two"));
         std::fs::create_dir_all(dir.join("Game")).unwrap();
         assert_eq!(folder_for(&installer, "Game"), dir.join("Game"));
         std::fs::write(dir.join("Game/A.TXT"), "a").unwrap();
         assert_eq!(folder_for(&installer, "Game"), dir.join("Game 2"));
         assert_eq!(folder_for(&installer, " "), dir.join("installed"));
+        // Nothing is beside the top of a drive.
+        let top = dir.ancestors().last().unwrap();
+        let name = "rust-dos no such game";
+        assert_eq!(folder_for(&top.join("setup.exe"), name), top.join(name));
     }
 
     /// The profile mounts both folders and runs the installer, the
