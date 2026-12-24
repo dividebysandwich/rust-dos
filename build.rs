@@ -78,7 +78,9 @@ fn version_resource(out_dir: &Path) {
         ("FileDescription", "Rust-DOS".to_string()),
         ("FileVersion", text(&version)),
         ("InternalName", "rust-dos".to_string()),
-        ("LegalCopyright", format!("{}, GPL-2.0-or-later", authors)),
+        // The program's as a whole, with its Apache-2.0 crates; the source's
+        // is Cargo.toml's (THIRD-PARTY-NOTICES, section 9).
+        ("LegalCopyright", format!("{}, GPL-3.0-or-later", authors)),
         ("OriginalFilename", "rust-dos.exe".to_string()),
         ("ProductName", "Rust-DOS".to_string()),
         ("ProductVersion", text(&version)),

@@ -122,6 +122,12 @@ left out, another system, or the tests and benchmarks need. The tool lists
 those that Debian lacks last. The package's patches can take them out of
 the manifests.
 
+`src/win32/gdi32/truetype.bin`, the sizes and widths of the built-in
+Windows' Arial, Times New Roman and Courier New, is made from
+`truetype.txt` beside it. A package can make it again before the build,
+with `python3 tools/truetype_metrics.py`, which needs only Python's
+standard library. The result is the same file.
+
 ## The browser version
 
 `web/` builds Rust-DOS for the browser as a WebAssembly module and a page

@@ -9,6 +9,9 @@
 //! written reach the selected device, whose interrupt request is the
 //! channel's while nIEN is clear; a device that isn't there reads 0, and
 //! the soft reset (SRST) resets both.
+//!
+//! DOSBox-X's ide.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2012-2022 Jonathan Campbell.
 
 pub mod ata;
 pub mod atapi;

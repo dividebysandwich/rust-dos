@@ -747,7 +747,12 @@ pub fn init(cpu: &mut Cpu) {
         Some(font(12, 9, 400, raster, 0x31, "Courier")),
         Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
-        Some(font(16, 0, 400, sys, japanese as u8, "")),
+        // DEVICE_DEFAULT_FONT (fixtures/probe-japanese-faces).
+        Some(if japanese {
+            font(16, 0, 400, sys, 1, "")
+        } else {
+            font(0, 0, 0, sys, 1, "Courier New")
+        }),
         None,
         Some(font(16, 8, 400, sys, 0x31, "Fixedsys")),
         Some(font(gui.0, 0, 400, sys, 0x00, gui.1)),

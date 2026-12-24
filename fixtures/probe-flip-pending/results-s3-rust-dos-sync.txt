@@ -12,47 +12,49 @@ a surface in system memory = 00000000
 after a wait for the retrace
   Flip(20), WaitForVerticalBlank(BLOCKBEGIN), nothing, Flip(20)
     WaitForVerticalBlank: 00000000 x24, 703 to 16584 us, mean 8989
-    second Flip: 8876021C x22 00000000 x2, 3 to 4 us, mean 3
+    second Flip: 8876021C x23 00000000 x1, 3 to 4 us, mean 3
   Flip(20), WaitForVerticalBlank(BLOCKBEGIN), GetFlipStatus(ISFLIPDONE), Flip(20)
     WaitForVerticalBlank: 00000000 x24, 703 to 16585 us, mean 8616
-    GetFlipStatus(ISFLIPDONE): 8876021C x22 00000000 x2, 2 to 4 us, mean 3
-    second Flip: 8876021C x22 00000000 x2, 2 to 5 us, mean 3
+    GetFlipStatus(ISFLIPDONE): 8876021C x23 00000000 x1, 2 to 4 us, mean 3
+    second Flip: 8876021C x23 00000000 x1, 2 to 5 us, mean 3
   Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Lock(DONOTWAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 690 to 16573 us, mean 8603
-    Lock(DONOTWAIT): 00000000 x24, 14 to 16 us, mean 15
-    second Flip: 8876021C x22 00000000 x2, 2 to 4 us, mean 2
-  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Lock(WAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 690 to 16574 us, mean 8604
-    Lock(WAIT): 00000000 x24, 14 to 16 us, mean 14
-    second Flip: 8876021C x22 00000000 x2, 1 to 4 us, mean 2
-  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Blt(DONOTWAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 686 to 16565 us, mean 8596
-    Blt(DONOTWAIT): 00000000 x24, 22 to 24 us, mean 23
-    second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 2
-  Flip(20), WaitForVerticalBlank(BLOCKEND), nothing, Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 702 to 16585 us, mean 8644
-    second Flip: 00000000 x24, 2 to 4 us, mean 3
-  Flip(20), WaitForVerticalBlank(BLOCKEND), GetFlipStatus(ISFLIPDONE), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 703 to 16585 us, mean 8615
-    GetFlipStatus(ISFLIPDONE): 00000000 x24, 2 to 4 us, mean 2
-    second Flip: 00000000 x24, 2 to 4 us, mean 3
-  Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(DONOTWAIT), Flip(20)
     WaitForVerticalBlank: 00000000 x24, 691 to 16574 us, mean 8604
-    Lock(DONOTWAIT): 00000000 x24, 14 to 16 us, mean 14
-    second Flip: 00000000 x24, 1 to 3 us, mean 2
+    Lock(DONOTWAIT): 8876021C x23 00000000 x1, 13 to 16 us, mean 14
+    second Flip: 8876021C x23 00000000 x1, 3 to 5 us, mean 3
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Lock(WAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 40 to 14928 us, mean 8230
+    Lock(WAIT): 00000000 x24, 1656 to 16545 us, mean 8353
+    second Flip: 00000000 x24, 2 to 4 us, mean 2
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Blt(DONOTWAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 694 to 16576 us, mean 8931
+    Blt(DONOTWAIT): 8876021C x23 00000000 x1, 12 to 24 us, mean 13
+    second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 3
+  Flip(20), WaitForVerticalBlank(BLOCKEND), nothing, Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 704 to 16584 us, mean 8645
+    second Flip: 8876021C x23 00000000 x1, 3 to 4 us, mean 3
+  Flip(20), WaitForVerticalBlank(BLOCKEND), GetFlipStatus(ISFLIPDONE), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 700 to 16585 us, mean 8615
+    GetFlipStatus(ISFLIPDONE): 8876021C x23 00000000 x1, 2 to 4 us, mean 3
+    second Flip: 8876021C x23 00000000 x1, 2 to 5 us, mean 3
+  Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(DONOTWAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 692 to 16574 us, mean 8604
+    Lock(DONOTWAIT): 8876021C x23 00000000 x1, 13 to 16 us, mean 14
+    second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 3
   Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(WAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 692 to 16575 us, mean 8604
-    Lock(WAIT): 00000000 x24, 14 to 16 us, mean 15
+    WaitForVerticalBlank: 00000000 x24, 51 to 14930 us, mean 8234
+    Lock(WAIT): 00000000 x24, 1654 to 16534 us, mean 8348
     second Flip: 00000000 x24, 1 to 4 us, mean 2
   Flip(20), WaitForVerticalBlank(BLOCKEND), Blt(DONOTWAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 682 to 16565 us, mean 8596
-    Blt(DONOTWAIT): 00000000 x24, 22 to 25 us, mean 23
-    second Flip: 00000000 x24, 1 to 4 us, mean 2
+    WaitForVerticalBlank: 00000000 x24, 695 to 16577 us, mean 8932
+    Blt(DONOTWAIT): 8876021C x23 00000000 x1, 12 to 23 us, mean 13
+    second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 3
 two threads
   Flip(20), Lock(WAIT) in a second thread, Flip(20) in the first
-    Lock(WAIT) in the second thread: 00000000 x96, 13 to 15 us, mean 14
-    second Flip after the Lock: 8876021C x89 00000000 x7, 1 to 4 us, mean 2
+    Lock(WAIT) in the second thread: 00000000 x96, 883 to 16585 us, mean 8877
+    second Flip while the Lock waits: 8876021C x95, 1 to 4 us, mean 2
+    second Flip after the Lock: 00000000 x1, 4 to 4 us, mean 4
   Flip(20), Lock(WAIT) in a second thread, Flip(01) in the first
-    Lock(WAIT) in the second thread: 00000000 x96, 13 to 16 us, mean 14
-    second Flip after the Lock: 00000000 x96, 3 to 15419 us, mean 7636
+    Lock(WAIT) in the second thread: 00000000 x96, 882 to 33168 us, mean 25286
+    second Flip while the Lock waits: 00000000 x95, 60 to 15585 us, mean 7961
+    second Flip after the Lock: 00000000 x1, 2 to 2 us, mean 2
 done

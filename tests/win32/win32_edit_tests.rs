@@ -464,7 +464,7 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
     assert_ne!(r[1], 0, "the edit is made");
     let top = peek(&cpu, data + RECT + 4);
     let bottom = peek(&cpu, data + RECT + 12);
-    assert_eq!((bottom - top) / 16, shown, "the edit shows {shown} lines");
+    assert_eq!((bottom - top) / 15, shown, "the edit shows {shown} lines");
     for (what, first, sel, line, caret) in checks {
         assert_eq!(
             (r[first], r[sel] >> 16, r[sel] & 0xFFFF),
@@ -487,8 +487,8 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
 /// place after it.
 #[test]
 fn page_keys_scroll_a_page() {
-    // Nine lines of the fixed font, 16 pixels high, and the border.
-    let (d, mut calls) = edit_program(162);
+    // Nine lines of the fixed font, 15 pixels high, the border and 4 pixels.
+    let (d, mut calls) = edit_program(141);
     let mut checks = Checks::new();
     let key = |vk: u32| send(WM_KEYDOWN, vk, 1);
     // From the top: a page is 8 lines, and the caret keeps its row.
@@ -614,7 +614,7 @@ fn page_keys_scroll_a_page() {
 #[test]
 fn page_keys_in_a_one_line_edit() {
     // One line of the fixed font and the border.
-    let (d, mut calls) = edit_program(18);
+    let (d, mut calls) = edit_program(17);
     let mut checks = Checks::new();
     let key = |vk: u32| send(WM_KEYDOWN, vk, 1);
     // The view at 0 and the caret below it, at line 30.

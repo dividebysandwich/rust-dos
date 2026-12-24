@@ -11,6 +11,10 @@
 //!
 //! The list box and the combo box use `Calls` and the start of the
 //! WM_PAINT task (`paint_head`) as well.
+//!
+//! Wine's edit.c is under the LGPL 2.1 or later: Copyright David W.
+//! Metcalfe, 1994, Copyright William Magro, 1995, 1996, Copyright Frans van
+//! Dorsselaer, 1996, 1997.
 
 use super::super::class::is_class;
 use super::super::defwnd::def_window_proc;

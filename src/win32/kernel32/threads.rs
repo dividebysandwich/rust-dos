@@ -366,6 +366,7 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let before = thread.suspended;
     thread.suspended = before.saturating_sub(1);
     if before == 1 {
+        super::sync::resumed(cpu, at);
         cpu.set_eax(before);
         if thread::give_way_to_higher(cpu) {
             return None;
