@@ -42,11 +42,11 @@ MMSYSTEM.DLL. Both write to `C:\PRB\MCIEXEC.TXT`, through `common.h`:
 ## What rust-dos does differently
 
 - The command parser finds other errors in some wrong commands: 259 for
-  `status waveaudio nothing` (290 on Windows), 275 for a file name with a
-  space and no quotes (263), 294 for a quote that isn't closed (263) and
-  261 for `play` (292). `status waveaudio mode` works without an open
-  wave device, which Windows refuses with 274. mciExecute shows what the
-  parser gives.
+  `status waveaudio nothing` (290 on Windows), 275 for a missing file
+  whose quoted name has a space (263), 294 for a quote that isn't closed
+  (263) and 261 for `nonsense` (292). `status waveaudio mode` works on a
+  wave device without a file, which Windows refuses with 274. mciExecute
+  shows what the parser gives.
 - Every message box's OK button has the id 1 there, and 2 on Windows. The
   styles of the box differ too, for any MessageBox.
 - Windows writes 12 characters and a zero into the buffer of 12 bytes, a
