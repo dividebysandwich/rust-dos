@@ -235,6 +235,7 @@ pub(super) fn add_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !transform::adopt(cpu, parent, child) {
         return Some(E_OUTOFMEMORY);
     }
+    place::keep_motion(cpu, child, parent);
     if old == 0 {
         increment(cpu, child);
     } else {

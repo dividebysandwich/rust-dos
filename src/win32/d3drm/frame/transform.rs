@@ -161,6 +161,7 @@ pub(in crate::win32::d3drm) fn under(cpu: &mut Cpu, base: u32, above: &Matrix) -
 // collapsed parent leaves the child flattened too.
 pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
     refresh(cpu, child);
+    super::place::keep_motion(cpu, child, 0);
     let Some(block) = storage(cpu, child) else {
         return;
     };
@@ -231,6 +232,7 @@ pub(in crate::win32::d3drm) fn refresh(cpu: &mut Cpu, base: u32) {
         if !cpu.bus.guest_faulted() {
             for (node, matrix) in places {
                 scene::set_place(cpu, node, matrix);
+                super::place::settle(cpu, node);
             }
         }
         return;
@@ -349,10 +351,11 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     combine(cpu, base, args[1], matrix)
 }
 
-/// A frame's matrix to its parent's space, or to the scene without one.
+/// A frame's matrix to its parent's space. One that lost its parent keeps
+/// the matrix it had there, and any change makes that its place in the
+/// scene.
 pub(super) fn local(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
-    let top = cpu.bus.guest_read_32(base + PARENT) == 0;
-    read(cpu, base, top)
+    read(cpu, base, false)
 }
 
 /// Give a frame that matrix (`local`).

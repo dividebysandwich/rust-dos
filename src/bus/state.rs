@@ -1730,7 +1730,7 @@ mod tests {
         (237, 0xE5F9_802B_C7BB_5211), // rich edit's interface, callback, options, wrapping
         (238, 0x3AC3_29DC_ACE3_9A96), // Win16's EnableHardwareInput, messages' extra information
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
-        (240, 0x4D18_9B8E_9B74_D47E), // Retained Mode's fog and motion
+        (240, 0x4226_2C31_45CB_DEDF), // Retained Mode's fog and motion
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

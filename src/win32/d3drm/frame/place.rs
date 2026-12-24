@@ -83,23 +83,37 @@ pub(crate) fn set_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Turn the frame so that its axes in the reference's space are `rows`.
 /// It stays where it is, and has the reference's size.
+///
+/// Windows takes the matrix of a reference that isn't the parent before
+/// that of the axes, and not after it. So a turned reference gives other
+/// axes than the program asked for (corners-win98se.txt).
 fn turn(cpu: &mut Cpu, base: u32, reference: u32, rows: [Vector; 3]) -> Option<u32> {
     let above = parent(cpu, base);
-    let way = if reference == base {
-        // The frame's own matrix, taken into its parent's space and back.
-        // For a turned frame under a turned one that isn't its own space
-        // ("orientation 1 to 3" and the like in the log).
-        let above = place(cpu, above)?;
-        let own = product(above, transform::local(cpu, base)?);
-        product(own, inverse(above).unwrap_or(IDENTITY))
-    } else {
-        between(cpu, reference, above)?
-    };
+    let mut next = IDENTITY;
+    for (row, axis) in rows.into_iter().enumerate() {
+        next[4 * row..4 * row + 3].copy_from_slice(&axis);
+    }
+    if reference != above {
+        let back = inverse(place(cpu, above)?).unwrap_or(IDENTITY);
+        next = product(product(place(cpu, reference)?, next), back);
+    }
     change(cpu, base, |m| {
-        for (row, axis) in rows.into_iter().enumerate() {
-            m[4 * row..4 * row + 3].copy_from_slice(&turned(axis, &way));
+        for row in [0, 4, 8] {
+            m[row..row + 3].copy_from_slice(&next[row..row + 3]);
         }
     })
+}
+
+/// What GetOrientation and TransformVectors take for the way from the
+/// frame's space to the reference's. Windows has the two matrices in this
+/// order, which gives that way only for the parent, the scene and a
+/// reference that is neither turned nor stretched.
+fn seen_from(cpu: &mut Cpu, base: u32, reference: u32) -> Option<Matrix> {
+    if reference != 0 && reference == parent(cpu, base) {
+        return transform::local(cpu, base);
+    }
+    let back = place(cpu, reference).and_then(inverse);
+    Some(product(back.unwrap_or(IDENTITY), place(cpu, base)?))
 }
 
 /// The vector of length 1 in the direction of `v`, or the x axis for one
@@ -155,22 +169,22 @@ pub(crate) fn orientation(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(BAD_VALUE);
     }
-    let m = if reference != 0 && reference == parent(cpu, base) {
-        transform::local(cpu, base)?
-    } else {
-        between(cpu, base, reference)?
-    };
+    let m = seen_from(cpu, base, reference)?;
     write_floats(cpu, args[2], &normalize([m[8], m[9], m[10]]));
     write_floats(cpu, args[3], &normalize([m[4], m[5], m[6]]));
     Some(0)
 }
 
-/// SetQuaternion(reference, quaternion).
+/// SetQuaternion(reference, quaternion). Without one it reports success,
+/// and here the frame stays as it is.
 pub(crate) fn set_quaternion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (base, reference) = match frames(cpu, args) {
         Ok(frames) => frames,
         Err(error) => return Some(error),
     };
+    if args[2] == 0 {
+        return Some(0);
+    }
     if !cpu.bus.guest_probe(args[2], 16, false) {
         return Some(BAD_VALUE);
     }
@@ -182,7 +196,8 @@ pub(crate) fn set_quaternion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// LookAt(target, reference, constraint): the frame turns to the target,
 /// with the axis up that the constraint names: D3DRMCONSTRAIN_Z (0) has
 /// the reference's y axis up, D3DRMCONSTRAIN_Y (1) its z axis down, and
-/// D3DRMCONSTRAIN_X (2) that to the right.
+/// D3DRMCONSTRAIN_X (2) that to the right. Neither the frame nor the
+/// target can be the reference.
 pub(crate) fn look_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let target = match argument(cpu, args[1]) {
         Ok(target) => target,
@@ -192,6 +207,9 @@ pub(crate) fn look_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(frames) => frames,
         Err(error) => return Some(error),
     };
+    if reference == base || reference == target {
+        return Some(BAD_VALUE);
+    }
     transform::refresh(cpu, target);
     let at = between(cpu, base, reference)?;
     let to = between(cpu, target, reference)?;
@@ -200,19 +218,34 @@ pub(crate) fn look_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Another axis is up where the first is in line with the direction, as
     // far as floats can tell (slants-win98se.txt).
     let along = |axis: usize| direction[axis].abs() == 1.0;
-    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let up = match args[3] {
-        0 if !along(1) => y,
-        1 if along(2) => cross(direction, x),
+        0 if !along(1) => [0.0, 1.0, 0.0],
+        // The direction x the x axis.
+        1 if along(2) => [0.0, direction[2], -direction[1]],
         1 => [0.0, 0.0, -1.0],
-        2 if along(2) => y,
-        0 | 2 => cross(z, direction),
+        2 if along(2) => [0.0, 1.0, 0.0],
+        // The z axis x the direction.
+        0 | 2 => [-direction[1], direction[0], 0.0],
         _ => return Some(BAD_VALUE),
     };
-    match axes(direction, up) {
-        Some(rows) => turn(cpu, base, reference, rows),
-        None => Some(BAD_VALUE),
-    }
+    turn(cpu, base, reference, below(direction, up))
+}
+
+/// The axes of a frame that LookAt turns to `direction`, of length 1. The
+/// right one is square to both vectors, and the up one to that, which near
+/// an axis isn't what `axes` gives.
+fn below(direction: Vector, up: Vector) -> [Vector; 3] {
+    let wide = |v: Vector| v.map(f64::from);
+    let cross = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] {
+        std::array::from_fn(|i| {
+            let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+            a[j] * b[k] - a[k] * b[j]
+        })
+    };
+    let d = wide(direction);
+    let right = unit(cross(wide(up), d));
+    let up = cross(d, wide(right)).map(|c| c as f32);
+    [right, up, direction]
 }
 
 /// The matrix that turns by `angle` about the axis.
@@ -253,9 +286,14 @@ fn combine(cpu: &mut Cpu, args: &[u32], m: Matrix) -> Option<u32> {
 #[derive(Clone, Debug)]
 pub(in crate::win32::d3drm) struct Motion {
     velocity: Vector,
-    /// As the program gave it: its length says nothing.
+    /// As the program gave it, until the frame's place is worked out again
+    /// (`settle`).
     axis: Vector,
     angle: f32,
+    /// The velocity was set while the frame had no parent. Move doesn't
+    /// go by it then, though the frames below move along with it as far as
+    /// GetVelocity is concerned.
+    rests: bool,
 }
 
 impl Default for Motion {
@@ -264,6 +302,7 @@ impl Default for Motion {
             velocity: [0.0; 3],
             axis: [0.0, 1.0, 0.0],
             angle: 0.0,
+            rests: false,
         }
     }
 }
@@ -271,98 +310,191 @@ impl Default for Motion {
 crate::state_fields!(Motion {
     velocity,
     axis,
-    angle
+    angle,
+    rests
 });
 
-/// SetVelocity(reference, x, y, z, with rotation). The last changed
-/// nothing for a turning frame away from its axis, here and in
-/// GetVelocity.
+fn motion_of(cpu: &mut Cpu, base: u32) -> Motion {
+    scene::with(cpu, base, |frame| frame.motion.0.clone())
+}
+
+/// A rotation's axis gets the length 1 when the frame's place is worked
+/// out again after a change.
+pub(super) fn settle(cpu: &mut Cpu, base: u32) {
+    scene::with(cpu, base, |frame| {
+        frame.motion.axis = normalize(frame.motion.axis);
+    });
+}
+
+/// A frame's place as it was last worked out, which one that moved since
+/// has left (corners-win98se.txt, "motion after change"). Motion goes by
+/// it, but for Move.
+fn last_place(cpu: &mut Cpu, base: u32) -> Matrix {
+    match base {
+        0 => IDENTITY,
+        _ => scene::place(cpu, base).unwrap_or(IDENTITY),
+    }
+}
+
+/// What the turning of the frame above adds to the velocity of one off its
+/// axis. Windows takes that axis as it is kept, in the space of the frame
+/// above that, for one in the parent's own space.
+fn swing(cpu: &mut Cpu, base: u32, above: u32) -> Option<Vector> {
+    if above == 0 {
+        return Some([0.0; 3]);
+    }
+    let motion = motion_of(cpu, above);
+    let m = transform::local(cpu, base)?;
+    let turn = scale(normalize(motion.axis), motion.angle);
+    Some(cross(turn, [m[12], m[13], m[14]]))
+}
+
+/// A frame's velocity in the scene, where the frames above it take it
+/// along: with their turns too (`swing`), if `whole`.
+fn speed(cpu: &mut Cpu, mut base: u32, whole: bool) -> Option<Vector> {
+    let mut sum = [0.0; 3];
+    let mut seen = std::collections::HashSet::new();
+    while base != 0 && seen.insert(base) {
+        let above = parent(cpu, base);
+        let mut v = motion_of(cpu, base).velocity;
+        if whole {
+            v = add(v, swing(cpu, base, above)?);
+        }
+        sum = add(sum, turned(v, &last_place(cpu, above)));
+        base = above;
+    }
+    Some(sum)
+}
+
+/// SetVelocity(reference, x, y, z, with rotation): the velocity is that
+/// beside the reference, which can be moving itself, as can the parent.
 pub(crate) fn set_velocity(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    set_motion(cpu, args, |motion, v| motion.velocity = v)
+    let (base, reference) = match frames(cpu, args) {
+        Ok(frames) => frames,
+        Err(error) => return Some(error),
+    };
+    let above = parent(cpu, base);
+    let whole = args[5] != 0;
+    let mut v = vector(&args[2..]);
+    if reference != above {
+        let there = turned(v, &place(cpu, reference)?);
+        let there = add(there, speed(cpu, reference, whole)?);
+        let own = sub(there, speed(cpu, above, whole)?);
+        v = turned(own, &inverse(place(cpu, above)?).unwrap_or(IDENTITY));
+    }
+    if whole {
+        v = sub(v, swing(cpu, base, above)?);
+    }
+    scene::with(cpu, base, |frame| {
+        frame.motion.velocity = v;
+        frame.motion.rests = above == 0;
+    });
+    Some(0)
 }
 
 /// SetRotation(reference, x, y, z, angle).
 pub(crate) fn set_rotation(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let angle = float(args[5]);
-    set_motion(cpu, args, |motion, v| {
-        (motion.axis, motion.angle) = (v, angle)
-    })
-}
-
-fn set_motion(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&mut Motion, Vector)) -> Option<u32> {
     let (base, reference) = match frames(cpu, args) {
         Ok(frames) => frames,
         Err(error) => return Some(error),
     };
     let above = parent(cpu, base);
     let way = between(cpu, reference, above)?;
-    let v = turned(vector(&args[2..]), &way);
-    scene::with(cpu, base, |frame| f(&mut frame.motion, v));
+    let axis = turned(vector(&args[2..]), &way);
+    scene::with(cpu, base, |frame| {
+        (frame.motion.axis, frame.motion.angle) = (axis, float(args[5]));
+    });
     Some(0)
 }
 
-/// GetVelocity(reference, velocity, with rotation).
+/// The frame moves on through the scene as before when it goes from under
+/// one frame to under another, or to none (0). The turn's axis stays as it
+/// is kept in the second case.
+///
+/// The logs have no parent that moves itself. That its motion counts here,
+/// as for SetVelocity, is a choice.
+pub(super) fn keep_motion(cpu: &mut Cpu, base: u32, to: u32) -> Option<()> {
+    let motion = motion_of(cpu, base);
+    let from = parent(cpu, base);
+    let mut next = motion.clone();
+    let own = sub(speed(cpu, base, false)?, speed(cpu, to, false)?);
+    let back = inverse(place(cpu, to)?).unwrap_or(IDENTITY);
+    next.velocity = turned(own, &back);
+    if to != 0 {
+        next.axis = turned(turned(motion.axis, &place(cpu, from)?), &back);
+        next.rests = false;
+    }
+    scene::with(cpu, base, |frame| *frame.motion = next);
+    Some(())
+}
+
+/// GetVelocity(reference, velocity, with rotation). It brings the place of
+/// the reference up to date, but not that of the frame.
 pub(crate) fn velocity(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (velocity, _) = match motion(cpu, args, |m| m.velocity)? {
-        Ok(motion) => motion,
+    let (base, reference) = match asked(cpu, args) {
+        Ok(frames) => frames,
         Err(error) => return Some(error),
     };
-    write_floats(cpu, args[2], &velocity);
+    if reference != 0 {
+        transform::refresh(cpu, reference);
+    }
+    let above = parent(cpu, base);
+    let whole = args[3] != 0;
+    let v = if reference == base {
+        [0.0; 3]
+    } else if reference == above {
+        let v = motion_of(cpu, base).velocity;
+        match whole {
+            true => add(v, swing(cpu, base, above)?),
+            false => v,
+        }
+    } else {
+        let own = speed(cpu, base, whole)?;
+        let apart = sub(own, speed(cpu, reference, whole)?);
+        let back = inverse(place(cpu, reference)?);
+        turned(apart, &back.unwrap_or(IDENTITY))
+    };
+    write_floats(cpu, args[2], &v);
     Some(0)
 }
 
-/// GetRotation(reference, axis, angle).
+/// GetRotation(reference, axis, angle). It reads the axis before it brings
+/// the frame's place up to date (`settle`).
 pub(crate) fn rotation_of(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(args[3], 4, true) {
         return Some(BAD_VALUE);
     }
-    let (axis, angle) = match motion(cpu, args, |m| m.axis)? {
-        Ok(motion) => motion,
+    let (base, reference) = match asked(cpu, args) {
+        Ok(frames) => frames,
         Err(error) => return Some(error),
     };
+    let motion = motion_of(cpu, base);
+    for frame in [base, reference] {
+        if frame != 0 {
+            transform::refresh(cpu, frame);
+        }
+    }
+    let above = parent(cpu, base);
+    let axis = turned(motion.axis, &between(cpu, above, reference)?);
     write_floats(cpu, args[2], &axis);
-    write_floats(cpu, args[3], &[angle]);
+    write_floats(cpu, args[3], &[motion.angle]);
     Some(0)
 }
 
-/// A vector of a frame's motion in the reference's space, and the angle.
-/// It goes through the parent's place as that was last worked out, which
-/// a parent that moved since has left (places-win98se.txt, "the parent
-/// turned"). Move goes by the parent's space as it is.
-fn motion(
-    cpu: &mut Cpu,
-    args: &[u32],
-    f: impl FnOnce(&Motion) -> Vector,
-) -> Option<Result<(Vector, f32), u32>> {
+/// The frame whose motion a call reads and the reference, with nothing
+/// brought up to date yet, once the vector can be written.
+fn asked(cpu: &mut Cpu, args: &[u32]) -> Result<(u32, u32), u32> {
     let Some((_, base)) = object(cpu, args[0]) else {
-        return Some(Err(BAD_VALUE));
+        return Err(BAD_VALUE);
     };
     let reference = match args[1] {
         0 => 0,
-        at => match argument(cpu, at) {
-            Ok(reference) => reference,
-            Err(error) => return Some(Err(error)),
-        },
+        at => argument(cpu, at)?,
     };
-    if !cpu.bus.guest_probe(args[2], 12, true) {
-        return Some(Err(BAD_VALUE));
+    match cpu.bus.guest_probe(args[2], 12, true) {
+        true => Ok((base, reference)),
+        false => Err(BAD_VALUE),
     }
-    let above = parent(cpu, base);
-    let way = if above == reference {
-        IDENTITY
-    } else {
-        let from = match above {
-            0 => IDENTITY,
-            _ => scene::place(cpu, above).unwrap_or(IDENTITY),
-        };
-        if reference != 0 {
-            transform::refresh(cpu, reference);
-        }
-        let to = place(cpu, reference)?;
-        product(from, inverse(to).unwrap_or(IDENTITY))
-    };
-    let (v, angle) = scene::with(cpu, base, |frame| (f(&frame.motion), frame.motion.angle));
-    Some(Ok((turned(v, &way), angle)))
 }
 
 /// Move(delta): the frame and all under it move on by so many steps. A
@@ -372,7 +504,6 @@ pub(crate) fn step(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     };
     let delta = float(args[1]);
-    transform::refresh(cpu, base);
     // Every matrix is worked out before one changes, as the call runs
     // again after a missing page.
     let mut next = Vec::new();
@@ -383,10 +514,14 @@ pub(crate) fn step(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             continue;
         }
         under.extend(children(cpu, node));
-        let motion = scene::with(cpu, node, |frame| frame.motion.clone());
+        let mut motion = motion_of(cpu, node);
+        if motion.rests {
+            motion.velocity = [0.0; 3];
+        }
         if motion.angle == 0.0 && motion.velocity == [0.0; 3] {
             continue;
         }
+        transform::refresh(cpu, node);
         let mut m = transform::local(cpu, node)?;
         let at = [m[12], m[13], m[14]];
         if motion.angle != 0.0 {
@@ -419,7 +554,8 @@ pub(crate) fn points<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u3
         return Some(BAD_VALUE);
     }
     let (count, to, from) = (args[2], args[3], args[4]);
-    if count == 0 {
+    // Without points to read it reports success, and here it writes none.
+    if count == 0 || from == 0 && cpu.bus.guest_probe(to, 12, true) {
         return Some(0);
     }
     let Some(size) = count.checked_mul(12).filter(|&size| size < 1 << 28) else {
@@ -430,15 +566,7 @@ pub(crate) fn points<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u3
     {
         return Some(BAD_VALUE);
     }
-    let from_base = if reference != 0 && reference == parent(cpu, base) {
-        transform::local(cpu, base)?
-    } else {
-        // Windows takes the two in this order, which only for a reference
-        // that is neither turned nor stretched is the way to its space
-        // ("vectors" in the log).
-        let back = place(cpu, reference).and_then(inverse);
-        product(back.unwrap_or(IDENTITY), place(cpu, base)?)
-    };
+    let from_base = seen_from(cpu, base, reference)?;
     let way = match BACK {
         true => inverse(from_base).unwrap_or(IDENTITY),
         false => from_base,
@@ -452,7 +580,7 @@ pub(crate) fn points<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u3
 
 #[cfg(test)]
 mod tests {
-    use super::axes;
+    use super::{axes, below, unit};
 
     // Windows 98 SE, fixtures/probe-d3drm-places/slants-win98se.txt. An up
     // vector in line with the direction only fails if it is the same one.
@@ -473,5 +601,15 @@ mod tests {
             let near = |i: usize| (got[i] - expected[i]).abs() < 1e-3;
             assert!((0..3).all(near), "{direction:?}, {up:?}: {got:?}");
         }
+    }
+
+    // From the same log: a target at (0, 5, 0.01), and y up. The up axis is
+    // square to the direction, where `axes` is off by 3e-5.
+    #[test]
+    fn a_look_beside_the_axis_up_stays_square() {
+        let [right, up, _] = below(unit([0.0, 5.0, 0.01]), [0.0, 1.0, 0.0]);
+        let expected = [0.0, 0.002, -0.999_998];
+        assert!((0..3).all(|i| (up[i] - expected[i]).abs() < 1e-6), "{up:?}");
+        assert_eq!(right, [1.0, 0.0, 0.0]);
     }
 }

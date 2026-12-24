@@ -76,7 +76,7 @@ pub(super) struct Frame {
     /// the first time it is worked out.
     place: Option<Matrix>,
     /// SetSortMode's value, and SetZbufferMode's.
-    sort: Since<FOG_SAVED, u32>,
+    pub(super) sort: Since<FOG_SAVED, u32>,
     pub(super) depth: Since<FOG_SAVED, u32>,
     pub(super) fog: Since<FOG_SAVED, Fog>,
     pub(super) motion: Since<FOG_SAVED, frame::place::Motion>,
@@ -324,9 +324,7 @@ pub(super) fn material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get(cpu, args, |f| f.material_mode)
 }
 
-/// SetSortMode takes any value. The meshes of a frame are drawn in the
-/// order it got them whatever the value, and so are its frames
-/// (fixtures/probe-d3drm-places).
+/// SetSortMode takes any value (`render::sorted`).
 pub(super) fn set_sort(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     set(cpu, args, |f| *f.sort = args[1])
 }

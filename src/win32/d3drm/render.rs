@@ -49,9 +49,10 @@ pub(super) struct Fog {
 }
 
 impl Fog {
-    /// The fog of the scene under `root`, if it is on.
-    fn of(cpu: &mut Cpu, root: u32) -> Option<Fog> {
-        let fog = scene::with(cpu, root, |f| f.fog.0.clone());
+    /// The fog of the frame that Render got, if it is on. For a part of a
+    /// scene, the scene's own doesn't count.
+    fn of(cpu: &mut Cpu, top: u32) -> Option<Fog> {
+        let fog = scene::with(cpu, top, |f| f.fog.0.clone());
         let [start, end, _] = fog.params;
         (fog.enable != 0).then_some(Fog {
             color: fog.color,
@@ -174,7 +175,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         frame::transform::refresh(cpu, node);
     }
     let mut view = viewport::view_of(cpu, at)?;
-    view.fog = Fog::of(cpu, root);
+    view.fog = Fog::of(cpu, top);
     // The lights of the whole scene count, also when only a part of it
     // is drawn, but not those of a frame that is there as a visual.
     let mut lamps = Vec::new();
@@ -202,7 +203,8 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let order = tree::<true>(cpu, top);
     let places = places(cpu, &order, above)?;
     let mut shown = Vec::new();
-    for (&(node, above), &place) in order.iter().zip(&places) {
+    for i in sorted(cpu, &order, &places, &view.view) {
+        let ((node, above), place) = (order[i], places[i]);
         let visuals = scene::visuals(cpu, node);
         if visuals.is_empty() {
             continue;
@@ -334,6 +336,47 @@ pub(super) fn places(
     Some(places)
 }
 
+/// The order in which the frames of a `tree` draw their visuals: each
+/// before the frames under it, and all of those before the next one beside
+/// it. The frames under one go by the depth of their origins if its
+/// SetSortMode says so: the near ones first (2 and any value past 3) or the
+/// far ones (3). Otherwise they keep their order (1), or go by the mode of
+/// the frame above (0). Meshes of one frame aren't sorted.
+fn sorted(
+    cpu: &mut Cpu,
+    order: &[(u32, Option<usize>)],
+    places: &[Matrix],
+    view: &Matrix,
+) -> Vec<usize> {
+    let mut under = vec![Vec::new(); order.len()];
+    for (i, &(_, up)) in order.iter().enumerate() {
+        if let Some(up) = up {
+            under[up].push(i);
+        }
+    }
+    let depth = |i: &usize| {
+        let p = &places[*i];
+        frame::transform::moved([p[12], p[13], p[14]], view)[2]
+    };
+    let mut drawn = Vec::with_capacity(order.len());
+    let mut pending = vec![(0, 1)];
+    while let Some((i, above)) = pending.pop() {
+        drawn.push(i);
+        let mode = match scene::with(cpu, order[i].0, |f| *f.sort) {
+            0 => above,
+            mode => mode,
+        };
+        let mut next = std::mem::take(&mut under[i]);
+        match mode {
+            1 => {}
+            3 => next.sort_by(|a, b| depth(b).total_cmp(&depth(a))),
+            _ => next.sort_by(|a, b| depth(a).total_cmp(&depth(b))),
+        }
+        pending.extend(next.into_iter().rev().map(|i| (i, mode)));
+    }
+    drawn
+}
+
 /// The color and the texture that a frame gives its visuals in place of
 /// their own, as its material mode says: the frame's (2), those of the
 /// frame above it (1), or none (0).
@@ -355,23 +398,17 @@ fn material(
 }
 
 /// Whether what a frame draws is tested against the depth buffer, as its
-/// SetZbufferMode says: yes (1), no (2), or as for the frame above it (0),
-/// which is yes at the top. The other values aren't in the log.
+/// SetZbufferMode says: yes (1 and any value past 2), no (2), or as for the
+/// frame above it (0), which is yes for the one that Render got.
 fn tests_depth(
     cpu: &mut Cpu,
     order: &[(u32, Option<usize>)],
     mut node: u32,
     mut above: Option<usize>,
 ) -> bool {
-    let mut seen = std::collections::HashSet::new();
     loop {
         match (scene::with(cpu, node, |f| *f.depth), above) {
             (0, Some(i)) => (node, above) = order[i],
-            // Render can have been given a frame under others.
-            (0, None) if seen.insert(node) => match frame::above(cpu, node) {
-                0 => return true,
-                parent => node = parent,
-            },
             (mode, _) => return mode != 2,
         }
     }
@@ -379,8 +416,9 @@ fn tests_depth(
 
 /// What a render changes on the device and puts back.
 struct Saved {
-    /// The program's own fog modes, which a scene's fog doesn't use.
-    fog_modes: [u32; 2],
+    /// The program's own fog mode for vertices, which a scene's fog doesn't
+    /// use.
+    fog_mode: u32,
     transforms: [Matrix; 3],
     viewport: d3d::Viewport7,
     current: (u32, u32),
@@ -407,8 +445,6 @@ const RS_COLORKEY: u32 = 41;
 
 /// D3DRENDERSTATE_FOGCOLOR.
 const RS_FOGCOLOR: u32 = 34;
-/// Direct3D's own fog modes: without them the fog is in the vertices.
-const FOG_MODES: [u32; 2] = [d3d::RS_FOGTABLEMODE, d3d::RS_FOGVERTEXMODE];
 
 fn set_state(cpu: &mut Cpu, device: u32, state: u32, value: u32) {
     states::set(cpu, device, states::render_change(state, value));
@@ -427,18 +463,17 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
         s.shone.len() != before
     });
     set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
-    let modes = d3d::get(cpu, view.device)?;
-    let modes = FOG_MODES.map(|state| modes.state(state));
+    let fog_mode = d3d::get(cpu, view.device)?.state(d3d::RS_FOGVERTEXMODE);
     if let Some(fog) = view.fog {
         set_state(cpu, view.device, d3d::RS_FOGENABLE, 1);
         set_state(cpu, view.device, RS_FOGCOLOR, fog.color);
-        for state in FOG_MODES {
-            set_state(cpu, view.device, state, pipeline::FOG_NONE);
-        }
+        // The fog is in the vertices. A table that the program chose stays,
+        // though, and then the fog goes by its own numbers.
+        set_state(cpu, view.device, d3d::RS_FOGVERTEXMODE, pipeline::FOG_NONE);
     }
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
-        fog_modes: modes,
+        fog_mode,
         transforms: [d.transforms[1], d.transforms[2], d.transforms[3]],
         viewport: d.viewport,
         current: d.current,
@@ -470,9 +505,7 @@ fn end(cpu: &mut Cpu, view: &View, saved: Option<Saved>) {
         return;
     };
     if view.fog.is_some() {
-        for (state, mode) in FOG_MODES.into_iter().zip(saved.fog_modes) {
-            set_state(cpu, view.device, state, mode);
-        }
+        set_state(cpu, view.device, d3d::RS_FOGVERTEXMODE, saved.fog_mode);
     }
     // Also after a frame that is drawn without it.
     set_state(cpu, view.device, d3d::RS_ZENABLE, 1);
@@ -790,8 +823,12 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> b
     let origin = texture.decal_origin.map(|v| v as i32 as f32);
     let left = at[0] - origin[0] / image[0] * width;
     let top = at[1] + origin[1] / image[1] * height;
-    // That a decal is in the fog as a mesh is isn't in the log.
-    let specular = view.fog.map(|fog| fog.alpha(at[2]));
+    // One of its own size on the screen is all fog at every depth
+    // (rest-win98se.txt).
+    let specular = view.fog.map(|fog| match texture.decal_scale {
+        0 => 0,
+        _ => fog.alpha(at[2]),
+    });
     let corner = |u: f32, v: f32| {
         let mut tex = [[0.0; 4]; 8];
         tex[0] = [u, v, 0.0, 1.0];
