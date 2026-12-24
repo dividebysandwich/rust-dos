@@ -38,10 +38,11 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
   sheet's default button. A wizard gives its own default button the focus
   when the page has only a push button.
 
-`sheet-rust-dos.txt` is rust-dos's log. It differs in the last point: Enter
-presses the sheet's OK or Finish button there. In `defbtn.c`, rust-dos
-sends the same WM_COMMANDs as Windows, and its log differs in three ways
-that change none of them: a rich edit control's WM_GETDLGCODE lacks
-DLGC_WANTTAB (2), and fewer WM_GETDLGCODEs and BM_SETSTYLEs are sent when a
-key moves the focus from an edit control, and when WM_INITDIALOG sends
-WM_NEXTDLGCTL.
+The logs named `-rust-dos.txt` are rust-dos's. `sheet` differs in the last
+point: Enter presses the sheet's OK or Finish button there. Both versions
+of `def16` give the same log as Windows, line for line. `defbtn`, and
+`defbtn-3` like it, differs from Windows only in the messages: every look,
+focus, DM_GETDEFID and WM_COMMAND is the same. rust-dos sends fewer
+WM_GETDLGCODEs and BM_SETSTYLEs when a key moves the focus from an edit
+control and when WM_INITDIALOG sends WM_NEXTDLGCTL, some WM_GETDLGCODEs
+come in another order, and a rich edit control's lacks DLGC_WANTTAB (2).
