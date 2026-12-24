@@ -151,8 +151,8 @@ impl MainHost<'_, '_> {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        let kept = saves.filter(|_| prepared.saves_lock.is_some());
-        let failed = games::mount_profile_drives(self.cpu, &prepared.drives, kept);
+        let game_saves = saves.filter(|_| prepared.saves_lock.is_some());
+        let failed = games::mount_profile_drives(self.cpu, &prepared.drives, game_saves);
         self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
             // A drive that can't be set up ends the start, as a missing
