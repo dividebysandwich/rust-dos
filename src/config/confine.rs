@@ -134,8 +134,15 @@ fn check(
             }
             // An image can have its data in others: the disk that it is
             // over, the tracks that a sheet names.
-            for file in crate::host_guard::files_of(image) {
-                if !within(&file, &roots) && !within(&file, &systems) {
+            // A disc beside a package has its tracks beside it.
+            let folder = image.parent().and_then(resolved);
+            let is_track = |file: &Path| {
+                let ext = file.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+                ext.is_some_and(|ext| TRACK_EXTENSIONS.contains(&ext.as_str()))
+                    && resolved(file).is_some_and(|file| file.parent() == folder.as_deref())
+            };
+            for file in crate::host_guard::files_of(image, opts.kind) {
+                if !within(&file, &roots) && !within(&file, &systems) && !is_track(&file) {
                     let name = mount::display_host_path(image);
                     let file = mount::display_host_path(&file);
                     let what = format!("{name}, which uses {file}");
@@ -244,6 +251,12 @@ fn check(
     }
     confined
 }
+
+/// The files with the data of a disc whose sheet or descriptor is another.
+const TRACK_EXTENSIONS: &[&str] = &[
+    "bin", "img", "iso", "mdf", "b5i", "b6i", "sub", "bwa", "bwi", "wav", "ogg", "mp3", "flac",
+    "opus", "aiff", "aif",
+];
 
 /// Whether what a drive writes goes into `path` itself without a folder for
 /// its changes: a hard disk image has a file beside it (`diskdelta`).

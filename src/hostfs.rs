@@ -285,9 +285,11 @@ pub struct OffShares(Option<Vec<(String, String)>>);
 pub fn keep_off_shares(but: &[&Path]) -> OffShares {
     let own = crate::os_images::dirs();
     let own = own.iter().filter_map(|dir| share_of(dir));
+    // A drive letter can be a share's, and the host names a file by that.
+    let real = |path: &Path| crate::config::resolved(path).and_then(|real| share_of(&real));
     let shares = but
         .iter()
-        .filter_map(|path| share_of(path))
+        .filter_map(|path| share_of(path).or_else(|| real(path)))
         .chain(own)
         .collect();
     OffShares(SHARES.replace(Some(shares)))

@@ -215,7 +215,8 @@ impl HostGuard {
     pub fn give_drives(&self, drives: &[MountSpec]) {
         for spec in drives {
             let images = std::iter::once(&spec.path).chain(&spec.opts.more_images);
-            let beside: Vec<_> = images.flat_map(|image| opened_with(image)).collect();
+            let kind = spec.opts.kind;
+            let beside: Vec<_> = images.flat_map(|image| opened_with(image, kind)).collect();
             let roots = Self::roots_of(spec.drive, &spec.path, &spec.opts, &beside);
             self.0.borrow_mut().starts.extend(roots);
         }
@@ -341,7 +342,8 @@ impl HostGuard {
     pub fn access(&self, path: &Path) -> Option<Access> {
         if hostfs::is_layer(path) {
             // A drive's view hides a link once its folder was listed.
-            for dir in path.ancestors().skip(1).filter(|dir| hostfs::is_layer(dir)) {
+            let dirs: Vec<&Path> = path.ancestors().skip(1).collect();
+            for dir in dirs.into_iter().rev().filter(|dir| hostfs::is_layer(dir)) {
                 let _ = hostfs::read_dir(dir);
             }
         }
@@ -554,8 +556,8 @@ fn share_behind(path: &Path) -> Option<PathBuf> {
 
 /// The files that the image at `path` is opened with (beside.rs): none for
 /// one that can't be.
-fn opened_with(path: &Path) -> Vec<PathBuf> {
-    let (opens, files) = opened_by(path);
+fn opened_with(path: &Path, kind: DriveKind) -> Vec<PathBuf> {
+    let (opens, files) = opened_by(path, kind);
     if opens { files } else { Vec::new() }
 }
 
@@ -563,22 +565,24 @@ fn opened_with(path: &Path) -> Vec<PathBuf> {
 /// it is opened with, the disks and archives that it could be over, and the
 /// file with its changes if that is a link. For who mounts an image that
 /// came from elsewhere.
-pub fn files_of(path: &Path) -> Vec<PathBuf> {
-    let (_, mut files) = opened_by(path);
+pub fn files_of(path: &Path, kind: DriveKind) -> Vec<PathBuf> {
+    let (_, mut files) = opened_by(path, kind);
     files.extend(crate::vhd::parent_paths(path));
-    // A `.dosz` is a game's.
-    let is_game = |path: &PathBuf| {
-        let ext = path.extension();
-        ext.is_some_and(|ext| ext.eq_ignore_ascii_case("dosz"))
-    };
-    let archives = crate::archive::parent_paths(path).into_iter();
-    files.extend(archives.filter(|parent| !is_game(parent)));
-    let changes = crate::diskdelta::beside(path);
-    files.extend(Some(changes).filter(|path| hostfs::is_link(path)));
+    files.extend(crate::archive::parent_paths(path));
     // What is in an archive came with it.
     let archive = |path: &Path| crate::archive::split(path).map(|(archive, _)| archive);
     let own = archive(path).unwrap_or(path.to_path_buf());
-    files.retain(|file| !hostfs::is_layer(file) && archive(file).is_none_or(|a| a != own));
+    // A `.dosz` is a game's, and a `.dosc` has the name of the archive that
+    // it is for, unless one is a link to another file.
+    let is_games = |file: &Path| {
+        let ext = file.extension().map(|ext| ext.to_ascii_lowercase());
+        ext.is_some_and(|ext| ext == "dosz" || ext == "dosc") && !hostfs::is_link(file)
+    };
+    files.retain(|file| {
+        !hostfs::is_layer(file) && !is_games(file) && archive(file).is_none_or(|a| a != own)
+    });
+    let changes = crate::diskdelta::beside(path);
+    files.extend(Some(changes).filter(|path| hostfs::is_link(path)));
     let mut seen = std::collections::HashSet::new();
     files.retain(|file| seen.insert(file.clone()));
     files
@@ -586,14 +590,15 @@ pub fn files_of(path: &Path) -> Vec<PathBuf> {
 
 /// Whether the image at `path` opens, and the files beside it that were
 /// opened for it.
-fn opened_by(path: &Path) -> (bool, Vec<PathBuf>) {
+fn opened_by(path: &Path, kind: DriveKind) -> (bool, Vec<PathBuf>) {
     let opening = crate::beside::Opening::as_around();
     if hostfs::is_file(path) || crate::archive::split(path).is_some() {
-        let ext = path.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
-        let cd = |ext: &str| crate::diskimage::CD_EXTENSIONS.contains(&ext);
-        let opened = match ext.as_deref().is_some_and(cd) {
-            true => crate::cdrom::image::CdImage::open(path).is_ok(),
-            false => crate::diskimage::open_read_only(path).is_ok(),
+        // As the mount takes it, whatever its name says.
+        let opened = match crate::diskimage::detect(path, kind) {
+            Ok(crate::diskimage::ImageKind::Cd) => {
+                crate::cdrom::image::CdImage::open(path).is_ok()
+            }
+            _ => crate::diskimage::open_read_only(path).is_ok(),
         };
         return (opened, opening.opened());
     }

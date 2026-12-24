@@ -739,10 +739,36 @@ fn a_state_names_a_view_in_quotes_no_better() {
     let quoted = quoted.replace("SUBFOLDER", "SUBFOLD");
     assert_eq!(quoted.len(), root.len());
     let state = replace(&as_another_session(|| save(&cpu)), &root, &quoted);
-    let mut other = machine(&base, MountOptions::default());
+    // The same C:, so that nothing else is refused, and the state as it was
+    // is loaded.
+    drop(cpu);
+    let mut other = machine(&base, overlaid(base.join("up")));
     other.bus.disk.foreign_state = true;
-    assert!(load(&mut other, &state).is_err());
+    let why = load(&mut other, &state).unwrap_err().to_string();
+    assert!(why.contains("drive F"), "{why}");
     assert!(!other.bus.disk.is_mounted(5));
+}
+
+/// A drive in the view of one that a batch file mounted comes after it.
+#[test]
+fn a_drive_waits_for_the_one_it_is_in() {
+    let base = scratch("waits");
+    for folder in ["c/D/SUB", "e"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let mut cpu = machine(&base, MountOptions::default());
+    let changes = base.join("c/UP").display().to_string();
+    guest(&mut cpu, &format!("MOUNT D C:\\D -overlay {changes}"));
+    cpu.actor = Actor::Host;
+    crate::exec::run_command_line(&mut cpu, "SUBST E: D:\\SUB");
+    let disk = &cpu.bus.disk;
+    assert!(disk.is_by_guest(3) && disk.is_mounted(4) && !disk.is_by_guest(4));
+    let state = as_another_session(|| save(&cpu));
+    drop(cpu);
+    let mut other = machine(&base, MountOptions::default());
+    load(&mut other, &state).unwrap();
+    assert!(makes(&mut other, "E:\\NEW.TXT"));
+    assert!(base.join("c/UP/SUB/NEW.TXT").exists());
 }
 
 /// While the player is at the prompt, a state file counts as this
@@ -769,6 +795,13 @@ fn a_state_changed_at_the_prompt_is_no_longer_ours() {
     cpu.guest_runs();
     load(&mut cpu, &changed(&frame)).unwrap();
     assert!(!is_players(&cpu));
+    // Nor does one count that another is joined to, whose list it takes.
+    let list = frame.windows(4).rposition(|tag| tag == b"OWNS").unwrap();
+    let mut joined = changed(&frame[..list]);
+    joined.extend(b"NONE\0\0");
+    joined.extend((list as u32).to_le_bytes());
+    joined.extend(&frame);
+    assert!(!crate::savestate::owners::find(&joined).unwrap().ours);
     // The list is still this session's.
     assert!(crate::savestate::owners::find(&frame).unwrap().ours);
     // And rewind goes back to the prompt.

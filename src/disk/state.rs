@@ -108,6 +108,17 @@ impl SavedDrive {
         saved.changed.load(r)?;
         Ok(Some(saved))
     }
+
+    /// Its mount as `drive`, if a path in it may be in a drive's own view.
+    fn view_spec(&self, drive: u8) -> Option<MountSpec> {
+        let text = self.mount.as_ref()?;
+        // `tokenize` takes quotes out of a word.
+        if !text.replace('"', "").contains("layer") {
+            return None;
+        }
+        let cwd = std::env::current_dir().unwrap_or_else(|_| "/".into());
+        parse_mount_spec(drive, &tokenize(text).ok()?, &cwd, None).ok()
+    }
 }
 
 /// What a load replaced (`DiskController::replaced`): a drive, or the disk
@@ -379,8 +390,17 @@ impl DiskController {
         // The player's first: a batch file mounted the others from what it
         // had with them.
         drives.sort_by_key(|&(by_guest, drive, _)| (by_guest, drive));
-        let mut given = false;
-        for (by_guest, drive, saved) in drives {
+        let mut drives = std::collections::VecDeque::from(drives);
+        let (mut given, mut waiting) = (false, 0);
+        while let Some((by_guest, drive, saved)) = drives.pop_front() {
+            // One in the view of a drive that is still to come goes after it.
+            let waits = saved.as_ref().is_some_and(|saved| self.waits_for_view(drive, saved));
+            if waits && waiting < drives.len() {
+                drives.push_back((by_guest, drive, saved));
+                waiting += 1;
+                continue;
+            }
+            waiting = 0;
             if by_guest && !std::mem::replace(&mut given, true) && self.owners_are_ours() {
                 self.restore_unmounted();
             }
@@ -478,6 +498,16 @@ impl DiskController {
         Ok(lost)
     }
 
+    /// Whether `drive` is, in a state, in a view that no drive here has.
+    fn waits_for_view(&self, drive: u8, saved: &SavedDrive) -> bool {
+        let Some(spec) = saved.view_spec(drive) else {
+            return false;
+        };
+        let opts = &spec.opts;
+        let mut paths = std::iter::once(&spec.path).chain(&opts.more_images).chain(&opts.overlay);
+        paths.any(|path| self.path_here(path).is_err())
+    }
+
     /// Whether this session made the state that is loaded.
     fn owners_are_ours(&self) -> bool {
         self.owners_from_state.as_ref().is_some_and(|owners| owners.ours)
@@ -554,6 +584,7 @@ impl DiskController {
         let name = drive_name(drive);
         // Whether this session mounted it so, and for whom.
         let said = saved.as_ref().and_then(|saved| self.owner_of(drive, saved));
+        let view_spec = saved.as_ref().and_then(|saved| saved.view_spec(drive));
         let Some(SavedDrive { mut mount, dir, image, changed }) = saved else {
             // Drives the machine has of itself (Z:, the Ultrasound's)
             // stay; mounted ones go.
@@ -574,7 +605,7 @@ impl DiskController {
             parse_mount_spec(drive, &tokens, &cwd, None).map_err(StateError::Invalid)
         };
         let mut no_view = None;
-        if let Some(mut spec) = mount.as_ref().and_then(|text| spec_of(text).ok()) {
+        if let Some(mut spec) = view_spec {
             let mut views = false;
             let MountOptions { more_images, overlay, .. } = &mut spec.opts;
             for path in std::iter::once(&mut spec.path).chain(more_images).chain(overlay) {

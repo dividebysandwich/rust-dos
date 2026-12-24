@@ -322,6 +322,7 @@ impl Machine {
                         let dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
                         self.game.as_mut().unwrap().base = base.clone();
                         let home = content::home();
+                        let text = games::for_settings(&text);
                         games::prepare(&id, &base, &text, &dir, home.as_deref()).map(|prepared| {
                             let settings = content::frontend_settings(prepared.settings);
                             // The options are below the profile: what they

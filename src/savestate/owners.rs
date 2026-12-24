@@ -79,15 +79,17 @@ impl Owners {
     }
 
     /// The code of this session for the list as it is saved, `list`, in the
-    /// state that has `before` in front of it.
+    /// state that has `before` in front of it. How long that is always
+    /// counts: a state joined to another one is neither.
     fn code(&self, list: &[u8], before: &[u8]) -> Option<[u8; 32]> {
-        code(if self.whole { before } else { &[] }, list)
+        let state = if self.whole { before } else { &[] };
+        code(before.len(), state, list)
     }
 }
 
 /// The code of this session for `state` and `list`, None on a host without
 /// random numbers: no state is this session's then.
-fn code(state: &[u8], list: &[u8]) -> Option<[u8; 32]> {
+fn code(at: usize, state: &[u8], list: &[u8]) -> Option<[u8; 32]> {
     static KEY: OnceLock<Option<[u8; 32]>> = OnceLock::new();
     let key = (*KEY.get_or_init(|| {
         let mut key = [0; 32];
@@ -101,9 +103,9 @@ fn code(state: &[u8], list: &[u8]) -> Option<[u8; 32]> {
         data.iter().for_each(|data| hash.update(data));
         hash.finalize().into()
     };
-    // The length says where the one ends and the other starts.
-    let len = (state.len() as u64).to_le_bytes();
-    let inner = part(0x36, &[&[SESSION.get()], &len, state, list]);
+    // The lengths say where the one ends and the other starts.
+    let [at, len] = [at, state.len()].map(|n| (n as u64).to_le_bytes());
+    let inner = part(0x36, &[&[SESSION.get()], &at, &len, state, list]);
     Some(part(0x5C, &[&inner]))
 }
 

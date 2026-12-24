@@ -699,6 +699,12 @@ pub(crate) fn allow_kept(dir: &Path, drives: Vec<MountSpec>) {
     }
 }
 
+/// The profile `text` for its settings alone, whose drives are mounted
+/// already: they aren't looked at again.
+pub fn for_settings(text: &str) -> String {
+    config::without_game_keys(text, &IMPORT_MARKS)
+}
+
 /// What a game needs `line` for, one of `config::drives_outside`, as a
 /// message names it.
 pub(crate) fn needed_for(line: &str) -> String {
@@ -743,14 +749,20 @@ impl<'a> LookedAt<'a> {
 /// The profile `text`, which was looked at before, without the lines that
 /// use what wasn't there then (`LookedAt::new`).
 fn without_new<'a>(text: &'a str, dir: &Path, home: Option<&Path>) -> LookedAt<'a> {
-    let _off = hostfs::keep_off_shares(&[dir]);
+    let off = hostfs::keep_off_shares(&[dir]);
     let own = config::parse(text, dir, home);
-    let seen: Vec<PathBuf> = own
-        .game_parents
-        .iter()
-        .filter_map(|path| config::resolved(path))
-        .collect();
-    let is_new = |path: &PathBuf| config::resolved(path).is_none_or(|path| !seen.contains(&path));
+    drop(off);
+    // The player allowed those as the game was imported.
+    let mut near = own.game_parents.clone();
+    near.push(dir.to_path_buf());
+    let _off = off_other_shares(&own.drives, &near);
+    // A link that leads nowhere has only its own name.
+    let name = |path: &PathBuf| {
+        let shown = || PathBuf::from(crate::mount::display_host_path(path));
+        config::resolved(path).unwrap_or_else(shown)
+    };
+    let seen: Vec<PathBuf> = own.game_parents.iter().map(name).collect();
+    let is_new = |path: &PathBuf| !seen.contains(&name(path));
     let new_of = |spec: &MountSpec| far_files(spec).into_iter().find(is_new);
     let drives: Vec<(u8, PathBuf)> = own
         .drives
@@ -763,7 +775,7 @@ fn without_new<'a>(text: &'a str, dir: &Path, home: Option<&Path>) -> LookedAt<'
         if config::is_boot(line) {
             let specs = crate::boot_command::images_named([line], &own.drives);
             let images = images_of(&specs).chain(specs.iter().flat_map(far_files));
-            return images.into_iter().find(is_new);
+            return images.clone().find(is_new);
         }
         let drive = config::drive_of_line(line)?;
         let (_, file) = drives.iter().find(|(d, _)| *d == drive)?;
@@ -879,9 +891,14 @@ fn set_parents(text: &str, parents: &[PathBuf]) -> String {
 pub(crate) fn far_files(drive: &MountSpec) -> Vec<PathBuf> {
     let images = std::iter::once(&drive.path).chain(&drive.opts.more_images);
     let far = images.filter_map(|image| {
-        let folder = image.parent()?;
-        let mut files = crate::host_guard::files_of(image);
-        files.retain(|file| !config::is_inside(folder, file));
+        let archive = crate::archive::split(image).map(|(archive, _)| archive);
+        let folder = archive.as_ref().unwrap_or(image).parent()?;
+        let mut files = crate::host_guard::files_of(image, drive.opts.kind);
+        // The player's own systems are any game's to read.
+        let is_system = |file: &Path| {
+            config::resolved(file).is_some_and(|file| crate::host_guard::is_system(&file))
+        };
+        files.retain(|file| !config::is_inside(folder, file) && !is_system(file));
         Some(files)
     });
     far.flatten().collect()
@@ -2158,7 +2175,11 @@ pub enum GameLan {
 /// While `drives`, which came with a game, are mounted: an image leads to no
 /// other computer than those that they and the files `near` are on.
 pub fn off_other_shares(drives: &[MountSpec], near: &[PathBuf]) -> hostfs::OffShares {
-    let own = drives.iter().map(|spec| spec.path.as_path());
+    let own = drives.iter().flat_map(|spec| {
+        let opts = &spec.opts;
+        let more = opts.more_images.iter().chain(&opts.overlay);
+        std::iter::once(&spec.path).chain(more).map(PathBuf::as_path)
+    });
     let near = near.iter().map(PathBuf::as_path);
     hostfs::keep_off_shares(&own.chain(near).collect::<Vec<_>>())
 }
@@ -2280,6 +2301,7 @@ pub fn restore_drives(cpu: &mut Cpu, mut before: DrivesBefore) -> Vec<String> {
         let info = cpu.bus.disk.drive_info(drive);
         let now = info.as_ref().and_then(|i| i.mount.clone());
         if now == spec {
+            cpu.bus.disk.set_by_guest(drive, by_guest);
             continue;
         }
         let result = match spec {
@@ -2674,11 +2696,11 @@ mod tests {
     fn the_tracks_of_a_sheet_are_asked_about() {
         let dir = crate::test_dir::path("games").join("tracks");
         let _ = std::fs::remove_dir_all(&dir);
-        for folder in ["games", "Game/tracks", "other", "third"] {
+        for folder in ["games", "Game/cd/tracks", "other", "third"] {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
         }
         let games = dir.join("games");
-        for file in ["Game/tracks/1.bin", "other/1.bin", "third/1.bin"] {
+        for file in ["Game/cd/tracks/1.bin", "other/1.bin", "third/1.bin"] {
             std::fs::write(dir.join(file), vec![0; 2352]).unwrap();
         }
         let sheet = |track: &str| {
@@ -2686,29 +2708,40 @@ mod tests {
             let text = format!("FILE \"{track}\" BINARY\n  {index}");
             std::fs::write(dir.join("Game/cd/game.cue"), text).unwrap();
         };
-        std::fs::create_dir_all(dir.join("Game/cd")).unwrap();
+        // A sheet names what is below its folder, where there can be a link.
+        for folder in ["other", "third"] {
+            let name = dir.join("Game/cd").join(folder);
+            if !hostfs::tests::link_folder(&dir.join(folder), &name) {
+                return;
+            }
+        }
         let conf = dir.join("Game/dosbox.conf");
         let text = "[autoexec]\nmount c .\nimgmount d cd/game.cue -t cdrom\nc:\ngame\n";
         std::fs::write(&conf, text).unwrap();
         let start = |id: &str, text: &str| prepare(id, &Settings::default(), text, &games, None);
         let asks = |id: &str, text: &str| crate::outside_drives::find(id, text, &games, None);
 
-        // In the package's other folder.
-        sheet("../tracks/1.bin");
+        sheet("tracks/1.bin");
         let (id, _, _) = import(&games, &conf, None).unwrap();
         let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
         assert_eq!(asks(&id, &text), None, "{text}");
         assert_eq!(start(&id, &text).unwrap().drives.len(), 2);
 
-        sheet("../../other/1.bin");
+        sheet("other/1.bin");
         assert!(start(&id, &text).is_err());
         let asked = asks(&id, &text).unwrap();
         assert_eq!(asked.needed().as_deref(), Some("its drive D:"));
         assert!(asked.drives[0].paths.iter().any(|p| p.contains("other")), "{asked:?}");
         let allowed = crate::outside_drives::allow(&text, &games, None, &asked);
         assert!(asks(&id, &allowed).is_none() && start(&id, &allowed).is_ok(), "{allowed}");
-        sheet("../../third/1.bin");
+        sheet("third/1.bin");
         assert!(asks(&id, &allowed).is_some() && start(&id, &allowed).is_err());
+
+        // Nor is a sheet by another name.
+        let other = std::fs::read(dir.join("Game/cd/game.cue")).unwrap();
+        std::fs::write(dir.join("Game/cd/game.dat"), other).unwrap();
+        let named = text.replace("game.cue", "game.dat");
+        assert!(named != text && asks(&id, &named).is_some(), "{named}");
 
         // One that named a file outside from the start isn't used unasked.
         let _ = std::fs::remove_dir_all(&games);
