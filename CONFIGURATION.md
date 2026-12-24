@@ -154,8 +154,10 @@ them.
 A game can write to its own disk images. If one of them starts to take its
 data from an image in another folder after you imported the game, that
 drive isn't used, and a game whose C: it is doesn't start. The message
-names the image. To allow it, add its path to `parents=` in `[game]` of
-the game's profile, with `|` between several.
+names the image. Nor is an image of a `BOOT` line that names a file of
+your computer that you weren't asked about at the import. To allow one,
+add its path to `parents=` in `[game]` of the game's profile, with `|`
+between several.
 
 A message over the picture and the log name each line that isn't used. If
 you trust the file, allow it:
@@ -214,9 +216,9 @@ the game:
 
 While a game from the Games page or from its package runs, only the
 drives mounted for it count: the folder that was C: before isn't open to
-it. When it ends, your own drives count again. After you load a save state
-or rewind, the drives of that state count, and one that it doesn't have
-has to be mounted again.
+it. When it ends, your own drives count again. A save state or a rewind
+brings back what the machine could mount when it was saved. If Rust-DOS
+was started again since, only the drives of the state count.
 
 If your own `C:\AUTOEXEC.BAT` mounts folders outside C:, put them in your
 configuration instead. The message that names the folder also gives the
@@ -234,8 +236,9 @@ whose changes you keep apart with `-overlay` is read-only, and says so.
 The systems in your `os` folder are found by name. A game's changes to an
 image go to a file beside it, and those to a system that is a folder to
 the game's saves. After a program has run, `COMMIT` doesn't write
-changes into these images, since your other games use them too: start
-Rust-DOS again and type `COMMIT` first.
+changes into these images, since your other games use them too, nor into
+an image that you mounted with `-ro` or `-overlay`, or whose changes are
+in the game's saves: start Rust-DOS again and type `COMMIT` first.
 
 To use another folder while a program or batch file has the prompt, open
 the settings window with **Ctrl+F12** and choose **Drives**, then **+
@@ -245,7 +248,9 @@ own configuration: it lifts these rules and the one for links below.
 A symbolic link or a junction in a mounted folder is followed only if it
 leads to a folder that you mounted too, and not from a folder that
 programs can write to one you mounted read-only. Programs don't see the
-others, and the log names each. To use one, mount the folder it leads to.
+others, and the log names each. The first time that one is asked for by its
+name, a message over the picture gives the line for `[drives]` that mounts
+the folder it leads to.
 
 `CONFIG -SET` in a batch file can't change settings that name files or
 folders of your computer, send printed pages to its printer, or switch
@@ -3301,10 +3306,10 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   260, 280, 2A0, 2C0, 320, 340 or 360), `nicirq` its IRQ (default 10;
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
-  `02:00:5E:12:34:56`. A game's own configuration can turn the card on,
-  and so can a save state loaded in RetroArch. `hostaccess` keeps your
-  computer out of its reach all the same. See [Network
-  card](#network-card).
+  `02:00:5E:12:34:56`. A game's own configuration can turn the card on;
+  `hostaccess` keeps your computer out of its reach all the same. A save
+  state doesn't: one of a machine with the card loads only where
+  `ne2000=true` is set, and says so. See [Network card](#network-card).
 * `hostaccess` lets programs in the machine reach this computer itself,
   by the network card and by the modem: `false` (the default) or `true`.
   See [What programs can reach](#what-programs-can-reach). It is read at
