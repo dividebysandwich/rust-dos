@@ -336,13 +336,11 @@ pub fn launch_profile_text(
     home: Option<&Path>,
     launch: &crate::launch::Launch,
 ) -> Result<String, String> {
-    if name.trim().is_empty() {
-        return Err("The game needs a name".to_string());
-    }
+    let name = one_line(name).ok_or("The game needs a name")?;
     let mut text = format!(
         "{}[game]\nname={}\nwindows=builtin\noverlay=true\n",
         PROFILE_NOTE,
-        name.trim()
+        name
     );
     if let Some(uuid) = new_uuid() {
         text.push_str(&format!("uuid={}\n", uuid));

@@ -973,6 +973,13 @@ mod tests {
         let shown = |drives: &[_]| Tree::new(&c, drives).unwrap().find("DATA\\A.TXT").is_some();
         assert!(!shown(&[]));
         assert!(shown(&[spec(3, "data")]));
+        // Nor are its programs offered to start a game that was installed.
+        for file in ["c/GAME.EXE", "data/OTHER.EXE"] {
+            std::fs::write(dir.join(file), "MZ").unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("c"));
+        let found = programs_on(&mut cpu, &c).into_iter().map(|i| i.path);
+        assert_eq!(found.collect::<Vec<_>>(), ["C:\\GAME.EXE"]);
     }
 
     /// A program at a path a `[launch]` can't take (no drive, or a name
