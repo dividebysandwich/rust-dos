@@ -589,9 +589,10 @@ static void synced(DWORD until, int which)
 }
 
 /* A second thread locks the back buffer after a flip and waits for it.
- * 1 ms later the first one flips again. */
+ * The first one sleeps meanwhile and has the higher priority, so it can
+ * run while the Lock waits, and flips again. */
 static HANDLE go, gone;
-static volatile LONG calling;
+static volatile LONG calling, returned;
 static HRESULT other_result;
 static DWORD other_time;
 
@@ -602,6 +603,7 @@ static DWORD WINAPI other(void *any)
         calling = 1;
         other_result = lock(DDLOCK_WAIT);
         other_time = now() - t;
+        returned = 1;
         SetEvent(gone);
     }
     return 0;
@@ -609,43 +611,48 @@ static DWORD WINAPI other(void *any)
 
 static void threads(DWORD flags)
 {
-    struct sum o, b;
+    struct sum o, w, b;
     DWORD t, id;
     HANDLE thread;
     HRESULT r;
+    BOOL waits;
     int i;
     zero(&o, sizeof o);
+    zero(&w, sizeof w);
     zero(&b, sizeof b);
     go = CreateEventA(NULL, FALSE, FALSE, NULL);
     gone = CreateEventA(NULL, FALSE, FALSE, NULL);
     thread = CreateThread(NULL, 0, other, NULL, 0, &id);
-    say("  Flip(20), Lock(WAIT) in a second thread, Flip(%02lX) in the first 1 ms later", flags);
-    for (i = 0; i < ROUNDS; i++) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    say("  Flip(20), Lock(WAIT) in a second thread, Flip(%02lX) in the first", flags);
+    for (i = 0; i < 4 * ROUNDS; i++) {
         pump(60);
         t = now();
-        while (now() - t < (DWORD)i * 700)
+        while (now() - t < (DWORD)i * 175)
             ;
-        calling = 0;
+        calling = returned = 0;
         flip(DDFLIP_DONOTWAIT);
         SetEvent(go);
         while (!calling)
-            Sleep(0);
-        t = now();
-        while (now() - t < 1000)
-            ;
+            Sleep(1);
+        waits = !returned;
         t = now();
         r = flip(flags);
         t = now() - t;
         WaitForSingleObject(gone, INFINITE);
         add(&o, other_result, other_time);
-        add(&b, r, t);
+        add(waits ? &w : &b, r, t);
     }
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
     TerminateThread(thread, 0);
     CloseHandle(thread);
     CloseHandle(go);
     CloseHandle(gone);
     show("Lock(WAIT) in the second thread", &o);
-    show("second Flip", &b);
+    if (w.n)
+        show("second Flip while the Lock waits", &w);
+    if (b.n)
+        show("second Flip after the Lock", &b);
 }
 
 static void sync(void)
