@@ -87,14 +87,26 @@ impl Owners {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn random_key() -> Option<[u8; 32]> {
+    let mut key = [0; 32];
+    getrandom::fill(&mut key).ok().map(|()| key)
+}
+
+/// The browser gives no random numbers here, and the clock does: a file
+/// was made before the moment it takes, and there are no folders to reach.
+#[cfg(target_arch = "wasm32")]
+fn random_key() -> Option<[u8; 32]> {
+    let mut key = [0; 32];
+    crate::net::fill_random(&mut key);
+    Some(key)
+}
+
 /// The code of this session for `state` and `list`, None on a host without
 /// random numbers: no state is this session's then.
 fn code(at: usize, state: &[u8], list: &[u8]) -> Option<[u8; 32]> {
     static KEY: OnceLock<Option<[u8; 32]>> = OnceLock::new();
-    let key = (*KEY.get_or_init(|| {
-        let mut key = [0; 32];
-        getrandom::fill(&mut key).ok().map(|()| key)
-    }))?;
+    let key = (*KEY.get_or_init(random_key))?;
     // HMAC-SHA256.
     let part = |pad: u8, data: &[&[u8]]| -> [u8; 32] {
         let mut block = [pad; 64];
