@@ -4,7 +4,7 @@
 //! or messages differ between Windows 3.1 and Win32 are converted here
 //! (message.rs has the messages).
 
-use super::builtin::{Api16, Def, cdecl, rust, win32};
+use super::builtin::{Api16, Def, cdecl, register, rust, win32};
 use super::handles::{accel32, icon16, icon32, instance16, instance32, menu32};
 use super::thunk::{self, KIND_DLGPROC, KIND_PLAIN, KIND_WNDPROC};
 use super::{comm, hook, kernel, message};
@@ -490,7 +490,120 @@ static APIS: &[Api16] = &[
     win32("InSendMessage", 192, "", U, "InSendMessage", b'b'),
     rust("GetSystemDebugState", 231, "", get_system_debug_state),
     rust("SubtractRect", 373, "RRR", subtract_rect),
+    rust("LoadMenuIndirect", 220, "p", load_menu_indirect),
+    win32(
+        "GetOpenClipboardWindow",
+        248,
+        "",
+        U,
+        "GetOpenClipboardWindow",
+        b'w',
+    ),
+    win32("GetMessageExtraInfo", 288, "", U, "GetMessageExtraInfo", b'w'),
+    rust("GetClipCursor", 309, "p", get_clip_cursor),
+    rust("ScrollWindowEx", 319, "wssRRwpw", scroll_window_ex),
+    rust("EnableHardwareInput", 331, "w", enable_hardware_input),
+    rust("GetPriorityClipboardFormat", 402, "ps", get_priority_clipboard_format),
+    rust("DlgDirSelectEx", 422, "wpww", dlg_dir_select_ex),
+    rust("DlgDirSelectComboBoxEx", 423, "wpww", dlg_dir_select_combo_box_ex),
+    register("keybd_event", 289, keybd_event),
+    register("mouse_event", 299, mouse_event),
 ];
+
+/// keybd_event, which the keyboard's driver calls: AL the virtual key,
+/// AH 80h when it goes up, BL the scan code, BH 1 for an extended key.
+/// The registers stay as they are.
+fn keybd_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::input;
+    let (ax, bx) = (cpu.ax() as u32, cpu.bx() as u32);
+    let flags = bx >> 8 & 1 | (ax >> 15) << 1;
+    input::keybd_event(cpu, &[ax & 0xFF, bx & 0xFF, flags, 0])?;
+    None
+}
+
+/// mouse_event, which the mouse's driver calls: AX the flags, as Win32's
+/// mouse_event has them, BX and CX the motion, or with bit 15 of the
+/// flags the place, from 0 to 65535. The registers stay as they are.
+fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::input;
+    let (flags, x, y) = (cpu.ax(), cpu.bx(), cpu.cx());
+    let wide = |v: u16| {
+        if flags & 0x8000 != 0 {
+            v as u32
+        } else {
+            v as i16 as u32
+        }
+    };
+    input::mouse_event(cpu, &[flags as u32, wide(x), wide(y), 0, 0])?;
+    None
+}
+
+/// LoadMenuIndirect(template): the menu of a 16-bit template, whose
+/// strings are in the ANSI code page.
+fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let bytes = super::peek_upto(cpu, args[0], 0x8000);
+    let converted = super::resource::menu32(crate::win32::nls::ansi(cpu), &bytes);
+    let top = on_stack32(cpu, &converted);
+    let ctx = Context::of(cpu);
+    let at = (top + 3) & !3;
+    let data = vec![b'm' as u32];
+    thunk::enter32_at(
+        cpu,
+        ctx,
+        top,
+        api(cpu, "LoadMenuIndirectA"),
+        &[at],
+        thunk::POST_AUTO,
+        data,
+    );
+    None
+}
+
+/// GetClipCursor(rect), a 16-bit one.
+fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let s = thunk::scratch32(cpu, 16);
+    go_at(cpu, s, "GetClipCursor", &[s], vec![P_RECT, s, args[0]])
+}
+
+/// ScrollWindowEx(hwnd, dx, dy, scroll, clip, region, update, flags):
+/// `update`, unless it is null, gets the 16-bit rectangle uncovered.
+fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let s = thunk::scratch32(cpu, 48);
+    let mut args32 = args.to_vec();
+    // The update rectangle too: what a call that fails leaves goes back.
+    for (i, at) in [(3, s), (4, s + 16), (6, s + 32)] {
+        if args[i] != 0 {
+            let r = read_rect(cpu, args[i]);
+            for (k, v) in [r.left, r.top, r.right, r.bottom].into_iter().enumerate() {
+                cpu.bus.guest_write_32(at + 4 * k as u32, v as u32);
+            }
+            args32[i] = at;
+        }
+    }
+    let data = if args[6] != 0 {
+        vec![P_RECT, s + 32, args[6]]
+    } else {
+        Vec::new()
+    };
+    go_at(cpu, s, "ScrollWindowEx", &args32, data)
+}
+
+fn enable_hardware_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::user32::input;
+    Some(input::enable_hardware_input(cpu, args[0] as u16) as u32)
+}
+
+/// GetPriorityClipboardFormat(formats, count).
+fn get_priority_clipboard_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut formats = Vec::new();
+    for i in 0..(args[1] as i32).max(0) as u32 {
+        formats.push(cpu.bus.guest_read_16(args[0] + 2 * i));
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+    }
+    Some(crate::win32::user32::input::priority_clipboard_format(cpu, &formats) as u32)
+}
 
 /// SubtractRect(dest, a, b), as USER32's (`rect::subtract`), but `a` is
 /// copied to the destination before `b` is read: with `b` as the
@@ -1565,9 +1678,15 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn template32(cpu: &mut Cpu, at: u32, max: u32) -> u32 {
     let bytes = super::peek_upto(cpu, at, max as usize);
     let converted = super::resource::dialog32(crate::win32::nls::ansi(cpu), &bytes);
+    on_stack32(cpu, &converted)
+}
+
+/// `converted` in scratch space on the 32-bit stack, at a multiple of 4:
+/// the stack's top for the call it is made for.
+fn on_stack32(cpu: &mut Cpu, converted: &[u8]) -> u32 {
     let to = thunk::scratch32(cpu, converted.len() as u32 + 4);
     let at = (to + 3) & !3;
-    for (i, b) in converted.into_iter().enumerate() {
+    for (i, &b) in converted.iter().enumerate() {
         cpu.bus.guest_write_8(at + i as u32, b);
     }
     to
@@ -1716,6 +1835,26 @@ fn dlg_dir_select_combo_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         "DlgDirSelectComboBoxExA",
         &[args[0], args[1], 128, args[2]],
     )
+}
+
+fn dlg_dir_select_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    no_selection(cpu, args);
+    go(cpu, "DlgDirSelectExA", args)
+}
+
+fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    no_selection(cpu, args);
+    go(cpu, "DlgDirSelectComboBoxExA", args)
+}
+
+/// What DlgDirSelectEx and DlgDirSelectComboBoxEx leave in the buffer
+/// with nothing selected, which DlgDirSelect leaves alone: an empty
+/// string. Windows 98 SE writes one for a combo box, and for a list box
+/// what its own buffer happened to hold (fixtures/probe-win16-user-31).
+fn no_selection(cpu: &mut Cpu, args: &[u32]) {
+    if args[2] != 0 && dlg_item(cpu, args[0], args[3]) != 0 {
+        cpu.bus.guest_write_8(args[1], 0);
+    }
 }
 
 /// The child of `dialog` whose id is `id`.

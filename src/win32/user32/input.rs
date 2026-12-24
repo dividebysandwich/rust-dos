@@ -49,6 +49,9 @@ pub const LAUNCHED_SAVED: u16 = 183;
 /// The W32 version that saves the threads whose unowned windows open
 /// behind (`Input::boxed`).
 pub const BOXED_SAVED: u16 = 204;
+/// The W32 version that saves what Win16's EnableHardwareInput was given
+/// (`Input::hardware_input`).
+pub const HARDWARE_INPUT_SAVED: u16 = 235;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -123,6 +126,10 @@ pub struct Input {
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
     pub capture: u32,
+    /// The value Win16's EnableHardwareInput was last given, if it was
+    /// called: with 0, the keyboard and the mouse give no messages
+    /// (`devices_disabled`).
+    pub hardware_input: Since<HARDWARE_INPUT_SAVED, Option<u16>>,
     /// BeginDeferWindowPos's lists, by the handle's place.
     pub defers: Vec<Option<Vec<Vec<u32>>>>,
     /// Where the cursor is on the screen.
@@ -133,7 +140,8 @@ pub struct Input {
     /// The keys as the devices have them (GetAsyncKeyState): 80h down, 1
     /// pressed since the last call.
     pub async_keys: Vec<u8>,
-    /// ClipCursor's rectangle.
+    /// ClipCursor's rectangle, as it was given: `clipped` keeps to the
+    /// part of it on the screen.
     pub clip: Option<Rect>,
     /// SetCursor's cursor and its picture.
     pub cursor_handle: u32,
@@ -874,7 +882,12 @@ fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, 
 /// messages, or none. That thread shares its input state with the
 /// program's while the film's window has an owner, so GetKeyState follows
 /// only then (cases S and T of fixtures/probe-dshow-full-screen).
+///
+/// A key gives none while the devices are disabled (`devices_disabled`).
 fn queue_input(cpu: &mut Cpu, tid: u32, msg: Msg, bit: u32) {
+    if bit == QS_KEY && devices_disabled(cpu) {
+        return;
+    }
     if let Some((drain, shared)) = crate::win32::dshow::graph::covering_drain(cpu, msg.hwnd) {
         // The film's process took the key or button press: a new program
         // loses its permission to come in front. That is inferred from
@@ -953,6 +966,16 @@ fn poll_mouse(cpu: &mut Cpu, taken: bool) {
         input.buttons = buttons;
         return;
     }
+    if devices_disabled(cpu) {
+        // The mouse is read and thrown away: the cursor stays, and
+        // GetAsyncKeyState has the buttons as they were.
+        let input = &mut user(cpu).input;
+        input.device_pos = (x, y);
+        input.presses = presses;
+        input.releases = releases;
+        input.buttons = buttons;
+        return;
+    }
     let screen = screen_size(cpu);
     let input = &mut user(cpu).input;
     if (x, y) != input.device_pos {
@@ -982,10 +1005,38 @@ fn poll_mouse(cpu: &mut Cpu, taken: bool) {
     }
 }
 
+/// Win16's EnableHardwareInput(enable): the value it was given before, 1
+/// at first. With 0, no key and nothing the mouse does gives a message
+/// or moves the cursor, whatever program it is for, until a call enables
+/// them again, also after the program that disabled them ended. What
+/// came meanwhile is lost. Windows 98 SE does so
+/// (fixtures/probe-win16-user-31).
+pub fn enable_hardware_input(cpu: &mut Cpu, enable: u16) -> u16 {
+    super::init(cpu);
+    // What the devices did before the call still counts as it did then.
+    poll(cpu);
+    let old = user(cpu).input.hardware_input.replace(enable).unwrap_or(1);
+    if old == 0 && enable != 0 {
+        // The mouse moves on from where the cursor stayed.
+        let (x, y) = user(cpu).input.cursor;
+        cpu.bus.mouse.warp(x, y);
+        user(cpu).input.device_pos = (cpu.bus.mouse.x, cpu.bus.mouse.y);
+    }
+    old
+}
+
+/// Whether EnableHardwareInput has the keyboard and the mouse disabled.
+/// The events of a journal playback hook, which come through the same
+/// functions, don't come from them.
+fn devices_disabled(cpu: &Cpu) -> bool {
+    *cpu.bus.win32.user.input.hardware_input == Some(0) && !super::hook::playing(cpu)
+}
+
 /// The cursor at (`x`, `y`), kept on the screen of size `(w, h)` and in
 /// ClipCursor's rectangle.
 fn clipped(input: &Input, (w, h): (i32, i32), x: i32, y: i32) -> (i32, i32) {
-    let r = input.clip.unwrap_or(Rect::new(0, 0, w, h));
+    let screen = Rect::new(0, 0, w, h);
+    let r = input.clip.map_or(screen, |r| r.intersect(&screen));
     (
         x.clamp(r.left, (r.right - 1).max(r.left)),
         y.clamp(r.top, (r.bottom - 1).max(r.top)),
@@ -4168,6 +4219,9 @@ pub fn mouse_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // at. `init` overwrites the cursor, so it runs before the move, as
     // the cursor calls do.
     super::init(cpu);
+    if devices_disabled(cpu) {
+        return Some(0);
+    }
     let (flags, dx, dy) = (args[0], args[1] as i32, args[2] as i32);
     const MOVE: u32 = 0x0001;
     const ABSOLUTE: u32 = 0x8000;
@@ -4261,9 +4315,7 @@ pub fn clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if cpu.bus.guest_faulted() {
             return None;
         }
-        let r = Rect::new(w[0] as i32, w[1] as i32, w[2] as i32, w[3] as i32)
-            .intersect(&Rect::new(0, 0, screen.0, screen.1));
-        Some(r)
+        Some(Rect::new(w[0] as i32, w[1] as i32, w[2] as i32, w[3] as i32))
     };
     let input = &mut user(cpu).input;
     input.clip = clip;
@@ -4271,7 +4323,10 @@ pub fn clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// GetClipCursor(rect).
+/// GetClipCursor(rect): ClipCursor's rectangle as it was given, also
+/// where it goes past the screen, as Windows 98 SE gives it
+/// (fixtures/probe-win16-user-31), or the screen's when the cursor is
+/// free.
 pub fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (w, h) = screen_size(cpu);
     let r = user(cpu).input.clip.unwrap_or(Rect::new(0, 0, w, h));
@@ -4667,6 +4722,17 @@ pub fn get_clipboard_owner(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(user(cpu).clipboard.owner)
 }
 
+/// Win16's GetPriorityClipboardFormat: the first of `formats` that the
+/// clipboard has, -1 when it has none of them, and 0 when it is empty.
+pub fn priority_clipboard_format(cpu: &mut Cpu, formats: &[u16]) -> i32 {
+    let clip = &user(cpu).clipboard;
+    if clip.formats.is_empty() {
+        return 0;
+    }
+    let has = |format: u16| clip.formats.iter().any(|f| f.0 == format as u32);
+    formats.iter().find(|&&f| has(f)).map_or(-1, |&f| f as i32)
+}
+
 /// GetOpenClipboardWindow.
 pub fn get_open_clipboard_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(user(cpu).clipboard.open_hwnd)
@@ -4758,7 +4824,8 @@ crate::state_fields!(Input {
     narrow_cursor_counts,
     cursor_counts,
     attached,
-    boxed
+    boxed,
+    hardware_input
 } skip {
     recentred
 });
@@ -5024,6 +5091,7 @@ mod tests {
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
             input.boxed.save(&mut newer);
+            input.hardware_input.save(&mut newer);
             w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
             42u32.save(w);
@@ -5736,6 +5804,77 @@ mod tests {
                 (WM_KEYDOWN, 0x27, 0x014D_0001),
             ]
         );
+    }
+
+    /// Win16's EnableHardwareInput, as Windows 98 SE has it
+    /// (fixtures/probe-win16-user-31): it returns the value it was given
+    /// before. While the devices are disabled, a key gives no message and
+    /// GetAsyncKeyState still follows it, and the mouse does nothing: the
+    /// cursor stays, and a button let go stays down. None of it comes
+    /// once they are enabled.
+    #[test]
+    fn disabled_hardware_input_gives_no_messages() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        super::super::init(&mut cpu);
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        // The input goes to the window with the capture.
+        user(&mut cpu).input.capture = hwnd;
+        let taken = |cpu: &mut Cpu| -> Vec<u32> {
+            poll(cpu);
+            let q = &mut user(cpu).queue_mut(1).input;
+            q.drain(..).map(|m| m.message).collect()
+        };
+        cpu.bus.mouse.button_down(0);
+        assert_eq!(taken(&mut cpu), [WM_LBUTTONDOWN]);
+
+        assert_eq!(enable_hardware_input(&mut cpu, 1), 1);
+        assert_eq!(enable_hardware_input(&mut cpu, 0), 1);
+        let cursor = user(&mut cpu).input.cursor;
+        crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, true, None);
+        cpu.bus.mouse.button_up(0);
+        cpu.bus.mouse.move_by(30.0, 20.0);
+        assert_eq!(taken(&mut cpu), [0; 0]);
+        mouse_event(&mut cpu, &[1, 5, 5, 0, 0]);
+        keybd_event(&mut cpu, &[0x42, 0x30, 0, 0]);
+        assert_eq!(taken(&mut cpu), [0; 0]);
+        let input = &user(&mut cpu).input;
+        assert_eq!(input.cursor, cursor);
+        assert!(input.async_down(0x41) && input.async_down(0x42));
+        assert!(input.async_down(VK_LBUTTON));
+
+        assert_eq!(enable_hardware_input(&mut cpu, 0), 0);
+        assert_eq!(enable_hardware_input(&mut cpu, 5), 0);
+        assert_eq!(taken(&mut cpu), [0; 0]);
+        cpu.bus.mouse.move_by(3.0, 2.0);
+        assert_eq!(taken(&mut cpu), [WM_MOUSEMOVE]);
+        let moved = user(&mut cpu).input.cursor;
+        assert_eq!(moved, (cursor.0 + 3, cursor.1 + 2), "it moves on from there");
+        crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, false, None);
+        assert_eq!(taken(&mut cpu), [WM_KEYUP]);
+        assert_eq!(enable_hardware_input(&mut cpu, 1), 5);
+    }
+
+    /// GetPriorityClipboardFormat, as Windows 98 SE has it
+    /// (fixtures/probe-win16-user-31).
+    #[test]
+    fn the_first_format_the_clipboard_has_comes_first() {
+        const CF_TEXT: u16 = 1;
+        const CF_BITMAP: u16 = 2;
+        const CF_OEMTEXT: u16 = 7;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let wanted = [CF_BITMAP, CF_TEXT, CF_OEMTEXT];
+        assert_eq!(priority_clipboard_format(&mut cpu, &wanted), 0);
+        user(&mut cpu).clipboard.formats.push((CF_TEXT as u32, 0x1234));
+        assert_eq!(priority_clipboard_format(&mut cpu, &wanted), 1);
+        assert_eq!(priority_clipboard_format(&mut cpu, &[CF_BITMAP]), -1);
+        assert_eq!(priority_clipboard_format(&mut cpu, &[]), -1);
     }
 
     /// A held at a read, then let go, pressed and let go again before the

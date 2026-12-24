@@ -2571,3 +2571,97 @@ fn a_single_selection_list_refuses_lb_setsel_and_a_top_index_past_the_end() {
     let (exit, log) = run("lb_single_setsel", p.build());
     assert_eq!(exit, 1, "{log}");
 }
+
+#[test]
+fn functions_new_in_windows_3_1_do_what_windows_98_does() {
+    // As Windows 98 SE answers (fixtures/probe-win16-user-31). DX has the
+    // high word of GetMessageExtraInfo's long. Exit code 1, or which
+    // check failed.
+    const CLIP_CURSOR: u16 = 16;
+    const OPEN_CLIPBOARD: u16 = 137;
+    const LOAD_MENU_INDIRECT: u16 = 220;
+    const GET_OPEN_CLIPBOARD_WINDOW: u16 = 248;
+    const GET_MENU_ITEM_COUNT: u16 = 263;
+    const GET_MENU_ITEM_ID: u16 = 264;
+    const GET_MESSAGE_EXTRA_INFO: u16 = 288;
+    const GET_CLIP_CURSOR: u16 = 309;
+    const SCROLL_WINDOW_EX: u16 = 319;
+    const ENABLE_HARDWARE_INPUT: u16 = 331;
+    const GET_PRIORITY_CLIPBOARD_FORMAT: u16 = 402;
+    const DLG_DIR_SELECT_EX: u16 = 422;
+    const PUSH_BUFFER: [u8; 4] = [0x1E, 0x68, BUFFER as u8, (BUFFER >> 8) as u8];
+    // A popup of New (101), a separator and Exit (102), then Help (103).
+    const TEMPLATE: &[u8] =
+        b"\0\0\0\0\x10\0Game\0\0\0\x65\0New\0\0\0\0\0\0\x80\0\x66\0Exit\0\x80\0\x67\0Help\0";
+    let mut p = Program::default();
+    p.create_window(b"LISTBOX\0", POPUP, [0, 0, 100, 100], false, 7);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+
+    p.code.push(0).call("USER", ENABLE_HARDWARE_INPUT);
+    expect_ax(&mut p.code, 1, 2);
+    p.code.push(1).call("USER", ENABLE_HARDWARE_INPUT);
+    expect_ax(&mut p.code, 0, 3);
+
+    p.push_string(TEMPLATE);
+    p.code
+        .call("USER", LOAD_MENU_INDIRECT)
+        .emit(&[0x8B, 0xF8, 0x57]) // mov di,ax; push di
+        .call("USER", GET_MENU_ITEM_COUNT);
+    expect_ax(&mut p.code, 2, 4);
+    p.code
+        .emit(&[0x57]) // push di
+        .push(1)
+        .call("USER", GET_MENU_ITEM_ID);
+    expect_ax(&mut p.code, 103, 5);
+
+    p.code.call("USER", GET_OPEN_CLIPBOARD_WINDOW);
+    expect_ax(&mut p.code, 0, 6);
+    p.code
+        .emit(&[0x56]) // push si
+        .call("USER", OPEN_CLIPBOARD)
+        .call("USER", GET_OPEN_CLIPBOARD_WINDOW)
+        .emit(&[0x2B, 0xC6]); // sub ax,si
+    expect_ax(&mut p.code, 0, 7);
+    p.push_string(b"\x01\0");
+    p.code.push(1).call("USER", GET_PRIORITY_CLIPBOARD_FORMAT);
+    expect_ax(&mut p.code, 0, 8);
+
+    p.code
+        .call("USER", GET_MESSAGE_EXTRA_INFO)
+        .emit(&[0x0B, 0xC2]); // or ax,dx
+    expect_ax(&mut p.code, 0, 9);
+
+    // A clip past the screen's edges comes back as it was given.
+    p.push_string(b"\xEC\xFF\xE2\xFF\xDC\0\x82\0");
+    p.code
+        .call("USER", CLIP_CURSOR)
+        .emit(&PUSH_BUFFER)
+        .call("USER", GET_CLIP_CURSOR);
+    expect_buffer(&mut p.code, b"\xEC\xFF\xE2\xFF\xDC\0\x82\0", 10);
+
+    // The strip on the left that a scroll by 5 uncovers. The list box's
+    // client area is 98 by 98 at most.
+    p.code.emit(&[0x56]).push(5).push(0); // push si
+    p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
+    p.push_string(b"\x0A\0\x0A\0\x32\0\x28\0");
+    p.code
+        .push(0)
+        .emit(&PUSH_BUFFER)
+        .push(0)
+        .call("USER", SCROLL_WINDOW_EX);
+    expect_ax(&mut p.code, 2, 11);
+    expect_buffer(&mut p.code, b"\x0A\0\x0A\0\x0F\0\x28\0", 12);
+
+    // No such list box in the list box: nothing is written.
+    p.code
+        .emit(&[0x56]) // push si
+        .emit(&PUSH_BUFFER)
+        .push(8)
+        .push(7)
+        .call("USER", DLG_DIR_SELECT_EX);
+    expect_ax(&mut p.code, 0, 13);
+    expect_buffer(&mut p.code, b"\x0A\0", 14);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("user_31_functions", p.build());
+    assert_eq!(exit, 1, "{log}");
+}

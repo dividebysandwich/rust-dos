@@ -1,0 +1,63 @@
+focus 1
+  A held: async 1, state 0
+  button held: async 1, state 0
+  pointer moved: 1
+input enabled: key messages 2, button messages 2, moves yes
+EnableHardwareInput(TRUE) 1, then (FALSE) 1
+  A held: async 1, state 0
+  button held: async 0, state 0
+  pointer moved: 0
+input disabled: key messages 0, button messages 0, moves no
+EnableHardwareInput(FALSE) 0, then (5) 0
+enabled again: key messages 0, button messages 0, moves no
+EnableHardwareInput(TRUE) 5
+  A held: async 1, state 0
+  button held: async 1, state 0
+  pointer moved: 1
+input after that: key messages 2, button messages 2, moves yes
+held: key messages 1, button messages 1, moves no
+let go while disabled: key messages 0, button messages 0, moves no
+  async: key 0, button 1
+enabled: key messages 0, button messages 0, moves no
+  async: key 0, button 1
+  state: key 1, button 1
+the button's release again: key messages 0, button messages 1, moves no
+SetCursorPos while disabled: key messages 0, button messages 0, moves yes
+enabled: key messages 0, button messages 0, moves no
+started 1, left disabled by it: EnableHardwareInput(TRUE) 0
+LoadMenuIndirect 1, items 2
+  popup 1, items 3, ids 101 102
+  separator's id 0, Exit's state 08, Help's id 103
+&Game
+Help
+list box items 4, combo box items 2
+  list box -1: old 0 'unchanged', size 40 gives 0 'written', size 5 gives 0 'written', size 1 gives 0 'written', size 0 gives 0 'unchanged'
+  list box 0: old 0 'one.txt', size 40 gives 0 'one.txt', size 5 gives 0 'one.', size 1 gives 0 '', size 0 gives 0 'unchanged'
+  list box 1: old 0 'noext.', size 40 gives 0 'noext.', size 5 gives 0 'noex', size 1 gives 0 '', size 0 gives 0 'unchanged'
+  list box 2: old 1 '..\', size 40 gives 1 '..\', size 5 gives 1 '..\', size 1 gives 1 '', size 0 gives 1 'unchanged'
+  list box 3: old 1 'sub\', size 40 gives 1 'sub\', size 5 gives 1 'sub\', size 1 gives 1 '', size 0 gives 1 'unchanged'
+  combo box -1: old 0 'unchanged', size 40 gives 0 'written', size 5 gives 0 'written', size 1 gives 0 'written', size 0 gives 0 'unchanged'
+  combo box 0: old 1 '..\', size 40 gives 1 '..\', size 5 gives 1 '..\', size 1 gives 1 '', size 0 gives 1 'unchanged'
+  combo box 1: old 1 'sub\', size 40 gives 1 'sub\', size 5 gives 1 'sub\', size 1 gives 1 '', size 0 gives 1 'unchanged'
+GetOpenClipboardWindow, closed 0
+OpenClipboard 1
+GetOpenClipboardWindow, open 1
+GetPriorityClipboardFormat, empty 0
+SetClipboardData 1
+GetPriorityClipboardFormat: bitmap, text 1; bitmap only -1; no formats -1
+GetClipCursor, free: the screen 1
+GetClipCursor, clipped 20 30 220 130
+GetClipCursor, clipped past the screen -20 -30 220 130
+USER32's GetClipCursor, the same -20 -30 220 130
+ScrollWindowEx 10, 20: 3
+  update 0 0, right and bottom the client's 1 1
+  region's box 0 0, invalidated 0
+ScrollWindowEx -5, 0 of a part: 2
+  update 55 10 60 50
+  invalidated 1
+  window's update 55 10 60 50
+ScrollWindowEx 0, 0: 1
+  update 0 0 0 0
+ScrollWindowEx of no window: 0
+GetMessageExtraInfo 00000000
+done

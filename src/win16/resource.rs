@@ -416,7 +416,7 @@ const MF_POPUP: u16 = 0x0010;
 const MF_END: u16 = 0x0080;
 
 /// A 16-bit menu template in its 32-bit form.
-fn menu32(page: CodePage, bytes: &[u8]) -> Vec<u8> {
+pub fn menu32(page: CodePage, bytes: &[u8]) -> Vec<u8> {
     let mut r = Reader { bytes, at: 0 };
     let mut w = Writer(Vec::new(), page);
     let (version, offset) = (r.u16(), r.u16());
