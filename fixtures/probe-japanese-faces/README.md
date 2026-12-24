@@ -86,16 +86,11 @@ from one run to the next.
 
 ## What rust-dos does differently
 
-- On a system that isn't Japanese, a name no font has gets MS Sans Serif, MS
-  Serif or Courier at every size and in every character set of theirs, and
-  so on a Japanese system in `ANSI_CHARSET`. In `DEFAULT_CHARSET` a Japanese
-  system takes the raster font that Windows takes at each size, but for
-  Modern, Terminal at 22 pixels and a width that is the font's own average.
-- Courier and Fixedsys have a cell of any height, where Windows has them
-  13, 16 and 20 pixels and 15 pixels high. MS Sans Serif and Courier
-  without a height are 13 pixels high, where Windows gives 20 and 16.
-- `Helvetica`, `Tms Rmn`, `Times` and `Arial Bold` are MS Sans Serif without
-  a family, where Windows gives Arial, MS Serif, Times New Roman and Arial.
+- It has no Modern, which the Japanese Windows takes at a few sizes and for
+  its own name. That one's Terminal of 22 pixels isn't taken either.
+- A font in `OEM_CHARSET` of a name no font has is Terminal, where Windows
+  gives Times New Roman, Arial or Courier New.
+- Terminal has a cell of any height.
 - Terminal is in `OEM_CHARSET` at every size there. System is bold in both
   its character sets.
 - System is 16 pixels high in both its character sets, where Windows has it
@@ -106,10 +101,11 @@ from one run to the next.
 - `EnumFontFamiliesEx` lists each Japanese face once and without the names
   that start with "@".
 - It has no Tahoma, Lucida Console, Comic Sans MS, Symbol, Webdings,
-  Wingdings and Marlett. Asked for by name, they are MS Sans Serif or the
-  raster font of the pitch and family, and a Japanese face in
-  `SHIFTJIS_CHARSET`, where Windows keeps Symbol. Where Windows takes one of
-  them for an unknown name, a Japanese face or Arial stands in.
+  Wingdings and Marlett. Courier New is drawn for Lucida Console, MS Sans
+  Serif for the four fonts of symbols, and Arial for the others. In
+  `SHIFTJIS_CHARSET` they are a Japanese face, where Windows keeps Symbol.
+  Where Windows takes one of them for an unknown name, a Japanese face,
+  Arial or Courier New stands in.
 - Its glyphs for the Japanese faces are its own: Latin letters from
   Liberation, the others from the font in `C:\WINDOWS\FONTS` or Unifont, set
   into these widths. The 168 characters have the scaled width, a pixel off
