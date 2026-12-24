@@ -228,13 +228,17 @@ pub(crate) fn load_config(args: &Args) -> Result<config::Config, String> {
         return Ok(config::Config::default());
     }
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let home = rust_dos::hostdirs::home_dir();
     let config = config::load(
         args.config.as_deref(),
         &cwd,
         config::exe_dir().as_deref(),
         config::default_path(),
-        rust_dos::hostdirs::home_dir().as_deref(),
+        home.as_deref(),
     )?;
+    // After it, as it can write the per-user file.
+    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
+    config::set_host_code(own.as_deref(), home.as_deref());
     if config.created
         && let Some(path) = &config.source
     {
