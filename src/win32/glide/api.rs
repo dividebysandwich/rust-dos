@@ -36,6 +36,7 @@ use super::state;
 use crate::cpu::Cpu;
 use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::render3d;
+use crate::voodoo::float_triangle::{FloatTriangle, MAX_PARAMS, Param as TriangleParam};
 use crate::voodoo::regs::*;
 
 // --- Glide's values ---
@@ -1899,18 +1900,9 @@ fn params(g: &Context) -> u32 {
     p
 }
 
-/// The most parameter registers a triangle writes, when every one of
-/// `params` is on.
-const MAX_PARAMS: usize = 12;
-
 /// The parameter registers a triangle writes (`param_list`), kept in
 /// place.
 type ParamList = FixedVec<(Param, usize, u32), MAX_PARAMS>;
-
-/// The register writes of a triangle (`draw_triangle`): its six vertex
-/// coordinates, a start and two gradients for each parameter, and
-/// `ftriangleCMD`.
-const TRIANGLE_WRITES: usize = 6 + 3 * MAX_PARAMS + 1;
 
 /// The parameter registers a triangle writes, each with the chips it
 /// goes to: (parameter, start register, chips).
@@ -1965,6 +1957,18 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
     if !active(cpu) {
         return false;
     }
+    let Some(t) = set_up_triangle(cpu, a, b, c) else {
+        return false;
+    };
+    hw::triangle(cpu, &t);
+    gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
+    true
+}
+
+/// The registers grDrawTriangle writes for a triangle, counted as one
+/// asked for: None if it has no area or is culled.
+#[inline]
+fn set_up_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> Option<FloatTriangle> {
     gc(cpu).triangles[1] = gc(cpu).triangles[1].wrapping_add(1);
     let mut cull = gc(cpu).cull_mode;
     let (ay, by, cy) = (y_key(a.y), y_key(b.y), y_key(c.y));
@@ -1998,43 +2002,32 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
     let dy_bc = vb.y - vc.y;
     let area = dx_ab * dy_bc - dx_bc * dy_ab;
     if area.to_bits() & 0x7FFF_FFFF == 0 {
-        return false;
+        return None;
     }
     if gc(cpu).cull_mode != CULL_DISABLE {
         let negative = area.to_bits() >> 31;
         if negative == cull & 1 {
-            return false;
+            return None;
         }
     }
     let ooa = 1.0 / area;
     let p = params(gc(cpu));
     let list = param_list(p);
-    // The writes go to the card together: one call into the bus for the
-    // triangle instead of one for each register.
-    let mut writes = FixedVec::<_, TRIANGLE_WRITES>::new((ALL, 0, 0.0));
-    for (reg, v) in [
-        (FVERTEX_AX, va.x),
-        (FVERTEX_AY, va.y),
-        (FVERTEX_BX, vb.x),
-        (FVERTEX_BY, vb.y),
-        (FVERTEX_CX, vc.x),
-        (FVERTEX_CY, vc.y),
-    ] {
-        writes.push((ALL, reg, v));
-    }
+    let mut t = FloatTriangle::new([va.x, va.y, vb.x, vb.y, vc.x, vc.y], area);
     let (dx_bc, dy_ab, dx_ab, dy_bc) = (dx_bc * ooa, dy_ab * ooa, dx_ab * ooa, dy_bc * ooa);
-    for &(param, reg, chips) in list.iter() {
+    for &(param, start, chips) in list.iter() {
         let (pa, pb, pc) = (va.param(param), vb.param(param), vc.param(param));
         let d_ab = pa - pb;
         let d_bc = pb - pc;
-        writes.push((chips, reg, pa));
-        writes.push((chips, reg + DX, d_ab * dy_bc - d_bc * dy_ab));
-        writes.push((chips, reg + DY, d_bc * dx_ab - d_ab * dx_bc));
+        let dx = d_ab * dy_bc - d_bc * dy_ab;
+        let dy = d_bc * dx_ab - d_ab * dx_bc;
+        t.params.push(TriangleParam {
+            start,
+            chips,
+            values: [pa, dx, dy],
+        });
     }
-    writes.push((ALL, FTRIANGLE_CMD, area));
-    hw::write_f_run(cpu, &writes);
-    gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
-    true
+    Some(t)
 }
 
 /// Draw a line (grDrawLine): two triangles half a pixel either side of
@@ -2756,4 +2749,173 @@ pub fn set_state(cpu: &mut Cpu, bytes: &[u8; STATE_SIZE]) {
         set_delta0(cpu, true);
     }
     render_buffer(cpu, g.render);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::voodoo::float_triangle::tests::{commands, iterators};
+    use crate::voodoo::{Board, Now, Voodoo};
+    use rust_dos_savestate::{State, Writer};
+
+    /// Numbers that repeat from run to run (xorshift).
+    struct Random(u32);
+
+    impl Random {
+        fn next(&mut self) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 17;
+            self.0 ^= self.0 << 5;
+            self.0
+        }
+
+        fn pick<T: Copy>(&mut self, of: &[T]) -> T {
+            of[self.next() as usize % of.len()]
+        }
+
+        /// A value in `0..to`, or one time in 24 an odd one: a zero, a
+        /// denormal, an infinity, a NaN, or a value past what the fixed
+        /// point holds.
+        fn float(&mut self, to: f32) -> f32 {
+            const ODD: [f32; 14] = [
+                0.0,
+                -0.0,
+                f32::from_bits(1),
+                f32::from_bits(0x807F_FFFF),
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                f32::NAN,
+                f32::from_bits(0xFFA0_0001),
+                f32::MAX,
+                f32::MIN,
+                -300.25,
+                4096.0,
+                524_288.0,
+                2_147_483_648.0,
+            ];
+            if self.next().is_multiple_of(24) {
+                self.pick(&ODD)
+            } else {
+                (self.next() & 0xF_FFFF) as f32 / 0x10_0000 as f32 * to
+            }
+        }
+
+        fn vertex(&mut self) -> Vertex {
+            let mut v = Vertex {
+                x: self.float(64.0),
+                y: self.float(48.0),
+                z: self.float(1.0),
+                r: self.float(255.0),
+                g: self.float(255.0),
+                b: self.float(255.0),
+                ooz: self.float(65535.0),
+                a: self.float(255.0),
+                oow: self.float(1.0),
+                tmu: Default::default(),
+            };
+            for t in &mut v.tmu {
+                *t = TmuVertex {
+                    sow: self.float(256.0),
+                    tow: self.float(256.0),
+                    oow: self.float(1.0),
+                };
+            }
+            v
+        }
+    }
+
+    /// A machine with `board` and Glide attached to it, drawing into
+    /// 64x48 pixels at 1 MB, its depth at 2 MB.
+    fn machine(board: Board, recording: bool) -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.voodoo = Some(Voodoo::with_workers(board, 0));
+        assert!(attach(&mut cpu, 64, 48));
+        set_render_target(&mut cpu, 0x10_0000, 128, 64, 48);
+        set_depth_buffer(&mut cpu, 0x20_0000, 128);
+        clip_window(&mut cpu, 0, 0, 64, 48);
+        cpu.bus.voodoo.as_mut().unwrap().set_mirror(recording);
+        cpu
+    }
+
+    /// Modes that make a triangle send every set of parameters in turn,
+    /// in Glide's state and on the card.
+    fn set_modes(cpu: &mut Cpu, r: &mut Random) {
+        const SUBPIXEL: u32 = 1 << 26;
+        let path = r.next() & (ENTEXTUREMAP | SUBPIXEL | 3 << 5 | 3);
+        let depth = r.next() & (ENDEPTHBUFFER | WBUFFER) | r.pick(&[0, 7 << 5]);
+        let fbz = ENRECTCLIP | RGBWRMASK | ZAWRMASK | depth | 1 << 14;
+        let fog = r.next() & (ENFOGGING | FOG_ALPHA | FOG_Z);
+        let g = gc(cpu);
+        g.cc_requires_it_rgb = r.next() & 1 != 0;
+        g.ac_requires_it_alpha = r.next() & 1 != 0;
+        g.tmu_mask = r.next() & 3;
+        g.stw_hint = r.next() & 0x1F;
+        g.cull_mode = r.pick(&[CULL_DISABLE, CULL_NEGATIVE, CULL_POSITIVE]);
+        (g.fbz_color_path, g.fbz_mode, g.fog_mode) = (path, fbz, fog);
+        hw::write(cpu, ALL, FBZ_COLOR_PATH, path);
+        hw::write(cpu, ALL, FBZ_MODE, fbz);
+        hw::write(cpu, ALL, FOG_MODE, fog);
+    }
+
+    /// A triangle handed to the card whole leaves it as its register
+    /// writes do: the fixed point values, the registers and the memory,
+    /// what the OpenGL renderer is told to draw, and the emulated time.
+    /// With each set of parameters, each culling, one and two texture
+    /// units, and odd floats among the vertices.
+    #[test]
+    fn a_whole_triangle_leaves_the_card_as_its_writes_do() {
+        for (board, recording) in [
+            (Board::Banshee, false),
+            (Board::Voodoo3, false),
+            (Board::Voodoo3, true),
+        ] {
+            let mut r = Random(0x1234_5678);
+            let (mut whole, mut written) = (machine(board, recording), machine(board, recording));
+            let mut sets = std::collections::BTreeSet::new();
+            let (mut drawn, mut culled) = (0u64, 0);
+            for batch in 0..400 {
+                let modes = r.0;
+                set_modes(&mut whole, &mut Random(modes));
+                set_modes(&mut written, &mut r);
+                for _ in 0..8 {
+                    let [a, b, c] = std::array::from_fn(|_| r.vertex());
+                    let t = set_up_triangle(&mut written, &a, &b, &c);
+                    assert_eq!(draw_triangle(&mut whole, &a, &b, &c), t.is_some());
+                    let Some(t) = t else {
+                        culled += 1;
+                        continue;
+                    };
+                    hw::write_triangle(&mut written, &t);
+                    drawn += 1;
+                    sets.insert(params(gc(&mut whole)));
+                    let [x, y] = [&whole, &written].map(|c| c.bus.voodoo.as_ref().unwrap());
+                    assert_eq!(iterators(x), iterators(y), "{a:?} {b:?} {c:?}");
+                    assert_eq!(x.reg, y.reg, "{a:?} {b:?} {c:?}");
+                }
+                if batch % 50 != 49 {
+                    continue;
+                }
+                assert_eq!(whole.bus.clock.now_ns(), written.bus.clock.now_ns());
+                let [x, y] = [&mut whole, &mut written].map(|c| {
+                    let v = c.bus.voodoo.as_mut().unwrap();
+                    let commands = recording.then(|| commands(v));
+                    let mut w = Writer::default();
+                    v.save(&mut w);
+                    (commands, w.buf)
+                });
+                assert!(x.0 == y.0, "{board:?}: the commands to OpenGL");
+                assert!(x.1 == y.1, "{board:?}: the card's state");
+            }
+            // Both ways ran, over most sets of parameters.
+            let count = |c: &Cpu, what: &str| {
+                let v = c.bus.voodoo.as_ref().unwrap();
+                v.describe(Now::default())[what].as_u64().unwrap()
+            };
+            assert!(drawn > 1000 && culled > 500, "{drawn} drawn, {culled} not");
+            assert_eq!(count(&whole, "whole_triangles"), drawn);
+            assert_eq!(count(&written, "whole_triangles"), 0);
+            assert_eq!(count(&written, "write_runs"), drawn);
+            assert!(sets.len() > 40, "{} sets of parameters", sets.len());
+        }
+    }
 }

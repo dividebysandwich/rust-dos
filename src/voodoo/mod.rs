@@ -68,6 +68,7 @@ pub mod banshee;
 pub mod blit;
 pub mod chip;
 pub mod cmdfifo;
+pub mod float_triangle;
 #[cfg(feature = "voodoo-gl")]
 pub mod gl;
 pub mod gpu;
@@ -739,6 +740,9 @@ pub struct Voodoo {
     pub(crate) bus_writes: u64,
     runs: u64,
     run_writes: u64,
+    /// Triangles drawn whole (`float_triangle`), without the writes that
+    /// would make them.
+    whole_triangles: u64,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -884,6 +888,7 @@ impl Voodoo {
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
+            whole_triangles: 0,
             software_picture: true,
             mirror: watch::WatchedRefCell::new(None),
             gpu_reads: false,
@@ -2825,6 +2830,7 @@ impl Voodoo {
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["whole_triangles"] = self.whole_triangles.into();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v
     }

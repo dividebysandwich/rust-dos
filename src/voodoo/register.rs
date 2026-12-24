@@ -12,7 +12,7 @@ use super::chip::fields;
 use super::{Effect, LOG_IGNORED, Now, Voodoo};
 
 /// A 24-bit signed value in the low bits.
-fn s24(data: u32) -> i32 {
+pub(super) fn s24(data: u32) -> i32 {
     ((data << 8) as i32) >> 8
 }
 
