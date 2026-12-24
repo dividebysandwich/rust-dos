@@ -1732,6 +1732,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 dos_data::write_cds(&mut cpu.bus, drive);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
             } else {
+                crate::ultrasnd::looked_for(cpu, &path);
                 cpu.set_cpu_flag(CpuFlags::CF, true);
                 cpu.set_ax(0x03); // Path not found
             }
@@ -1792,6 +1793,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         _ => Asked::Write,
                     };
                     file_trouble::failed(cpu, asked, &filename, code as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
             }
@@ -2954,6 +2956,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         _ => Asked::Write,
                     };
                     file_trouble::failed(cpu, asked, &filename, e as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     set_result(cpu, Err(e));
                 }
             }

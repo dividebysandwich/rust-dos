@@ -110,6 +110,11 @@ pub struct Mpu401 {
     /// The channels whose notes don't reach the synthesizer (the
     /// visualizer's), a bit each.
     mute: u16,
+    /// Why there is no synthesizer, where there should be one, until a
+    /// program plays a note.
+    lacks: Option<String>,
+    /// The same once one has, for the frontend to show.
+    unheard: Option<String>,
 }
 
 impl Default for Mpu401 {
@@ -131,6 +136,8 @@ impl Mpu401 {
             synth: Synth::None,
             held: [[0; 128]; 16],
             mute: 0,
+            lacks: None,
+            unheard: None,
         }
     }
 
@@ -142,6 +149,20 @@ impl Mpu401 {
     /// Play nothing.
     pub fn remove_synth(&mut self) {
         self.synth = Synth::None;
+        self.lacks = None;
+        self.unheard = None;
+    }
+
+    /// Play nothing, though something should: `why` is for the user once
+    /// a program plays a note.
+    pub fn lack_synth(&mut self, why: String) {
+        self.remove_synth();
+        self.lacks = Some(why);
+    }
+
+    /// Why the notes a program has begun to play aren't heard, once.
+    pub fn take_unheard(&mut self) -> Option<String> {
+        self.unheard.take()
     }
 
     /// Which synthesizer plays: "soundfont", "gus", "mt32", "sc55", "host"
@@ -337,6 +358,9 @@ impl Mpu401 {
         if note_on && self.mute >> ch & 1 != 0 {
             return;
         }
+        if note_on && self.lacks.is_some() {
+            self.unheard = self.lacks.take();
+        }
         self.synth.message(status, d1, d2);
     }
 
@@ -395,7 +419,7 @@ impl Mpu401 {
 }
 
 // The synthesizer is the host's; `after_load` tells it what it missed.
-rust_dos_savestate::state_fields!(Mpu401 { read_buf, status, data, have, in_sysex, sysex, shadow } skip { synth, held, mute });
+rust_dos_savestate::state_fields!(Mpu401 { read_buf, status, data, have, in_sysex, sysex, shadow } skip { synth, held, mute, lacks, unheard });
 
 #[cfg(test)]
 mod tests {

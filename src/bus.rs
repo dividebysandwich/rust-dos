@@ -483,6 +483,9 @@ pub struct Bus {
     pub serial: crate::serial::Serial,
     /// The drive with the built-in Ultrasound software, if any.
     ultrasnd_drive: Option<u8>,
+    /// The program (its PSP) last told that it lacks the Ultrasound's
+    /// patches (`ultrasnd::looked_for`).
+    pub ultrasnd_lacked: Option<u16>,
     /// The CD drive playing audio tracks, for MSCDEX.
     pub cdaudio: crate::cdrom::audio::CdPlayer,
     /// The time disk access takes, and the drives' noises.
