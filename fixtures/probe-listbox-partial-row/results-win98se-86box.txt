@@ -1,0 +1,735 @@
+GetVersion C0000A04
+no border, whole rows, height 100
+  client 200 by 96, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 96
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 1, 2, 10, gave 6, 7, 15, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCURSEL 1: row 1's right edge 800000, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 5): selected 5, caret 5, top row 0
+  Down from row 5: selected 6, caret 6, top row 1
+  WM_PAINT with a DC: clip box 2 0 0 200 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+no border, LBS_NOINTEGRALHEIGHT, height 100
+  client 200 by 100, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 1, 2, 10, gave 6, 7, 15, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCURSEL 1: row 1's right edge 800000, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 6): selected 6, caret 6, top row 0
+  Down from row 5: selected 6, caret 6, top row 1
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+client edge, scroll bar, LBS_NOINTEGRALHEIGHT, height 100
+  client 180 by 96, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -42 -42 258 258
+    WM_CTLCOLORLISTBOX clip 2 0 0 180 96
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 1, 2, 10, gave 6, 7, 15, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCURSEL 1: row 1's right edge 800000, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 5): selected 5, caret 5, top row 0
+  Down from row 5: selected 6, caret 6, top row 1
+  WM_PAINT with a DC: clip box 2 0 0 180 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FF00FF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 180 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FF00FF
+LBS_NOSEL, LBS_NOINTEGRALHEIGHT, height 100
+  client 196 by 96, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -42 -42 258 258
+    WM_CTLCOLORLISTBOX clip 2 0 0 196 96
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 1, 2, 10, gave 6, 7, 15, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCURSEL 1: row 1's right edge FFFFFF, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 5): selected 5, caret 5, top row 0
+  Down from row 5: selected 6, caret 6, top row 1
+  WM_PAINT with a DC: clip box 2 0 0 196 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FF00FF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 196 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FF00FF
+LBS_OWNERDRAWFIXED, LBS_NOINTEGRALHEIGHT, height 100
+    WM_MEASUREITEM item 0 type 2 height 16
+  client 200 by 100, item height 20
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 80 200 100 clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 5 action 1 item 0 80 200 100 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 2 item 0 80 200 100 clip 2 0 0 200 100
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+    WM_DRAWITEM 1 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 80 200 100 clip 2 0 0 200 100
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 6 action 1 item 0 60 200 80 clip 2 0 60 200 100
+    WM_DRAWITEM 7 action 1 item 0 80 200 100 clip 2 0 60 200 100
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 60
+    WM_DRAWITEM 1 action 1 item 0 20 200 40 clip 2 0 0 200 60
+    WM_DRAWITEM 2 action 1 item 0 40 200 60 clip 2 0 0 200 60
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 80 200 100 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 60 200 80 clip 2 0 60 200 100
+    WM_DRAWITEM 6 action 1 item 0 80 200 100 clip 2 0 60 200 100
+    WM_DRAWITEM 6 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 40
+    WM_DRAWITEM 1 action 1 item 0 20 200 40 clip 2 0 0 200 40
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 10 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 11 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 2 item 0 80 200 100 clip 2 0 0 200 100
+  LB_SETCURSEL of row 5, 6, 14: top row 1, 2, 10, gave 5, 6, 14, LB_GETCURSEL 5, 6, 14
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+  LB_SETCARETINDEX, FALSE of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+  LB_SETCARETINDEX, TRUE of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+  LB_SETSEL of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 2 item 0 20 200 40 clip 2 0 0 200 100
+  LB_SETCURSEL 1: row 1's right edge 008000, row 2's 008000, highlight 800000
+    WM_DRAWITEM 1 action 4 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 4 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 2 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+  click on the bottom line (row 4): selected 4, caret 4, top row 0
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 100 200 120 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 100 200 120 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 80 200 100 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
+  Down from row 4: selected 5, caret 5, top row 1
+    WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel 008000
+    WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 20 200 40 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 60 200 80 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 80 200 100 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 80 200 100 clip 2 0 0 200 100
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel 008000
+LBS_OWNERDRAWFIXED, client edge, LBS_NOINTEGRALHEIGHT, height 100
+    WM_MEASUREITEM item 0 type 2 height 16
+  client 196 by 96, item height 20
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -42 -42 258 258
+    WM_CTLCOLORLISTBOX clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 80 196 100 clip 2 0 0 196 96
+  shown: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 76 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 76 196 96
+    WM_DRAWITEM 4 action 2 item 0 60 196 80 clip 2 0 0 196 96
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+    WM_DRAWITEM 1 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 0 196 96
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 5 action 1 item 0 40 196 60 clip 2 0 56 196 96
+    WM_DRAWITEM 6 action 1 item 0 60 196 80 clip 2 0 56 196 96
+    WM_DRAWITEM 7 action 1 item 0 80 196 100 clip 2 0 56 196 96
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 60
+    WM_DRAWITEM 1 action 1 item 0 20 196 40 clip 2 0 0 196 60
+    WM_DRAWITEM 2 action 1 item 0 40 196 60 clip 2 0 0 196 60
+    WM_DRAWITEM 4 action 2 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 76 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 76 196 96
+    WM_DRAWITEM 4 action 2 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 20
+    WM_DRAWITEM 4 action 2 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 40 196 60 clip 2 0 56 196 96
+    WM_DRAWITEM 5 action 1 item 0 60 196 80 clip 2 0 56 196 96
+    WM_DRAWITEM 6 action 1 item 0 80 196 100 clip 2 0 56 196 96
+    WM_DRAWITEM 5 action 2 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 40
+    WM_DRAWITEM 1 action 1 item 0 20 196 40 clip 2 0 0 196 40
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 10 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 11 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 12 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 13 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 14 action 1 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 13 action 2 item 0 60 196 80 clip 2 0 0 196 96
+  LB_SETCURSEL of row 4, 5, 13: top row 1, 2, 10, gave 4, 5, 13, LB_GETCURSEL 4, 5, 13
+    WM_DRAWITEM 0 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+  LB_SETCARETINDEX, FALSE of row 4, 5, 13: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+  LB_SETCARETINDEX, TRUE of row 4, 5, 13: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+  LB_SETSEL of row 4, 5, 13: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 2 item 0 20 196 40 clip 2 0 0 196 96
+  LB_SETCURSEL 1: row 1's right edge 008000, row 2's 008000, highlight 800000
+    WM_DRAWITEM 1 action 4 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 4 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 2 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 2 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+  click on the bottom line (row 4): selected 4, caret 4, top row 0
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 2 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 2 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 2 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 2 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 76 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 76 196 96
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+  Down from row 3: selected 4, caret 4, top row 1
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+  WM_PAINT with a DC: clip box 2 0 0 196 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FF00FF
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 1 action 1 item 0 0 196 20 clip 2 0 0 196 96
+    WM_DRAWITEM 2 action 1 item 0 20 196 40 clip 2 0 0 196 96
+    WM_DRAWITEM 3 action 1 item 0 40 196 60 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 1 item 0 60 196 80 clip 2 0 0 196 96
+    WM_DRAWITEM 5 action 1 item 0 80 196 100 clip 2 0 0 196 96
+    WM_DRAWITEM 4 action 4 item 0 60 196 80 clip 2 0 0 196 96
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 196 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FF00FF
+LBS_MULTICOLUMN, LBS_NOINTEGRALHEIGHT, height 100
+  client 200 by 100, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 6
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 6, 6, 12, gave 6, 7, 15, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCURSEL 1: row 1's right edge FFFFFF, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 6): selected 1, caret 1, top row 0
+  Down from row 5: selected 6, caret 6, top row 6
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+WS_CLIPSIBLINGS, LBS_NOINTEGRALHEIGHT, height 100
+  client 200 by 100, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 1, 2, 10, gave 6, 7, 15, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCURSEL 1: row 1's right edge 800000, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 6): selected 6, caret 6, top row 0
+  Down from row 5: selected 6, caret 6, top row 1
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+LBS_EXTENDEDSEL, LBS_NOINTEGRALHEIGHT, height 100
+  client 200 by 100, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 0
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 1, 2, 10, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 1, 9, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETSEL of row 6, 7, 15: top row 0, 1, 9, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCURSEL 1: row 1's right edge FFFFFF, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 6): selected 6, caret 6, top row 0
+  Down from row 5: selected 7, caret 7, top row 2
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+LBS_EXTENDEDSEL, whole rows, height 96
+  client 200 by 96, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 96
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 0
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 1, 2, 10, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 1, 2, 10, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETSEL of row 6, 7, 15: top row 1, 2, 10, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCURSEL 1: row 1's right edge FFFFFF, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 5): selected 5, caret 5, top row 0
+  Down from row 5: selected 6, caret 6, top row 1
+  WM_PAINT with a DC: clip box 2 0 0 200 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 96, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+LBS_MULTIPLESEL, LBS_NOINTEGRALHEIGHT, height 100
+  client 200 by 100, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 0
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 1, 2, 10, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 1, 9, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETSEL of row 6, 7, 15: top row 0, 1, 9, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCURSEL 1: row 1's right edge FFFFFF, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 6): selected 6, caret 6, top row 0
+  Down from row 5: selected 7, caret 7, top row 2
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+LBS_EXTENDEDSEL, LBS_MULTICOLUMN, height 100
+  client 200 by 100, item height 16
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 0
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+  LB_SETCURSEL of row 6, 7, 15: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+  LB_SETCARETINDEX, FALSE of row 6, 7, 15: top row 6, 6, 12, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCARETINDEX, TRUE of row 6, 7, 15: top row 0, 0, 12, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETSEL of row 6, 7, 15: top row 0, 0, 12, gave 0, 0, 0, LB_GETCURSEL 6, 7, 15
+  LB_SETCURSEL 1: row 1's right edge 800000, row 2's FFFFFF, highlight 800000
+  click on the bottom line (row 6): selected 15, caret 15, top row 0
+  Down from row 5: selected 16, caret 16, top row 12
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel FFFFFF
+LBS_EXTENDEDSEL, LBS_OWNERDRAWVARIABLE, height 100
+    WM_MEASUREITEM item 0 type 2 height 16
+  client 200 by 100, item height 20
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 0
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 3 action 1 item 0 0 200 16 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 16 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 36 200 52 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 52 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 8 action 1 item 0 88 200 108 clip 2 0 0 200 100
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  LB_SETCURSEL of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 80 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 80 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 10 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 11 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  LB_SETCARETINDEX, FALSE of row 5, 6, 14: top row 1, 2, 10, gave 0, 0, 0, LB_GETCURSEL 5, 6, 14
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 10 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 11 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  LB_SETCARETINDEX, TRUE of row 5, 6, 14: top row 0, 2, 10, gave 0, 0, 0, LB_GETCURSEL 5, 6, 14
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 10 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 11 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  LB_SETSEL of row 5, 6, 14: top row 0, 2, 10, gave 0, 0, 0, LB_GETCURSEL 5, 6, 14
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  LB_SETCURSEL 1: row 1's right edge 008000, row 2's 008000, highlight 800000
+    WM_DRAWITEM 14 action 4 item 0 252 200 272 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 4 item 0 252 200 272 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+  click on the bottom line (row 4): selected 5, caret 5, top row 0
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 108 200 128 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 108 200 128 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
+  Down from row 4: selected 6, caret 6, top row 2
+    WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel 008000
+    WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 4 item 0 72 200 92 clip 2 0 0 200 100
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel 008000
+LBS_OWNERDRAWVARIABLE, height 100
+    WM_MEASUREITEM item 0 type 2 height 16
+  client 200 by 100, item height 20
+  GetDC's clip 1 0 0 0 0
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 260 260
+    WM_CTLCOLORLISTBOX clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+  shown: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 80 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 2 item 0 72 200 88 clip 2 0 0 200 100
+  last row selected: drawn outside: under 0, over 0, left 0, right 0
+  top row 1
+    WM_DRAWITEM 1 action 1 item 0 0 200 16 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 16 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 36 200 52 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 52 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 0 200 100
+  all painted again: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 3 action 1 item 0 0 200 16 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 16 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 36 200 52 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 52 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 8 action 1 item 0 88 200 108 clip 2 0 0 200 100
+  scrolled: drawn outside: under 0, over 0, left 0, right 0
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 80 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 2 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 20
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 7 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 2 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 10 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 11 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 12 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 13 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 15 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 14 action 2 item 0 72 200 92 clip 2 0 0 200 100
+  LB_SETCURSEL of row 5, 6, 14: top row 1, 2, 10, gave 5, 6, 14, LB_GETCURSEL 5, 6, 14
+    WM_DRAWITEM 0 action 1 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 36 200 56 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 56 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+  LB_SETCARETINDEX, FALSE of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+  LB_SETCARETINDEX, TRUE of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+  LB_SETSEL of row 5, 6, 14: top row 0, 0, 0, gave -1, -1, -1, LB_GETCURSEL 0, 0, 0
+    WM_DRAWITEM 0 action 2 item 0 0 200 20 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 2 item 0 20 200 36 clip 2 0 0 200 100
+  LB_SETCURSEL 1: row 1's right edge 008000, row 2's 008000, highlight 800000
+    WM_DRAWITEM 1 action 4 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 4 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 2 item 0 20 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+  click on the bottom line (row 4): selected 5, caret 5, top row 0
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 4 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 2 item 0 72 200 92 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 2 item 0 92 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 80 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 80 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+  Down from row 4: selected 5, caret 5, top row 1
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 0 200 16 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 16 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 36 200 52 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 52 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+  WM_PAINT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel 008000
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 1 action 1 item 0 0 200 16 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 1 item 0 16 200 36 clip 2 0 0 200 100
+    WM_DRAWITEM 3 action 1 item 0 36 200 52 clip 2 0 0 200 100
+    WM_DRAWITEM 4 action 1 item 0 52 200 72 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 1 item 0 72 200 88 clip 2 0 0 200 100
+    WM_DRAWITEM 6 action 1 item 0 88 200 108 clip 2 0 0 200 100
+    WM_DRAWITEM 5 action 4 item 0 72 200 88 clip 2 0 0 200 100
+  WM_PRINTCLIENT with a DC: clip box 2 0 0 200 100, clip region 1, font kept 1, colors 000000 FFFFFF
+    drawn under the client area: 0, first pixel 008000
+done
