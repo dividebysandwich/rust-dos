@@ -463,6 +463,8 @@ fn main() -> Result<ExitCode, String> {
     let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
+    let server = dbg.server().map(|(_, addr)| addr);
+    run_lock::keep_machine_from_servers(&args, config.run_lock.as_ref(), server);
     dbg.display = display.renderer().to_string();
     dbg.display_gl = display.gl_context();
     // The keys a game's profile presses, as last stepped in deterministic
@@ -2922,6 +2924,12 @@ fn main() -> Result<ExitCode, String> {
         for notice in cpu.bus.net.take_notices() {
             cpu.bus.log_string(&format!("[LAN] {}", notice));
             osd.show(notice);
+        }
+        for (refused, shown) in cpu.bus.net.take_refused() {
+            cpu.bus.log_string(&format!("[NET] {}", refused));
+            if shown {
+                osd.remark(refused);
+            }
         }
         // RetroAchievements: the site's answers, what to tell the player,
         // the leaderboards being attempted, and a token to keep.
