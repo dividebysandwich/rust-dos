@@ -481,6 +481,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A refused load leaves no disk made of a folder that the system
+    /// doesn't have as one, though the state's did.
+    #[test]
+    fn a_refused_load_leaves_a_folder_a_folder() {
+        let dir = crate::test_dir::path("refused-folder");
+        std::fs::create_dir_all(dir.join("shared")).unwrap();
+        std::fs::write(dir.join("shared/README.TXT"), b"shared").unwrap();
+        let file = dir.join("slot.state");
+        let [one, two] = ["disk1.img", "disk2.img"].map(|name| dir.join(name));
+        std::fs::write(&one, booter(1)).unwrap();
+        std::fs::write(&two, booter(2)).unwrap();
+        let folder = |cpu: &mut Cpu| {
+            let kind = crate::disk::DriveKind::HardDisk;
+            let opts = crate::disk::MountOptions { kind, ..Default::default() };
+            cpu.bus.mount_drive(3, &dir.join("shared"), opts, false).unwrap();
+        };
+        let mut first = Cpu::new(std::path::PathBuf::from("."));
+        first.bus.set_cycles_per_ms(1000);
+        first.load_shell();
+        folder(&mut first);
+        first.bus.mount_drive(UNIT_0, &two, Default::default(), false).unwrap();
+        crate::exec::run_command_line(&mut first, "BOOT -l A");
+        assert!(first.bus.disk.bios_image(3).is_some(), "the folder is a disk");
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+
+        let mut cpu = booted_from(&[&one], Default::default());
+        folder(&mut cpu);
+        assert!(cpu.bus.disk.bios_image(3).is_none());
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert!(cpu.bus.disk.bios_image(3).is_none());
+        drop(cpu);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A state of a write-protected disk doesn't replace what was written
+    /// to its image since.
+    #[test]
+    fn a_state_of_a_write_protected_disk_replaces_nothing() {
+        let dir = crate::test_dir::path("state-protected");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, image) = (dir.join("slot.state"), dir.join("disk.img"));
+        std::fs::write(&image, booter(1)).unwrap();
+        let opts = |read_only| crate::disk::MountOptions { read_only, ..Default::default() };
+        let first = booted_from(&[&image], opts(true));
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let mut cpu = booted_from(&[&image], opts(false));
+        load_with_disks(&mut cpu, &state, &file).unwrap();
+        write_sector(&cpu, 0xD1);
+        drop(cpu);
+        let mut cpu = booted_from(&[&image], opts(false));
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert_eq!(sector(&cpu), 0xD1);
+        drop(cpu);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Two setups over one image, each with its own overlay folder: a state
     /// of the first doesn't replace what the second changed. The first's
     /// folder takes its state again after it was moved, and the second

@@ -437,18 +437,7 @@ impl Delta {
     /// back to it.
     pub fn snapshot_to(&self, dest: &Path) -> Result<(), String> {
         let error = |e: std::io::Error| error(dest, e);
-        if let Some(file) = self.file.borrow().as_ref().filter(|_| self.writable)
-            && self.tag.get() == [0; 16]
-        {
-            // Without one, only its path tells whose snapshots these are.
-            let mut tag = [0u8; 16];
-            if getrandom::fill(&mut tag).is_ok() {
-                self.tag.set(tag);
-                if write_all_at(file, 0, &self.header()).is_err() {
-                    self.tag.set([0; 16]);
-                }
-            }
-        }
+        self.give_number();
         let partial = with_suffix(dest, ".partial");
         let copied = match self.file.borrow().is_some() {
             true => hostfs::copy(&self.path, &partial).map(drop),
@@ -461,6 +450,26 @@ impl Delta {
             return Err(error(e));
         }
         hostfs::rename(&partial, dest).map_err(error)
+    }
+
+    /// Give the delta file its number (`TAG`), if it has none and there is
+    /// room: nothing else in the file changes. Without one, only its path
+    /// tells whose snapshots are of it.
+    fn give_number(&self) {
+        let file = self.file.borrow();
+        let Some(file) = file.as_ref().filter(|_| self.writable && self.tag.get() == [0; 16])
+        else {
+            return;
+        };
+        let mut path = [0u8; 2];
+        let mut tag = [0u8; 16];
+        if read_exact_at(file, BASE_PATH as u64, &mut path).is_ok()
+            && BASE_PATH + 2 + u16::from_le_bytes(path) as usize <= TAG
+            && getrandom::fill(&mut tag).is_ok()
+            && write_all_at(file, TAG as u64, &tag).is_ok()
+        {
+            self.tag.set(tag);
+        }
     }
 
     /// Whether the delta file at `path` (one `snapshot_to` wrote) is of
@@ -754,6 +763,43 @@ mod tests {
         let delta = Delta::open(&base, &path, true).unwrap();
         assert_eq!(read(&delta, 2 * BLOCK as u64, 512), before[2 * BLOCK..2 * BLOCK + 512]);
         assert_eq!(read(&delta, 3 * BLOCK as u64, 512), vec![0xCC; 512]);
+    }
+
+    /// The first snapshot gives a delta file its number, and changes nothing
+    /// else in it. The number tells its snapshots from another's, and stays
+    /// its own when the snapshot of another goes into it.
+    #[test]
+    fn a_delta_file_has_a_number_of_its_own() {
+        let dir = scratch("number");
+        let base = image(&dir, 2 * BLOCK);
+        let [one, two] = ["one.rdelta", "two.rdelta"].map(|name| dir.join(name));
+        let open = |path: &Path| Delta::open(&base, path, false).unwrap();
+        for path in [&one, &two] {
+            let delta = open(path);
+            assert!(delta.is_empty());
+            delta.write_at(0, &[0xAA; 512]).unwrap();
+        }
+        let before = std::fs::read(&one).unwrap();
+        let snapshot = dir.join("state.rdelta");
+        open(&one).snapshot_to(&snapshot).unwrap();
+        let mut after = std::fs::read(&one).unwrap();
+        assert_ne!(after, before);
+        after[TAG..COMMITTING].fill(0);
+        assert_eq!(after, before);
+
+        let moved = dir.join("moved.rdelta");
+        std::fs::rename(&one, &moved).unwrap();
+        assert!(open(&moved).is_of(&snapshot));
+        assert!(!open(&two).is_of(&snapshot));
+        open(&two).restore(&snapshot).unwrap();
+        assert!(!open(&two).is_of(&snapshot));
+
+        // One that another run made since isn't empty.
+        let late = open(&dir.join("late.rdelta"));
+        std::fs::copy(&moved, dir.join("late.rdelta")).unwrap();
+        assert!(!late.is_empty());
+        drop(late);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A snapshot is the disk as it was when it was taken, whatever is
