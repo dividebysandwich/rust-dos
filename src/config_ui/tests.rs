@@ -5856,10 +5856,9 @@ fn a_game_that_only_installs_asks_for_its_program() {
     let mut ui = opened(&host);
     assert!(!ui.show_unfinished("quake", &mut host), "its installer still runs");
     host.running = false;
-    host.launched.clear();
-    assert!(ui.show_unfinished("quake", &mut host));
+    assert!(ui.show_unfinished("quake", &mut host), "a batch file that only copied");
     ui.key(UiKey::Char('i'), &mut host);
-    assert_eq!(host.launched, ["quake"], "I runs the installer again");
+    assert_eq!(host.launched, ["quake", "quake"], "I runs the installer again");
     host.running = false;
     host.launched.clear();
     host.unfinished = Some(vec![]);
