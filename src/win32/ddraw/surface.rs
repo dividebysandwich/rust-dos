@@ -2082,6 +2082,9 @@ pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // flags (`fixtures/probe-flip-pending`).
         let wait = s.caps[0] & DDSCAPS_TEXTURE != 0 && display::flips_hold_video_memory(cpu)
             || waits(vtable, flags, DDLOCK_WAIT, DDLOCK_DONOTWAIT);
+        // A Lock that fails leaves no address
+        // (`fixtures/probe-flip-pending`).
+        cpu.bus.guest_write_32(desc_at + 0x24, 0);
         return still_to_show(cpu, until, wait);
     }
     // A surface in video memory is settled by `address`. One in system
@@ -2251,10 +2254,11 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
 /// it fails with DDERR_WASSTILLDRAWING, unless the thread does nothing but
 /// call again (`display::Polls`); then, as with `wait`, the thread waits
 /// until `until` and the call runs again, standing for the polls until
-/// then. A Lock that waits hasn't taken the surface yet, so another
-/// thread's flip doesn't fail for it (`fixtures/probe-flip-pending`). It
-/// waits again if there is a new flip by then, which takes a thread of a
-/// higher priority that flips before this one runs.
+/// then. No flip of another thread fails on the real cards while a Lock
+/// waits (`fixtures/probe-flip-pending`), so a Lock here takes the surface
+/// only after its wait. It waits again if there is a new flip by then,
+/// which takes a thread of a higher priority that flips before this one
+/// runs.
 fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);

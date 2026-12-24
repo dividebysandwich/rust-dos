@@ -998,10 +998,11 @@ fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
 }
 
 /// After WaitForVerticalBlank(DDWAITVB_BLOCKEND) the flip before it has
-/// shown, with no call after that refused or held, though the display has
-/// yet to take its picture (`display::picture_pending`). The Voodoo3's
-/// driver lets go of the surfaces as soon as the retrace has begun
-/// (`fixtures/probe-flip-pending`).
+/// shown here, with no call after that refused or held, though the display
+/// has yet to take its picture (`display::picture_pending`). The Voodoo3's
+/// driver lets go of the surfaces when the retrace has begun or up to
+/// 0.5 ms later. The ViRGE's still refuses them then, which the S3 doesn't
+/// here (`fixtures/probe-flip-pending`).
 #[test]
 fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
     use FlipCard::{S3, ToadForce, Voodoo3};
@@ -1033,6 +1034,48 @@ fn shown_after(until: u32, cards: &[FlipCard]) {
         run_until_done(&mut cpu, data);
         let got = results(&mut cpu, data, 12);
         assert_eq!(got[6..], [0; 6], "{card:?}, waited for {until}");
+    }
+}
+
+/// On the Voodoo3 a flip made as a retrace begins is still to show until
+/// the next one, 13.3 ms later at 75 Hz. A Lock refused for it leaves 0 as
+/// the surface's address (`fixtures/probe-flip-pending`).
+#[test]
+fn a_flip_made_in_the_retrace_holds_lock_for_a_frame() {
+    const DDLOCK_WAIT: u32 = 1;
+    const ADDRESS: u32 = LOCKED + 0x24;
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, ADDRESS, 0xA5A5_A5A5);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let wait = [Arg::I(DDWAITVB_BLOCKBEGIN), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        for flags in [0, DDLOCK_WAIT] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        finish(a, l)
+    });
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let mut cpu = machine_with_card("flip_in_retrace", program.clone(), card);
+        let mut times = Vec::new();
+        for calls in 1..=2 {
+            run_flip_queue(&mut cpu, data, calls, &mut times);
+            let refused = peek(&cpu, data + ADDRESS) == 0;
+            assert_eq!(refused, calls == 1, "{card:?}: Lock {calls}");
+        }
+        let got = results(&mut cpu, data, 10);
+        assert_eq!(got[6..], [0, 0, DDERR_WASSTILLDRAWING, 0], "{card:?}");
+        let frame = cpu.bus.vga.timing().frame_ns();
+        let held = times[1] - times[0];
+        assert!((frame * 9 / 10..=frame).contains(&held), "{card:?}: {held} ns");
     }
 }
 
@@ -1113,8 +1156,9 @@ fn beside_the_chain_program() -> (Vec<u8>, u32) {
 /// While a flip is still to show, the Voodoo3's driver holds the surfaces
 /// in video memory beside the chain as well: Lock of a plain one is
 /// refused, and of a texture waits, without DDLOCK_WAIT too. GetDC of the
-/// back buffer waits as well (`fixtures/probe-flip-pending`). The ToadForce
-/// holds the chain's buffers alone, and the S3 none (`held_by_flip`).
+/// back buffer waits as well (`fixtures/probe-flip-pending`, through each
+/// interface). The ToadForce holds the chain's buffers alone, and the S3
+/// none (`held_by_flip`).
 #[test]
 fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
     let refused = DDERR_WASSTILLDRAWING;

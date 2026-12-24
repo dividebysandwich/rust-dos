@@ -155,13 +155,14 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 
 /// The primary surface flipped at the retrace: that shows from the next
 /// frame, and takes the buffer at `offset` of video memory off the screen
-/// when the retrace before that frame begins.
+/// when the next retrace begins. To Lock on the Voodoo3 a flip made during
+/// a retrace is still to show until the one after it, a whole frame later
+/// (`fixtures/probe-flip-pending`).
 pub fn flipped(cpu: &mut Cpu, offset: u32) {
     let (timing, now) = timing(cpu);
-    let at = timing.next_display(now);
     let display = &mut state(cpu).display;
-    display.flip_at = at;
-    *display.leaving = (offset, timing.next_retrace(now).min(at));
+    display.flip_at = timing.next_display(now);
+    *display.leaving = (offset, timing.next_retrace(now));
     display.flip_polls = Default::default();
 }
 
@@ -188,10 +189,9 @@ pub fn leaving(cpu: &mut Cpu) -> Option<(u32, u64)> {
 /// refuses the second (`fixtures/probe-flip-pending`). Here the queue
 /// holds one, and the second waits: the display goes over to a flip's
 /// buffer at once, so of two flips in a frame it would never show the
-/// first. The Banshee, the Voodoo3's forerunner with a driver of the same
-/// family, counts as one, and so does the ToadForce: it stands for
-/// GeForce-class cards, which weren't probed, and the Voodoo3 is the
-/// nearest card that was.
+/// first. The Banshee and the ToadForce, which stands for GeForce-class
+/// cards, do as the Voodoo3 does. Neither was probed: that is a judgement,
+/// as the Voodoo3 is the nearest card that was.
 pub fn flips_always_wait(cpu: &Cpu) -> bool {
     screen::is_card(cpu) || screen::is_toadforce(cpu)
 }
