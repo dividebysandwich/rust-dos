@@ -85,7 +85,7 @@ static void box(HDC dc, int l, int t, int r, int b) {
     FillRect(dc, &rect, GetStockObject(BLACK_BRUSH));
 }
 
-#define CASES 18
+#define CASES 21
 static LPCSTR names[CASES] = {
     "nothing drawn",
     "GetDC, FillRect wholly under",
@@ -105,6 +105,9 @@ static LPCSTR names[CASES] = {
     "BitBlt from a memory DC wholly under",
     "TextOut wholly under",
     "GetWindowDC, FillRect of (60,60)-(70,70) of the window",
+    "ExtFloodFill from beside, of the white around too",
+    "ExtFloodFill inside a black frame beside",
+    "Rectangle beside, 5 pixels from the window",
 };
 
 /* The window lies over client (50,50)-(150,130) of the frame, or of
@@ -217,6 +220,22 @@ static void one(int n, DWORD style, LPCSTR kind) {
     case 17:
         dc = GetWindowDC(frame);
         box(dc, 60, 60, 70, 70);
+        ReleaseDC(frame, dc);
+        break;
+    case 18: case 19:
+        dc = GetDC(frame);
+        if (n == 19) {
+            RECT r;
+            SetRect(&r, 10, 10, 31, 31);
+            FrameRect(dc, &r, GetStockObject(BLACK_BRUSH));
+        }
+        SelectObject(dc, GetStockObject(GRAY_BRUSH));
+        ExtFloodFill(dc, 20, 20, RGB(255, 255, 255), FLOODFILLSURFACE);
+        ReleaseDC(frame, dc);
+        break;
+    case 20:
+        dc = GetDC(frame);
+        Rectangle(dc, 20, 60, 45, 70);
         ReleaseDC(frame, dc);
         break;
     case 11:

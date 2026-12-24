@@ -10,7 +10,7 @@ they stayed half gray after it closed (#678).
 
 `savebits.c` is a Win32 program. It lays a popup window over client
 (50,50)-(150,130) of another window of its own, draws something in that
-other window in one of 18 ways, hides the popup, and takes no message until
+other window in one of 21 ways, hides the popup, and takes no message until
 it has read the update region. For each way it writes to
 `C:\PRB\SAVEBITS.TXT`:
 
@@ -45,6 +45,13 @@ The last two show a real menu and say what WM_PAINTs come after it.
   window's own DC that isn't released.
 - What was drawn before the popup shows, or beside it, doesn't count.
   Neither does GetPixel.
+- ExtFloodFill counts too, by the bounds of what it filled: a fill all
+  around the popup makes the popup's whole place stale, though none of it
+  was drawn there.
+- Two cases weren't the same in each of three runs, the FillRect partly
+  under the popup and the one with GetWindowDC. The popup's whole place
+  needed painting in some, as if its pixels hadn't been kept. The log is
+  the third run's.
 - EnableWindow and SetWindowText of a button under it leave the button and
   its parent an update region, so the button paints itself again.
 - A menu is the same: a FillRect under it brings a WM_PAINT for the
@@ -55,8 +62,6 @@ The last two show a real menu and say what WM_PAINTs come after it.
 - Each piece that is drawn counts for itself, and more than 16 pieces
   become the rectangle around them. So the two rectangles of one DC are
   two pieces of the update region there.
-- A FillRect that is partly under the popup leaves only its own part. On
-  Windows 98 SE the whole popup's place needs painting then.
 - The text's bounds are the text's own. On Windows 98 SE they are 10 and
   20 pixels wider at the sides.
 - Where the window needs painting, its pixels are still the popup's when

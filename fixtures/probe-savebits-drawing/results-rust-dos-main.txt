@@ -18,6 +18,9 @@ SAVEBITS, GetPixel under: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, BitBlt from a memory DC wholly under: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, TextOut wholly under: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, GetWindowDC, FillRect of (60,60)-(70,70) of the window: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, ExtFloodFill from beside, of the white around too: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, ExtFloodFill inside a black frame beside: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, Rectangle beside, 5 pixels from the window: update region 1 (0,0)-(0,0) pixel FFFFFF
 plain, nothing drawn: update region 2 (50,50)-(150,130) pixel C0C0C0
 plain, GetDC, FillRect wholly under: update region 2 (50,50)-(150,130) pixel C0C0C0
 a menu, nothing drawn: WM_PAINT of nothing

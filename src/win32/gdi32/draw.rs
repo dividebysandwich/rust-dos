@@ -51,6 +51,24 @@ enum Load {
     Unread,
 }
 
+/// A function draws within `bounds`, in the DC's device coordinates: a
+/// menu or a dialog over a window's DC hears of it.
+fn drew(cpu: &mut Cpu, hdc: u32, bounds: Rect) {
+    use crate::win32::user32::paint;
+
+    if !paint::keeps_bits(cpu) {
+        return;
+    }
+    let Some(dc) = gdi(cpu).dc(hdc).filter(|dc| dc.kind == dc::WINDOW) else {
+        return;
+    };
+    let (hwnd, flags) = (dc.hwnd, dc.flags);
+    if let Some(place) = dc::place(cpu, hdc) {
+        let at = bounds.offset(place.origin.0, place.origin.1);
+        paint::drew_under(cpu, hwnd, flags, at);
+    }
+}
+
 impl Canvas {
     /// Load what the DC `hdc` draws on within `bounds`, a rectangle in
     /// device coordinates. None if it can't draw or nothing of `bounds`
@@ -82,12 +100,8 @@ impl Canvas {
     }
 
     fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
-        let (kind, hwnd, flags) = gdi(cpu).dc(hdc).map(|dc| (dc.kind, dc.hwnd, dc.flags))?;
         let place = dc::place(cpu, hdc)?;
-        if kind == dc::WINDOW {
-            let (ox, oy) = place.origin;
-            crate::win32::user32::paint::drew_under(cpu, hwnd, flags, bounds.offset(ox, oy));
-        }
+        drew(cpu, hdc, bounds);
         Canvas::open_place(cpu, hdc, bounds, load, place)
     }
 
@@ -1168,7 +1182,13 @@ pub(super) fn rectangle_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<
     if r.width() < 1 || r.height() < 1 {
         return Some(TRUE);
     }
-    let Some(mut c) = Canvas::open(cpu, hdc, r.inflate(16, 16)) else {
+    // Only a wide pen draws outside the rectangle. The canvas's bounds
+    // also say what is stale under a menu (`paint::drew_under`).
+    let pen_width = gdi(cpu)
+        .pen(dc.attrs.pen)
+        .map_or(1, |p| dc.width_to_device(p.width));
+    let extra = if pen_width > 1 { pen_width.min(16) } else { 0 };
+    let Some(mut c) = Canvas::open(cpu, hdc, r.inflate(extra, extra)) else {
         return Some(TRUE);
     };
     let rop2 = dc.attrs.rop2;
@@ -4100,6 +4120,7 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
     let (w, h) = dc::device_size(cpu, &dc);
+    // It draws in what the fill finds, which `drew` tells the saved bits.
     let Some(mut c) = Canvas::open_to_read(cpu, hdc, Rect::new(-w, -h, 2 * w, 2 * h)) else {
         return Some(FALSE);
     };
@@ -4131,12 +4152,16 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         spots.push((px, py));
         stack.extend([(px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)]);
     }
+    let mut filled = Rect::new(sx, sy, sx + 1, sy + 1);
     for (px, py) in spots {
+        filled = filled.union(&Rect::new(px, py, px + 1, py + 1));
         if let Some(v) = fill.value_at(px, py) {
             c.plot(px, py, v, dc::R2_COPYPEN);
         }
     }
+    let (ox, oy) = c.origin;
     c.close(cpu);
+    drew(cpu, hdc, filled.offset(-ox, -oy));
     Some(TRUE)
 }
 

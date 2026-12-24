@@ -281,6 +281,11 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
     }
 }
 
+/// Whether any menu or dialog that shows has kept the screen under it.
+pub(crate) fn keeps_bits(cpu: &mut Cpu) -> bool {
+    !user(cpu).saved_bits.is_empty()
+}
+
 /// A DC of the window `hwnd`, with GetDCEx's `flags`, draws within `at`
 /// on the screen. Where a menu or a dialog with saved bits covers it, the
 /// pixels don't get there, so the kept ones are stale. Windows 98 SE goes
@@ -292,14 +297,18 @@ pub(crate) fn drew_under(cpu: &mut Cpu, hwnd: u32, flags: u32, at: Rect) {
     // one rectangle from the start.
     const PIECES: usize = 16;
     let state = user(cpu);
-    if state.saved_bits.is_empty() || hwnd == 0 || hwnd == DESKTOP || !state.is_visible(hwnd) {
+    if hwnd == 0 || hwnd == DESKTOP || !state.is_visible(hwnd) {
         return;
     }
-    let mut at = at.intersect(&if flags & DCX_WINDOW != 0 {
-        state.screen_rect(hwnd)
+    // A DC with DCX_PARENTCLIP draws beside its window too, anywhere in
+    // the parent (`visible_region`).
+    let mut at = if flags & DCX_PARENTCLIP != 0 {
+        at
+    } else if flags & DCX_WINDOW != 0 {
+        at.intersect(&state.screen_rect(hwnd))
     } else {
-        state.screen_client(hwnd)
-    });
+        at.intersect(&state.screen_client(hwnd))
+    };
     let mut h = hwnd;
     while let Some(w) = state.window(h)
         && w.style & WS_CHILD != 0
@@ -308,9 +317,16 @@ pub(crate) fn drew_under(cpu: &mut Cpu, hwnd: u32, flags: u32, at: Rect) {
         h = w.parent;
         at = at.intersect(&state.screen_client(h));
     }
+    let before: Vec<usize> = state
+        .saved_bits
+        .iter()
+        .map(|s| s.stale.rects.len())
+        .collect();
     stale_bits_under(state, hwnd, &Region::from_rect(at));
-    for s in &mut state.saved_bits {
-        if s.stale.rects.len() > PIECES {
+    // Only where this drawing added a piece: a region that had more
+    // already, as from a window's shape, stays as it is.
+    for (s, before) in state.saved_bits.iter_mut().zip(before) {
+        if s.stale.rects.len() > PIECES.max(before) {
             s.stale = Region::from_rect(s.stale.bounds());
         }
     }
@@ -4073,6 +4089,15 @@ mod tests {
         assert_eq!(stale(button, None, all, false), Rect::new(60, 72, 140, 98));
         assert!(stale(frame, None, small, true).is_empty());
         assert!(stale(popup, None, all, false).is_empty());
+        // A DC with DCX_PARENTCLIP draws beside its window too.
+        drew_under(&mut cpu, button, DCX_CACHE | DCX_PARENTCLIP, all);
+        assert_eq!(user(&mut cpu).saved_bits[0].stale.bounds(), over);
+        // Drawing beside the popup leaves a stale region of many pieces.
+        let spot = |i: i32| Rect::new(52 + 4 * i, 52, 54 + 4 * i, 54);
+        let spots = (0..17).fold(Region::new(), |r, i| r.or_rect(&spot(i)));
+        user(&mut cpu).saved_bits[0].stale = spots;
+        drew_under(&mut cpu, frame, DCX_CACHE, beside);
+        assert_eq!(user(&mut cpu).saved_bits[0].stale.rects.len(), 17);
     }
 
     /// The glyph `glyph` on a 16 by 14 caption button, a line a row.
