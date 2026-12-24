@@ -41,6 +41,7 @@ pub mod metafile;
 pub mod outlines;
 pub mod palette;
 pub mod print;
+mod raster_charsets;
 pub mod record;
 #[cfg(test)]
 mod record_tests;
