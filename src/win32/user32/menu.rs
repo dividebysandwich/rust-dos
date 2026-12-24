@@ -1564,8 +1564,9 @@ fn split_tab(text: &[u8]) -> (&[u8], Option<&[u8]>) {
 /// What `\a` in a resource script's MENUITEM leaves in an item's text: on
 /// a popup menu, what follows ends at the right end of the column that the
 /// text before the tabs is in. The item's width counts the whole text, 08h
-/// included. On a bar, one at the start of the text isn't shown and moves
-/// nothing. So does Windows 98 SE (fixtures/probe-menu-right-text).
+/// included. On a bar, one at the start of the text isn't shown and doesn't
+/// move the item to the right end. So does Windows 98 SE
+/// (fixtures/probe-menu-right-text).
 const ALIGN_RIGHT: u8 = 8;
 
 /// The parts of a popup item's text before a tab that go to the left and,

@@ -31,17 +31,26 @@ measures the popup while it is open, and Escape closes it.
   The item's width counts its whole text, the 08h included.
 - A popup item that starts with 08h shows nothing.
 - On a menu bar, an 08h at the start of an item's text isn't shown and
-  doesn't move the item to the right end. MF_HELP does. An 08h inside the
-  text shows a box.
+  doesn't move the item to the right end. MF_HELP does.
+- With `Edit^x` on a bar, nothing shows after "Edit". The text left of it
+  runs on to column 27 instead of 21, so the "x" seems to end just left of
+  the item. "Help" comes 8 pixels later than after a plain "Edit".
+- A tab inside a bar item's text and what follows it aren't shown and take
+  no room.
 - GetMenuString gives the 08h back, also from the start of the text, and
   GetMenuState has no MF_HELP then.
 
 rust-dos differs in these points:
 
-- The 08h counts 2 pixels less for the width of a popup item.
+- In a popup menu, the text after an 08h ends 2 pixels further left, with
+  and without a tab in the menu.
+- A popup menu with an 08h and no tab is 2 pixels narrower, also when its
+  widest item has no 08h. The popup with neither wasn't measured on
+  Windows, so whether the 08h causes this isn't known.
 - A bar starts a pixel further left, with and without an 08h.
 - On a bar, the item after one that starts with 08h is 3 pixels nearer on
   Windows.
-- An 08h or a tab inside a bar's text takes other widths.
+- On a bar, an 08h or a tab inside an item's text and what follows it are
+  drawn after the text before it, and a tab and its text take room.
 
 An item with both a tab and an 08h wasn't measured on Windows.
