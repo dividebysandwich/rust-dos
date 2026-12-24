@@ -59,6 +59,28 @@ PATH C:\PRB\A B;C:\WINDOWS;C:\WINDOWS\COMMAND
 ONPATH -a b
   gives [C:\PRB\A B\ONPATH.EXE -a b]
   from [C:\PRB\A B\ONPATH.EXE]
+TAIL
+  tail []
+TAIL -a b
+  tail [ -a b]
+TAIL   -a  b
+  tail [ -a  b]
+"TAIL"  -a
+  tail [ -a]
+TAIL/x
+  tail [ /x]
+DEXEC A
+  gives [C:\PRB\CHILD.EXE   -a  b ]
+  from [C:\PRB\CHILD.EXE]
+DEXEC B
+  gives [C:\PRB\MYTOOL~1.EXE -a]
+  from [C:\PRB\MYTOOL~1.EXE]
+DEXEC C
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+DEXEC D
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
 == a console program
 CHILD
   gives [C:\PRB\CHILD.EXE]
@@ -120,3 +142,25 @@ PATH C:\PRB\A B;C:\WINDOWS;C:\WINDOWS\COMMAND
 ONPATH -a b
   gives [C:\PRB\A B\ONPATH.EXE -a b]
   from [C:\PRB\A B\ONPATH.EXE]
+TAIL
+  tail []
+TAIL -a b
+  tail [ -a b]
+TAIL   -a  b
+  tail [ -a  b]
+"TAIL"  -a
+  tail [ -a]
+TAIL/x
+  tail [ /x]
+DEXEC A
+  gives [C:\PRB\CHILD.EXE   -a  b ]
+  from [C:\PRB\CHILD.EXE]
+DEXEC B
+  gives [C:\PRB\MYTOOL~1.EXE -a]
+  from [C:\PRB\MYTOOL~1.EXE]
+DEXEC C
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+DEXEC D
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]

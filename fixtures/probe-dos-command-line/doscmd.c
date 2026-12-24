@@ -2,8 +2,10 @@
  * for names with and without quotes, on Windows 98 SE. The program copies
  * itself under several names, writes a batch file that starts the copies,
  * and runs it with COMMAND.COM /C. Each copy logs its command line and its
- * GetModuleFileNameA in brackets. Built twice: doscmd.exe for the GUI
- * subsystem and doscon.exe for a console, which COMMAND.COM waits for. */
+ * GetModuleFileNameA in brackets. TAIL.COM logs the command tail that a
+ * DOS program gets, and DEXEC.COM starts the copies as a DOS program does,
+ * with EXEC. Built twice: doscmd.exe for the GUI subsystem and
+ * doscon.exe for a console, which COMMAND.COM waits for. */
 #include <windows.h>
 
 static const char file[] = "C:\\PRB\\DOSCMD.TXT";
@@ -41,6 +43,15 @@ static const char *const lines[] = {
     "CD ..",
     "PATH C:\\PRB\\A B;C:\\WINDOWS;C:\\WINDOWS\\COMMAND",
     "ONPATH -a b",
+    "TAIL",
+    "TAIL -a b",
+    "TAIL   -a  b  ",
+    "\"TAIL\"  -a",
+    "TAIL/x",
+    "DEXEC A",
+    "DEXEC B",
+    "DEXEC C",
+    "DEXEC D",
 };
 
 void start(void)
@@ -49,7 +60,7 @@ void start(void)
         "CHILD.EXE", "My Tool (1).exe", "LongProgramName.exe",
         "A B\\CHILD.EXE", "A B\\My Tool (1).exe", "A B\\ONPATH.EXE",
     };
-    static char self[MAX_PATH], buf[1200], batch[4096], command[64];
+    static char self[MAX_PATH], buf[1200], batch[8192], command[64];
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     DWORD i, code;

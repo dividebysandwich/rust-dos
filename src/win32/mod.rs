@@ -1749,6 +1749,19 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     true
 }
 
+/// The Windows program just prepared was started by a DOS program, with
+/// EXEC, by the name `name` (`loader::dos_command_line`).
+pub fn started_by_exec(cpu: &mut Cpu, name: &str) {
+    if let Some(program) = &mut cpu.bus.win32.pending {
+        program.exec_name = Some(name.to_string());
+    }
+}
+
+/// The DOS path `path` with each name its 8.3 one.
+pub(crate) fn short_path(cpu: &Cpu, path: &str) -> String {
+    kernel32::path::short_path(cpu, path)
+}
+
 /// The DOS stub of a Windows program at least this long can be a program
 /// of its own (`stub_is_own_program`). Of about 2,700 Windows 3.1 and
 /// Win32 programs and DLLs from games and their setups, all but six have
@@ -2046,10 +2059,15 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
             let arguments = launcher::own_first(&tail, arguments.clone());
             format!("{} {}", program.path, arguments)
         }
+        // Its command tail has one blank before the arguments.
         (None, None) if program.win16 => {
-            format!("{}{}", program.path, loader::dos_command_tail(cpu))
+            let tail = loader::dos_command_tail(cpu);
+            let line = format!("{} {}", program.path, tail.trim());
+            line.trim_end().to_string()
         }
-        (None, None) => loader::dos_command_line(cpu, &program.path),
+        (None, None) => {
+            loader::dos_command_line(cpu, &program.path, program.exec_name.as_deref())
+        }
     }
 }
 

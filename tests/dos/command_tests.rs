@@ -709,6 +709,31 @@ fn a_program_named_in_quotes_runs_from_a_long_path() {
     assert_eq!(String::from_utf8_lossy(&tail), " \"a b\"");
 }
 
+/// A program's command tail is what follows its name, blanks before and
+/// after the arguments too, as on Windows 98 SE
+/// (fixtures/probe-dos-command-line).
+#[test]
+fn a_program_gets_its_arguments_as_they_were_typed() {
+    let base = scratch("raw_command_tail", &[]);
+    fs::write(base.join("T.COM"), [0xCD, 0x20]).unwrap();
+    for (line, given) in [
+        ("T", ""),
+        ("T -a b", " -a b"),
+        ("T   -a  b  ", "   -a  b  "),
+        ("\"T\"  -a", "  -a"),
+        ("T/x", "/x"),
+        ("CALL T  -a", "  -a"),
+    ] {
+        let mut cpu = Cpu::new(base.clone());
+        rust_dos::exec::run_command_line(&mut cpu, line);
+        let at = cpu.get_physical_addr(cpu.current_psp, 0x80);
+        let tail: Vec<u8> = (0..cpu.bus.read_8(at) as usize)
+            .map(|n| cpu.bus.read_8(at + 1 + n))
+            .collect();
+        assert_eq!(String::from_utf8_lossy(&tail), given, "{line}");
+    }
+}
+
 #[test]
 fn echo_prints_its_text_as_it_is() {
     let base = scratch("echo", &["c"]);

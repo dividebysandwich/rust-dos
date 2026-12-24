@@ -636,8 +636,12 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    let (cmd, redirect) = take_redirections(cmd);
+    let (typed, redirect) = split_redirections(cmd);
+    let cmd = typed.trim_end().to_string();
     let (command, args) = split_command(&cmd);
+    // What a program gets for its command tail has the blanks at the end
+    // of the line too.
+    let tail = &typed[cmd.len() - args.len()..];
     if names_nothing(cpu, command, args) {
         return;
     }
@@ -689,7 +693,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some((path, append)) = &redirect.output {
         create_output(&mut cpu.bus, path, *append);
     }
-    match start(cpu, command, args.trim(), false, false) {
+    match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
         Some(Started::Program) => redirect_program(cpu, &redirect),
         Some(Started::Batch) => {}
@@ -800,6 +804,12 @@ pub struct Redirections {
 /// A command line without its redirections (`>file`, `>>file`, `<file`),
 /// and them. What comes after a '|' is left out (see `split_pipes`).
 pub fn take_redirections(line: &str) -> (String, Redirections) {
+    let (rest, redirect) = split_redirections(line);
+    (rest.trim_end().to_string(), redirect)
+}
+
+/// `take_redirections`, with the blanks at the end of the line.
+fn split_redirections(line: &str) -> (String, Redirections) {
     let mut redirect = Redirections::default();
     let mut rest = String::new();
     let mut chars = line.chars().peekable();
@@ -827,7 +837,7 @@ pub fn take_redirections(line: &str) -> (String, Redirections) {
             _ => rest.push(c),
         }
     }
-    (rest.trim_end().to_string(), redirect)
+    (rest, redirect)
 }
 
 /// Where a built-in command's redirected output goes: into the file
@@ -931,9 +941,22 @@ pub fn call(cpu: &mut Cpu, line: &str) {
     if CommandDispatcher::new().dispatch(cpu, command, args) {
         return;
     }
-    if start(cpu, command, args.trim(), false, true).is_none() {
+    if start(cpu, command, args, false, true).is_none() {
         bad_command(cpu);
     }
+}
+
+/// The command tail a program gets for `args`, what follows its name on
+/// the command line: all of it as it was typed, blanks too, as COMMAND.COM
+/// of Windows 98 SE gives it (fixtures/probe-dos-command-line). Arguments
+/// that came without what set them off from the name get a blank.
+pub fn command_tail(args: &str) -> Vec<u8> {
+    let mut tail = crate::dosstr::to_bytes(args);
+    if tail.first().is_some_and(|c| !b" \t/=,;".contains(c)) {
+        tail.insert(0, b' ');
+    }
+    tail.truncate(126);
+    tail
 }
 
 /// Whether the command line that `split_command` split into `command`
@@ -964,16 +987,21 @@ pub fn bad_command(cpu: &mut Cpu) {
     }
 }
 
-/// `run_program`, and with `call` a batch file on top of the one running.
+/// `run_program`, with `args` as they follow the name on the line, and
+/// with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
     cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
-        return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);
+        return cpu
+            .start_batch_file(&path, command, args.trim(), call)
+            .then_some(Started::Batch);
     }
+    let short = crate::win32::short_path(cpu, &cpu.program_path(&path));
     if let Some(dispatch) = cpu.secondary.as_mut() {
-        // A secondary COMMAND.COM runs it with EXEC.
-        dispatch.exec = Some((path, args.to_string()));
+        // A secondary COMMAND.COM runs it with EXEC, by its full path in
+        // 8.3 names (fixtures/probe-dos-command-line).
+        dispatch.exec = Some((short, args.to_string()));
         return Some(Started::Program);
     }
     crate::shell::plant_transient(cpu);

@@ -358,12 +358,8 @@ fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {
     name.truncate(127);
     name.push(0);
     bus.guest_write_bytes(base + PATH as u32, &name);
-    let args = crate::dosstr::to_bytes(args.trim());
-    let mut tail = Vec::new();
-    if !args.is_empty() {
-        tail.push(b' ');
-        tail.extend(args.iter().take(125));
-    }
+    let args = crate::exec::command_tail(args);
+    let mut tail = args.clone();
     tail.insert(0, tail.len() as u8);
     tail.push(0x0D);
     bus.guest_write_bytes(base + TAIL as u32, &tail);

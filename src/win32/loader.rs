@@ -557,18 +557,28 @@ fn write_module_record(
 /// (fixtures/probe-dos-command-line): its path in 8.3 names, however it
 /// was typed, in quotes for a program of the GUI subsystem, and the PSP's
 /// command tail, or a blank when that is empty.
-pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
+///
+/// One that a DOS program starts with EXEC, by the name `exec_name`, gets
+/// that name as it is, and a GUI program its folder before a bare one.
+pub fn dos_command_line(cpu: &mut Cpu, path: &str, exec_name: Option<&str>) -> String {
     let gui = cpu.peek_program_file(path).is_some_and(|file| {
         pe::Headers::parse(&file).is_ok_and(|h| h.subsystem == pe::SUBSYSTEM_GUI)
     });
     let short = super::kernel32::path::short_path(cpu, path);
+    let name = match exec_name {
+        Some(name) if !gui || name.get(1..3) == Some(":\\") => name.to_string(),
+        Some(name) if !name.contains(['\\', '/', ':']) => {
+            format!("{}\\{}", directory_of(&short).trim_end_matches('\\'), name)
+        }
+        _ => short,
+    };
     let mut tail = dos_command_tail(cpu);
     if tail.is_empty() {
         tail.push(' ');
     }
     match gui {
-        true => format!("\"{short}\"{tail}"),
-        false => format!("{short}{tail}"),
+        true => format!("\"{name}\"{tail}"),
+        false => format!("{name}{tail}"),
     }
 }
 
@@ -2335,7 +2345,20 @@ mod tests {
         ] {
             let path = cpu.program_path(typed);
             cpu.set_command_tail(0x1000, arguments);
-            assert_eq!(super::dos_command_line(&mut cpu, &path), line, "{typed}");
+            let given = super::dos_command_line(&mut cpu, &path, None);
+            assert_eq!(given, line, "{typed}");
+        }
+        // Started with EXEC, DEXEC.COM's lines.
+        for (name, arguments, line) in [
+            ("C:\\MYTOOL~1.EXE", "   -a  b ", "\"C:\\MYTOOL~1.EXE\"   -a  b "),
+            ("mytool~1.exe", "", "\"C:\\mytool~1.exe\" "),
+            ("C:\\AB~1\\CHILD.EXE", " -a", "C:\\AB~1\\CHILD.EXE -a"),
+            ("a b\\child.exe", "", "a b\\child.exe "),
+        ] {
+            let path = cpu.program_path(name);
+            cpu.set_command_tail(0x1000, arguments);
+            let given = super::dos_command_line(&mut cpu, &path, Some(name));
+            assert_eq!(given, line, "{name}");
         }
         for typed in ["MYTOOL~1.EXE", "my tool (1).exe"] {
             let path = cpu.program_path(typed);
