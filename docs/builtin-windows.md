@@ -446,11 +446,12 @@ probes compared: shrinking, window regions, validating, frames,
 BeginPaint and DefWindowProc. A program that counts paint messages can
 see these differences:
 
-- A child shown in a visible parent also invalidates the parent over
-  the child on Windows, even with WS_CLIPCHILDREN. The built-in Windows
-  doesn't, so the parent gets one WM_PAINT fewer, and PeekMessage
-  filtered on the child finds the child's WM_PAINT, where on Windows
-  the parent's comes first.
+- A child shown in a visible parent with WS_CLIPCHILDREN also gives the
+  parent a WM_ERASEBKGND and a WM_PAINT on Windows, with nothing to draw
+  (`fixtures/probe-shown-child-erase`). The built-in Windows doesn't, so
+  the parent gets one WM_PAINT fewer, and PeekMessage filtered on the
+  child finds the child's WM_PAINT, where on Windows the parent's comes
+  first.
 - SetWindowPos with a redraw sends WM_NCPAINT and WM_ERASEBKGND at once
   on Windows and leaves a shrunk window nothing to paint. The built-in
   Windows invalidates the whole window and paints it later.
