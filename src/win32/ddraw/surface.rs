@@ -2240,10 +2240,8 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         return None;
     }
     if !display::flips_always_wait(cpu) {
-        // Only a call on that buffer asks for the flip, which can bring
-        // its end forward (`display::flip_pending`).
-        let (leaving, _) = display::leaving(cpu)?;
-        return (bits == leaving).then(|| display::flip_pending(cpu))?;
+        let (leaving, until) = display::leaving(cpu)?;
+        return (bits == leaving).then_some(until);
     }
     let (leaving, until) = display::leaving(cpu)?;
     if display::flips_hold_video_memory(cpu) {
@@ -2284,6 +2282,7 @@ fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);
     }
+    let until = display::flip_awaited(cpu, until);
     cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     super::directdraw::wait_until(cpu, until, DD_OK)
 }
@@ -2675,25 +2674,7 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
         }
         return Some(DD_OK);
     }
-    // A flip shown at a frame waits until the display has the picture of
-    // the last, whatever its flags on a card that refuses none. On the
-    // others it does so only if the last is still to show, and fails or
-    // waits as its flags say.
     let primary = s.is_primary();
-    // The ViRGE's driver flips at the retrace with DDFLIP_NOVSYNC too
-    // (`fixtures/probe-flip-pending`).
-    let vsync = flags & DDFLIP_NOVSYNC == 0 || !display::flips_always_wait(cpu);
-    let pending = display::flip_pending(cpu);
-    if primary
-        && vsync
-        && (always_waits || pending.is_some())
-        && let Some(taken) = display::picture_pending(cpu).max(pending)
-    {
-        // Flip runs again when the display has that picture: the call that
-        // ends the wait stands for the polls until then, the last of which
-        // flips.
-        return still_to_show(cpu, taken, wait || always_waits);
-    }
     // The pixels go round: each surface takes the next one's, and the
     // last the front buffer's.
     let order: Vec<u32> = match target_id {
@@ -2711,6 +2692,26 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
                 .surface(m)
                 .is_some_and(|s| s.memory == MEM_SYSTEM)
         });
+    // A flip shown at a frame waits until the display has the picture of
+    // the last, whatever its flags on a card that refuses none. On the
+    // others it does so only if the last is still to show, and fails or
+    // waits as its flags say, unless it is a copy: the ViRGE's driver
+    // takes two frames to make that and refuses none.
+    let always_waits = always_waits || copies && !display::flips_always_wait(cpu);
+    // The ViRGE's driver flips at the retrace with DDFLIP_NOVSYNC too
+    // (`fixtures/probe-flip-pending`).
+    let vsync = flags & DDFLIP_NOVSYNC == 0 || !display::flips_always_wait(cpu);
+    let pending = display::flip_pending(cpu);
+    if primary
+        && vsync
+        && (always_waits || pending.is_some())
+        && let Some(taken) = display::picture_pending(cpu).max(pending)
+    {
+        // Flip runs again when the display has that picture: the call that
+        // ends the wait stands for the polls until then, the last of which
+        // flips.
+        return still_to_show(cpu, taken, wait || always_waits);
+    }
     // A flip of the primary surface is a frame, which the frame rate cap
     // may hold back (`frame_held`): one waiting for the retrace shows
     // from the next frame of the display, one without it at once.
@@ -2722,8 +2723,7 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
             Err(until) => return frame_held(cpu, until),
         };
         if vsync {
-            // A copy takes no buffer off the screen.
-            display::flipped(cpu, if copies { display::NO_BUFFER } else { s.bits });
+            display::flipped(cpu, s.bits, copies);
         }
         crate::win32::pace::shown(cpu, at);
         cpu.bus.vga.page_flips += 1;
@@ -2884,7 +2884,7 @@ pub fn flip_to_gdi_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     (s.memory, s.bits) = a;
                 }
                 if refuses {
-                    display::flipped(cpu, a.1);
+                    display::flipped(cpu, a.1, false);
                 }
             }
         }

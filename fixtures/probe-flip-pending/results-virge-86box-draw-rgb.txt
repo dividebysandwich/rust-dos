@@ -11,46 +11,174 @@ a texture = 00000000
 a surface in system memory = 00000000
 blits after a flip
   after 1 Flip(20):
-    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 17 to 10091 us, mean 437
+    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 16 to 10101 us, mean 437
   after 1 Flip(20):
     Blt(WAIT) from the back buffer to a plain surface: 00000000 x24, 16 to 18 us, mean 16
   after 1 Flip(20):
-    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 16 to 18 us, mean 16
+    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 16 to 17 us, mean 16
   after 1 Flip(20):
     Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 16 to 17 us, mean 16
   after 1 Flip(20):
-    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 26 to 8964 us, mean 398
+    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 26 to 8969 us, mean 398
   after 1 Flip(20):
     Blt(DONOTWAIT) from the front to a plain surface: 00000000 x24, 16 to 18 us, mean 17
   after 1 Flip(20):
-    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 734 to 15740 us, mean 9678
+    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 692 to 15399 us, mean 8996
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 12 to 14 us, mean 13
+    BltFast(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 12 to 14 us, mean 12
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 12 to 14 us, mean 12
+    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 12 to 14 us, mean 13
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 760 to 15465 us, mean 8855
+    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 695 to 15404 us, mean 8797
   after 1 Flip(20):
-    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 766 to 15472 us, mean 9068
+    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 708 to 15393 us, mean 8806
   after 1 Flip(20):
-    IDirectDrawSurface BltFast(0) from system memory to the back buffer: 00000000 x24, 719 to 15475 us, mean 8655
+    IDirectDrawSurface BltFast(0) from system memory to the back buffer: 00000000 x24, 707 to 15420 us, mean 9431
   after 1 Flip(20):
-    GetBltStatus(CANBLT): 8876021C x24, 12 to 14 us, mean 13
+    GetBltStatus(CANBLT): 8876021C x24, 12 to 14 us, mean 12
   after 1 Flip(20):
-    GetBltStatus(ISBLTDONE): 00000000 x24, 8 to 9 us, mean 8
+    GetBltStatus(ISBLTDONE): 00000000 x24, 7 to 9 us, mean 7
   after 1 Flip(20):
-    GetBltStatus(CANBLT) of a plain surface: 00000000 x24, 7 to 9 us, mean 8
+    GetBltStatus(CANBLT) of a plain surface: 00000000 x24, 7 to 9 us, mean 7
 FlipToGDISurface
   after 1 Flip(20), 3 calls
-    FlipToGDISurface: 00000000 x24, 7 to 16174 us, mean 7738
-    Lock(DONOTWAIT) of the front: 00000000 x24, 15 to 16 us, mean 15
+    FlipToGDISurface: 00000000 x24, 6 to 15226 us, mean 6733
+    Lock(DONOTWAIT) of the front: 00000000 x24, 15 to 19 us, mean 15
     Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
 a flip that waits, made in the retrace
   after 0 Flip(20), 4 calls
-    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 224 to 16400 us, mean 7473
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 167 to 16342 us, mean 7000
     Flip(01): 00000000 x24, 73 to 78 us, mean 76
-    Lock(WAIT): 00000000 x24, 16458 to 16467 us, mean 16461
-    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 16383 to 16389 us, mean 16386
+    Lock(WAIT): 00000000 x24, 16459 to 16466 us, mean 16462
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 16383 to 16389 us, mean 16385
+a call before the retrace, and one after it
+  after 1 Flip(20), 3 calls
+    nothing: 00000000 x24, 5 to 6 us, mean 5
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 2264 to 16091 us, mean 8710
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+  after 1 Flip(20), 3 calls
+    GetFlipStatus(ISFLIPDONE): 8876021C x24, 12 to 14 us, mean 12
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 2241 to 16088 us, mean 8911
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+  after 1 Flip(20), 3 calls
+    GetFlipStatus(CANFLIP): 8876021C x24, 12 to 14 us, mean 13
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 1064 to 15480 us, mean 8765
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+  after 1 Flip(20), 3 calls
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 1069 to 15492 us, mean 8345
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+  after 1 Flip(20), 3 calls
+    Blt(DONOTWAIT): 8876021C x24, 19 to 21 us, mean 20
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 789 to 15493 us, mean 8342
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+  after 1 Flip(20), 3 calls
+    GetBltStatus(CANBLT): 8876021C x24, 12 to 14 us, mean 13
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 793 to 15499 us, mean 8355
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+  after 1 Flip(20), 3 calls
+    Lock(DONOTWAIT) of the front: 00000000 x24, 15 to 16 us, mean 15
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 781 to 15500 us, mean 8351
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+  after 1 Flip(20), 3 calls
+    Lock(DONOTWAIT) outside the chain: 00000000 x24, 15 to 16 us, mean 15
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 498 to 15186 us, mean 7946
+    Lock(DONOTWAIT): 8876021C x24, 18 to 22 us, mean 18
+  after 1 Flip(20), 3 calls
+    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 16 to 17 us, mean 16
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 794 to 15487 us, mean 8352
+    Lock(DONOTWAIT): 8876021C x24, 18 to 22 us, mean 18
+  after 1 Flip(20), 3 calls
+    Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 16 to 17 us, mean 16
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 797 to 15502 us, mean 8350
+    Lock(DONOTWAIT): 8876021C x24, 18 to 26 us, mean 19
+a call before the retrace, and one in it
+  after 1 Flip(20), 4 calls
+    nothing: 00000000 x24, 5 to 6 us, mean 5
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1316 to 16029 us, mean 8437
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    GetFlipStatus(ISFLIPDONE): 8876021C x24, 12 to 14 us, mean 12
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 425 to 16032 us, mean 8242
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    GetFlipStatus(CANFLIP): 8876021C x24, 12 to 14 us, mean 13
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1322 to 16017 us, mean 8436
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 14
+  after 1 Flip(20), 4 calls
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1319 to 16016 us, mean 8434
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    Blt(DONOTWAIT): 8876021C x24, 19 to 21 us, mean 20
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1303 to 16026 us, mean 8432
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+    Flip(20): 8876021C x24, 13 to 14 us, mean 13
+  after 1 Flip(20), 4 calls
+    GetBltStatus(CANBLT): 8876021C x24, 12 to 14 us, mean 13
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1320 to 15998 us, mean 8436
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    Lock(DONOTWAIT) of the front: 00000000 x24, 15 to 16 us, mean 15
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1325 to 16024 us, mean 8439
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    Lock(DONOTWAIT) outside the chain: 00000000 x24, 15 to 16 us, mean 15
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1281 to 16026 us, mean 8433
+    Lock(DONOTWAIT): 8876021C x24, 18 to 19 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 15 to 17 us, mean 16
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1320 to 16015 us, mean 8434
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+  after 1 Flip(20), 4 calls
+    Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 16 to 17 us, mean 16
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1320 to 16028 us, mean 8434
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+    Flip(20): 8876021C x24, 13 to 15 us, mean 13
+a call that waits from the start of a frame, and what is left of the retrace
+  after 0 Flip(20), 4 calls
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 244 to 16426 us, mean 6970
+    Flip(20): 00000000 x24, 18 to 25 us, mean 19
+    Lock(WAIT): 00000000 x24, 16443 to 16450 us, mean 16446
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 16455 to 16462 us, mean 16459
+  after 0 Flip(20), 4 calls
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 551 to 16143 us, mean 7890
+    Flip(20): 00000000 x24, 18 to 37 us, mean 19
+    Blt(WAIT): 00000000 x24, 16429 to 16460 us, mean 16446
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 16446 to 16462 us, mean 16458
+  after 0 Flip(20), 4 calls
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 263 to 15260 us, mean 7845
+    Flip(20): 00000000 x24, 18 to 42 us, mean 25
+    Flip(01): 00000000 x24, 16432 to 16460 us, mean 16448
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 16441 to 16455 us, mean 16451
+  after 0 Flip(20), 4 calls
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 559 to 15855 us, mean 7563
+    Flip(20): 00000000 x24, 24 to 32 us, mean 25
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 16356 to 16363 us, mean 16362
+    WaitForVerticalBlank(BLOCKEND): 00000000 x24, 65 to 67 us, mean 66
+a chain in system memory
+CreateSurface with 1 back buffers = 00000000
+  after 1 Flip(20), 3 calls
+    GetFlipStatus(ISFLIPDONE): 00000000 x24, 5 to 7 us, mean 6
+    Lock(DONOTWAIT) of the front: 00000000 x24, 17 to 20 us, mean 18
+    Lock(DONOTWAIT): 00000000 x24, 12 to 14 us, mean 13
+  after 1 Flip(20), 2 calls
+    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 211 to 213 us, mean 212
+    Blt(DONOTWAIT): 00000000 x24, 1404 to 1405 us, mean 1404
+  after 1 Flip(20):
+    Lock(0) of the front: 00000000 x24, 17 to 19 us, mean 17
+  nothing, then Flip(20)
+    first Flip(20): 00000000 x24, 35735 to 35825 us, mean 35757
+    second Flip: 00000000 x24, 35728 to 35838 us, mean 35754
+CreateSurface with 1 back buffers = 00000000
 QueryInterface(IDirect3D7) = 00000000
 Direct3D device: RGB Emulation
 Direct3D device: Direct3D HAL
@@ -60,19 +188,19 @@ render states set
 a scene = 00000000
 a scene
   after 0 Flip(20), 4 calls
-    BeginScene: 00000000 x24, 6 to 8 us, mean 6
-    DrawPrimitive: 00000000 x24, 10 to 13 us, mean 11
-    DrawPrimitive: 00000000 x24, 8 to 10 us, mean 9
-    EndScene: 00000000 x24, 179325 to 180123 us, mean 179422
+    BeginScene: 00000000 x24, 5 to 8 us, mean 6
+    DrawPrimitive: 00000000 x24, 10 to 12 us, mean 10
+    DrawPrimitive: 00000000 x24, 8 to 10 us, mean 8
+    EndScene: 00000000 x24, 179332 to 179514 us, mean 179398
   after 0 Flip(20), 2 calls
-    Clear: 00000000 x24, 15 to 18 us, mean 15
+    Clear: 00000000 x24, 15 to 17 us, mean 15
     Clear: 00000000 x24, 15 to 16 us, mean 15
   after 1 Flip(20), 4 calls
     BeginScene: 00000000 x24, 6 to 7 us, mean 6
     DrawPrimitive: 00000000 x24, 9 to 11 us, mean 10
-    DrawPrimitive: 00000000 x24, 8 to 9 us, mean 8
-    EndScene: 00000000 x24, 179884 to 195492 us, mean 186634
+    DrawPrimitive: 00000000 x24, 8 to 10 us, mean 8
+    EndScene: 00000000 x24, 180771 to 195210 us, mean 188924
   after 1 Flip(20), 2 calls
-    Clear: 00000000 x24, 1479 to 16178 us, mean 8618
+    Clear: 00000000 x24, 570 to 15278 us, mean 7418
     Clear: 00000000 x24, 15 to 16 us, mean 15
 done

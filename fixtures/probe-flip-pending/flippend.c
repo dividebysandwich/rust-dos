@@ -175,7 +175,7 @@ enum { NOTHING, CAN_FLIP, FLIP_DONE, LOCK_NOW, LOCK_WAIT, LOCK_PLAIN, BLT_NOW, B
        FRONT_DC, TEXTURE_DC, DEPTH_NOW, DEPTH_LOCK, TO_GDI, FROM_NOW, FROM_WAIT,
        FILL_FRONT, FILL_OTHER, FILL_MEMORY, FROM_FRONT, FROM_MEMORY, FAST_FROM, FAST_FRONT,
        FAST_MEMORY, OLD_BLT_MEMORY, OLD_FAST_MEMORY,
-       CAN_BLT, BLT_DONE, OTHER_CAN_BLT, RETRACE, FLIP_WAIT,
+       CAN_BLT, BLT_DONE, OTHER_CAN_BLT, RETRACE, RETRACE_END, FLIP_WAIT, FLIP_AGAIN,
        BEGIN_SCENE, DRAW, END_SCENE };
 static const char *const op_name[] = {
     "nothing", "GetFlipStatus(CANFLIP)", "GetFlipStatus(ISFLIPDONE)", "Lock(DONOTWAIT)",
@@ -198,7 +198,7 @@ static const char *const op_name[] = {
     "IDirectDrawSurface Blt(0) from system memory to the back buffer",
     "IDirectDrawSurface BltFast(0) from system memory to the back buffer",
     "GetBltStatus(CANBLT)", "GetBltStatus(ISBLTDONE)", "GetBltStatus(CANBLT) of a plain surface",
-    "WaitForVerticalBlank(BLOCKBEGIN)", "Flip(01)",
+    "WaitForVerticalBlank(BLOCKBEGIN)", "WaitForVerticalBlank(BLOCKEND)", "Flip(01)", "Flip(20)",
     "BeginScene", "DrawPrimitive", "EndScene" };
 
 static HRESULT op(int which)
@@ -268,7 +268,9 @@ static HRESULT op(int which)
     case BLT_DONE: return IDirectDrawSurface7_GetBltStatus(back, DDGBS_ISBLTDONE);
     case OTHER_CAN_BLT: return IDirectDrawSurface7_GetBltStatus(plain, DDGBS_CANBLT);
     case RETRACE: return IDirectDraw7_WaitForVerticalBlank(dd, DDWAITVB_BLOCKBEGIN, NULL);
+    case RETRACE_END: return IDirectDraw7_WaitForVerticalBlank(dd, DDWAITVB_BLOCKEND, NULL);
     case FLIP_WAIT: return flip(DDFLIP_WAIT);
+    case FLIP_AGAIN: return flip(DDFLIP_DONOTWAIT);
     case BEGIN_SCENE: return IDirect3DDevice7_BeginScene(dev);
     case DRAW: return quad();
     case END_SCENE: return IDirect3DDevice7_EndScene(dev);
@@ -562,6 +564,9 @@ static void refresh(void)
     say("    %d made in %lu us, %lu refused, the last answer %08lX", i, now() - t, tries, r);
 }
 
+/* Where `make_chain` puts the chain: 0, or DDSCAPS_SYSTEMMEMORY. */
+static DWORD chain_memory;
+
 static BOOL make_chain(DWORD backs)
 {
     DDSURFACEDESC2 d;
@@ -571,7 +576,8 @@ static BOOL make_chain(DWORD backs)
     d.dwSize = sizeof d;
     d.dwFlags = DDSD_CAPS | DDSD_BACKBUFFERCOUNT;
     d.ddsCaps.dwCaps =
-        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_3DDEVICE;
+        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX
+        | (chain_memory ? chain_memory : DDSCAPS_3DDEVICE);
     d.dwBackBufferCount = backs;
     r = IDirectDraw7_CreateSurface(dd, &d, &front, NULL);
     say("CreateSurface with %lu back buffers = %08lX", backs, r);
@@ -1099,14 +1105,23 @@ static void steps(int flips, const int *calls, int n)
 
 /* Part 11: blits that take the held buffer or another surface, what
  * GetBltStatus says of them, which buffer is held after FlipToGDISurface,
- * a flip that waits made in the retrace, and which call of a scene
- * waits. */
+ * a flip that waits made in the retrace, which calls before the retrace
+ * let the flip be done as it ends, a chain in system memory, and which
+ * call of a scene waits. */
 static void draws(void)
 {
     static const int in_scene[] = { BEGIN_SCENE, DRAW, DRAW, END_SCENE };
     static const int after_clear[] = { CLEAR, CLEAR };
     static const int gdi[] = { TO_GDI, FRONT_NOW, LOCK_NOW };
     static const int in_retrace[] = { RETRACE, FLIP_WAIT, LOCK_WAIT, RETRACE };
+    static const int asks[] = { NOTHING, FLIP_DONE, CAN_FLIP, LOCK_NOW, BLT_NOW, CAN_BLT,
+                                FRONT_NOW, OTHER_NOW, FILL_FRONT, FILL_OTHER };
+    static const int from_frame[] = { RETRACE_END, FLIP_AGAIN, LOCK_WAIT, RETRACE_END };
+    static const int from_frame_blt[] = { RETRACE_END, FLIP_AGAIN, BLT_WAIT, RETRACE_END };
+    static const int from_frame_flip[] = { RETRACE_END, FLIP_AGAIN, FLIP_WAIT, RETRACE_END };
+    static const int whole_frame[] = { RETRACE_END, FLIP_AGAIN, RETRACE, RETRACE_END };
+    static const int copied[] = { FLIP_DONE, FRONT_NOW, LOCK_NOW };
+    static const int copied_blts[] = { FILL_FRONT, BLT_NOW };
     int i;
     say("blits after a flip");
     for (i = FROM_NOW; i <= OTHER_CAN_BLT; i++)
@@ -1115,6 +1130,36 @@ static void draws(void)
     steps(1, gdi, 3);
     say("a flip that waits, made in the retrace");
     steps(0, in_retrace, 4);
+    say("a call before the retrace, and one after it");
+    for (i = 0; i < sizeof asks / sizeof *asks; i++) {
+        int calls[3] = { 0, RETRACE_END, LOCK_NOW };
+        calls[0] = asks[i];
+        steps(1, calls, 3);
+    }
+    say("a call before the retrace, and one in it");
+    for (i = 0; i < sizeof asks / sizeof *asks; i++) {
+        int calls[4] = { 0, RETRACE, LOCK_NOW, FLIP_AGAIN };
+        calls[0] = asks[i];
+        steps(1, calls, 4);
+    }
+    say("a call that waits from the start of a frame, and what is left of the retrace");
+    steps(0, from_frame, 4);
+    steps(0, from_frame_blt, 4);
+    steps(0, from_frame_flip, 4);
+    steps(0, whole_frame, 4);
+    say("a chain in system memory");
+    drop_chain();
+    chain_memory = DDSCAPS_SYSTEMMEMORY;
+    if (make_chain(1)) {
+        steps(1, copied, 3);
+        steps(1, copied_blts, 2);
+        drain(1, DDFLIP_DONOTWAIT, FRONT_LOCK);
+        pair(NOTHING, DDFLIP_DONOTWAIT);
+        drop_chain();
+    }
+    chain_memory = 0;
+    if (!make_chain(1))
+        return;
     if (!make_device())
         return;
     say("a scene");

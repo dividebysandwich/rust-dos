@@ -48,9 +48,12 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
     the back buffer, to the front one, to a plain surface, and from system
     memory. `GetBltStatus` after a flip. After a flip and
     `FlipToGDISurface`, `Lock` of the front and of the back buffer. A flip
-    that waits, made as a retrace begins, then `Lock`. Then a scene and two
-    calls of `Clear`, each call timed on its own, without a flip before them
-    and after one.
+    that waits, made as a retrace begins, then `Lock`. One call after a
+    flip, then `Lock` as the next retrace ends, or as it begins. A flip as a
+    frame starts and a call that waits for it, then how long the retrace
+    after it still takes. A flip chain in system memory. Then a scene and
+    two calls of `Clear`, each call timed on its own, without a flip before
+    them and after one.
 
 A fault ends the log with its address. `flippend rgb` takes the software
 Direct3D device, `flippend sync` runs only parts 8 and 9, `flippend more`
@@ -169,6 +172,17 @@ one:
   where one that doesn't wait is refused (part 10). `Lock` then waits 16.5
   ms, a whole frame, so a program that waits for the retrace, flips and
   draws shows a frame every second retrace.
+- **A call before the retrace doesn't let the flip be done sooner:** `Lock`
+  and the second flip are refused in that retrace and as it ends, whether
+  the program asked before it or not, and whatever it asked. The flip is
+  done sooner only for a call that waits as the retrace goes by.
+- **A wait that began at a frame's start** ends after the retrace has: the
+  next one's end is a whole frame away. The next retrace begins 16.36 ms
+  after the frame does and ends 0.07 ms later, and `Lock`, `Blt` and a flip
+  that wait take 16.44 ms.
+- **A flip of a chain in system memory** takes 35.7 ms and leaves nothing
+  pending: `GetFlipStatus`, `Lock` and `Blt` of both buffers go through at
+  once.
 
 The same probe on rust-dos's built-in Windows 98 SE, with `--deterministic
 --cycles 150000`: `results-CARD-rust-dos-main.txt` before the change that
@@ -203,7 +217,8 @@ still does otherwise:
   first flip after a mode change is made at once. The second flip is refused
   beside another thread's `Lock` too. With none pending, a flip that doesn't
   wait is made in the retrace and right after a blit, a `Clear` or a scene,
-  where the ViRGE's driver refuses most.
+  where the ViRGE's driver refuses most. A flip of a chain in system memory
+  returns at once, and the next one waits for the display to show it.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait 4 to 12 ms after

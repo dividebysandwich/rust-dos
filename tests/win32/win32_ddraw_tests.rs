@@ -1003,9 +1003,8 @@ fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
 /// (`display::picture_pending`). The Voodoo3's driver lets go of the
 /// surfaces when the retrace has begun or up to 0.5 ms later. The ViRGE's
 /// still refuses them then, until a frame after the flip was made, and so
-/// does the S3 here (`fixtures/probe-flip-pending`). The fill of the front
-/// buffer before the wait doesn't ask for the flip, and so doesn't bring
-/// its end forward.
+/// does the S3 here, also if the program asked for the flip before the wait
+/// (`fixtures/probe-flip-pending`).
 #[test]
 fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
     use FlipCard::{S3, ToadForce, Voodoo3};
@@ -1013,14 +1012,13 @@ fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
     for until in [DDWAITVB_BLOCKEND, DDWAITVB_BLOCKBEGIN] {
         shown_after(until, Voodoo3, [0; 7]);
         shown_after(until, ToadForce, [0; 7]);
-        shown_after(until, S3, [0, 0, 0, held, held, busy, held]);
+        shown_after(until, S3, [0, held, 0, held, held, busy, held]);
     }
 }
 
 fn shown_after(until: u32, card: FlipCard, answers: [u32; 7]) {
     let mut d = flip_chain_data();
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
-    put32(&mut d, FX, 100);
     put32(&mut d, LOCKED, 108);
     let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
         let mut c = Calls { next: 0 };
@@ -1028,9 +1026,7 @@ fn shown_after(until: u32, card: FlipCard, answers: [u32; 7]) {
         let get_back = [Arg::At(CAPS), Arg::At(BACK)];
         c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
         c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
-        let flags = Arg::I(DDBLT_COLORFILL);
-        let fill = [Arg::I(0), Arg::I(0), Arg::I(0), flags, Arg::At(FX)];
-        c.com(a, l, FRONT, S_BLT, &fill)?;
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
         let wait = [Arg::I(until), Arg::I(0)];
         c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
         c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
@@ -1108,12 +1104,11 @@ fn a_card_without_a_queue_refuses_the_second_flip() {
     assert_eq!(in_frames(&mut cpu, &times), [0, 0, 0, 0, 0, 0, 0, 1]);
 }
 
-/// The ViRGE's driver finds a flip done as the next retrace ends if the
-/// program asked before that retrace and goes on asking, and otherwise a
-/// frame after it was made (`fixtures/probe-flip-pending`). Here the flip
-/// is made in the middle of a frame.
+/// The ViRGE's driver lets a call that waits go on as the next retrace
+/// ends, sooner than a frame after the flip (`fixtures/probe-flip-pending`).
+/// Here the flip is made in the middle of a frame.
 #[test]
-fn a_flip_asked_about_before_the_retrace_is_done_after_it_on_the_s3() {
+fn a_call_that_waits_for_a_flip_goes_on_after_the_retrace_on_the_s3() {
     const SLEEP: usize = 3;
     let mut d = flip_chain_data();
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
@@ -2153,8 +2148,8 @@ const SYSTEM_FRAMES: [u32; 3] = [0x4433_2211, 0x8877_6655, 0xCCBB_AA99];
 
 /// Full screen with a flip chain in system memory with one back buffer:
 /// each of SYSTEM_FRAMES drawn in the back buffer and flipped, then the
-/// front buffer locked (described at FRONT_LOCKED), without a wait, and
-/// unlocked.
+/// front buffer locked (described at FRONT_LOCKED) and unlocked. No flag
+/// asks a call to wait.
 fn system_flip_chain_program() -> (Vec<u8>, u32) {
     let d = system_flip_chain_data(1);
     program(&[USER32, DDRAW], &d, |a, l| {
@@ -2169,8 +2164,9 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
         )?;
         for value in SYSTEM_FRAMES {
             draw_first_pixels(a, l, &mut c, BACK, value)?;
-            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
         }
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
         c.com(
             a,
             l,
@@ -2188,17 +2184,17 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
 /// memory copies the back buffer's pixels to the screen. Every flip
 /// shows the frame just drawn, the screen stays at the start of video
 /// memory, the back buffer in system memory, and the primary surface's
-/// Lock still gives the screen, at once, as the flip takes no buffer off
-/// it.
+/// Lock still gives the screen. Each flip is done when it returns, so none
+/// is refused, as with the ViRGE's driver (`fixtures/probe-flip-pending`).
 #[test]
 fn a_flip_chain_in_system_memory_shows_every_frame() {
     let (program, data) = system_flip_chain_program();
     let mut cpu = machine("system_flip_chain", program);
     run_until_done(&mut cpu, data);
     // The calls after CreateWindowExA's all succeed: 5 to make the chain
-    // and find the back buffer, 3 a frame, and the front buffer's Lock
-    // and Unlock.
-    assert_eq!(results(&mut cpu, data, 17)[1..], [0; 16]);
+    // and find the back buffer, 3 a frame, GetFlipStatus, and the front
+    // buffer's Lock and Unlock.
+    assert_eq!(results(&mut cpu, data, 18)[1..], [0; 17]);
     assert_eq!(cpu.bus.vbe.start, 0);
     let last = SYSTEM_FRAMES[SYSTEM_FRAMES.len() - 1];
     assert_eq!(cpu.bus.vbe.vram[..4], last.to_le_bytes());

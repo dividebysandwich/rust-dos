@@ -137,23 +137,34 @@ impl Polls {
 
 /// Until when the last flip of the primary surface is still to show, by
 /// the clock's nanoseconds, while it is. On the cards that refuse a second
-/// flip that is as the ViRGE's driver has it. It finds a flip done a frame
-/// after it was made, but one asked for before the retrace, over and over,
-/// as that retrace's blanking ends. A program that asks only after a wait
-/// for the retrace gets the whole frame (`fixtures/probe-flip-pending`).
+/// flip that is for as long as it holds its buffer.
 pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
-    let (timing, now) = timing(cpu);
+    if !flips_always_wait(cpu) {
+        return leaving(cpu).map(|(_, until)| until);
+    }
+    let at = state(cpu).display.flip_at;
+    (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
+}
+
+/// Until when a call that waits for the last flip waits, where that is to
+/// show until `until`. The ViRGE's driver finds a flip done a frame after
+/// it was made, or when a retrace has gone by as it looked: a call that
+/// waits from before the retrace sees that, and one that asks before the
+/// retrace and again in it or after it doesn't
+/// (`fixtures/probe-flip-pending`).
+pub fn flip_awaited(cpu: &mut Cpu, until: u64) -> u64 {
     if flips_always_wait(cpu) {
-        let at = state(cpu).display.flip_at;
-        return (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at);
+        return until;
     }
-    let (offset, mut until) = leaving(cpu)?;
+    let (timing, now) = timing(cpu);
     let next = timing.next_display(now);
-    if timing.next_retrace(now) < next && next < until {
-        until = next;
-        *state(cpu).display.leaving = (offset, until);
+    if timing.next_retrace(now) >= next {
+        return until;
     }
-    Some(until)
+    if let Some((offset, end)) = leaving(cpu) {
+        *state(cpu).display.leaving = (offset, end.min(next));
+    }
+    until.min(next + crate::timer::PICTURE_TAKEN_NS)
 }
 
 /// When the display has taken its picture of the last flip of the primary
@@ -167,10 +178,6 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
     (taken.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(taken)
 }
 
-/// No buffer's offset in video memory: `flipped`'s for a flip that takes
-/// none off the screen.
-pub const NO_BUFFER: u32 = u32::MAX;
-
 /// The primary surface flipped at the retrace: that shows from the next
 /// frame, and takes the buffer at `offset` of video memory off the screen
 /// when the next retrace begins. For a flip made during a retrace that is
@@ -178,12 +185,13 @@ pub const NO_BUFFER: u32 = u32::MAX;
 /// (`fixtures/probe-flip-pending`). The ToadForce lets go of the buffer as
 /// this retrace ends: no card like it was probed, and the longer wait
 /// would cost a game a frame. On an S3 it is a frame at most
-/// (`flip_pending`).
-pub fn flipped(cpu: &mut Cpu, offset: u32) {
+/// (`flip_awaited`), and a flip that `copies` a buffer in system memory to
+/// the screen is done when it returns.
+pub fn flipped(cpu: &mut Cpu, offset: u32, copies: bool) {
     let (timing, now) = timing(cpu);
     let at = timing.next_display(now);
     let until = if !flips_always_wait(cpu) {
-        now + timing.frame_ns()
+        if copies { 0 } else { now + timing.frame_ns() }
     } else if flips_hold_video_memory(cpu) {
         timing.next_retrace(now)
     } else {

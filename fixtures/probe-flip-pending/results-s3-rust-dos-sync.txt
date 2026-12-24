@@ -54,7 +54,7 @@ two threads
     second Flip while the Lock waits: 8876021C x95, 1 to 4 us, mean 2
     second Flip after the Lock: 00000000 x1, 4 to 4 us, mean 4
   Flip(20), Lock(WAIT) in a second thread, Flip(01) in the first
-    Lock(WAIT) in the second thread: 00000000 x96, 878 to 33168 us, mean 9909
+    Lock(WAIT) in the second thread: 00000000 x96, 882 to 33168 us, mean 25286
     second Flip while the Lock waits: 00000000 x95, 60 to 15585 us, mean 7961
-    second Flip after the Lock: 00000000 x1, 3 to 3 us, mean 3
+    second Flip after the Lock: 00000000 x1, 2 to 2 us, mean 2
 done
