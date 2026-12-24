@@ -3,9 +3,10 @@
 
 use crate::config::{MidiSynth, SoundConfig};
 use crate::cpu::Cpu;
+use crate::gus::builtin::INSTALLED;
 use crate::gus::patch::PatchBank;
 
-/// Install the configured sound hardware and the drive with the built-in
+/// Install the configured sound hardware and the drive with the
 /// Ultrasound software, advertise them in the BLASTER, ULTRASND and
 /// ULTRADIR environment variables, and give the MPU-401 its synthesizer.
 /// With the configuration in place (`old`), only the parts that changed
@@ -41,8 +42,13 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
         let blaster = sound.card().map(|sb| sb.blaster()).unwrap_or_default();
         cpu.set_env("BLASTER", &blaster);
     }
-    let gus = sound.ultrasound();
-    if changed(&|s| format!("{:?}", s.ultrasound().and_then(|g| g.drive)))
+    let gus = sound.ultrasound().map(crate::ultrasnd::installed);
+    // The user may have put the software in place, or taken it away, since
+    // the last time: its drive comes and goes with ULTRADIR.
+    let missing = sound.ultrasound().is_some_and(|g| g.builtin())
+        && gus.as_ref().is_some_and(|g| g.drive.is_none());
+    let moved = std::mem::replace(&mut cpu.bus.ultrasnd_missing, missing) != missing;
+    if (moved || changed(&|s| format!("{:?}", s.ultrasound().and_then(|g| g.drive))))
         && let Err(e) = cpu.bus.mount_ultrasnd(gus.as_ref().and_then(|g| g.drive))
     {
         warnings.push(format!("gusdrive: {}", e));
@@ -94,11 +100,6 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
         return warnings;
     }
     cpu.bus.mpu.remove_synth();
-    let soundfont = match sound.midisynth {
-        MidiSynth::SoundFont => true,
-        MidiSynth::Auto => sound.soundfont.is_some(),
-        MidiSynth::Gus | MidiSynth::Mt32 | MidiSynth::Sc55 | MidiSynth::Host | MidiSynth::None => false,
-    };
     if sound.midisynth == MidiSynth::Mt32 {
         match start_mt32(cpu, &sound) {
             Ok(what) => cpu.bus.log_string(&format!("[CONFIG] MIDI on the {}", what)),
@@ -117,38 +118,170 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
             Ok(name) => cpu.bus.log_string(&format!("[CONFIG] MIDI out of the host's port {}", name)),
             Err(e) => warnings.push(format!("midisynth=host: {}", e)),
         }
-    } else if soundfont {
-        match &sound.soundfont {
-            Some(path) => match cpu.bus.mpu.load_soundfont(path) {
-                Ok(()) => cpu
-                    .bus
-                    .log_string(&format!("[CONFIG] General MIDI with SoundFont {}", path.display())),
-                Err(e) => warnings.push(format!("soundfont: {}", e)),
-            },
-            None => warnings.push("midisynth=soundfont needs a soundfont setting".to_string()),
-        }
     } else if sound.midisynth != MidiSynth::None {
-        // The built-in patches whether or not their drive is there.
-        let bank = if sound.gus.builtin() {
-            Ok((PatchBank::builtin(), "built into rust-dos".to_string()))
-        } else {
-            crate::ultrasnd::patch_bank(&cpu.bus.disk, &sound.gus.ultradir()).map(|(bank, dir)| (bank, format!("in {}", dir)))
-        };
-        match bank {
-            Ok((bank, place)) => {
+        match general_midi(cpu, &sound, &mut warnings) {
+            Ok(what) => cpu
+                .bus
+                .log_string(&format!("[CONFIG] General MIDI with {}", what)),
+            Err(why) => {
                 cpu.bus
-                    .log_string(&format!("[CONFIG] General MIDI with the Ultrasound patches {}", place));
-                cpu.bus.mpu.load_gus_patches(bank);
+                    .log_string(&format!("[CONFIG] No General MIDI synthesizer ({})", why));
+                cpu.bus.mpu.lack_synth(NO_SYNTH, GET_SYNTH);
             }
-            Err(e) if sound.midisynth == MidiSynth::Gus => warnings.push(format!("midisynth=gus: {}", e)),
-            Err(e) => cpu.bus.log_string(&format!(
-                "[CONFIG] No General MIDI synthesizer (no soundfont, and {})",
-                e
-            )),
         }
     }
     warnings
 }
+
+/// What a user is told whose game plays MIDI that nothing can play.
+const NO_SYNTH: &str = "This game plays MIDI music, and there are no instruments for it";
+
+/// And what to do about it. Only a build without the Gravis patches looks
+/// for the system's SoundFont, when it starts (`system_soundfont`).
+const GET_SYNTH: &str = if cfg!(feature = "gravis-patches") {
+    "Pick a SoundFont in the settings"
+} else {
+    "Install a General MIDI SoundFont (on Debian the package timgm6mb-soundfont) and start \
+     rust-dos again, or pick one in the settings"
+};
+
+/// Start the General MIDI synthesizer that `midisynth` asks for, or where
+/// its instruments aren't there the next best, with a warning if the user
+/// chose them: the SoundFont picked in the settings, the patches, then the
+/// system's SoundFont. Returns what plays, for the log, or why nothing
+/// does.
+fn general_midi(
+    cpu: &mut Cpu,
+    sound: &SoundConfig,
+    warnings: &mut Vec<String>,
+) -> Result<String, String> {
+    let chosen = sound.midisynth;
+    // After the patches for one who asks for those (below).
+    if chosen != MidiSynth::Gus
+        && let Some(what) = picked_soundfont(cpu, sound, warnings)
+    {
+        return Ok(what);
+    }
+    // The system's before the patches for one who wants a SoundFont, and
+    // after them for the others.
+    if chosen == MidiSynth::SoundFont {
+        if let Some(what) = system_soundfont(cpu) {
+            return Ok(what);
+        }
+        if sound.soundfont.is_none() {
+            warnings.push("midisynth=soundfont needs a soundfont setting".to_string());
+        }
+    }
+    let error = match patches(cpu, sound) {
+        Ok((bank, place)) => {
+            cpu.bus.mpu.load_gus_patches(bank);
+            return Ok(format!("the Ultrasound patches {}", place));
+        }
+        Err(e) => e,
+    };
+    if chosen == MidiSynth::Gus {
+        warnings.push(format!("midisynth=gus: {}", error));
+        if let Some(what) = picked_soundfont(cpu, sound, warnings) {
+            return Ok(what);
+        }
+    }
+    if chosen != MidiSynth::SoundFont
+        && let Some(what) = system_soundfont(cpu)
+    {
+        return Ok(what);
+    }
+    Err(format!("no soundfont, and {}", error))
+}
+
+/// Play the SoundFont picked in the settings, if there is one and it
+/// loads: a warning says why it doesn't. Returns what plays, for the log.
+fn picked_soundfont(
+    cpu: &mut Cpu,
+    sound: &SoundConfig,
+    warnings: &mut Vec<String>,
+) -> Option<String> {
+    let path = sound.soundfont.as_ref()?;
+    match cpu.bus.mpu.load_soundfont(path) {
+        Ok(()) => Some(format!("SoundFont {}", path.display())),
+        Err(e) => {
+            warnings.push(format!("soundfont: {}", e));
+            None
+        }
+    }
+}
+
+/// What to tell the user on the screen since the last call, each a title
+/// over details: the machine's `notices`, and that a program plays MIDI
+/// which nothing plays. ULTRADIR may be on a drive mounted since
+/// `apply_config` looked there, such as a game's own C:, so the patches of
+/// `sound` are looked for once more first, and play from here on if they
+/// are there.
+pub fn take_notices(cpu: &mut Cpu, sound: &SoundConfig) -> Vec<(String, String)> {
+    if let Some((title, detail)) = cpu.bus.mpu.take_unheard() {
+        if let Ok((bank, place)) = patches(cpu, sound) {
+            cpu.bus.log_string(&format!(
+                "[MIDI] General MIDI with the Ultrasound patches {place}"
+            ));
+            cpu.bus.mpu.remove_synth();
+            cpu.bus.mpu.load_gus_patches(bank);
+            // The instruments the program has picked by now.
+            cpu.bus.mpu.after_load();
+        } else {
+            cpu.bus.log_string(&format!("[MIDI] {title}. {detail}"));
+            cpu.bus.notices.push((title, detail));
+        }
+    }
+    std::mem::take(&mut cpu.bus.notices)
+}
+
+/// The Ultrasound patches: the user's own or the built-in ones, whether or
+/// not their drive is there, else those in ULTRADIR. And where they are,
+/// for the log.
+fn patches(cpu: &Cpu, sound: &SoundConfig) -> Result<(PatchBank, String), String> {
+    let in_dos = |dir: &str| {
+        crate::ultrasnd::patch_bank(&cpu.bus.disk, dir)
+            .map(|(bank, dir)| (bank, format!("in {}", dir)))
+    };
+    if !sound.gus.builtin() {
+        return in_dos(&sound.gus.ultradir());
+    }
+    // Where ULTRADIR points when there is no software for the drive.
+    crate::ultrasnd::bank().or_else(|e| in_dos(INSTALLED).map_err(|_| e))
+}
+
+/// Play the first General MIDI SoundFont of the system's that loads, in a
+/// build without the Gravis patches. Returns what plays, for the log.
+fn system_soundfont(cpu: &mut Cpu) -> Option<String> {
+    if cfg!(feature = "gravis-patches") {
+        return None;
+    }
+    for path in SYSTEM_SOUNDFONTS.iter().map(std::path::Path::new) {
+        if !path.is_file() {
+            continue;
+        }
+        match cpu.bus.mpu.load_soundfont(path) {
+            Ok(()) => return Some(format!("the system's SoundFont {}", path.display())),
+            Err(e) => cpu.bus.log_string(&format!(
+                "[CONFIG] The system's SoundFont can't be used: {}",
+                e
+            )),
+        }
+    }
+    None
+}
+
+/// Where Linux distributions put a General MIDI SoundFont for every
+/// program: Debian's alternative that its SoundFont packages provide and
+/// two of those packages' own files, then Fedora's and Arch's folder.
+/// Not Debian's compressed ones (`/usr/share/sounds/sf3`), which would add
+/// seconds to each start.
+const SYSTEM_SOUNDFONTS: [&str; 5] = [
+    "/usr/share/sounds/sf2/default-GM.sf2",
+    "/usr/share/sounds/sf2/FluidR3_GM.sf2",
+    "/usr/share/sounds/sf2/TimGM6mb.sf2",
+    "/usr/share/soundfonts/default.sf2",
+    "/usr/share/soundfonts/FluidR3_GM.sf2",
+];
 
 /// The AWE32's ROM, from the configured place or the usual ones, and
 /// where it came from.
@@ -192,4 +325,74 @@ fn start_host(cpu: &mut Cpu, sound: &SoundConfig) -> Result<String, String> {
 #[cfg(not(all(feature = "hostmidi", not(target_arch = "wasm32"))))]
 fn start_host(_: &mut Cpu, _: &SoundConfig) -> Result<String, String> {
     Err("this build has no MIDI out of the host (the `hostmidi` feature)".to_string())
+}
+
+// Of a build with the patches: what one without them plays depends on the
+// SoundFonts of the system it is tested on.
+#[cfg(all(test, feature = "gravis-patches"))]
+mod tests {
+    use super::*;
+
+    /// A SoundFont that doesn't load gives way to the patches, with a
+    /// warning, instead of leaving games without music.
+    #[test]
+    fn the_patches_play_for_a_soundfont_that_does_not_load() {
+        let root = crate::test_dir::path("sound-soundfont");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        let sound = SoundConfig {
+            soundfont: Some(root.join("none.sf2")),
+            ..SoundConfig::default()
+        };
+        let warnings = apply_config(&mut cpu, &sound, None);
+        assert_eq!(cpu.bus.mpu.synth_name(), "gus");
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].starts_with("soundfont: "), "{warnings:?}");
+    }
+
+    /// Without any instruments, the first note a program plays is told of
+    /// on the screen, with advice that this build follows.
+    #[test]
+    fn a_note_without_instruments_is_told_of() {
+        let root = crate::test_dir::path("sound-none");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root);
+        let mut sound = SoundConfig::default();
+        sound.gus.drive = None;
+        apply_config(&mut cpu, &sound, None);
+        assert_eq!(cpu.bus.mpu.synth_name(), "none");
+        assert!(take_notices(&mut cpu, &sound).is_empty());
+        for byte in [0x90, 0x3C, 0x40] {
+            cpu.bus.mpu.write_data(byte);
+        }
+        let told = (NO_SYNTH.to_string(), GET_SYNTH.to_string());
+        assert_eq!(take_notices(&mut cpu, &sound), [told]);
+        assert!(!GET_SYNTH.contains("Install"), "{GET_SYNTH}");
+    }
+
+    /// The patches on a C: mounted after the configuration was put in
+    /// place, as a game's profile mounts its own, play once a program
+    /// plays a note.
+    #[test]
+    fn patches_on_a_drive_mounted_later_play() {
+        let root = crate::test_dir::path("sound-later");
+        let game = root.join("game");
+        std::fs::create_dir_all(game.join("ULTRASND/MIDI")).unwrap();
+        std::fs::create_dir_all(root.join("c")).unwrap();
+        let ini = "[Melodic Bank 0]\r\n0=mine\r\n";
+        std::fs::write(game.join("ULTRASND/ULTRASND.INI"), ini).unwrap();
+        std::fs::write(game.join("ULTRASND/MIDI/MINE.PAT"), b"a patch").unwrap();
+        let mut cpu = Cpu::new(root.join("c"));
+        let mut sound = SoundConfig::default();
+        sound.gus.drive = None;
+        apply_config(&mut cpu, &sound, None);
+        assert_eq!(cpu.bus.mpu.synth_name(), "none");
+        let opts = crate::disk::MountOptions::default();
+        cpu.bus.mount_drive(2, &game, opts, true).unwrap();
+        for byte in [0x90, 0x3C, 0x40] {
+            cpu.bus.mpu.write_data(byte);
+        }
+        assert!(take_notices(&mut cpu, &sound).is_empty());
+        assert_eq!(cpu.bus.mpu.synth_name(), "gus");
+    }
 }

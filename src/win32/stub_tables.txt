@@ -6455,6 +6455,25 @@ Picked_GetPick
 
 DLL RICHED32.DLL
 RichEditWndProc
+IRichEditOle_QueryInterface
+IRichEditOle_AddRef
+IRichEditOle_Release
+IRichEditOle_GetClientSite
+IRichEditOle_GetObjectCount
+IRichEditOle_GetLinkCount
+IRichEditOle_GetObject
+IRichEditOle_InsertObject
+IRichEditOle_ConvertObject
+IRichEditOle_ActivateAs
+IRichEditOle_SetHostNames
+IRichEditOle_SetLinkAvailable
+IRichEditOle_SetDvaspect
+IRichEditOle_HandsOffStorage
+IRichEditOle_SaveCompleted
+IRichEditOle_InPlaceDeactivate
+IRichEditOle_ContextSensitiveHelp
+IRichEditOle_GetClipboardData
+IRichEditOle_ImportDataObject
 
 DLL OLESVR32.DLL
 WEP
@@ -6709,6 +6728,25 @@ Validator9_End
 
 DLL RICHED20.DLL
 RichEditWndProc
+IRichEditOle_QueryInterface
+IRichEditOle_AddRef
+IRichEditOle_Release
+IRichEditOle_GetClientSite
+IRichEditOle_GetObjectCount
+IRichEditOle_GetLinkCount
+IRichEditOle_GetObject
+IRichEditOle_InsertObject
+IRichEditOle_ConvertObject
+IRichEditOle_ActivateAs
+IRichEditOle_SetHostNames
+IRichEditOle_SetLinkAvailable
+IRichEditOle_SetDvaspect
+IRichEditOle_HandsOffStorage
+IRichEditOle_SaveCompleted
+IRichEditOle_InPlaceDeactivate
+IRichEditOle_ContextSensitiveHelp
+IRichEditOle_GetClipboardData
+IRichEditOle_ImportDataObject
 
 DLL DXDIAGN.DLL
 DllCanUnloadNow

@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 # Without the SoundFont synthesizer (the `midi` feature): the page has no
 # files to load one from. General MIDI plays with the Ultrasound patches.
 # With 7z archives (`sevenz`), which `?zip=` takes too (src/sevenz.rs).
-rust-dos = { path = "..", default-features = false, features = ["chd", "sevenz"] }
+rust-dos = { path = "..", default-features = false, features = ["gravis-patches", "chd", "sevenz"] }
 # The CRC-32 of a 7z archive's files, as a zip gives them.
 crc32fast = "1"
 # The version of the wasm-bindgen program that build.sh runs must be the

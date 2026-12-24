@@ -1107,6 +1107,11 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
+/// The process `pid` ends, and its views of files with it.
+pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
+    mapping::process_ending(cpu, pid);
+}
+
 /// Whether a program has a file mapping, apart from the system's own page.
 pub fn programs_have_mappings(cpu: &Cpu) -> bool {
     mapping::programs_have(&cpu.bus.win32.sections)
@@ -1512,6 +1517,17 @@ pub mod files {
     /// looks without them.
     pub fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
         path::search(cpu, dirs, name)
+    }
+
+    /// `search` in the directories `dirs`, whose names can have a
+    /// semicolon.
+    pub fn search_in(cpu: &Cpu, dirs: &[String], name: &str) -> Option<String> {
+        path::search_in(cpu, dirs, name)
+    }
+
+    /// Where ShellExecuteExA looks for `name`, from `directory`.
+    pub fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+        path::search_from(cpu, directory, name)
     }
 
     /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
