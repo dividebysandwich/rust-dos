@@ -715,6 +715,20 @@ fn a_dsp_reset_starts_dma_identification_over() {
     }
 }
 
+/// Start an auto-init transfer (1Ch), and say how long it runs to its first
+/// IRQ: a block.
+fn block_ticks(bus: &mut Bus) -> u64 {
+    program_dma1(bus, 0x20000, 0x1000, true);
+    dsp_write(bus, 0x1C);
+    let start = bus.clock.now_ticks();
+    bus.sb.as_ref().unwrap().next_event().unwrap() - start
+}
+
+/// How long `units` bytes take at `rate` Hz.
+fn ticks(units: u64, rate: u64) -> u64 {
+    (units * rust_dos::timer::PIT_HZ).div_ceil(rate)
+}
+
 /// A reset that ends a high-speed command's transfer leaves the DSP's
 /// settings and command E2h's sequence as they were. The next one gives
 /// them their start values: blocks of 2,048 bytes, and 10,000 Hz on the
@@ -731,15 +745,6 @@ fn a_reset_that_ends_a_high_speed_transfer_keeps_the_dsps_settings() {
         let mut cpu = Cpu::new(PathBuf::from("."));
         cpu.bus.set_cycles_per_ms(1000);
         cpu.bus.configure_sound(Some(config), true);
-        // An auto-init transfer's length, from its first IRQ on: a block.
-        let block_ticks = |bus: &mut Bus| {
-            program_dma1(bus, 0x20000, 0x1000, true);
-            dsp_write(bus, 0x1C);
-            let start = bus.clock.now_ticks();
-            let end = bus.sb.as_ref().unwrap().next_event().unwrap();
-            end - start
-        };
-        let ticks = |units: u64, rate: u64| (units * rust_dos::timer::PIT_HZ).div_ceil(rate);
 
         reset_dsp(&mut cpu.bus);
         assert_eq!(identify_dma(&mut cpu, 0x76).0, 0x8A, "{model:?}");
@@ -758,6 +763,41 @@ fn a_reset_that_ends_a_high_speed_transfer_keeps_the_dsps_settings() {
         let rate = if model == SbModel::Sb16 { 8000 } else { 10_000 };
         assert_eq!(block_ticks(&mut cpu.bus), ticks(2048, rate), "{model:?}");
     }
+}
+
+/// Such a reset leaves the rate of an SB16's command 41h too. It used to
+/// fall back to the last time constant's, 11025 Hz here.
+#[test]
+fn a_reset_that_ends_a_high_speed_transfer_keeps_the_sb16s_rate() {
+    let mut bus = sb16();
+    reset_dsp(&mut bus);
+    program_dma1(&mut bus, 0x20000, 4000, true);
+    for byte in [0x41, 0x1F, 0x40, 0x48, 0xE7, 0x03, 0x90] {
+        dsp_write(&mut bus, byte); // 8000 Hz, blocks of 1000
+    }
+    reset_dsp(&mut bus);
+    assert_eq!(block_ticks(&mut bus), ticks(1000, 8000));
+}
+
+/// A driver sets bit 0 of the reset port, waits and clears it. A 91h block
+/// that ends in that wait ran as the reset started, so the DSP keeps its
+/// settings. Looking for the transfer only at the end took this for an
+/// ordinary reset, with blocks of 2048 and the speaker off.
+#[test]
+fn a_high_speed_block_that_ends_while_the_reset_is_held_keeps_the_settings() {
+    let mut bus = sb_pro();
+    reset_dsp(&mut bus);
+    start_8bit(&mut bus, 0x91);
+    wait_ms(&mut bus, 99.0);
+    assert_eq!(bus.io_read(0x22C) & 0x80, 0x80, "the block still plays");
+    bus.io_write(0x226, 1);
+    wait_ms(&mut bus, 2.0);
+    assert_eq!(bus.io_read(0x22C) & 0x80, 0, "the block has ended");
+    bus.io_write(0x226, 0);
+    assert_eq!(dsp_read(&mut bus), 0xAA);
+    dsp_write(&mut bus, 0xD8);
+    assert_eq!(dsp_read(&mut bus), 0xFF, "speaker on");
+    assert_eq!(block_ticks(&mut bus), ticks(1000, 10_000));
 }
 
 #[test]

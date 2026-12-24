@@ -46,8 +46,9 @@ There is none of 2.01 and 3.00, which rust-dos's `sb2` and `sbpro1` give.
 
 The ordinary reset also gives the block size its start value, 2,048
 bytes, in all four versions. 2.02 and 3.02 set the time constant to 9Ch
-(10,000 Hz) too. What 4.05 and 4.13 do to the rate wasn't worked out, so
-rust-dos's SB16 keeps it.
+(10,000 Hz) too. What 4.05 and 4.13 do to the rate wasn't worked out.
+rust-dos's SB16 keeps the last time constant's rate at an ordinary reset,
+and drops one set with command 41h or 42h.
 
 Some resets aren't ordinary: the firmware then leaves the two values, the
 block size and the time constant alone, so the sequence goes on. In all

@@ -227,6 +227,8 @@ fn pro_volume_regs(reg: u8) -> (u8, u8) {
 
 pub struct SoundBlaster {
     pub config: SbConfig,
+    /// A reset through port 226h: 0 for none, 1 once its bit 0 is set, or 2
+    /// when a high-speed command's transfer ran at that moment.
     reset_stage: u8,
     in_command: Option<u8>,
     params: Vec<u8>,
@@ -394,7 +396,9 @@ impl SoundBlaster {
         self.irq8 || self.irq16
     }
 
-    fn reset_dsp(&mut self) {
+    /// Reset the DSP. `high_speed_command` says that the reset ends a
+    /// transfer that a high-speed command started.
+    fn reset_dsp(&mut self, high_speed_command: bool) {
         // A reset in high-speed mode is how a driver leaves it. Creative's
         // hardware programming guide says it restores the DSP's parameters
         // to what they were before the mode began, and the DSP took no
@@ -403,17 +407,19 @@ impl SoundBlaster {
         // and command E2h's sequence alone too, on the SB16 as well, and
         // gives them their start values at any other reset
         // (fixtures/probe-dsp-identification). What the SB16 does to its
-        // rate isn't known, so it keeps it. The transfer, the pending IRQ
-        // and the read buffer go as on any reset, and the DSP answers AAh,
-        // as DOSBox-X does.
+        // rate at those isn't known: here it drops one set with 41h or 42h
+        // and goes back to the last time constant's. The transfer, the
+        // pending IRQ and the read buffer go as on any reset, and the DSP
+        // answers AAh, as DOSBox-X does.
         let sb16 = self.config.model.is_sb16();
-        if !self.high_speed() {
+        if sb16 || !high_speed_command {
             self.speaker_on = sb16;
         }
-        if self.high_speed_command() {
+        if high_speed_command {
             self.e2_pending = None;
         } else {
             self.block_size = START_BLOCK;
+            self.sb16_rate = None;
             if !sb16 {
                 self.tc_rate = START_RATE;
             }
@@ -426,7 +432,6 @@ impl SoundBlaster {
         self.silence = None;
         self.irq8 = false;
         self.irq16 = false;
-        self.sb16_rate = None;
         self.pending_left = None;
         self.dac = (0, 0);
     }
@@ -701,11 +706,17 @@ impl SoundBlaster {
             0x4 => self.mixer_index = value,
             0x5 => self.mixer_write(value),
             0x6 => {
+                // The transfer that runs as the reset starts says which
+                // kind it is: a 91h or 99h block can end before the 0 comes.
                 if value & 1 != 0 {
-                    self.reset_stage = 1;
-                } else if self.reset_stage == 1 {
+                    let high_speed = self.high_speed_command() || self.reset_stage == 2;
+                    self.reset_stage = if high_speed { 2 } else { 1 };
+                } else if self.reset_stage != 0 {
+                    // States from before stage 2 have 1 here, even while
+                    // such a transfer runs.
+                    let high_speed = self.reset_stage == 2 || self.high_speed_command();
                     self.reset_stage = 0;
-                    self.reset_dsp();
+                    self.reset_dsp(high_speed);
                     self.read_buf.push_back(0xAA);
                 }
             }
