@@ -1,2 +1,5 @@
 *.dll
 *.DLL
+*.ico
+*.res
+*.err
