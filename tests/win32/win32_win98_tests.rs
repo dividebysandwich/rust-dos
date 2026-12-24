@@ -7046,3 +7046,133 @@ fn a_program_that_never_calls_urlmon_starts() {
     let (code, text) = run(Win98Se, "urlmon_uncalled", exe);
     assert_eq!(code, 42, "{text}");
 }
+
+/// What MFC's CRichEditView does with a rich edit control: it calls
+/// SetHostNames of the IRichEditOle that EM_GETOLEINTERFACE gives, where a
+/// null pointer crashed Sydney 2000's readme viewer (#5252), and sends
+/// EM_SETOLECALLBACK, EM_SETOPTIONS and EM_SETTARGETDEVICE. The results
+/// are Windows 98 SE's (fixtures/probe-rich-edit-ole).
+#[test]
+fn a_rich_edit_gives_what_mfc_asks_it_for() {
+    const EM_GETLINECOUNT: u32 = 0x00BA;
+    const EM_GETOLEINTERFACE: u32 = 0x043C;
+    const EM_SETOLECALLBACK: u32 = 0x0446;
+    const EM_SETTARGETDEVICE: u32 = 0x0448;
+    const EM_SETOPTIONS: u32 = 0x044D;
+    const EM_GETOPTIONS: u32 = 0x044E;
+    // The callback is an object whose vtable's AddRef and Release count.
+    const TEXT: u32 = 0x20;
+    const OUT: u32 = 0x60;
+    const CALLBACK: u32 = 0x64;
+    const VTABLE: u32 = 0x68;
+    const ADDED: u32 = 0x74;
+    const RELEASED: u32 = 0x78;
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["LoadLibraryA"]),
+        ("USER32.DLL", &["CreateWindowExA", "SendMessageA", "DestroyWindow"]),
+    ];
+    let mut data = vec![0u8; 0x80];
+    data[..13].copy_from_slice(b"RICHED32.DLL\0");
+    data[0x10..0x19].copy_from_slice(b"RICHEDIT\0");
+    let text = b"one two three four five six seven eight nine ten eleven twelve\0";
+    data[TEXT as usize..][..text.len()].copy_from_slice(text);
+    let viewer = program(imports, &data, |a, l| {
+        let mut add_ref = a.create_label();
+        let mut release = a.create_label();
+        let word = |offset: u32| dword_ptr(l.at(offset));
+        a.lea(eax, dword_ptr(add_ref))?;
+        a.mov(word(VTABLE + 4), eax)?;
+        a.lea(eax, dword_ptr(release))?;
+        a.mov(word(VTABLE + 8), eax)?;
+        a.mov(word(CALLBACK), l.at(VTABLE) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        // CreateWindowExA(0, class, text, WS_POPUP | WS_VISIBLE |
+        // ES_MULTILINE, 0, 0, 100, 100, 0, 0, 0, NULL).
+        for argument in [0, 0, 0, 0, 100, 100, 0, 0, 0x9000_0004u32 as i32] {
+            a.push(argument)?;
+        }
+        a.push(l.at(TEXT) as i32)?;
+        a.push(l.at(0x10) as i32)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        // The exit code has a bit for each answer that is right.
+        a.xor(ebx, ebx)?;
+        let send = |a: &mut CodeAssembler, msg: u32, wp: u32, lp: u32| {
+            a.push(lp as i32)?;
+            a.push(wp as i32)?;
+            a.push(msg as i32)?;
+            a.push(esi)?;
+            a.call(l.import(2))
+        };
+        let right = |a: &mut CodeAssembler, bit: i32, skip: CodeLabel| {
+            let mut skip = skip;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        // SetHostNames(object, NULL, NULL).
+        send(a, EM_GETOLEINTERFACE, 0, l.at(OUT) as u32)?;
+        a.mov(edi, word(OUT))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.mov(eax, dword_ptr(edi))?;
+        a.call(dword_ptr(eax + 40))?;
+        let skip = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        right(a, 1, skip)?;
+        send(a, EM_SETOLECALLBACK, 0, l.at(CALLBACK) as u32)?;
+        let skip = a.create_label();
+        a.cmp(word(ADDED), 1)?;
+        a.jne(skip)?;
+        right(a, 2, skip)?;
+        // With a width and no device the lines don't wrap.
+        send(a, EM_SETTARGETDEVICE, 0, 1)?;
+        send(a, EM_GETLINECOUNT, 0, 0)?;
+        let skip = a.create_label();
+        a.cmp(eax, 1)?;
+        a.jne(skip)?;
+        right(a, 4, skip)?;
+        send(a, EM_SETTARGETDEVICE, 0, 0)?;
+        send(a, EM_GETLINECOUNT, 0, 0)?;
+        let skip = a.create_label();
+        a.cmp(eax, 1)?;
+        a.jbe(skip)?;
+        right(a, 8, skip)?;
+        // ECOOP_OR with ECO_READONLY and ECO_AUTOWORDSELECTION.
+        send(a, EM_SETOPTIONS, 2, 0x801)?;
+        send(a, EM_GETOPTIONS, 0, 0)?;
+        let skip = a.create_label();
+        a.cmp(eax, 0x801)?;
+        a.jne(skip)?;
+        right(a, 0x10, skip)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        let skip = a.create_label();
+        a.cmp(word(RELEASED), 1)?;
+        a.jne(skip)?;
+        right(a, 0x20, skip)?;
+        // The program's reference was the last one.
+        a.push(edi)?;
+        a.mov(eax, dword_ptr(edi))?;
+        a.call(dword_ptr(eax + 8))?;
+        let skip = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        right(a, 0x40, skip)?;
+        a.mov(eax, ebx)?;
+        a.ret()?;
+        for (label, count) in [(&mut add_ref, ADDED), (&mut release, RELEASED)] {
+            a.set_label(label)?;
+            a.inc(word(count))?;
+            a.mov(eax, 1)?;
+            a.ret_1(4)?;
+        }
+        Ok(())
+    });
+    let base = boot_scratch("rich_edit_ole", &[("T.EXE", viewer)]);
+    assert_eq!(run_in(&base, "T.EXE"), 0x7F, "the answers that are right");
+}

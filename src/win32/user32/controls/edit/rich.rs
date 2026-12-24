@@ -543,9 +543,14 @@ fn unreserve(e: &mut Edit, which: impl Fn(u32) -> bool) {
     }
 }
 
-/// The edit `hwnd` is destroyed: its fonts go.
-pub fn destroyed(cpu: &mut Cpu, hwnd: u32) {
-    let Some(e) = edit_of(cpu, hwnd) else { return };
+/// The edit `hwnd` is destroyed: its fonts and its interface go. The
+/// calls release the program's callback.
+pub(super) fn destroyed(cpu: &mut Cpu, hwnd: u32) -> Calls {
+    let mut calls = Calls::default();
+    let Some(e) = edit_of(cpu, hwnd) else {
+        return calls;
+    };
+    let host = std::mem::take(&mut *e.host);
     e.formats.forget();
     unreserve(e, |_| true);
     let own = std::mem::take(&mut e.formats.own);
@@ -553,6 +558,9 @@ pub fn destroyed(cpu: &mut Cpu, hwnd: u32) {
     if own != 0 {
         gdi32::delete_object_now(cpu, own);
     }
+    crate::win32::riched32::ole::control_destroyed(cpu, host.object);
+    calls.method(cpu, host.callback, RELEASE);
+    calls
 }
 
 /// The control's own font is `font` now: runs that have it change with
@@ -989,4 +997,167 @@ pub fn hide_selection(cpu: &mut Cpu, hwnd: u32, hide: bool, rich_10: bool) {
         e.flags &= !EF_SEL_HIDDEN;
     }
     paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
+}
+
+/// The W32 version that saves `Edit::host`.
+pub const HOST_SAVED: u16 = 237;
+
+/// `Edit::host`.
+#[derive(Clone, Debug, Default)]
+pub struct Host {
+    /// The control's IRichEditOle (`riched32::ole`), once a program asked
+    /// for it.
+    pub object: u32,
+    /// The IRichEditOleCallback EM_SETOLECALLBACK gave. The control holds
+    /// a reference to it and calls none of its other methods.
+    pub callback: u32,
+    /// EM_SETOPTIONS's options that aren't a style.
+    pub options: u32,
+    /// Where EM_SETTARGETDEVICE wraps the lines: `WRAP_STYLE`,
+    /// `WRAP_NONE`, `WRAP_WINDOW` or a width in twips.
+    pub wrap: u32,
+}
+
+pub type SavedHost = Since<HOST_SAVED, Host>;
+
+crate::state_fields!(Host {
+    object,
+    callback,
+    options,
+    wrap
+});
+
+/// ES_AUTOHSCROLL decides, until EM_SETTARGETDEVICE does.
+const WRAP_STYLE: u32 = 0;
+const WRAP_NONE: u32 = 1;
+const WRAP_WINDOW: u32 = 2;
+
+/// IUnknown's methods after QueryInterface.
+const ADD_REF: u32 = 1;
+const RELEASE: u32 = 2;
+
+impl Edit {
+    /// Whether the lines of a multi-line edit wrap.
+    pub(super) fn wraps(&self) -> bool {
+        match self.host.wrap {
+            WRAP_STYLE => self.style & ES_AUTOHSCROLL == 0,
+            wrap => wrap != WRAP_NONE,
+        }
+    }
+
+    /// The width in pixels at which they do.
+    pub(super) fn wrap_width(&self) -> i32 {
+        match self.host.wrap {
+            WRAP_STYLE | WRAP_NONE | WRAP_WINDOW => self.format_width(),
+            twips => (twips as i32).wrapping_abs().saturating_mul(96) / 1440,
+        }
+    }
+}
+
+/// The interface of the rich edit `hwnd`, or 0.
+pub fn ole_object(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    edit_of(cpu, hwnd).map_or(0, |e| e.host.object)
+}
+
+pub fn set_ole_object(cpu: &mut Cpu, hwnd: u32, object: u32) {
+    if let Some(e) = edit_of(cpu, hwnd) {
+        e.host.object = object;
+    }
+}
+
+/// EM_SETOLECALLBACK(0, callback): the one before is released, and the
+/// new one gets a reference. Rich Edit 2.0 takes no null pointer and
+/// keeps the callback it has (fixtures/probe-rich-edit-ole).
+pub fn set_ole_callback(cpu: &mut Cpu, hwnd: u32, callback: u32, rich_10: bool) -> Option<u32> {
+    if callback == 0 && !rich_10 {
+        return Some(0);
+    }
+    let Some(e) = edit_of(cpu, hwnd) else {
+        return Some(0);
+    };
+    let before = std::mem::replace(&mut e.host.callback, callback);
+    let mut calls = Calls::default();
+    calls.method(cpu, before, RELEASE);
+    calls.method(cpu, callback, ADD_REF);
+    run(cpu, EDIT, calls, 1)
+}
+
+/// The options of EM_SETOPTIONS that are styles with the same bits:
+/// ES_AUTOVSCROLL, ES_AUTOHSCROLL, ES_NOHIDESEL, ES_READONLY,
+/// ES_WANTRETURN and ES_SAVESEL.
+const STYLE_OPTIONS: u32 = 0x0000_99C0;
+/// Those that aren't: ECO_AUTOWORDSELECTION, whose bit is ES_CENTER's, and
+/// ECO_SELECTIONBAR with two more of Rich Edit 2.0's, whose bits are
+/// WS_MAXIMIZE's, WS_SYSMENU's and WS_THICKFRAME's. Windows puts the last
+/// three in the window's style too. The control only keeps them.
+const OTHER_OPTIONS_10: u32 = 0x0100_0001;
+const OTHER_OPTIONS_20: u32 = 0x010C_0001;
+
+/// EM_GETOPTIONS.
+pub fn options(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    user(cpu).window(hwnd).map_or(0, |w| {
+        w.style & STYLE_OPTIONS | w.control.edit.host.options
+    })
+}
+
+/// EM_SETOPTIONS(operation, options): the options after it.
+pub fn set_options(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    operation: u32,
+    given: u32,
+    rich_10: bool,
+) -> Option<u32> {
+    const ECOOP_SET: u32 = 1;
+    const ECOOP_OR: u32 = 2;
+    const ECOOP_AND: u32 = 3;
+    const ECOOP_XOR: u32 = 4;
+    let old = options(cpu, hwnd);
+    let new = match operation {
+        ECOOP_SET => given,
+        ECOOP_OR => old | given,
+        ECOOP_AND => old & given,
+        ECOOP_XOR => old ^ given,
+        _ => old,
+    };
+    let others = if rich_10 {
+        OTHER_OPTIONS_10
+    } else {
+        OTHER_OPTIONS_20
+    };
+    let new = new & (STYLE_OPTIONS | others);
+    if new == old {
+        return Some(old);
+    }
+    if let Some(w) = user(cpu).window_mut(hwnd) {
+        w.style = w.style & !STYLE_OPTIONS | new & STYLE_OPTIONS;
+        let e = &mut w.control.edit;
+        // The lines go on wrapping as they did.
+        if e.host.wrap == WRAP_STYLE {
+            e.host.wrap = if e.wraps() { WRAP_WINDOW } else { WRAP_NONE };
+        }
+        e.style = e.style & !STYLE_OPTIONS | new & STYLE_OPTIONS;
+        e.host.options = new & others;
+        if new & !old & ES_NOHIDESEL != 0 {
+            e.flags &= !EF_SEL_HIDDEN;
+        }
+    }
+    let calls = changed(cpu, hwnd);
+    run(cpu, EDIT, calls, new)
+}
+
+/// EM_SETTARGETDEVICE(device, width): the lines wrap at `width` twips, at
+/// the window's with a width of 0, and not at all with another width and
+/// no device.
+pub fn set_target_device(cpu: &mut Cpu, hwnd: u32, device: u32, width: u32) -> Option<u32> {
+    let wrap = match (device, width) {
+        (_, 0) => WRAP_WINDOW,
+        (0, _) => WRAP_NONE,
+        (_, width) => width.max(WRAP_WINDOW + 1),
+    };
+    if let Some(e) = edit_of(cpu, hwnd) {
+        e.host.wrap = wrap;
+    }
+    let calls = changed(cpu, hwnd);
+    run(cpu, EDIT, calls, 1)
 }

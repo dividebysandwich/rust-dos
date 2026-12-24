@@ -1,0 +1,233 @@
+/* What a rich edit control without objects gives an MFC program:
+ * EM_GETOLEINTERFACE and the calls of its IRichEditOle, EM_SETOLECALLBACK,
+ * EM_SETOPTIONS and EM_SETTARGETDEVICE, for Rich Edit 1.0 and 2.0. */
+#define CINTERFACE
+#define COBJMACROS
+#include <windows.h>
+#include <ole2.h>
+#include <richedit.h>
+#include <richole.h>
+#include <stdio.h>
+#include <stdarg.h>
+#include <setjmp.h>
+
+/* A call that faults is logged as such, and the next one goes on. */
+static jmp_buf back;
+static void leave(void) { longjmp(back, 1); }
+static LONG WINAPI fault(EXCEPTION_POINTERS *e)
+{
+    e->ContextRecord->Eip = (DWORD)leave;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+#define TRY(what, call) do { if (!setjmp(back)) { call; } else say("  %s faults", what); } while (0)
+
+static FILE *f;
+static void say(const char *t, ...)
+{
+    va_list a;
+    va_start(a, t);
+    vfprintf(f, t, a);
+    va_end(a);
+    fputc('\n', f);
+    fflush(f);
+}
+
+static const GUID id_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+static const GUID id_ole = {0x20D00, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+static const GUID id_callback = {0x20D03, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+static const GUID id_document = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0, 0xAA, 0, 0x47, 0xBE, 0x5D}};
+static const GUID id_data = {0x10E, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+
+/* The callback logs each call and answers E_NOTIMPL. */
+static LONG refs = 1;
+static HRESULT WINAPI cb_qi(IRichEditOleCallback *t, REFIID i, void **o)
+{
+    say("    callback QueryInterface %08lX", i->Data1);
+    *o = 0;
+    if (memcmp(i, &id_unknown, 16) && memcmp(i, &id_callback, 16)) return E_NOINTERFACE;
+    refs++;
+    *o = t;
+    return S_OK;
+}
+static ULONG WINAPI cb_add(IRichEditOleCallback *t) { say("    callback AddRef to %ld", refs + 1); return ++refs; }
+static ULONG WINAPI cb_rel(IRichEditOleCallback *t) { say("    callback Release to %ld", refs - 1); return --refs; }
+static HRESULT WINAPI cb_new(IRichEditOleCallback *t, LPSTORAGE *s) { say("    callback GetNewStorage"); return E_NOTIMPL; }
+static HRESULT WINAPI cb_place(IRichEditOleCallback *t, LPOLEINPLACEFRAME *a, LPOLEINPLACEUIWINDOW *b, LPOLEINPLACEFRAMEINFO c) { say("    callback GetInPlaceContext"); return E_NOTIMPL; }
+static HRESULT WINAPI cb_ui(IRichEditOleCallback *t, BOOL b) { say("    callback ShowContainerUI %d", b); return E_NOTIMPL; }
+static HRESULT WINAPI cb_query(IRichEditOleCallback *t, LPCLSID c, LPSTORAGE s, LONG p) { say("    callback QueryInsertObject"); return E_NOTIMPL; }
+static HRESULT WINAPI cb_delete(IRichEditOleCallback *t, LPOLEOBJECT o) { say("    callback DeleteObject"); return E_NOTIMPL; }
+static HRESULT WINAPI cb_accept(IRichEditOleCallback *t, LPDATAOBJECT d, CLIPFORMAT *c, DWORD r, BOOL really, HGLOBAL m) { say("    callback QueryAcceptData format %u flags %lX really %d", *c, r, really); return E_NOTIMPL; }
+static HRESULT WINAPI cb_help(IRichEditOleCallback *t, BOOL b) { say("    callback ContextSensitiveHelp"); return E_NOTIMPL; }
+static HRESULT WINAPI cb_clip(IRichEditOleCallback *t, CHARRANGE *c, DWORD r, LPDATAOBJECT *d) { say("    callback GetClipboardData %ld..%ld flags %lX", c->cpMin, c->cpMax, r); return E_NOTIMPL; }
+static HRESULT WINAPI cb_effect(IRichEditOleCallback *t, BOOL b, DWORD k, LPDWORD e) { say("    callback GetDragDropEffect %d", b); return E_NOTIMPL; }
+static HRESULT WINAPI cb_menu(IRichEditOleCallback *t, WORD w, LPOLEOBJECT o, CHARRANGE *c, HMENU *m) { say("    callback GetContextMenu type %u range %ld..%ld", w, c->cpMin, c->cpMax); return E_NOTIMPL; }
+static IRichEditOleCallbackVtbl table = {cb_qi, cb_add, cb_rel, cb_new, cb_place, cb_ui, cb_query, cb_delete, cb_accept, cb_help, cb_clip, cb_effect, cb_menu};
+static IRichEditOleCallback callback = {&table};
+
+static void pump(void)
+{
+    MSG m;
+    while (PeekMessage(&m, 0, 0, 0, PM_REMOVE)) DispatchMessage(&m);
+}
+
+static void ask(IRichEditOle *o, const char *name, const GUID *id)
+{
+    IUnknown *u = (IUnknown *)0x55;
+    HRESULT r = o->lpVtbl->QueryInterface(o, id, (void **)&u);
+    say("  QueryInterface %s: %08lX %s", name, r, !u ? "null" : u == (IUnknown *)o ? "the same pointer" : u == (IUnknown *)0x55 ? "not written" : "another pointer");
+    if (r == S_OK && u) say("    its Release gives %lu", u->lpVtbl->Release(u));
+}
+
+static void object(IRichEditOle *o, LONG which, DWORD flags, DWORD size)
+{
+    REOBJECT b;
+    HRESULT r;
+    unsigned char *p = (unsigned char *)&b;
+    int i, n = 0;
+    memset(&b, 0x55, sizeof b);
+    b.cbStruct = size;
+    b.cp = 2;
+    r = o->lpVtbl->GetObject(o, which, &b, flags);
+    for (i = 4; i < sizeof b; i++) n += p[i] != 0x55;
+    say("  GetObject %ld flags %lX size %lu: %08lX, cbStruct %lu cp %ld, %d other bytes changed", which, flags, size, r, b.cbStruct, b.cp, n);
+}
+
+static void data(IRichEditOle *o, LONG from, LONG to, int range, DWORD flags)
+{
+    CHARRANGE c;
+    IDataObject *d = (IDataObject *)0x55;
+    IEnumFORMATETC *e;
+    FORMATETC t;
+    HRESULT r;
+    c.cpMin = from;
+    c.cpMax = to;
+    r = o->lpVtbl->GetClipboardData(o, range ? &c : 0, flags, &d);
+    say("  GetClipboardData %s %ld..%ld flags %lX: %08lX %s", range ? "range" : "selection", from, to, flags, r, !d ? "null" : d == (IDataObject *)0x55 ? "not written" : "an object");
+    if (r != S_OK || !d || d == (IDataObject *)0x55) return;
+    if (d->lpVtbl->EnumFormatEtc(d, DATADIR_GET, &e) == S_OK) {
+        while (e->lpVtbl->Next(e, 1, &t, 0) == S_OK) {
+            char n[80] = "";
+            STGMEDIUM m;
+            GetClipboardFormatName(t.cfFormat, n, sizeof n);
+            r = d->lpVtbl->GetData(d, &t, &m);
+            say("    format %s%.0d tymed %lX aspect %lX index %ld: GetData %08lX", n[0] ? n : "number ", n[0] ? 0 : t.cfFormat, t.tymed, t.dwAspect, t.lindex, r);
+            if (r == S_OK && m.tymed == TYMED_HGLOBAL && t.cfFormat == CF_TEXT) say("      \"%s\"", (char *)GlobalLock(m.hGlobal));
+            if (r == S_OK) ReleaseStgMedium(&m);
+        }
+        e->lpVtbl->Release(e);
+    }
+    say("    its Release gives %lu", d->lpVtbl->Release(d));
+}
+
+static void options(HWND w)
+{
+    static const struct { UINT op; DWORD v; } t[] = {{ECOOP_OR, 0}, {ECOOP_OR, ECO_AUTOWORDSELECTION}, {ECOOP_OR, ECO_READONLY}, {ECOOP_AND, ~ECO_READONLY}, {ECOOP_XOR, ECO_NOHIDESEL}, {ECOOP_SET, 0}, {ECOOP_SET, 0xFFFFFFFF}, {ECOOP_SET, ECO_AUTOVSCROLL | ECO_NOHIDESEL}, {0, 0}, {5, 0}};
+    int i;
+    for (i = 0; i < sizeof t / sizeof *t; i++) {
+        LRESULT r = SendMessage(w, EM_SETOPTIONS, t[i].op, t[i].v);
+        say("  EM_SETOPTIONS %u %08lX: %08lX, EM_GETOPTIONS %08lX, style %08lX", t[i].op, t[i].v, r, SendMessage(w, EM_GETOPTIONS, 0, 0), GetWindowLong(w, GWL_STYLE));
+    }
+}
+
+static void control(const char *cls, DWORD style, int rich_20)
+{
+    IRichEditOle *o = 0, *again = 0;
+    IOleClientSite *site = (IOleClientSite *)0x55;
+    RECT q;
+    HDC dc;
+    LRESULT r;
+    int i;
+    HWND w = CreateWindow(cls, "one two\r\nthree", WS_POPUP | WS_VISIBLE | style, 10, 10, 200, 100, 0, 0, GetModuleHandle(0), 0);
+    say("%s, style %08lX, window %s", cls, style, w ? "made" : "not made");
+    if (!w) return;
+    pump();
+    say("  EM_GETOPTIONS %08lX", SendMessage(w, EM_GETOPTIONS, 0, 0));
+    r = SendMessage(w, EM_GETOLEINTERFACE, 0, (LPARAM)&o);
+    say("  EM_GETOLEINTERFACE: %ld, %s", r, o ? "a pointer" : "null");
+    if (!o) return;
+    r = SendMessage(w, EM_GETOLEINTERFACE, 0, (LPARAM)&again);
+    say("  a second time: %ld, %s", r, again == o ? "the same" : "another");
+    say("  Release gives %lu, AddRef %lu, Release %lu", again->lpVtbl->Release(again), o->lpVtbl->AddRef(o), o->lpVtbl->Release(o));
+    TRY("EM_GETOLEINTERFACE with a null pointer", say("  EM_GETOLEINTERFACE with a null pointer: %ld", SendMessage(w, EM_GETOLEINTERFACE, 0, 0)));
+    ask(o, "IUnknown", &id_unknown);
+    ask(o, "IRichEditOle", &id_ole);
+    ask(o, "ITextDocument", &id_document);
+    ask(o, "IDataObject", &id_data);
+    r = o->lpVtbl->GetClientSite(o, &site);
+    say("  GetClientSite: %08lX %s", r, !site ? "null" : site == (IOleClientSite *)0x55 ? "not written" : "a site");
+    if (r == S_OK && site && site != (IOleClientSite *)0x55) say("    its Release gives %lu", site->lpVtbl->Release(site));
+    say("  GetObjectCount %ld, GetLinkCount %ld", o->lpVtbl->GetObjectCount(o), o->lpVtbl->GetLinkCount(o));
+    for (i = 0; i < 2; i++) {
+        SendMessage(w, EM_SETSEL, 1, i ? 4 : 1);
+        object(o, REO_IOB_SELECTION, REO_GETOBJ_ALL_INTERFACES, sizeof(REOBJECT));
+        object(o, REO_IOB_USE_CP, REO_GETOBJ_NO_INTERFACES, sizeof(REOBJECT));
+        object(o, 0, REO_GETOBJ_POLEOBJ, sizeof(REOBJECT));
+        TRY("GetObject", object(o, 0, 0, 8));
+    }
+    TRY("GetObject into null", say("  GetObject into null: %08lX", o->lpVtbl->GetObject(o, 0, 0, 0)));
+    TRY("InsertObject null", say("  InsertObject null: %08lX", o->lpVtbl->InsertObject(o, 0)));
+    TRY("ConvertObject", say("  ConvertObject: %08lX %08lX", o->lpVtbl->ConvertObject(o, REO_IOB_SELECTION, &id_unknown, "x"), o->lpVtbl->ConvertObject(o, 0, &id_unknown, "x")));
+    TRY("ActivateAs", say("  ActivateAs: %08lX", o->lpVtbl->ActivateAs(o, &id_unknown, &id_unknown)));
+    TRY("SetHostNames", say("  SetHostNames: %08lX, null %08lX", o->lpVtbl->SetHostNames(o, "App", "Doc"), o->lpVtbl->SetHostNames(o, 0, 0)));
+    TRY("SetLinkAvailable", say("  SetLinkAvailable: %08lX %08lX", o->lpVtbl->SetLinkAvailable(o, REO_IOB_SELECTION, 1), o->lpVtbl->SetLinkAvailable(o, 0, 1)));
+    TRY("SetDvaspect", say("  SetDvaspect: %08lX %08lX", o->lpVtbl->SetDvaspect(o, REO_IOB_SELECTION, 1), o->lpVtbl->SetDvaspect(o, 0, 1)));
+    TRY("HandsOffStorage", say("  HandsOffStorage: %08lX %08lX", o->lpVtbl->HandsOffStorage(o, REO_IOB_SELECTION), o->lpVtbl->HandsOffStorage(o, 0)));
+    TRY("SaveCompleted", say("  SaveCompleted: %08lX %08lX", o->lpVtbl->SaveCompleted(o, REO_IOB_SELECTION, 0), o->lpVtbl->SaveCompleted(o, 0, 0)));
+    say("  InPlaceDeactivate: %08lX", o->lpVtbl->InPlaceDeactivate(o));
+    say("  ContextSensitiveHelp: %08lX %08lX", o->lpVtbl->ContextSensitiveHelp(o, 1), o->lpVtbl->ContextSensitiveHelp(o, 0));
+    SendMessage(w, EM_SETSEL, 0, 3);
+    TRY("GetClipboardData", data(o, 0, 0, 0, RECO_COPY));
+    TRY("GetClipboardData", data(o, 4, 7, 1, RECO_COPY));
+    TRY("GetClipboardData", data(o, 0, -1, 1, RECO_COPY));
+    SendMessage(w, EM_SETSEL, 1, 1);
+    TRY("GetClipboardData", data(o, 0, 0, 0, RECO_COPY));
+    TRY("ImportDataObject null", say("  ImportDataObject null: %08lX", o->lpVtbl->ImportDataObject(o, 0, 0, 0)));
+    say("  EM_SETOLECALLBACK: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback));
+    say("  the same again: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback));
+    SendMessage(w, EM_SETSEL, 0, 3);
+    say("  WM_COPY");
+    SendMessage(w, WM_COPY, 0, 0);
+    SendMessage(w, EM_SETSEL, 0, 0);
+    say("  EM_CANPASTE %ld", SendMessage(w, EM_CANPASTE, 0, 0));
+    say("  WM_PASTE");
+    SendMessage(w, WM_PASTE, 0, 0);
+    say("  text length %d", GetWindowTextLength(w));
+    say("  a right click");
+    SendMessage(w, WM_RBUTTONDOWN, MK_RBUTTON, MAKELONG(5, 5));
+    SendMessage(w, WM_RBUTTONUP, 0, MAKELONG(5, 5));
+    pump();
+    say("  EM_SETOLECALLBACK null: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, 0));
+    say("  EM_SETOLECALLBACK: %ld", SendMessage(w, EM_SETOLECALLBACK, 0, (LPARAM)&callback));
+    options(w);
+    SetWindowText(w, "a long line of words that wraps in a narrow window, one two three four five six seven eight nine ten");
+    GetClientRect(w, &q);
+    dc = GetDC(w);
+    say("  lines %ld", SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    say("  EM_SETTARGETDEVICE 0, 0: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, 0, 0), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    say("  EM_SETTARGETDEVICE 0, 1: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, 0, 1), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    say("  EM_SETTARGETDEVICE the window, 1440: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, (WPARAM)dc, 1440), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    say("  EM_SETTARGETDEVICE the window, 9000: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, (WPARAM)dc, 9000), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    say("  EM_SETTARGETDEVICE 0, 0: %ld, lines %ld", SendMessage(w, EM_SETTARGETDEVICE, 0, 0), SendMessage(w, EM_GETLINECOUNT, 0, 0));
+    ReleaseDC(w, dc);
+    say("  DestroyWindow");
+    DestroyWindow(w);
+    /* 2.0 frees the object with the control. */
+    if (rich_20) return;
+    TRY("the last Release", say("  Release gives %lu", o->lpVtbl->Release(o)));
+}
+
+int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR l, int s)
+{
+    static const DWORD style[] = {ES_MULTILINE | ES_WANTRETURN | WS_VSCROLL | ES_AUTOVSCROLL, ES_MULTILINE | ES_WANTRETURN | WS_VSCROLL | WS_HSCROLL | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_NOHIDESEL};
+    int n;
+    f = fopen("C:\\RICHOLE.TXT", "w");
+    SetUnhandledExceptionFilter(fault);
+    OleInitialize(0);
+    LoadLibrary("RICHED32.DLL");
+    LoadLibrary("RICHED20.DLL");
+    for (n = 0; n < 2; n++) control("RICHEDIT", style[n], 0);
+    for (n = 0; n < 2; n++) control("RichEdit20A", style[n], 1);
+    OleUninitialize();
+    say("done");
+    return 0;
+}

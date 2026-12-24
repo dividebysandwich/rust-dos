@@ -303,6 +303,9 @@ pub struct Edit {
     pub fore: crate::savestate::Since<FORE_SAVED, u32>,
     /// A rich edit's character formats.
     pub formats: rich::Saved,
+    /// What a rich edit has for MFC's programs: its interface, the
+    /// program's callback, options and where its lines wrap.
+    pub host: rich::SavedHost,
 }
 
 // Calls a message makes after its work.
@@ -340,6 +343,19 @@ impl Calls {
 
     pub fn call(&mut self, cpu: &Cpu, name: &str, args: &[u32]) {
         self.call_with(cpu, name, args, 0, false);
+    }
+
+    /// Call the method at `index` of the vtable of the program's COM
+    /// object `object`, which takes the object alone.
+    pub fn method(&mut self, cpu: &mut Cpu, object: u32, index: u32) {
+        if object == 0 || !cpu.bus.guest_probe(object, 4, false) {
+            return;
+        }
+        let entry = cpu.bus.guest_read_32(object).wrapping_add(4 * index);
+        if cpu.bus.guest_probe(entry, 4, false) {
+            let target = cpu.bus.guest_read_32(entry);
+            self.ops.extend([OP_CALL, target, 1, object]);
+        }
     }
 
     pub fn send(&mut self, cpu: &Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) {
@@ -888,8 +904,8 @@ impl Edit {
             return out;
         }
         let t = &self.text;
-        let fw = self.format_width();
-        let wrap = self.style & ES_AUTOHSCROLL == 0;
+        let fw = self.wrap_width();
+        let wrap = self.wraps();
         let mut out = Vec::new();
         let mut pos = 0;
         loop {
@@ -2234,11 +2250,11 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(make_long(index, line));
         }
         WM_NCDESTROY => {
-            rich::destroyed(cpu, hwnd);
+            let calls = rich::destroyed(cpu, hwnd);
             if let Some(w) = user(cpu).window_mut(hwnd) {
                 w.control.edit = Edit::default();
             }
-            return Some(0);
+            return run(cpu, EDIT, calls, 0);
         }
         WM_GETDLGCODE => {
             let mut code = DLGC_HASSETSEL | DLGC_WANTCHARS | DLGC_WANTARROWS;
@@ -2701,7 +2717,7 @@ fn h_scroll(cpu: &Cpu, c: &mut Ctx, action: u32, pos: i32) -> u32 {
     let tw = c.e.text_width(&lines);
     let cw = c.e.char_width.max(1);
     let x = c.e.x_offset;
-    if !c.e.ml() || c.e.style & ES_AUTOHSCROLL == 0 && c.e.style & WS_HSCROLL == 0 {
+    if !c.e.ml() || c.e.wraps() && c.e.style & WS_HSCROLL == 0 {
         return 0;
     }
     let dx = match action {
@@ -3356,7 +3372,8 @@ crate::state_fields!(Edit {
     bars,
     back,
     fore,
-    formats
+    formats,
+    host
 });
 
 #[cfg(test)]

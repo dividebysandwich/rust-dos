@@ -44,9 +44,16 @@
 //!   Windows switched the page (#3235). The other bits ask for Rich
 //!   Edit's own WM_NOTIFY messages, which the control doesn't send; the
 //!   mask doesn't keep them.
+//! - EM_GETOLEINTERFACE gives an IRichEditOle (`ole`), for a text
+//!   without objects. EM_SETOLECALLBACK keeps the program's callback and
+//!   releases it with the control.
+//! - EM_SETOPTIONS and EM_GETOPTIONS have the control's options, and
+//!   EM_SETTARGETDEVICE says where its lines wrap. MFC's CRichEditView
+//!   sends all of these to each control it makes (#5252).
 //!
 //! Every other message goes to the edit control as it is.
 
+pub mod ole;
 pub mod rtf;
 
 use crate::cpu::Cpu;
@@ -62,7 +69,7 @@ pub static DLL: Dll = Dll {
     vars: &[],
     init: Some(init),
     term: Some(term),
-    vtables: &[],
+    vtables: ole::VTABLES,
     resources: None,
 };
 
@@ -74,7 +81,7 @@ pub static DLL20: Dll = Dll {
     vars: &[],
     init: Some(init20),
     term: Some(term20),
-    vtables: &[],
+    vtables: ole::VTABLES,
     resources: None,
 };
 
@@ -97,11 +104,11 @@ const WND_PROC20: Api = Api {
 };
 
 /// RICHED32's functions. Append only (see `stubs`).
-static APIS: &[Api] = &[WND_PROC];
+static APIS: &[Api] = ole::apis!(WND_PROC);
 
 /// RICHED20's functions, a table of its own, so that what Rich Edit 2.0
 /// alone exports (CreateTextServices) goes in RICHED20 only. Append only.
-static APIS20: &[Api] = &[WND_PROC20];
+static APIS20: &[Api] = ole::apis!(WND_PROC20);
 
 /// The classes' names, which programs give in any case.
 const CLASS: &str = "RICHEDIT";
@@ -129,6 +136,11 @@ const EM_SETEVENTMASK: u32 = 0x0445;
 const EM_SETPARAFORMAT: u32 = 0x0447;
 const EM_STREAMIN: u32 = 0x0449;
 const EM_STREAMOUT: u32 = 0x044A;
+const EM_GETOLEINTERFACE: u32 = 0x043C;
+const EM_SETOLECALLBACK: u32 = 0x0446;
+const EM_SETTARGETDEVICE: u32 = 0x0448;
+const EM_SETOPTIONS: u32 = 0x044D;
+const EM_GETOPTIONS: u32 = 0x044E;
 
 /// The formats of EM_STREAMIN and EM_STREAMOUT, and their flag for only
 /// the selection. SF_TEXTIZED is text with a description in place of
@@ -349,6 +361,15 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
         EM_GETEVENTMASK => Some(controls::edit::event_mask(cpu, hwnd)),
         EM_STREAMIN => stream_in(cpu, hwnd, wp, lp, rich_10),
         EM_STREAMOUT => stream_out(cpu, hwnd, wp, lp, rich_10),
+        EM_GETOLEINTERFACE => {
+            let dll = if rich_10 { &DLL } else { &DLL20 };
+            let dll = stubs::find_dll(dll.name).expect("a built-in DLL");
+            Some(ole::give(cpu, dll, hwnd, lp))
+        }
+        EM_SETOLECALLBACK => rich::set_ole_callback(cpu, hwnd, lp, rich_10),
+        EM_SETTARGETDEVICE => rich::set_target_device(cpu, hwnd, wp, lp),
+        EM_SETOPTIONS => rich::set_options(cpu, hwnd, wp, lp, rich_10),
+        EM_GETOPTIONS => Some(rich::options(cpu, hwnd)),
         _ => controls::edit_proc(cpu, args),
     }
 }

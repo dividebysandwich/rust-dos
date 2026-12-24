@@ -1,0 +1,401 @@
+RICHEDIT, style 00201044, window made
+  EM_GETOPTIONS 00001040
+  EM_GETOLEINTERFACE: 1, a pointer
+  a second time: 1, the same
+  Release gives 2, AddRef 3, Release 2
+  EM_GETOLEINTERFACE with a null pointer faults
+  QueryInterface IUnknown: 00000000 the same pointer
+    its Release gives 2
+  QueryInterface IRichEditOle: 00000000 the same pointer
+    its Release gives 2
+  QueryInterface ITextDocument: 80004002 null
+  QueryInterface IDataObject: 80004002 null
+  GetClientSite: 00000000 a site
+    its Release gives 0
+  GetObjectCount 0, GetLinkCount 0
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject into null: 80070057
+  InsertObject null faults
+  ConvertObject: 80070057 80070057
+  ActivateAs: 80040154
+  SetHostNames: 00000000, null 00000000
+  SetLinkAvailable: 80070057 80070057
+  SetDvaspect: 80070057 80070057
+  HandsOffStorage: 80070057 80070057
+  SaveCompleted: 80070057 80070057
+  InPlaceDeactivate: 00000000
+  ContextSensitiveHelp: 00000000 00000000
+  GetClipboardData selection 0..0 flags 2: 00000000 an object
+    format RICHEDIT tymed 8 aspect 1 index -1: GetData 00000000
+    format Object Descriptor tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RichEdit Text and Objects tymed 8 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one"
+    its Release gives 0
+  GetClipboardData range 4..7 flags 2: 00000000 an object
+    format RICHEDIT tymed 8 aspect 1 index -1: GetData 00000000
+    format Object Descriptor tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RichEdit Text and Objects tymed 8 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "two"
+    its Release gives 0
+  GetClipboardData range 0..-1 flags 2: 00000000 an object
+    format RICHEDIT tymed 8 aspect 1 index -1: GetData 00000000
+    format Object Descriptor tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RichEdit Text and Objects tymed 8 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one two
+three"
+    its Release gives 0
+  GetClipboardData selection 0..0 flags 2: 00000000 null
+  ImportDataObject null faults
+    callback AddRef to 2
+  EM_SETOLECALLBACK: 1
+    callback Release to 1
+    callback AddRef to 2
+  the same again: 1
+  WM_COPY
+    callback GetClipboardData 0..3 flags 2
+    callback AddRef to 3
+    callback QueryAcceptData format 0 flags 0 really 0
+  EM_CANPASTE 1
+  WM_PASTE
+    callback QueryAcceptData format 0 flags 0 really 1
+  text length 17
+  a right click
+    callback GetContextMenu type 0 range 3..3
+    callback Release to 2
+  EM_SETOLECALLBACK null: 1
+    callback AddRef to 3
+  EM_SETOLECALLBACK: 1
+  EM_SETOPTIONS 2 00000000: 00001040, EM_GETOPTIONS 00001040, style 94001044
+  EM_SETOPTIONS 2 00000001: 00001041, EM_GETOPTIONS 00001041, style 94001044
+  EM_SETOPTIONS 2 00000800: 00001841, EM_GETOPTIONS 00001841, style 94201844
+  EM_SETOPTIONS 3 FFFFF7FF: 00001041, EM_GETOPTIONS 00001041, style 94201044
+  EM_SETOPTIONS 4 00000100: 00001141, EM_GETOPTIONS 00001141, style 94201144
+  EM_SETOPTIONS 1 00000000: 00000000, EM_GETOPTIONS 00000000, style 94200004
+  EM_SETOPTIONS 1 FFFFFFFF: 010099C1, EM_GETOPTIONS 010099C1, style 950099C4
+  EM_SETOPTIONS 1 00000140: 00000140, EM_GETOPTIONS 00000140, style 94200144
+  EM_SETOPTIONS 0 00000000: 00000140, EM_GETOPTIONS 00000140, style 94200144
+  EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94200144
+  lines 4
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 4
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
+  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  DestroyWindow
+    callback Release to 2
+    callback Release to 1
+  Release gives 0
+RICHEDIT, style 003011C4, window made
+  EM_GETOPTIONS 000011C0
+  EM_GETOLEINTERFACE: 1, a pointer
+  a second time: 1, the same
+  Release gives 2, AddRef 3, Release 2
+  EM_GETOLEINTERFACE with a null pointer faults
+  QueryInterface IUnknown: 00000000 the same pointer
+    its Release gives 2
+  QueryInterface IRichEditOle: 00000000 the same pointer
+    its Release gives 2
+  QueryInterface ITextDocument: 80004002 null
+  QueryInterface IDataObject: 80004002 null
+  GetClientSite: 00000000 a site
+    its Release gives 0
+  GetObjectCount 0, GetLinkCount 0
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject into null: 80070057
+  InsertObject null faults
+  ConvertObject: 80070057 80070057
+  ActivateAs: 80040154
+  SetHostNames: 00000000, null 00000000
+  SetLinkAvailable: 80070057 80070057
+  SetDvaspect: 80070057 80070057
+  HandsOffStorage: 80070057 80070057
+  SaveCompleted: 80070057 80070057
+  InPlaceDeactivate: 00000000
+  ContextSensitiveHelp: 00000000 00000000
+  GetClipboardData selection 0..0 flags 2: 00000000 an object
+    format RICHEDIT tymed 8 aspect 1 index -1: GetData 00000000
+    format Object Descriptor tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RichEdit Text and Objects tymed 8 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one"
+    its Release gives 0
+  GetClipboardData range 4..7 flags 2: 00000000 an object
+    format RICHEDIT tymed 8 aspect 1 index -1: GetData 00000000
+    format Object Descriptor tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RichEdit Text and Objects tymed 8 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "two"
+    its Release gives 0
+  GetClipboardData range 0..-1 flags 2: 00000000 an object
+    format RICHEDIT tymed 8 aspect 1 index -1: GetData 00000000
+    format Object Descriptor tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RichEdit Text and Objects tymed 8 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one two
+three"
+    its Release gives 0
+  GetClipboardData selection 0..0 flags 2: 00000000 null
+  ImportDataObject null faults
+    callback AddRef to 2
+  EM_SETOLECALLBACK: 1
+    callback Release to 1
+    callback AddRef to 2
+  the same again: 1
+  WM_COPY
+    callback GetClipboardData 0..3 flags 2
+    callback AddRef to 3
+    callback QueryAcceptData format 0 flags 0 really 0
+  EM_CANPASTE 1
+  WM_PASTE
+    callback QueryAcceptData format 0 flags 0 really 1
+  text length 17
+  a right click
+    callback GetContextMenu type 0 range 3..3
+    callback Release to 2
+  EM_SETOLECALLBACK null: 1
+    callback AddRef to 3
+  EM_SETOLECALLBACK: 1
+  EM_SETOPTIONS 2 00000000: 000011C0, EM_GETOPTIONS 000011C0, style 940011C4
+  EM_SETOPTIONS 2 00000001: 000011C1, EM_GETOPTIONS 000011C1, style 940011C4
+  EM_SETOPTIONS 2 00000800: 000019C1, EM_GETOPTIONS 000019C1, style 943019C4
+  EM_SETOPTIONS 3 FFFFF7FF: 000011C1, EM_GETOPTIONS 000011C1, style 943011C4
+  EM_SETOPTIONS 4 00000100: 000010C1, EM_GETOPTIONS 000010C1, style 943010C4
+  EM_SETOPTIONS 1 00000000: 00000000, EM_GETOPTIONS 00000000, style 94300004
+  EM_SETOPTIONS 1 FFFFFFFF: 010099C1, EM_GETOPTIONS 010099C1, style 952099C4
+  EM_SETOPTIONS 1 00000140: 00000140, EM_GETOPTIONS 00000140, style 94100144
+  EM_SETOPTIONS 0 00000000: 00000140, EM_GETOPTIONS 00000140, style 94100144
+  EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94100144
+  lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 1
+  EM_SETTARGETDEVICE 0, 1: 1, lines 4
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
+  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  DestroyWindow
+    callback Release to 2
+    callback Release to 1
+  Release gives 0
+RichEdit20A, style 00201044, window made
+  EM_GETOPTIONS 00001040
+  EM_GETOLEINTERFACE: 1, a pointer
+  a second time: 1, the same
+  Release gives 2, AddRef 3, Release 2
+  EM_GETOLEINTERFACE with a null pointer: 1
+  QueryInterface IUnknown: 00000000 another pointer
+    its Release gives 2
+  QueryInterface IRichEditOle: 00000000 the same pointer
+    its Release gives 2
+  QueryInterface ITextDocument: 00000000 another pointer
+    its Release gives 2
+  QueryInterface IDataObject: 80004002 null
+  GetClientSite: 00000000 a site
+    its Release gives 0
+  GetObjectCount 0, GetLinkCount 0
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject into null: 80070057
+  InsertObject null: 80070057
+  ConvertObject: 80070057 80070057
+  ActivateAs: 80040154
+  SetHostNames: 00000000, null 00000000
+  SetLinkAvailable: 80070057 80070057
+  SetDvaspect: 80070057 80070057
+  HandsOffStorage: 80070057 80070057
+  SaveCompleted: 80070057 80070057
+  InPlaceDeactivate: 00000000
+  ContextSensitiveHelp: 00000000 00000000
+  GetClipboardData selection 0..0 flags 2: 00000000 an object
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RTF As Text tymed 1 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one"
+    format number 13 tymed 1 aspect 1 index -1: GetData 00000000
+    its Release gives 0
+  GetClipboardData range 4..7 flags 2: 00000000 an object
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RTF As Text tymed 1 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "two"
+    format number 13 tymed 1 aspect 1 index -1: GetData 00000000
+    its Release gives 0
+  GetClipboardData range 0..-1 flags 2: 00000000 an object
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RTF As Text tymed 1 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one two
+three"
+    format number 13 tymed 1 aspect 1 index -1: GetData 00000000
+    its Release gives 0
+  GetClipboardData selection 0..0 flags 2: 00000000 null
+  ImportDataObject null: 00000000
+    callback AddRef to 2
+  EM_SETOLECALLBACK: 1
+    callback Release to 1
+    callback AddRef to 2
+  the same again: 1
+  WM_COPY
+    callback GetClipboardData 0..3 flags 2
+    callback QueryAcceptData format 0 flags 0 really 0
+  EM_CANPASTE 1
+  WM_PASTE
+    callback QueryAcceptData format 0 flags 0 really 1
+  text length 20
+  a right click
+    callback GetContextMenu type 0 range 3..3
+  EM_SETOLECALLBACK null: 0
+    callback Release to 1
+    callback AddRef to 2
+  EM_SETOLECALLBACK: 1
+  EM_SETOPTIONS 2 00000000: 00001040, EM_GETOPTIONS 00001040, style 94001044
+  EM_SETOPTIONS 2 00000001: 00001041, EM_GETOPTIONS 00001041, style 94001044
+  EM_SETOPTIONS 2 00000800: 00001841, EM_GETOPTIONS 00001841, style 94201844
+  EM_SETOPTIONS 3 FFFFF7FF: 00001041, EM_GETOPTIONS 00001041, style 94201044
+  EM_SETOPTIONS 4 00000100: 00001141, EM_GETOPTIONS 00001141, style 94201144
+  EM_SETOPTIONS 1 00000000: 00000000, EM_GETOPTIONS 00000000, style 94200004
+  EM_SETOPTIONS 1 FFFFFFFF: 010C99C1, EM_GETOPTIONS 010C99C1, style 952C99C4
+  EM_SETOPTIONS 1 00000140: 00000140, EM_GETOPTIONS 00000140, style 94200144
+  EM_SETOPTIONS 0 00000000: 00000140, EM_GETOPTIONS 00000140, style 94200144
+  EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94200144
+  lines 4
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 4
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
+  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  DestroyWindow
+RichEdit20A, style 003011C4, window made
+  EM_GETOPTIONS 000011C0
+  EM_GETOLEINTERFACE: 1, a pointer
+  a second time: 1, the same
+  Release gives 2, AddRef 3, Release 2
+  EM_GETOLEINTERFACE with a null pointer: 1
+  QueryInterface IUnknown: 00000000 another pointer
+    its Release gives 2
+  QueryInterface IRichEditOle: 00000000 the same pointer
+    its Release gives 2
+  QueryInterface ITextDocument: 00000000 another pointer
+    its Release gives 2
+  QueryInterface IDataObject: 80004002 null
+  GetClientSite: 00000000 a site
+    its Release gives 0
+  GetObjectCount 0, GetLinkCount 0
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject -1 flags 7 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject -2 flags 0 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 1 size 56: 80070057, cbStruct 56 cp 2, 4 other bytes changed
+  GetObject 0 flags 0 size 8: 80070057, cbStruct 8 cp 2, 4 other bytes changed
+  GetObject into null: 80070057
+  InsertObject null: 80070057
+  ConvertObject: 80070057 80070057
+  ActivateAs: 80040154
+  SetHostNames: 00000000, null 00000000
+  SetLinkAvailable: 80070057 80070057
+  SetDvaspect: 80070057 80070057
+  HandsOffStorage: 80070057 80070057
+  SaveCompleted: 80070057 80070057
+  InPlaceDeactivate: 00000000
+  ContextSensitiveHelp: 00000000 00000000
+  GetClipboardData selection 0..0 flags 2: 00000000 an object
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RTF As Text tymed 1 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one"
+    format number 13 tymed 1 aspect 1 index -1: GetData 00000000
+    its Release gives 0
+  GetClipboardData range 4..7 flags 2: 00000000 an object
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RTF As Text tymed 1 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "two"
+    format number 13 tymed 1 aspect 1 index -1: GetData 00000000
+    its Release gives 0
+  GetClipboardData range 0..-1 flags 2: 00000000 an object
+    format Rich Text Format tymed 1 aspect 1 index -1: GetData 00000000
+    format Rich Text Format Without Objects tymed 1 aspect 1 index -1: GetData 00000000
+    format RTF As Text tymed 1 aspect 1 index -1: GetData 00000000
+    format number 1 tymed 1 aspect 1 index -1: GetData 00000000
+      "one two
+three"
+    format number 13 tymed 1 aspect 1 index -1: GetData 00000000
+    its Release gives 0
+  GetClipboardData selection 0..0 flags 2: 00000000 null
+  ImportDataObject null: 00000000
+    callback AddRef to 3
+  EM_SETOLECALLBACK: 1
+    callback Release to 2
+    callback AddRef to 3
+  the same again: 1
+  WM_COPY
+    callback GetClipboardData 0..3 flags 2
+    callback QueryAcceptData format 0 flags 0 really 0
+  EM_CANPASTE 1
+  WM_PASTE
+    callback QueryAcceptData format 0 flags 0 really 1
+  text length 20
+  a right click
+    callback GetContextMenu type 0 range 3..3
+  EM_SETOLECALLBACK null: 0
+    callback Release to 2
+    callback AddRef to 3
+  EM_SETOLECALLBACK: 1
+  EM_SETOPTIONS 2 00000000: 000011C0, EM_GETOPTIONS 000011C0, style 940011C4
+  EM_SETOPTIONS 2 00000001: 000011C1, EM_GETOPTIONS 000011C1, style 940011C4
+  EM_SETOPTIONS 2 00000800: 000019C1, EM_GETOPTIONS 000019C1, style 943019C4
+  EM_SETOPTIONS 3 FFFFF7FF: 000011C1, EM_GETOPTIONS 000011C1, style 943011C4
+  EM_SETOPTIONS 4 00000100: 000010C1, EM_GETOPTIONS 000010C1, style 943010C4
+  EM_SETOPTIONS 1 00000000: 00000000, EM_GETOPTIONS 00000000, style 94300004
+  EM_SETOPTIONS 1 FFFFFFFF: 010C99C1, EM_GETOPTIONS 010C99C1, style 953C99C4
+  EM_SETOPTIONS 1 00000140: 00000140, EM_GETOPTIONS 00000140, style 94300144
+  EM_SETOPTIONS 0 00000000: 00000140, EM_GETOPTIONS 00000140, style 94300144
+  EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94300144
+  lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 1
+  EM_SETTARGETDEVICE 0, 1: 1, lines 4
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
+  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  DestroyWindow
+done
