@@ -700,9 +700,53 @@ pub fn create_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(add(cpu, Kind::Palette { palette }))
 }
 
-/// CreateHalftonePalette(hdc).
-pub fn create_halftone_palette(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
-    Some(add(cpu, palette_of(&halftone_colors())))
+/// CreateHalftonePalette(hdc): a palette of the halftone colors for no DC
+/// and for a DC of a palette device. For a DC of another device it is the
+/// default palette, the stock one of 20 colors, and for a handle that
+/// isn't a DC there is none, with the last error as it was (Windows 98 SE
+/// at 8, 16 and 24 bits a pixel, fixtures/probe-win16-wing-palette).
+pub fn create_halftone_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    super::init(cpu);
+    if args[0] != 0 {
+        if gdi(cpu).dc(args[0]).is_none() {
+            return Some(0);
+        }
+        if !palette_device(cpu) {
+            return Some(gdi(cpu).stock(DEFAULT_PALETTE));
+        }
+    }
+    Some(add_halftone(cpu, &HALFTONE, 10..246))
+}
+
+/// The colors of WinG's halftone palette, as COLORREFs: GDI's but for
+/// eight, where GDI has colors for the system's own pictures and WinG has
+/// ones beside the dark static colors and the light grey (Windows 98 SE,
+/// fixtures/probe-win16-wing-palette).
+pub fn wing_halftone_colors() -> [u32; 256] {
+    let mut colors = HALFTONE;
+    colors[22..29].copy_from_slice(&[
+        0x818181, 0x000081, 0x008100, 0x008181, 0x810000, 0x810081, 0x818100,
+    ]);
+    colors[233] = 0xC1C1C1;
+    colors
+}
+
+/// A new palette of the halftone colors `colors`. The entries `flagged` are
+/// PC_NOCOLLAPSE, as Windows 98 SE has them in both GDI's and WinG's at 8
+/// bits a pixel, where realizing either keeps each entry at its index
+/// (fixtures/probe-win16-wing-palette). The flag puts a color in an unused
+/// entry of the system palette and doesn't match it to one there (Windows
+/// GDI documentation, PALETTEENTRY, peFlags), so the indices stay right
+/// also when a palette in front holds the same colors at other ones.
+pub fn add_halftone(cpu: &mut Cpu, colors: &[u32; 256], flagged: std::ops::Range<usize>) -> u32 {
+    super::init(cpu);
+    let mut kind = palette_of(colors);
+    if let Kind::Palette { palette } = &mut kind {
+        for entry in &mut palette.entries[flagged] {
+            entry[3] = PC_NOCOLLAPSE;
+        }
+    }
+    add(cpu, kind)
 }
 
 /// A palette of the colors `colors` (as COLORREFs), with no flags.
@@ -1404,6 +1448,34 @@ mod tests {
         assert_eq!(c[10..14], [0x040404, 0x080808, 0x0C0C0C, 0x111111]);
         assert_eq!(c[22], 0x807CFF);
         assert_eq!(c[29], 0x000033);
+        // WinG's has the same places for the cube.
+        let wing = wing_halftone_colors();
+        let other: Vec<usize> = (0..256).filter(|&i| wing[i] != c[i]).collect();
+        assert_eq!(other, [22, 23, 24, 25, 26, 27, 28, 233]);
+        assert_eq!(wing[23], 0x000081);
+    }
+
+    /// A halftone palette realized in the background takes the entries of
+    /// the system palette with its own indices, also where the palette in
+    /// front holds its colors at others. Without PC_NOCOLLAPSE it would
+    /// share those entries, and its indices would be mixed up. That is what
+    /// the flag is documented to do; the probe didn't try this case.
+    #[test]
+    fn a_halftone_palette_is_an_identity_palette() {
+        for colors in [HALFTONE, wing_halftone_colors()] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let mut front = colors[10..246].to_vec();
+            front.reverse();
+            let taken = realize_colors(cpu, hdc, &front, true);
+            assert_eq!(taken, (10..246).collect::<Vec<u8>>());
+            let hpal = add_halftone(cpu, &colors, 10..246);
+            select(cpu, hdc, hpal);
+            let (_, primary) = realize(cpu, hdc);
+            assert!(!primary);
+            let mapping = gdi(cpu).palette(hpal).unwrap().mapping.clone();
+            assert_eq!(mapping, (0..=255).collect::<Vec<u8>>());
+        }
     }
 
     /// The map of the palette `colors`, realized on a

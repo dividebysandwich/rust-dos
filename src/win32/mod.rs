@@ -125,7 +125,10 @@ mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
-pub(crate) use wing32::stretch_blt as wing_stretch_blt;
+pub(crate) use wing32::{
+    create_halftone_palette16 as wing_create_halftone_palette, dib_section_bits,
+    info_header as wing_info_header, stretch_blt as wing_stretch_blt,
+};
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
@@ -2749,7 +2752,10 @@ fn end_session(cpu: &mut Cpu) {
 }
 
 /// The session's processes are gone: the desktop, memory, files and
-/// objects go.
+/// objects go. The next session is a new start of Windows, whose keyboard
+/// and mouse are enabled, whatever EnableHardwareInput was given in this
+/// one: a game that ended with them disabled would leave the next program
+/// none.
 fn release_session(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         user32::paint::leave_desktop(cpu);
@@ -2761,6 +2767,7 @@ fn release_session(cpu: &mut Cpu) {
     object::close_all_files(&mut cpu.bus);
     cpu.bus.win32.objects = object::Objects::default();
     cpu.bus.win32.sections.clear();
+    cpu.bus.win32.user.input.hardware_input = Default::default();
 }
 
 /// Take the process at `index` away: its threads end with `code`, and
@@ -3557,5 +3564,18 @@ mod session_tests {
 
         assert!(!cpu.bus.win32.user.desktop);
         assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
+    }
+
+    /// A game that ends with the input disabled, such as one that crashes
+    /// in play, leaves the next program DOS starts its keyboard and mouse.
+    #[test]
+    fn the_next_session_starts_with_the_input_enabled() {
+        use crate::win32::user32::input::enable_hardware_input;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(enable_hardware_input(&mut cpu, 0), 1);
+
+        release_session(&mut cpu);
+
+        assert_eq!(enable_hardware_input(&mut cpu, 1), 1);
     }
 }

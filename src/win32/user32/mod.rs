@@ -870,7 +870,7 @@ static APIS: &[Api] = &[
     stdcall("GetInputState", 263, 0, message::get_input_state),
     stdcall("GetMessagePos", 293, 0, message::get_message_pos),
     stdcall("GetMessageTime", 294, 0, message::get_message_time),
-    stdcall("GetMessageExtraInfo", 292, 0, nothing),
+    stdcall("GetMessageExtraInfo", 292, 0, message::get_message_extra_info),
     stdcall("SetMessageExtraInfo", 542, 1, nothing),
     stdcall("InSendMessage", 359, 0, message::in_send_message),
     stdcall("ReplyMessage", 492, 1, message::reply_message),

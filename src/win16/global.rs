@@ -240,6 +240,8 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
     state.ldt.free(sel, a.selectors);
+    // A task's end frees the selectors of its WinG bitmaps' bits.
+    state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 != sel);
     if let Some(block) = a.resource.0 {
         resource::rebind(state, block.origin().0, a.handle, None);
     }

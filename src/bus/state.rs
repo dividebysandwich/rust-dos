@@ -37,7 +37,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 238;
+const WIN32_VERSION: u16 = 239;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -157,15 +157,17 @@ const WIN32_VERSION: u16 = 238;
 /// with CTL3D32.DLL is missing through 233 (`ctl3d32::SAVED`). The order of
 /// the threads that wait for a critical section is missing through 235
 /// (`thread::PLACE_SAVED`). A rich edit's interface, callback, options and
-/// wrapping are missing through 236 (`edit::rich::HOST_SAVED`). Who holds
-/// the lock of a DirectDraw surface is missing through 237
+/// wrapping are missing through 236 (`edit::rich::HOST_SAVED`). What
+/// Win16's EnableHardwareInput was given and the extra information of
+/// messages are missing through 237 (`user32::input::HARDWARE_INPUT_SAVED`).
+/// Who holds the lock of a DirectDraw surface is missing through 238
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 97] = [
+const WIN32_LOADS: [u16; 98] = [
     136,
     137,
     138,
@@ -262,6 +264,7 @@ const WIN32_LOADS: [u16; 97] = [
     234,
     236,
     237,
+    238,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1722,7 +1725,8 @@ mod tests {
         (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
         (236, 0x68A8_1B37_7121_5CFF), // the threads waiting for a critical section: their order, turns lent
         (237, 0xE5F9_802B_C7BB_5211), // rich edit's interface, callback, options, wrapping
-        (238, 0x11EF_AB49_E816_8A2B), // who holds the system's lock
+        (238, 0x3AC3_29DC_ACE3_9A96), // Win16's EnableHardwareInput, messages' extra information
+        (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
