@@ -8167,6 +8167,17 @@ ExitWindowsExec
 InSendMessage
 GetSystemDebugState
 SubtractRect
+LoadMenuIndirect
+GetOpenClipboardWindow
+GetMessageExtraInfo
+GetClipCursor
+ScrollWindowEx
+EnableHardwareInput
+GetPriorityClipboardFormat
+DlgDirSelectEx
+DlgDirSelectComboBoxEx
+keybd_event
+mouse_event
 
 MODULE GDI
 SetBkColor
