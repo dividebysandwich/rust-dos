@@ -955,12 +955,13 @@ fn can_give_way_to(win32: &Win32, tid: u32) -> Option<(At, At)> {
 }
 
 /// `give_way_to` for a thread that the running one just handed a critical
-/// section: it goes on in the running one's turn, and that one gets what is
-/// left of the turn when the other stops (`reschedule`). With a turn of its
+/// section: it goes on in the running one's turn. When it stops, the running
+/// one gets what is left of the turn (`reschedule`), and when the turn ends
+/// first, what was left of it at the leave (`next_turn`). With a turn of its
 /// own at each hand-over, two threads that pass two sections back and forth
 /// would keep the processor, and a third one that is ready would wait until
-/// the lower of the two had used up 20 ms by itself, more than a second in
-/// `fixtures/probe-critical-section-waiters`.
+/// the lower of the two had used up 20 ms by itself. This is rust-dos's own
+/// choice: whose turn it is on Windows 98 SE isn't known.
 pub fn lend_turn(cpu: &mut Cpu, tid: u32) -> bool {
     let Some((from, next)) = can_give_way_to(&cpu.bus.win32, tid) else {
         return false;

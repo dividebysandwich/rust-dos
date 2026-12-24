@@ -659,7 +659,9 @@ pub(super) fn critical_section_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 /// DeleteCriticalSection's trap: the object of the CRITICAL_SECTION at
 /// `args[0]` goes back to the system heap. The CRITICAL_SECTION stays as
 /// it is, still pointing there, as on Windows 98. One that wasn't
-/// initialized raises an access violation.
+/// initialized raises an access violation. A thread that a leave passed
+/// over isn't let in any more when it is resumed: `resumed` would write to
+/// memory that is free or another block's by then.
 pub(super) fn critical_section_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let kind = cpu.bus.guest_read_8(at);
@@ -670,7 +672,13 @@ pub(super) fn critical_section_delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     if kind != SECTION_TYPE {
         return super::super::seh::raise_from_call(cpu, 1, STATUS_ACCESS_VIOLATION, 0, &[]);
     }
-    with_process(cpu, |p, bus| p.system_free(bus, object));
+    with_process(cpu, |p, bus| {
+        let waits = p.threads.iter_mut().filter_map(|t| t.wait.as_mut());
+        for wait in waits.filter(|w| w.section == object) {
+            *wait.passed = false;
+        }
+        p.system_free(bus, object);
+    });
     Some(0)
 }
 
@@ -702,7 +710,7 @@ pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     }
     let win32 = &cpu.bus.win32;
     let threads = &win32.processes[win32.running].threads;
-    let place = end_of_line(threads, object);
+    let place = end_of_line(waiters(threads, object));
     thread::block(
         cpu,
         Wait {
@@ -723,10 +731,9 @@ fn waiters(threads: &[Thread], object: u32) -> impl Iterator<Item = (u32, usize)
     })
 }
 
-/// The place behind all those that wait for the section `object`.
-fn end_of_line(threads: &[Thread], object: u32) -> u32 {
-    let last = waiters(threads, object).max();
-    last.map_or(0, |(place, _)| place + 1)
+/// The place behind `line`, some of the `waiters` of a section.
+fn end_of_line(line: impl Iterator<Item = (u32, usize)>) -> u32 {
+    line.max().map_or(0, |(place, _)| place + 1)
 }
 
 /// The thread `t` of the process `p` was suspended and isn't any more. If
@@ -753,7 +760,7 @@ pub(super) fn resumed(cpu: &mut Cpu, (p, t): (usize, usize)) {
         return;
     }
     let threads = &mut cpu.bus.win32.processes[p].threads;
-    let place = end_of_line(threads, object);
+    let place = end_of_line(waiters(threads, object).filter(|&(_, other)| other != t));
     if let Some(wait) = threads[t].wait.as_mut() {
         *wait.place = place;
     }
@@ -762,7 +769,7 @@ pub(super) fn resumed(cpu: &mut Cpu, (p, t): (usize, usize)) {
 /// LeaveCriticalSection's trap, after its code left the section and found
 /// other threads counted in (`LOCK` at 0 or below): the one that has
 /// waited for the section the longest gets it, whatever the threads'
-/// priorities, as on Windows 98 SE
+/// priorities, as on Windows 98 SE for threads that enter once
 /// (`fixtures/probe-critical-section-waiters`). Giving it to the first in
 /// the threads' order kept a thread out for good while two before it came
 /// back again and again: the one that reads NHL 2000's title film from the
@@ -778,10 +785,11 @@ pub(super) fn resumed(cpu: &mut Cpu, (p, t): (usize, usize)) {
 /// wait for the next timer event or for the leaving thread to stop, and
 /// NBA Live 2000's sound threads kept each other waiting for a minute.
 ///
-/// Windows 98 SE differs in more, which the probe shows too (#5012): the
-/// leaving thread can get the section back before one that waits, and with
-/// two higher threads waiting the second is in before the call returns too
-/// (here only if it is higher than the first).
+/// Windows 98 SE differs in more, which the probe shows too and its README
+/// lists (#5012): the leaving thread can get the section back before one
+/// that waits, a waiting thread of the same priority was in before the call
+/// returned in one of two programs, and with two higher threads waiting the
+/// second is in before it too (here only if it is higher than the first).
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));

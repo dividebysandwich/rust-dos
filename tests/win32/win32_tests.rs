@@ -5721,8 +5721,9 @@ fn a_critical_section_keeps_no_thread_out() {
 
 /// Two threads pass two critical sections back and forth, the lower one
 /// never without one. The main thread, which uses none and is always ready,
-/// gets its turns. It didn't while each hand-over to the higher one began a
-/// new turn.
+/// gets its turns. It would wait for hundreds of milliseconds if each
+/// hand-over to the higher one began a new turn. The limits are rust-dos's
+/// own, for its turns of 20 ms.
 #[test]
 fn critical_sections_passed_back_and_forth_leave_others_their_turns() {
     let k32: &[&str] = &[
@@ -5905,6 +5906,66 @@ fn a_critical_section_passes_a_suspended_thread_over() {
     };
     assert_eq!(order("section_resumer", [1, 2]), 0x21);
     assert_eq!(order("section_resumer_2", [2, 1]), 0x21);
+}
+
+/// A critical section is deleted after a leave passed its one waiting
+/// thread over, which was suspended. ResumeThread doesn't write to the
+/// section's memory then, which is free and may be another's.
+#[test]
+fn a_thread_passed_over_leaves_a_deleted_critical_section_alone() {
+    let k32: &[&str] = &[
+        "CreateThread",
+        "SuspendThread",
+        "ResumeThread",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "DeleteCriticalSection",
+        "Sleep",
+        "ExitProcess",
+    ];
+    // The section is at 0. The exit code has what its object keeps of the
+    // leave (at 18h), after the leave and after ResumeThread.
+    let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x20], |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        a.push(l.data)?;
+        a.call(f("InitializeCriticalSection"))?;
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.call(over)?;
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        for value in [0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(ebx, eax)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.push(ebx)?;
+        a.call(f("SuspendThread"))?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.push(l.data)?;
+        a.call(f("DeleteCriticalSection"))?;
+        a.mov(esi, dword_ptr(l.at(4)))?;
+        a.mov(edi, dword_ptr(esi + 0x18))?;
+        a.push(ebx)?;
+        a.call(f("ResumeThread"))?;
+        a.shl(edi, 4)?;
+        a.or(edi, dword_ptr(esi + 0x18))?;
+        a.push(edi)?;
+        a.call(f("ExitProcess"))
+    });
+    assert_eq!(run("section_deleted", image).0, 0x11);
 }
 
 /// A program whose one thread waits in a Sleep(0) loop for a flag that

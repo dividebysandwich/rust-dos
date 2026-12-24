@@ -68,7 +68,9 @@ Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 through
 `tools/guest_probe.py`, on its standard Windows machine, from a copy of
 an installed disk image. The logs are `*-win98se-86box.txt`, and that of
 `critsec.c` is `results-win98se-86box.txt`. `entries.c` ran only on the
-built-in Windows.
+built-in Windows, with `cycles=100000`, where its counts repeat exactly.
+`*-before.txt` are logs of the built-in Windows before #5195 (main
+8425db521).
 
 ## Results
 
@@ -83,7 +85,9 @@ built-in Windows.
 - One of the same priority wasn't in `critsec.c` (0 of 20 times at 0), and
   was in `leavers.c`: 20 of 20 times at 0, 1 and 2, 14 at -1, 0 at 15. The
   main thread calls SetThreadPriority right before the leave in the second
-  one only. Whether that makes the difference isn't known.
+  one only, holds the section longer and makes the waiting thread
+  suspended. Which of these makes the difference isn't known. So the
+  leaving threads of other priorities than 0 are shown only with that call.
 - With two such threads waiting, both had been in before
   LeaveCriticalSection returned, 20 of 20 times for each pair of
   priorities. Here the first one ends right after it leaves.
@@ -149,13 +153,19 @@ thread is kept out. It differs in this (#5012):
   is free has it at once. On Windows 98 SE a thread of the same priority
   that enters right after ResumeThread is in before it.
 - A thread that leaves the section and enters it again never gets it back
-  before one that waits in line. The most affected case is three equal
-  threads that come back while the main thread spins (`entries.c`): the one
-  that doesn't pause gets in 3,406 to 22,206 times in 2 s. It got in
-  336,300 to 473,006 times when the section went by the threads' order.
-- In the fourth case of `longest.c` the threads of priority 1 and 2 needed
-  up to 60 and 71 ms for a round, against 5 ms on Windows 98 SE. They went
-  round 4,181 and 7,628 times in 10 s.
+  before one that waits in line. Three equal threads that come back while
+  the main thread spins show it (`with Sleep(1)`, priorities 0 0 0): the
+  one that doesn't pause got in 3,931,073 times on Windows 98 SE and 3,406
+  times here. At the fixed speed of `entries.c` it is 3,038 to 11,857 times
+  here, and was 114,697 to 126,457 times before.
+- In the fourth case of `longest.c` the threads of priority 1, 2 and 15
+  needed up to 60, 71 and 12 ms for a round, against 5 ms on Windows 98 SE.
+  Those of 1 and 2 went round 4,181 and 7,628 times in 10 s.
+- Two threads that pass two sections back and forth leave the main thread
+  more time than there: 1.6 to 2.5 s of 5 s against 0.9 to 1.0 s, with 20 to
+  40 ms off the processor at the most against 121 to 133 ms. Here the thread
+  let in goes on in the leaving one's turn. Whose turn it is there isn't
+  known.
 - When the leaving thread stops, a thread that a timer event had
   interrupted goes on first, one of the same or a lower priority. The next
   owner was in 2 to 20 ms later in each round in which a Sleep had woken
@@ -170,3 +180,7 @@ the two of priority 1 about 500 times each against 4,500.
 Don't compare other counts of the two systems. The emulated machines differ
 in speed, and Sleep(1) took about 5 ms on Windows 98 SE and 1 ms here in the
 fourth case of `longest.c`.
+
+Not probed: whether a thread of a lower priority gets the section when two
+higher ones poll with Sleep(0), a resumed thread of a lower priority than
+the caller's, and a hand-over in the last part of the leaving thread's turn.
