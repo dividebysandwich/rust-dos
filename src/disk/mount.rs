@@ -19,10 +19,11 @@ impl DiskController {
     /// Mount a host directory, or a disk or CD image, as `drive`. A list of
     /// images (the path and `opts.more_images`) puts the first in, and
     /// Ctrl+F4 the next (`swap_image`). Unless `replace` is set, the drive
-    /// must not already be mounted. Replacing closes the files open on it.
-    /// On A: and B: the drive is a floppy whatever `opts.kind` says. A
-    /// numbered drive (`numbered_drive`) takes floppy or hard disk images
-    /// whatever is on them.
+    /// must not already be mounted. Replacing closes the files open on it,
+    /// except those on a CD image (`close_drive_files`). On A: and B: the
+    /// drive is a floppy whatever `opts.kind` says. A numbered drive
+    /// (`numbered_drive`) takes floppy or hard disk images whatever is on
+    /// them.
     pub fn mount(
         &mut self,
         drive: u8,
@@ -374,7 +375,7 @@ impl DiskController {
     /// The type, storage, volume label and writability of a CD drive with
     /// `image` in it, which reads its first pregap as `opts` say, else as
     /// `cd_pregap` does.
-    pub(super) fn cd_storage(
+    fn cd_storage(
         image: CdImage,
         opts: &MountOptions,
         cd_pregap: CdPregap,
@@ -414,6 +415,29 @@ impl DiskController {
             win32_label,
         };
         Ok((DriveKind::CdRom, storage, volume_label, false))
+    }
+
+    /// The storage of the CD image at `path`, which is in no drive: an
+    /// image in an archive by its path there, as `FileId::Disc` has it.
+    /// The archive's layer is needed only while the image is opened.
+    pub(super) fn cd_out_of_drive(
+        path: &Path,
+        opts: &MountOptions,
+        cd_pregap: CdPregap,
+    ) -> Result<Storage, String> {
+        let archive = match crate::archive::split(path) {
+            Some((archive, inner)) if !hostfs::exists(path) => {
+                let stack = crate::archive::open(&archive)?;
+                Some((Self::overlaid(Box::new(stack), archive, None)?, inner))
+            }
+            _ => None,
+        };
+        let path = match &archive {
+            Some((overlaid, inner)) => overlaid.layer.root().join(inner),
+            None => path.to_path_buf(),
+        };
+        let (_, storage, ..) = Self::cd_storage(CdImage::open(&path)?, opts, cd_pregap)?;
+        Ok(storage)
     }
 
     /// The type, storage, volume label and writability of `drive` with the
@@ -679,6 +703,12 @@ impl DiskController {
         }
     }
 
+    /// Whether the file `open` at `sft` closes when what is in `drive` goes
+    /// (`close_drive_files`).
+    pub(super) fn goes_with_drive(sft: u16, open: &OpenFile, drive: u8) -> bool {
+        sft >= FIRST_FILE && open.drive == drive && !matches!(open.id, FileId::Disc(..))
+    }
+
     /// Close the files open on `drive`, whose folder or disk goes. Files on
     /// a CD image stay open and keep reading their own disc, whatever is in
     /// the drive, as `swap_image` leaves them. Windows 98 SE keeps them open
@@ -688,9 +718,7 @@ impl DiskController {
     /// several discs count on that: SWAT 3's reads its own SETUP.EXE on disc
     /// 1 after a visit of disc 2.
     fn close_drive_files(&mut self, drive: u8) {
-        let goes = |sft: u16, f: &OpenFile| {
-            sft >= FIRST_FILE && f.drive == drive && !matches!(f.id, FileId::Disc(..))
-        };
+        let goes = |sft: u16, f: &OpenFile| Self::goes_with_drive(sft, f, drive);
         // Closed by DOS, which emptied them at the create.
         self.settle_where(goes);
         let gone: Vec<u16> = self

@@ -879,10 +879,13 @@ impl DiskController {
         true
     }
 
-    /// How many files programs have open on `drive`. Mounting the drive
-    /// again closes them (`close_drive_files`).
+    /// How many files that programs have open on `drive` close when the
+    /// drive is mounted again (`close_drive_files`).
     pub fn files_open_on(&self, drive: u8) -> usize {
-        self.open_files.iter().filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive).count()
+        self.open_files
+            .iter()
+            .filter(|&(&sft, open)| Self::goes_with_drive(sft, open, drive))
+            .count()
     }
 
     /// A handle (or FCB) that referred to the open file `sft` is closed

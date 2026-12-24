@@ -43,11 +43,12 @@ On Windows 98 SE:
   every seek and read succeeds, of bytes never read before too. It makes
   no difference whether another disc was in meanwhile, or whether a file
   was opened by name in between.
-- While another disc or none is in, a seek and a read of bytes that
-  Windows has in its cache succeed. A read of others stops the machine
-  with a full screen, "Please Insert CD-ROM DISC_A With Serial Number
-  3091-5C86 in Drive D:", also with SEM_FAILCRITICALERRORS set. The
-  Windows log ends there.
+- While another disc is in, a seek and a read of bytes that Windows has in
+  its cache succeed. A read of others stops the machine with a full
+  screen, "Please Insert CD-ROM DISC_A With Serial Number 3091-5C86 in
+  Drive D:", also with SEM_FAILCRITICALERRORS set. The Windows log ends
+  there. The Windows probe has no step that reads with the drive empty;
+  the DOS one has.
 - Windows knows the disc by its label and serial number, which it makes
   from the volume descriptor: with `a2.iso` in, the open files read that
   disc's bytes.

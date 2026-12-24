@@ -4679,6 +4679,35 @@ fn fetched_files_are_fetched_when_first_opened() {
     assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 1, PSP), Err(0x05));
 }
 
+/// Two discs with the same names and label, and other bytes in
+/// SETUP.INI (`ON_BOTH_DISCS`): seven of 33 on the first, of 44 on the
+/// second.
+fn two_discs() -> (Vec<u8>, Vec<u8>) {
+    let first = crate::cdrom::iso9660::primary_iso_disc();
+    let mut second = first.clone();
+    let at = second.windows(7).position(|bytes| bytes == [33; 7]).unwrap();
+    second[at..at + 7].fill(44);
+    (first, second)
+}
+
+const ON_BOTH_DISCS: &str = r"D:\INSTAL~1\SETUP.INI";
+
+/// A state of `disk`, and what the bus's ODSC section keeps (bus/state.rs).
+fn state_with_discs(disk: &DiskController) -> (Vec<u8>, Vec<SavedDisc>) {
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    (w.buf, disk.saved_discs())
+}
+
+/// Load a state `state_with_discs` made into `disk`: the files it lost.
+fn load_with_discs(
+    disk: &mut DiskController,
+    (state, discs): (Vec<u8>, Vec<SavedDisc>),
+) -> Vec<String> {
+    disk.discs_from_state = Some(discs);
+    disk.load_state(&mut crate::savestate::Reader::new(&state)).unwrap()
+}
+
 /// A file open on a CD image reads on when another image is mounted over
 /// it, when the drive is unmounted and once its disc is back, as Windows
 /// 98 SE's files do after a change and back (fixtures/probe-cd-change).
@@ -4688,11 +4717,7 @@ fn fetched_files_are_fetched_when_first_opened() {
 #[test]
 fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
     let base = scratch("cd_change");
-    let first = crate::cdrom::iso9660::primary_iso_disc();
-    // The same names and label, with other bytes in SETUP.INI.
-    let mut second = first.clone();
-    let at = second.windows(7).position(|bytes| bytes == [33; 7]).unwrap();
-    second[at..at + 7].fill(44);
+    let (first, second) = two_discs();
     let discs = [("one.iso", first), ("two.iso", second)];
     for (name, bytes) in &discs {
         fs::write(base.join(name), bytes).unwrap();
@@ -4700,46 +4725,87 @@ fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
     let put = |disk: &mut DiskController, name: &str| {
         disk.mount(3, &base.join(name), cdrom(), true).unwrap();
     };
-    let name = r"D:\INSTAL~1\SETUP.INI";
+    let name = ON_BOTH_DISCS;
 
     let mut disk = DiskController::new(base.clone());
     put(&mut disk, "one.iso");
     let kept = disk.open_file(name, 0, PSP).unwrap();
+    assert!(!disk.disc_out(kept));
     assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
     put(&mut disk, "two.iso");
     assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
     let other = disk.open_file(name, 0, PSP).unwrap();
     assert_eq!(disk.read_file(other, 8).unwrap(), [44; 7]);
     assert_ne!(disk.handle_key(kept), disk.handle_key(other));
+    assert!(disk.disc_out(kept) && !disk.disc_out(other));
     disk.close_file(other);
 
-    let state_of = |disk: &DiskController| {
-        let mut w = crate::savestate::Writer::new();
-        disk.save_state(&mut w);
-        (w.buf, disk.saved_discs())
-    };
-    let load = |(state, discs): (Vec<u8>, Vec<SavedDisc>)| {
-        let mut loaded = DiskController::new(base.clone());
-        // The bus's ODSC section (bus/state.rs).
-        loaded.discs_from_state = Some(discs);
-        let lost = loaded.load_state(&mut crate::savestate::Reader::new(&state)).unwrap();
-        (loaded, lost)
-    };
-    let (mut loaded, lost) = load(state_of(&disk));
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_discs(&mut loaded, state_with_discs(&disk));
     assert!(lost.is_empty(), "{lost:?}");
     assert_eq!(loaded.position(kept), Some(4));
     assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 3]);
 
     disk.unmount(3).unwrap();
     assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
-    let without = state_of(&disk);
+    let without = state_with_discs(&disk);
     put(&mut disk, "one.iso");
     assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 1]);
-    assert!(state_of(&disk).1.is_empty());
+    assert!(state_with_discs(&disk).1.is_empty());
     disk.close_file(kept);
 
     fs::remove_file(base.join("one.iso")).unwrap();
-    let (loaded, lost) = load(without);
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_discs(&mut loaded, without);
     assert_eq!(lost, [name]);
     assert_eq!(loaded.position(kept), None);
+}
+
+/// A state finds a disc that was in an archive by its path there: the
+/// layer the mount read it through is gone, and may be another archive's
+/// in the next run. The disc mounted again from its archive is the one
+/// the file is on.
+#[test]
+fn a_state_finds_an_open_files_disc_in_its_archive() {
+    let base = scratch("cd_change_archive");
+    let (first, second) = two_discs();
+    for (name, bytes) in [("one.zip", &first), ("two.zip", &second)] {
+        let zip = crate::archive::zip::tests::zip(&[("GAME.ISO", bytes, false)]);
+        fs::write(base.join(name), zip).unwrap();
+    }
+    let mut disk = DiskController::new(base.clone());
+    disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
+    let kept = disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+    disk.mount(3, &base.join("two.zip"), cdrom(), true).unwrap();
+    assert!(disk.disc_out(kept));
+
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_discs(&mut loaded, state_with_discs(&disk));
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 7]);
+
+    disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
+    assert!(!disk.disc_out(kept));
+    assert!(state_with_discs(&disk).1.is_empty());
+}
+
+/// A state loaded into the machine that saved it takes the disc from the
+/// file the machine has open there, without reading the image again: one
+/// held in memory has no path to read it from.
+#[test]
+fn a_state_takes_an_open_files_disc_from_the_machine() {
+    let base = scratch("cd_change_memory");
+    let (first, second) = two_discs();
+    let mut disk = DiskController::new(base.clone());
+    disk.mount_memory_image(3, "ONE.ISO", first.into(), cdrom()).unwrap();
+    let kept = disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    disk.mount_memory_image(3, "TWO.ISO", second.into(), cdrom()).unwrap();
+    let state = state_with_discs(&disk);
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
+
+    let lost = load_with_discs(&mut disk, state);
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(disk.position(kept), Some(2));
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
 }

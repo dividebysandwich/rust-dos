@@ -25,7 +25,9 @@ pub(super) enum FileId {
     /// A file on a CD image: the image, and the file's full path in DOS
     /// names. A file open on a disc stays open when the disc goes out of
     /// the drive (`DiskController::close_drive_files`), and is another file
-    /// than the one of the same name on the disc that goes in.
+    /// than the one of the same name on the disc that goes in. An image in
+    /// an archive has its path in the archive (`Drive::shown`): the layer
+    /// it is read through is a new one at each mount.
     Disc(PathBuf, String),
     /// A file on a drive held in memory, by its full path in DOS names,
     /// and a name that names no file, by its full DOS path.
@@ -44,7 +46,7 @@ impl FileId {
     pub(super) fn in_memory(drive: u8, d: &Drive, path: &str) -> Self {
         let name = format!("{}:\\{}", drive_letter(drive), path);
         match d.image() {
-            Some(image) => FileId::Disc(image.path().to_path_buf(), name),
+            Some(image) => FileId::Disc(d.shown(image.path().to_path_buf()), name),
             None => FileId::Named(name),
         }
     }

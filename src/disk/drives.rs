@@ -448,6 +448,22 @@ impl DiskController {
         self.open_files.get(&handle).map(OpenFile::key)
     }
 
+    /// Whether the file open at `sft` is on a CD image that isn't the one
+    /// in its drive now (`close_drive_files`): its path there names
+    /// another file, or none.
+    pub fn disc_out(&self, sft: u16) -> bool {
+        let Some(open) = self.open_files.get(&sft) else {
+            return false;
+        };
+        let FileId::Disc(disc, _) = &open.id else {
+            return false;
+        };
+        let now = self
+            .drive(open.drive)
+            .and_then(|d| Some(d.shown(d.image()?.path().to_path_buf())));
+        now.as_ref() != Some(disc)
+    }
+
     /// Which drive a DOS path is on.
     pub fn drive_of(&self, dos_path: &str) -> Option<u8> {
         self.split_drive(&dos_path.replace('/', "\\")).map(|(drive, _)| drive)
