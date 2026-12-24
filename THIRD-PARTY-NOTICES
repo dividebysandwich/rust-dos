@@ -414,13 +414,15 @@ are in that module's source.
 Wine (https://www.winehq.org/): much of the built-in Windows is ported
 from, or follows, Wine's code, most of it Wine 1.2.3's. In src/win16:
 krnl386's global.c, ne_module.c and ne_segment.c, lzexpand, user.exe16's
-message.c, ole2 and ole2disp. In src/win32: comctl32, comdlg32, ddraw's
-Direct3D, d3d8, gdi32's fonts, kernel32's lzexpand, msvcrt, ole32,
-oleaut32, olepro32, opengl32, shell32, user32's dialogs, list boxes,
-combo boxes, scroll bars and winhlp32, version, avifil32, msvfw32,
-quartz and winmm's mmio. comctl32's standard toolbar bitmaps
-(src/win32/comctl32/res) are Wine's. Copyright the Wine project
-authors, listed in Wine's AUTHORS file. The glyphs of the System font
+message.c, msvideo, ole2 and ole2disp. In src/win32: comctl32, comdlg32,
+ddraw's Direct3D, d3d8, d3d9, d3drm's math functions, dxdiagn, gdi32's
+fonts, kernel32's lzexpand, msacm32's PCM converter, msvcrt, ole32,
+oleaut32, olepro32, opengl32, shell32, user32's dialogs, buttons, edit
+and static controls, list boxes, combo boxes, scroll bars, MDI windows,
+DrawEdge tables and winhlp32, version, avifil32, msvfw32, quartz and
+winmm's mmio. comctl32's standard toolbar bitmaps
+(src/win32/comctl32/res) are Wine's. Copyright the Wine project authors,
+listed in Wine's AUTHORS file. The glyphs of the System font
 (src/win32/gdi32/system16.rs) are those of Wine's fonts/system.sfd,
 Copyright (C) 2004 Huw D M Davies, Dmitry Timoshkov.
 
@@ -452,19 +454,28 @@ DOSBox Staging's int10_memory.cpp, whose 8x8 and 8x16 tables are the
 same as rust-dos's), and the disk drive noises (assets/disknoise).
 
 DOSBox-X (https://dosbox-x.com/), copyright The DOSBox Team and the
-DOSBox-X contributors: the IDE controller (src/ide), the S3 Trio and
-ViRGE engines (src/video/s3), and the frame of the Voodoo emulation
-(src/voodoo).
+DOSBox-X contributors: the IDE controller (src/ide), by Jonathan
+Campbell, the S3 Trio and ViRGE engines (src/video/s3), the ET4000's
+registers (src/video/et4000.rs), the printer (src/printer), the Plug and
+Play devices (src/pnpbios.rs, src/isapnp.rs), and the frame of the
+Voodoo emulation (src/voodoo).
 
 86Box (https://86box.net/), with code of PCem by Sarah Walker, copyright
 Sarah Walker and the 86Box contributors: the Voodoo Banshee and Voodoo3
 (src/voodoo/banshee), the AWE32's EMU8000
 (crates/soundblaster/src/awe32), and parts that follow 86Box's code:
-86F floppy images (src/d86f.rs), the ET4000 (src/video/et4000.rs) and
-the ViRGE's 3D engine (src/video/s3/s3d.rs).
+86F floppy images (src/d86f.rs), the ET4000 (src/video/et4000.rs), the
+ViRGE's 3D engine (src/video/s3/s3d.rs), and the Voodoo2's 2D blitter and
+triangle setup (src/voodoo/blit.rs, src/voodoo/tsu.rs). The parts from
+PCem are taken from 86Box's copies, some of whose files have no licence
+of their own. 86Box's README (https://github.com/86Box/86Box), as of
+December 24, 2026, states it for all of 86Box: "86Box is released under
+the GNU General Public License, version 2 or later." Its vcpkg.json gives
+the licence as "GPL-2.0-or-later" too.
 
 Nuked-SC55 (https://github.com/jcmoyer/Nuked-SC55), copyright (C) 2021,
-2024 nukeykt, modified by J.C. Moyer: crates/sc55 is a Rust port of it.
+2024 nukeykt, modified by J.C. Moyer, and copyright (C) 2024-2026 J.C.
+Moyer: crates/sc55 is a Rust port of it.
 
 libMirage of CDEmu (https://cdemu.sourceforge.io/), copyright Rok
 Mandeljc: the BlindWrite image reader (src/cdrom/b6t.rs).

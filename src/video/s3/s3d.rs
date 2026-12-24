@@ -20,6 +20,12 @@
 //! video memory access is bounds checked, with pixels outside the 11-bit
 //! coordinate space discarded. Unlike both, TBU and TBV offset only
 //! perspective triangles' texels.
+//!
+//! DOSBox-X's vga_s3d.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
+//!
+//! 86Box's vid_s3_virge.c (86Box is under the GPL 2.0 or later): Copyright
+//! 2008-2018 Sarah Walker, Copyright 2016-2018 Miran Grca.
 
 // Command Set register (B100h, B500h) fields.
 const CMD_AE: u32 = 1 << 0;

@@ -2616,7 +2616,9 @@ pub const BF_ADJUST: u32 = 0x2000;
 pub const BF_FLAT: u32 = 0x4000;
 pub const BF_MONO: u32 = 0x8000;
 
-/// DrawEdge's colors, by the edge's bits: Wine's tables (uitools.c).
+/// DrawEdge's colors, by the edge's bits: Wine's tables (uitools.c, under
+/// the LGPL 2.1 or later: Copyright 1997 Dimitrie O. Paun, Copyright 1997
+/// Bertho A. Stultiens).
 const N: i8 = -1;
 const LT_INNER_NORMAL: [i8; 16] = [N, N, N, N, N, 20, 20, N, N, 21, 21, N, N, N, N, N];
 const LT_OUTER_NORMAL: [i8; 16] = [N, 22, 16, N, 20, 22, 16, N, 21, 22, 16, N, N, 22, 16, N];

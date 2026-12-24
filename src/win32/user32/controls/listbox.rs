@@ -10,6 +10,9 @@
 //!
 //! A ComboLBox is the list of a combo box: the combo box is its owner,
 //! and the two use each other's state.
+//!
+//! Wine's listbox.c is under the LGPL 2.1 or later: Copyright 1996
+//! Alexandre Julliard.
 
 use super::super::defwnd::def_window_proc;
 use super::super::message::{

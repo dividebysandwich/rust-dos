@@ -1430,9 +1430,9 @@ in the core or in a window whose driver gave ES, the card's 2D operations
 and reads stay on the CPU, as ES can't read its buffers back.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
-(`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, GPLv2, and
-the I2C code in `i2c_gpio.c` and `i2c_eeprom.c` for the DDC), checked
-against 3dfx's Voodoo3 specification.
+(`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, and the I2C
+code in `i2c_gpio.c` and `i2c_eeprom.c` for the DDC, under the GPL 2.0 or
+later), checked against 3dfx's Voodoo3 specification.
 
 ### The 3dfx OpenGL renderer
 
