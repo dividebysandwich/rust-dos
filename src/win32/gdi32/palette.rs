@@ -1439,17 +1439,24 @@ mod tests {
         assert_eq!(wing[23], 0x000081);
     }
 
-    /// CreateHalftonePalette's entries, realized in the foreground, take
-    /// the entries of the system palette with their own indices.
+    /// A halftone palette realized in the background takes the entries of
+    /// the system palette with its own indices, also where the palette in
+    /// front holds its colors at others. Without PC_NOCOLLAPSE it would
+    /// share those entries, and its indices would be mixed up.
     #[test]
     fn a_halftone_palette_is_an_identity_palette() {
         for colors in [HALFTONE, wing_halftone_colors()] {
             let (mut cpu, hdc) = palette_machine();
-            init(&mut cpu);
-            let hpal = add_halftone(&mut cpu, &colors);
-            select(&mut cpu, hdc, hpal);
-            realize(&mut cpu, hdc);
-            let mapping = gdi(&mut cpu).palette(hpal).unwrap().mapping.clone();
+            let cpu = &mut cpu;
+            let mut front = colors[10..246].to_vec();
+            front.reverse();
+            let taken = realize_colors(cpu, hdc, &front, true);
+            assert_eq!(taken, (10..246).collect::<Vec<u8>>());
+            let hpal = add_halftone(cpu, &colors);
+            select(cpu, hdc, hpal);
+            let (_, primary) = realize(cpu, hdc);
+            assert!(!primary);
+            let mapping = gdi(cpu).palette(hpal).unwrap().mapping.clone();
             assert_eq!(mapping, (0..=255).collect::<Vec<u8>>());
         }
     }
