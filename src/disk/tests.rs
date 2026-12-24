@@ -2371,6 +2371,145 @@ fn a_program_renaming_each_file_it_finds_finds_each_once() {
     assert_eq!(found, ["A", "B", "C", "0D"]);
 }
 
+/// The rest of a search from slot `next`: each entry's name and size.
+fn find_rest(disk: &DiskController, spec: &str, next: usize) -> Vec<(String, u32)> {
+    std::iter::successors(disk.find_entry_from(spec, next, 0).ok(), |(_, next)| {
+        disk.find_entry_from(spec, *next, 0).ok()
+    })
+    .map(|(entry, _)| (entry.filename, entry.size))
+    .collect()
+}
+
+/// The paths of the host statted while `f` ran.
+fn host_stats<T>(f: impl FnOnce() -> T) -> (T, u64) {
+    let before = hostfs::host_calls().0;
+    let out = f();
+    (out, hostfs::host_calls().0 - before)
+}
+
+fn sized(entries: &[(&str, u32)]) -> Vec<(String, u32)> {
+    entries.iter().map(|&(name, size)| (name.to_string(), size)).collect()
+}
+
+/// A program emptying a folder with FindFirst and FindNext (Ultima VII for
+/// a new game, 175 files) made each FindNext stat every file left, which
+/// held the host for half a second. A FindNext after a delete stats what
+/// it needs whatever the folder holds, on a folder and on an overlay of
+/// one, and so does one after a file the program leaves.
+#[test]
+fn a_find_next_after_a_delete_does_not_stat_every_file_left() {
+    let (_base, mut disk) = overlay_drive("find_next_stats");
+    for drive in ["C:", "D:"] {
+        disk.create_directory(&format!(r"{drive}\GAMEDAT")).unwrap();
+        for i in 0..60 {
+            let name = format!(r"{drive}\GAMEDAT\U7IREG{i:02X}");
+            let handle = disk.create_file(&name, PSP).unwrap();
+            disk.close_file(handle);
+        }
+        let spec = format!(r"{drive}\GAMEDAT\*.*");
+        let (first, mut next) = disk.find_entry_from(&spec, 0, 0).unwrap();
+        disk.delete_file(&format!(r"{drive}\GAMEDAT\{}", first.filename)).unwrap();
+        for i in 1..60 {
+            let (found, stats) = host_stats(|| disk.find_entry_from(&spec, next, 0));
+            let (entry, after) = found.unwrap();
+            assert_eq!(entry.filename, format!("U7IREG{i:02X}"));
+            assert!(stats < 20, "{drive}: find {i} statted {stats} paths");
+            next = after;
+            if i % 3 != 0 {
+                disk.delete_file(&format!(r"{drive}\GAMEDAT\{}", entry.filename)).unwrap();
+            }
+        }
+        assert!(disk.find_entry_from(&spec, next, 0).is_err());
+        assert_eq!(find_rest(&disk, &spec, 0).len(), 19, "{drive}: the files left");
+    }
+}
+
+/// What the guest does to a folder it searches shows in the FindNexts that
+/// follow, with the new sizes: files created, written, deleted and made
+/// again, renamed, or not renamed as the name is taken.
+#[test]
+fn find_next_has_the_sizes_of_the_files_the_guest_changed() {
+    let (base, mut disk) = overlay_drive("find_next_changes");
+    fs::create_dir(base.join("c/W")).unwrap();
+    disk.create_directory(r"D:\W").unwrap();
+    let write = |disk: &mut DiskController, name: &str, len: usize| {
+        let handle = disk.create_file(name, PSP).unwrap();
+        disk.write_file(handle, &vec![b'x'; len]).unwrap();
+        disk.close_file(handle);
+    };
+    for dir in [r"C:\W", r"D:\W"] {
+        for name in ["A", "B", "C", "D", "E", "F"] {
+            write(&mut disk, &format!(r"{dir}\{name}"), 1);
+        }
+        let spec = format!(r"{dir}\*.*");
+        let at = |name: &str| format!(r"{dir}\{name}");
+        let (a, next) = disk.find_entry_from(&spec, 0, 0).unwrap();
+        assert_eq!((a.filename.as_str(), a.size), ("A", 1));
+
+        // Created: in the first slot free, which is after the last here.
+        write(&mut disk, &at("NEW"), 2);
+        // Deleted and made again before the next FindNext.
+        disk.delete_file(&at("B")).unwrap();
+        write(&mut disk, &at("B"), 3);
+        // Renamed.
+        disk.rename_file(&at("C"), &at("C2")).unwrap();
+        // Onto a name that is there: access denied, and both stay.
+        assert_eq!(disk.rename_file(&at("D"), &at("E")), Err(0x05));
+        let all = [("B", 3), ("C2", 1), ("D", 1), ("E", 1), ("F", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&all), "{dir}");
+
+        // Written through a handle that stays open.
+        let handle = disk.open_file(&at("E"), 2, PSP).unwrap();
+        disk.write_file(handle, b"longer").unwrap();
+        disk.delete_file(&at("A")).unwrap();
+        let rest = [("B", 3), ("C2", 1), ("D", 1), ("E", 6), ("F", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.write_file(handle, b" still").unwrap();
+        disk.delete_file(&at("B")).unwrap();
+        let rest = [("C2", 1), ("D", 1), ("E", 12), ("F", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.close_file(handle);
+
+        // A file whose time the guest set.
+        let handle = disk.open_file(&at("F"), 2, PSP).unwrap();
+        disk.set_file_time(handle, 0x6000, 0x2A21).unwrap();
+        disk.close_file(handle);
+        disk.delete_file(&at("D")).unwrap();
+        let (f, _) = disk.find_entry_from(&spec, 5, 0).unwrap();
+        assert_eq!((f.filename.as_str(), f.dos_time, f.dos_date), ("F", 0x6000, 0x2A21));
+    }
+}
+
+/// Two searches of one folder each see the changes made during the other,
+/// and a search goes on after a save state is loaded, with a folder that
+/// changed since it was saved.
+#[test]
+fn two_searches_of_a_folder_and_a_loaded_state_see_its_changes() {
+    let root = scratch("find_next_two");
+    for name in ["A.DAT", "B.DAT", "C.DAT", "D.TXT"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut disk = DiskController::new(root.clone());
+    let (all, dat) = (r"C:\*.*", r"C:\*.DAT");
+    let (_, next_all) = disk.find_entry_from(all, 0, 0).unwrap();
+    let (_, next_dat) = disk.find_entry_from(dat, 0, 0).unwrap();
+    disk.delete_file(r"C:\B.DAT").unwrap();
+    let (c, next_dat) = disk.find_entry_from(dat, next_dat, 0).unwrap();
+    assert_eq!(c.filename, "C.DAT");
+    let handle = disk.open_file(r"C:\C.DAT", 1, PSP).unwrap();
+    disk.write_file(handle, b"longer").unwrap();
+    disk.close_file(handle);
+    assert_eq!(find_rest(&disk, all, next_all), sized(&[("C.DAT", 6), ("D.TXT", 1)]));
+    assert_eq!(find_rest(&disk, dat, next_dat), sized(&[]));
+
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    fs::write(root.join("D.TXT"), b"four").unwrap();
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    // The search is listed afresh: slot 1 is the second file left.
+    assert_eq!(find_rest(&disk, all, next_all), sized(&[("C.DAT", 6), ("D.TXT", 4)]));
+}
+
 #[test]
 fn a_kept_folder_is_checked_again_after_a_while() {
     let root = scratch("host_dir_cache_trust");

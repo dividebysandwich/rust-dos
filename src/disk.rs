@@ -33,7 +33,7 @@ use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
 pub(crate) use state::{FilesOnDiscs, SavedDisc, SavedImage};
-use host_dir::{DirCount, HostDirCache, SearchKey};
+use host_dir::{DirCount, HostDirCache, SearchKey, Unchanged};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};

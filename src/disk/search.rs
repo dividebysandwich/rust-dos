@@ -684,8 +684,9 @@ impl DiskController {
             let entry = listed.into_iter().nth(search_index).ok_or(0x12)?;
             return Ok((entry, search_index + 1));
         };
-        let slots = self.host_dirs.search(key, search_index, || {
-            self.list_directory(search_spec, search_attr)
+        let slots = self.host_dirs.search(key, search_index, |unchanged| {
+            let listed = self.list_drive_directory(search_spec, search_attr, None, unchanged);
+            self.with_system_entries(search_spec, search_attr, listed)
         })?;
         slots
             .iter()
@@ -833,7 +834,7 @@ impl DiskController {
         search_spec: &str,
         search_attr: u16,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, None);
+        let listed = self.list_drive_directory(search_spec, search_attr, None, None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
@@ -917,17 +918,19 @@ impl DiskController {
         search_attr: u16,
         wanted: &NameFilter,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted));
+        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted), None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
     /// The entries of the drive's own matching a search spec, on a host
-    /// drive only those `wanted` takes.
+    /// drive only those `wanted` takes, and those in `unchanged` as they
+    /// are there.
     fn list_drive_directory(
         &self,
         search_spec: &str,
         search_attr: u16,
         wanted: Option<&NameFilter>,
+        unchanged: Option<&Unchanged>,
     ) -> Result<Vec<DosDirEntry>, u8> {
         let normalized = search_spec.replace('/', "\\");
         let (drive_num, rest) = self.split_drive(&normalized).ok_or(0x03)?;
@@ -1093,6 +1096,13 @@ impl DiskController {
             // An entry the host won't stat (gone since the folder was
             // read, or its access denied) isn't listed.
             let host_path = host_dir.join(original_name);
+            // One the guest is writing changes with each write.
+            if let Some(entry) = unchanged.and_then(|u| u.entry(original_name, final_name))
+                && written.iter().all(|(path, _)| *path != host_path)
+            {
+                valid_entries.push(entry.clone());
+                continue;
+            }
             let metadata = match hostfs::metadata(&host_path) {
                 Ok(metadata) => metadata,
                 Err(e) => {
