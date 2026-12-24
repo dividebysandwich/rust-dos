@@ -127,7 +127,7 @@ fn an_image_gives_only_the_disk_it_is_over() {
     let mut vhd = fs::read(&disk).unwrap();
     vhd.extend(crate::vhd::fixed_footer(vhd.len() as u64));
     fs::write(base.join("c/base.vhd"), &vhd).unwrap();
-    let id = crate::vhd::image_id(&vhd);
+    let id = crate::vhd::image_id(&vhd[vhd.len() - 512..]);
     let over = |name: &str| crate::vhd::make_differencing(8 << 20, 1 << 20, id, name);
     let outside = std::path::absolute(base.join("outside")).unwrap();
 

@@ -951,6 +951,9 @@ fn save_drive(index: u8, drive: &Option<Drive>, w: &mut Writer) {
         boot_cd: _,
         shared: _,
         overlay: _,
+        // Whose it is: in a section of its own (savestate/owners.rs).
+        beside: _,
+        by_guest: _,
     }) = drive
     {
         // An empty mount string can never name a mount, even an empty

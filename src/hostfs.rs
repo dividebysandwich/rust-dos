@@ -946,11 +946,11 @@ pub mod tests {
     pub(crate) fn link_folder(to: &Path, name: &Path) -> bool {
         #[cfg(unix)]
         return std::os::unix::fs::symlink(to, name).is_ok();
-        // A junction needs no rights.
+        // A junction needs no rights. After a `/` mklink reads an option.
         #[cfg(windows)]
         return std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
-            .args([name, to])
+            .args([name, to].map(|path| path.display().to_string().replace('/', "\\")))
             .output()
             .is_ok_and(|done| done.status.success());
     }
