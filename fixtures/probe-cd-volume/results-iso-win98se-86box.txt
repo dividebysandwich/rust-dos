@@ -1,0 +1,14 @@
+volume C:\ 1 error 2 [] 221711F8 longest 255 flags 4006 [FAT32]
+volume D:\ 1 error 2 [DISC_C] 32956288 longest 221 flags 4000 [CDFS]
+file [BOTH.DAT] []: 1 serial 32956288
+file [HID.DAT] []: 1 serial 32956288
+file [ONE.DAT] []: 1 serial 32956288
+file [SET.INI] []: 1 serial 32956288
+file [SUB] []: 0 serial 00000000
+DOS C: 71A0h: carry 0 AX 0200, flags 4006 longest name 255 path 260 [FAT32]
+DOS D: 71A0h: carry 0 AX 0000, flags 4000 longest name 221 path 260 [CDFS]
+DOS C: 440Dh/0866h: carry 0 AX 440D, level 0 serial 221711F8 [NO NAME    ] [FAT32   ]
+DOS C: 6900h: carry 0 AX 6900, level 0 serial 221711F8 [NO NAME    ] [FAT32   ]
+DOS D: 440Dh/0866h: carry 0 AX 440D, level 0 serial 32956288 [DISC_C     ] [CD001   ]
+DOS D: 6900h: carry 0 AX 6900, level 0 serial 32956288 [DISC_C     ] [CD001   ]
+done

@@ -1,0 +1,9 @@
+volume C:\ 1 error 2 [] 221711F8 longest 255 flags 4006 [FAT32]
+volume D:\ 1 error 2 [RR 3    0 Reading 6-9 Personalized] F7FC266E longest 255 flags 4004 [UDF]
+DOS C: 71A0h: carry 0 AX 0200, flags 4006 longest name 255 path 260 [FAT32]
+DOS D: 71A0h: carry 0 AX 0800, flags 4004 longest name 255 path 260 [UDF]
+DOS C: 440Dh/0866h: carry 0 AX 440D, level 0 serial 221711F8 [NO NAME    ] [FAT32   ]
+DOS C: 6900h: carry 0 AX 6900, level 0 serial 221711F8 [NO NAME    ] [FAT32   ]
+DOS D: 440Dh/0866h: carry 0 AX 440D, level 0 serial F7FC266E [RR 3.0 Read] [NSR02   ]
+DOS D: 6900h: carry 0 AX 6900, level 0 serial F7FC266E [RR 3.0 Read] [NSR02   ]
+done

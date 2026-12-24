@@ -1,0 +1,7 @@
+DOS C: 71A0h: carry 1 AX 7100, flags 0000 longest name 32 path 336 []
+DOS D: 71A0h: carry 1 AX 7100, flags 0000 longest name 32 path 336 []
+DOS C: 440Dh/0866h: carry 0 AX 8A00, level 0 serial 221711F8 [NO NAME    ] [FAT32   ]
+DOS C: 6900h: carry 0 AX 8A00, level 0 serial 221711F8 [NO NAME    ] [FAT32   ]
+DOS D: 440Dh/0866h: carry 1 AX 0001, level 0 serial 00000000 [] []
+DOS D: 6900h: carry 1 AX 0001, level 0 serial 00000000 [] []
+done
