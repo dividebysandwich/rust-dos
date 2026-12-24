@@ -4317,6 +4317,9 @@ EnumPrintersA
 OpenPrinterA
 ClosePrinter
 DocumentPropertiesA
+GetPrinterA
+SetPrinterA
+DeviceCapabilitiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
@@ -7562,6 +7565,10 @@ RasDeleteEntryA
 RasEnumDevicesA
 RasGetEntryProperties
 RasGetEntryPropertiesA
+
+DLL URLMON.DLL
+DllCanUnloadNow
+DllRegisterServer
 
 MODULE KERNEL
 CallReturn16

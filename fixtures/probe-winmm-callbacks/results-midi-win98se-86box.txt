@@ -1,0 +1,49 @@
+two devices, MIDI 1: 0, 0
+in a MIDI call, waveOutReset, no blocks: 0: 3C9 |in1timeout/end |ret
+in a MIDI call, waveOutReset, 2 blocks: 0: 3C9 |in1timeout/end 3BD(0)/end 3BD(1)/end |ret
+in the call, midiOutReset: 0: 3C9 |in1timeout/end |ret
+in the call, midiOutClose: 0: 3C9 |in1timeout/end 3C8/end |ret
+the function sends a message, waveOutReset, 2 blocks: 0: 3BD(0)timeout/end 3BD(1)timeout/end |ret
+== normal priority
+quick, midiOutOpen: 0: 3BC/end 3C7/end |ret
+quick, midiStreamOpen: 0: 3C7/end |ret
+quick, midiOutReset, 2 blocks: 0: 3C9/end 3C9/end |ret
+quick, midiStreamStop, 2 blocks: 0: 3C9/end 3C9/end |ret
+quick, midiStreamClose, 2 blocks: 0: 3C9/end 3C9/end 3C8/end |ret
+spins, midiOutOpen: 0: 3C7/end |ret
+spins, midiStreamOpen: 0: |ret 3C7/end
+spins, midiOutReset, 2 blocks: 0: 3C9/end 3C9/end |ret
+spins, midiStreamStop, 2 blocks: 0: |ret 3C9/end 3C9/end
+spins, midiStreamClose, 2 blocks: 0: 3C9/end 3C9/end 3C8/end |ret
+sleeps, midiOutOpen: 0: 3C7/end |ret
+sleeps, midiStreamOpen: 0: 3C7 |ret/end
+sleeps, midiOutReset, 2 blocks: 0: 3C9/end 3C9/end |ret
+sleeps, midiStreamStop, 2 blocks: 0: 3C9 |ret/end 3C9/end
+sleeps, midiStreamClose, 2 blocks: 0: 3C9/end 3C9/end 3C8/end |ret
+waits, midiOutOpen: 0: 3C7 |retgot/end
+waits, midiStreamOpen: 0: 3C7 |retgot/end
+waits, midiOutReset, 2 blocks: 0: 3C9timeout/end 3C9timeout/end |ret
+waits, midiStreamStop, 2 blocks: 0: 3C9 |retgot/end 3C9got/end
+waits, midiStreamClose, 2 blocks: 0: 3C9timeout/end 3C9timeout/end 3C8timeout/end |ret
+== time critical
+quick, midiOutOpen: 0: 3C7/end |ret
+quick, midiStreamOpen: 0: |ret 3C7/end
+quick, midiOutReset, 2 blocks: 0: 3C9/end 3C9/end |ret
+quick, midiStreamStop, 2 blocks: 0: |ret 3C9/end 3C9/end
+quick, midiStreamClose, 2 blocks: 0: 3C9/end 3C9/end 3C8/end |ret
+spins, midiOutOpen: 0: 3C7/end |ret
+spins, midiStreamOpen: 0: |ret 3C7/end
+spins, midiOutReset, 2 blocks: 0: 3C9/end 3C9/end |ret
+spins, midiStreamStop, 2 blocks: 0: |ret 3C9/end 3C9/end
+spins, midiStreamClose, 2 blocks: 0: 3C9/end 3C9/end 3C8/end |ret
+sleeps, midiOutOpen: 0: 3C7/end |ret
+sleeps, midiStreamOpen: 0: |ret 3C7/end
+sleeps, midiOutReset, 2 blocks: 0: 3C9/end 3C9/end |ret
+sleeps, midiStreamStop, 2 blocks: 0: |ret 3C9/end 3C9/end
+sleeps, midiStreamClose, 2 blocks: 0: 3C9/end 3C9/end 3C8/end |ret
+waits, midiOutOpen: 0: 3C7timeout/end |ret
+waits, midiStreamOpen: 0: |ret 3C7got/end
+waits, midiOutReset, 2 blocks: 0: 3C9timeout/end 3C9timeout/end |ret
+waits, midiStreamStop, 2 blocks: 0: |ret 3C9got/end 3C9got/end
+waits, midiStreamClose, 2 blocks: 0: 3C9timeout/end 3C9timeout/end 3C8timeout/end |ret
+done

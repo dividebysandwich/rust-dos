@@ -629,6 +629,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         crate::win32::gdi32::dc::window_gone(cpu, hwnd);
     }
     let state = user(cpu);
+    input::part_window(state, &gone);
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }

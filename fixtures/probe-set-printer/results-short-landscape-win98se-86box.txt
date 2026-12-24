@@ -1,0 +1,181 @@
+AddPrinterDriver 1 error 0
+AddPrinter 1 error 0
+WIN.INI device: Probe printer,HPPCL,LPT1:
+OpenPrinter 1
+  now GetPrinter devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  at first: a new DC 2400 by 3175, 300 by 300 dots an inch
+  GetPrinter level 1: needed 67 flags 00800000 description +8155 "Probe printer,HP LaserJet Series II," name +8141 "Probe printer" comment null
+  EnumPrinters level 1: needed 67 flags 00800000 description +8155 "Probe printer,HP LaserJet Series II," name +8141 "Probe printer" comment null
+  GetPrinter level 5: needed 40 name +8178 "Probe printer" port +8172 "LPT1:" attributes 00000044 timeouts 15000 45000
+  EnumPrinters level 5: needed 40 name +8178 "Probe printer" port +8172 "LPT1:" attributes 00000044 timeouts 15000 45000
+  its key: 0
+    "Status" type 4: 00000000
+    "Attributes" type 4: 00000040
+    "Name"="Probe printer"
+    "Default DevMode" type 3, 310 bytes
+      devmode +-1 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+    "Share Name"=""
+    "Port"="LPT1:"
+    "Print Processor"="WinPrint"
+    "Printer Driver"="HP LaserJet Series II"
+    "Location"=""
+    "Description"=""
+    "Parameters"=""
+    "Separator File"=""
+    "Priority" type 4: 00000000
+    "UntilTime" type 4: 00000000
+    "StartTime" type 4: 00000000
+    "Datatype"="RAW"
+the printer is landscape: 1
+  a DEVMODE with orientation 1, fields 04006702
+    CreateDC: 3175 by 2400
+    ResetDC: 3175 by 2400
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 3175 by 2400
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+  a DEVMODE with orientation 2, fields 04006702
+    CreateDC: 3175 by 2400
+    ResetDC: 3175 by 2400
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 3175 by 2400
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+  a DEVMODE with orientation 1, fields 04006703
+    CreateDC: 2400 by 3175
+    ResetDC: 2400 by 3175
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 2400 by 3175
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  a DEVMODE with orientation 2, fields 04006703
+    CreateDC: 3175 by 2400
+    ResetDC: 3175 by 2400
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 3175 by 2400
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+the printer is portrait: 1
+  a DEVMODE with orientation 1, fields 04006702
+    CreateDC: 2400 by 3175
+    ResetDC: 2400 by 3175
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 2400 by 3175
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  a DEVMODE with orientation 2, fields 04006702
+    CreateDC: 2400 by 3175
+    ResetDC: 2400 by 3175
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 2400 by 3175
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  a DEVMODE with orientation 1, fields 04006703
+    CreateDC: 2400 by 3175
+    ResetDC: 2400 by 3175
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 2400 by 3175
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  a DEVMODE with orientation 2, fields 04006703
+    CreateDC: 3180 by 2400
+    ResetDC: 3180 by 2400
+    DocumentProperties: 1
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+    PrintDlg: 1 error 0
+    its DC: 3180 by 2400
+    devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+SetPrinter level 2, landscape without its field: 1 error 0
+  messages none
+  now GetPrinter devmode +7824 "Probe printer" size 148 extra 162 fields 04006702 orientation 2 paper 1 quality 300 dither 2
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006702 orientation 2 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006702 orientation 2 paper 1 quality 300 dither 2
+  after: a new DC 3175 by 2400, 300 by 300 dots an inch
+SetPrinter level 2, portrait and 3 copies: 1 error 0
+  messages none
+  now GetPrinter devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  after: a new DC 2400 by 3175, 300 by 300 dots an inch
+  copies 3 fields 04006703
+dmSize 0, landscape
+SetPrinter level 2: 1 error 0
+  messages none
+  now GetPrinter devmode +7824 "P}" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now DocumentProperties devmode +-1 "P}" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "P}" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  after: a new DC 2400 by 3175, 300 by 300 dots an inch
+  portrait again 1
+dmSize 40, landscape
+SetPrinter level 2: 1 error 0
+  messages none
+  now GetPrinter devmode +8096 "P}" size 40 extra 0 fields 57415200 orientation 22272 paper 28265 quality 29537 dither 4272809
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  after: a new DC 2400 by 3175, 300 by 300 dots an inch
+  portrait again 1
+dmSize 46, landscape
+SetPrinter level 2: 1 error 0
+  messages none
+  now GetPrinter devmode +8088 "Probe printer" size 46 extra 0 fields 00000001 orientation 2 paper 0 quality 28265 dither 0
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  after: a new DC 2400 by 3175, 300 by 300 dots an inch
+  portrait again 1
+dmSize 66, landscape
+SetPrinter level 2: 1 error 0
+  messages none
+  now GetPrinter devmode +8068 "Probe printer" size 66 extra 0 fields 00000001 orientation 2 paper 1 quality 300 dither 4272844
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+  after: a new DC 2400 by 3175, 300 by 300 dots an inch
+  portrait again 1
+dmSize 148, landscape
+SetPrinter level 2: 1 error 0
+  messages none
+  now GetPrinter devmode +7988 "Probe printer" size 148 extra 0 fields 00000001 orientation 2 paper 1 quality 300 dither 2
+  now DocumentProperties devmode +-1 "Probe printer" size 148 extra 64 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+  now EnumPrinters devmode +7824 "Probe printer" size 148 extra 162 fields 04006703 orientation 2 paper 1 quality 300 dither 2
+  after: a new DC 3180 by 2400, 300 by 300 dots an inch
+  portrait again 1
+comment +8140 "A comment" location +8132 "A place"
+set to null 1: comment null location null
+SetPrinter level 5, null: 0 error 87
+pause 1
+  messages none
+  status 00000001
+  its key: 0
+    "Status" type 4: 00000001
+    "Attributes" type 4: 00000040
+    "Name"="Probe printer"
+    "Default DevMode" type 3, 310 bytes
+      devmode +-1 "Probe printer" size 148 extra 162 fields 04006703 orientation 1 paper 1 quality 300 dither 2
+    "Share Name"=""
+    "Port"="LPT1:"
+    "Print Processor"="WinPrint"
+    "Printer Driver"="HP LaserJet Series II"
+    "Location"=""
+    "Description"=""
+    "Parameters"=""
+    "Separator File"=""
+    "Priority" type 4: 00000000
+    "UntilTime" type 4: 00000000
+    "StartTime" type 4: 00000000
+    "Datatype"="RAW"
+purge 1
+  status 00000001
+set status 00020000: 1 error 0, status 00020001
+set status 12345678: 1 error 0, status 12345679
+set status 00000000: 1 error 0, status 00000001
+resume 1
+  status 00000000
+done

@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 230;
+const WIN32_VERSION: u16 = 232;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -147,14 +147,17 @@ const WIN32_VERSION: u16 = 230;
 /// (`d3d::device::LIGHT_FOG_SAVED`). The size SetFormat gave a DirectDraw
 /// media stream is missing through 227 (`dshow::stream::SIZE_SAVED`). Which
 /// threads turned the input method off is missing through 228
-/// (`user32::ime::IME_SAVED`). Who holds the lock of a DirectDraw surface
-/// is missing through 229 (`ddraw::system_lock::SYSTEM_LOCK_SAVED`).
+/// (`user32::ime::IME_SAVED`). A rich edit's character formats are missing
+/// through 229 (`edit::rich::FORMATS_SAVED`). Whether a multimedia thread
+/// is in a timer's function is missing through 230. Who holds the lock of a
+/// DirectDraw surface is missing through 231
+/// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 91] = [
+const WIN32_LOADS: [u16; 93] = [
     136,
     137,
     138,
@@ -245,6 +248,8 @@ const WIN32_LOADS: [u16; 91] = [
     227,
     228,
     229,
+    230,
+    231,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1367,6 +1372,8 @@ impl Bus {
         // SDA holds: until the next DOS call writes it, nothing in it
         // counts as the program's.
         self.sda_written = None;
+        // The shell's code, which older builds cleared as an .EXE started.
+        crate::shell::repair_code(self);
         // DOS's Ctrl+C code in the ROM, which a state of an older build
         // lacks.
         crate::bios::write_break_code(self);
@@ -1668,7 +1675,9 @@ mod tests {
         (227, 0xC74B_0C04_59C7_1F4F), // Direct3D's vertex fog range and whether its view was set
         (228, 0x71A0_4468_2D1B_E2A6), // the size of a media stream without a film
         (229, 0x4694_93B8_040E_9988), // the threads without an input method
-        (230, 0x03C3_DE5B_AB8A_6932), // who holds the system's lock
+        (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
+        (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
+        (232, 0xD25A_54A6_EEE7_2A11), // who holds the system's lock
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

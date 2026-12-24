@@ -307,7 +307,7 @@ fn start(cpu: &mut Cpu, pd: u32, pd16: u32) -> Option<u32> {
             set_extended_error(cpu, PDERR_RETDEFFAILURE);
             return Some(0);
         }
-        let mode = put_devmode(cpu, 0, false)?;
+        let mode = put_devmode(cpu, 0, None)?;
         cpu.bus.guest_write_32(pd + P_DEVMODE, mode);
         return finish(cpu, pd, win16);
     }
@@ -337,11 +337,12 @@ fn start(cpu: &mut Cpu, pd: u32, pd16: u32) -> Option<u32> {
     o.run(cpu, 0, 0)
 }
 
-/// Whether the program's DEVMODE, if it gave one, asks for landscape.
+/// Whether the program's DEVMODE, or the printer's if it gave none, asks
+/// for landscape.
 fn program_landscape(cpu: &mut Cpu, pd: u32) -> Option<bool> {
     let handle = cpu.bus.guest_read_32(pd + P_DEVMODE);
     if handle == 0 {
-        return Some(false);
+        return Some(print::landscape(cpu, 0));
     }
     let at = kernel32(cpu, "GlobalLock", &[handle])?;
     let landscape = print::landscape(cpu, at);
@@ -709,7 +710,7 @@ fn print_ok(cpu: &mut Cpu, c: &Ctx) -> Option<Vec<Op>> {
     cpu.bus.guest_write_16(pd + P_COPIES, copies as u16);
     let landscape = program_landscape(cpu, pd)?;
     let old = cpu.bus.guest_read_32(pd + P_DEVMODE);
-    let mode = put_devmode(cpu, old, landscape)?;
+    let mode = put_devmode(cpu, old, Some(landscape))?;
     cpu.bus.guest_write_32(pd + P_DEVMODE, mode);
     o.user(cpu, "EndDialog", &[dlg, 1]);
     Some(o.0)
@@ -722,7 +723,7 @@ fn setup_ok(cpu: &mut Cpu, c: &Ctx) -> Option<Vec<Op>> {
     let pd = call_builtin(cpu, "USER32.DLL", "GetWindowLongA", &[dlg, DWL_USER])?;
     let landscape = kept(cpu, c, 0).0 == 1;
     let old = cpu.bus.guest_read_32(pd + P_DEVMODE);
-    let mode = put_devmode(cpu, old, landscape)?;
+    let mode = put_devmode(cpu, old, Some(landscape))?;
     cpu.bus.guest_write_32(pd + P_DEVMODE, mode);
     let mut o = Ops::new();
     o.user(cpu, "EndDialog", &[dlg, 1]);
@@ -779,9 +780,9 @@ fn put_block(cpu: &mut Cpu, handle: u32, bytes: &[u8]) -> Option<u32> {
     Some(h)
 }
 
-/// The printer's DEVMODEA, landscape if `landscape`, in the block
-/// `handle` (see `put_block`).
-fn put_devmode(cpu: &mut Cpu, handle: u32, landscape: bool) -> Option<u32> {
+/// The printer's DEVMODEA, turned as `landscape` says (see
+/// `print::devmode`), in the block `handle` (see `put_block`).
+fn put_devmode(cpu: &mut Cpu, handle: u32, landscape: Option<bool>) -> Option<u32> {
     let m = print::devmode(cpu, landscape);
     put_block(cpu, handle, &m)
 }

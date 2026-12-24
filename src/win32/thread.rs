@@ -904,6 +904,32 @@ pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
     }
 }
 
+/// The thread with the id `tid` runs at once if it is ready and isn't the
+/// running one, and true: the caller has set its result in EAX, as for
+/// `give_way_to_higher`.
+pub fn give_way_to(cpu: &mut Cpu, tid: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    let (Some(from), Some(next)) = (current(win32), find(win32, tid)) else {
+        return false;
+    };
+    let ready = win32.processes[next.0].threads[next.1].ready();
+    if from == next || !ready || !crate::win16::task::may_run(win32, next.0, next.1) {
+        return false;
+    }
+    take_over(cpu, from, next);
+    true
+}
+
+/// The thread `tid` runs when the running one stops, with a new turn and
+/// ahead of the threads preempted before, but for those of a higher
+/// priority, if it is ready then.
+pub fn runs_next(win32: &mut Win32, tid: u32) {
+    let priority = |tid| find(win32, tid).map(|(p, t)| win32.processes[p].threads[t].priority);
+    let mine = priority(tid);
+    let after = (win32.preempted.iter()).rposition(|&(id, _)| priority(id) <= mine);
+    win32.preempted.insert(after.map_or(0, |i| i + 1), (tid, 0));
+}
+
 /// The ready thread of the highest priority, if it is higher than `mine`,
 /// the first in the threads' order of those of that priority: Windows
 /// gives the processor to the highest one ready, so a thread of
@@ -1150,6 +1176,7 @@ pub fn hold_after_calls(cpu: &mut Cpu) {
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {
+    super::winmm::callback::call_waits(cpu);
     if wait.queue.is_none() {
         super::user32::group::before_wait(cpu);
     }
@@ -1512,7 +1539,8 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     super::user32::message::thread_ended(win32, tid);
     super::ddraw::system_lock::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
-    let objects = &mut win32.objects;
+    super::winmm::callback::thread_ended(cpu, tid);
+    let objects = &mut cpu.bus.win32.objects;
     for id in wait.into_iter().flat_map(|w| w.objects) {
         objects.release(id);
     }

@@ -9,6 +9,9 @@ const END_OF_DIRECTORY = 0x06054b50;
 const SEVEN_Z = [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
 const DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_HEADER = 0x04034b50;
+/// The most that an archive's files may take: the emulator, which gets
+/// them, has no more memory.
+const MEMORY_BYTES = 4 * 2 ** 30;
 
 /// What the archive `bytes` is, by its first bytes: 'zip' (a file's local
 /// header, or the end of an empty zip's directory), '7z', or null for
@@ -43,8 +46,9 @@ export function kindNotice(name, kind) {
 /// with forward slashes and `crc` the CRC-32 the archive gives. Directories
 /// are left out, since their files carry them: the paths of those the
 /// archive lists, which can be empty ones, go in `folders`, each with a
-/// slash at the end.
-export async function unzip(bytes, folders = []) {
+/// slash at the end. An archive whose files take more than `limit` bytes
+/// is refused before anything is unpacked.
+export async function unzip(bytes, folders = [], limit = MEMORY_BYTES) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = findEndOfDirectory(view);
   if (end < 0) {
@@ -54,6 +58,9 @@ export async function unzip(bytes, folders = []) {
   let at = view.getUint32(end + 16, true);
   if (count === 0xffff || at === 0xffffffff) {
     throw new Error('ZIP64 archives are not supported');
+  }
+  if (unpackedSize(view, at, count) > limit) {
+    throw new Error(`its files take more than ${Math.floor(limit / 2 ** 20)} MB, more than the page can hold`);
   }
   const files = [];
   for (let n = 0; n < count; n++) {
@@ -91,16 +98,27 @@ export async function unzip(bytes, folders = []) {
     if (method === 0) {
       data = stored;
     } else if (method === 8) {
-      data = await inflate(stored);
+      data = await inflate(stored, size);
     } else {
       throw new Error(`${path} is packed with a method this page can't unpack (${method})`);
     }
-    if (data.length !== size) {
+    if (data?.length !== size) {
       throw new Error(`${path} is damaged`);
     }
     files.push({ path, data, time, date, crc });
   }
   return files;
+}
+
+/// The bytes that the files of the archive `view`, whose directory of
+/// `count` entries starts at `at`, take unpacked, as the directory says.
+function unpackedSize(view, at, count) {
+  let total = 0;
+  for (let n = 0; n < count && at + 46 <= view.byteLength; n++) {
+    total += view.getUint32(at + 24, true);
+    at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return total;
 }
 
 /// The names in the zip archive `bytes`, directories included, read from
@@ -144,9 +162,30 @@ function decodeName(raw, flags) {
   return Array.from(raw, (b) => (b < 0x80 ? String.fromCharCode(b) : '_')).join('');
 }
 
-async function inflate(raw) {
-  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+/// How many bytes one byte of deflate makes at most: 258 for 2 bits.
+const DEFLATE_MOST = 1032;
+
+/// The `size` bytes that `raw` inflates to, or null if it holds more or
+/// fewer. No more than `size` are kept, whatever comes out.
+async function inflate(raw, size) {
+  if (size > raw.length * DEFLATE_MOST) {
+    return null;
+  }
+  const data = new Uint8Array(size);
+  const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  let at = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return at === size ? data : null;
+    }
+    if (at + value.length > size) {
+      reader.cancel().catch(() => {});
+      return null;
+    }
+    data.set(value, at);
+    at += value.length;
+  }
 }
 
 /// The text of the rust-dos.conf at the top of an archive's files as they

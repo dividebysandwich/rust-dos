@@ -1,0 +1,10 @@
+@echo off
+C:
+CD \PRB
+FILL
+OWN
+FILL
+OWNX
+FILL OWN.COM
+FILL OWNX.EXE
+ECHO done >> C:\PRB\OWN.TXT

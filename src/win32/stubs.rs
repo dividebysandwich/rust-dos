@@ -225,6 +225,7 @@ pub static DLLS: &[&Dll] = &[
     &super::mfc42::DLL,
     &super::streamci::DLL,
     &super::rasapi32::DLL,
+    &super::urlmon::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -1027,6 +1028,7 @@ mod tests {
         "MFC42.DLL",
         "STREAMCI.DLL",
         "RASAPI32.DLL",
+        "URLMON.DLL",
     ];
 
     #[test]

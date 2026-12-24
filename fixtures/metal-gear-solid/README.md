@@ -89,6 +89,13 @@ On main at 680e9c630. A second run and a run on another build gave the
 same frames, times and instruction counts. The hash of a frame is
 `/api/frame/hash`'s. Times are emulated.
 
+The plans wait for a newer frame of `message` than the tables have:
+`22bc3f1601886b60030f3fb9`, taken on main at 7f59f07dd. Only the 16x16 icon
+in the game's caption differs. The game's window class has no small icon,
+and dbe6ea44e averages the large one for the caption, as Windows does
+(`fixtures/probe-class-icon`), where rust-dos left out every second row and
+column.
+
 ### setup
 
 | Wait | Met at (ms) | Instructions |
