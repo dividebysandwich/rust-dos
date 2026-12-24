@@ -8,10 +8,10 @@ calls them at its start.
 
 `prfstr.c` writes structures, reads them back, and reads values that no
 write makes. It then writes strings and sections too, to files with empty
-lines, comments and spaces. `sh build.sh` builds `PRFSTR.EXE` with MinGW, without the
-C library. It logs to `C:\PRFSTR\OUT.TXT`. Its last call reads into a
-NULL buffer, which ends the program with a page fault, so the log has
-no "done" line. `tools/guest_probe.py` runs it:
+lines, comments and spaces. `sh build.sh` builds `PRFSTR.EXE` with
+MinGW, without the C library. It logs to `C:\PRFSTR\OUT.TXT`. Its last
+call reads into a NULL buffer, which ended the program with a page fault
+in each run but one, where it returned 0. So the log has no "done" line. `tools/guest_probe.py` runs it:
 
 ```sh
 python tools/guest_probe.py --kind windows --image W98SE.img \
@@ -30,8 +30,7 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
   calls with a size other than 0 fail and change nothing: here those with
   1 byte, and one of 300 bytes. Two earlier runs, whose logs aren't kept,
   failed for 1 byte too, and one of them for 3 and 16 bytes and not for
-  300. rust-dos never fails them.
-  With no section the call fails.
+  300. rust-dos never fails them. With no section the call fails.
 - **A read** wants a value of exactly the asked size. Then it writes the
   bytes, and only after that checks the sum: with a wrong one the call
   fails and the bytes are in the buffer. With another size nothing is
