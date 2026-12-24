@@ -34,9 +34,20 @@ impl DiskController {
     /// The volume serial number of a drive mounted from a disk image, or
     /// from a CD image with a file system (`IsoVolume::serial`).
     pub fn volume_serial(&self, drive: u8) -> Option<u32> {
-        match &self.drive(drive)?.storage {
-            Storage::Tree { serial, .. } => *serial,
-            _ => self.fat_volume(drive)?.serial(),
+        match self.drive(drive)?.image() {
+            Some(disc) => disc.volume_serial(),
+            None => self.fat_volume(drive)?.serial(),
+        }
+    }
+
+    /// The serial number of the volume the open file `sft` is on: a CD's is
+    /// that of the file's own disc, also while that is out of the drive
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn handle_volume_serial(&self, sft: u16) -> Option<u32> {
+        let open = self.open_files.get(&sft)?;
+        match &open.data {
+            OpenData::Image(disc, ..) => disc.volume_serial(),
+            _ => self.volume_serial(open.drive),
         }
     }
 

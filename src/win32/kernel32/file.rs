@@ -861,7 +861,7 @@ pub(super) fn get_file_information_by_handle(cpu: &mut Cpu, args: &[u32]) -> Opt
     };
     let attributes = disk.handle_attributes(open.sft).unwrap_or(0x20);
     let serial = disk
-        .volume_serial(entry.drive)
+        .handle_volume_serial(open.sft)
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + entry.drive as u32);
     let key = disk.handle_key(open.sft).unwrap_or(0);
     let ticks = file_ticks(cpu, open.sft);

@@ -4814,7 +4814,9 @@ fn load_with_discs(
 #[test]
 fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
     let base = scratch("cd_change");
-    let (first, second) = two_discs();
+    let (first, mut second) = two_discs();
+    // Another label, and so another serial number.
+    second[16 * 2048 + 40] ^= 1;
     let discs = [("one.iso", first), ("two.iso", second)];
     for (name, bytes) in &discs {
         fs::write(base.join(name), bytes).unwrap();
@@ -4836,6 +4838,10 @@ fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
     assert_ne!(disk.handle_key(kept), disk.handle_key(other));
     assert!(disk.disc_out(kept) && !disk.disc_out(other));
     assert_eq!(disk.handle_attributes(kept), Some(1));
+    let serial = disk.handle_volume_serial(kept);
+    assert!(serial.is_some());
+    assert_eq!(disk.handle_volume_serial(other), disk.volume_serial(3));
+    assert_ne!(serial, disk.volume_serial(3));
     disk.close_file(other);
 
     let mut loaded = DiskController::new(base.clone());
@@ -4843,6 +4849,7 @@ fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
     assert!(lost.is_empty(), "{lost:?}");
     assert_eq!(loaded.position(kept), Some(4));
     assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 3]);
+    assert_eq!(loaded.handle_volume_serial(kept), serial);
 
     disk.unmount(3).unwrap();
     assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);

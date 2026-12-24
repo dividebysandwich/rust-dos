@@ -104,8 +104,9 @@ by it, and an installation doesn't get another disc's bytes.
 `src/disk/tests.rs` checks it.
 
 The attributes, sharing and errors of a CD's files are as above, for an
-image and for a folder mounted as a CD. Two things differ. The serial
-number is one that rust-dos makes up from the drive, the same for every
-disc (#217), and the index is one of its own. And rust-dos has no empty CD
-drive: an unmounted one is no drive, so opening a file there fails with
-the error of a drive that isn't there.
+image and for a folder mounted as a CD, and a file on an image keeps its
+disc's serial number (`fixtures/probe-cd-volume` says what that is). Two
+things differ. The index is one of rust-dos's own, and so is the serial
+number of a folder. And rust-dos has no empty CD drive: an unmounted one is
+no drive, so opening a file there fails with the error of a drive that
+isn't there.

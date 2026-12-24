@@ -190,6 +190,9 @@ pub struct CdImage {
     /// A cell, as the drive's setting can change while the image is in
     /// it (`DiskController::set_cd_pregap`).
     pregap_unreadable: Cell<bool>,
+    /// The serial number of its file system's volume
+    /// (`iso9660::IsoVolume::serial`), once that was read.
+    volume_serial: Cell<Option<u32>>,
 }
 
 /// The last `count` sectors of the first track's two-second pregap, up to
@@ -936,6 +939,7 @@ impl CdImage {
             lead_file: None,
             takes_lead_file: false,
             pregap_unreadable: Cell::new(false),
+            volume_serial: Cell::new(None),
         }
     }
 
@@ -943,6 +947,16 @@ impl CdImage {
     /// that the image doesn't keep fail (`read_lead`).
     pub fn set_pregap_unreadable(&self, unreadable: bool) {
         self.pregap_unreadable.set(unreadable);
+    }
+
+    pub fn set_volume_serial(&self, serial: u32) {
+        self.volume_serial.set(Some(serial));
+    }
+
+    /// The serial number Windows 98 gives the disc: None for one without a
+    /// file system.
+    pub fn volume_serial(&self) -> Option<u32> {
+        self.volume_serial.get()
     }
 
     /// An image held in memory, as `open` makes of a file with those bytes
