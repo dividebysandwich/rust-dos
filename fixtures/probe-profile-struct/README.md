@@ -57,12 +57,15 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
   - A new section goes after the last one with an empty line between, and
     the file's empty lines at its end stay behind it.
   - WritePrivateProfileSection replaces all lines of the section, empty
-    ones and comments too, apart from the empty ones at its end. In the
-    last section of a file those go as well when no lines are written. It
-    puts a new section at the file's very end after a line end and an empty
-    line, whatever is there, with no end after its last line.
+    ones and comments too. One empty line stands behind them if another
+    section follows (`fixtures/probe-profile-same-value`), and none at the
+    file's end. It puts a new section at the file's very end after a line
+    end and an empty line, whatever is there, with no end after its last
+    line.
   - A value that is written takes the old one's quotes and the spaces
     behind it away, also when the key has that value already.
+    `fixtures/probe-profile-same-value` has more on that case, and on
+    files that can't be written.
   - A last line without an end gets none from the other writes, unless the
     section it is in is removed.
 - **Files with other line ends** come out broken: with "\n" alone the first

@@ -3,8 +3,8 @@
    Redemption reads its settings with them. The probe works in C:\PRFSTR
    and logs to C:\PRFSTR\OUT.TXT. Built without the C library (build.sh).
    Each line has the call's result and GetLastError, which is set to 777
-   before it. The last call ends the program with a page fault, so the log
-   has no line that says so. */
+   before it. The last call reads into a NULL buffer. In some runs that
+   ends the program with a page fault, before the "done" line. */
 #include <windows.h>
 
 static HANDLE out;
@@ -396,7 +396,8 @@ void start(void)
     r = GetPrivateProfileStructW(wide, wide, got, 4, wide);
     wsprintfA(line, "GetPrivateProfileStructW: %d, error %u\r\n", r, GetLastError());
     put(line);
-    /* This one ends the program with a page fault. */
+    /* The last read ends the program with a page fault in some runs. In
+       the logged one it returned 0. */
     put("-- no buffer\r\n");
     fresh(NULL);
     write("s", "k", data, 4, ini);

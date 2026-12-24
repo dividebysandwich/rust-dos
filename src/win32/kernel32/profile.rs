@@ -5,7 +5,10 @@
 
 use super::path::ERROR_FILE_NOT_FOUND;
 use super::text::{ansi_to_wide, read_string, read_wide_string, wide_to_ansi};
-use super::{ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, TRUE, set_error};
+use super::{
+    ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, GENERIC_READ, GENERIC_WRITE, TRUE,
+    set_error,
+};
 use crate::cpu::Cpu;
 use crate::file_trouble::{self, Asked};
 
@@ -64,12 +67,21 @@ fn first_line(text: &[u8]) -> (&[u8], &[u8]) {
     (&text[..end], &text[end + len..])
 }
 
-/// The sections of the file's text.
+/// The file's text from its first zero on. Windows reads the text as a
+/// string, which ends there, and keeps the rest when it writes the file
+/// (fixtures/probe-profile-same-value).
+fn behind(text: &[u8]) -> &[u8] {
+    let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
+    &text[end..]
+}
+
+/// The sections of the file's text, up to the first zero (`behind`), or
+/// up to a 1Ah that ends the file, which a write drops
+/// (fixtures/probe-profile-same-value).
 fn parse(text: &[u8]) -> Vec<Section> {
     let mut sections = vec![Section::default()];
-    // The text ends at a zero, as Windows reads it as a string.
-    let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
-    let mut text = &text[..end];
+    let text = text.strip_suffix(b"\x1A").unwrap_or(text);
+    let mut text = &text[..text.len() - behind(text).len()];
     let open = text.last().is_some_and(|&b| b != b'\n' && b != b'\r');
     while !text.is_empty() {
         let line;
@@ -198,8 +210,7 @@ fn path_of(name: Option<&[u8]>) -> String {
     }
 }
 
-/// The text of the file at `path`, or the error opening it. A writer
-/// needs to distinguish an absent file from one it cannot read.
+/// The text of the file at `path`, or the error opening it.
 fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
     if super::path::open_sharing(cpu, path).is_some_and(|s| s & FILE_SHARE_READ == 0) {
         return Err(ERROR_SHARING_VIOLATION);
@@ -210,6 +221,12 @@ fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
     let handle = disk
         .win32_open_call(|disk| disk.open_file(path, 0, owner))
         .map_err(u32::from)?;
+    Ok(read_and_close(cpu, handle))
+}
+
+/// The text of the open file `handle`, which is closed.
+fn read_and_close(cpu: &mut Cpu, handle: u16) -> Vec<u8> {
+    let disk = &mut cpu.bus.disk;
     let mut text = Vec::new();
     loop {
         match disk.read_file(handle, 0x8000) {
@@ -218,7 +235,7 @@ fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
         }
     }
     disk.close_file(handle);
-    Ok(text)
+    text
 }
 
 /// The sections of the profile `file` (NULL for WIN.INI; "" is none).
@@ -611,7 +628,8 @@ pub(crate) fn update_profile(
     // A file another program made since a read that lacked it is read,
     // and keeps its keys (`look_again`).
     cpu.bus.disk.look_again();
-    let mut sections = parse(&read_file(cpu, &path).unwrap_or_default());
+    let old = read_file(cpu, &path).unwrap_or_default();
+    let mut sections = parse(&old);
     let i = section_index(&mut sections, section);
     let text = |b: &[u8]| crate::dosstr::from_bytes(b);
     let before: Vec<(String, Option<String>)> = sections[i]
@@ -632,7 +650,7 @@ pub(crate) fn update_profile(
             ..Default::default()
         })
         .collect();
-    let data = unparse(&sections);
+    let data = [&unparse(&sections), behind(&old)].concat();
     cpu.bus
         .disk
         .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
@@ -737,11 +755,16 @@ pub(super) fn get_private_profile_section_names_a(cpu: &mut Cpu, args: &[u32]) -
 }
 
 /// Write the profile `file` back if `change` changed its text or the
-/// file does not exist. Windows 98 creates an empty profile even
-/// when asked to delete a section or key that is not there. Return
-/// FALSE with DOS's error if the file can't be written, or with
-/// ERROR_SHARING_VIOLATION if a program has it open without sharing it
-/// for reading and writing.
+/// file does not exist: Windows 98 creates an empty profile even when
+/// asked to delete a section or key that is not there.
+///
+/// As on Windows 98 SE (fixtures/probe-profile-same-value), the file is
+/// opened to read and write, shared for reading, before the change is
+/// looked at. So a write that changes nothing fails too, with
+/// ERROR_ACCESS_DENIED if the file is read-only and with
+/// ERROR_SHARING_VIOLATION if another handle of it can write or doesn't
+/// share both. A file on a CD opens, and the write then succeeds and
+/// changes nothing.
 fn store(
     cpu: &mut Cpu,
     file: Option<Vec<u8>>,
@@ -752,26 +775,47 @@ fn store(
         return Some(FALSE);
     }
     let path = path_of(file.as_deref());
-    let both = FILE_SHARE_READ | FILE_SHARE_WRITE;
-    if super::path::open_sharing(cpu, &path).is_some_and(|s| s & both != both) {
+    // As in `update_profile`.
+    cpu.bus.disk.look_again();
+    let access = GENERIC_READ | GENERIC_WRITE;
+    if super::file::sharing_violation(cpu, &path, access, FILE_SHARE_READ) {
         set_error(cpu, ERROR_SHARING_VIOLATION);
         return Some(FALSE);
     }
-    // As in `update_profile`.
-    cpu.bus.disk.look_again();
-    let text = read_file(cpu, &path);
-    if matches!(text, Err(ERROR_PATH_NOT_FOUND)) {
-        // The whole-file writer makes missing directories on FAT
-        // images, but profile writes require the parent to exist.
-        set_error(cpu, ERROR_PATH_NOT_FOUND);
-        return Some(FALSE);
-    }
-    let mut sections = parse(text.as_deref().unwrap_or_default());
-    if !change(&mut sections) && !matches!(text, Err(ERROR_FILE_NOT_FOUND)) {
+    let owner = cpu.bus.win32.psp;
+    let opened = cpu
+        .bus
+        .disk
+        .win32_open_call(|disk| disk.open_file(&path, 2, owner));
+    let text = match opened {
+        Ok(handle) => {
+            let on_cd = cpu.bus.disk.on_cd(handle);
+            let text = read_and_close(cpu, handle);
+            if on_cd {
+                return Some(TRUE);
+            }
+            Some(text)
+        }
+        Err(e) if u32::from(e) == ERROR_FILE_NOT_FOUND => None,
+        // The whole-file writer makes missing directories on FAT images,
+        // but profile writes require the parent to exist.
+        Err(e) if u32::from(e) == ERROR_PATH_NOT_FOUND => {
+            set_error(cpu, ERROR_PATH_NOT_FOUND);
+            return Some(FALSE);
+        }
+        Err(e) => {
+            file_trouble::failed(cpu, Asked::Create, &path, e.into());
+            set_error(cpu, e.into());
+            return Some(FALSE);
+        }
+    };
+    let old = text.as_deref().unwrap_or_default();
+    let mut sections = parse(old);
+    if !change(&mut sections) && text.is_some() {
         return Some(TRUE);
     }
-    let data = unparse(&sections);
-    if text.is_ok_and(|text| text == data) {
+    let data = [&unparse(&sections), behind(old)].concat();
+    if text.is_some_and(|text| text == data) {
         return Some(TRUE);
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
@@ -822,8 +866,9 @@ fn position(sections: &[Section], name: &[u8]) -> Option<usize> {
 /// section (no key). Whether there was anything to do. The names are
 /// looked up as reads look them up (`find`, `value_of`); a key that
 /// isn't there goes in without the spaces after it, as Windows 98
-/// writes it (fixtures/probe-profile-key-spaces). The key's own value
-/// is written like another (fixtures/probe-profile-struct).
+/// writes it (fixtures/probe-profile-key-spaces). There is nothing to do
+/// for the value the key has, unless quotes around it or spaces behind it
+/// have to go (fixtures/probe-profile-same-value).
 fn set_string(
     sections: &mut Vec<Section>,
     section: &[u8],
@@ -860,9 +905,10 @@ fn set_string(
     let entries = &mut sections[i].entries;
     match entries.iter_mut().find(|e| same(&e.key, name)) {
         Some(e) => {
+            let old = e.value.as_ref().map(|v| [&v[..], &e.spaces].concat());
             e.value = Some(value.to_vec());
             e.spaces.clear();
-            true
+            old.as_deref() != Some(value)
         }
         None => {
             entries.push(Entry {
@@ -966,9 +1012,10 @@ fn note_missing(cpu: &mut Cpu, file: Option<&[u8]>) {
 }
 
 /// WritePrivateProfileStructA(section, key, structure, size, file). No
-/// structure removes the key, whatever the size. (Windows 98 SE fails for
-/// some sizes other than 0, not the same ones in each run:
-/// fixtures/probe-profile-struct.)
+/// structure removes the key, whatever the size. (Windows 98 SE can
+/// fail these calls and change nothing if the size isn't 0. In the logged
+/// run of fixtures/probe-profile-struct it failed all but one of them, in
+/// other runs a few.)
 pub(super) fn write_private_profile_struct_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [from, size] = [args[2], args[3]];
     let section = optional(cpu, args[0]).ok()?;
@@ -1052,17 +1099,16 @@ fn write_section(cpu: &mut Cpu, section: u32, lines: u32, file: Option<Vec<u8>>)
 /// (fixtures/probe-profile-struct), a section that isn't there goes to the
 /// file's end after a line end and an empty line, also where the file's
 /// last line has its end, and its own last line gets none. In one that is
-/// there the last line has its end, and the empty lines at its end stay
-/// unless the file ends with them.
+/// there the last line has its end. An empty line follows it if another
+/// section does, however many there were
+/// (fixtures/probe-profile-same-value).
 fn set_section(sections: &mut Vec<Section>, name: &[u8], entries: Vec<Entry>) {
     if let Some(i) = position(sections, name) {
         let last = i + 1 == sections.len();
         let section = &mut sections[i];
         section.entries = entries;
-        if last {
-            section.after = 0;
-            section.open = false;
-        }
+        section.after = usize::from(!last);
+        section.open &= !last;
         return;
     }
     let last = sections.last_mut().expect("the lines before the sections");
@@ -1339,6 +1385,9 @@ mod tests {
             ("[a]\nk = 1 \nl=2 \n", &[("a", "k=1", "[a]\nk=1\nl=2 \n")]),
             ("[a]\nk=\"1\" \nl=2 \n", &[("a", "k=1", "[a]\nk=1\nl=2 \n")]),
             ("[a]\nk=1 \nl=2 \n", &[("a", "K=1 ", "[a]\nk=1 \nl=2 \n")]),
+            ("[a]\nk=1\n[b]\nl=2\n", &[("a", ":k=3|", "[a]\nk=3\n\n[b]\nl=2\n")]),
+            ("[a]\nk=1\n\n\n\n[b]\nl=2\n", &[("a", ":k=3|", "[a]\nk=3\n\n[b]\nl=2\n")]),
+            ("[a]\nk=1\n\n\n[b]\nl=2\n", &[("a", ":", "[a]\n\n[b]\nl=2\n")]),
         ];
         for &(old, writes) in files {
             let mut text = old.replace('\n', "\r\n");
@@ -1622,6 +1671,113 @@ mod tests {
         );
         assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
         assert!(!dir.join("ABSENT").exists());
+    }
+
+    /// The writes of fixtures/probe-profile-same-value: the result, the last
+    /// error (777 before the call) and the file's text on Windows 98 SE.
+    #[test]
+    fn a_write_opens_the_file_before_it_looks_at_the_change() {
+        use crate::win32::kernel32::{file::create_file, threads::close_handle};
+        const TIDY: &str = "[s]\nk=1\nl=2\n";
+        const SPACES: &str = "[s]\nk = 1 \nl=2\n";
+        const NONE: Option<&str> = None;
+        let dir = crate::test_dir::path("profile-same-value");
+        let disc = dir.join("disc");
+        std::fs::create_dir_all(&disc).unwrap();
+        std::fs::write(disc.join("T.INI"), SPACES.replace('\n', "\r\n")).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        let cd = crate::disk::MountOptions {
+            kind: crate::disk::DriveKind::CdRom,
+            ..Default::default()
+        };
+        let drive = crate::disk::DRIVE_D;
+        cpu.bus.disk.mount(drive, &disc, cd, false).unwrap();
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        let host = dir.join("T.INI");
+        // [s] `key` = `value` written to `file`.
+        let write = |cpu: &mut Cpu, file: &str, key: &str, value: Option<&str>| {
+            let mut args = [0x80000, 0x80010, 0, 0x80030];
+            let texts = [Some("s"), Some(key), value, Some(file)];
+            for (i, text) in texts.into_iter().enumerate() {
+                let at = 0x80000 + i as u32 * 0x10;
+                args[i] = if text.is_some() { at } else { 0 };
+                let text = [text.unwrap_or_default().as_bytes(), b"\0"].concat();
+                cpu.bus.guest_write_bytes(at, &text);
+            }
+            set_error(cpu, 777);
+            let result = write_private_profile_string_a(cpu, &args).unwrap();
+            (result, crate::win32::last_error(cpu))
+        };
+        let text = |s: &str| s.replace('\n', "\r\n").into_bytes();
+        for (old, key, value, new) in [
+            (TIDY, "k", Some("1"), TIDY),
+            (SPACES, "k", Some("1"), TIDY),
+            ("[s]\nk = 1\nl=2\n", "k", Some("1"), "[s]\nk = 1\nl=2\n"),
+            ("[s]\n k =1\n", "k", Some("1"), "[s]\n k =1\n"),
+            ("[s]\nk=1 \n x = 2 \n", "k", Some("1 "), "[s]\nk=1 \n x = 2 \n"),
+            ("[s]\nk=1\n x = 2 \n", "k", Some("1"), "[s]\nk=1\n x = 2 \n"),
+            (SPACES, "gone", NONE, SPACES),
+            ("[s]\nk=1\nl=2\n\0", "k", Some("3"), "[s]\nk=3\nl=2\n\0"),
+            ("[s]\nk=1\nl=2\x003\nm=4\n", "k", Some("3"), "[s]\nk=3\nl=2\x003\nm=4\n"),
+            ("[s]\nk=1\n\0x", "new", Some("1"), "[s]\nk=1\nnew=1\n\0x"),
+            ("[s]\nk=1\n\x1A", "k", Some("1"), "[s]\nk=1\n\x1A"),
+            ("[s]\nk=1\n\x1A", "k", Some("3"), "[s]\nk=3\n"),
+            ("[s]\nk=1\nl=2\x1A3\n", "k", Some("3"), "[s]\nk=3\nl=2\x1A3\n"),
+        ] {
+            std::fs::write(&host, text(old)).unwrap();
+            let got = write(&mut cpu, "C:\\T.INI", key, value);
+            assert_eq!(got, (TRUE, 777), "{key} {value:?} to {old:?}");
+            assert_eq!(std::fs::read(&host).unwrap(), text(new), "{key} {value:?} to {old:?}");
+        }
+        // With '\n' alone Windows loses lines. Here the text stays.
+        std::fs::write(&host, TIDY).unwrap();
+        assert_eq!(write(&mut cpu, "C:\\T.INI", "k", Some("1")), (TRUE, 777));
+        assert_eq!(std::fs::read(&host).unwrap(), TIDY.as_bytes());
+
+        // Every write that a file isn't open for fails and changes nothing.
+        let writes = [("k", Some("1")), ("k", Some("3")), ("gone", NONE)];
+        let attributes = |cpu: &mut Cpu, a| cpu.bus.disk.set_file_attribute("C:\\T.INI", a).unwrap();
+        for old in [TIDY, SPACES] {
+            std::fs::write(&host, text(old)).unwrap();
+            attributes(&mut cpu, 1);
+            for (key, value) in writes {
+                assert_eq!(write(&mut cpu, "C:\\T.INI", key, value), (FALSE, 5), "{key} {value:?}");
+            }
+            attributes(&mut cpu, 0);
+            assert_eq!(std::fs::read(&host).unwrap(), text(old));
+        }
+        let both = FILE_SHARE_READ | FILE_SHARE_WRITE;
+        for (access, share, refused) in [
+            (GENERIC_READ | GENERIC_WRITE, both, true),
+            (GENERIC_READ, both, false),
+            (GENERIC_WRITE, both, true),
+            (GENERIC_READ, FILE_SHARE_READ, true),
+            (GENERIC_READ, FILE_SHARE_WRITE, true),
+            (GENERIC_READ, 0, true),
+        ] {
+            std::fs::write(&host, text(TIDY)).unwrap();
+            cpu.bus.guest_write_bytes(0x80040, b"C:\\T.INI\0");
+            let handle = create_file(&mut cpu, &[0x80040, access, share, 0, 3, 0, 0]).unwrap();
+            let result = if refused { (FALSE, ERROR_SHARING_VIOLATION) } else { (TRUE, 777) };
+            for (key, value) in writes {
+                let got = write(&mut cpu, "C:\\T.INI", key, value);
+                assert_eq!(got, result, "{key} {value:?} with {access:X} {share}");
+            }
+            assert_eq!(close_handle(&mut cpu, &[handle]), Some(TRUE));
+            let left = if refused { TIDY } else { "[s]\nk=3\nl=2\n" };
+            assert_eq!(std::fs::read(&host).unwrap(), text(left), "{access:X} {share}");
+        }
+
+        // A CD's file takes any write without a change; none is made there.
+        for (key, value) in writes {
+            assert_eq!(write(&mut cpu, "D:\\T.INI", key, value), (TRUE, 777), "{key} {value:?}");
+            assert_eq!(write(&mut cpu, "D:\\GONE.INI", key, value), (FALSE, 5), "{key} {value:?}");
+        }
+        assert_eq!(std::fs::read(disc.join("T.INI")).unwrap(), text(SPACES));
+        assert!(!disc.join("GONE.INI").exists());
     }
 
     #[test]
