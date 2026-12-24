@@ -8984,3 +8984,399 @@ fn a_surface_filled_before_the_first_window_shows_keeps_its_pixels() {
         assert_eq!(pixels, [0x1234_5678; 2], "{test}");
     }
 }
+
+/// What the main thread of `system_lock_program` holds.
+#[derive(Clone, Copy)]
+enum Held {
+    /// The back buffer, locked with these flags.
+    Lock(u32),
+    /// The back buffer's DC.
+    Dc,
+    /// A surface in system memory, locked.
+    SystemMemory,
+    /// The front buffer, locked with DDLOCK_NOSYSLOCK.
+    Front,
+    /// The back and the front buffer, locked. The back buffer's Unlock
+    /// comes before the main thread lets go.
+    Both,
+    /// The back buffer, locked again right after its Unlock.
+    Again,
+}
+
+/// What its second thread calls.
+#[derive(Clone, Copy)]
+enum Second {
+    /// Lock of the front buffer.
+    LockFront,
+    /// A function of USER32 of no arguments.
+    User(&'static str),
+}
+
+const DDLOCK_WAIT: u32 = 0x1;
+const DDLOCK_NOSYSLOCK: u32 = 0x800;
+/// 1 from just before the main thread lets go.
+const LETTING_GO: u32 = LAST;
+/// The second thread's: 1 and LETTING_GO as its call returned.
+const SAW: u32 = FIRST;
+/// The result of the main thread's Lock or GetDC.
+const TAKEN: u32 = 0x894;
+const LOCKED2: u32 = 0x8A0;
+
+/// Full screen with a flip chain: the main thread takes `held`, sleeps
+/// for 60 ms and lets go, and a second thread makes its call 20 ms into
+/// that.
+fn system_lock_program(held: Held, second: Second) -> (Vec<u8>, u32) {
+    let mut d = flip_chain_data();
+    d.resize(0xA00, 0);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, LOCKED2, 108);
+    let system = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    desc(&mut d, FX, flags, system, 16, 16, 0);
+    let call = match second {
+        Second::LockFront => "GetFocus",
+        Second::User(name) => name,
+    };
+    let user32 = ["CreateWindowExA", call];
+    let imports: [(&str, &[&str]); 3] = [
+        ("USER32.DLL", &user32),
+        DDRAW,
+        ("KERNEL32.DLL", &["CreateThread", "Sleep"]),
+    ];
+    const CALL: usize = 1;
+    const CREATE: usize = 2;
+    const CREATE_THREAD: usize = 4;
+    const SLEEP: usize = 5;
+    program(&imports, &d, |a, l| {
+        let mut after_thread = a.create_label();
+        let sleep = |a: &mut CodeAssembler, ms: i32| {
+            a.push(ms)?;
+            a.call(l.import(SLEEP))
+        };
+        let com = |a: &mut CodeAssembler, object, method, args: &[Arg]| {
+            push(a, l, args)?;
+            a.mov(eax, dword_ptr(l.at(object)))?;
+            a.push(eax)?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.call(dword_ptr(eax + 4 * method))
+        };
+        // `start_flip_chain`, with DirectDrawCreate after two imports.
+        let window = [
+            Arg::I(0),
+            Arg::At(CLASS),
+            Arg::At(CLASS),
+            Arg::I(WS_POPUP | WS_VISIBLE),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(320),
+            Arg::I(200),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(BASE),
+            Arg::I(0),
+        ];
+        push(a, l, &window)?;
+        a.call(l.import(CREATE_WINDOW))?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        push(a, l, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        a.call(l.import(CREATE))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        com(a, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(320), Arg::I(200), Arg::I(8)];
+        com(a, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let made = |desc, at| [Arg::At(desc), Arg::At(at), Arg::I(0)];
+        com(a, DD, DD_CREATE_SURFACE, &made(DESC, FRONT))?;
+        com(a, DD, DD_CREATE_SURFACE, &made(FX, OFFSCREEN))?;
+        let back = [Arg::At(CAPS), Arg::At(BACK)];
+        com(a, FRONT, S_GET_ATTACHED_SURFACE, &back)?;
+
+        // CreateThread(0, 0, thread, 0, 0, &LINE).
+        push(a, l, &[Arg::I(0), Arg::I(0), Arg::At(LINE)])?;
+        // The call pushes the address of the thread's code, after it.
+        a.call(after_thread)?;
+        sleep(a, 20)?;
+        match second {
+            Second::LockFront => {
+                let lock = [Arg::I(0), Arg::At(LOCKED2), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+                com(a, FRONT, S_LOCK, &lock)?;
+            }
+            Second::User(_) => a.call(l.import(CALL))?,
+        }
+        a.mov(eax, dword_ptr(l.at(LETTING_GO)))?;
+        a.inc(eax)?;
+        a.mov(dword_ptr(l.at(SAW)), eax)?;
+        if let Second::LockFront = second {
+            // The main thread's calls would wait for it.
+            com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?;
+        }
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        sleep(a, 1000)?;
+        a.jmp(again)?;
+        a.set_label(&mut after_thread)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(CREATE_THREAD))?;
+
+        let lock = |flags| [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+        match held {
+            Held::Lock(flags) => com(a, BACK, S_LOCK, &lock(flags))?,
+            Held::Dc => com(a, BACK, S_GET_DC, &[Arg::At(SURFACE_DC)])?,
+            Held::SystemMemory => com(a, OFFSCREEN, S_LOCK, &lock(DDLOCK_WAIT))?,
+            Held::Front => com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT | DDLOCK_NOSYSLOCK))?,
+            Held::Again => com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?,
+            Held::Both => {
+                com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
+                com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT))?;
+            }
+        }
+        a.mov(dword_ptr(l.at(TAKEN)), eax)?;
+        sleep(a, 60)?;
+        if let Held::Both = held {
+            com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            sleep(a, 20)?;
+        }
+        a.mov(dword_ptr(l.at(LETTING_GO)), 1)?;
+        match held {
+            Held::Lock(_) => com(a, BACK, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Dc => com(a, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
+            Held::SystemMemory => com(a, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Front | Held::Both => com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Again => {
+                com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+                com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
+                a.mov(dword_ptr(l.at(LETTING_GO)), 2)?;
+                sleep(a, 20)?;
+                com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            }
+        }
+        sleep(a, 20)?;
+        finish(a, l)
+    })
+}
+
+/// Whether the second thread's call returned only once the main thread
+/// let go.
+fn second_waits(test: &str, held: Held, second: Second) -> bool {
+    let (program, data) = system_lock_program(held, second);
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + TAKEN), 0, "{test}");
+    match peek(&cpu, data + SAW) {
+        1 => false,
+        2 => true,
+        n => panic!("{test}: {n}"),
+    }
+}
+
+/// While a surface in video memory is locked, or its DC is out, another
+/// thread's calls that need the system's lock wait, as Windows 98 SE's do
+/// (fixtures/probe-ddraw-system-lock). Ancient Evil's pointer, which a
+/// timer's thread draws on the front buffer, moved the frame's drawing
+/// there.
+#[test]
+fn another_threads_calls_wait_while_a_surface_is_locked() {
+    let locked = Held::Lock(DDLOCK_WAIT);
+    let focus = Second::User("GetFocus");
+    assert!(second_waits("lock_front", locked, Second::LockFront));
+    assert!(second_waits("lock_focus", locked, focus));
+    assert!(second_waits("dc_front", Held::Dc, Second::LockFront));
+    assert!(second_waits("dc_focus", Held::Dc, focus));
+    // DDLOCK_NOSYSLOCK changes nothing for the primary surface.
+    assert!(second_waits("nosyslock_front", Held::Front, focus));
+    // The first of two Unlocks doesn't free the lock.
+    assert!(second_waits("two_focus", Held::Both, focus));
+    // A waiting thread gets in between two holds.
+    assert!(second_waits("again_focus", Held::Again, focus));
+}
+
+/// The call that the main thread of `waits_for_the_display_program` is in,
+/// from 1, or 0. 5 is the loop of WaitForVerticalBlank at its end.
+const IN: u32 = 0x8A8;
+/// How often that loop still waits.
+const LEFT: u32 = 0x8AC;
+
+/// The main thread waits in WaitForVerticalBlank, Flip, Lock and GetDC, the
+/// last three for a flip made at a frame's start, and at last in 20 calls
+/// of WaitForVerticalBlank with nothing between. Another counts its calls of
+/// DirectDraw in WORKER without end.
+fn waits_for_the_display_program() -> (Vec<u8>, u32) {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            // These flags are none: it fails at once.
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &[Arg::I(3), Arg::I(0)])?;
+            a.inc(dword_ptr(l.at(WORKER)))?;
+            a.jmp(again)
+        })?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        let flip = [Arg::I(0), Arg::I(DDFLIP_WAIT)];
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+        let dc = [Arg::At(SURFACE_DC)];
+        for (i, (object, method, args)) in [
+            (DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame[..]),
+            (FRONT, S_FLIP, &flip[..]),
+            (BACK, S_LOCK, &lock[..]),
+            (BACK, S_GET_DC, &dc[..]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            if i > 0 {
+                c.com(a, l, FRONT, S_FLIP, &flip)?;
+            }
+            a.mov(dword_ptr(l.at(IN)), i as u32 + 1)?;
+            c.com(a, l, object, method, args)?;
+            a.mov(dword_ptr(l.at(IN)), 0)?;
+            match method {
+                S_LOCK => c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?,
+                S_GET_DC => c.com(a, l, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
+                _ => {}
+            }
+        }
+        a.mov(dword_ptr(l.at(LEFT)), 20)?;
+        a.mov(dword_ptr(l.at(IN)), 5)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(again)?;
+        finish(a, l)
+    })
+}
+
+/// A thread that waits for the display in WaitForVerticalBlank, Flip, Lock
+/// or GetDC holds the system's lock: another's calls of DirectDraw stop
+/// until the wait ends (`flipwait.c` in fixtures/probe-ddraw-system-lock).
+/// It gets one in between two such waits, which is our choice, after what
+/// an Unlock does.
+#[test]
+fn a_wait_for_the_display_holds_the_systems_lock() {
+    let (program, data) = waits_for_the_display_program();
+    let mut cpu = machine_with_card("holds_in_wait", program, FlipCard::Voodoo3);
+    // The longest time without a call of the second thread, in each wait.
+    let mut longest = [0; 6];
+    let mut before_loop = None;
+    let (mut seen, mut since) = ((0, 0), 0);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let now = cpu.bus.clock.now_micros();
+        let inside = peek(&cpu, data + IN);
+        let calls = peek(&cpu, data + WORKER);
+        if inside == 5 {
+            before_loop.get_or_insert(calls);
+        }
+        if (inside, calls) != seen {
+            (seen, since) = ((inside, calls), now);
+        }
+        let quiet = &mut longest[inside as usize];
+        *quiet = (*quiet).max(now - since);
+        if peek(&cpu, data + DONE) == 1 {
+            assert!(calls > 0, "the second thread runs");
+            let between = calls - before_loop.expect("the loop ran");
+            assert!(between >= 15, "{between} calls between 20 waits");
+            // The second thread's turn can take the first part of the frame.
+            let frame = longest[1..5].iter().all(|&us| us > 4_000);
+            assert!(frame, "{longest:?} us");
+            return;
+        }
+    }
+    panic!("the main thread didn't get through: {longest:?} us");
+}
+
+/// Whether the second thread of `turns_at_the_systems_lock` has its surface
+/// locked.
+const INSIDE: u32 = 0x8A8;
+/// How often the first thread's call returned in that time.
+const TOGETHER: u32 = 0x8B4;
+
+/// A thread that waited for a call of WaitForVerticalBlank to end, and then
+/// locks a surface, has the system's lock until its Unlock: the first
+/// thread's next call waits that long.
+#[test]
+fn turns_at_the_systems_lock() {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.mov(dword_ptr(l.at(INSIDE)), 1)?;
+            a.inc(dword_ptr(l.at(WORKER)))?;
+            // Longer than the first thread's turn.
+            a.mov(ecx, 400_000)?;
+            let mut busy = a.create_label();
+            a.set_label(&mut busy)?;
+            a.dec(ecx)?;
+            a.jnz(busy)?;
+            a.mov(dword_ptr(l.at(INSIDE)), 0)?;
+            c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            a.jmp(again)
+        })?;
+        a.mov(dword_ptr(l.at(LEFT)), 20)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        // Twice: these flags are none, and it fails at once.
+        for _ in 0..2 {
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &[Arg::I(3), Arg::I(0)])?;
+            a.mov(eax, dword_ptr(l.at(INSIDE)))?;
+            a.add(dword_ptr(l.at(TOGETHER)), eax)?;
+        }
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(again)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_with_card("lock_turns", program, FlipCard::Voodoo3);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&cpu, data + DONE) == 1 {
+            let holds = peek(&cpu, data + WORKER);
+            assert!(holds >= 10, "{holds} holds of the second thread");
+            let together = peek(&cpu, data + TOGETHER);
+            // A thread can lose its turn between the call and the look.
+            assert!(together <= 2, "{together} calls returned in a hold");
+            return;
+        }
+    }
+    panic!("the first thread didn't get through");
+}
+
+#[test]
+fn another_threads_calls_go_on_without_the_systems_lock() {
+    let focus = Second::User("GetFocus");
+    let no_lock = Held::Lock(DDLOCK_WAIT | DDLOCK_NOSYSLOCK);
+    assert!(!second_waits("nosyslock_focus", no_lock, focus));
+    assert!(!second_waits("sysmem_focus", Held::SystemMemory, focus));
+    assert!(!second_waits("sysmem_front", Held::SystemMemory, Second::LockFront));
+    // A function that doesn't take it.
+    let time = Second::User("GetMessageTime");
+    assert!(!second_waits("lock_time", Held::Lock(DDLOCK_WAIT), time));
+}
