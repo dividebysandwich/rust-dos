@@ -700,9 +700,23 @@ pub fn create_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(add(cpu, Kind::Palette { palette }))
 }
 
-/// CreateHalftonePalette(hdc).
-pub fn create_halftone_palette(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
-    Some(add_halftone(cpu, &HALFTONE))
+/// CreateHalftonePalette(hdc): a palette of the halftone colors for no DC
+/// and for a DC of a palette device. For a DC of another device it is the
+/// default palette, the stock one of 20 colors, and for a handle that
+/// isn't a DC there is none (Windows 98 SE at 8 and at 16 bits a pixel,
+/// fixtures/probe-win16-wing-palette).
+pub fn create_halftone_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    super::init(cpu);
+    if args[0] != 0 {
+        if gdi(cpu).dc(args[0]).is_none() {
+            set_error(cpu, ERROR_INVALID_HANDLE);
+            return Some(0);
+        }
+        if !palette_device(cpu) {
+            return Some(gdi(cpu).stock(DEFAULT_PALETTE));
+        }
+    }
+    Some(add_halftone(cpu, &HALFTONE, 10..246))
 }
 
 /// The colors of WinG's halftone palette, as COLORREFs: GDI's but for
@@ -718,15 +732,15 @@ pub fn wing_halftone_colors() -> [u32; 256] {
     colors
 }
 
-/// A new palette of the halftone colors `colors`. Those between the static
-/// ones at its ends are PC_NOCOLLAPSE, so realizing it keeps each at its
-/// index, as Windows 98 SE has both GDI's and WinG's
-/// (fixtures/probe-win16-wing-palette).
-pub fn add_halftone(cpu: &mut Cpu, colors: &[u32; 256]) -> u32 {
+/// A new palette of the halftone colors `colors`. The entries `flagged` are
+/// PC_NOCOLLAPSE: with those between the static ones at its ends, realizing
+/// it keeps each at its index, as Windows 98 SE has both GDI's and WinG's
+/// at 8 bits a pixel (fixtures/probe-win16-wing-palette).
+pub fn add_halftone(cpu: &mut Cpu, colors: &[u32; 256], flagged: std::ops::Range<usize>) -> u32 {
     super::init(cpu);
     let mut kind = palette_of(colors);
     if let Kind::Palette { palette } = &mut kind {
-        for entry in &mut palette.entries[10..246] {
+        for entry in &mut palette.entries[flagged] {
             entry[3] = PC_NOCOLLAPSE;
         }
     }
@@ -1452,7 +1466,7 @@ mod tests {
             front.reverse();
             let taken = realize_colors(cpu, hdc, &front, true);
             assert_eq!(taken, (10..246).collect::<Vec<u8>>());
-            let hpal = add_halftone(cpu, &colors);
+            let hpal = add_halftone(cpu, &colors, 10..246);
             select(cpu, hdc, hpal);
             let (_, primary) = realize(cpu, hdc);
             assert!(!primary);

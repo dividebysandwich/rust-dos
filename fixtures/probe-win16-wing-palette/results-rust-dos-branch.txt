@@ -1,4 +1,4 @@
-display: 32 bits
+display: 8 bits
 WinG's halftone palette: GetObject says 256, GetPaletteEntries 256, stock 0
  000000.0 800000.0 008000.0 808000.0 000080.0 800080.0 008080.0 C0C0C0.0
  C0DCC0.0 A6CAF0.0 040404.4 080808.4 0C0C0C.4 111111.4 161616.4 1C1C1C.4
@@ -67,22 +67,75 @@ GDI's halftone palette: GetObject says 256, GetPaletteEntries 256, stock 0
  D7D7D7.4 DDDDDD.4 E3E3E3.4 EAEAEA.4 F1F1F1.4 F8F8F8.4 FFFBF0.0 A0A0A4.0
  808080.0 FF0000.0 00FF00.0 FFFF00.0 0000FF.0 FF00FF.0 00FFFF.0 FFFFFF.0
 they differ
+it is export 529
+CreateHalftonePalette of no DC: 256 entries, the same
+CreateHalftonePalette of a memory DC: 256 entries, the same
+CreateHalftonePalette of a handle that isn't a DC: 0 entries
 -- height 5: made
 no header asked: the bits
 header asked: the bits
 header: size 40, 37 by 5, planes 1, bits 8, compression 0, image 200
  resolution 0 0, used 256, important 0
 colours 0, 1 and 255: 55555555 55555555 55555555
+WinG's bitmap, GetObject size 14: 14: 0 25 5 28 801 BITS
+WinG's bitmap, GetObject size 54: 54: 0 25 5 28 801 BITS 28 0 25 0 5 0 1 8 0 0 C8 0 0 0 0 0 100
+WinG's bitmap, GetObject size 200: 200: 0 25 5 28 801 BITS 28 0 25 0 5 0 1 8 0 0 C8 0 0 0 0 0 100
 a bitmap of CreateBitmap: 0
 header: size 0, 0 by 0, planes 0, bits 0, compression 0, image 0
  resolution 0 0, used 0, important 0
+colour 0: 55555555
 -- height -5: made
 no header asked: the bits
 header asked: the bits
 header: size 40, 37 by -5, planes 1, bits 8, compression 0, image 200
  resolution 0 0, used 256, important 0
 colours 0, 1 and 255: 55555555 55555555 55555555
+WinG's bitmap, GetObject size 14: 14: 0 25 5 28 801 BITS
+WinG's bitmap, GetObject size 54: 54: 0 25 5 28 801 BITS 28 0 25 0 FFFB FFFF 1 8 0 0 C8 0 0 0 0 0 100
+WinG's bitmap, GetObject size 200: 200: 0 25 5 28 801 BITS 28 0 25 0 FFFB FFFF 1 8 0 0 C8 0 0 0 0 0 100
 a bitmap of CreateBitmap: 0
 header: size 0, 0 by 0, planes 0, bits 0, compression 0, image 0
  resolution 0 0, used 0, important 0
+colour 0: 55555555
+-- other bitmaps
+WinG's, 2 colours, GetObject size 14: 14: 0 25 5 28 801 BITS
+WinG's, 2 colours, GetObject size 54: 54: 0 25 5 28 801 BITS 28 0 25 0 5 0 1 8 0 0 C8 0 BB8 0 7D0 0 2 0 2
+WinG's, 2 colours, GetObject size 200: 200: 0 25 5 28 801 BITS 28 0 25 0 5 0 1 8 0 0 C8 0 BB8 0 7D0 0 2 0 2
+WinG's, 2 colours: WinGGetDIBPointer gives the bits
+ header: size 40, 37 by 5, planes 1, bits 8, compression 0, image 200
+ resolution 3000 2000, used 2, important 2
+ colour 0 55555555
+WinG's, selected, GetObject size 14: 14: 0 25 5 28 801 BITS
+WinG's, selected, GetObject size 54: 54: 0 25 5 28 801 BITS 28 0 25 0 5 0 1 8 0 0 C8 0 BB8 0 7D0 0 2 0 2
+WinG's, selected, GetObject size 200: 200: 0 25 5 28 801 BITS 28 0 25 0 5 0 1 8 0 0 C8 0 BB8 0 7D0 0 2 0 2
+compatible with WinG's DC, GetObject size 14: 14: 0 14 4 14 801 other
+compatible with WinG's DC, GetObject size 54: 54: 0 14 4 14 801 other 28 0 14 0 4 0 1 8 0 0 50 0 BB8 0 7D0 0 2 0 2
+compatible with WinG's DC, GetObject size 200: 200: 0 14 4 14 801 other 28 0 14 0 4 0 1 8 0 0 50 0 BB8 0 7D0 0 2 0 2
+compatible with WinG's DC: WinGGetDIBPointer gives a pointer
+ header: size 40, 20 by 4, planes 1, bits 8, compression 0, image 80
+ resolution 3000 2000, used 2, important 2
+ colour 0 55555555
+deleted: WinGGetDIBPointer gives 0
+ header: size 0, 0 by 0, planes 0, bits 0, compression 0, image 0
+ resolution 0 0, used 0, important 0
+ colour 0 55555555
+no handle: WinGGetDIBPointer gives 0
+ header: size 0, 0 by 0, planes 0, bits 0, compression 0, image 0
+ resolution 0 0, used 0, important 0
+ colour 0 55555555
+a palette: WinGGetDIBPointer gives 0
+ header: size 0, 0 by 0, planes 0, bits 0, compression 0, image 0
+ resolution 0 0, used 0, important 0
+ colour 0 55555555
+-- realizing, in front 1, palette device 1
+WinG's
+ in front: 256 changed, 256 entries at their own index, others from -1 to -1
+ another palette, 236 colours: 236 changed, 0 entries at their own index, others from 0 to 255
+ in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1
+ in front again: 236 changed, 256 entries at their own index, others from -1 to -1
+GDI's
+ in front: 256 changed, 256 entries at their own index, others from -1 to -1
+ another palette, 236 colours: 236 changed, 0 entries at their own index, others from 0 to 255
+ in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1
+ in front again: 236 changed, 256 entries at their own index, others from -1 to -1
 done

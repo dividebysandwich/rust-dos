@@ -16,6 +16,13 @@ static struct {
     RGBQUAD colors[256];
 } info, got;
 static PALETTEENTRY entries[257], other[257];
+static char full_name[100];
+
+static HPALETTE CreateHalftonePaletteOf(HMODULE gdi, HDC dc) {
+    GdiPalette make = (GdiPalette)GetProcAddress(gdi, "CreateHalftonePalette");
+    if (!make) return 0;
+    return make(dc);
+}
 
 static void put(LPCSTR text) {
     _lwrite(out, text, lstrlen(text));
@@ -58,6 +65,195 @@ static void header(LPCSTR name, BITMAPINFOHEADER FAR *h) {
     put(line);
 }
 
+/* GetObject's words for a bitmap, with the pointer `bits` named. */
+static void object(LPCSTR name, HBITMAP bitmap, void FAR *bits) {
+    static const int sizes[] = {14, 54, 200};
+    static BYTE b[200];
+    char line[250];
+    int i, k, n, s, wrote;
+    for (s = 0; s < 3; s++) {
+        _fmemset(b, 0x55, sizeof b);
+        n = GetObject(bitmap, sizes[s], b);
+        for (wrote = sizeof b; wrote && b[wrote - 1] == 0x55; wrote--) {}
+        for (; wrote > 14 && b[wrote - 1] == 0; wrote--) {}
+        k = wsprintf(line, "%s, GetObject size %d: %d:", name, sizes[s], n);
+        for (i = 0; i < wrote; i += 2) {
+            if (i == 10 && bits && *(void FAR *FAR *)(b + i) == bits) {
+                k += wsprintf(line + k, " BITS");
+                i += 2;
+            } else if (i == 10 && *(void FAR *FAR *)(b + i)) {
+                k += wsprintf(line + k, " other");
+                i += 2;
+            } else
+                k += wsprintf(line + k, " %X", *(WORD FAR *)(b + i));
+        }
+        put(line);
+    }
+}
+
+/* WinGGetDIBPointer for a handle, with a header. */
+static void ask(Pointer pointer, LPCSTR name, HANDLE bitmap, void FAR *bits) {
+    char line[200];
+    void FAR *p;
+    _fmemset(&got, 0x55, sizeof got);
+    p = pointer((HBITMAP)bitmap, (BITMAPINFO FAR *)&got);
+    wsprintf(line, "%s: WinGGetDIBPointer gives %s", name,
+             (LPSTR)(!p ? "0" : bits && p == bits ? "the bits" : "a pointer"));
+    put(line);
+    header(" header", &got.h);
+    wsprintf(line, " colour 0 %08lX", *(DWORD FAR *)&got.colors[0]);
+    put(line);
+}
+
+/* The bitmaps that WinG didn't make, and handles that aren't one. */
+static void more(HINSTANCE wing, HMODULE gdi) {
+    typedef HBITMAP (WINAPI *Section)(HDC, BITMAPINFO FAR *, UINT, void FAR *FAR *, DWORD, DWORD);
+    MakeBitmap make = (MakeBitmap)GetProcAddress(wing, MAKEINTRESOURCE(1003));
+    Pointer pointer = (Pointer)GetProcAddress(wing, MAKEINTRESOURCE(1004));
+    Section section = (Section)GetProcAddress(gdi, "CreateDIBSection");
+    HDC dc = ((MakeDc)GetProcAddress(wing, MAKEINTRESOURCE(1001)))();
+    void FAR *bits = NULL, FAR *first = NULL;
+    HBITMAP bitmap, old, other;
+    HPALETTE p = CreateHalftonePaletteOf(gdi, NULL);
+    put("-- other bitmaps");
+    info.h.biHeight = 5;
+    info.h.biSizeImage = 1000;
+    info.h.biXPelsPerMeter = 3000;
+    info.h.biYPelsPerMeter = 2000;
+    info.h.biClrUsed = info.h.biClrImportant = 2;
+    bitmap = make(dc, (BITMAPINFO FAR *)&info, &first);
+    object("WinG's, 2 colours", bitmap, first);
+    ask(pointer, "WinG's, 2 colours", bitmap, first);
+    old = SelectObject(dc, bitmap);
+    object("WinG's, selected", bitmap, first);
+    other = CreateCompatibleBitmap(dc, 20, 4);
+    object("compatible with WinG's DC", other, NULL);
+    ask(pointer, "compatible with WinG's DC", other, NULL);
+    DeleteObject(other);
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    ask(pointer, "deleted", bitmap, first);
+    if (section) {
+        info.h.biClrUsed = info.h.biClrImportant = 0;
+        bitmap = section(NULL, (BITMAPINFO FAR *)&info, DIB_RGB_COLORS, &bits, 0, 0);
+        ask(pointer, "GDI's section", bitmap, bits);
+        DeleteObject(bitmap);
+    }
+    ask(pointer, "no handle", NULL, NULL);
+    ask(pointer, "a palette", p, NULL);
+    DeleteObject(p);
+    DeleteDC(dc);
+}
+
+LRESULT CALLBACK _export wing_proc(HWND window, UINT message, WPARAM w, LPARAM l) {
+    return DefWindowProc(window, message, w, l);
+}
+
+/* Where each entry of a palette goes when it is realized: PALETTEINDEX
+   colours drawn on the screen, read back as the screen's bytes. */
+static void realize(HDC dc, LPCSTR name, HPALETTE p, BOOL background) {
+    static BYTE row[256];
+    char line[200];
+    HDC memory;
+    HBITMAP bitmap, old;
+    HPALETTE before = SelectPalette(dc, p, background);
+    UINT changed = RealizePalette(dc);
+    int i, same = 0, first = -1, last = -1;
+    for (i = 0; i < 256; i++) SetPixel(dc, i, 0, PALETTEINDEX(i));
+    memory = CreateCompatibleDC(dc);
+    bitmap = CreateCompatibleBitmap(dc, 256, 1);
+    old = SelectObject(memory, bitmap);
+    BitBlt(memory, 0, 0, 256, 1, dc, 0, 0, SRCCOPY);
+    SelectObject(memory, old);
+    GetBitmapBits(bitmap, 256, row);
+    for (i = 0; i < 256; i++) {
+        if (row[i] == i) {
+            same++;
+        } else {
+            if (first < 0) first = i;
+            last = i;
+        }
+    }
+    wsprintf(line, "%s: %u changed, %d entries at their own index, others from %d to %d", name,
+             changed, same, first, last);
+    put(line);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    SelectPalette(dc, before, TRUE);
+}
+
+static void realizing(HINSTANCE instance, HINSTANCE wing, HMODULE gdi) {
+    static struct {
+        WORD version, count;
+        PALETTEENTRY entries[236];
+    } full = {0x300, 236};
+    WNDCLASS wc;
+    MSG msg;
+    HWND window;
+    HDC dc;
+    HPALETTE all, ours;
+    DWORD until;
+    int i, n;
+    _fmemset(&wc, 0, sizeof wc);
+    wc.lpfnWndProc = wing_proc;
+    wc.hInstance = instance;
+    wc.lpszClassName = "WingPal";
+    RegisterClass(&wc);
+    window = CreateWindow("WingPal", "", WS_POPUP | WS_VISIBLE, 0, 0, 300, 100, NULL, NULL,
+                          instance, NULL);
+    SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    SetFocus(window);
+    until = GetTickCount() + 3000;
+    while (GetTickCount() < until)
+        while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
+    dc = GetDC(window);
+    wsprintf(full_name, "-- realizing, in front %d, palette device %d", GetFocus() == window,
+             (GetDeviceCaps(dc, RASTERCAPS) & RC_PALETTE) != 0);
+    put(full_name);
+    if (!(GetDeviceCaps(dc, RASTERCAPS) & RC_PALETTE)) return;
+    for (i = 0; i < 236; i++) {
+        full.entries[i].peRed = 255 - i;
+        full.entries[i].peGreen = i / 2 + 3;
+        full.entries[i].peBlue = 7;
+        full.entries[i].peFlags = PC_NOCOLLAPSE;
+    }
+    all = CreatePalette((LOGPALETTE FAR *)&full);
+    for (n = 0; n < 2; n++) {
+        ours = n ? CreateHalftonePaletteOf(gdi, dc)
+                 : ((Palette)GetProcAddress(wing, MAKEINTRESOURCE(1007)))();
+        put(n ? "GDI's" : "WinG's");
+        realize(dc, " in front", ours, FALSE);
+        realize(dc, " another palette, 236 colours", all, FALSE);
+        realize(dc, " in the background behind it", ours, TRUE);
+        realize(dc, " in front again", ours, FALSE);
+        DeleteObject(ours);
+    }
+    ReleaseDC(window, dc);
+    DestroyWindow(window);
+}
+
+/* CreateHalftonePalette with DCs that aren't the screen's. */
+static void contexts(HMODULE gdi, HDC screen) {
+    HDC memory = CreateCompatibleDC(screen);
+    HPALETTE p;
+    char line[200];
+    int i, n, k;
+    for (i = 0; i < 3; i++) {
+        static const LPCSTR names[] = {"no DC", "a memory DC", "a handle that isn't a DC"};
+        HDC dc = memory;
+        if (i == 0) dc = 0;
+        if (i == 2) dc = (HDC)3;
+        p = CreateHalftonePaletteOf(gdi, dc);
+        n = p ? GetPaletteEntries(p, 0, 256, (PALETTEENTRY FAR *)&got) : 0;
+        k = !_fmemcmp(&got, other, 1024);
+        wsprintf(line, "CreateHalftonePalette of %s: %d entries%s", (LPSTR)names[i], n,
+                 (LPSTR)(!n ? "" : k ? ", the same" : ", others"));
+        put(line);
+        if (p) DeleteObject(p);
+    }
+    DeleteDC(memory);
+}
+
 static void one(HINSTANCE wing, long height) {
     char line[200];
     MakeBitmap make = (MakeBitmap)GetProcAddress(wing, MAKEINTRESOURCE(1003));
@@ -86,6 +282,7 @@ static void one(HINSTANCE wing, long height) {
         wsprintf(line, "colours 0, 1 and 255: %08lX %08lX %08lX", *(DWORD FAR *)&got.colors[0],
                  *(DWORD FAR *)&got.colors[1], *(DWORD FAR *)&got.colors[255]);
         put(line);
+        object("WinG's bitmap", bitmap, bits);
         DeleteObject(bitmap);
     }
     bitmap = CreateBitmap(37, 5, 1, 1, NULL);
@@ -93,6 +290,8 @@ static void one(HINSTANCE wing, long height) {
     again = pointer(bitmap, (BITMAPINFO FAR *)&got);
     put(again ? "a bitmap of CreateBitmap: a pointer" : "a bitmap of CreateBitmap: 0");
     header("header", &got.h);
+    wsprintf(line, "colour 0: %08lX", *(DWORD FAR *)&got.colors[0]);
+    put(line);
     DeleteObject(bitmap);
     DeleteDC(dc);
 }
@@ -103,9 +302,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
     HDC screen;
     HPALETTE a, b;
     GdiPalette make;
-    (void)instance, (void)previous, (void)command, (void)show;
+    (void)previous, (void)show;
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
-    out = _lcreat("C:\\PRB\\WINGPAL.TXT", 0);
+    /* wingpal32.exe starts it with an argument at another depth. */
+    out = _lcreat(*command ? "C:\\PRB\\WINGPA16.TXT" : "C:\\PRB\\WINGPAL.TXT", 0);
     screen = GetDC(NULL);
     wsprintf(line, "display: %d bits", GetDeviceCaps(screen, BITSPIXEL));
     put(line);
@@ -125,11 +325,17 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
             put(_fmemcmp(entries, other, 1024) ? "they differ" : "they are the same");
         } else
             put("GDI has no CreateHalftonePalette");
+        put(make && (FARPROC)make == GetProcAddress(gdi, MAKEINTRESOURCE(529))
+                ? "it is export 529"
+                : "it isn't export 529");
+        contexts(gdi, screen);
         one(wing, 5);
         one(wing, -5);
+        more(wing, gdi);
+        realizing(instance, wing, gdi);
     }
     ReleaseDC(NULL, screen);
-    put("done");
+    put(*command ? "that was the 16-bit side" : "done");
     _lclose(out);
     return 0;
 }

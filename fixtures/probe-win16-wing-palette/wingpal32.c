@@ -50,6 +50,90 @@ static void header(BITMAPINFOHEADER *h) {
     put(line);
 }
 
+/* WinGGetDIBPointer for a handle, with a header. */
+static void ask(Pointer pointer, const char *name, HANDLE bitmap, void *bits) {
+    char line[200];
+    void *p;
+    fill();
+    p = pointer((HBITMAP)bitmap, (BITMAPINFO *)&got);
+    wsprintfA(line, "%s: WinGGetDIBPointer gives %s", name,
+              !p ? "0" : bits && p == bits ? "the bits" : "a pointer");
+    put(line);
+    header(&got.h);
+    wsprintfA(line, " colours 0 and 1: %08X %08X", *(DWORD *)&got.colors[0],
+              *(DWORD *)&got.colors[1]);
+    put(line);
+}
+
+static void more(HMODULE wing, Pointer pointer, HDC dc) {
+    void *bits = NULL, *first = NULL;
+    HBITMAP bitmap, old, other;
+    HPALETTE p = CreateHalftonePalette(NULL);
+    put(p ? "CreateHalftonePalette of no DC: a palette" : "CreateHalftonePalette of no DC: none");
+    info.h.biHeight = 5;
+    info.h.biSizeImage = 1000;
+    info.h.biXPelsPerMeter = 3000;
+    info.h.biYPelsPerMeter = 2000;
+    info.h.biClrUsed = info.h.biClrImportant = 2;
+    bitmap = ((MakeBitmap)GetProcAddress(wing, "WinGCreateBitmap"))(dc, (BITMAPINFO *)&info,
+                                                                    &first);
+    ask(pointer, "WinG's, 2 colours", bitmap, first);
+    old = SelectObject(dc, bitmap);
+    other = CreateCompatibleBitmap(dc, 20, 4);
+    ask(pointer, "compatible with WinG's DC", other, NULL);
+    DeleteObject(other);
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    ask(pointer, "deleted", bitmap, first);
+    info.h.biClrUsed = info.h.biClrImportant = 0;
+    bitmap = CreateDIBSection(NULL, (BITMAPINFO *)&info, DIB_RGB_COLORS, &bits, NULL, 0);
+    ask(pointer, "GDI32's section", bitmap, bits);
+    DeleteObject(bitmap);
+    ask(pointer, "no handle", NULL, NULL);
+    ask(pointer, "a palette", p, NULL);
+}
+
+/* The palettes again and the 16-bit program, at 16 bits a pixel. */
+static void other_depth(HMODULE wing) {
+    static char text[32768];
+    static DEVMODEA mode;
+    char line[200];
+    HANDLE file;
+    HDC screen;
+    DWORD n = 0;
+    LONG result;
+    int i;
+    mode.dmSize = sizeof mode;
+    mode.dmBitsPerPel = 16;
+    mode.dmPelsWidth = 640;
+    mode.dmPelsHeight = 480;
+    mode.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+    result = ChangeDisplaySettingsA(&mode, 0);
+    screen = GetDC(NULL);
+    wsprintfA(line, "== a mode of 16 bits: %d, display: %d bits", result,
+              GetDeviceCaps(screen, BITSPIXEL));
+    put(line);
+    palette("GDI32's halftone palette", CreateHalftonePalette(screen), b);
+    palette("WING32's halftone palette",
+            ((Palette)GetProcAddress(wing, "WinGCreateHalftonePalette"))(), a);
+    ReleaseDC(NULL, screen);
+    if (GetFileAttributesA("C:\\PRB\\WINGPAL.EXE") != 0xFFFFFFFF) {
+        WinExec("C:\\PRB\\WINGPAL.EXE x", SW_SHOWNOACTIVATE);
+        for (i = 0; i < 40; i++) {
+            Sleep(500);
+            file = CreateFileA("C:\\PRB\\WINGPA16.TXT", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0,
+                               NULL);
+            if (file == INVALID_HANDLE_VALUE) continue;
+            ReadFile(file, text, sizeof text, &n, NULL);
+            CloseHandle(file);
+            if (n > 10 && text[n - 3] == 'e' && text[n - 4] == 'd') break;
+        }
+        put("the 16-bit side:");
+        WriteFile(out, text, n, &n, NULL);
+    }
+    ChangeDisplaySettingsA(NULL, 0);
+}
+
 void start(void) {
     char line[200];
     HMODULE wing;
@@ -92,6 +176,8 @@ void start(void) {
         wsprintfA(line, "colours 0 and 1: %08X %08X", *(DWORD *)&got.colors[0],
                   *(DWORD *)&got.colors[1]);
         put(line);
+        more(wing, pointer, dc);
+        other_depth(wing);
     }
     put("done");
     CloseHandle(out);

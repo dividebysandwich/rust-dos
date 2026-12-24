@@ -873,6 +873,7 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
         && matches!(object.kind, Kind::Bitmap { .. })
     {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle);
     }
 }
 
@@ -953,6 +954,7 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     };
     if let Kind::Bitmap { .. } = object.kind {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle);
     }
     if let Kind::Palette { .. } = object.kind {
         palette::palette_deleted(cpu, handle);
@@ -1022,6 +1024,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     }
     for bitmap in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
+        crate::win16::bitmap_freed(cpu, bitmap);
     }
 }
 

@@ -706,7 +706,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             }
             Some(value)
         }
-        P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1), d(2), d(3))),
+        P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1))),
         P_MCI => {
             if value == 0 {
                 mci_returned(cpu, d(1), d(2), d(3));
@@ -2813,11 +2813,6 @@ fn wing_recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn wing_create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, bmi, bits16) = (args[0], args[1], args[2]);
-    let width = r32(cpu, bmi + 4) as i32;
-    let height = r32(cpu, bmi + 8) as i32;
-    let bpp = r16(cpu, bmi + 14);
-    let stride = (width.unsigned_abs() * bpp).div_ceil(32) * 4;
-    let size = stride * height.unsigned_abs();
     let out = thunk::scratch32(cpu, 4);
     w32(cpu, out, 0);
     go_at(
@@ -2826,22 +2821,17 @@ fn wing_create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         G,
         "CreateDIBSection",
         &[hdc, bmi, 0, out, 0, 0],
-        vec![P_WING_BITMAP, out, size, bits16],
+        vec![P_WING_BITMAP, bits16],
     )
 }
 
-/// CreateDIBSection made the bitmap `bitmap`, its bits' address at `out`
-/// and `size` bytes long: selectors for them, written at `bits16` as a
-/// 16:16 pointer when that isn't null. The bitmap's handle.
-fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, out: u32, size: u32, bits16: u32) -> u32 {
+/// CreateDIBSection made the bitmap `bitmap`: the 16:16 pointer to its
+/// bits goes to `bits16` when that isn't null. The bitmap's handle.
+fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, bits16: u32) -> u32 {
     if bitmap == 0 {
         return 0;
     }
-    let bits = r32(cpu, out);
-    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
-    let segptr = super::global::create_block(cpu, 0, bits, size, owner, false, true)
-        .map_or(0, |h| (super::global::handle_to_sel(h) as u32) << 16);
-    cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
+    let segptr = wing_bits(cpu, bitmap);
     if bits16 != 0 {
         super::write_32(cpu, bits16, segptr);
     }
@@ -2860,18 +2850,44 @@ fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(wing_bits(cpu, bitmap))
 }
 
-/// The 16:16 pointer to the bits that WinGCreateBitmap gave for
-/// `bitmap`, or 0 for a bitmap that it didn't make.
-pub(super) fn wing_bits(cpu: &Cpu, bitmap: u32) -> u32 {
+/// The 16:16 pointer to the bits of the DIB section `bitmap`, or 0 for a
+/// bitmap that isn't one. The first call makes the selectors, for one
+/// that WinG didn't make too: a bitmap compatible with WinG's DC has a
+/// pointer on Windows 98 SE (fixtures/probe-win16-wing-palette).
+pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
     let made = &cpu.bus.win32.win16.wing_bitmaps;
-    made.iter()
-        .rev()
-        .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
-        .map_or(0, |b| b.1)
+    if let Some(b) = made.iter().find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
+        return b.1;
+    }
+    let Some((bits, size)) = crate::win32::dib_section_bits(cpu, bitmap) else {
+        return 0;
+    };
+    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
+    let Some(block) = super::global::create_block(cpu, 0, bits, size, owner, false, true) else {
+        return 0;
+    };
+    let segptr = u32::from(super::global::handle_to_sel(block)) << 16;
+    cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
+    segptr
+}
+
+/// GDI freed the bitmap `handle`: the selectors of its bits, if it had
+/// any, go with it, so that a later bitmap with that handle doesn't get
+/// them (#5263). At the end of the Win16 process GDI frees what is left
+/// after the process and its global heap are gone.
+pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
+    let made = &mut cpu.bus.win32.win16.wing_bitmaps;
+    let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
+        return;
+    };
+    let (_, bits) = made.remove(i);
+    if super::win16_ref(cpu).is_some() {
+        super::global::free(cpu, (bits >> 16) as u16);
+    }
 }
 
 fn wing_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    crate::win32::wing_create_halftone_palette(cpu, &[])
+    Some(crate::win32::wing_create_halftone_palette(cpu))
 }
 
 fn wing_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

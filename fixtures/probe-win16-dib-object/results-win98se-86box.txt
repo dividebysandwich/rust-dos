@@ -105,4 +105,117 @@ pen: no buffer, size 0 0, 200 0; size 200 10, wrote 10
 brush: no buffer, size 0 0, 200 0; size 200 8, wrote 8
 font: no buffer, size 0 0, 200 0; size 200 24, wrote 24
 palette: no buffer, size 0 0, 200 0; size 200 2, wrote 2
+-- 8 bits with a size, a resolution and 2 colours: made
+ 0000 0025 0005 0028 0801 BITS 0028 0000 0025 0000 0005 0000 0001 0008 0000 0000 00C8 0000 0BB8
+ 0000 07D0 0000 0002 0000 0002 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000
+-- 8 bits with a size, a resolution and 256 colours: made
+ 0000 0025 0005 0028 0801 BITS 0028 0000 0025 0000 0005 0000 0001 0008 0000 0000 00C8 0000 0BB8
+ 0000 07D0 0000 0100 0000 0100 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000
+-- 16 bits with masks: made
+ 0000 0025 0005 004C 1001 BITS 0028 0000 0025 0000 0005 0000 0001 0010 0003 0000 017C 0000 0BB8
+ 0000 07D0 0000 0000 0000 0000 0000 F800 0000 07E0 0000 001F 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000
+-- 32 bits with masks: made
+ 0000 0025 0005 0094 2001 BITS 0028 0000 0025 0000 0005 0000 0001 0020 0003 0000 02E4 0000 0BB8
+ 0000 07D0 0000 0000 0000 0000 0000 0000 00FF FF00 0000 00FF 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000
+-- 32 bits without masks: made
+ 0000 0025 0005 0094 2001 BITS 0028 0000 0025 0000 0005 0000 0001 0020 0000 0000 02E4 0000 0BB8
+ 0000 07D0 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000
+-- plain bitmaps
+mono, size 7: 7, 7 bytes and then zeros
+ 0000 0025 0005 5506
+mono, size 14: 14, 14 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000
+mono, size 28: 28, 28 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000 0000 0000 0000 0000 0000 0000 0000
+mono, size 200: 200, 28 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000 0000 0000 0000 0000 0000 0000 0000
+mono, selected, size 7: 7, 7 bytes and then zeros
+ 0000 0025 0005 5506
+mono, selected, size 14: 14, 14 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000
+mono, selected, size 28: 28, 28 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000 0000 0000 0000 0000 0000 0000 0000
+mono, selected, size 200: 200, 28 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000 0000 0000 0000 0000 0000 0000 0000
+4 bits of CreateBitmap, size 7: 7, 7 bytes and then zeros
+ 0000 0025 0005 5514
+4 bits of CreateBitmap, size 14: 14, 14 bytes and then zeros
+ 0000 0025 0005 0014 0401 0000 0000
+4 bits of CreateBitmap, size 28: 28, 28 bytes and then zeros
+ 0000 0025 0005 0014 0401 0000 0000 0000 0000 0000 0000 0000 0000 0000
+4 bits of CreateBitmap, size 200: 200, 28 bytes and then zeros
+ 0000 0025 0005 0014 0401 0000 0000 0000 0000 0000 0000 0000 0000 0000
+8 bits of CreateBitmap, size 7: 7, 7 bytes and then zeros
+ 0000 0025 0005 5526
+8 bits of CreateBitmap, size 14: 14, 14 bytes and then zeros
+ 0000 0025 0005 0026 0801 0000 0000
+8 bits of CreateBitmap, size 28: 28, 28 bytes and then zeros
+ 0000 0025 0005 0026 0801 0000 0000 0000 0000 0000 0000 0000 0000 0000
+8 bits of CreateBitmap, size 200: 200, 28 bytes and then zeros
+ 0000 0025 0005 0026 0801 0000 0000 0000 0000 0000 0000 0000 0000 0000
+compatible, size 7: 7, 7 bytes and then zeros
+ 5250 0025 0005 5526
+compatible, size 14: 14, 14 bytes and then zeros
+ 5250 0025 0005 0026 0801 0000 0000
+compatible, size 28: 28, 28 bytes and then zeros
+ 5250 0025 0005 0026 0801 0000 0000 0000 0000 0000 0000 0000 0000 0000
+compatible, size 200: 200, 28 bytes and then zeros
+ 5250 0025 0005 0026 0801 0000 0000 0000 0000 0000 0000 0000 0000 0000
+compatible, selected, size 7: 7, 7 bytes and then zeros
+ 5250 0025 0005 5526
+compatible, selected, size 14: 14, 14 bytes and then zeros
+ 5250 0025 0005 0026 0801 0000 0000
+compatible, selected, size 28: 28, 28 bytes and then zeros
+ 5250 0025 0005 0026 0801 0000 0000 0000 0000 0000 0000 0000 0000 0000
+compatible, selected, size 200: 200, 28 bytes and then zeros
+ 5250 0025 0005 0026 0801 0000 0000 0000 0000 0000 0000 0000 0000 0000
+compatible with a new memory DC, size 7: 7, 7 bytes and then zeros
+ 0000 0025 0005 5506
+compatible with a new memory DC, size 14: 14, 14 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000
+compatible with a new memory DC, size 28: 28, 28 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000 0000 0000 0000 0000 0000 0000 0000
+compatible with a new memory DC, size 200: 200, 28 bytes and then zeros
+ 0000 0025 0005 0006 0101 0000 0000 0000 0000 0000 0000 0000 0000 0000
+-- fonts
+font '', size 17: 17, wrote 17
+font '', size 18: 18, wrote 18
+font '', size 20: 19, wrote 19
+font '', size 50: 19, wrote 19
+font '', size 200: 19, wrote 19
+font 'A', size 17: 17, wrote 17
+font 'A', size 18: 18, wrote 18
+font 'A', size 20: 20, wrote 20
+font 'A', size 50: 20, wrote 20
+font 'A', size 200: 20, wrote 20
+font 'Arial', size 17: 17, wrote 17
+font 'Arial', size 18: 18, wrote 18
+font 'Arial', size 20: 20, wrote 20
+font 'Arial', size 50: 24, wrote 24
+font 'Arial', size 200: 24, wrote 24
+font 'System', size 17: 17, wrote 17
+font 'System', size 18: 18, wrote 18
+font 'System', size 20: 20, wrote 20
+font 'System', size 50: 25, wrote 25
+font 'System', size 200: 25, wrote 25
+font '0123456789012345678901234567890', size 17: 17, wrote 17
+font '0123456789012345678901234567890', size 18: 18, wrote 18
+font '0123456789012345678901234567890', size 20: 20, wrote 20
+font '0123456789012345678901234567890', size 50: 50, wrote 50
+font '0123456789012345678901234567890', size 200: 50, wrote 50
+font 'SYSTEM_FONT's', size 17: 17, wrote 17
+font 'SYSTEM_FONT's', size 18: 18, wrote 18
+font 'SYSTEM_FONT's', size 20: 20, wrote 20
+font 'SYSTEM_FONT's', size 50: 25, wrote 25
+font 'SYSTEM_FONT's', size 200: 25, wrote 25
+-- odd sizes
+size -1: doesn't return
+size 8000h: doesn't return
+size 7FFFh: gives 32767, wrote to 32767
+size 64, 16 bytes before the end of a block of 1024: doesn't return
 done

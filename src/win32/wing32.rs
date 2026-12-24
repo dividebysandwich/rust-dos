@@ -136,11 +136,32 @@ pub(crate) fn info_header(cpu: &mut Cpu, handle: u32) -> [u8; BITMAPINFOHEADER_S
     header
 }
 
-/// WinGCreateHalftonePalette(), WING32's and the 16-bit WING's: a new
-/// palette of WinG's halftone colours (`palette::wing_halftone_colors`).
-pub(crate) fn create_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// The address and the size of the bits of the DIB section `handle`.
+pub(crate) fn dib_section_bits(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    gdi32::init(cpu);
+    let bitmap = gdi32::gdi(cpu).bitmap(handle)?;
+    let dib = bitmap.dib.as_ref()?;
+    Some((dib.bits, bitmap.stride * bitmap.height as u32))
+}
+
+/// WinGCreateHalftonePalette(): a new palette of WinG's halftone colours
+/// (`palette::wing_halftone_colors`).
+fn create_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let colors = palette::wing_halftone_colors();
-    Some(palette::add_halftone(cpu, &colors))
+    Some(palette::add_halftone(cpu, &colors, 10..246))
+}
+
+/// The 16-bit WING's. On a display that is no palette device the static
+/// colours at its ends are PC_NOCOLLAPSE too, where WING32's aren't
+/// (Windows 98 SE at 16 bits a pixel, fixtures/probe-win16-wing-palette).
+pub(crate) fn create_halftone_palette16(cpu: &mut Cpu) -> u32 {
+    let colors = palette::wing_halftone_colors();
+    let flagged = if palette::palette_device(cpu) {
+        10..246
+    } else {
+        0..256
+    };
+    palette::add_halftone(cpu, &colors, flagged)
 }
 
 /// WinGCreateHalftoneBrush(hdc, color, dither): a brush of `color`. WinG

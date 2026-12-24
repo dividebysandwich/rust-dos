@@ -85,7 +85,7 @@ fn get_object_gives_a_wing_bitmap_as_a_16_bit_one() {
     let mut code = Code::new();
     // 37 by 5, 8 bits, with two colours.
     let header: [u16; 24] = [
-        40, 0, 37, 0, 5, 0, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+        40, 0, 37, 0, 5, 0, 1, 8, 0, 0, 1000, 0, 3000, 0, 2000, 0, 2, 0, 2, 0, 0, 0, 0, 0,
     ];
     for (i, value) in header.into_iter().enumerate() {
         set_word(&mut code, INFO + 2 * i as u16, value);
@@ -119,6 +119,10 @@ fn get_object_gives_a_wing_bitmap_as_a_16_bit_one() {
     for (i, value) in [40, 0, 37, 0, 5, 0, 1, 8].into_iter().enumerate() {
         expect_word(&mut code, GOT + 14 + 2 * i as u16, value, 11 + i as u8);
     }
+    // The size of the bits is GDI's, and the rest is the program's.
+    for (i, value) in [200, 0, 3000, 0, 2000, 0, 2, 0, 2].into_iter().enumerate() {
+        expect_word(&mut code, GOT + 34 + 2 * i as u16, value, 26 + i as u8);
+    }
     expect_word(&mut code, GOT + 78, 0, 20);
     // Without a buffer it returns 0, and not the size.
     code.emit(&[0x56]).push(0).push(0).push(0); // push si
@@ -139,18 +143,130 @@ fn get_object_gives_a_wing_bitmap_as_a_16_bit_one() {
     code.emit(&[0x8E, 0xC7]) // mov es,di
         .emit(&[0x26, 0x81, 0x3E, 0xFE, 0x17, 0, 0]); // cmp word es:[17FEh],0
     or_fail(&mut code, 23);
-    // A size past the end of the buffer's segment stops there, 16 bytes
-    // on, and leaves the memory after the segment alone.
-    code.emit(&[0x56]).push(0x40).emit(&[0x57]).push(0x17F0); // push si; push di
-    code.call("GDI", GET_OBJECT);
-    code.emit(&[0x3D, 0x10, 0x00]); // cmp ax,10h
-    or_fail(&mut code, 25);
-    // A negative size isn't one to fill: nothing after the header changes.
-    set_word(&mut code, GOT + 54, 0x5555);
-    get_object(&mut code, 0xFFFF);
-    expect_word(&mut code, GOT + 54, 0x5555, 24);
     code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("wing16_get_object", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// A program that gives GetObject `size` for a monochrome bitmap and a
+/// buffer at `at` of a block of 1800h bytes.
+fn object_of_size(test: &str, size: u16, at: u16) {
+    const CREATE_BITMAP: u16 = 48;
+    let mut code = Code::new();
+    code.push(37).push(5).push(1).push(1).push(0).push(0);
+    code.call("GDI", CREATE_BITMAP);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    code.push(0).push(0).push(0x1800);
+    code.call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0x56]).push(size).emit(&[0x50]).push(at); // push si; push ax
+    code.call("GDI", GET_OBJECT);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    run(test, program(&code, CODE));
+}
+
+/// GetObject fills the size it is given for a bitmap. Windows 98 SE ends
+/// the program whose size is negative (fixtures/probe-win16-dib-object).
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn get_object_of_a_negative_size_ends_the_program() {
+    object_of_size("wing16_object_negative", 0xFFFF, 0);
+}
+
+/// The same for a size that runs past the end of the buffer's segment.
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn get_object_past_the_buffer_s_segment_ends_the_program() {
+    object_of_size("wing16_object_past", 0x40, 0x17F0);
+}
+
+/// A bitmap compatible with WinG's DC, while a WinG bitmap is selected in
+/// it, is a DIB section with a pointer of its own. CreateHalftonePalette
+/// gives the stock palette for a DC of a display without a palette, and
+/// none for a handle that isn't a DC (Windows 98 SE,
+/// fixtures/probe-win16-wing-palette).
+#[test]
+fn wing_s_dc_makes_dib_sections_and_a_deep_screen_has_the_stock_palette() {
+    const BITS: u16 = INFO + 0x40;
+    const WING_CREATE_DC: u16 = 1001;
+    const SELECT_OBJECT: u16 = 45;
+    const CREATE_COMPATIBLE_BITMAP: u16 = 51;
+    const GET_STOCK_OBJECT: u16 = 87;
+    const DEFAULT_PALETTE: u16 = 15;
+    const GET_DC: u16 = 66;
+    let mut code = Code::new();
+    for (i, value) in [40, 0, 37, 0, 5, 0, 1, 8].into_iter().enumerate() {
+        set_word(&mut code, INFO + 2 * i as u16, value);
+    }
+    for at in (INFO + 16..INFO + 40).step_by(2) {
+        set_word(&mut code, at, 0);
+    }
+    set_word(&mut code, INFO + 32, 2);
+    code.call("WING", WING_CREATE_DC);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    code.push(0).emit(&[0x1E]).push(INFO).emit(&[0x1E]).push(BITS);
+    code.call("WING", WING_CREATE_BITMAP);
+    code.emit(&[0x56, 0x50]); // push si; push ax
+    code.call("GDI", SELECT_OBJECT);
+    code.emit(&[0x56]).push(20).push(4); // push si
+    code.call("GDI", CREATE_COMPATIBLE_BITMAP);
+    code.emit(&[0x50]).push(0).push(0); // push ax
+    code.call("WING", WING_GET_DIB_POINTER);
+    // Selector:0, another selector than the first bitmap's.
+    code.emit(&[0x0B, 0xC0]); // or ax,ax
+    or_fail(&mut code, 2);
+    code.emit(&[0x0B, 0xD2, 0x75, 0x06]) // or dx,dx; jne over the next
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x3B, 0x16, lo(BITS + 2), hi(BITS + 2)]) // cmp dx,[BITS+2]
+        .emit(&[0x75, 0x06]) // jne over the next
+        .emit(&[0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+
+    code.push(DEFAULT_PALETTE).call("GDI", GET_STOCK_OBJECT);
+    code.emit(&[0x8B, 0xF8]); // mov di,ax
+    code.push(0).call("USER", GET_DC);
+    code.emit(&[0x50]).call("GDI", CREATE_HALFTONE_PALETTE); // push ax
+    code.emit(&[0x3B, 0xC7]); // cmp ax,di
+    or_fail(&mut code, 5);
+    code.push(3).call("GDI", CREATE_HALFTONE_PALETTE);
+    code.emit(&[0x0B, 0xC0]); // or ax,ax
+    or_fail(&mut code, 6);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("wing16_compatible", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// DeleteObject frees the selectors of a WinG bitmap's bits: a program
+/// can make and delete more bitmaps than there are selectors, and
+/// WinGGetDIBPointer doesn't know a deleted one (#5263).
+#[test]
+fn deleted_wing_bitmaps_free_their_selectors() {
+    const BITS: u16 = INFO + 0x40;
+    const DELETE_OBJECT: u16 = 69;
+    let mut code = Code::new();
+    let header: [u16; 24] = [
+        40, 0, 37, 0, 5, 0, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    for (i, value) in header.into_iter().enumerate() {
+        set_word(&mut code, INFO + 2 * i as u16, value);
+    }
+    code.emit(&[0xBF, 0x28, 0x23]); // mov di,9000: an LDT has 8192 entries
+    let again = code.here();
+    set_word(&mut code, BITS + 2, 0);
+    code.push(0).emit(&[0x1E]).push(INFO).emit(&[0x1E]).push(BITS);
+    code.call("WING", WING_CREATE_BITMAP);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    code.emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
+        .emit(&[0x75, 0x06]) // jne over the next
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x56]).call("GDI", DELETE_OBJECT); // push si
+    code.emit(&[0x4F, 0x74, 0x03]); // dec di; jz over the next
+    let back = again.wrapping_sub(code.here() + 3);
+    code.emit(&[0xE9, lo(back), hi(back)]); // jmp again
+    code.emit(&[0x56]).push(0).push(0); // push si
+    code.call("WING", WING_GET_DIB_POINTER);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    or_fail(&mut code, 3);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("wing16_deleted", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
 
@@ -176,7 +292,8 @@ fn the_halftone_palettes_have_wing_s_and_gdi_s_colours() {
         expect_word(&mut code, GOT + 2 * i as u16, value, 3 + i as u8);
     }
     entries(&mut code, 254, 7);
-    for (i, value) in [0xFF00, 0x00FF, 0xFFFF, 0x00FF].into_iter().enumerate() {
+    // The static colours have the flag too: this desktop has no palette.
+    for (i, value) in [0xFF00, 0x04FF, 0xFFFF, 0x04FF].into_iter().enumerate() {
         expect_word(&mut code, GOT + 2 * i as u16, value, 8 + i as u8);
     }
     code.push(0);
