@@ -1,0 +1,235 @@
+Description: Take crates that this build doesn't use out of the manifests
+ Cargo looks for all crates that the manifests name, also those for features
+ that are off, for Windows, or for the benchmarks and the emulator's own
+ tests. Debian doesn't have these.
+ .
+ It also lets if-addrs be 0.15, which has all that rust-dos uses.
+Author: Igor Savin <iselwin@gmail.com>
+Forwarded: not-needed
+Last-Update: 2026-12-24
+---
+diff -ru a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml	2026-12-24 20:23:00.305893940 +0200
++++ b/Cargo.toml	2026-12-24 20:23:00.355893940 +0200
+@@ -167,15 +167,9 @@
+ sha1 = "0.10"
+ # Compressed audio tracks of CD images (Ogg Vorbis, FLAC, MP3).
+ symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "wav", "pcm"], optional = true }
+-# CD images in MAME's compressed CHD files (src/cdrom/chd.rs).
+-chd = { version = "0.4", optional = true }
+ # JPEG pictures: OLE's picture objects (src/win32/oleaut32/picture.rs),
+ # the manuals and extras of game profiles (src/manuals) and the VR scene.
+ jpeg-decoder = { version = "0.3", default-features = false }
+-# The manuals' PDF pages, rasterized.
+-hayro = { version = "0.8", optional = true }
+-# 7z archives as drives (src/archive/sevenz.rs).
+-sevenz-rust2 = { version = "0.24", default-features = false, features = ["bzip2", "deflate", "ppmd"], optional = true }
+ 
+ # The window, the sound device and the debug server of the rust-dos program,
+ # which the browser build (web/) has in JavaScript instead.
+@@ -187,9 +181,7 @@
+ tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
+ # This computer's own addresses, which programs in the machine reach only
+ # with hostaccess (src/net/outgoing.rs).
+-if-addrs = { version = "0.16", features = ["link-local"] }
+-# Libraries loaded when wanted, by the VR headset view (src/display/stage).
+-libloading = { version = ">=0.8, <0.10", optional = true }
++if-addrs = { version = ">=0.15, <0.17", features = ["link-local"] }
+ # Random tokens, secrets and network addresses (src/net).
+ getrandom = "0.4"
+ # The TCP of the network card's router to the internet (src/net/nat).
+@@ -201,27 +193,6 @@
+ # libretro core leaves to the frontend.
+ ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+ 
+-# The 3D view of the picture (src/display/stage): Blender scenes exported
+-# as glTF, and the math to draw them.
+-[target.'cfg(not(target_arch = "wasm32"))'.dependencies.gltf]
+-version = "1.4"
+-default-features = false
+-features = ["names", "utils", "extras", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength"]
+-optional = true
+-[target.'cfg(not(target_arch = "wasm32"))'.dependencies.glam]
+-version = "0.30"
+-optional = true
+-
+-# VR headsets through OpenXR (SteamVR, Monado), whose loader is loaded when
+-# --vr asks for it.
+-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+-openxr = { version = "0.22", default-features = false, features = ["loaded"], optional = true }
+-
+-# Vulkan, loaded when an OpenXR runtime takes Vulkan only: the headset's
+-# pictures, drawn with OpenGL, are copied into the runtime's images.
+-[target.'cfg(target_os = "linux")'.dependencies]
+-ash = { version = "0.38", default-features = false, features = ["loaded", "std"], optional = true }
+-
+ # The dynamic recompiler's code generator and its executable memory
+ # (src/dynrec).
+ [target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
+@@ -233,23 +204,8 @@
+ [target.'cfg(unix)'.dependencies]
+ libc = "0.2"
+ 
+-# The dynamic recompiler's executable memory, the console the program
+-# leaves when Explorer opened one for it (src/startup.rs), and the process
+-# --exit-with-parent watches (src/parent_watch.rs). libc: the C runtime's
+-# descriptors 0 to 2, moved off that console's closed handles. The raw
+-# command line, for a path with a backslash before its closing quote
+-# (src/args.rs).
+-[target.'cfg(windows)'.dependencies]
+-libc = "0.2"
+-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Environment"] }
+-
+-# The rust-dos program's allocator on Windows and on musl, with the
+-# `mimalloc` feature (below).
+-[target.'cfg(any(windows, target_env = "musl"))'.dependencies]
+-mimalloc = { version = "0.1", optional = true }
+-
+ [features]
+-default = ["sdl", "downloads", "gravis-patches", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
++default = ["distro"]
+ # The rust-dos program: its window and sound device, its debug server
+ # and its connection to RetroAchievements.
+ sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
+@@ -271,7 +227,7 @@
+ # for distributions with musl, such as Alpine: with glibc, its crate isn't
+ # compiled. The check for a newer version is off by default in this build
+ # (src/config/settings.rs).
+-distro = ["sdl", "gl", "midi", "hostmidi", "cdaudio", "mimalloc", "cjk-font"]
++distro = ["sdl", "gl", "midi", "hostmidi", "cdaudio", "cjk-font"]
+ # mimalloc as the rust-dos program's allocator on Windows and on Linux
+ # with musl (src/main.rs); other systems keep their own. On Windows,
+ # Rust's allocator takes every block from the process heap, whose calls
+@@ -281,7 +237,7 @@
+ # the feature (`--no-default-features` with the features it wants,
+ # leaving this one out) uses the system's allocator, for a system where
+ # mimalloc misbehaves.
+-mimalloc = ["dep:mimalloc"]
++mimalloc = []
+ # The glyphs of the East Asian code pages' characters (GNU Unifont, about
+ # 500 KB packed in the program, src/win32/gdi32/cjk.rs), which the
+ # built-in Windows draws where the emulated C: has no font of its own for
+@@ -295,20 +251,9 @@
+ # The 3dfx card drawn again with OpenGL (src/voodoo/gl.rs), by the window
+ # and by the libretro core's hardware rendering.
+ voodoo-gl = ["dep:glow"]
+-# The picture on a screen in a 3D scene: in a window with a camera to fly
+-# (--vr-desktop), or in a VR headset through OpenXR (--vr, on Linux and
+-# Windows).
+-vr = ["gl", "dep:gltf", "dep:glam", "dep:libloading", "dep:openxr", "dep:ash"]
+ midi = ["rust-dos-mpu401/midi"]
+ # CD audio tracks in Ogg Vorbis, FLAC or MP3 files.
+ cdaudio = ["dep:symphonia"]
+-# CD images in CHD files.
+-chd = ["dep:chd"]
+-# 7z archives mounted as drives (zip archives are always read).
+-sevenz = ["dep:sevenz-rust2"]
+-# JPEG pictures and PDF documents among games' manuals (PNG and GIF are
+-# always read).
+-manuals = ["dep:hayro"]
+ # The MPU-401's MIDI out of the host's MIDI ports (ALSA on Linux, which
+ # needs libasound2-dev to build).
+ hostmidi = ["rust-dos-mpu401/hostmidi"]
+@@ -318,89 +263,16 @@
+ # `cargo test-local` turns it on.
+ skip-host-network-tests = []
+ 
+-# Links the program's icon (packaging/windows/rust-dos.rc) into
+-# rust-dos.exe. For a build dependency, Cargo asks the condition of the
+-# system that builds, so builds on Linux need none of its crates.
+-[target.'cfg(windows)'.build-dependencies]
+-embed-resource = "3"
+-
+ [dev-dependencies]
+-# Codes the Cinepak frames that the tests of vfw::codec decode.
+-oxideav-cinepak = { version = "=0.0.3", default-features = false }
+ # Writes the zip archives of the tests.
+ rust-dos-zip = { path = "crates/zip", features = ["test-util"] }
+ # Writes the InstallShield archives of the install tests.
+ rust-dos-installshield = { path = "crates/installshield", features = ["test-util"] }
+-# Writes the 7z archives of src/archive's tests.
+-sevenz-rust2 = { version = "0.24", default-features = false, features = ["compress"] }
+ # Reads the gzip-compressed SingleStepTests suite in tests/cpu/sst386.rs.
+ flate2 = "1"
+ # The assembler builds the protected-mode test programs in
+ # tests/cpu/pm_tests.rs.
+ iced-x86 = { version = "1.21.0", features = ["code_asm"] }
+-# The WebSocket client of the debug server's tests.
+-tungstenite = "0.29"
+-# The benchmarks in benches/ (docs/benchmarks.md). Without its default
+-# features: no plots, no rayon.
+-criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+-
+-# The instruction-count benchmarks (benches/icount.rs), which run under
+-# Valgrind, on Linux only. The gungraun-runner program they start must be
+-# the version Cargo.lock has (tools/icount.py installs it).
+-[target.'cfg(target_os = "linux")'.dev-dependencies]
+-gungraun = "0.20"
+-
+-# One benchmark file per subsystem, sharing benches/common. Criterion runs
+-# them, in place of the built-in harness.
+-[[bench]]
+-name = "xbrz"
+-harness = false
+-
+-[[bench]]
+-name = "dos"
+-harness = false
+-
+-[[bench]]
+-name = "audio"
+-harness = false
+-
+-[[bench]]
+-name = "video"
+-harness = false
+-
+-[[bench]]
+-name = "memory"
+-harness = false
+-
+-[[bench]]
+-name = "host"
+-harness = false
+-
+-[[bench]]
+-name = "cpu"
+-harness = false
+-
+-[[bench]]
+-name = "render"
+-harness = false
+-
+-# Instruction counts, under Valgrind and gungraun-runner (docs/benchmarks.md).
+-# Only by name (`--bench icount`): `bench = false` keeps it out of a plain
+-# `cargo bench`, `cargo test --benches` and `--all-targets`, which run
+-# without them.
+-[[bench]]
+-name = "icount"
+-harness = false
+-bench = false
+-
+-# The tests in tests/, one program for each folder. Every file of a folder
+-# is a module of its main.rs, so a group links the library once, where
+-# a program for each file linked it 139 times: on Linux that was 6 to 8 GB
+-# of test programs, nearly all of it the same code (#549). A change to one
+-# file rebuilds its group. A new test file goes in the folder of the code
+-# it tests, with a `mod` line in that folder's main.rs; layout_tests in
+-# tests/program checks that none is left out. cargo-nextest runs each test
+-# in a process of its own (README.md).
+ [[test]]
+ name = "cpu"
+ path = "tests/cpu/main.rs"
+diff -ru a/crates/runlock/Cargo.toml b/crates/runlock/Cargo.toml
+--- a/crates/runlock/Cargo.toml	2026-12-24 20:23:00.305893940 +0200
++++ b/crates/runlock/Cargo.toml	2026-12-24 20:23:00.355893940 +0200
+@@ -16,9 +16,6 @@
+ 
+ # The wrapper's job object, which ends the wrapped command's children
+ # with the wrapper, and its Ctrl+C handler.
+-[target.'cfg(windows)'.dependencies]
+-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Console"] }
+-
+ # The wrapper's signal handlers.
+ [target.'cfg(unix)'.dependencies]
+ libc = "0.2"

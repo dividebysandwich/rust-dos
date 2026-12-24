@@ -1,0 +1,119 @@
+Source: rust-dos
+Section: otherosfs
+Priority: optional
+Maintainer: Igor Savin <iselwin@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-cargo,
+ cargo:native (>= 1.99),
+ rustc:native (>= 1.99),
+ libasound2-dev,
+ libsdl3-dev,
+ pkgconf,
+ python3:native,
+ librust-ab-glyph-rasterizer-0.1+default-dev,
+ librust-alsa+default-dev (>= 0.9.0-~~),
+ librust-axum-0.8+default-dev,
+ librust-axum-0.8+ws-dev,
+ librust-base64-0.23+default-dev (>= 0.23.1-~~),
+ librust-bitflags-1-dev (>= 1.0-~~),
+ librust-bitflags-2+default-dev (>= 2.13.2-~~),
+ librust-bytemuck-1+default-dev,
+ librust-byteorder-1-dev (>= 1.0-~~),
+ librust-byteorder-1+default-dev (>= 1.5.0-~~),
+ librust-cfb+default-dev (>= 0.15-~~),
+ librust-cfg-if-1+default-dev (>= 1.0.0-~~),
+ librust-chrono-0.4+default-dev (>= 0.4.45-~~),
+ librust-clap-4+default-dev (>= 4.6.7-~~),
+ librust-clap-4+derive-dev (>= 4.6.7-~~),
+ librust-crc32fast-1+default-dev,
+ librust-dirs+default-dev (>= 6-~~),
+ librust-flate2-1+default-dev,
+ librust-fnv-1+default-dev (>= 1.0.7-~~),
+ librust-getrandom-0.4+default-dev,
+ librust-gif-0.14+default-dev (>= 0.14.2-~~),
+ librust-glow-0.18+default-dev (>= 0.18.0-~~),
+ librust-hash32-0.3+default-dev (>= 0.3.0-~~),
+ librust-hmac-0.13+default-dev,
+ librust-if-addrs+default-dev (>= 0.15-~~),
+ librust-if-addrs+link-local-dev (>= 0.15-~~),
+ librust-jpeg-decoder-0.3-dev,
+ librust-lazy-static-1+default-dev (>= 1.5.0-~~),
+ librust-lewton-0.10+default-dev (>= 0.10.2-~~),
+ librust-libc-0.2+default-dev (>= 0.2.186-~~),
+ librust-libloading+default-dev (>= 0.8-~~),
+ librust-log-0.4+default-dev (>= 0.4.14-~~),
+ librust-lzma-rust2-0.27+std-dev,
+ librust-md-5-0.11+default-dev,
+ librust-memchr-2+default-dev (>= 2.8-~~),
+ librust-memmap2-0.9+default-dev (>= 0.9.9-~~),
+ librust-miniz-oxide-0.9+default-dev,
+ librust-pkg-config-0.3+default-dev,
+ librust-png-0.18+default-dev,
+ librust-proc-macro-error3-3+default-dev (>= 3.0.3-~~),
+ librust-proc-macro2-1+default-dev (>= 1.0.106-~~),
+ librust-quote-1+default-dev (>= 1.0.44-~~),
+ librust-serde-1+default-dev,
+ librust-serde-1+derive-dev,
+ librust-serde-json-1+default-dev,
+ librust-sha1-0.10+default-dev,
+ librust-sha2-0.11+default-dev,
+ librust-skrifa+std-dev (>= 0.44-~~),
+ librust-stable-deref-trait-1-dev,
+ librust-symphonia-0.6+flac-dev,
+ librust-symphonia-0.6+mp3-dev,
+ librust-symphonia-0.6+ogg-dev,
+ librust-symphonia-0.6+pcm-dev,
+ librust-symphonia-0.6+vorbis-dev,
+ librust-symphonia-0.6+wav-dev,
+ librust-syn-2+default-dev (>= 2.0.114-~~),
+ librust-syn-2+extra-traits-dev (>= 2.0.114-~~),
+ librust-syn-2+full-dev (>= 2.0.114-~~),
+ librust-thiserror-2+default-dev,
+ librust-tokio-1+default-dev,
+ librust-tokio-1+io-util-dev,
+ librust-tokio-1+macros-dev,
+ librust-tokio-1+net-dev,
+ librust-tokio-1+rt-multi-thread-dev,
+ librust-tokio-1+sync-dev,
+ librust-tokio-1+time-dev,
+ librust-ureq-3+rustls-dev,
+ librust-uuid-1+default-dev,
+ librust-vcpkg-0.2+default-dev,
+ librust-web-time-1+default-dev,
+ librust-xmlparser-0.13+default-dev,
+ librust-zip-9-dev (>= 9.0.4-~~),
+Standards-Version: 4.7.2
+Homepage: https://rust-dos.com
+Vcs-Browser: https://github.com/dividebysandwich/rust-dos/tree/debian/latest
+Vcs-Git: https://github.com/dividebysandwich/rust-dos.git -b debian/latest
+Rules-Requires-Root: no
+
+Package: rust-dos
+Architecture: amd64 arm64
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Recommends:
+ timgm6mb-soundfont | sf2-soundfont-gm,
+Built-Using:
+ ${cargo:Built-Using},
+Static-Built-Using:
+ ${cargo:Static-Built-Using},
+Description: emulator for DOS and Windows 3.x/9x programs and games
+ Rust-DOS emulates an x86 PC, from the early DOS days to the Windows 95 and
+ 98 years. DOS programs run on its built-in DOS, and Windows programs on its
+ built-in Windows, so neither needs a copy of the original system. It can
+ also boot a real one from a disk image.
+ .
+ Programs start from folders, zip archives, and CD and floppy images. It
+ emulates the sound cards of the time, such as the Sound Blaster, the Gravis
+ Ultrasound and General MIDI, and 3dfx's Voodoo graphics cards. Settings can
+ be changed while a program runs.
+ .
+ General MIDI music plays with an installed SoundFont. The Roland MT-32 and
+ Sound Canvas need copies of those devices' ROMs, and games that load the
+ Gravis Ultrasound's patches need those, which this package doesn't have.
+ .
+ This package also has rust-dos-relay, a server through which several
+ Rust-DOS programs play over a network.

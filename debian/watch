@@ -1,0 +1,8 @@
+Version: 5
+
+Source: https://github.com/dividebysandwich/rust-dos.git
+Matching-Pattern: refs/tags/v?([\d.]+)
+Mode: git
+Dversion-Mangle: auto
+Repack: yes
+Repack-Suffix: +ds

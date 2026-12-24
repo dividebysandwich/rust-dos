@@ -1,0 +1,26 @@
+#!/bin/sh
+# Runs DOS commands and a DOS program, without a window, and checks what
+# they print.
+set -eu
+
+HOME=$(mktemp -d)
+export HOME
+trap 'rm -rf "$HOME"' EXIT
+mkdir "$HOME/c"
+
+rust-dos --version
+rust-dos-relay --version
+
+rust-dos run -d "$HOME/c" ECHO hello from the prompt | grep -q "hello from the prompt"
+
+# mov dx,010Ch; mov ah,9; int 21h; mov ax,4C07h; int 21h; then the text.
+python3 - "$HOME/c/HELLO.COM" <<'PYTHON'
+import sys
+code = bytes.fromhex("ba0c01b409cd21b8074ccd21")
+with open(sys.argv[1], "wb") as file:
+    file.write(code + b"hello from a program$")
+PYTHON
+status=0
+rust-dos run -d "$HOME/c" HELLO.COM > "$HOME/output" || status=$?
+grep -q "hello from a program" "$HOME/output"
+[ "$status" -eq 7 ]

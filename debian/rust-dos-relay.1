@@ -1,0 +1,40 @@
+.TH RUST-DOS-RELAY 1 "December 2026" "Rust-DOS" "User Commands"
+.SH NAME
+rust-dos-relay \- server through which Rust-DOS programs play together
+.SH SYNOPSIS
+.B rust-dos-relay
+.RI [ options ]
+.SH DESCRIPTION
+.B rust-dos-relay
+runs a relay for Rust-DOS's LAN rooms, on a computer that needs no display.
+Instances of
+.BR rust-dos (1)
+anywhere list and join its rooms, with
+.B LAN JOIN
+.I host
+at the DOS prompt or the room browser in the settings window, and play over
+it as over one Ethernet.
+.SH OPTIONS
+.TP
+.BR \-p ", " \-\-port " \fIPORT\fR"
+The UDP port to relay on.
+The default is 21213.
+.TP
+.BR \-b ", " \-\-bind " \fIADDR\fR"
+The address to relay on.
+The default is all IPv4 addresses.
+.TP
+.BI \-\-password " PASSWORD"
+One password for all rooms.
+Without it, whoever makes a room gives it one, or none.
+.TP
+.BI \-\-name " NAME"
+The relay's name, as room browsers show it.
+.TP
+.BR \-h ", " \-\-help
+Show the options and quit.
+.TP
+.BR \-V ", " \-\-version
+Show the version and quit.
+.SH SEE ALSO
+.BR rust-dos (1)

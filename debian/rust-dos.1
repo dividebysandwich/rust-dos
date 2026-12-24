@@ -1,0 +1,116 @@
+.TH RUST-DOS 1 "December 2026" "Rust-DOS" "User Commands"
+.SH NAME
+rust-dos \- emulator for DOS and Windows 3.x/9x programs and games
+.SH SYNOPSIS
+.B rust-dos
+.RI [ options ]
+.RI [ file " ...]"
+.br
+.B rust-dos run
+.RI [ options ]
+.I command
+.RI [ argument " ...]"
+.br
+.B rust-dos unpack
+.RI [ options ]
+.I archive
+.br
+.B rust-dos commit
+.RI [ options ]
+.I image
+.SH DESCRIPTION
+.B rust-dos
+emulates an x86 PC with a built-in DOS and a built-in Windows, and starts at
+the DOS prompt.
+.PP
+A
+.I file
+is opened as if dropped onto the window: a folder becomes drive C:, and a
+zip archive, a CD, floppy or hard disk image or a program is mounted or
+started.
+.PP
+Ctrl+F12 opens the settings window.
+Ctrl+F10 captures or releases the mouse.
+.SH OPTIONS
+These are the options most used;
+.B rust-dos \-\-help
+lists all of them.
+.TP
+.BR \-d ", " \-\-dir " \fIPATH\fR"
+The folder or disk image that is drive C:.
+.TP
+.BR \-c ", " \-\-config " \fIFILE\fR"
+The configuration file to use.
+.TP
+.B \-\-no\-config
+Don't read or create any configuration file.
+.TP
+.BR \-s ", " \-\-scale " \fIN\fR"
+The window's scale factor, from 1 to 16.
+.TP
+.BR \-\-fullscreen ", " \-\-windowed
+Start fullscreen, or in a window.
+.TP
+.BI \-\-cycles " N\fR|\fPmax\fR|\fPauto"
+The emulated processor's speed in instructions per millisecond, as fast as
+the host keeps up with, or what the program needs.
+.TP
+.BI \-\-game " NAME"
+Start a game's profile from the games folder beside the configuration file.
+.TP
+.BI \-\-import " PATH"
+Import a game set up for DOSBox, or a game's package, as a profile and start
+it.
+.TP
+.B \-\-mute
+Start with the sound off.
+.TP
+.BI \-\-log " FILE"
+Write the log to
+.IR FILE .
+.TP
+.BR \-h ", " \-\-help
+Show all options and quit.
+.TP
+.BR \-V ", " \-\-version
+Show the version and quit.
+.SH COMMANDS
+.TP
+.B run
+Run a DOS program, batch file or command without a window.
+What it prints goes to standard output, standard input is typed at its
+keyboard, and its exit code is
+.BR rust-dos 's.
+.TP
+.B unpack
+List or extract an InstallShield archive, or some of GOG's installers.
+.TP
+.B commit
+Write the changes kept beside a disk image into the image.
+.PP
+.B rust-dos help
+lists the others.
+.SH FILES
+.TP
+.I ~/.config/rust-dos/rust-dos.conf
+The configuration, which
+.B rust-dos
+writes as a commented template when there is none.
+A
+.I rust-dos.conf
+in the current folder comes first.
+.TP
+.I ~/.config/rust-dos/ultrasnd
+The place for a copy of the Gravis Ultrasound's software, for the games that
+load its patches.
+.TP
+.I /usr/share/sounds/sf2/default\-GM.sf2
+The system's SoundFont, which plays General MIDI unless the configuration
+names another.
+.SH SEE ALSO
+.BR rust-dos-relay (1)
+.PP
+.I /usr/share/doc/rust\-dos/CONFIGURATION.md
+and
+.I REFERENCE.md
+beside it describe the settings, the DOS prompt and the keys.

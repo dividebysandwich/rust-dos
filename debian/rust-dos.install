@@ -1,0 +1,5 @@
+packaging/linux/rust-dos.desktop usr/share/applications
+packaging/linux/rust-dos.png usr/share/icons/hicolor/256x256/apps
+assets/rust-dos.png usr/share/icons/hicolor/128x128/apps
+target/*/release/rust-dos usr/bin
+target/*/release/rust-dos-relay usr/bin

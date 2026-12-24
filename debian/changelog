@@ -1,0 +1,5 @@
+rust-dos (1.11.0+git20261224+ds-1) UNRELEASED; urgency=medium
+
+  * Initial release.
+
+ -- Igor Savin <iselwin@gmail.com>  Thu, 24 Dec 2026 21:00:00 +0200

@@ -1,0 +1,74 @@
+rust-dos for Debian
+===================
+
+The source package has two tarballs:
+
+- rust-dos_VERSION.orig.tar.xz: the upstream source without the files that
+  Files-Excluded in debian/copyright names, which have no licence that lets
+  Debian distribute them.
+- rust-dos_VERSION.orig-rust-vendor.tar.xz: the crates that Debian doesn't
+  have, listed in debian/bundled-crates. All other crates come from Debian's
+  librust-*-dev packages.
+
+When Debian packages one of the bundled crates, take it out of
+debian/bundled-crates, make the tarball again and add the package to
+Build-Depends.
+
+
+Making the tarballs
+-------------------
+
+With the upstream source of the release in SOURCE, and this package's
+version without the Debian revision in VERSION:
+
+  debian/make-orig.sh SOURCE VERSION
+
+It writes both tarballs to the folder above the current one. It needs the
+network, as `cargo vendor` downloads the crates that Cargo.lock names.
+debian/bundle-crates.py then takes the listed ones, without their tests and
+prebuilt libraries, and removes the dependencies that Linux doesn't use from
+their Cargo.toml.
+
+
+Build-Depends
+-------------
+
+debian/build-depends.py prints the librust-*-dev packages that the build
+needs, from what the manifests ask for. In the unpacked source, with the
+build dependencies installed:
+
+  debian/rules debian/cargo_registry
+  debian/build-depends.py
+
+
+Crates in upstream's vendor folder
+----------------------------------
+
+vendor/oxideav-indeo, vendor/oxisynth and vendor/soundfont are changed
+copies of crates. vendor/README.md there says what was changed, with the
+pull requests that send the changes to the crates' authors.
+
+
+Fonts
+-----
+
+src/win32/gdi32/liberation has the Liberation fonts 2.1.5, which are built
+into the program. The emulated Windows' text measures are made from them
+(tools/truetype_metrics.py), and its tests compare what they draw pixel by
+pixel, so they have to be this version.
+
+
+Architectures
+-------------
+
+The emulator has a dynamic recompiler for amd64 and arm64, and upstream
+tests it on those. On others it only interprets, which is slow, and it is
+untested there.
+
+
+Tests
+-----
+
+The build runs the tests of the crates in crates/. The emulator's own tests
+need crates that Debian lacks, such as tungstenite 0.29 and sevenz-rust2.
+debian/tests/dos-program runs the installed program.

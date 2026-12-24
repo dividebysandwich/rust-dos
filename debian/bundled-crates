@@ -1,0 +1,14 @@
+dynasm 5.1.0
+dynasmrt 5.1.0
+iced-x86 1.21.0
+managed 0.8.0
+midir 0.11.2
+oxideav-core 0.1.42
+oxideav-mp2 0.0.10
+oxideav-mpeg12video 0.0.13
+oxisynth-chorus 0.1.0
+oxisynth-reverb 0.1.0
+sdl3 0.22.0
+sdl3-sys 0.7.3+SDL-3.4.20
+smoltcp 0.14.0
+heapless 0.9.3

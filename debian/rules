@@ -1,0 +1,51 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/buildflags.mk
+include /usr/share/dpkg/pkg-info.mk
+include /usr/share/rustc/architecture.mk
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+export DEB_HOST_RUST_TYPE DEB_HOST_GNU_TYPE
+
+# Debian's wrapper around cargo, which builds without the network from the
+# crates in debian/cargo_registry.
+export PATH := /usr/share/cargo/bin:$(PATH)
+export CARGO_HOME = $(CURDIR)/debian/cargo_home
+export DEB_CARGO_CRATE = rust-dos_$(DEB_VERSION_UPSTREAM)
+
+# The emulator is one large crate, and full debug information for it takes
+# more memory than some machines have. This keeps function names and lines.
+export RUSTFLAGS = -Cdebuginfo=1
+
+FEATURES = --no-default-features --features distro
+
+%:
+	dh $@
+
+# The crates that Debian lacks come from the rust-vendor tarball, and the
+# rest from Debian's librust-*-dev packages (see README.source).
+debian/cargo_registry:
+	cp -r rust-vendor debian/cargo_registry
+	cargo prepare-debian debian/cargo_registry --link-from-system
+
+override_dh_auto_configure: debian/cargo_registry
+
+override_dh_auto_build:
+	python3 tools/truetype_metrics.py
+	cargo build --release $(FEATURES) --bin rust-dos --bin rust-dos-relay
+
+# The tests of the sound cards, the archive formats and the emulator's other
+# parts. Those of the emulator itself need crates that Debian lacks and
+# hours of processor time; debian/tests runs the installed program.
+override_dh_auto_test:
+	cargo test --release --workspace --exclude rust-dos
+
+override_dh_auto_install:
+
+execute_after_dh_install:
+	/usr/share/cargo/bin/dh-cargo-built-using rust-dos
+
+override_dh_auto_clean:
+	rm -rf debian/cargo_home debian/cargo_registry target
