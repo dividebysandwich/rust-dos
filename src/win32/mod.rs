@@ -790,7 +790,7 @@ pub struct Win32 {
     /// last program ends.
     exit_code: u32,
     /// Why this session's programs ended.
-    last_words: crate::savestate::Since<LAST_WORDS_SAVED, LastWords>,
+    last_words: LastWords,
     /// When the running thread's turn started, by the clock's
     /// microseconds.
     pub slice_start: u64,
@@ -955,6 +955,7 @@ impl Win32 {
     /// is looked up again when it is next needed. The WebBrowser
     /// controls' frames of an older state get the keys they have now.
     pub fn after_load(&mut self) {
+        self.last_words = LastWords::default();
         self.d3d8.after_load();
         self.win16.thhook_table = 0;
         for process in &mut self.processes {
@@ -3116,10 +3117,8 @@ fn say(cpu: &mut Cpu, message: &str) {
     }
 }
 
-/// The W32 section's version since which it has `Win32::last_words`.
-const LAST_WORDS_SAVED: u16 = 238;
-
-/// What `say` wrote on the screen in this session, a line each.
+/// What `say` wrote on the screen in this session, a line each. No state
+/// has it: after a load, only what comes from then on is shown again.
 #[derive(Clone, Debug, Default)]
 struct LastWords {
     /// What no return to text mode has cleared since.
@@ -3127,8 +3126,6 @@ struct LastWords {
     /// What one has.
     cleared: Vec<Vec<u8>>,
 }
-
-crate::state_fields!(LastWords { shown, cleared });
 
 impl LastWords {
     /// The text screen was set up again (`screen::set_text_mode`).
@@ -3140,7 +3137,7 @@ impl LastWords {
 /// At the session's end, with the text screen back, show again what was
 /// cleared from it. The host's console has it already.
 fn last_words(cpu: &mut Cpu) {
-    let words = std::mem::take(&mut *cpu.bus.win32.last_words);
+    let words = std::mem::take(&mut cpu.bus.win32.last_words);
     let console = cpu.host_console.take();
     for line in words.cleared {
         dos(cpu, |cpu| crate::video::print_console(cpu, &line));
@@ -3368,7 +3365,6 @@ crate::state_fields!(Win32 {
     pm_cr4,
     real_mode,
     exit_code,
-    last_words,
     slice_start,
     preempted,
     calls,
@@ -3447,6 +3443,7 @@ crate::state_fields!(Win32 {
     older_images,
     mappings_due,
     call_counts,
+    last_words,
 });
 
 #[cfg(test)]
