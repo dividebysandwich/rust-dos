@@ -159,10 +159,11 @@ thread is kept out. It differs in this (#5012):
   times here. At the fixed speed of `entries.c` it is 3,038 to 11,857 times
   here, and was 114,697 to 126,457 times before.
 - In the fourth case of `longest.c` the threads of priority 1, 2 and 15
-  needed up to 60, 71 and 12 ms for a round, against 5 ms on Windows 98 SE.
-  Those of 1 and 2 went round 4,181 and 7,628 times in 10 s.
+  needed up to 60, 60 and 21 ms for a round, against 5 ms on Windows 98 SE.
+  They went round 4,105, 7,198 and 8,120 times in 10 s, and 4,215, 7,809
+  and 7,808 times before.
 - Two threads that pass two sections back and forth leave the main thread
-  more time than there: 1.6 to 2.5 s of 5 s against 0.9 to 1.0 s, with 20 to
+  more time than there: 1.6 to 2.4 s of 5 s against 0.9 to 1.0 s, with 39 to
   40 ms off the processor at the most against 121 to 133 ms. Here the thread
   let in goes on in the leaving one's turn. Whose turn it is there isn't
   known.
@@ -174,7 +175,7 @@ thread is kept out. It differs in this (#5012):
 The last one is the scheduler's doing and shows in other numbers too
 (#2785): a lower thread that never waits gets more of the processor than on
 Windows 98 SE, and the higher ones less. In the sixth case of `longest.c`
-the thread of priority 0 went round 89,849 times against 9,978 there, and
+the thread of priority 0 went round 89,851 times against 9,978 there, and
 the two of priority 1 about 500 times each against 4,500.
 
 Don't compare other counts of the two systems. The emulated machines differ

@@ -16,7 +16,7 @@ first waiter suspended and resumed before the leave: order 0 1
 nested, a waiter of priority 0: in after the first leave 0, 100 ms later 0, after the second 0, at the end 1
 nested, a waiter of priority 1: in after the first leave 0, 100 ms later 0, after the second 1, at the end 1
 with Sleep(1), priorities 2 15 1, 2 s: entries many many many
-  counts 57 968 2513555, over after 2035 ms
+  counts 58 1046 2579687, over after 2035 ms
 with Sleep(1), priorities 0 0 0, 2 s: entries many many many
   counts 52 51 3406, over after 2000 ms
 without a pause, priorities 0 0 0, 2 s: entries many many many
