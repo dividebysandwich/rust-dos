@@ -1021,7 +1021,8 @@ impl DiskImage {
         }
     }
 
-    /// Whether the disk has the contents already that a state has of it.
+    /// Whether the disk has the contents already that a state has of it:
+    /// a whole copy, or for a delta file that can't be written the changes.
     pub fn is_as_saved(&self, saved: &SavedDisk) -> bool {
         let copy = match (saved, &self.backing) {
             (SavedDisk::Whole(copy), _) => copy,

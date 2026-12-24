@@ -647,6 +647,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A setup whose delta file another run made in the meantime doesn't
+    /// count as one without changes, for a state that has none either.
+    #[test]
+    fn a_state_doesnt_replace_what_another_run_wrote() {
+        let dir = crate::test_dir::path("state-runs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, image) = (dir.join("slot.state"), dir.join("base.img"));
+        std::fs::write(&image, booter(1)).unwrap();
+        let boot = |saves: &str| {
+            let overlay = Some(dir.join(saves));
+            booted_from(&[&image], crate::disk::MountOptions { overlay, ..Default::default() })
+        };
+        let first = boot("one");
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let mut cpu = boot("two");
+        write_sector(&boot("two"), 0xC3);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        drop(cpu);
+        assert_eq!(sector(&boot("two")), 0xC3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A floppy whose changes go to an overlay folder comes back with a
     /// state in a new run, from a file and from an archive, and neither is
     /// written to.

@@ -5495,8 +5495,9 @@ back:
   go back only over that image, with its changes in a delta file again. With
   no image in that drive (a folder as C:, or nothing), the drive is mounted
   as the state had it. A load over an image that is gone, has changed (a
-  `COMMIT` since changes it), or is mounted with `-inplace` or read-only
-  (`-ro`) is refused, and the message names the drive and the image.
+  `COMMIT` since changes it), or is mounted with `-inplace` is refused, and
+  the message names the drive and the image. So is one over a disk mounted
+  read-only (`-ro`), unless it has the state's contents already.
 - Any other disk (`-inplace`, a floppy) is copied whole (`slot1.C.img`,
   which takes no room where the filesystem shares data between files), and
   for an image of 64 MB or more the log says how big the copy is.
