@@ -831,14 +831,19 @@ Windows game whose installer is the one file `dxball19.exe`.
 
 4. **Drop the installer onto the window.** Close the settings window with
    **Esc**, then drag `dxball19.exe` from your file manager onto the
-   Rust-DOS window. Its folder becomes drive D:, and the installer
-   starts. Keep the folder it offers. If it asks for a drive, choose
-   **C**.
+   Rust-DOS window. Its folder becomes drive D:, or the next free letter
+   if you have a D: already, and the installer starts. Keep the folder it
+   offers. If it asks for a drive, choose **C**.
 
 5. **Add the game.** When a Windows installer ends, Rust-DOS opens
    **Games** and offers to add what it installed. Select the game and
    press **Enter**. If you closed the offer, open the game's group under
-   **Installed in Windows**, select the game and press **A**.
+   **Installed in Windows**, select the game and press **A**. Do this
+   before you quit Rust-DOS, which forgets the settings from step 3.
+
+   If the game isn't listed, its installer made no Start Menu shortcut.
+   Add the game as after [a DOS installer](#a-dos-installer), with the
+   folder it was installed to and its program.
 
 6. **Play.** The game is now under **Game profiles** on **Games**. Select
    it and press **Enter**, this time and every time after.
@@ -849,8 +854,8 @@ start it from **Games**, such as saved games, goes to the profile's
 
 Keep the `installer` folder where it is. The profile has it as drive D:,
 and Rust-DOS doesn't start a game when the folder of one of its drives is
-missing. To delete it, first remove the `D=` line from the game's file in
-the `games` folder.
+missing. To delete it, first remove that folder's line, `D=`, from the
+game's file in the `games` folder.
 
 If a Windows installer doesn't run, [getting the game
 installed](CONFIGURATION.md#getting-the-game-installed) has other ways.
@@ -864,8 +869,10 @@ Follow the same steps without step 3, and drop the installer's `.EXE` or
 A DOS installer doesn't tell Rust-DOS what it installed, so you add the
 game yourself in place of step 5. Quit the game if the installer started
 it, press **Ctrl+F12**, and on **Games** choose **+ New game from the
-current settings**. For Quake, enter `Quake` for **Name**, `C:\QUAKE_SW`
-for **Directory** and `QUAKE` for **Command**, and choose **Create**.
+current settings**. For Quake, enter `Quake` for **Name** and `QUAKE` for
+**Command**. **Directory** has the folder that the prompt is in: if that
+isn't `C:\QUAKE_SW`, delete it and enter `C:\QUAKE_SW`. Then choose
+**Create**.
 
 ### With a profile file instead
 
