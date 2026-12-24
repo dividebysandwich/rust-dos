@@ -1030,9 +1030,9 @@ fn screens(cpu: &mut Cpu) -> Vec<&'static str> {
 /// the program that ran it ends at once. Without windows, the desktop
 /// stays only for a GUI program that no console was opened after, or for
 /// a surface in video memory, and it leaves for a failing program's
-/// message, also when that has a task in the Win16 process. With another
-/// program's desktop, a window or a full-screen mode on the screen, the
-/// message is there once the session has ended.
+/// message, also when that has a task in the Win16 process. If windows or
+/// a full-screen mode come on the screen later, or are there already, the
+/// message is there again once the session has ended.
 #[test]
 fn the_desktop_waits_for_consoles_and_dos_programs() {
     use Step::*;
@@ -1067,7 +1067,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
     // screen when it has ended.
     type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
     let (text, desktop) = ("vga", "banshee");
-    let cases: [Case; 23] = [
+    let cases: [Case; 24] = [
         (
             "long_child",
             CONSOLE,
@@ -1199,6 +1199,13 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             "failing_child",
             GUI,
             &[Sleep(1200), Run("FAIL.EXE"), Sleep(100)],
+            &[text, desktop],
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_child_before_the_desktop",
+            GUI,
+            &[Run("FAIL.EXE"), Sleep(1200)],
             &[text, desktop],
             "FAIL.EXE ended",
         ),
