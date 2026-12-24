@@ -8,9 +8,8 @@ controls get while each opens, the look of the push buttons, the focus and
 DM_GETDEFID, then presses a key and logs the WM_COMMAND it makes. The cases
 vary the buttons, what WM_INITDIALOG returns and does with the focus, and
 the control that has the focus, and put a dialog with buttons into another
-one. `sheet.c` does the same with one page of a
-wizard and of a property sheet. `def16.c` has the main cases of `defbtn.c`
-in a 16-bit program.
+one. `sheet.c` does the same with one page of a wizard and of a property
+sheet. `def16.c` has the main cases of `defbtn.c` in a 16-bit program.
 
 ## Results
 
