@@ -33,8 +33,8 @@ the plan holds a button for 150 ms.
 ## Results
 
 From power-on on main 68c2bb524, a Windows build with XXH3-128
-`53f81b40afd726b632f933cf2974ae78`, the same in two runs. Main 7f59f07dd meets every
-wait too, at slightly other times.
+`53f81b40afd726b632f933cf2974ae78`, the same in two runs.
+Main 7f59f07dd meets every wait too, at slightly other times.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
