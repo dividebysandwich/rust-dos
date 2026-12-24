@@ -2790,15 +2790,18 @@ ONI.EXE
 [HKEY_LOCAL_MACHINE\Software\Myth]
 "Path"="C:\\MYTH"
 "#;
+        let file = dir.join("REGISTRY.REG");
+        // The file is in the ANSI code page.
+        let read = || crate::dosstr::from_bytes(&std::fs::read(&file).unwrap());
         let warnings = start(&mut cpu, &[], Some(reg));
         assert!(warnings.is_empty(), "{:?}", warnings);
-        let saved = std::fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+        let saved = read();
         assert!(saved.contains("[HKEY_LOCAL_MACHINE\\Software\\Myth]"), "{}", saved);
         assert!(saved.contains("\"Path\"=\"C:\\\\MYTH\""), "{}", saved);
         // The next import reads the file again and adds to it.
         let more = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Other]\r\n";
         assert!(start(&mut cpu, &[], Some(more)).is_empty());
-        let saved = std::fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+        let saved = read();
         let both = saved.contains(r"Software\Myth]") && saved.contains(r"Software\Other]");
         assert!(both, "{}", saved);
     }

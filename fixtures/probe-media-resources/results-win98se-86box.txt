@@ -1,0 +1,109 @@
+[System\CurrentControlSet\Control\MediaResources]
+   = ""
+  [icm]
+     = "Image Compression"
+    Installer = "C:\WINDOWS\SYSTEM\mmsys.cpl"
+    [VIDC.VDOM]
+      Driver = "vdowave.drv"
+      FriendlyName = "VDOnet VDOWave Video Codec"
+      Description = "VDOnet VDOWave Video Codec"
+    [vidc.CVID]
+      Description = "Cinepak (TM)"
+      Driver = "iccvid.dll"
+    [vidc.IV31]
+      Description = "Indeo (TM) R3.1"
+      Driver = "ir32_32.dll"
+    [vidc.IV32]
+      Description = "Indeo (TM) R3.2"
+      Driver = "ir32_32.dll"
+    [vidc.MSVC]
+      Description = "Video 1"
+      Driver = "msvidc32.dll"
+    [vidc.MRLE]
+      Description = "RLE"
+      Driver = "msrle32.dll"
+    [vidc.IV50]
+      Description = "Indeo® video 5.04"
+      Driver = "ir50_32.dll"
+      FriendlyName = "Indeo® video 5.04"
+...
+SYSTEM.INI [drivers32]
+  msacm.lhacm=lhacm.acm
+  VIDC.VDOM=vdowave.drv
+  MSACM.imaadpcm=imaadp32.acm
+  MSACM.msadpcm=msadp32.acm
+  MSACM.msgsm610=msgsm32.acm
+  msacm.msg711=msg711.acm
+  MSACM.trspch=tssoft32.acm
+  vidc.CVID=iccvid.dll
+  VIDC.IV31=ir32_32.dll
+  VIDC.IV32=ir32_32.dll
+  vidc.MSVC=msvidc32.dll
+  VIDC.MRLE=msrle32.dll
+  msacm.msg723=msg723.acm
+  vidc.M263=msh263.drv
+  vidc.M261=msh261.drv
+  VIDC.IV50=ir50_32.dll
+  msacm.iac2=C:\WINDOWS\SYSTEM\IAC25_32.AX
+SYSTEM.INI [drivers]
+  wavemapper=*.drv
+  MSACM.imaadpcm=*.acm
+  MSACM.msadpcm=*.acm
+  wave=mmsystem.dll
+  midi=mmsystem.dll
+SYSTEM.INI [Installable Compressors]
+-- IR*.*
+IR41_32.AX (): 857600 bytes, attributes 20, version 0004001F 00100002
+IR41_QC.DLL (): 135168 bytes, attributes 20, version 00000000 00000000
+IR41_QCX.DLL (): 352256 bytes, attributes 20, version 00000000 00000000
+IR50_32.DLL (): 753664 bytes, attributes 20, version 00050402 000F0029
+IR50_QC.DLL (): 212992 bytes, attributes 20, version 00050000 003F0026
+IR50_QCX.DLL (): 196608 bytes, attributes 20, version 00050000 00400026
+IR_NDI.DLL (): 9376 bytes, attributes 20, version 0004000A 000007CE
+IR32_32.DLL (): 221184 bytes, attributes 20, version 00030018 000F0003
+-- ICC*.*
+ICCVID.DLL (): 110592 bytes, attributes 20, version 0001000A 00000006
+-- IV*.*
+IVFSRC.AX (): 139264 bytes, attributes 20, version 00050003 00020026
+-- MS*32.AX
+MS*32.AX: none
+-- MSVIDC32.*
+MSVIDC32.DLL (): 45056 bytes, attributes 20, version 0004000A 000007CE
+-- MSRLE32.*
+MSRLE32.DLL (): 28672 bytes, attributes 20, version 0004000A 000007CE
+-- *.AX
+ACELPDEC.AX (): 61952 bytes, attributes 20, version 00010004 00000000
+CLRAMD.AX (): 133120 bytes, attributes 20, version 00020000 00000001
+IAC25_32.AX (): 198656 bytes, attributes 20, version 00020000 00050032
+IR41_32.AX (): 857600 bytes, attributes 20, version 0004001F 00100002
+IVFSRC.AX (): 139264 bytes, attributes 20, version 00050003 00020026
+L3CODECX.AX (): 83456 bytes, attributes 20, version 00010005 00000032
+MPG2SPLT.AX (): 63760 bytes, attributes 20, version 00060001 000500D9
+MPG4DS32.AX (): 145152 bytes, attributes 20, version 00030000 00000A8C
+TM20DEC.AX (): 135168 bytes, attributes 20, version 00020000 00060003
+VOXMSDEC.AX (): 56320 bytes, attributes 20, version 00010000 0000000B
+VOXMVDEC.AX (): 56320 bytes, attributes 20, version 00010000 0000000B
+VVAUDFLT.AX (): 91648 bytes, attributes 20, version 00030000 00000001
+VVVIDFLT.AX (): 178688 bytes, attributes 20, version 00030000 00000000
+-- MSH*32.*
+MSH*32.*: none
+-- IYVU*.*
+IYVU*.*: none
+-- *.ACM
+LHACM.ACM (): 33040 bytes, attributes 20, version 00040004 00000D11
+IMAADP32.ACM (): 18944 bytes, attributes 20, version 00040003 000007CE
+MSADP32.ACM (): 17920 bytes, attributes 20, version 00040003 000007CE
+MSGSM32.ACM (): 25088 bytes, attributes 20, version 00040003 000007CE
+TSSOFT32.ACM (): 8704 bytes, attributes 20, version 00010001 00010005
+MSG711.ACM (): 10240 bytes, attributes 20, version 00040000 000003B6
+MSG723.ACM (): 107792 bytes, attributes 20, version 00040004 00000D11
+ICInfo 0: vdom version 00000000 driver vdowave.drv
+ICInfo 1: cvid version 00000000 driver iccvid.dll
+ICInfo 2: iv31 version 00000000 driver ir32_32.dll
+ICInfo 3: iv32 version 00000000 driver ir32_32.dll
+ICInfo 4: msvc version 00000000 driver msvidc32.dll
+ICInfo 5: mrle version 00000000 driver msrle32.dll
+ICInfo 6: m263 version 00000000 driver msh263.drv
+ICInfo 7: m261 version 00000000 driver msh261.drv
+ICInfo 8: iv50 version 00000000 driver ir50_32.dll
+done
