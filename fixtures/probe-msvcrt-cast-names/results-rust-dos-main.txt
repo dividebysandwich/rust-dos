@@ -1,0 +1,18 @@
+GetVersion C0000A04
+MSVCRT.DLL loaded, __RTDynamicCast found
+the target's name is D's, the next page can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it differs at 10, the next page can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it differs at 69, the page's last byte: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it differs at 70, in the page that can't be read: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+it is D's and ends with the page: single found, multiple found, virtual found
+it differs at 10 and ends with the page: single 0, multiple 0, virtual 0
+it is the start of D's and ends with the page: single 0, multiple 0, virtual 0
+it is D's and goes on in the next page: single found, multiple found, virtual found
+it differs at 80, in the next page: single 0, multiple 0, virtual 0
+it differs at 0 only: single 0, multiple 0, virtual 0
+D's name runs into the page, the target's is the same: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+D's name runs into the page, the target's differs at 10: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+the target is D's own descriptor, its name can't be read: single found, multiple found, virtual E06D7363 "Access violation - no RTTI data!"
+both names have 5,000 characters: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+both have 5,000 and differ in the last: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
+done
