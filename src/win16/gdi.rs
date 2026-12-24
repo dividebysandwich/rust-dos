@@ -426,6 +426,14 @@ static APIS: &[Api16] = &[
     rust("GetCharABCWidths", 307, "wwwp", get_char_abc_widths),
     rust("GetGlyphOutline", 309, "wwwplpp", get_glyph_outline),
     rust("GetKerningPairs", 332, "wwp", get_kerning_pairs),
+    win32(
+        "CreateHalftonePalette",
+        529,
+        "w",
+        G,
+        "CreateHalftonePalette",
+        b'w',
+    ),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {

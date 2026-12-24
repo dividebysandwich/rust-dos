@@ -7,9 +7,14 @@ use win16::{CODE, Code, program, run};
 
 const WING_RECOMMEND_DIB_FORMAT: u16 = 1002;
 const WING_CREATE_BITMAP: u16 = 1003;
+const WING_GET_DIB_POINTER: u16 = 1004;
+const WING_CREATE_HALFTONE_PALETTE: u16 = 1007;
 
 /// GDI's GetObject.
 const GET_OBJECT: u16 = 82;
+/// GDI's GetPaletteEntries and CreateHalftonePalette.
+const GET_PALETTE_ENTRIES: u16 = 363;
+const CREATE_HALFTONE_PALETTE: u16 = 529;
 
 /// Where the program keeps the BITMAPINFO in its data segment.
 const INFO: u16 = 0x100;
@@ -120,5 +125,74 @@ fn get_object_gives_a_wing_bitmap_as_a_16_bit_one() {
     or_fail(&mut code, 21);
     code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("wing16_get_object", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// WinGCreateHalftonePalette gives WinG's 256 colours, which differ from
+/// those of GDI's CreateHalftonePalette at entry 22, and both mark the
+/// colours between the static ones PC_NOCOLLAPSE
+/// (fixtures/probe-win16-wing-palette). WING.DLL gave the stock palette's
+/// 20 colours, and Comet Busters! drew its game in them (#1147).
+#[test]
+fn the_halftone_palettes_have_wing_s_and_gdi_s_colours() {
+    const GOT: u16 = INFO;
+    let mut code = Code::new();
+    let entries = |code: &mut Code, start: u16, fail: u8| {
+        code.emit(&[0x56]).push(start).push(2).emit(&[0x1E]).push(GOT); // push si
+        code.call("GDI", GET_PALETTE_ENTRIES);
+        code.emit(&[0x3D, 2, 0]); // cmp ax,2
+        or_fail(code, fail);
+    };
+    code.call("WING", WING_CREATE_HALFTONE_PALETTE);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    entries(&mut code, 22, 2);
+    for (i, value) in [0x8181, 0x0481, 0x0081, 0x0400].into_iter().enumerate() {
+        expect_word(&mut code, GOT + 2 * i as u16, value, 3 + i as u8);
+    }
+    entries(&mut code, 254, 7);
+    for (i, value) in [0xFF00, 0x00FF, 0xFFFF, 0x00FF].into_iter().enumerate() {
+        expect_word(&mut code, GOT + 2 * i as u16, value, 8 + i as u8);
+    }
+    code.push(0);
+    code.call("GDI", CREATE_HALFTONE_PALETTE);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    entries(&mut code, 22, 12);
+    for (i, value) in [0x7CFF, 0x0480, 0x50FF, 0x0450].into_iter().enumerate() {
+        expect_word(&mut code, GOT + 2 * i as u16, value, 13 + i as u8);
+    }
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("wing16_halftone", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// WinGGetDIBPointer writes the 40 bytes of the bitmap's header and
+/// leaves the colours after it alone, as WinG's own WING.DLL does on
+/// Windows 98 SE (fixtures/probe-win16-wing-palette). It wrote nothing.
+#[test]
+fn wing_get_dib_pointer_writes_the_header() {
+    const GOT: u16 = INFO + 0x40;
+    let mut code = Code::new();
+    // 37 by 5, 8 bits.
+    let mut header: [u16; 20] = [0; 20];
+    header[..8].copy_from_slice(&[40, 0, 37, 0, 5, 0, 1, 8]);
+    for (i, value) in header.into_iter().enumerate() {
+        set_word(&mut code, INFO + 2 * i as u16, value);
+    }
+    set_word(&mut code, GOT + 40, 0x5555);
+    code.push(0).emit(&[0x1E]).push(INFO).push(0).push(0);
+    code.call("WING", WING_CREATE_BITMAP);
+    code.emit(&[0x50, 0x1E]).push(GOT); // push ax; push ds
+    code.call("WING", WING_GET_DIB_POINTER);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    code.emit(&[0x75, 0x06]) // jne over the exit
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    header[10] = 200; // biSizeImage
+    header[16] = 256; // biClrUsed
+    for (i, value) in header.into_iter().enumerate() {
+        expect_word(&mut code, GOT + 2 * i as u16, value, 3 + i as u8);
+    }
+    expect_word(&mut code, GOT + 40, 0x5555, 23);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("wing16_dib_pointer", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }

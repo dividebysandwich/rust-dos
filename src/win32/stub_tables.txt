@@ -8350,6 +8350,7 @@ GetOutlineTextMetrics
 GetCharABCWidths
 GetGlyphOutline
 GetKerningPairs
+CreateHalftonePalette
 
 MODULE KEYBOARD
 ToAscii

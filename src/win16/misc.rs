@@ -2848,8 +2848,16 @@ fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, out: u32, size: u32, bits16: u32
     bitmap
 }
 
+/// WinGGetDIBPointer(bitmap, info): `wing_bits`, with the bitmap's header
+/// at `info` when that isn't null. The colours after it are left alone,
+/// where WING32's writes one (fixtures/probe-win16-wing-palette).
 fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(wing_bits(cpu, args[0]))
+    let (bitmap, info) = (args[0], args[1]);
+    if info != 0 {
+        let header = crate::win32::wing_info_header(cpu, bitmap);
+        super::poke(cpu, info, &header);
+    }
+    Some(wing_bits(cpu, bitmap))
 }
 
 /// The 16:16 pointer to the bits that WinGCreateBitmap gave for
@@ -2863,8 +2871,7 @@ pub(super) fn wing_bits(cpu: &Cpu, bitmap: u32) -> u32 {
 }
 
 fn wing_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // DEFAULT_PALETTE.
-    go(cpu, G, "GetStockObject", &[15], Vec::new())
+    crate::win32::wing_create_halftone_palette(cpu, &[])
 }
 
 fn wing_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
