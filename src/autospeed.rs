@@ -4340,14 +4340,14 @@ impl AutoSpeed {
                     return clamp(to);
                 }
                 // Under the least speed, where a limit that has risen or
-                // ended since left it: up a step at a time, each of them
-                // watched, while the estimate reads `STALLED` times the
-                // next. Held there for the whole of `HOLD_WINDOWS`,
-                // Impossible Creatures drew 7 to 15 frames a second at
-                // 77,000 to 102,000 for the first half a minute of a
-                // mission, with the estimate at 250,000 (#5083). Not to the
-                // least speed at once: Omikron's estimate reads 1.7 times
-                // what the host runs (`fell_at`).
+                // ended since left it, or a dip of the estimate: up a step
+                // at a time, each of them watched, while the estimate reads
+                // `STALLED` times the next. Held there for the whole of
+                // `HOLD_WINDOWS`, Impossible Creatures drew 7 to 15 frames a
+                // second at 77,000 to 102,000 for the first half a minute of
+                // a mission, with the estimate at 250,000 (#5083). Not to
+                // the least speed at once: Omikron's estimate reads 1.7
+                // times what the host runs (`fell_at`).
                 let next = (c * FINE_STEP).min(clamp(c) as f64);
                 let climbs = next > c
                     && seen >= JUDGED
