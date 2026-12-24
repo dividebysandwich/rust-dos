@@ -58,7 +58,9 @@ From power-on with `--no-state-cache` and `RUST_DOS_VOODOO_THREADS=0`:
 | `new-mission-dialog+200` | 3870000010 | 2530864 | `3f548d5db06ac7cac3cbbeeee461a721` | `3f548d5db06ac7cac3cbbeeee461a721` | `Banshee 800x600x16` |
 | `new-mission-dialog+12000` | 15670000010 | 685106515 | `636f641bee7fca7e6b52d38a93768354` | `91bb9a22aad9be7565ac5b53a4d94400` | `Banshee 800x600x16` |
 
-Waits (identical on both `main` and PR #4646, `+0 ns`, `+0` instructions):
+Waits (identical on both `main` and PR #4646, `+0 ns`, `+0` instructions).
+The hashes are the plan's, from main at 8425db521, which draws the dialogs'
+MS Sans Serif in its own shape:
 
 | Wait | `wait_frame` hash | Met at (ns) | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|
