@@ -99,6 +99,8 @@ The calls that wait on Windows 98 SE wait in rust-dos too
   WaitForVerticalBlank it does too, which the probe didn't try. One of a
   lower priority stays out while the other goes on without a rest, and the
   probe has none.
+- A waiting thread that is suspended, or moved with SetThreadContext, loses
+  its turn. The probe does neither.
 - Direct3D 8's Present, SwapBuffers and the frame rate cap wait without the
   mutex. The probe has none of them.
 - While a surface is locked with DDLOCK_NOSYSLOCK, Flip, GetFlipStatus and
