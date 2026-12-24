@@ -247,6 +247,18 @@ fn priority(win32: &Win32, tid: u32) -> Option<i32> {
     threads.find(|t| t.id == tid).map(|t| t.priority)
 }
 
+/// The thread `tid` was moved to another place: it doesn't wait for the
+/// mutex any more, and has no turn.
+pub fn moved(win32: &mut Win32, tid: u32) {
+    let mut threads = win32.processes.iter_mut().flat_map(|p| &mut p.threads);
+    if let Some(thread) = threads.find(|t| t.id == tid)
+        && thread.wait.as_ref().is_some_and(|w| w.section == SECTION)
+    {
+        thread.wait = None;
+    }
+    turn_ended(win32, tid);
+}
+
 /// The thread that waited for the mutex and can go on, if there is one: of
 /// several the first of the highest priority.
 pub type Woken = Option<u32>;
@@ -305,7 +317,8 @@ fn let_go(win32: &mut Win32, which: impl Fn(&Hold) -> bool) -> Woken {
             if wait.is_some_and(|w| w.section == SECTION) {
                 thread::end_wait(win32, (p, t), 0);
                 let thread = &win32.processes[p].threads[t];
-                if woken.is_none_or(|(priority, _)| thread.priority > priority) {
+                // A suspended one can't take a turn.
+                if thread.ready() && woken.is_none_or(|(priority, _)| thread.priority > priority) {
                     woken = Some((thread.priority, thread.id));
                 }
             }

@@ -527,7 +527,7 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let tid = thread_at(cpu, which).id;
-    system_lock::turn_ended(&mut cpu.bus.win32, tid);
+    system_lock::moved(&mut cpu.bus.win32, tid);
     let thread = thread_at(cpu, which);
     thread.ctx = ctx;
     if had_fpu || fpu != thread::INITIAL_FPU {
