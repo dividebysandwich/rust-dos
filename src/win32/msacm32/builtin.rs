@@ -154,6 +154,10 @@ pub(super) static BUILTINS: [Builtin; 3] = [
                 name: "Microsoft ADPCM",
             },
         ],
+        // The names are Windows' own, word for word, since programs find
+        // a codec by them: Warhammer 40,000: Chaos Gate looks for
+        // "Microsoft ADPCM" in the long name, and plays no sound when no
+        // driver has it. Don't reword them.
         names: [
             "MS-ADPCM",
             "Microsoft ADPCM CODEC",
