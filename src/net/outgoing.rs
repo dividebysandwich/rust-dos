@@ -313,7 +313,8 @@ mod tests {
         for &ip in &list.own {
             assert_eq!(whose(SocketAddr::new(ip, 80)), Whose::ThisComputers, "{ip}");
         }
-        for &ip in &list.broadcast {
+        // The loopback network's is this computer's, as all of it is.
+        for &ip in list.broadcast.iter().filter(|ip| !ip.is_loopback()) {
             assert_eq!(whose(SocketAddr::new(ip, 80)), Whose::Everyones, "{ip}");
         }
         for ip in ["255.255.255.255", "224.0.0.1", "ff02::1"] {
