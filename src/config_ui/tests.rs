@@ -3684,7 +3684,7 @@ fn the_almanacs_settings_are_asked_about() {
         ui.show_almanac_question(question(changes));
         ui.draw(&mut Frame::new(width, height));
         for row in 0..4 {
-            let shows = |hit: &Hit| hit.target == Target::Row(row);
+            let shows = |hit: &Hit| matches!(hit.target, Target::Row(r) if r == row);
             assert!(ui.hits.iter().any(shows), "{width}x{height}: answer {row}");
         }
     }
