@@ -896,7 +896,7 @@ fn note_missing(cpu: &mut Cpu, file: Option<&[u8]>) {
 }
 
 /// WritePrivateProfileStructA(section, key, structure, size, file). No
-/// structure removes the key, but only with a size of 0.
+/// structure removes the key, whatever the size.
 pub(super) fn write_private_profile_struct_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [from, size] = [args[2], args[3]];
     let section = optional(cpu, args[0]).ok()?;
@@ -915,9 +915,6 @@ pub(super) fn write_private_profile_struct_a(cpu: &mut Cpu, args: &[u32]) -> Opt
     let Some(section) = section else {
         return Some(FALSE);
     };
-    if from == 0 && size != 0 {
-        return Some(FALSE);
-    }
     note_missing(cpu, file.as_deref());
     store(cpu, file, |sections| {
         set_string(sections, &section, key.as_deref(), text.as_deref())
@@ -1228,7 +1225,7 @@ mod tests {
         const DATA: u32 = 0x80080;
         const MARKER: u32 = 777;
         let dir = crate::test_dir::path("profile-struct");
-        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("WINDOWS")).unwrap();
         let mut cpu = Cpu::new(dir.clone());
         cpu.bus.win32.processes.push(crate::win32::Process {
             tib: 0x81000,
@@ -1246,8 +1243,9 @@ mod tests {
             ([SECTION, KEY, DATA, 4], TRUE, 2, "[s]\r\nk=A5ACB3BABE\r\n"),
             ([SECTION, KEY, DATA, 3], TRUE, MARKER, "[s]\r\nk=A5ACB304\r\n"),
             ([SECTION, KEY, DATA, 0], TRUE, MARKER, "[s]\r\nk=00\r\n"),
-            ([SECTION, KEY, 0, 4], FALSE, MARKER, "[s]\r\nk=00\r\n"),
             ([0, KEY, DATA, 4], FALSE, MARKER, "[s]\r\nk=00\r\n"),
+            ([SECTION, KEY, 0, 4], TRUE, MARKER, "[s]\r\n"),
+            ([SECTION, KEY, DATA, 0], TRUE, MARKER, "[s]\r\nk=00\r\n"),
             ([SECTION, KEY, 0, 0], TRUE, MARKER, "[s]\r\n"),
             ([SECTION, 0, DATA, 4], TRUE, MARKER, ""),
         ];
