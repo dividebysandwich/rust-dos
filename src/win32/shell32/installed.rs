@@ -500,7 +500,7 @@ pub fn list_host(
     place: &str,
 ) -> Vec<InstalledGroup> {
     let mut groups = Vec::new();
-    let Some(tree) = Tree::new(c) else {
+    let Some(tree) = Tree::new(c, drives) else {
         return groups;
     };
     let registry = tree.read(crate::win32::registry::FILE.trim_start_matches("C:\\"));
@@ -532,16 +532,16 @@ struct Tree(crate::overlay::Overlay);
 
 impl Tree {
     /// The files of `spec`, a folder; None for an image.
-    fn new(spec: &crate::mount::MountSpec) -> Option<Tree> {
+    fn new(spec: &crate::mount::MountSpec, drives: &[crate::mount::MountSpec]) -> Option<Tree> {
         if !spec.path.is_dir() {
             return None;
         }
         // An overlay folder that isn't there has no changes, and isn't
         // made by reading.
         let upper = spec.opts.overlay.clone().filter(|o| o.is_dir());
-        let guard = crate::host_guard::HostGuard::of(&spec.path);
-        let lower = crate::overlay::Folder::new(spec.path.clone(), guard);
-        crate::overlay::Overlay::new(Box::new(lower), upper)
+        let guard = crate::host_guard::HostGuard::of(drives.iter().chain([spec]));
+        let lower = crate::overlay::Folder::new(spec.path.clone(), guard.clone());
+        crate::overlay::Overlay::guarded(Box::new(lower), upper, guard)
             .ok()
             .map(Tree)
     }
@@ -715,7 +715,7 @@ impl Host<'_> {
             return self.c.read(rest);
         }
         let spec = self.drives.iter().find(|d| d.drive == drive)?;
-        if let Some(tree) = Tree::new(spec) {
+        if let Some(tree) = Tree::new(spec, self.drives) {
             return tree.read(rest);
         }
         let same = cpu

@@ -494,10 +494,10 @@ pub struct Config {
     /// (`games::prepare`). A package can't give it for its profile, as it
     /// can't know its own fingerprint.
     pub game_checked: Option<String>,
-    /// Whether the drives had an image over one in another folder then
-    /// (`[game]`'s `parents`): without it, one that has is left out
-    /// (`games::far_parent`).
-    pub game_parents: bool,
+    /// The images in other folders that the drives' images were over then
+    /// (`[game]`'s `parents`): a drive over any other is left out
+    /// (`games::far_parents`).
+    pub game_parents: Vec<PathBuf>,
     /// The keys a game's profile presses as it starts (`[game]`'s `input`,
     /// autoinput.rs).
     pub game_input: Option<String>,

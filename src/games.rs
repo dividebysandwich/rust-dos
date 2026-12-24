@@ -519,19 +519,29 @@ pub fn prepare_with_launcher(
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
     warnings.extend(left_out);
-    if own.game_checked.is_some() && !own.game_parents {
+    if own.game_checked.is_some() {
+        let seen: Vec<_> = own.game_parents.iter().filter_map(|p| config::resolved(p)).collect();
+        let is_new = |parent: &PathBuf| config::resolved(parent).is_none_or(|p| !seen.contains(&p));
+        let mut without_c = None;
         own.drives.retain(|drive| {
-            let Some(parent) = far_parent(drive) else {
+            let Some(parent) = far_parents(drive).into_iter().find(is_new) else {
                 return true;
             };
             let image = crate::mount::display_host_path(&drive.path);
             let parent = crate::mount::display_host_path(&parent);
-            warnings.push(format!(
-                "{}{image} now takes data from {parent} (parents=true under [game] allows it)",
-                config::LEFT_OUT
-            ));
+            let why = format!(
+                "{image} now takes data from {parent} (its path as parents= under [game] allows it)"
+            );
+            if drive.drive == crate::disk::DRIVE_C {
+                without_c = Some(why.clone());
+            }
+            warnings.push(format!("{}{why}", config::LEFT_OUT));
             false
         });
+        // Its commands would run on the player's own C:.
+        if let Some(why) = without_c {
+            return Err(format!("{id} doesn't start: {why}"));
+        }
     }
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
@@ -721,29 +731,38 @@ pub(crate) fn looked_at<'a>(
 }
 
 /// The profile `text` marked as looked at (`config::Config::game_checked`),
-/// and whether an image among its drives is over one elsewhere. Every
-/// other line with a mark goes: the last one counts, and a package can
-/// bring some.
+/// and with the images elsewhere that its drives' are over. Every other
+/// line with a mark goes: the last one counts, and a package can bring
+/// some.
 pub(crate) fn mark_checked(text: &str, dir: &Path, home: Option<&Path>) -> String {
     let source = config::game_values(text, "source").first().copied();
     let text = config::without_game_keys(text, &IMPORT_MARKS);
     let text = set_game_value(&text, "source", source);
     let text = set_game_value(&text, "checked", source);
     let drives = config::parse(&text, dir, home).drives;
-    let far = drives.iter().any(|drive| far_parent(drive).is_some());
-    set_game_value(&text, "parents", far.then_some("true"))
+    let far: Vec<PathBuf> = drives.iter().flat_map(far_parents).collect();
+    set_parents(&text, &far)
 }
 
-/// An image outside the folder of the drive's own that this one takes data
+fn set_parents(text: &str, parents: &[PathBuf]) -> String {
+    let shown = |path: &PathBuf| crate::mount::display_host_path(path);
+    let shown: Vec<String> = parents.iter().map(shown).collect();
+    let value = shown.join("|");
+    set_game_value(text, "parents", (!value.is_empty()).then_some(&value))
+}
+
+/// The images outside the folders of the drive's own that those take data
 /// from. A game can write its image as it plays, and with it the name of
 /// its parent, which nobody saw when the drives were looked at.
-fn far_parent(drive: &MountSpec) -> Option<PathBuf> {
+fn far_parents(drive: &MountSpec) -> Vec<PathBuf> {
     let images = std::iter::once(&drive.path).chain(&drive.opts.more_images);
-    images.into_iter().find_map(|image| {
+    let far = images.filter_map(|image| {
         let folder = image.parent()?;
-        let parents = crate::vhd::parent_paths(image);
-        parents.into_iter().find(|parent| !config::is_inside(folder, parent))
-    })
+        let mut parents = crate::vhd::parent_paths(image);
+        parents.retain(|parent| !config::is_inside(folder, parent));
+        Some(parents)
+    });
+    far.flatten().collect()
 }
 
 /// The keys of `[game]` that say what an import saw.
@@ -876,6 +895,8 @@ pub fn start(
     install: &[crate::install::Step],
     registry: Option<&str>,
 ) -> Vec<String> {
+    // The keys that its profile presses are the game's.
+    cpu.guest_ran = true;
     let mut outcome = crate::install::run(&mut cpu.bus.disk, install);
     for line in &outcome.installed {
         cpu.bus.log_string(&format!("[CONFIG] {}", line));
@@ -1832,8 +1853,11 @@ pub fn variant_profile(
     let note = |note| {
         format!("{note}; its line under [drives] in the game's profile lets {variant} use it")
     };
+    // Made at each start: what the game wrote since its import counts for
+    // nothing.
+    let text = set_parents(&mark_checked(&confined.text, dir, None), &own.game_parents);
     Ok((
-        mark_checked(&confined.text, dir, None),
+        text,
         confined.notes.into_iter().map(note).collect(),
     ))
 }
@@ -2002,19 +2026,10 @@ pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> 
             failed.push(format!("drive {}: can't be set up from {}: {}", key, path, e));
         }
     }
-    give_only_mounted(cpu);
+    // The folder that rust-dos was started in, a home folder say, isn't the
+    // game's to mount from (host_guard.rs).
+    cpu.bus.disk.forget_unmounted();
     failed
-}
-
-/// Let the machine have the folders and images that are mounted now, and
-/// no longer those from before: the folder that rust-dos was started in, a
-/// home folder say, isn't the game's to mount from (host_guard.rs).
-fn give_only_mounted(cpu: &Cpu) {
-    let guard = &cpu.bus.disk.guard;
-    guard.forget();
-    for spec in drives_before(cpu).into_iter().filter_map(|(_, spec)| spec) {
-        guard.give_mount(&spec.path, &spec.opts);
-    }
 }
 
 /// What each drive has mounted (None: nothing, or a drive held in
@@ -2105,7 +2120,6 @@ pub fn restore_drives(cpu: &mut Cpu, before: Vec<(u8, Option<MountSpec>)>) -> Ve
             errors.push(format!("drive {}: {}", crate::disk::drive_key(drive), e));
         }
     }
-    give_only_mounted(cpu);
     errors
 }
 
@@ -2274,7 +2288,7 @@ mod tests {
             let own = config::parse(&made, &games, None);
             assert_eq!(own.game_source, own.game_checked, "{made}");
             assert_ne!(own.game_source.as_deref(), Some("brought"), "{made}");
-            assert!(!own.game_parents, "{made}");
+            assert!(own.game_parents.is_empty(), "{made}");
             assert!(made.contains("#outside E="), "{made}");
         }
 
@@ -2361,6 +2375,7 @@ mod tests {
         let drives = config::parse("[drives]\nC=home/Game\n", &dir, None).drives;
         assert_eq!(mount_profile_drives(&mut cpu, &drives), Vec::<String>::new());
         assert!(has(&cpu, "home/Game/CD") && !has(&cpu, "home/letters"));
+        assert!(cpu.bus.disk.guard.access(&dir.join("home/Game")) > Some(crate::host_guard::Access::Read));
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(has(&cpu, "home/letters"));
     }
@@ -2394,6 +2409,16 @@ mod tests {
         assert!(kept.warnings.iter().any(told), "{:?}", kept.warnings);
         let allowed = mark_checked(&checked, &games, None);
         assert_eq!(start(&allowed).drives.len(), 1, "{allowed}");
+
+        // Allowed for that image, not for one more, and as C: the game
+        // doesn't start: its commands would run on the player's C:.
+        std::fs::create_dir_all(dir.join("third")).unwrap();
+        std::fs::write(dir.join("third/base.vhd"), image("none.vhd")).unwrap();
+        std::fs::write(&disk, image("../third/base.vhd")).unwrap();
+        assert!(start(&allowed).drives.is_empty());
+        let as_c = allowed.replace("\nD=", "\nC=");
+        let refused = prepare("a", &Settings::default(), &as_c, &games, None).err();
+        assert!(refused.is_some_and(|e| e.contains("doesn't start") && e.contains("base.vhd")));
     }
 
     /// A `.dosz` goes over the archive beside it that it names: another

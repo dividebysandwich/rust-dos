@@ -77,6 +77,8 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
         cpu.bus.disk.held_discs = discs;
+        // And the machine's own state is no one else's.
+        cpu.bus.disk.foreign_state = false;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
     if loaded.is_ok() {

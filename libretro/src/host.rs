@@ -28,6 +28,9 @@ pub struct Machine {
     pub pacer: Pacer,
     pub dirs: Dirs,
     pub base: Base,
+    /// Whether `base` is the player's own file, and not one that can have
+    /// come with the content.
+    pub own_base: bool,
     pub options: Values,
     pub overlay: Option<Overlay>,
     /// The content's own profile, if it is one or comes with one.

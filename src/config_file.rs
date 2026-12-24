@@ -128,7 +128,11 @@ fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountSpec> {
             guard: guest.then_some(&disk.guard),
         };
         match mount::parse_mount_command(args, &paths) {
-            Ok(MountCmd::Mount(spec)) => Some(spec),
+            Ok(MountCmd::Mount(spec)) => {
+                // One that AUTOEXEC.BAT can't mount isn't mounted at the
+                // next start either.
+                Some(spec).filter(|spec| !guest || !cpu.startup.refused.contains(&spec.path))
+            }
             _ => None,
         }
     };

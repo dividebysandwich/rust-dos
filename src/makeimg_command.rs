@@ -136,7 +136,8 @@ fn prepare(cpu: &Cpu, args: &str) -> Result<Option<Target>, String> {
     };
     let target = Target { path, dos, plan, force: request.force };
     if cpu.actor == Actor::Guest && target.dos.is_none() {
-        disk.guard.check_write(&target.path)?;
+        let refused = |e| format!("{e}.\r\n{}", crate::command::other_folders(cpu));
+        disk.guard.check_write(&target.path).map_err(refused)?;
     }
     if crate::own_files::protects(&target.path) {
         return Err(format!("{} is one of rust-dos's own files", target.shown()));

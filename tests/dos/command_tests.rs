@@ -1233,14 +1233,14 @@ fn a_whole_drive_as_c_keeps_all_of_it_mountable() {
     let base = scratch("whole_drive", &["GAME"]);
     let root = std::path::absolute(&base).unwrap().ancestors().last().unwrap().to_path_buf();
     let guard = rust_dos::host_guard::HostGuard::default();
-    guard.give_mount(&root, &MountOptions::default());
-    assert!(guard.check_mount(&base.join("GAME"), MountOptions::default()).is_ok());
-    assert!(guard.check_mount(&root, MountOptions::default()).is_ok());
+    guard.mounted(2, &root, &MountOptions::default());
+    assert!(guard.check_mount(4, &base.join("GAME"), MountOptions::default()).is_ok());
+    assert!(guard.check_mount(4, &root, MountOptions::default()).is_ok());
     #[cfg(windows)]
     for form in ["C:\\", "C:\\.", "c:/", "\\\\?\\C:\\"] {
         let guard = rust_dos::host_guard::HostGuard::default();
-        guard.give_mount(std::path::Path::new(form), &MountOptions::default());
+        guard.mounted(2, std::path::Path::new(form), &MountOptions::default());
         let windows = std::path::Path::new("C:\\Windows");
-        assert!(guard.check_mount(windows, MountOptions::default()).is_ok(), "{form}");
+        assert!(guard.check_mount(4, windows, MountOptions::default()).is_ok(), "{form}");
     }
 }

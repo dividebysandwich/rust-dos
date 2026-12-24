@@ -1635,8 +1635,18 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
         return Ok(spec);
     }
     let asked = crate::mount::mount_spec_value(&spec, None);
-    let refused = match cpu.bus.disk.guard.check_mount(&spec.path, spec.opts) {
-        Ok(opts) => return Ok(MountSpec { opts, ..spec }),
+    let asked_read_only = spec.opts.read_only || spec.opts.kind == DriveKind::CdRom;
+    let refused = match cpu.bus.disk.guard.check_mount(spec.drive, &spec.path, spec.opts) {
+        Ok(opts) => {
+            if opts.read_only && !asked_read_only {
+                let name = drive_name(spec.drive);
+                print_string(
+                    cpu,
+                    &format!("Drive {name} is read-only: -overlay DIR keeps changes in DIR\r\n"),
+                );
+            }
+            return Ok(MountSpec { opts, ..spec });
+        }
         Err(e) if e.ends_with(OUTSIDE) => e,
         Err(e) => return Err(e),
     };
@@ -1644,6 +1654,7 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
     // Any program can write that file. Its messages scroll away as DOS
     // starts: the player is told over the picture too.
     if cpu.batch.runs_autoexec_bat() {
+        cpu.startup.refused.push(spec.path);
         let line = format!("{}={asked}", crate::disk::drive_key(spec.drive));
         let line = crate::outside_drives::shown(&line);
         let file = crate::config::host_code().file;
@@ -1657,15 +1668,21 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
              {line}"
         ));
     }
+    Err(format!("{refused}.\r\n{}", other_folders(cpu)))
+}
+
+/// How the player gives the machine a folder that a batch file or a
+/// program couldn't use.
+pub(crate) fn other_folders(cpu: &Cpu) -> String {
     let window = match &cpu.startup.settings_key {
         None => "the settings window".to_string(),
         Some(key) => format!("the settings window ({key})"),
     };
-    Err(format!(
-        "{refused}.\r\nBatch files, and what is typed once a program has run, can mount only\r\n\
+    format!(
+        "Batch files, and what is typed once a program has run, can use only\r\n\
          what is in those folders. To use another one, open\r\n\
          {window}: Drives, then \"+ Mount a drive\"."
-    ))
+    )
 }
 
 fn mount(cpu: &mut Cpu, spec: MountSpec) {

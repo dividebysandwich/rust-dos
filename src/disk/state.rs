@@ -99,7 +99,6 @@ impl DiskController {
             // theirs.
             guard: _,
             foreign_state: _,
-            hidden_links: _,
             // Made again from the drives as they are mounted.
             media: _,
             // Read again from the host folders.
@@ -242,7 +241,7 @@ impl DiskController {
                     let opts = mount.map(|m| m.opts.clone()).unwrap_or_default();
                     // The state names the image, as it does a drive's.
                     if self.foreign_state {
-                        self.guard.check_mount(&path, opts.clone()).ok()?;
+                        self.guard.check_mount(file.drive, &path, opts.clone()).ok()?;
                     }
                     let storage = Self::cd_out_of_drive(&path, &opts, self.cd_pregap).ok()?;
                     read.push((path.clone(), storage));
@@ -468,9 +467,9 @@ impl DiskController {
             // CUE sheet's track file gone, says it may have moved since the
             // save.
             let more_images = spec.opts.more_images.clone();
-            let opts = spec.opts.clone();
             if self.foreign_state {
-                self.guard.check_mount(&spec.path, spec.opts.clone()).map_err(|e| {
+                let checked = self.guard.check_mount(drive, &spec.path, spec.opts);
+                spec.opts = checked.map_err(|e| {
                     StateError::Media(format!(
                         "drive {name}: {e}. If you know this state, mount it in the settings \
                          window (Drives) and load again"
@@ -492,7 +491,6 @@ impl DiskController {
                 };
                 StateError::Media(format!("drive {} can't be mounted: {}{}", name, e, hint))
             })?;
-            self.guard.give_mount(&spec.path, &opts);
         }
         let no_image = || match &saved {
             Some(SavedDisk::Changes(path)) => StateError::Media(format!(

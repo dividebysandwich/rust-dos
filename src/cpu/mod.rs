@@ -2207,6 +2207,10 @@ impl Cpu {
     /// the box above its first prompt, then the startup's command lines
     /// and batch files.
     pub fn start_dos(&mut self) {
+        // The folder that was C: until the configuration's drives were
+        // mounted isn't the machine's.
+        self.bus.disk.forget_unmounted();
+        self.startup.refused.clear();
         self.load_shell();
         if self.post_mode != crate::post::PostMode::Off {
             // The box comes when the POST ends.

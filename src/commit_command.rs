@@ -13,6 +13,7 @@
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
 use crate::disk::drive_name;
+use crate::host_guard::{Actor, is_system};
 use crate::mount::{display_host_path, parse_drive_name};
 use crate::video::print_string;
 
@@ -69,6 +70,14 @@ fn commit(cpu: &mut Cpu, drive: u8) -> Result<String, String> {
         return Err(format!(
             "{} is in an archive, which can't be written",
             image.display()
+        ));
+    }
+    let system = || crate::config::resolved(&image).is_some_and(|image| is_system(&image));
+    if cpu.actor == Actor::Guest && !cpu.bus.disk.guard.is_anywhere() && system() {
+        return Err(format!(
+            "{} is a system that other games can use too.\r\nTo write the changes into it, \
+             start rust-dos again and type COMMIT\r\nbefore a program runs",
+            display_host_path(&image)
         ));
     }
     let info = cpu.bus.disk.drive_info(drive);

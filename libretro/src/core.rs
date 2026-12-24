@@ -197,6 +197,7 @@ impl Core {
             cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess, phonebook, print_command, open_with and mt32lib aren't used", base.file.display()));
         }
         let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
+        let own_base = own_file.is_some();
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
         rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
@@ -279,6 +280,7 @@ impl Core {
                 cpu,
                 dirs,
                 base,
+                own_base,
                 options,
                 overlay: plan.overlay.clone(),
                 profile: plan.profile.clone(),
@@ -351,7 +353,10 @@ impl Core {
         notes.extend(rust_dos::boot::drive_c_note(&m.cpu.bus.disk));
         // A reboot runs the commands again, the game a profile starts not.
         let mut commands = vec![
-            StartupItem::HostLines(m.base.config().autoexec.clone()),
+            match m.own_base {
+                true => StartupItem::HostLines(m.base.config().autoexec.clone()),
+                false => StartupItem::Lines(m.base.config().autoexec.clone()),
+            },
             StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
         ];
         if plan.profile.is_none() {
@@ -366,6 +371,16 @@ impl Core {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {
                 m.choose = Some(profile.id.clone());
+                // The frontend can load a state of the game before that.
+                let home = content::home();
+                let (base, dir) = (&m.settings, &profile.dir);
+                let id = &profile.id;
+                let prepared =
+                    rust_dos::games::prepare(id, base, &profile.text, dir, home.as_deref());
+                if let Ok(mut prepared) = prepared {
+                    rust_dos::games::set_saves_overlays(&mut prepared, id, &m.dirs.saves());
+                    m.cpu.bus.disk.guard.give_drives(&prepared.drives);
+                }
             } else if let Err(e) = m.start_game(&profile.id, &profile.text, &profile.dir) {
                 m.warn(&e);
                 m.notices.push(e);

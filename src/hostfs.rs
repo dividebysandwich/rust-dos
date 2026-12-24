@@ -229,7 +229,13 @@ pub fn is_share(path: &Path) -> bool {
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return false;
     };
-    !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    match prefix.kind() {
+        Prefix::Disk(_) | Prefix::VerbatimDisk(_) => false,
+        // A disk of this computer without a letter, as one that is mounted
+        // in a folder can be.
+        Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
+        _ => true,
+    }
 }
 
 /// The computer and the share that `path` is on.

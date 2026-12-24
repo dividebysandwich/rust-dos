@@ -18,6 +18,7 @@
 
 use crate::cpu::Cpu;
 use crate::disk::{DRIVE_SLOTS, drive_key};
+use crate::host_guard::HostGuard;
 use crate::savestate::media::{self, FileEntry, Medium};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -438,10 +439,16 @@ pub fn plan(
 
 /// The files `walk` would find on the drive whose overlay the state
 /// carries: those of the folder `below` with the copy `side`'s changes.
-pub fn shown_files(below: &Path, side: &Path, state: &Path) -> Option<Vec<FileEntry>> {
-    let overlay = crate::overlay::Overlay::new(
-        Box::new(crate::overlay::Folder::new(below.to_path_buf(), crate::host_guard::HostGuard::of(below))),
+pub fn shown_files(
+    below: &Path,
+    side: &Path,
+    state: &Path,
+    guard: &HostGuard,
+) -> Option<Vec<FileEntry>> {
+    let overlay = crate::overlay::Overlay::guarded(
+        Box::new(crate::overlay::Folder::new(below.to_path_buf(), guard.clone())),
         Some(side.to_path_buf()),
+        guard.clone(),
     );
     // A layer is this thread's alone (hostfs.rs), as a drive's is.
     #[allow(clippy::arc_with_non_send_sync)]

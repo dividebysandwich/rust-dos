@@ -86,6 +86,9 @@ impl Folder {
     /// The host path of `path`, unless it leads through such a link. A path
     /// is asked for once the folders on it were listed (`read_dir`).
     fn at(&self, path: &str) -> io::Result<PathBuf> {
+        if path.is_empty() {
+            return Ok(self.dir.clone());
+        }
         let hidden = self.hidden.borrow();
         if !hidden.is_empty() {
             let folded = fold(path);
@@ -93,9 +96,11 @@ impl Folder {
             for end in ends {
                 let part = &folded[..end];
                 let alias = part.rsplit('/').next().is_some_and(|name| name.contains('~'));
-                if hidden.contains(part)
-                    || (alias && self.guard.link_leaves(&join(&self.dir, &path[..end])))
-                {
+                let leaves = || {
+                    let link = join(&self.dir, &path[..end]);
+                    std::fs::symlink_metadata(&link).is_ok() && self.guard.link_leaves(&link)
+                };
+                if hidden.contains(part) || (alias && leaves()) {
                     return Err(not_found());
                 }
             }
@@ -141,7 +146,7 @@ pub struct Overlay {
     lower: Box<dyn Lower>,
     /// Where the changes go; None keeps the drive as it is below, and
     /// refuses writes.
-    upper: Option<PathBuf>,
+    upper: Option<Folder>,
     /// The paths below that were deleted, and everything in them, by
     /// `fold`, each with the spelling it was deleted by (`below`), which
     /// the list keeps.
@@ -221,6 +226,16 @@ impl Overlay {
     /// The overlay of `lower` with the changes in `upper`, which is made
     /// if it isn't there.
     pub fn new(lower: Box<dyn Lower>, upper: Option<PathBuf>) -> io::Result<Overlay> {
+        Self::guarded(lower, upper, HostGuard::default())
+    }
+
+    /// `new` for a machine: `guard` says which links in `upper`, which can
+    /// come with a game, are followed.
+    pub fn guarded(
+        lower: Box<dyn Lower>,
+        upper: Option<PathBuf>,
+        guard: HostGuard,
+    ) -> io::Result<Overlay> {
         let mut deleted = BTreeMap::new();
         if let Some(dir) = &upper {
             hostfs::create_dir_all(dir)?;
@@ -231,14 +246,16 @@ impl Overlay {
         }
         Ok(Overlay {
             lower,
-            upper,
+            upper: upper.map(|dir| Folder::new(dir, guard)),
             deleted: RefCell::new(deleted),
             above: RefCell::default(),
         })
     }
 
+    /// The upper folder's path for `path`; None without an upper folder,
+    /// and for one behind a link in it that isn't followed.
     fn upper_path(&self, path: &str) -> Option<PathBuf> {
-        self.upper.as_ref().map(|dir| join(dir, path))
+        self.upper.as_ref()?.at(path).ok()
     }
 
     /// The upper folder's path for `path`, to write: an error when there
@@ -497,17 +514,18 @@ impl Overlay {
                     .filter(|listed| shown(&listed.name)),
             );
         }
-        if let Some(dir) = self
-            .upper_path(path)
+        if let Some(folder) = self
+            .upper
+            .as_ref()
             .filter(|_| above.is_some_and(|m| m.is_dir))
         {
-            for entry in hostfs::read_dir(dir)? {
+            for entry in folder.read_dir(path)? {
                 if path.is_empty() && entry.name == DELETED {
                     continue;
                 }
                 let upper = entry.name.to_string_lossy().to_lowercase();
                 names.retain(|listed| listed.name.to_string_lossy().to_lowercase() != upper);
-                names.push(Listed { name: entry.name, is_dir: entry.is_dir, len: entry.len });
+                names.push(entry);
             }
         }
         Ok(names)

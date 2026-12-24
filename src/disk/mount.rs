@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::diskio::CdPregap;
+use crate::host_guard::HostGuard;
 
 impl DiskController {
     // ========================================================================
@@ -25,6 +26,22 @@ impl DiskController {
     /// (`numbered_drive`) takes floppy or hard disk images whatever is on
     /// them.
     pub fn mount(
+        &mut self,
+        drive: u8,
+        path: &Path,
+        opts: MountOptions,
+        replace: bool,
+    ) -> Result<PathBuf, String> {
+        let mounted = self.mount_there(drive, path, opts.clone(), replace)?;
+        self.guard.mounted(drive, path, &opts);
+        // A link can lead to what the machine has now.
+        if self.guard.hides_links() {
+            self.host_dirs.forget();
+        }
+        Ok(mounted)
+    }
+
+    fn mount_there(
         &mut self,
         drive: u8,
         path: &Path,
@@ -76,7 +93,7 @@ impl DiskController {
                     _ => return Err(format!("{} isn't in {} with the first image", image.display(), canonical.display())),
                 }
             }
-            let o = Self::overlaid(Box::new(stack), canonical, upper)?;
+            let o = Self::overlaid(Box::new(stack), canonical, upper, &self.guard)?;
             for image in &mut more_images {
                 *image = o.layer.root().join(&*image);
             }
@@ -151,7 +168,8 @@ impl DiskController {
             && let Some(upper) = opts.overlay.as_ref().filter(|_| kind != DriveKind::CdRom && !opts.read_only)
         {
             let lower = Box::new(crate::overlay::Folder::new(canonical.clone(), self.guard.clone()));
-            overlaid = Some(Self::overlaid(lower, canonical.clone(), Some(upper.clone()))?);
+            let upper = Some(upper.clone());
+            overlaid = Some(Self::overlaid(lower, canonical.clone(), upper, &self.guard)?);
         }
         let root = in_archive.unwrap_or_else(|| overlaid.as_ref().map_or_else(|| canonical.clone(), |o| o.layer.root().to_path_buf()));
         // An archive without the folder for its changes can't be written.
@@ -180,8 +198,13 @@ impl DiskController {
     /// with the changes in `upper`, as a layer. Layers are the thread's
     /// own (`hostfs`), so theirs needn't be Send.
     #[allow(clippy::arc_with_non_send_sync)]
-    fn overlaid(lower: Box<dyn crate::overlay::Lower>, display: PathBuf, upper: Option<PathBuf>) -> Result<Overlaid, String> {
-        let overlay = crate::overlay::Overlay::new(lower, upper.clone())
+    fn overlaid(
+        lower: Box<dyn crate::overlay::Lower>,
+        display: PathBuf,
+        upper: Option<PathBuf>,
+        guard: &HostGuard,
+    ) -> Result<Overlaid, String> {
+        let overlay = crate::overlay::Overlay::guarded(lower, upper.clone(), guard.clone())
             .map_err(|e| format!("{}: {}", upper.as_deref().unwrap_or(Path::new("")).display(), e))?;
         Ok(Overlaid { layer: hostfs::add_layer(std::sync::Arc::new(overlay)), lower: display, upper })
     }
@@ -222,6 +245,33 @@ impl DiskController {
         let floppy = found == ImageKind::Floppy || drive < FLOPPY_DRIVES;
         let name = path.display().to_string();
         Self::fat_storage(drive, found, &name, || Self::open_disk(path, floppy, opts))
+    }
+
+    /// Whether the image at `path` is a floppy's as `drive` has it.
+    pub(crate) fn is_floppy_for(drive: u8, path: &Path, opts: &MountOptions) -> bool {
+        match diskimage::detect(path, opts.kind) {
+            Ok(ImageKind::Floppy) => true,
+            Ok(ImageKind::Cd) | Err(_) => false,
+            Ok(_) => drive_number(drive).unwrap_or(drive) < FLOPPY_DRIVES,
+        }
+    }
+
+    /// Whether what `drive` writes goes into the image at `path` itself
+    /// (`open_disk`), and not into a delta file.
+    pub(crate) fn writes_image(drive: u8, path: &Path, opts: &MountOptions) -> bool {
+        if opts.overlay.is_some() || matches!(diskimage::detect(path, opts.kind), Ok(ImageKind::Cd)) {
+            return false;
+        }
+        if Self::is_floppy_for(drive, path, opts) {
+            return true;
+        }
+        // Its notes are for the mount itself.
+        let notes = crate::diskdelta::take_notes();
+        let opts = MountOptions { in_place: false, ..opts.clone() };
+        let beside = Self::default_delta(path, &opts);
+        let _ = crate::diskdelta::take_notes();
+        notes.into_iter().for_each(crate::diskdelta::note);
+        beside.is_none()
     }
 
     /// The floppy or hard disk image at `path`, its changes in a delta
@@ -432,7 +482,8 @@ impl DiskController {
         let archive = match crate::archive::split(path) {
             Some((archive, inner)) if !hostfs::exists(path) => {
                 let stack = crate::archive::open(&archive)?;
-                Some((Self::overlaid(Box::new(stack), archive, None)?, inner))
+                let guard = HostGuard::default();
+                Some((Self::overlaid(Box::new(stack), archive, None, &guard)?, inner))
             }
             _ => None,
         };
@@ -679,7 +730,15 @@ impl DiskController {
     /// Leave C: empty and read-only. DOS always has a C: drive.
     pub fn empty_drive_c(&mut self) {
         self.release_drive_files(DRIVE_C);
+        self.guard.unmounted(DRIVE_C);
         self.drives[DRIVE_C as usize] = Some(Self::memory_drive(MemFs::new(), ""));
+    }
+
+    /// Only what is mounted now is the machine's (`HostGuard`).
+    pub fn forget_unmounted(&mut self) {
+        self.guard.forget_unmounted();
+        // Listings from before can show what a link led to.
+        self.host_dirs.forget();
     }
 
     /// Unmount `drive`, closing its open files, except those on a CD image
@@ -696,6 +755,7 @@ impl DiskController {
             ));
         }
         self.release_drive_files(drive);
+        self.guard.unmounted(drive);
         self.drives[drive as usize] = None;
         if self.current_drive == drive {
             self.current_drive = DRIVE_C;

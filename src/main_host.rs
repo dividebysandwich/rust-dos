@@ -508,7 +508,10 @@ impl MainHost<'_, '_> {
                         let side = savestate::overlays::carried(path, media, &saved.drive);
                         let (Some(side), Some(below)) = (side, &saved.folder) else { continue };
                         if let Some(medium) = now.iter_mut().find(|m| m.drive == saved.drive) {
-                            medium.files = savestate::overlays::shown_files(std::path::Path::new(below), &side, path);
+                            let below = std::path::Path::new(below);
+                            let guard = &self.cpu.bus.disk.guard;
+                            medium.files =
+                                savestate::overlays::shown_files(below, &side, path, guard);
                         }
                     }
                 }

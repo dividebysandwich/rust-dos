@@ -311,6 +311,8 @@ pub struct Startup {
     /// name, or None if `[hotkeys]` leaves it without one. Ctrl+F12 unless
     /// the front end says otherwise.
     pub settings_key: Option<String>,
+    /// What C:\AUTOEXEC.BAT couldn't mount (`command::check_mount`).
+    pub refused: Vec<std::path::PathBuf>,
     /// The key of the list of the hotkeys, which the box names, or None
     /// where the front end has no such list (the libretro core) or
     /// `[hotkeys]` leaves it without a key.
@@ -324,6 +326,7 @@ impl Default for Startup {
             update: None,
             commands: Vec::new(),
             settings_key: Some("Ctrl+F12".to_string()),
+            refused: Vec::new(),
             help_key: None,
         }
     }

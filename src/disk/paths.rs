@@ -652,7 +652,7 @@ impl DiskController {
     pub(super) fn host_names(&self, dir: &Path) -> std::io::Result<Vec<String>> {
         let mut names: Vec<String> = hostfs::read_dir(dir)?
             .into_iter()
-            .filter(|entry| !entry.is_link || self.follows(&entry.path))
+            .filter(|entry| !entry.is_link || !self.guard.link_leaves(&entry.path))
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| !host_private(name))
             .collect();
@@ -660,37 +660,18 @@ impl DiskController {
         Ok(names)
     }
 
-    /// Whether the link `path` is followed: one that leads out of what the
-    /// machine was given isn't, and the log says so.
-    fn follows(&self, path: &Path) -> bool {
-        let key = PathBuf::from(path.to_string_lossy().to_lowercase());
-        let mut hidden = self.hidden_links.borrow_mut();
-        if !self.guard.link_leaves(path) {
-            hidden.remove(&key);
-            return true;
-        }
-        if hidden.insert(key) {
-            let shown = crate::mount::display_host_path(path);
-            self.note_listing(format!(
-                "[DISK] Warning: the link {shown} leads outside the folders this machine was \
-                 given, so it isn't followed. Mounting the folder it leads to, or guest_mounts=\
-                 anywhere, allows it"
-            ));
-        }
-        false
-    }
-
     /// Whether `part` in the folder `dir`, which no entry matches, is a
-    /// link that isn't followed (`follows`), by its name or by the short
-    /// name that the host has for it.
+    /// link that isn't followed (`HostGuard::link_leaves`), by its name or
+    /// by the short name that the host has for it.
     fn is_hidden_link(&self, dir: &Path, part: &str) -> bool {
-        let hidden = self.hidden_links.borrow();
-        if hidden.is_empty() {
+        if !self.guard.hides_links() {
             return false;
         }
         let path = dir.join(part);
-        let key = PathBuf::from(path.to_string_lossy().to_lowercase());
-        hidden.contains(&key) || (part.contains('~') && self.guard.link_leaves(&path))
+        // A new file can have a `~` in its name too.
+        let there = || std::fs::symlink_metadata(&path).is_ok();
+        self.guard.is_hidden_link(&path)
+            || (part.contains('~') && there() && self.guard.link_leaves(&path))
     }
 
     /// Keep `line`, a warning about a host folder a call couldn't list or
@@ -707,7 +688,9 @@ impl DiskController {
 
     /// The warnings `note_listing` kept since this was last called.
     pub fn take_listing_notes(&self) -> Vec<String> {
-        self.listing_notes.take()
+        let mut notes = self.listing_notes.take();
+        notes.extend(self.guard.take_notes());
+        notes
     }
 
     /// The entries of the host folder `dir`, and the one named `name`
