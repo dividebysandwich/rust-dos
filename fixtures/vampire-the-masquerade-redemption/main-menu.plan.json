@@ -1,6 +1,7 @@
 {
  "cycles": 300000,
  "start_time": "2000-07-01 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "installed",
@@ -29,7 +30,23 @@
  },
  "stops": [
   {
-   "ms": 14000,
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "films",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "films",
+    "ms": 12000,
+    "limit_ms": 80000
+   },
    "shot": "film",
    "input": [
     {
@@ -39,16 +56,30 @@
    ]
   },
   {
-   "ms": 20000,
+   "after": {
+    "wait": "films",
+    "ms": 18000,
+    "limit_ms": 90000
+   },
    "input": [
     {
      "type": "key",
      "key": "esc"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "9151531f6ac38673a907831e",
+     "label": "menu",
+     "timeout_ms": 60000
     }
    ]
   },
   {
-   "ms": 32000,
+   "after": {
+    "wait": "menu",
+    "ms": 3000,
+    "limit_ms": 160000
+   },
    "shot": "key-box"
   }
  ]

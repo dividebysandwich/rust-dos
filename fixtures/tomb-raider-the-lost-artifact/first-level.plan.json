@@ -1,6 +1,7 @@
 {
  "cycles": 300000,
  "start_time": "2000-04-01 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "installed",
@@ -29,7 +30,22 @@
  },
  "stops": [
   {
-   "ms": 14000,
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "cabffab937090a994b3648c5",
+     "label": "settings",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "settings",
+    "ms": 1000,
+    "limit_ms": 45000
+   },
    "shot": "setup",
    "input": [
     {
@@ -37,30 +53,49 @@
      "action": "click",
      "x": 496,
      "y": 478
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "films",
+     "timeout_ms": 40000
     }
    ]
   },
   {
-   "ms": 24000,
+   "after": {
+    "wait": "films",
+    "ms": 10000,
+    "limit_ms": 99000
+   },
    "shot": "film",
    "input": [
     {
      "type": "key",
-     "key": "esc"
-    }
-   ]
-  },
-  {
-   "ms": 31000,
-   "input": [
+     "key": "esc",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00481DD6",
+     "code": "8B D8 83 FB FF 75 23 8B",
+     "label": "title",
+     "timeout_ms": 60000
+    },
     {
      "type": "key",
-     "key": "esc"
+     "key": "esc",
+     "action": "up"
     }
    ]
   },
   {
-   "ms": 40000,
+   "after": {
+    "wait": "title",
+    "ms": 7000,
+    "limit_ms": 170000
+   },
    "shot": "title",
    "input": [
     {
@@ -81,16 +116,37 @@
     },
     {
      "type": "key",
-     "key": "enter"
+     "key": "enter",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00481DD6",
+     "code": "8B D8 83 FB FF 75 23 8B",
+     "label": "level",
+     "timeout_ms": 60000
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "up"
     }
    ]
   },
   {
-   "ms": 70000,
+   "after": {
+    "wait": "level",
+    "ms": 15000,
+    "limit_ms": 250000
+   },
    "shot": "flyby"
   },
   {
-   "ms": 95000,
+   "after": {
+    "wait": "level",
+    "ms": 45000,
+    "limit_ms": 280000
+   },
    "shot": "level",
    "input": [
     {
@@ -108,7 +164,11 @@
    ]
   },
   {
-   "ms": 102000,
+   "after": {
+    "wait": "level",
+    "ms": 52000,
+    "limit_ms": 287000
+   },
    "input": [
     {
      "type": "key",
@@ -127,7 +187,11 @@
    ]
   },
   {
-   "ms": 107000,
+   "after": {
+    "wait": "level",
+    "ms": 57000,
+    "limit_ms": 292000
+   },
    "shot": "sign",
    "input": [
     {
@@ -188,11 +252,19 @@
    ]
   },
   {
-   "ms": 116000,
+   "after": {
+    "wait": "level",
+    "ms": 66000,
+    "limit_ms": 301000
+   },
    "shot": "climb"
   },
   {
-   "ms": 121000,
+   "after": {
+    "wait": "level",
+    "ms": 71000,
+    "limit_ms": 306000
+   },
    "shot": "wall",
    "input": [
     {
@@ -208,7 +280,11 @@
    ]
   },
   {
-   "ms": 125000,
+   "after": {
+    "wait": "level",
+    "ms": 75000,
+    "limit_ms": 310000
+   },
    "shot": "yard",
    "input": [
     {
@@ -218,7 +294,11 @@
    ]
   },
   {
-   "ms": 128000,
+   "after": {
+    "wait": "level",
+    "ms": 78000,
+    "limit_ms": 313000
+   },
    "shot": "inventory"
   }
  ]
