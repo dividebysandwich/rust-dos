@@ -989,11 +989,11 @@ one's, in emulated time:
   built-in Windows, a DirectDraw flip on `svga_s3` and `svga_s3virge`
   always waits for it, also with DDFLIP_NOVSYNC, as on the real cards.
   Under `auto`, or with the cap at that rate or above it, the cap holds
-  none of its frames. With a number below it, the frame waits for its turn and then for a retrace,
-  and shows at the retrace nearest its turn, which may be up to half a
-  retrace before it, and counts at its turn: a cap of 30 on a 60 Hz
-  display shows every other retrace, though the display's rate is never
-  exactly 60.
+  none of its frames. With a number below it, the frame waits for its turn
+  and then for a retrace, and shows at the retrace nearest its turn, which
+  may be up to half a retrace before it, and counts at its turn: a cap of
+  30 on a 60 Hz display shows every other retrace, though the display's
+  rate is never exactly 60.
 
 The cap counts in the machine's emulated time only: its turns, the time
 a frame comes and the time a held frame waits for. While a frame waits,

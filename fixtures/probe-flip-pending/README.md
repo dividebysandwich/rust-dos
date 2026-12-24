@@ -190,15 +190,16 @@ one:
   the program asked before it or not, and whatever it asked. The flip is
   done sooner only for a call that waits as the retrace goes by, or for a
   program that asks without a pause (part 12). I take it that the driver
-  has to look during the retrace, and finds the flip done when it looks
-  again after it. The probe has no round with those two calls alone.
+  has to look before the retrace and in it: a `Lock` that begins to wait in
+  the retrace waits a whole frame (part 8), and with 0.1 ms between two
+  calls, no more than one of them can be in it.
 - **A wait that began at a frame's start** ends after the retrace has: the
   next one's end is a whole frame away. The next retrace begins 16.36 ms
   after the frame does and ends 0.07 ms later, and `Lock`, `Blt` and a flip
   that wait take 16.44 ms.
 - **A flip of a chain in system memory** takes 35.7 ms wherever in the
   frame it is made, and leaves nothing pending: `GetFlipStatus`, `Lock` and
-  `Blt` of both buffers go through at once, and so does the next flip.
+  `Blt` of both buffers go through at once, and the next flip isn't refused.
 
 `results-virge-86box-rest.txt` and `results-virge-86box-rest-rgb.txt` have
 part 12, for the S3 cards only:
@@ -207,8 +208,8 @@ part 12, for the S3 cards only:
   after 7.7 to 9.5 ms on average, so with the retrace and not after a whole
   frame. With 0.1 ms between two calls it is 9.4 to 11.3 ms: some rounds
   miss the retrace.
-- **Releasing the chain waits for the flip,** and the new chain's back
-  buffer is held at once.
+- **Releasing the chain and making a new one** waits for the flip, and the
+  new chain's back buffer is held at once.
 - **`Clear` of the Z buffer alone** doesn't wait for a flip.
 
 **The Trio64 does as the ViRGE does with one back buffer.** Parts 8 to 12
@@ -267,17 +268,24 @@ still does otherwise:
 - The S3 makes some flips that the real cards refuse. With none pending, one
   that doesn't wait is made in the retrace, and holds its buffer for a frame
   from there, where the real cards refuse it 24 times of 24 and hold
-  nothing. It is made right after a blit or a `Clear` too (refused 24 of
-  24), after a scene (21 of 24 on the ViRGE) and after a mode change. One
-  with `DDFLIP_WAIT` in the retrace returns at once, not as it ends.
+  nothing. It is made right after a `Blt` or a `Clear` too (refused 24 of
+  24), after `BltFast` (12 to 19 of 24), after a scene (21 of 24 on the
+  ViRGE) and after a mode change. One with `DDFLIP_WAIT` in the retrace
+  returns at once, not as it ends.
 - While another thread's `Lock` waits on the S3, a flip that doesn't wait is
   refused, and one that does can go first. The `Lock` then waits for that
   flip as well, for up to two frames.
 - A flip of a chain in system memory returns at once, and the next one waits
   until the display has shown it. That pace is the emulator's own: the real
   cards take 35.7 ms for each, whatever the display does.
-- Releasing a chain on the S3 doesn't wait for its flip, and the new
-  chain's back buffer isn't held.
+- Releasing a chain on the S3 doesn't wait for its flip. A flip of the new
+  chain is refused as on the real cards, but the buffer held is the one in
+  the old one's place: after an odd number of flips the new front buffer,
+  and not the back one.
+- A program that asks for the S3's flip over and over from within the
+  retrace, and not before it, gets through as that ends. On the real cards
+  I expect that to take a whole frame, as a `Lock` that waits from there
+  does.
 - The retrace is longer here: the S3 at 800x600 has 0.7 ms from its start to
   the next picture, and 86Box 0.07 ms. So a program that asks for a flip
   with pauses finds the retrace more often.

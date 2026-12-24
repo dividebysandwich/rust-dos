@@ -149,27 +149,30 @@ pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
 /// Until when a call that waits for the last flip waits, where that is to
 /// show until `until`. S3's drivers find a flip done a frame after it was
 /// made, or as a retrace ends that they have seen (`flip_refused`), which a
-/// call that waits from before the retrace does.
+/// call that waits from before the retrace does. With none pending the wait
+/// is for another card's swap or for the display (`picture_pending`).
 pub fn flip_awaited(cpu: &mut Cpu, until: u64) -> u64 {
     if !flips_as_s3(cpu) {
         return until;
     }
+    let Some((offset, end)) = leaving(cpu) else {
+        return until;
+    };
     let (timing, now) = timing(cpu);
     let next = timing.next_display(now);
     if timing.next_retrace(now) >= next {
         return until;
     }
-    if let Some((offset, end)) = leaving(cpu) {
-        *state(cpu).display.leaving = (offset, end.min(next));
-    }
+    *state(cpu).display.leaving = (offset, end.min(next));
     until.min(next + crate::timer::PICTURE_TAKEN_NS)
 }
 
-/// A call was refused for the last flip. S3's drivers see the retrace that
-/// goes by as they look, and find the flip done as it ends. So a program
-/// that asks over and over gets through then, while one that asks before the
-/// retrace and next in it or after it is refused a whole frame
-/// (`fixtures/probe-flip-pending`, parts 11 and 12).
+/// A call was refused for the last flip. S3's drivers let a program that
+/// asks over and over through as the retrace ends, and one that asks before
+/// the retrace and next after it only a whole frame after the flip
+/// (`fixtures/probe-flip-pending`, parts 11 and 12). So a call in the
+/// retrace is what lets the flip be done as that ends. A program that asks
+/// for the first time in it goes on sooner here than on the cards.
 pub fn flip_refused(cpu: &mut Cpu) {
     if !flips_as_s3(cpu) {
         return;
