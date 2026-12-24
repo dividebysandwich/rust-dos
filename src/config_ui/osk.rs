@@ -26,6 +26,7 @@ use super::pad::{HOLD, REPEAT_DELAY, REPEAT_EVERY};
 use crate::keylayout::{self, Mods, Typed};
 use crate::padmap::input_bit;
 use crate::video::{CP437, Frame};
+use std::ops::Range;
 use std::time::Instant;
 
 /// What a key on the keyboard is.
@@ -355,6 +356,9 @@ pub struct Osk {
     layout: Option<&'static keylayout::Layout>,
     /// Where the last frame drew each key.
     hits: Vec<Drawn>,
+    /// Where the last frame drew the panel around them, in the same
+    /// pixels: columns and rows.
+    panel: Option<(Range<i32>, Range<i32>)>,
     /// How many frame pixels each of its pixels took when it was last
     /// drawn (`draw`), 0 before that.
     zoom: usize,
@@ -373,6 +377,7 @@ impl Osk {
         if !open {
             self.latched = 0;
             self.hits.clear();
+            self.panel = None;
             self.release(&mut out);
         }
         out
@@ -583,6 +588,15 @@ impl Osk {
         self.open && self.key_at(at).is_some()
     }
 
+    /// Whether frame pixel `at` is on the open keyboard's panel, on a key
+    /// or between them.
+    pub fn covers(&self, (x, y): (i32, i32)) -> bool {
+        let zoom = self.zoom.max(1) as i32;
+        let (x, y) = (x.div_euclid(zoom), y.div_euclid(zoom));
+        let panel = self.panel.as_ref().filter(|_| self.open);
+        panel.is_some_and(|(columns, rows)| columns.contains(&x) && rows.contains(&y))
+    }
+
     /// A click or a tap on frame pixel `at` goes down (the key under it
     /// goes down, and is selected) or up (the key a click holds goes up).
     pub fn click(&mut self, at: (i32, i32), down: bool, target: Target) -> Vec<Out> {
@@ -618,6 +632,7 @@ impl Osk {
     pub fn draw(&mut self, frame: &mut Frame, zoom: usize) {
         self.zoom = zoom.max(1);
         self.hits.clear();
+        self.panel = None;
         if self.open {
             super::draw::zoomed(frame, self.zoom, |frame| self.draw_keys(frame));
         }
@@ -637,6 +652,10 @@ impl Osk {
         let margin = if height >= (rows + 2) * cell_h { cell_h } else { 0 };
         let y = if self.top { margin } else { height - rows * cell_h - margin };
         let at = Layout { x, y, cell_h, cols, rows };
+        self.panel = Some((
+            x as i32..(x + cols * 8) as i32,
+            y as i32..(y + rows * cell_h) as i32,
+        ));
         let mut g = Grid::new(cols, rows);
         g.line(0, 0xDA, 0xC4, 0xBF, draw::BORDER);
         g.line(rows - 1, 0xC0, 0xC4, 0xD9, draw::BORDER);
@@ -1089,6 +1108,23 @@ mod tests {
         assert!(!osk.hit((drawn.left + 2, drawn.top + 2)));
         let down = osk.click(point, true, Target::Machine);
         assert_eq!(down, vec![Out::Key { scan: 0x1E, extended: false, down: true }]);
+    }
+
+    #[test]
+    fn the_panel_covers_what_is_between_its_keys() {
+        let (mut osk, _) = opened();
+        assert!(!osk.covers((320, 390)), "not drawn yet");
+        let mut frame = Frame::new(1024, 768);
+        osk.draw(&mut frame, 2);
+        let left = osk.hits.iter().map(|d| d.left).min().unwrap();
+        let top = osk.hits.iter().map(|d| d.top).min().unwrap();
+        // The border left of the keys and the title row above them.
+        for at in [((left - 2) * 2, (top + 2) * 2), ((left + 2) * 2, (top - 2) * 2)] {
+            assert!(osk.covers(at) && !osk.hit(at), "{at:?}");
+        }
+        assert!(!osk.covers((left * 2, 10)), "the game above it");
+        osk.set_open(false);
+        assert!(!osk.covers(((left + 2) * 2, (top + 2) * 2)), "closed");
     }
 
     #[test]

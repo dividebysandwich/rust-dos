@@ -769,6 +769,56 @@ fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
     stop();
 }
 
+/// RetroArch on Android reports a finger that slides in from the black
+/// border as pressed once it is in the picture, and that clicked at the
+/// picture's edge.
+#[test]
+fn a_finger_that_slides_into_the_picture_does_not_click() {
+    let dir = scratch("direct-touch-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let pointer = |id, value| set_input(0, RETRO_DEVICE_POINTER, 0, id, value);
+    // On the border for a few frames first, then straight down inside.
+    for (border, clicked) in [(5, 0), (0, 1)] {
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 1);
+        run(border);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 1);
+        run(15);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 0);
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 0);
+        run(15);
+        assert_eq!(mouse_seen().0, clicked, "{border} frames on the border");
+    }
+    stop();
+}
+
+/// Direct touch replaces the right stick's mouse on a port played as
+/// keyboard too: R2, that mouse's left button, still clicked there.
+#[test]
+fn direct_touch_replaces_the_right_stick_s_mouse_on_a_port_as_keyboard() {
+    let dir = scratch("direct-touch-stick");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    for (direct_touch, clicked) in [("off", 1), ("on", 0)] {
+        let options = [
+            ("rust_dos_direct_touch", direct_touch),
+            ("rust_dos_analog_mouse", "true"),
+        ];
+        start(&dir, &options);
+        assert!(load(Some(&dir.join("MOUSE.COM"))));
+        let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+        retro_set_controller_port_device(0, keys);
+        run(180);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 1);
+        run(12);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 0);
+        run(12);
+        assert_eq!(mouse_seen().0, clicked, "direct touch {direct_touch}");
+        stop();
+    }
+}
+
 /// A .dosz's DOS.YML: keys typed as it starts, and a gamepad mapping with
 /// an action wheel, on the port played as keyboard.
 #[test]

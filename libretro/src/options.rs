@@ -669,6 +669,12 @@ impl Values {
         self.get("analog_mouse") == Some("true")
     }
 
+    /// Whether a touch puts the pointer under the finger and clicks, in
+    /// place of the frontend's mouse and the right stick's.
+    pub fn direct_touch(&self) -> bool {
+        matches!(self.get("direct_touch"), Some("on" | "hidden"))
+    }
+
     /// The OS image to start games in.
     pub fn boot_os(&self) -> Option<&str> {
         self.get("boot_os").filter(|v| !v.is_empty() && *v != "none")
