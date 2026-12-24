@@ -91,6 +91,10 @@ pub static FILES: &[(&str, &[u8])] = &[];
 /// The directory on the drive that holds them.
 pub const DIR: &str = "ULTRASND";
 
+/// Where the Gravis installer puts the software: ULTRADIR without a drive
+/// for it.
+pub const INSTALLED: &str = "C:\\ULTRASND";
+
 /// Volume label of the drive.
 pub const LABEL: &str = "ULTRASND";
 

@@ -1967,6 +1967,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     Err(code) => {
                         // DOS/4GW looks for a DLL along the PATH so.
                         crate::voodoo::overlay::looked_for(cpu, &filename);
+                        crate::ultrasnd::looked_for(cpu, &filename);
                         cpu.set_ax(code as u16);
                         cpu.set_cpu_flag(CpuFlags::CF, true);
                     }
@@ -2459,6 +2460,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                             "[DOS] FindFirst/Next Failed: Pattern='{search_pattern}' Index={index} Error={code:02X}"
                         )
                     });
+                    if ah == 0x4E {
+                        crate::ultrasnd::looked_for(cpu, &search_pattern);
+                    }
                     cpu.set_reg16(Register::AX, code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }

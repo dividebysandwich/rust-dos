@@ -414,6 +414,7 @@ impl Bus {
             // header.
             tandy_mode: _,
             ultrasnd_drive: _,
+            ultrasnd_missing: _,
             ultrasnd_lacked: _,
             dos_version: _,
             ide_hard_disks: _,
@@ -884,6 +885,7 @@ impl Bus {
             disk_io,
             tandy_mode: _,
             ultrasnd_drive: _,
+            ultrasnd_missing: _,
             ultrasnd_lacked,
             dos_version: _,
             ide_hard_disks: _,

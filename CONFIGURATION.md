@@ -3011,7 +3011,8 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   in `ULTRASND.INI` in `ultradir`), `soundfont`, `gus`, `mt32`, `sc55`,
   `host`, or `none`. The built-in patches play even without the Ultrasound
   (`gus=false`) unless `gusdrive` is `none`. When the SoundFont can't be
-  loaded, the patches play instead. A build without the built-in patches
+  loaded, the patches play instead, and with `gus`, a SoundFont that is set
+  plays where there are no patches. A build without the built-in patches
   falls back to the system's General MIDI SoundFont, such as those of
   Debian's packages `timgm6mb-soundfont` and `fluid-soundfont-gm`.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by

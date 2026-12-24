@@ -86,7 +86,7 @@ impl GusConfig {
         match (&self.ultradir, self.drive) {
             (Some(dir), _) => dir.clone(),
             (None, Some(drive)) => format!("{}:\\{}", (b'A' + drive) as char, builtin::DIR),
-            (None, None) => "C:\\ULTRASND".to_string(),
+            (None, None) => builtin::INSTALLED.to_string(),
         }
     }
 

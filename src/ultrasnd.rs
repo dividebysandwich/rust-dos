@@ -7,10 +7,11 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use crate::disk::{DiskController, FileData};
 use crate::gus::GusConfig;
-use crate::gus::builtin::{DIR, FILES};
+use crate::gus::builtin::{DIR, FILES, INSTALLED};
 use crate::gus::patch::{PatchBank, PatchFile};
 use crate::memfs::{Bytes, Fetched, MemFs, Node};
 
@@ -21,14 +22,37 @@ const FOLDER: &str = "ultrasnd";
 /// How deep the folders in it are followed.
 const DEEPEST: usize = 4;
 
-/// Where the user's own software goes, there or not.
-pub fn user_folder() -> Option<PathBuf> {
+/// Directories a frontend adds to the search, such as a libretro
+/// frontend's system directory.
+static SEARCH_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Look for the user's own software in `dir` too, before rust-dos's
+/// directory.
+pub fn add_search_dir(dir: PathBuf) {
+    let mut dirs = SEARCH_DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    if !dirs.contains(&dir) {
+        dirs.push(dir);
+    }
+}
+
+/// Where the user's own software may be, there or not: in the frontend's
+/// directories, then in rust-dos's.
+fn user_folders() -> Vec<PathBuf> {
+    let mut dirs = SEARCH_DIRS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     #[cfg(not(test))]
-    let dir = crate::config::user_dir();
+    dirs.extend(crate::config::user_dir());
     // Not the developer's own, whose files would change the tests.
     #[cfg(test)]
-    let dir = Some(tests::user_dir());
-    dir.map(|dir| dir.join(FOLDER))
+    dirs.push(tests::user_dir());
+    dirs.into_iter().map(|dir| dir.join(FOLDER)).collect()
+}
+
+/// Where to put the user's own software.
+pub fn user_folder() -> Option<PathBuf> {
+    user_folders().into_iter().next()
 }
 
 /// The entry `name` of the host folder `dir`, in any case.
@@ -40,19 +64,70 @@ fn entry(dir: &Path, name: &str) -> Option<PathBuf> {
         .map(|e| e.path())
 }
 
-/// The user's own software: its folder and its `ULTRASND.INI`, without
-/// which nothing says what the patches are.
-fn users() -> Option<(PathBuf, PathBuf)> {
-    let dir = user_folder()?;
-    let ini = entry(&dir, "ULTRASND.INI").filter(|ini| ini.is_file())?;
-    Some((dir, ini))
+/// The user's own software.
+struct Own {
+    folder: PathBuf,
+    /// The text of its `ULTRASND.INI`.
+    ini: String,
+    /// The folder with the patches of the General MIDI bank.
+    patches: PathBuf,
+}
+
+/// The user's own software: the first that is all there.
+fn own() -> Option<Own> {
+    user_folders().into_iter().find_map(own_in)
+}
+
+/// The software in the host folder `folder`, if it is all there:
+/// `ULTRASND.INI`, without which nothing says what the patches are, and
+/// patches.
+fn own_in(folder: PathBuf) -> Option<Own> {
+    let ini = std::fs::read(entry(&folder, "ULTRASND.INI")?).ok()?;
+    let ini = String::from_utf8_lossy(&ini).into_owned();
+    let named = PatchBank::patch_dir(&ini).unwrap_or_default();
+    let (patches, _) = patch_folder(&folder, &named);
+    let is_patch = |path: PathBuf| {
+        path.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pat"))
+    };
+    let mut files = std::fs::read_dir(&patches).ok()?.flatten();
+    files.any(|e| is_patch(e.path())).then_some(Own {
+        folder,
+        ini,
+        patches,
+    })
+}
+
+/// The folder in the user's software `folder` that `patch_dir`, a
+/// `PatchDir` of its `ULTRASND.INI`, names: on the host, and as DOS has it
+/// below the software's directory. The file has the path from where the
+/// software was installed (`C:\ULTRASND\MIDI\`), so this is the longest end
+/// of it that is there, else `MIDI`, else `folder` itself.
+fn patch_folder(folder: &Path, patch_dir: &str) -> (PathBuf, String) {
+    let names: Vec<&str> = patch_dir
+        .split('\\')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    let there = |end: &[&str]| {
+        let found = end
+            .iter()
+            .try_fold(folder.to_path_buf(), |dir, name| entry(&dir, name))?;
+        found
+            .is_dir()
+            .then(|| (found, end.join("\\").to_ascii_uppercase()))
+    };
+    (0..names.len())
+        .find_map(|at| there(&names[at..]))
+        .or_else(|| there(&["MIDI"]))
+        .unwrap_or_else(|| (folder.to_path_buf(), String::new()))
 }
 
 /// `gus` as it can be installed: without its drive where there is no
 /// software to put on it, so that ULTRADIR is where the Gravis installer
 /// puts it on C:.
 pub fn installed(mut gus: GusConfig) -> GusConfig {
-    if FILES.is_empty() && users().is_none() {
+    if FILES.is_empty() && own().is_none() {
         gus.drive = None;
     }
     gus
@@ -82,8 +157,11 @@ pub fn looked_for(cpu: &mut crate::cpu::Cpu, path: &str) {
     if cpu.bus.ultrasnd_lacked.replace(psp) == Some(psp) {
         return;
     }
-    let title = "This game needs the Gravis Ultrasound's patches".to_string();
-    let detail = match user_folder().filter(|_| FILES.is_empty()) {
+    let title = "This game looks for the Gravis Ultrasound's patches".to_string();
+    // The user's folder is the answer where ULTRADIR follows what is in it,
+    // which one set in the configuration or at the prompt doesn't.
+    let follows = cpu.bus.ultrasnd_missing && dir == INSTALLED;
+    let detail = match user_folder().filter(|_| follows) {
         Some(folder) => format!(
             "Put your copy (ULTRASND.INI and the MIDI folder) in {} and start rust-dos again, \
              or pick another sound card in the game's setup",
@@ -105,14 +183,9 @@ pub fn program_ended(bus: &mut crate::bus::Bus, psp: u16) {
 /// The patch bank of the software that goes on the drive, whether or not
 /// the drive is there, and where it is from.
 pub fn bank() -> Result<(PatchBank, String), String> {
-    if let Some((dir, ini)) = users() {
-        let text = std::fs::read(&ini).map_err(|e| format!("{}: {}", ini.display(), e))?;
-        let patches = entry(&dir, "MIDI").unwrap_or(dir);
-        let bank = PatchBank::from_ini(&String::from_utf8_lossy(&text), &patches);
-        if bank.file_count() == 0 {
-            return Err(format!("no patches in {}", patches.display()));
-        }
-        return Ok((bank, format!("in {}", patches.display())));
+    if let Some(own) = own() {
+        let bank = PatchBank::from_ini(&own.ini, &own.patches);
+        return Ok((bank, format!("in {}", own.patches.display())));
     }
     if FILES.is_empty() {
         return Err(match user_folder() {
@@ -131,20 +204,28 @@ impl PatchFile for FileData {
 }
 
 /// The drive with the software for drive letter `letter`, where the patch
-/// directories `ULTRASND.INI` names are `\ULTRASND\MIDI` on that drive.
+/// directories `ULTRASND.INI` names are on that drive: `\ULTRASND\MIDI`, or
+/// where the user's own software has them.
 pub fn drive(letter: char) -> MemFs {
     let dir = format!("{}:\\{}", letter, DIR);
     let mut fs = MemFs::new();
-    if let Some((folder, ini)) = users() {
-        add_folder(&mut fs, &folder, DIR, DEEPEST);
-        let text = std::fs::read(&ini).unwrap_or_default();
-        let text = with_patch_dir(&text, &format!("{}\\MIDI\\", dir));
-        fs.insert(&format!("{}\\ULTRASND.INI", DIR), Bytes::Owned(text));
+    if let Some(own) = own() {
+        add_folder(&mut fs, &own.folder, DIR, DEEPEST);
+        let ini = with_patch_dir(&own.ini, |patch_dir| {
+            let (_, below) = patch_folder(&own.folder, patch_dir);
+            if below.is_empty() {
+                format!("{dir}\\")
+            } else {
+                format!("{dir}\\{below}\\")
+            }
+        });
+        fs.insert(&format!("{}\\ULTRASND.INI", DIR), Bytes::Owned(ini));
         return fs;
     }
     for &(path, data) in FILES {
         let data = if path.eq_ignore_ascii_case("ULTRASND.INI") {
-            Bytes::Owned(with_patch_dir(data, &format!("{}\\MIDI\\", dir)))
+            let ini = String::from_utf8_lossy(data);
+            Bytes::Owned(with_patch_dir(&ini, |_| format!("{}\\MIDI\\", dir)))
         } else {
             Bytes::Borrowed(data)
         };
@@ -196,14 +277,13 @@ fn is_dos_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'()-@^_`{}~".contains(&c))
 }
 
-/// `ini` with every `PatchDir` set to `patch_dir`.
-fn with_patch_dir(ini: &[u8], patch_dir: &str) -> Vec<u8> {
-    String::from_utf8_lossy(ini)
-        .split_inclusive('\n')
+/// `ini` with every `PatchDir` set to what `patch_dir` gives for it.
+fn with_patch_dir(ini: &str, patch_dir: impl Fn(&str) -> String) -> Vec<u8> {
+    ini.split_inclusive('\n')
         .map(|line| match line.split_once('=') {
             Some((key, value)) if key.trim().eq_ignore_ascii_case("PatchDir") => {
                 let ending = &value[value.trim_end_matches(['\r', '\n']).len()..];
-                format!("{}={}{}", key, patch_dir, ending)
+                format!("{}={}{}", key, patch_dir(value.trim()), ending)
             }
             _ => line.to_string(),
         })
@@ -299,6 +379,39 @@ mod tests {
         }
     }
 
+    /// Each `PatchDir` of the user's `ULTRASND.INI` is the folder it means
+    /// in the user's software: that of a second bank as well, and the
+    /// software's own folder where the patches are beside the file.
+    #[test]
+    fn patch_dirs_are_where_the_user_has_the_patches() {
+        let folder = user_folder().unwrap();
+        std::fs::create_dir_all(folder.join("midi/Extra")).unwrap();
+        let below = |dir: &str| patch_folder(&folder, dir).1;
+        let nested = [
+            below("C:\\ULTRASND\\MIDI\\"),
+            below("D:\\SOUND\\MIDI\\EXTRA"),
+            below("C:\\ELSEWHERE\\"),
+        ];
+        std::fs::remove_dir_all(folder.join("midi")).unwrap();
+        let ini = "[Melodic Bank 0]\r\nPatchDir=C:\\ULTRASND\\MIDI\\\r\n0=mine\r\n";
+        std::fs::write(folder.join("ultrasnd.ini"), ini).unwrap();
+        // The file alone isn't the software.
+        let alone = own().is_some();
+        std::fs::write(folder.join("mine.pat"), patch()).unwrap();
+        let mut disk = DiskController::new(std::path::PathBuf::from("."));
+        disk.mount_memory(b'X' - b'A', drive('X'), LABEL).unwrap();
+        let on_drive = patch_bank(&disk, "X:\\ULTRASND").map(|(_, dir)| dir);
+        let place = bank().map(|(_, place)| place);
+        std::fs::remove_dir_all(user_dir()).unwrap();
+        assert_eq!(nested, ["MIDI", "MIDI\\EXTRA", "MIDI"]);
+        assert!(!alone);
+        assert_eq!(on_drive.as_deref(), Ok("X:\\ULTRASND"));
+        assert!(
+            place.as_ref().is_ok_and(|p| p.ends_with(FOLDER)),
+            "{place:?}"
+        );
+    }
+
     /// With no software at all there is no drive for it, and ULTRADIR is
     /// where an installation on C: goes.
     #[test]
@@ -336,6 +449,28 @@ mod tests {
         std::fs::create_dir_all(root.join("ULTRASND")).unwrap();
         looked_for(&mut cpu, "C:\\ULTRASND\\MIDI\\MINE.PAT");
         assert_eq!(cpu.bus.notices.len(), 2);
+    }
+
+    /// The message names the user's folder only where software put there
+    /// would be found: not after `gusdrive=none`, or with an ULTRADIR set
+    /// to somewhere else.
+    #[test]
+    fn the_folder_is_named_only_where_it_helps() {
+        let root = crate::test_dir::path("ultrasnd-advice");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(root);
+        let folder = user_folder().unwrap().display().to_string();
+        let mut names_it = |missing: bool, dir: &str| {
+            cpu.bus.ultrasnd_missing = missing;
+            cpu.bus.ultrasnd_lacked = None;
+            cpu.set_env("ULTRADIR", dir);
+            looked_for(&mut cpu, &format!("{dir}\\ULTRASND.INI"));
+            let (_, detail) = cpu.bus.notices.pop().expect("a notice");
+            detail.contains(&folder)
+        };
+        assert!(names_it(true, INSTALLED));
+        assert!(!names_it(false, INSTALLED));
+        assert!(!names_it(true, "D:\\GUS"));
     }
 
     #[test]

@@ -408,7 +408,7 @@ pub struct Bus {
     /// present goes through, the 3dfx card's sharing it.
     pub frame_cap: crate::frame_cap::Shared,
     /// What to tell the user on the screen, a title over details, for the
-    /// frontend to show.
+    /// frontend to show (`sound::take_notices`).
     pub notices: Vec<(String, String)>,
     /// What a DOS program's Glide overlay was found to be (`overlay`).
     pub glide: crate::voodoo::overlay::Glide,
@@ -481,8 +481,11 @@ pub struct Bus {
     pub net: crate::net::Net,
     /// The serial ports.
     pub serial: crate::serial::Serial,
-    /// The drive with the built-in Ultrasound software, if any.
+    /// The drive with the Ultrasound software (`ultrasnd::drive`), if any.
     ultrasnd_drive: Option<u8>,
+    /// Whether ULTRADIR would be on such a drive, and there is no software
+    /// to put on one.
+    pub ultrasnd_missing: bool,
     /// The program (its PSP) last told that it lacks the Ultrasound's
     /// patches (`ultrasnd::looked_for`).
     pub ultrasnd_lacked: Option<u16>,
