@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the program and the DLLs with Open Watcom (WATCOM set to it).
+# Builds the 16-bit programs and the DLLs with Open Watcom (WATCOM set to it).
 set -eu
 cd "$(dirname "$0")"
 : "${WATCOM:?Set WATCOM to the Open Watcom installation}"

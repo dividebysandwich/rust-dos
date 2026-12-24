@@ -7,7 +7,7 @@ probe records what Windows 98 SE does with such modules.
 
 ## The program
 
-`cut.py` makes 15 variants of `nresdll.dll`, whose function NONRES has
+`cut.py` makes 18 variants of `nresdll.dll`, whose function NONRES has
 its name in the table and whose RESIDENT has its in the table of resident
 names. Each variant has its table at the end of the file.
 
@@ -20,6 +20,8 @@ names. Each variant has its table at the end of the file.
   block would have nothing after it.
 - Three run past the end of the file: by 1 byte, by 40, and by 40 with
   the empty name there. One starts 4096 bytes past it.
+- Three have JUNK after a whole NONRES: cut in JUNK's name, cut before
+  its ordinal, and with a size 1 byte past the end of the file.
 
 JUNK has NONRES's ordinal, so GetProcAddress finds it wherever Windows
 reads the name, as the whole table with JUNK shows. Where the size cuts
@@ -36,10 +38,13 @@ which import NONRES by ordinal and by name, with some of the variants as
 their NRESDLL.DLL. It also starts copies of `impord.exe` whose own table
 is cut, runs past the end of the file or starts past it, some of them
 through COMMAND.COM too, and counts the icons of programs and DLLs with
-ExtractIcon. The results go to `C:\PRB\NRESPRB.TXT`.
+ExtractIcon. Last it runs `nres32.exe`, a Win32 program that calls
+ExtractIconA, ExtractIconExA and CreateProcessA on the same files. The
+results go to `C:\PRB\NRESPRB.TXT`.
 
-`build.sh` builds it all with Open Watcom 2.0 beta (the build of
-2026-10-01). The variants go to `C:\PRB` on the guest.
+`build.sh` builds the 16-bit part with Open Watcom 2.0 beta (the build of
+2026-10-01), and `build.cmd` `nres32.exe` with Visual Studio 2019. The
+variants go to `C:\PRB` on the guest.
 
 ## Where it ran
 
@@ -50,8 +55,8 @@ ExtractIcon. The results go to `C:\PRB\NRESPRB.TXT`.
   2dc182771 (`results-rust-dos-branch.txt`).
 
 With a `--put` for each DLL that `cut.py` makes and for the programs
-`IMPORD.EXE`, `IMPNAME.EXE`, `IMPCUT.EXE`, `IMPPAST.EXE` and
-`IMPOFF.EXE`, as for `WHOLE.DLL`:
+`IMPORD.EXE`, `IMPNAME.EXE`, `IMPCUT.EXE`, `IMPPAST.EXE`, `IMPOFF.EXE` and
+`NRES32.EXE`, as for `WHOLE.DLL`:
 
 ```
 rust-dos-lock shared --name guest-probe-ne-names -- \
@@ -73,20 +78,25 @@ rust-dos-lock shared --name guest-probe-ne-names -- \
 - A last ordinal without its high byte still works, with 0 for that
   byte, where the next byte in the file is 1.
 - A last name that is cut, or that has no byte of its ordinal, isn't
-  found.
-- Where the table runs past the end of the file, even by a byte, no name
-  in it is found, not even NONRES, which is there whole.
+  found. The names before it are.
+- Where the table runs past the end of the file, even by a byte, or
+  starts past it, no name in it is found, whole ones included.
 - A program that imports a function by ordinal gets it from each of the
   variants tried. One that imports it by a name that isn't found starts
-  too. It asks GetProcAddress for the name before it calls its import,
-  gets nothing and leaves the call out, so what the import itself holds
-  isn't known.
+  too. GetProcAddress doesn't find the name then, but the import holds an
+  address. What a call of it does is #5271's matter.
 - A program whose own table is cut, runs past the end of the file or
-  starts past it starts, from COMMAND.COM too. ExtractIcon finds the icon
-  of such programs and of DLLs whose table is cut or runs past the end.
+  starts past it starts, from WinExec, from COMMAND.COM and from Win32's
+  CreateProcess. ExtractIcon, and Win32's ExtractIcon and ExtractIconEx,
+  find the icon of such programs and DLLs.
 
-The branch gives the same results but for the three programs started
-through COMMAND.COM, which don't run on rust-dos with a whole table
-either: that is #4218's matter. Main loads the variants whose table is
-whole, and no other. It starts and finds no icon in a program with a
-table that isn't, and a program whose NRESDLL.DLL has one writes nothing.
+The branch gives the same results but for the four programs started
+through COMMAND.COM, which write nothing within the 5 seconds that the
+probe waits. The one with a whole table doesn't either, on main and on
+the branch (#5272). Main loads the variants whose table is whole, and no
+other. It finds no icon in a file whose table isn't whole, a program with
+such a table writes nothing there, and one whose NRESDLL.DLL has such a
+table doesn't start.
+
+The probe turns the error messages of the system off, so it doesn't show
+whether Windows warns about any of these files.

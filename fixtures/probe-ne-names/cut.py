@@ -60,6 +60,10 @@ write("PASTONE.DLL", dll, bare, over=1)
 write("WHOLPAST.DLL", dll, table, over=40)
 write("PASTEND.DLL", dll, bare, over=40)
 write("OFFEND.DLL", dll, bare, past=4096)
+# With a second name after NONRES, which is whole in each of them.
+write("TWONAME.DLL", dll, bare + junk[:3], junk[3:])
+write("TWOORD.DLL", dll, bare + junk[:5], junk[5:])
+write("TWOPAST.DLL", dll, bare + junk, over=1)
 # Tables of 32 bytes, the size in BIVBX102.DLL. Windows gives memory in
 # steps of 32 bytes, so these leave none over after the table.
 for name, kept, after in [
