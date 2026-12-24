@@ -640,6 +640,25 @@ fn clip_codes(
     (codes.unwrap_or((0, 0)), extents)
 }
 
+/// What `ClipStatusBench` measures (`win32::clip_status_bench`): the
+/// clip codes and extents of a draw that uses the vertices `kept` of the
+/// transformed ones in `bytes`.
+pub(in crate::win32) fn sparse_clip_codes(
+    setup: &Setup,
+    bytes: &[u8],
+    layout: &Layout,
+    kept: &[Processed],
+    used: &[bool],
+) -> ((u32, u32), Option<[f32; 4]>) {
+    let unused = Unused {
+        vertices: Range::Bytes(bytes, layout),
+        rhw: layout.rhw,
+        used,
+        count: used.len() - kept.len(),
+    };
+    clip_codes(setup, kept, Some(unused), true)
+}
+
 /// Draw `kind` primitives of `vertices` (in the order `order`, or as
 /// they are) with the device `id`.
 #[allow(clippy::too_many_arguments)]

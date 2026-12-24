@@ -1434,6 +1434,45 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
     counter.triangles
 }
 
+/// A draw that uses few of a long range of transformed vertices, all of
+/// which count in the clip status's extents, as Project IGI makes
+/// thousands of a second. For the instruction-count benchmark of that
+/// count (`ddraw::d3d::draw::clip_codes`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct ClipStatusBench {
+    setup: ddraw::d3d::pipeline::Setup,
+    layout: ddraw::d3d::pipeline::Layout,
+    bytes: Vec<u8>,
+    kept: Vec<ddraw::d3d::pipeline::Processed>,
+    used: Vec<bool>,
+}
+
+/// A `ClipStatusBench` of `count` vertices, the first 64 of them used.
+#[doc(hidden)]
+pub fn clip_status_bench(count: usize) -> ClipStatusBench {
+    use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex};
+    let setup = Setup::default();
+    let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
+    let bytes: Vec<u8> = (0..count)
+        .flat_map(|k| {
+            let (x, y) = ((k * 37 % 640) as f32, (k * 53 % 480) as f32);
+            [x, y, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0].map(f32::to_le_bytes)
+        })
+        .flatten()
+        .collect();
+    let used: Vec<bool> = (0..count).map(|k| k < 64).collect();
+    let size = layout.size as usize;
+    let vertices: Vec<Vertex> = bytes.chunks(size).take(64).map(|b| layout.read(b)).collect();
+    let kept = pipeline::process(&setup, &vertices, &layout);
+    ClipStatusBench { setup, layout, bytes, kept, used }
+}
+
+/// Take the vertices of `b` in once. Gives their extents.
+#[doc(hidden)]
+pub fn clip_status_bench_run(b: &ClipStatusBench) -> Option<[f32; 4]> {
+    ddraw::d3d::draw::sparse_clip_codes(&b.setup, &b.bytes, &b.layout, &b.kept, &b.used).1
+}
+
 /// The vtables of the built-in DLL with the most of them, by address,
 /// for the instruction-count benchmark of the lookup each COM call
 /// makes (`com::interface_of`, `benches/icount.rs`).
