@@ -604,23 +604,22 @@ fn resident_names(file: &[u8], mut at: usize) -> Result<Vec<(String, u16)>> {
 /// The table of non-resident names, laid out as the resident ones, whose
 /// size the header gives. The table may end without the empty string, as
 /// in Borland's BIVBX102.DLL. Windows 98 SE loads a module wherever the
-/// size cuts the table: a name that is cut isn't found, and an ordinal
-/// without its high byte is (fixtures/probe-ne-names).
+/// size cuts the table: a name that is cut, or has no byte of its ordinal,
+/// isn't found, and one whose ordinal lacks only its high byte is, with 0
+/// for that byte (fixtures/probe-ne-names).
 fn nonresident_names(table: &[u8]) -> Vec<(String, u16)> {
-    let byte = |at: usize| table.get(at).copied().unwrap_or(0);
     let mut names = Vec::new();
     let mut at = 0;
-    loop {
-        let len = byte(at) as usize;
-        let end = at + 1 + len;
-        match table.get(at + 1..end) {
-            Some(name) if len != 0 => {
-                names.push((text(name), u16::from_le_bytes([byte(end), byte(end + 1)])));
-            }
-            _ => return names,
-        }
+    while let Some(&len @ 1..) = table.get(at) {
+        let end = at + 1 + len as usize;
+        let (Some(name), Some(&low)) = (table.get(at + 1..end), table.get(end)) else {
+            break;
+        };
+        let high = table.get(end + 1).copied().unwrap_or(0);
+        names.push((text(name), u16::from_le_bytes([low, high])));
         at = end + 2;
     }
+    names
 }
 
 /// The entry table's bundles, as a list of entry points by ordinal (the

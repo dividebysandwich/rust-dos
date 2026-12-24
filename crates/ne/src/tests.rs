@@ -215,7 +215,9 @@ fn nonresident_names_end_where_the_header_says() {
     };
     assert_eq!(cut(1), whole, "no empty name at the end");
     assert_eq!(cut(2), whole, "half of the last ordinal");
-    assert_eq!(cut(4), whole[..whole.len() - 1], "a part of the last name");
+    let shorter = &whole[..whole.len() - 1];
+    assert_eq!(cut(3), shorter, "none of the last ordinal");
+    assert_eq!(cut(4), shorter, "a part of the last name");
 }
 
 #[test]
