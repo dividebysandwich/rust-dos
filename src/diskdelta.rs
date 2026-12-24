@@ -461,9 +461,7 @@ impl Delta {
             return;
         }
         let mut tag = [0u8; 16];
-        if getrandom::fill(&mut tag).is_err() {
-            return;
-        }
+        crate::net::fill_random(&mut tag);
         if let Some(file) = self.file.borrow().as_ref() {
             let mut path = [0u8; 2];
             if let Some(given) = tag_of(file) {
