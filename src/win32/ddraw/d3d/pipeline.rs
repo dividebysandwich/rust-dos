@@ -1304,17 +1304,26 @@ pub fn transformed_clip_of(
     if !want_extents {
         return Some((0, 0, None));
     }
-    let mut e: Option<[f32; 4]> = None;
-    for [x, y, z] in std::iter::once(first).chain(positions) {
-        if !(x.is_finite() && y.is_finite() && z.is_finite()) {
-            continue;
+    let positions = std::iter::once(first).chain(positions);
+    Some((0, 0, transformed_extents(positions)))
+}
+
+/// The extents of transformed vertices at `positions`, their x, y and z:
+/// the least and the greatest x, then y. One with a coordinate that isn't
+/// finite is left out.
+pub fn transformed_extents(positions: impl Iterator<Item = [f32; 3]>) -> Option<[f32; 4]> {
+    // The greatest is kept as the least of the negated, so that the four
+    // are one operation of the processor on four floats.
+    let mut least = [f32::INFINITY; 4];
+    positions.for_each(|[x, y, z]| {
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            let at = [x, -x, y, -y];
+            least = std::array::from_fn(|i| if least[i] < at[i] { least[i] } else { at[i] });
         }
-        e = Some(match e {
-            None => [x, x, y, y],
-            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
-        });
-    }
-    Some((0, 0, e))
+    });
+    let [left, right, top, bottom] = least;
+    // Still infinite if all were left out.
+    left.is_finite().then_some([left, -right, top, -bottom])
 }
 
 /// The rectangle that takes in both `a` and `b`.

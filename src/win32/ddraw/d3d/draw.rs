@@ -546,6 +546,20 @@ impl Range<'_> {
         }
     }
 
+    /// The extents of all of them, transformed vertices.
+    fn transformed_extents(&self) -> Option<[f32; 4]> {
+        match self {
+            Range::Read(v) => pipeline::transformed_extents(v.iter().map(|v| {
+                let [x, y, z, _] = v.position;
+                [x, y, z]
+            })),
+            Range::Bytes(b, layout) => pipeline::transformed_extents(
+                b.chunks_exact(layout.size.max(1) as usize)
+                    .map(Layout::position),
+            ),
+        }
+    }
+
     /// All of them.
     fn all(&self) -> Cow<'_, [Vertex]> {
         match self {
@@ -624,6 +638,13 @@ fn clip_codes(
         // vertices about 6,500 times a second: decoding each unused
         // vertex whole cost a fifth of its draws' time.
         if u.rhw {
+            // The used ones count too, so all of the range is read
+            // straight through, without asking of each whether it is
+            // used. Only a vertex drawn from what ProcessVertices kept
+            // (`at_clip_coordinates`) isn't where the range has it.
+            if want_extents && verts.iter().all(|v| v.tl) {
+                return u.vertices.transformed_extents().map(|e| (0, 0, Some(e)));
+            }
             let positions = unused.map(|k| u.vertices.position(k));
             return pipeline::transformed_clip_of(positions, want_extents);
         }
@@ -1932,6 +1953,16 @@ mod tests {
             Some((0, 0, pipeline::extents(&setup, &processed)))
         );
         assert_eq!(of(0..4, true), Some((0, 0, Some([10.0, 60.0, -2.0, 20.0]))));
+        assert_eq!(range.transformed_extents(), Some([10.0, 60.0, -2.0, 20.0]));
+        assert_eq!(
+            Range::Read(&range.all()).transformed_extents(),
+            Some([10.0, 60.0, -2.0, 20.0])
+        );
+        assert_eq!(
+            Range::Bytes(&bytes[32..96], &layout).transformed_extents(),
+            None
+        );
+        assert_eq!(Range::Bytes(&[], &layout).transformed_extents(), None);
         assert_eq!(of(1..2, true), Some((0, 0, None)));
         assert_eq!(of(0..4, false), Some((0, 0, None)));
         assert_eq!(of(0..0, true), None);
