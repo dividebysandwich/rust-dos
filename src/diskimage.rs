@@ -6,7 +6,7 @@
 //! from the tracks of an 86F image; a hard disk's from the mount options,
 //! its partition table or boot sector.
 
-use std::cell::{Cell, Ref, RefCell};
+use std::cell::{Cell, OnceCell, Ref, RefCell};
 use crate::hostfs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -308,6 +308,10 @@ fn partitions(mbr: &[u8], disk_sectors: u64) -> Option<Vec<Partition>> {
 /// Bytes in each piece of an image held in memory.
 pub const CHUNK: usize = 64 << 10;
 
+/// The sectors of the largest disk that is hashed whole
+/// (`DiskImage::as_mounted`): a floppy's. A hard disk would take seconds.
+const HASHED_SECTORS: u64 = 2880 * 2;
+
 /// The bytes of a disk or CD image held in memory, as the browser build
 /// has its drives, in `CHUNK`-sized pieces. Only pieces with something
 /// other than zeros take memory, so an empty hard disk takes next to none.
@@ -547,6 +551,8 @@ pub struct DiskImage {
     /// The disk as a state file keeps it, for a load that goes back
     /// further than the journal (`offer_replacement`).
     replacement: RefCell<Option<SavedDisk>>,
+    /// `as_mounted`'s hash, taken at the first write at the latest.
+    as_mounted: OnceCell<Option<Vec<u8>>>,
 }
 
 /// A disk as a state file of the system booted from it keeps it, beside
@@ -736,6 +742,7 @@ impl DiskImage {
             generation: Cell::new(0),
             journal: RefCell::new(None),
             replacement: RefCell::new(None),
+            as_mounted: OnceCell::new(),
         };
         let (geometry, bios_type) = if floppy {
             let stated = match &disk.backing {
@@ -956,6 +963,76 @@ impl DiskImage {
         }
     }
 
+    /// Whether the disk is held in memory, so that nothing on the host
+    /// changes with it.
+    pub fn in_memory(&self) -> bool {
+        matches!(self.backing, Backing::Memory { .. })
+    }
+
+    /// Whether what is written goes to a delta file that held no changes
+    /// when the disk was mounted: the image stays as it is, and nothing
+    /// from before this run is lost.
+    pub fn has_new_delta(&self) -> bool {
+        matches!(&self.backing, Backing::Delta(delta) if delta.was_empty())
+    }
+
+    /// A hash of all of the disk as it was mounted, which a state keeps of
+    /// a floppy image it was written over, to know a copy of the image by.
+    /// None for other disks.
+    pub fn as_mounted(&self) -> Option<Vec<u8>> {
+        let small = self.sectors <= HASHED_SECTORS;
+        if !small || !matches!(self.backing, Backing::File(_)) {
+            return None;
+        }
+        self.as_mounted.get_or_init(|| self.hash().ok()).clone()
+    }
+
+    /// A hash of all of the disk as it is.
+    fn hash(&self) -> std::io::Result<Vec<u8>> {
+        use sha2::Digest;
+        let mut hash = sha2::Sha256::new();
+        let mut buf = vec![0u8; CHUNK];
+        let (mut at, end) = (0, self.sectors * SECTOR_SIZE as u64);
+        while at < end {
+            let n = (end - at).min(CHUNK as u64) as usize;
+            self.read_at(at, &mut buf[..n])?;
+            hash.update(&buf[..n]);
+            at += n as u64;
+        }
+        Ok(hash.finalize().to_vec())
+    }
+
+    /// Whether the disk is a copy of the one that a state has `saved` of:
+    /// it has the same contents already, or those that the state's image
+    /// was mounted with (`as_mounted`). The disks of one set have the same
+    /// size, and often the same label and serial number, so these don't
+    /// count.
+    pub fn is_copy_of(&self, saved: &Path, mounted: Option<&[u8]>) -> bool {
+        let as_saved = || -> std::io::Result<bool> {
+            let mut source = File::open(saved)?;
+            if source.len()?.div_ceil(SECTOR_SIZE as u64) != self.sectors {
+                return Ok(false);
+            }
+            let (mut theirs, mut ours) = (vec![0u8; CHUNK], vec![0u8; CHUNK]);
+            let mut at = 0u64;
+            loop {
+                let n = source.read(&mut theirs)?;
+                if n == 0 {
+                    return Ok(true);
+                }
+                self.read_at(at, &mut ours[..n])?;
+                if ours[..n] != theirs[..n] {
+                    return Ok(false);
+                }
+                at += n as u64;
+            }
+        };
+        as_saved().unwrap_or(false)
+            || mounted.is_some_and(|hash| {
+                self.sectors <= HASHED_SECTORS && self.hash().is_ok_and(|now| now == hash)
+            })
+    }
+
     /// Whether `saved` can go back into this disk (`revert_to`), and if it
     /// can't, why: a whole copy must be the disk's size, and changes must
     /// be over this disk's image, which must have its changes in a delta
@@ -1063,32 +1140,21 @@ impl DiskImage {
             return Err(format!("{} isn't the size of the disk", copy.display()));
         }
         self.generation.set(self.generation.get() + 1);
-        match &self.backing {
-            Backing::File(ImageFile::Raw(file)) => {
-                let mut file = file;
-                file.seek(SeekFrom::Start(0)).map_err(error)?;
-                std::io::copy(&mut source, &mut file).map_err(error)?;
+        // Only what differs: a file that has it all stays untouched, and a
+        // delta doesn't get all of the disk.
+        let mut buf = vec![0u8; CHUNK];
+        let mut now = vec![0u8; CHUNK];
+        let mut at = 0u64;
+        loop {
+            let n = source.read(&mut buf).map_err(error)?;
+            if n == 0 {
+                break;
             }
-            Backing::Memory { .. } | Backing::Delta(_) | Backing::File(ImageFile::Vhd(_) | ImageFile::D86f(_)) => {
-                // Into a delta only what differs, or it would get all of
-                // the disk.
-                let delta = matches!(self.backing, Backing::Delta(_));
-                let mut buf = vec![0u8; CHUNK];
-                let mut now = vec![0u8; CHUNK];
-                let mut at = 0u64;
-                loop {
-                    let n = source.read(&mut buf).map_err(error)?;
-                    if n == 0 {
-                        break;
-                    }
-                    if delta && self.read_at(at, &mut now[..n]).is_ok() && now[..n] == buf[..n] {
-                        at += n as u64;
-                        continue;
-                    }
-                    self.write_at(at, &buf[..n]).map_err(|_| format!("{}: can't be written", self.path.display()))?;
-                    at += n as u64;
-                }
+            if self.read_at(at, &mut now[..n]).is_err() || now[..n] != buf[..n] {
+                self.write_at(at, &buf[..n])
+                    .map_err(|_| format!("{}: can't be written", self.path.display()))?;
             }
+            at += n as u64;
         }
         Ok(())
     }
@@ -1120,6 +1186,8 @@ impl DiskImage {
     }
 
     fn write_at(&self, at: u64, data: &[u8]) -> Result<(), u8> {
+        // As long as the disk is as it was mounted.
+        self.as_mounted();
         self.generation.set(self.generation.get() + 1);
         match &self.backing {
             Backing::File(file) => file.write_at(at, data).map_err(|_| STATUS_CONTROLLER_FAILURE),
