@@ -160,7 +160,7 @@ impl DiskController {
                 _ => return Err(0x0C),
             }
             let handle = self.free_handle()?;
-            let id = FileId::Named(format!("{}:\\{}", drive_letter(drive), path));
+            let id = FileId::in_memory(drive, d, &path);
             let file = self.opened(data, drive, owner, id, filename, mode);
             self.insert(handle, file);
             return Ok(handle);
@@ -755,7 +755,7 @@ impl DiskController {
                 // A fetched file has its own date; the others, made in
                 // memory, the drive's.
                 return Ok(match &open.id {
-                    FileId::Named(name) => match self.virtual_file(name) {
+                    FileId::Named(name) | FileId::Disc(_, name) => match self.virtual_file(name) {
                         Some(Node::Fetched(file)) => (file.time, file.date),
                         _ => (MEMORY_TIME, MEMORY_DATE),
                     },
@@ -891,10 +891,13 @@ impl DiskController {
         true
     }
 
-    /// How many files programs have open on `drive`. Mounting the drive
-    /// again closes them (`close_drive_files`).
+    /// How many files that programs have open on `drive` close when the
+    /// drive is mounted again (`close_drive_files`).
     pub fn files_open_on(&self, drive: u8) -> usize {
-        self.open_files.iter().filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive).count()
+        self.open_files
+            .iter()
+            .filter(|&(&sft, open)| Self::goes_with_drive(sft, open, drive))
+            .count()
     }
 
     /// A handle (or FCB) that referred to the open file `sft` is closed

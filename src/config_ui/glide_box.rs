@@ -49,6 +49,12 @@ impl ConfigUi {
         self.glide_box.is_some()
     }
 
+    /// What the box says went wrong.
+    #[cfg(all(test, not(feature = "downloads")))]
+    pub(super) fn glide_box_error(&self) -> Option<&str> {
+        self.glide_box.as_ref()?.error.as_deref()
+    }
+
     pub(super) fn glide_box_key(&mut self, key: UiKey, host: &mut dyn Host) {
         let Some(asked) = &mut self.glide_box else {
             return;
@@ -60,6 +66,12 @@ impl ConfigUi {
                     self.glide_answer(GlideFile::Game, host);
                 } else if asked.question.there {
                     self.glide_answer(GlideFile::Card, host);
+                } else if !crate::DOWNLOADS {
+                    // The player may have put it there with the box open.
+                    match asked.question.wanted.put_in_place() {
+                        Ok(()) => self.glide_answer(GlideFile::Card, host),
+                        Err(e) => asked.error = Some(e),
+                    }
                 } else if self.glide_download.is_some() {
                     asked.phase = Phase::Downloading;
                 } else {

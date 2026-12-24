@@ -672,10 +672,8 @@ impl Item {
             Item::SoundFont => soundfonts(frontend),
             Item::Mt32Roms | Item::Mt32Model => mt32(frontend),
             Item::Sc55Roms | Item::Sc55Model => frontend.host_files,
-            Item::Sc55Download | Item::VoodooOverlay => frontend.window && cfg!(all(feature = "sdl", not(target_arch = "wasm32"))),
-            // The ROM is a host file; the program downloads it.
+            Item::Sc55Download | Item::VoodooOverlay | Item::Awe32Download => frontend.window && crate::DOWNLOADS,
             Item::Awe32Rom | Item::VeriteRom => frontend.host_files,
-            Item::Awe32Download => frontend.window && cfg!(all(feature = "sdl", not(target_arch = "wasm32"))),
             Item::MidiPort => host_midi(frontend),
             // The page records the canvas as it shows.
             Item::CaptureDir | Item::RecordUi | Item::RecordShader => frontend.host_files,

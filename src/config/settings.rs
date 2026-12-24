@@ -281,7 +281,12 @@ impl Default for Settings {
             pad_keyboard_hold: true,
             pause_in_settings: crate::config::PauseInSettings::All,
             win32_setup_list: true,
-            version_check: crate::version_check::Setting::On,
+            // A Linux distribution brings its users the new versions.
+            version_check: if cfg!(feature = "distro") {
+                crate::version_check::Setting::Off
+            } else {
+                crate::version_check::Setting::On
+            },
             almanac_auto: false,
             rewind: false,
             rewind_memory: 256,
