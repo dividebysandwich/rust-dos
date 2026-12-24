@@ -100,11 +100,12 @@ parts 8 and 9:
 
 The same probe on rust-dos's built-in Windows 98 SE, with
 `--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
-the change that came with it, and `results-CARD-rust-dos.txt` after. The
-Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`) refuse no flip
-there. No GeForce was probed: the ToadForce waits as the Voodoo3 does, but
-`Lock` and `GetDC` only for the buffer on the screen and the front one. What
-the built-in Windows still does otherwise:
+the change that came with it, and `results-CARD-rust-dos.txt` after, with
+parts 8 and 9 in `results-CARD-rust-dos-sync.txt`. The Voodoo3
+(`svga_voodoo3`) and the ToadForce (`svga_toadforce`) refuse no flip there.
+No GeForce was probed: the ToadForce waits as the Voodoo3 does, but `Lock`
+and `GetDC` only for the buffer on the screen and the front one. What the
+built-in Windows still does otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never
@@ -116,7 +117,7 @@ the built-in Windows still does otherwise:
 - With the S3 (`svga_s3`), `Lock`, `GetDC`, blits, 3D drawing and flips
   with `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
   A flip counts as shown from the next frame's start, not after a whole
-  frame, and is refused while another thread's `Lock` waits.
+  frame. The second flip is refused beside another thread's `Lock` too.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait after seven with

@@ -11,80 +11,80 @@ a texture = 00000000
 a surface in system memory = 00000000
 no 3D device
   60 flips, each tried until it is made:
-    60 made in 971412 us, 307946 refused, the last answer 00000000
+    60 made in 971407 us, 307295 refused, the last answer 00000000
   nothing, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
     second Flip: 8876021C x24, 2 to 5 us, mean 3
   GetFlipStatus(CANFLIP), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 2
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     GetFlipStatus(CANFLIP): 8876021C x24, 2 to 5 us, mean 3
-    second Flip: 8876021C x24, 1 to 4 us, mean 3
+    second Flip: 8876021C x24, 1 to 5 us, mean 3
   GetFlipStatus(ISFLIPDONE), then Flip(20)
     first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    GetFlipStatus(ISFLIPDONE): 8876021C x24, 2 to 4 us, mean 3
+    GetFlipStatus(ISFLIPDONE): 8876021C x24, 2 to 5 us, mean 3
     second Flip: 8876021C x24, 2 to 4 us, mean 2
   Lock(DONOTWAIT), then Flip(20)
     first Flip(20): 00000000 x24, 1 to 5 us, mean 3
     Lock(DONOTWAIT): 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 2 to 5 us, mean 3
   Lock(WAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    Lock(WAIT): 00000000 x24, 13 to 16 us, mean 14
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
+    Lock(WAIT): 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(0): 00000000 x24, 13 to 15 us, mean 14
+    Lock(0): 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 1 to 4 us, mean 3
   Blt(DONOTWAIT), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Blt(DONOTWAIT): 00000000 x24, 22 to 24 us, mean 22
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
+    Blt(DONOTWAIT): 00000000 x24, 21 to 24 us, mean 22
+    second Flip: 8876021C x24, 1 to 5 us, mean 3
   Blt(WAIT), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     Blt(WAIT): 00000000 x24, 22 to 24 us, mean 22
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
+    second Flip: 8876021C x24, 1 to 4 us, mean 3
   Blt(0), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
     Blt(0): 00000000 x24, 22 to 24 us, mean 22
-    second Flip: 8876021C x24, 1 to 4 us, mean 2
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
   BltFast(DONOTWAIT), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 2
-    BltFast(DONOTWAIT): 00000000 x24, 12 to 15 us, mean 14
+    BltFast(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   BltFast(WAIT), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     BltFast(WAIT): 00000000 x24, 12 to 15 us, mean 13
-    second Flip: 8876021C x24, 2 to 5 us, mean 3
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
   BltFast(0), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
     BltFast(0): 00000000 x24, 13 to 15 us, mean 13
     second Flip: 8876021C x24, 2 to 4 us, mean 2
   GetDC, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
-    GetDC: 00000000 x24, 530 to 533 us, mean 531
-    second Flip: 8876021C x23 00000000 x1, 2 to 5 us, mean 3
-  Lock(DONOTWAIT) of the front, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 15 us, mean 14
+    GetDC: 00000000 x24, 530 to 533 us, mean 531
+    second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 3
+  Lock(DONOTWAIT) of the front, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 2
+    Lock(DONOTWAIT) of the front: 00000000 x24, 14 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0) of the front, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Lock(0) of the front: 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 5 us, mean 2
   Lock(DONOTWAIT) outside the chain, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 1 to 5 us, mean 2
+    second Flip: 8876021C x24, 1 to 5 us, mean 3
   Lock(0) outside the chain, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 2
-    Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
-  GetDC outside the chain, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    GetDC outside the chain: 00000000 x24, 44 to 47 us, mean 45
-    second Flip: 8876021C x24, 2 to 5 us, mean 2
+    Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
+  GetDC outside the chain, then Flip(20)
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
+    GetDC outside the chain: 00000000 x24, 45 to 47 us, mean 45
+    second Flip: 8876021C x24, 1 to 4 us, mean 3
   Lock(DONOTWAIT) of a texture, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Lock(DONOTWAIT) of a texture: 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 2 to 5 us, mean 2
   Lock(0) of a texture, then Flip(20)
@@ -92,62 +92,62 @@ no 3D device
     Lock(0) of a texture: 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(DONOTWAIT) in system memory, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(DONOTWAIT) in system memory: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(DONOTWAIT) in system memory: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 1 to 5 us, mean 3
   Lock(0) in system memory, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    Lock(0) in system memory: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 1 to 4 us, mean 3
+    Lock(0) in system memory: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
   GetDC in system memory, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     GetDC in system memory: 00000000 x24, 2 to 5 us, mean 3
-    second Flip: 8876021C x24, 2 to 5 us, mean 2
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
 how many flips go through
   12 times Flip(20):
-    flip 1: 00000000 x24, 1 to 5 us, mean 2
+    flip 1: 00000000 x24, 1 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 2: 8876021C x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 3: 8876021C x24, 2 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
-    flip 4: 8876021C x24, 2 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
+    flip 3: 8876021C x24, 1 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 2
+    flip 4: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 5: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 1 to 5 us, mean 2
+    flip 6: 8876021C x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
-    flip 6: 8876021C x24, 1 to 4 us, mean 2
+    flip 7: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 2
+    flip 8: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
-    flip 7: 8876021C x24, 1 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
-    flip 8: 8876021C x24, 1 to 4 us, mean 2
+    flip 9: 8876021C x24, 1 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
+    flip 10: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
-    flip 9: 8876021C x24, 1 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 10: 8876021C x24, 1 to 4 us, mean 3
+    flip 11: 8876021C x24, 1 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
+    flip 12: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
-    flip 11: 8876021C x24, 1 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 12: 8876021C x24, 1 to 4 us, mean 2
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
   12 times Flip(00):
     flip 1: 00000000 x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 3
-    flip 2: 00000000 x24, 542 to 16424 us, mean 8431
+    flip 2: 00000000 x24, 542 to 16425 us, mean 8431
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
     flip 3: 00000000 x24, 16571 to 16575 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 4: 00000000 x24, 16571 to 16575 us, mean 16572
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
+      ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
     flip 5: 00000000 x24, 16572 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
-    flip 6: 00000000 x24, 16571 to 16575 us, mean 16572
+    flip 6: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
     flip 7: 00000000 x24, 16572 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
     flip 8: 00000000 x24, 16572 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
     flip 9: 00000000 x24, 16572 to 16574 us, mean 16572
-      ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 10: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 11: 00000000 x24, 16572 to 16574 us, mean 16572
@@ -155,26 +155,26 @@ how many flips go through
     flip 12: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
   12 times Flip(28):
-    flip 1: 00000000 x24, 2 to 4 us, mean 3
-    flip 2: 00000000 x24, 2 to 5 us, mean 3
+    flip 1: 00000000 x24, 1 to 4 us, mean 3
+    flip 2: 00000000 x24, 2 to 4 us, mean 3
     flip 3: 00000000 x24, 16648 to 16650 us, mean 16648
-    flip 4: 00000000 x24, 16658 to 16661 us, mean 16660
+    flip 4: 00000000 x24, 16658 to 16662 us, mean 16660
     flip 5: 00000000 x24, 16658 to 16661 us, mean 16660
-    flip 6: 00000000 x24, 16658 to 16661 us, mean 16660
+    flip 6: 00000000 x24, 16659 to 16661 us, mean 16660
     flip 7: 00000000 x24, 16658 to 16661 us, mean 16659
-    flip 8: 00000000 x24, 16659 to 16661 us, mean 16659
-    flip 9: 00000000 x24, 16658 to 16662 us, mean 16660
-    flip 10: 00000000 x24, 16659 to 16661 us, mean 16660
+    flip 8: 00000000 x24, 16659 to 16661 us, mean 16660
+    flip 9: 00000000 x24, 16659 to 16661 us, mean 16660
+    flip 10: 00000000 x24, 16658 to 16661 us, mean 16659
     flip 11: 00000000 x24, 16659 to 16661 us, mean 16660
-    flip 12: 00000000 x24, 16658 to 16661 us, mean 16660
+    flip 12: 00000000 x24, 16659 to 16661 us, mean 16659
   after 0 Flip(20):
-    Lock(0): 00000000 x24, 13 to 15 us, mean 14
-  after 1 Flip(20):
     Lock(0): 00000000 x24, 14 to 15 us, mean 14
+  after 1 Flip(20):
+    Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
     Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 3 Flip(20):
-    Lock(0): 00000000 x24, 13 to 15 us, mean 14
+    Lock(0): 00000000 x24, 14 to 15 us, mean 14
   after 4 Flip(20):
     Lock(0): 00000000 x24, 15 to 16 us, mean 15
   after 5 Flip(20):
@@ -182,62 +182,62 @@ how many flips go through
   after 6 Flip(20):
     Lock(0): 00000000 x24, 13 to 15 us, mean 13
   after 7 Flip(20):
-    Lock(0): 00000000 x24, 14 to 16 us, mean 14
+    Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 8 Flip(20):
-    Lock(0): 00000000 x24, 13 to 16 us, mean 14
+    Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 4 Flip(28):
     Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(DONOTWAIT) of the front: 00000000 x24, 14 to 15 us, mean 14
+    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 16 us, mean 14
   after 2 Flip(20):
-    Lock(0) of the front: 00000000 x24, 14 to 15 us, mean 14
+    Lock(0) of the front: 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT) outside the chain: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
+    Lock(0) outside the chain: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
-    GetDC outside the chain: 00000000 x24, 45 to 46 us, mean 45
+    GetDC outside the chain: 00000000 x24, 44 to 46 us, mean 45
   after 2 Flip(20):
-    Lock(DONOTWAIT) of a texture: 00000000 x24, 13 to 16 us, mean 14
+    Lock(DONOTWAIT) of a texture: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
     Lock(0) of a texture: 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(DONOTWAIT) in system memory: 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT) in system memory: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(0) in system memory: 00000000 x24, 14 to 15 us, mean 14
+    Lock(0) in system memory: 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    GetDC in system memory: 00000000 x24, 2 to 4 us, mean 3
+    GetDC in system memory: 00000000 x24, 3 to 4 us, mean 3
   after 2 Flip(20):
-    Lock(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT): 00000000 x24, 13 to 16 us, mean 14
   after 2 Flip(20):
-    GetDC: 00000000 x24, 531 to 533 us, mean 531
+    GetDC: 00000000 x24, 530 to 533 us, mean 531
 CreateSurface with 2 back buffers = 00000000
   Lock(DONOTWAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(DONOTWAIT): 00000000 x24, 14 to 16 us, mean 14
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(WAIT), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(WAIT): 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
+    Lock(WAIT): 00000000 x24, 13 to 15 us, mean 14
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
   Lock(0), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     Lock(0): 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
+    second Flip: 8876021C x24, 1 to 4 us, mean 2
   Blt(DONOTWAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    Blt(DONOTWAIT): 00000000 x24, 22 to 24 us, mean 22
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
+    Blt(DONOTWAIT): 00000000 x24, 21 to 24 us, mean 22
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
   Blt(WAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 2
     Blt(WAIT): 00000000 x24, 21 to 24 us, mean 22
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
   Blt(0), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Blt(0): 00000000 x24, 21 to 24 us, mean 22
     second Flip: 8876021C x24, 2 to 5 us, mean 3
   BltFast(DONOTWAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 2
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
     BltFast(DONOTWAIT): 00000000 x24, 12 to 15 us, mean 13
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   BltFast(WAIT), then Flip(20)
@@ -247,17 +247,17 @@ CreateSurface with 2 back buffers = 00000000
   BltFast(0), then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     BltFast(0): 00000000 x24, 13 to 15 us, mean 13
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
   GetDC, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    GetDC: 00000000 x24, 531 to 532 us, mean 531
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    GetDC: 00000000 x24, 531 to 533 us, mean 531
     second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 3
   Lock(DONOTWAIT) of the front, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
-  Lock(0) of the front, then Flip(20)
     first Flip(20): 00000000 x24, 1 to 4 us, mean 2
+    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
+  Lock(0) of the front, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Lock(0) of the front: 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 2
   Lock(DONOTWAIT) outside the chain, then Flip(20)
@@ -265,19 +265,19 @@ CreateSurface with 2 back buffers = 00000000
     Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0) outside the chain, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 2
-    Lock(0) outside the chain: 00000000 x24, 13 to 16 us, mean 14
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 1 to 5 us, mean 3
   GetDC outside the chain, then Flip(20)
     first Flip(20): 00000000 x24, 1 to 4 us, mean 2
     GetDC outside the chain: 00000000 x24, 44 to 47 us, mean 45
     second Flip: 8876021C x24, 1 to 5 us, mean 3
   Lock(DONOTWAIT) of a texture, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Lock(DONOTWAIT) of a texture: 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0) of a texture, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     Lock(0) of a texture: 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 1 to 4 us, mean 3
   Lock(DONOTWAIT) in system memory, then Flip(20)
@@ -285,42 +285,42 @@ CreateSurface with 2 back buffers = 00000000
     Lock(DONOTWAIT) in system memory: 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0) in system memory, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
-    Lock(0) in system memory: 00000000 x24, 13 to 15 us, mean 14
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
+    Lock(0) in system memory: 00000000 x24, 14 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   GetDC in system memory, then Flip(20)
     first Flip(20): 00000000 x24, 1 to 4 us, mean 3
     GetDC in system memory: 00000000 x24, 2 to 5 us, mean 3
-    second Flip: 8876021C x24, 1 to 5 us, mean 3
+    second Flip: 8876021C x24, 1 to 4 us, mean 3
   12 times Flip(20):
-    flip 1: 00000000 x24, 2 to 4 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 2: 8876021C x24, 2 to 5 us, mean 3
+    flip 1: 00000000 x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
-    flip 3: 8876021C x24, 1 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 4: 8876021C x24, 2 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 5: 8876021C x24, 1 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 6: 8876021C x24, 2 to 4 us, mean 3
+    flip 2: 8876021C x24, 1 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
-    flip 7: 8876021C x24, 1 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
+    flip 3: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 1 to 5 us, mean 2
+    flip 4: 8876021C x24, 2 to 5 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 3
+    flip 5: 8876021C x24, 2 to 4 us, mean 2
+      ISFLIPDONE: 8876021C x24, 1 to 5 us, mean 2
+    flip 6: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
+    flip 7: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 1 to 5 us, mean 2
     flip 8: 8876021C x24, 2 to 4 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 5 us, mean 3
-    flip 9: 8876021C x24, 2 to 5 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
-    flip 10: 8876021C x24, 2 to 5 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
+    flip 9: 8876021C x24, 2 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 1 to 5 us, mean 2
+    flip 10: 8876021C x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 3
     flip 11: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
-    flip 12: 8876021C x24, 2 to 5 us, mean 3
+    flip 12: 8876021C x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 3
   12 times Flip(00):
-    flip 1: 00000000 x24, 1 to 5 us, mean 3
+    flip 1: 00000000 x24, 1 to 4 us, mean 2
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
-    flip 2: 00000000 x24, 542 to 16425 us, mean 7983
+    flip 2: 00000000 x24, 545 to 16425 us, mean 7984
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
     flip 3: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
@@ -328,9 +328,9 @@ CreateSurface with 2 back buffers = 00000000
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
     flip 5: 00000000 x24, 16572 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
-    flip 6: 00000000 x24, 16572 to 16574 us, mean 16572
+    flip 6: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 3 us, mean 2
-    flip 7: 00000000 x24, 16572 to 16574 us, mean 16572
+    flip 7: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
     flip 8: 00000000 x24, 16572 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
@@ -338,18 +338,18 @@ CreateSurface with 2 back buffers = 00000000
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
     flip 10: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
-    flip 11: 00000000 x24, 16571 to 16574 us, mean 16572
+    flip 11: 00000000 x24, 16571 to 16575 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 12: 00000000 x24, 16571 to 16574 us, mean 16572
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
   12 times Flip(28):
     flip 1: 00000000 x24, 2 to 5 us, mean 3
-    flip 2: 00000000 x24, 1 to 4 us, mean 2
+    flip 2: 00000000 x24, 1 to 4 us, mean 3
     flip 3: 00000000 x24, 16647 to 16650 us, mean 16648
     flip 4: 00000000 x24, 16659 to 16661 us, mean 16660
     flip 5: 00000000 x24, 16659 to 16662 us, mean 16660
-    flip 6: 00000000 x24, 16658 to 16661 us, mean 16660
-    flip 7: 00000000 x24, 16659 to 16661 us, mean 16659
+    flip 6: 00000000 x24, 16659 to 16661 us, mean 16660
+    flip 7: 00000000 x24, 16658 to 16661 us, mean 16659
     flip 8: 00000000 x24, 16659 to 16661 us, mean 16659
     flip 9: 00000000 x24, 16658 to 16661 us, mean 16659
     flip 10: 00000000 x24, 16659 to 16661 us, mean 16660
@@ -362,9 +362,9 @@ CreateSurface with 2 back buffers = 00000000
   after 2 Flip(20):
     Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 3 Flip(20):
-    Lock(0): 00000000 x24, 14 to 15 us, mean 14
+    Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 4 Flip(20):
-    Lock(0): 00000000 x24, 15 to 16 us, mean 15
+    Lock(0): 00000000 x24, 15 to 15 us, mean 15
   after 5 Flip(20):
     Lock(0): 00000000 x24, 13 to 15 us, mean 13
   after 6 Flip(20):
@@ -372,19 +372,19 @@ CreateSurface with 2 back buffers = 00000000
   after 7 Flip(20):
     Lock(0): 00000000 x24, 13 to 16 us, mean 14
   after 8 Flip(20):
-    Lock(0): 00000000 x24, 13 to 16 us, mean 14
+    Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 4 Flip(28):
-    Lock(0): 00000000 x24, 13 to 16 us, mean 14
+    Lock(0): 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT) of the front: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
     Lock(0) of the front: 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
     Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    Lock(0) outside the chain: 00000000 x24, 14 to 16 us, mean 14
+    Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
   after 2 Flip(20):
-    GetDC outside the chain: 00000000 x24, 44 to 46 us, mean 45
+    GetDC outside the chain: 00000000 x24, 45 to 46 us, mean 45
   after 2 Flip(20):
     Lock(DONOTWAIT) of a texture: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
@@ -394,31 +394,49 @@ CreateSurface with 2 back buffers = 00000000
   after 2 Flip(20):
     Lock(0) in system memory: 00000000 x24, 14 to 15 us, mean 14
   after 2 Flip(20):
-    GetDC in system memory: 00000000 x24, 3 to 4 us, mean 3
+    GetDC in system memory: 00000000 x24, 2 to 4 us, mean 3
   after 2 Flip(20):
-    Lock(DONOTWAIT): 00000000 x24, 14 to 15 us, mean 14
+    Lock(DONOTWAIT): 00000000 x24, 13 to 16 us, mean 14
   after 2 Flip(20):
-    GetDC: 00000000 x24, 530 to 532 us, mean 531
+    GetDC: 00000000 x24, 530 to 533 us, mean 531
+GetAttachedSurface of the last back buffer = 00000000
+  Lock(DONOTWAIT) of the last back buffer, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(DONOTWAIT) of the last back buffer: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
+  flips that name the last back buffer
+  Lock(DONOTWAIT), then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
+  Lock(DONOTWAIT) of the last back buffer, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(DONOTWAIT) of the last back buffer: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
+  Lock(DONOTWAIT) of the front, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 15 us, mean 14
+    second Flip: 8876021C x24, 1 to 4 us, mean 2
 CreateSurface with 1 back buffers = 00000000
   nothing, then Flip(28)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    second Flip: 00000000 x24, 17284 to 33167 us, mean 25029
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    second Flip: 00000000 x24, 17285 to 33166 us, mean 25581
   nothing, then Flip(00)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    second Flip: 00000000 x24, 4 to 15886 us, mean 7921
+    second Flip: 00000000 x24, 4 to 15886 us, mean 7922
   nothing, then Flip(01)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    second Flip: 00000000 x24, 2 to 15886 us, mean 7925
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    second Flip: 00000000 x24, 3 to 15886 us, mean 7925
 IDirectDrawSurface, after Flip(0):
-    Lock(0): 00000000 x24, 12 to 13 us, mean 12
-    Lock(WAIT): 00000000 x24, 11 to 13 us, mean 12
+    Lock(0): 00000000 x24, 11 to 13 us, mean 11
+    Lock(WAIT): 00000000 x24, 11 to 13 us, mean 11
     Blt(0): 00000000 x24, 22 to 24 us, mean 22
     Blt(WAIT): 00000000 x24, 21 to 24 us, mean 22
-    BltFast(0): 00000000 x24, 12 to 14 us, mean 13
+    BltFast(0): 00000000 x24, 12 to 15 us, mean 13
     BltFast(WAIT): 00000000 x24, 13 to 14 us, mean 13
     GetDC: 00000000 x24, 2 to 3 us, mean 2
-    Flip(0): 8876021C x24, 2 to 4 us, mean 2
-    Flip(WAIT): 00000000 x24, 5710 to 6316 us, mean 6288
+    Flip(0): 8876021C x24, 2 to 3 us, mean 2
+    Flip(WAIT): 00000000 x24, 5712 to 6316 us, mean 6288
 QueryInterface(IDirect3D7) = 00000000
 Direct3D device: RGB Emulation
 CreateDevice(HAL) = 8007000E
@@ -428,154 +446,154 @@ render states set
 a scene = 00000000
 with the 3D device
   60 flips, each tried until it is made:
-    60 made in 975690 us, 309302 refused, the last answer 00000000
+    60 made in 975687 us, 308648 refused, the last answer 00000000
   nothing, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   GetFlipStatus(CANFLIP), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 2
     GetFlipStatus(CANFLIP): 8876021C x24, 1 to 5 us, mean 3
-    second Flip: 8876021C x24, 1 to 4 us, mean 3
+    second Flip: 8876021C x24, 1 to 4 us, mean 2
   GetFlipStatus(ISFLIPDONE), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
     GetFlipStatus(ISFLIPDONE): 8876021C x24, 2 to 5 us, mean 3
-    second Flip: 8876021C x24, 1 to 5 us, mean 3
+    second Flip: 8876021C x24, 1 to 4 us, mean 2
   Lock(DONOTWAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 2
     Lock(DONOTWAIT): 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
   Lock(WAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    Lock(WAIT): 00000000 x24, 13 to 15 us, mean 14
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    Lock(WAIT): 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
     Lock(0): 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 1 to 5 us, mean 3
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
   Blt(DONOTWAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Blt(DONOTWAIT): 00000000 x24, 21 to 24 us, mean 22
     second Flip: 8876021C x24, 2 to 5 us, mean 3
   Blt(WAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     Blt(WAIT): 00000000 x24, 22 to 24 us, mean 22
-    second Flip: 8876021C x24, 1 to 4 us, mean 3
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
   Blt(0), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    Blt(0): 00000000 x24, 21 to 24 us, mean 22
-    second Flip: 8876021C x24, 2 to 5 us, mean 3
-  BltFast(DONOTWAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    BltFast(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 13
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
-  BltFast(WAIT), then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    BltFast(WAIT): 00000000 x24, 12 to 15 us, mean 13
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
+    Blt(0): 00000000 x24, 22 to 25 us, mean 22
     second Flip: 8876021C x24, 1 to 4 us, mean 2
-  BltFast(0), then Flip(20)
+  BltFast(DONOTWAIT), then Flip(20)
     first Flip(20): 00000000 x24, 1 to 5 us, mean 3
-    BltFast(0): 00000000 x24, 12 to 15 us, mean 13
+    BltFast(DONOTWAIT): 00000000 x24, 12 to 15 us, mean 13
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
+  BltFast(WAIT), then Flip(20)
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
+    BltFast(WAIT): 00000000 x24, 13 to 15 us, mean 13
+    second Flip: 8876021C x24, 2 to 4 us, mean 3
+  BltFast(0), then Flip(20)
+    first Flip(20): 00000000 x24, 1 to 4 us, mean 2
+    BltFast(0): 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   GetDC, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    GetDC: 00000000 x24, 530 to 533 us, mean 531
-    second Flip: 8876021C x23 00000000 x1, 1 to 4 us, mean 2
-  Lock(DONOTWAIT) of the front, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
-  Lock(0) of the front, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(0) of the front: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
+    GetDC: 00000000 x24, 530 to 533 us, mean 531
+    second Flip: 8876021C x23 00000000 x1, 2 to 4 us, mean 2
+  Lock(DONOTWAIT) of the front, then Flip(20)
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
+    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 1 to 4 us, mean 2
+  Lock(0) of the front, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(0) of the front: 00000000 x24, 13 to 16 us, mean 14
+    second Flip: 8876021C x24, 2 to 5 us, mean 2
   Lock(DONOTWAIT) outside the chain, then Flip(20)
     first Flip(20): 00000000 x24, 1 to 4 us, mean 3
     Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 5 us, mean 2
+    second Flip: 8876021C x24, 2 to 5 us, mean 3
   Lock(0) outside the chain, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
     Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 3
-  GetDC outside the chain, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    GetDC outside the chain: 00000000 x24, 44 to 47 us, mean 45
     second Flip: 8876021C x24, 1 to 4 us, mean 3
+  GetDC outside the chain, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    GetDC outside the chain: 00000000 x24, 45 to 47 us, mean 45
+    second Flip: 8876021C x24, 1 to 4 us, mean 2
   Lock(DONOTWAIT) of a texture, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     Lock(DONOTWAIT) of a texture: 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 2 to 4 us, mean 2
+    second Flip: 8876021C x24, 2 to 5 us, mean 2
   Lock(0) of a texture, then Flip(20)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(0) of a texture: 00000000 x24, 13 to 16 us, mean 14
-    second Flip: 8876021C x24, 1 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Lock(0) of a texture: 00000000 x24, 13 to 15 us, mean 14
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
   Lock(DONOTWAIT) in system memory, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(DONOTWAIT) in system memory: 00000000 x24, 13 to 16 us, mean 14
+    Lock(DONOTWAIT) in system memory: 00000000 x24, 13 to 15 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   Lock(0) in system memory, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    Lock(0) in system memory: 00000000 x24, 13 to 15 us, mean 14
-    second Flip: 8876021C x24, 2 to 5 us, mean 3
-  GetDC in system memory, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    GetDC in system memory: 00000000 x24, 2 to 5 us, mean 3
-    second Flip: 8876021C x24, 1 to 4 us, mean 2
-  Clear, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 3
-    Clear: 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    Lock(0) in system memory: 00000000 x24, 13 to 16 us, mean 14
     second Flip: 8876021C x24, 2 to 4 us, mean 3
+  GetDC in system memory, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    GetDC in system memory: 00000000 x24, 2 to 5 us, mean 3
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
+  Clear, then Flip(20)
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    Clear: 00000000 x24, 1 to 5 us, mean 3
+    second Flip: 8876021C x24, 2 to 4 us, mean 2
   scene, then Flip(20)
     first Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    scene: 00000000 x24, 3 to 6 us, mean 4
+    scene: 00000000 x24, 3 to 5 us, mean 4
     second Flip: 8876021C x24, 2 to 4 us, mean 3
   scene, then Flip(28)
-    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
     scene: 00000000 x24, 3 to 6 us, mean 4
-    second Flip: 00000000 x24, 17286 to 33166 us, mean 25557
+    second Flip: 00000000 x24, 17283 to 33166 us, mean 25558
   12 times a scene and Flip(20):
-    flip 1: 00000000 x24, 1 to 4 us, mean 3
+    flip 1: 00000000 x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
     flip 2: 8876021C x24, 2 to 4 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 3: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 4: 8876021C x24, 2 to 4 us, mean 2
-      ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 2
+    flip 4: 8876021C x24, 2 to 5 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
     flip 5: 8876021C x24, 2 to 4 us, mean 3
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
-    flip 6: 8876021C x24, 2 to 4 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
+    flip 6: 8876021C x24, 1 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 7: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 8: 8876021C x24, 1 to 4 us, mean 2
-      ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 3
-    flip 9: 8876021C x24, 1 to 4 us, mean 3
+    flip 8: 8876021C x24, 2 to 4 us, mean 2
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
+    flip 9: 8876021C x24, 2 to 4 us, mean 2
       ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 2
-    flip 10: 8876021C x24, 2 to 4 us, mean 3
-      ISFLIPDONE: 8876021C x24, 1 to 4 us, mean 3
+    flip 10: 8876021C x24, 1 to 4 us, mean 3
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 2
     flip 11: 8876021C x24, 2 to 5 us, mean 3
       ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
-    flip 12: 8876021C x24, 1 to 4 us, mean 2
-      ISFLIPDONE: 8876021C x24, 2 to 5 us, mean 3
+    flip 12: 8876021C x24, 2 to 4 us, mean 2
+      ISFLIPDONE: 8876021C x24, 2 to 4 us, mean 3
   12 times a scene and Flip(28):
-    flip 1: 00000000 x24, 2 to 5 us, mean 3
-    flip 2: 00000000 x24, 2 to 5 us, mean 3
+    flip 1: 00000000 x24, 2 to 4 us, mean 3
+    flip 2: 00000000 x24, 1 to 5 us, mean 3
     flip 3: 00000000 x24, 16644 to 16647 us, mean 16646
     flip 4: 00000000 x24, 16657 to 16660 us, mean 16658
     flip 5: 00000000 x24, 16657 to 16660 us, mean 16658
     flip 6: 00000000 x24, 16657 to 16660 us, mean 16658
-    flip 7: 00000000 x24, 16657 to 16660 us, mean 16658
-    flip 8: 00000000 x24, 16657 to 16660 us, mean 16658
+    flip 7: 00000000 x24, 16657 to 16659 us, mean 16658
+    flip 8: 00000000 x24, 16657 to 16659 us, mean 16658
     flip 9: 00000000 x24, 16657 to 16660 us, mean 16658
-    flip 10: 00000000 x24, 16657 to 16659 us, mean 16657
-    flip 11: 00000000 x24, 16657 to 16660 us, mean 16658
-    flip 12: 00000000 x24, 16657 to 16659 us, mean 16658
+    flip 10: 00000000 x24, 16657 to 16659 us, mean 16658
+    flip 11: 00000000 x24, 16657 to 16659 us, mean 16658
+    flip 12: 00000000 x24, 16658 to 16660 us, mean 16658
 the game's order after 0 frames
     24 of the loading screen's 48 flips refused
     scene: 00000000 x24, 3 to 5 us, mean 4
-    Flip(20): 00000000 x24, 1 to 4 us, mean 2
+    Flip(20): 00000000 x24, 2 to 4 us, mean 2
     scene: 00000000 x24, 5 to 6 us, mean 5
-    Flip(20): 8876021C x24, 1 to 4 us, mean 2
+    Flip(20): 8876021C x24, 1 to 3 us, mean 2
 the game's order after 1 frames
     24 of the loading screen's 48 flips refused
     scene and Flip(28): 00000000 x24, 3 to 5 us, mean 4
@@ -586,12 +604,12 @@ the game's order after 1 frames
 the game's order after 7 frames
     24 of the loading screen's 48 flips refused
     scene and Flip(28): 00000000 x168, 3 to 16668 us, mean 10330
-    scene: 00000000 x24, 3 to 5 us, mean 4
+    scene: 00000000 x24, 4 to 5 us, mean 4
     Flip(20): 00000000 x24, 1 to 4 us, mean 2
     scene: 00000000 x24, 4 to 6 us, mean 5
-    Flip(20): 8876021C x24, 1 to 4 us, mean 2
+    Flip(20): 8876021C x24, 2 to 3 us, mean 2
   scene, then Flip(00)
-    first Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 2 to 5 us, mean 3
     scene: 00000000 x24, 3 to 5 us, mean 4
-    second Flip: 00000000 x24, 3 to 15885 us, mean 7897
+    second Flip: 00000000 x24, 5 to 15885 us, mean 7898
 done

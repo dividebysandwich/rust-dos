@@ -81,6 +81,6 @@ of the 638: the second of each loading screen, and the last one before
 the film. The second buffer stayed on the screen, and `film` was black.
 With no flip refused it shows the opening text.
 
-The menu makes an even number at most other speeds, such as the 100000
-of `tutorial.plan.json`. Then two flips were refused, which cancelled
-out.
+Whether the menu makes an odd number depends on the speed and on the
+moment of the click. With an even one, as at the 100000 of
+`tutorial.plan.json`, two flips were refused, which cancelled out.
