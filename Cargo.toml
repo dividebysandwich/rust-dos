@@ -257,9 +257,12 @@ sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
 downloads = ["sdl", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
 # What a Linux distribution's package is built with, on its own:
 # `--no-default-features --features distro`. It leaves out `downloads`, and
-# the features whose crates Debian lacks (docs/building.md, "For a Linux
-# distribution").
-distro = ["sdl", "gl", "midi", "hostmidi", "cdaudio", "cjk-font"]
+# the features that need crates Debian lacks or has only in an older
+# version (docs/building.md, "For a Linux distribution"). `mimalloc` is
+# for distributions with musl, such as Alpine: with glibc, its crate isn't
+# compiled. The check for a newer version is off by default in this build
+# (src/config/settings.rs).
+distro = ["sdl", "gl", "midi", "hostmidi", "cdaudio", "mimalloc", "cjk-font"]
 # mimalloc as the rust-dos program's allocator on Windows and on Linux
 # with musl (src/main.rs); other systems keep their own. On Windows,
 # Rust's allocator takes every block from the process heap, whose calls

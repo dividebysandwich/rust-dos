@@ -64,10 +64,9 @@ impl ConfigUi {
                     self.glide_answer(GlideFile::Card, host);
                 } else if !crate::DOWNLOADS {
                     // The player may have put it there with the box open.
-                    if asked.question.wanted.find().is_some() {
-                        self.glide_answer(GlideFile::Card, host);
-                    } else {
-                        asked.error = Some(asked.question.wanted.by_hand());
+                    match asked.question.wanted.put_in_place() {
+                        Ok(()) => self.glide_answer(GlideFile::Card, host),
+                        Err(e) => asked.error = Some(e),
                     }
                 } else if self.glide_download.is_some() {
                     asked.phase = Phase::Downloading;

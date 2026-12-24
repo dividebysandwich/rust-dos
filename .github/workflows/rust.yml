@@ -192,28 +192,37 @@ jobs:
             df -h /
           ' > "$RUNNER_TEMP/free-disk.log" 2>&1 &
 
-      - name: Check for shader changes
+      # Which of the slower checks this change needs: those of the shaders
+      # and the window (needed), and the build for Linux distributions
+      # (distro).
+      - name: Check for shader and distribution build changes
         id: shader_changes
         if: matrix.label == 'linux-x86_64'
         run: |
+          run_all() {
+            printf 'needed=true\ndistro=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          }
           if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]]; then
             base='${{ github.event.pull_request.base.sha }}'
           elif [[ "$GITHUB_EVENT_NAME" == 'push' ]] && git rev-parse --verify HEAD^ >/dev/null 2>&1; then
             base='${{ github.event.before }}'
           else
-            echo 'needed=true' >> "$GITHUB_OUTPUT"
-            exit 0
+            run_all
           fi
           if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$base" || {
-              echo 'needed=true' >> "$GITHUB_OUTPUT"
-              exit 0
-            }
+            git fetch --no-tags --depth=1 origin "$base" || run_all
           fi
-          if git diff --name-only "$base" HEAD | grep -Eq '^(src/(video/|voodoo/gl(\.rs$|/)|display\.rs$|display/(gl(\.rs|/)|nogl\.rs$)|config_ui/|clipboard\.rs$|main\.rs$|debug/)|web/(src/|www/)|tests/program/debug_journal_tests\.rs$|Cargo\.(toml|lock)$|\.github/workflows/rust\.yml$)'; then
+          changed=$(git diff --name-only "$base" HEAD) || run_all
+          if grep -Eq '^(src/(video/|voodoo/gl(\.rs$|/)|display\.rs$|display/(gl(\.rs|/)|nogl\.rs$)|config_ui/|clipboard\.rs$|main\.rs$|debug/)|web/(src/|www/)|tests/program/debug_journal_tests\.rs$|Cargo\.(toml|lock)$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
             echo 'needed=true' >> "$GITHUB_OUTPUT"
           else
             echo 'needed=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(Cargo\.(toml|lock)$|(crates|vendor)/.*Cargo\.toml$|build\.rs$|src/voodoo/overlay\.rs$|src/config_ui/(glide|glide_box|item|sc55)\.rs$|crates/sc55/src/(download|lib)\.rs$|crates/soundblaster/src/awe32/rom\.rs$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
+            echo 'distro=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'distro=false' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install dependencies (Linux)
@@ -374,13 +383,15 @@ jobs:
 
       # The build for Linux distributions, which leaves the downloads of
       # files that aren't free out (docs/building.md): that the library and
-      # the program build, and that the settings offer no download. The dev
-      # profile compiles sooner, and the test runs no guest code.
+      # the program build, that nothing offers a download, and that the
+      # settings window works without the features left out. The dev profile
+      # compiles sooner, and these tests run no guest code. It runs only for
+      # changes to the manifests, the downloads or this file.
       - name: Check the build for Linux distributions (Linux x86_64)
-        if: matrix.label == 'linux-x86_64'
+        if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.distro == 'true'
         run: >-
           cargo test --profile dev --locked --no-default-features --features distro
-          --lib --bin rust-dos -- a_build_without_downloads_offers_none
+          --lib --bin rust-dos -- config_ui:: voodoo::overlay::
 
       - name: Check SDL renderer without OpenGL (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.needed == 'true'

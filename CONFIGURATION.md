@@ -1101,11 +1101,14 @@ card's gamma table, which games set brighter than DOSBox-X shows them.
   asking, from the driver (3.01.00) the Internet Archive keeps, into
   rust-dos's configuration directory, and Z: has it from then on while the
   card is a Voodoo Graphics, where they find it on the PATH (one beside the
-  game comes first). The [Voodoo2](#3dfx-voodoo2) has an overlay of its own.
-  A game that looks for it while it is missing says so on the screen. Such a
-  game runs without rust-dos's DPMI host: the overlay is a DOS/4G DLL whose
-  start-up only works with DOS/4GW as its own host, at level 0. Its accesses
-  to the Pentium II's memory type range registers, which it marks for 3dfx's
+  game comes first). A `GLIDE2X.OVL` of that driver that you copy into the
+  configuration directory yourself does the same, for instance where a Linux
+  distribution's package leaves the download out. The
+  [Voodoo2](#3dfx-voodoo2) has an overlay of its own. A game that looks for
+  it while it is missing says so on the screen. Such a game runs without
+  rust-dos's DPMI host: the overlay is a DOS/4G DLL whose start-up only
+  works with DOS/4GW as its own host, at level 0. Its accesses to the
+  Pentium II's memory type range registers, which it marks for 3dfx's
   Windows driver to catch, do nothing.
 * **Windows 95** [booted from a disk image](#booting-a-disk-image) finds
   the card as a "PCI Multimedia Video Device", which needs no driver:
@@ -1171,7 +1174,9 @@ Graphics driver's looks for a Voodoo Graphics and finds no card, as it
 did on a real PC. With the Voodoo2 in, the settings window's Emulator
 page downloads the overlay of 3dfx's last Voodoo2 driver (3.02.02,
 "DOS Glide for Voodoo2" in its readme) from the Internet Archive, after
-asking, and Z: has it while the card is a Voodoo2.
+asking, and Z: has it while the card is a Voodoo2. It is kept as
+`GLIDE2X-VOODOO2.OVL` in rust-dos's configuration directory, where you can
+also copy the driver's `GLIDE2X.OVL` under that name yourself.
 
 A `GLIDE2X.OVL` in the game's own folder comes before the one on Z:. When a
 game opens one that is for the other card, which rust-dos knows for 3dfx's
@@ -2772,11 +2777,12 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   notification over the picture and in a line under the box above the
   first DOS prompt. When the answer is slow to come, the line names the
   version the last check found, and the notification follows once the
-  answer is in. `true` (the default), `false`, or `never`. Deterministic
-  mode and the debug server never check. `never` is for a copy shipped
-  with a game and kept at one version: the check is off, the setting
-  leaves the settings window so it can't be turned back on there, and
-  saving the settings keeps the line. See [Shipping Rust-DOS with a
+  answer is in. `true` (the default), `false` (the default in a Linux
+  distribution's package, which the distribution updates), or `never`.
+  Deterministic mode and the debug server never check. `never` is for a
+  copy shipped with a game and kept at one version: the check is off, the
+  setting leaves the settings window so it can't be turned back on there,
+  and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
@@ -2929,15 +2935,15 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   `soundcanvas-roms` (for the Flatpak, set `sc55roms` to
   `~/.config/dosbox/soundcanvas-roms`). The settings window's Sound page
   can download them from the Internet Archive once you agree to it
-  (*Download the Sound Canvas ROMs...*), checks every file against the
-  known dumps, and puts them in `sc55-roms`. `sc55model` picks the module:
-  `auto` (the default: the SC-55 v1.21, which most games were written for,
-  if its ROMs are there, else the SC-55mkII, else any other found), a
-  model (`mk1`, `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`,
-  `rlp3237`) or a version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The
-  module needs a moment when it is switched on and after a GS reset (the
-  mkII 1.6 s), as the real one does. Text a game puts on the display
-  appears over the picture.
+  (*Download the Sound Canvas ROMs...*, which a Linux distribution's
+  package may leave out), checks every file against the known dumps, and
+  puts them in `sc55-roms`. `sc55model` picks the module: `auto` (the
+  default: the SC-55 v1.21, which most games were written for, if its ROMs
+  are there, else the SC-55mkII, else any other found), a model (`mk1`,
+  `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`, `rlp3237`) or a
+  version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The module needs a moment
+  when it is switched on and after a GS reset (the mkII 1.6 s), as the real
+  one does. Text a game puts on the display appears over the picture.
 * `host` sends the MIDI out of a MIDI port of the computer (ALSA,
   CoreMIDI or Windows MIDI): to a real MT-32 or Sound Canvas, or to a
   software synthesizer such as FluidSynth or munt's. `midiport` is a part

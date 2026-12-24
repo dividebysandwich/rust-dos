@@ -7,7 +7,9 @@
 //! whatever board the game was made for. They are 3dfx's and don't come
 //! with rust-dos: the settings window fetches the add-on card's, once the
 //! user agrees, from 3dfx's last driver for that board as the Internet
-//! Archive keeps it, and it is then on Z:, which is on the PATH.
+//! Archive keeps it, and it is then on Z:, which is on the PATH. In a
+//! build without the `downloads` feature the user copies it into rust-dos's
+//! directory.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -93,9 +95,14 @@ impl Overlay {
         }
     }
 
-    /// Where the download is kept, and found.
+    /// Where the overlay is kept, downloaded or copied there by the user.
     pub fn path(&self) -> Option<PathBuf> {
-        crate::config::user_dir().map(|dir| dir.join(self.kept_as))
+        #[cfg(not(test))]
+        let dir = crate::config::user_dir();
+        // Not the developer's own, whose files would change the tests.
+        #[cfg(test)]
+        let dir = Some(tests::kept_in());
+        dir.map(|dir| dir.join(self.kept_as))
     }
 
     /// The overlay, if it is there.
@@ -106,10 +113,41 @@ impl Overlay {
     /// How the user puts it in place, in a rust-dos built without
     /// downloads.
     pub fn by_hand(&self) -> String {
-        match self.path() {
-            Some(path) => format!("Copy it from 3dfx's {} to {}", self.driver, path.display()),
-            None => "There is no directory for rust-dos's files to keep it in".to_string(),
+        let to = match self.path() {
+            Some(path) => path.display().to_string(),
+            // The browser, for one, has no directory of rust-dos's.
+            None => "the game's folder".to_string(),
+        };
+        format!("Copy {} from 3dfx's {} to {}", FILE_NAME, self.driver, to)
+    }
+
+    /// Whether the user has put it in place by hand. If not, the error
+    /// says how to.
+    pub fn put_in_place(&self) -> Result<(), String> {
+        match self.read() {
+            Some(bytes) => bytes.map(|_| ()),
+            None => Err(self.by_hand()),
         }
+    }
+
+    /// The overlay's bytes, or what is wrong with the file, if one is
+    /// there. Another board's isn't taken: the game's own is the one at
+    /// hand to copy there, and with it the game finds no card.
+    fn read(&self) -> Option<Result<Vec<u8>, String>> {
+        let path = self.find()?;
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) => return Some(Err(format!("{}: {}", path.display(), e))),
+        };
+        Some(match known(&bytes) {
+            Some(found) if found.model != self.model => Err(format!(
+                "{} is the file for the {}. {}",
+                self.kept_as,
+                found.board(),
+                self.by_hand()
+            )),
+            _ => Ok(bytes),
+        })
     }
 
     /// The overlay in `zip`, looked for in the archives in it too, by its
@@ -177,19 +215,19 @@ fn of_card(bus: &crate::bus::Bus) -> Option<&'static Overlay> {
         .and_then(|v| Overlay::of(v.board.model()))
 }
 
-/// Put the overlay of the machine's add-on card on Z:, if it has been
-/// downloaded, and take off one of another board, which a card swapped at
-/// the prompt leaves there: a Voodoo2 with the Voodoo Graphics overlay is
-/// a machine with no card, to the game.
+/// Put the overlay of the machine's add-on card on Z:, if the user has it,
+/// and take off one of another board, which a card swapped at the prompt
+/// leaves there: a Voodoo2 with the Voodoo Graphics overlay is a machine
+/// with no card, to the game.
 pub fn provide(bus: &mut crate::bus::Bus) {
     let Some(overlay) = of_card(bus) else {
         place(bus, None);
         return;
     };
-    let bytes = match overlay.find().map(|path| (std::fs::read(&path), path)) {
-        Some((Ok(bytes), _)) => Some((overlay, bytes)),
-        Some((Err(e), path)) => {
-            bus.log_string(&format!("[3DFX] {}: {}", path.display(), e));
+    let bytes = match overlay.read() {
+        Some(Ok(bytes)) => Some((overlay, bytes)),
+        Some(Err(e)) => {
+            bus.log_string(&format!("[3DFX] {}", e));
             None
         }
         None => None,
@@ -228,7 +266,16 @@ fn place(bus: &mut crate::bus::Bus, wanted: Option<(&Overlay, Vec<u8>)>) {
 /// 3dfx card in, once for the program.
 pub fn looked_for(cpu: &mut crate::cpu::Cpu, path: &str) {
     let name = path.rsplit(['\\', '/', ':']).next().unwrap_or(path);
-    if !name.eq_ignore_ascii_case(FILE_NAME) || cpu.bus.disk.exists(&format!("Z:\\{}", FILE_NAME)) {
+    if !name.eq_ignore_ascii_case(FILE_NAME) {
+        return;
+    }
+    // Copied into rust-dos's directory since the card was put in, as the
+    // message below asks for: the program finds it further along the PATH.
+    let on_z = format!("Z:\\{}", FILE_NAME);
+    if !cpu.bus.disk.exists(&on_z) {
+        provide(&mut cpu.bus);
+    }
+    if cpu.bus.disk.exists(&on_z) {
         return;
     }
     let psp = cpu.current_psp;
@@ -267,10 +314,12 @@ pub fn looked_for(cpu: &mut crate::cpu::Cpu, path: &str) {
                 "This game needs 3dfx's GLIDE2X.OVL for the {}",
                 overlay.board()
             ),
-            if crate::DOWNLOADS {
+            // The page offers the download only while no file is there.
+            if crate::DOWNLOADS && overlay.find().is_none() {
                 format!("Download it on the settings' Emulator page{}", key)
             } else {
-                overlay.by_hand()
+                let wrong = overlay.put_in_place().err();
+                wrong.unwrap_or_else(|| overlay.by_hand())
             },
         ),
     };
@@ -468,6 +517,12 @@ fn open_overlay(cpu: &mut crate::cpu::Cpu, path: &str) -> Opening {
     Opening::Given
 }
 
+/// The board's overlay that `bytes` are, unless they are unknown.
+fn known(bytes: &[u8]) -> Option<&'static Overlay> {
+    let hash = crate::sc55::rom::sha256_hex(bytes);
+    KNOWN.iter().copied().find(|overlay| overlay.sha256 == hash)
+}
+
 /// The board's overlay that the file `path` is, unless it is unknown, the
 /// one `wanted` or not there.
 fn other_board(
@@ -480,11 +535,7 @@ fn other_board(
     let handle = disk.open_file(path, 0, psp).ok()?;
     let bytes = disk.read_file(handle, BIGGEST);
     disk.close_file(handle);
-    let hash = crate::sc55::rom::sha256_hex(&bytes.ok()?);
-    KNOWN
-        .iter()
-        .copied()
-        .find(|overlay| overlay.sha256 == hash && overlay.model != wanted.model)
+    known(&bytes.ok()?).filter(|overlay| overlay.model != wanted.model)
 }
 
 /// Say in the log, and on the screen where no box asks, that the program's
@@ -570,6 +621,13 @@ pub fn program_ended(bus: &mut crate::bus::Bus, psp: u16, code: u8) {
 mod tests {
     use super::*;
 
+    /// Where the overlays of this thread's test are kept. Nothing makes
+    /// the folder but the tests that keep one.
+    pub(super) fn kept_in() -> PathBuf {
+        let thread = std::thread::current().id();
+        crate::test_dir::path(&format!("glide-kept-{thread:?}"))
+    }
+
     /// A driver's archive, when a copy is at hand (RUST_DOS_GLIDE_ZIP for
     /// the Voodoo Graphics driver's zip, RUST_DOS_GLIDE_V2_EXE for the
     /// Voodoo2 driver's self-extracting zip).
@@ -651,6 +709,59 @@ mod tests {
         place(&mut bus, Some((&VOODOO1, b"voodoo1".to_vec())));
         bus.configure_voodoo(Some(super::super::Board::Voodoo3));
         assert!(!bus.disk.exists(&z));
+    }
+
+    /// A game lacks the overlay, and the player copies it into place with
+    /// rust-dos running: the next start of the game finds it on Z:, with
+    /// nothing more to say. The other board's isn't put there.
+    #[test]
+    fn an_overlay_copied_into_place_is_found_at_the_next_start() {
+        let dir = crate::test_dir::path("glide-by-hand");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(dir);
+        cpu.bus
+            .configure_voodoo(Some(super::super::Board::Voodoo2Max));
+        cpu.current_psp = 0x1000;
+        looked_for(&mut cpu, "C:\\GAME\\GLIDE2X.OVL");
+        let (_, detail) = cpu.bus.notices.pop().expect("says that it is missing");
+        assert!(!cpu.bus.disk.exists(Z));
+        let path = VOODOO2.path().unwrap();
+        if !crate::DOWNLOADS {
+            assert!(detail.ends_with(&path.display().to_string()), "{detail}");
+        }
+
+        std::fs::create_dir_all(kept_in()).unwrap();
+        std::fs::write(&path, STAND1_BYTES).unwrap();
+        program_ended(&mut cpu.bus, 0x1000, 1);
+        looked_for(&mut cpu, "C:\\GAME\\GLIDE2X.OVL");
+        let (_, detail) = cpu.bus.notices.pop().expect("says what is wrong");
+        assert!(detail.contains("for the Voodoo Graphics"), "{detail}");
+        assert!(!cpu.bus.disk.exists(Z));
+
+        std::fs::write(&path, STAND2_BYTES).unwrap();
+        program_ended(&mut cpu.bus, 0x1000, 1);
+        looked_for(&mut cpu, "C:\\GAME\\GLIDE2X.OVL");
+        std::fs::remove_dir_all(kept_in()).unwrap();
+        assert_eq!(cpu.bus.disk.virtual_file_bytes(Z), Some(STAND2_BYTES));
+        assert!(cpu.bus.notices.is_empty(), "{:?}", cpu.bus.notices);
+    }
+
+    /// The player copies the game's own overlay, which is for the other
+    /// board, to where the card's belongs: the box doesn't take it.
+    #[test]
+    fn another_boards_overlay_is_not_taken_for_the_cards() {
+        let path = VOODOO2.path().unwrap();
+        assert_eq!(VOODOO2.put_in_place(), Err(VOODOO2.by_hand()));
+        std::fs::create_dir_all(kept_in()).unwrap();
+        std::fs::write(&path, STAND1_BYTES).unwrap();
+        let others = VOODOO2.put_in_place();
+        std::fs::write(&path, STAND2_BYTES).unwrap();
+        let own = VOODOO2.put_in_place();
+        std::fs::remove_dir_all(kept_in()).unwrap();
+        let error = others.unwrap_err();
+        assert!(error.contains("for the Voodoo Graphics"), "{error}");
+        assert!(error.ends_with(&VOODOO2.by_hand()), "{error}");
+        assert_eq!(own, Ok(()));
     }
 
     const STAND1_BYTES: &[u8] = b"a test's Voodoo Graphics overlay";

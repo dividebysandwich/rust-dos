@@ -1392,6 +1392,7 @@ fn vrr_turns_on_at_once() {
 }
 
 #[test]
+#[cfg(feature = "vr")]
 fn the_headset_s_resolution_steps_in_tens_and_its_graphics_apply_at_the_next_start() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
@@ -2066,7 +2067,7 @@ fn portable_mode_switch_preserves_layout_and_leaves_this_session_alone() {
 fn version_check_never_leaves_the_window_and_the_switch_toggles_on_and_off() {
     use crate::version_check::Setting;
     let item = Item::VersionCheck;
-    let mut s = Settings::default();
+    let mut s = Settings { version_check: Setting::On, ..Settings::default() };
     assert!(item.shown(&s));
     item.step(&mut s, 1, &[], Frontend::DESKTOP);
     assert_eq!(s.version_check, Setting::Off);
@@ -3539,8 +3540,7 @@ fn the_sound_canvas_download_asks_first() {
     ui.settings.sound.sc55roms = Some(empty.clone());
     ui.show_page(Page::Sound);
     let Some(row) = ui.items().iter().position(|&i| i == Item::Sc55Download) else {
-        // A frontend without a window downloads nothing.
-        assert!(!ui.frontend.window);
+        assert!(!crate::DOWNLOADS);
         return;
     };
     ui.row = row;
@@ -3655,19 +3655,30 @@ fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
 #[test]
 #[cfg(not(feature = "downloads"))]
 fn a_build_without_downloads_offers_none() {
-    use crate::voodoo::overlay::Question;
+    use crate::voodoo::overlay::{GlideFile, Question};
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
     ui.frontend.window = true;
     for item in [Item::Awe32Download, Item::Sc55Download, Item::VoodooOverlay] {
         assert!(!item.available(ui.frontend), "{item:?}");
     }
+    // No ROMs are for this model: the message names a folder for them.
+    let error = crate::sc55::Sc55::open(None, "no-such-model", 48_000).err().unwrap();
+    assert!(error.contains("sc55-roms") && !error.contains("download"), "{error}");
     let question = Question::sample(false);
-    let by_hand = question.wanted.by_hand();
+    let path = question.wanted.path().unwrap();
     ui.show_glide_question(&question);
     ui.key(UiKey::Enter, &mut host);
     assert!(ui.asks_glide_file() && ui.glide_download.is_none() && host.glide_files.is_empty());
-    assert_eq!(ui.glide_box_error(), Some(by_hand.as_str()));
+    let error = ui.glide_box_error().unwrap();
+    assert!(error.ends_with(&path.display().to_string()), "{error}");
+    // Copied there with the box open: the same choice takes it.
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"overlay").unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    assert!(!ui.is_open());
 }
 
 #[test]
@@ -3773,8 +3784,7 @@ fn the_scene_list_asks_rust_dos_com_only_when_told() {
     ui.settings.vr.scene = Some("/rooms/den.glb".into());
     ui.show_page(Page::Vr);
     let Some(row) = ui.items().iter().position(|&i| i == Item::VrScene) else {
-        // A frontend without a window has no scene.
-        assert!(!ui.frontend.window);
+        assert!(!cfg!(feature = "vr"));
         return;
     };
     ui.row = row;
