@@ -6,4 +6,6 @@ cut in the last ordinal: LoadLibrary fails with 11
 cut before the last ordinal: LoadLibrary fails with 11
 cut in the last name: LoadLibrary fails with 11
 no empty name, at the end of the file: LoadLibrary fails with 11
+the size runs past the file: LoadLibrary fails with 11
+the table starts past the file: LoadLibrary fails with 11
 done
