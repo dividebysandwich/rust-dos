@@ -1,47 +1,47 @@
 Critical sections: the longest time for one round
 time stamp counter: 449 per microsecond
 4 threads
-  priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 1832 rounds, longest round 6007 us, longest wait 3004 us
+  priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 1831 rounds, longest round 6007 us, longest wait 3004 us
   priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 2268 rounds, longest round 5006 us, longest wait 3004 us
-  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 2268 rounds, longest round 5006 us, longest wait 3004 us
-  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 3628 rounds, longest round 3026 us, longest wait 2026 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 2267 rounds, longest round 5006 us, longest wait 3004 us
+  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 3627 rounds, longest round 3026 us, longest wait 2026 us
 4 threads
-  priority 0, holds 1000 us, works 1000 us, sleeps 0 ms: 1250 rounds, longest round 62001 us, longest wait 0 us
-  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 1249 rounds, longest round 62001 us, longest wait 0 us
-  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 1249 rounds, longest round 62001 us, longest wait 0 us
-  priority 2, holds 1000 us, works 1000 us, sleeps 0 ms: 1249 rounds, longest round 62001 us, longest wait 0 us
+  priority 0, holds 1000 us, works 1000 us, sleeps 0 ms: 916 rounds, longest round 12007 us, longest wait 6003 us
+  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 1134 rounds, longest round 10006 us, longest wait 6003 us
+  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 1134 rounds, longest round 10006 us, longest wait 6004 us
+  priority 2, holds 1000 us, works 1000 us, sleeps 0 ms: 1814 rounds, longest round 6467 us, longest wait 4467 us
 4 threads
-  priority 0, holds 1000 us, works 0 us, sleeps 1 ms: 1722 rounds, longest round 9002 us, longest wait 2000 us
-  priority 1, holds 1000 us, works 0 us, sleeps 1 ms: 1722 rounds, longest round 8001 us, longest wait 2000 us
-  priority 2, holds 1000 us, works 0 us, sleeps 1 ms: 1800 rounds, longest round 9002 us, longest wait 2001 us
-  priority 15, holds 1000 us, works 0 us, sleeps 1 ms: 4751 rounds, longest round 4001 us, longest wait 1001 us
+  priority 0, holds 1000 us, works 0 us, sleeps 1 ms: 1729 rounds, longest round 9002 us, longest wait 2000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 1 ms: 1728 rounds, longest round 8001 us, longest wait 2000 us
+  priority 2, holds 1000 us, works 0 us, sleeps 1 ms: 1801 rounds, longest round 9002 us, longest wait 2001 us
+  priority 15, holds 1000 us, works 0 us, sleeps 1 ms: 4739 rounds, longest round 4001 us, longest wait 1001 us
 4 threads
-  priority 0, holds 100 us, works 100 us, sleeps 0 ms: 28627 rounds, longest round 798 us, longest wait 0 us
-  priority 1, holds 100 us, works 100 us, sleeps 1 ms: 8077 rounds, longest round 28800 us, longest wait 99 us
-  priority 2, holds 100 us, works 100 us, sleeps 1 ms: 8129 rounds, longest round 18801 us, longest wait 101 us
-  priority 15, holds 100 us, works 100 us, sleeps 1 ms: 8144 rounds, longest round 1300 us, longest wait 99 us
+  priority 0, holds 100 us, works 100 us, sleeps 0 ms: 31257 rounds, longest round 803 us, longest wait 400 us
+  priority 1, holds 100 us, works 100 us, sleeps 1 ms: 4181 rounds, longest round 60220 us, longest wait 308 us
+  priority 2, holds 100 us, works 100 us, sleeps 1 ms: 7628 rounds, longest round 70505 us, longest wait 309 us
+  priority 15, holds 100 us, works 100 us, sleeps 1 ms: 8224 rounds, longest round 12176 us, longest wait 205 us
 3 threads
   priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 2511 rounds, longest round 4001 us, longest wait 2000 us
-  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 3743 rounds, longest round 3000 us, longest wait 2000 us
-  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 3743 rounds, longest round 3000 us, longest wait 2000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 3743 rounds, longest round 3001 us, longest wait 2000 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 3743 rounds, longest round 3001 us, longest wait 2000 us
 3 threads
-  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 89849 rounds, longest round 20088 us, longest wait 0 us
+  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 89849 rounds, longest round 20074 us, longest wait 0 us
   priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 517 rounds, longest round 21000 us, longest wait 20000 us
   priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 498 rounds, longest round 21000 us, longest wait 20000 us
 3 threads
-  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 49999 rounds, longest round 20057 us, longest wait 0 us
-  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 268 rounds, longest round 40996 us, longest wait 20001 us
-  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 4732 rounds, longest round 21997 us, longest wait 20997 us
+  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 49999 rounds, longest round 20048 us, longest wait 0 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 268 rounds, longest round 40994 us, longest wait 20000 us
+  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 4732 rounds, longest round 21997 us, longest wait 20996 us
 3 threads
-  priority 0, holds 50 us, works 0 us, sleeps 0 ms: 6234 rounds, longest round 1703 us, longest wait 1102 us
-  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 8797 rounds, longest round 1152 us, longest wait 601 us
-  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 8797 rounds, longest round 1152 us, longest wait 601 us
+  priority 0, holds 50 us, works 0 us, sleeps 0 ms: 6232 rounds, longest round 1702 us, longest wait 1101 us
+  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 8798 rounds, longest round 1151 us, longest wait 601 us
+  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 8797 rounds, longest round 1151 us, longest wait 601 us
 3 threads
-  priority 0, holds 10 us, works 0 us, sleeps 0 ms: 5005 rounds, longest round 3044 us, longest wait 2022 us
-  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 4922 rounds, longest round 2032 us, longest wait 1022 us
-  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 4921 rounds, longest round 2032 us, longest wait 1022 us
+  priority 0, holds 10 us, works 0 us, sleeps 0 ms: 4982 rounds, longest round 3042 us, longest wait 2021 us
+  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 4923 rounds, longest round 2032 us, longest wait 1021 us
+  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 4922 rounds, longest round 2031 us, longest wait 1021 us
 3 threads
-  priority 0, holds 0 us, works 0 us, sleeps 0 ms: 133213 rounds, longest round 40001 us, longest wait 2002 us
-  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 4958 rounds, longest round 40988 us, longest wait 1002 us
-  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 4957 rounds, longest round 40988 us, longest wait 1002 us
+  priority 0, holds 0 us, works 0 us, sleeps 0 ms: 324720 rounds, longest round 40001 us, longest wait 40001 us
+  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 4960 rounds, longest round 40996 us, longest wait 1000 us
+  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 4960 rounds, longest round 40996 us, longest wait 1000 us
 done

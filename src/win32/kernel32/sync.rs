@@ -10,7 +10,7 @@ use crate::win32::call::{self, Call};
 use crate::win32::memory::Memory;
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Thread, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
-use crate::win32::{TRAP, Win32, process, with_process};
+use crate::win32::{TRAP, process, with_process};
 
 const INFINITE: u32 = 0xFFFF_FFFF;
 const WAIT_FAILED: u32 = 0xFFFF_FFFF;
