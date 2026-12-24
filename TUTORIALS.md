@@ -800,140 +800,118 @@ See: [making a game's configuration](CONFIGURATION.md#making-a-games-configurati
 
 Some games come as an installer in a file or a folder, with no CD: a
 download such as `dxball19.exe`, or an unpacked zip with an
-`INSTALL.BAT` in it. The emulator needs two folders for these, each
-mounted as a drive:
+`INSTALL.BAT` in it. You choose the folder the game gets installed into,
+drop the installer onto the Rust-DOS window, and Rust-DOS makes the
+game's profile. There is no file to write. The example is DX-Ball, a
+Windows game whose installer is the one file `dxball19.exe`.
 
-- **C:** is the folder the game gets installed into. It starts empty.
-- **D:** is the folder that holds the installer.
-
-The installer runs from D: and copies the game to C:, as it would from
-a CD. The example is DX-Ball, a Windows game whose installer is the one
-file `dxball19.exe`.
-
-1. **Make the two folders** and put the installer in its own:
+1. **Make two folders** on your computer: one for the installer, and an
+   empty one for the game.
 
    ```
    D:\Games\DX-Ball\
-   ├── installer\            becomes drive D:
+   ├── installer\            the installer's folder
    │   └── dxball19.exe      the file you downloaded
-   └── installed\            becomes drive C:: create it empty
+   └── installed\            the game goes here: create it empty
    ```
 
    If the installer came in a zip, unpack all of it into `installer`.
-   Keep the two folders beside each other, as here, and not one inside
-   the other. On Linux and macOS, use folders such as
-   `~/game-files/dx-ball/installer`.
 
-2. **Write the game's profile**, `games/dxball.conf` in the
-   configuration folder ([Before you
-   start](#before-you-start-commands-files-and-drives) says where that
-   is):
+2. **Choose the folder to install into.** Start Rust-DOS and press
+   **Ctrl+F12**. On **Drives**, select **C:** and press **Enter**. Choose
+   **Browse...**, go to the `installed` folder, and choose **Use this
+   directory** and then **Mount**. This folder is now the emulator's
+   drive C:.
 
-   ```ini
-   # games/dxball.conf
-   [game]
-   name=DX-Ball
-   windows=builtin
+3. **For a Windows game, choose the PC it expects.** On **Emulator**, set
+   **Video card** to *3dfx Voodoo3 (3D)*, **Processor** to *Pentium II*
+   and **Windows version** to *98 SE*. Don't press **F2**, which would
+   save them for every game: the game's own profile will record them.
+   Skip this step for a DOS game.
 
-   [emulator]
-   machine=svga_voodoo3
-   cpu=pentium_ii
-   windows_version=98se
+4. **Drop the installer onto the window.** Close the settings window with
+   **Esc**, then drag `dxball19.exe` from your file manager onto the
+   Rust-DOS window. Its folder becomes drive D:, and the installer
+   starts. Keep the folder it offers. If it asks for a drive, choose
+   **C**.
 
-   [drives]
-   C=D:\Games\DX-Ball\installed
-   D=D:\Games\DX-Ball\installer -ro
+5. **Add the game.** When a Windows installer ends, Rust-DOS opens
+   **Games** and offers to add what it installed. Select the game and
+   press **Enter**. If you closed the offer, open the game's group under
+   **Installed in Windows**, select the game and press **A**.
 
-   [launch]
-   game=C:\Program Files\DX-Ball\DXBall.exe
-   installer=D:\dxball19.exe
-   ```
+6. **Play.** The game is now under **Game profiles** on **Games**. Select
+   it and press **Enter**, this time and every time after.
 
-   - The left side of each `[drives]` line is the emulator's drive
-     letter, and the right side is the folder on your computer. The two
-     `D:` in the second line are different drives.
-   - `D=` names the folder, not the installer file in it. `-ro` makes
-     the drive read-only, so the installer can't change your download.
-     Leave `-ro` out if an installer says it can't write to its own
-     folder.
-   - `installer=` and `game=` are paths inside the emulator. `game=` is
-     where the installer puts the game's program. If you don't know that
-     yet, use [the settings
-     window](#without-writing-a-profile-first), below.
+The game itself is in your `installed` folder. What it writes once you
+start it from **Games**, such as saved games, goes to the profile's
+`saves` folder.
 
-3. **Start it:**
-
-   ```sh
-   rust-dos --game dxball
-   ```
-
-   `C:\Program Files\DX-Ball\DXBall.exe` isn't there the first time, so
-   the installer runs. Keep the folder it offers. The game starts when
-   the installer ends, and from then on the same command starts the game
-   directly.
-
-The game is now in `D:\Games\DX-Ball\installed`, with its saved games.
-With `overlay=true` under `[game]`, as other tutorials have it, the
-install would go to the profile's `saves` folder instead, and
-`installed` would stay empty.
-
-**To delete the installer afterwards**, first remove the `D=` and
-`installer=` lines from the profile. Rust-DOS doesn't start a game when
-the folder of one of its drives is missing.
-
-### A DOS installer
-
-A DOS game takes the same two drives, without the `windows=` line and
-the Windows settings. For the shareware version of Quake, unpacked from
-its zip into `installer`:
-
-```ini
-# games/quake.conf
-[game]
-name=Quake
-
-[drives]
-C=D:\Games\Quake\installed
-D=D:\Games\Quake\installer -ro
-
-[launch]
-game=C:\QUAKE_SW\QUAKE.EXE
-installer=D:\INSTALL.BAT
-```
-
-A DOS installer may ask which drive to install to: answer `C`.
-
-### Without writing a profile first
-
-You can mount both folders by hand, run the installer and make the
-profile from what it installed:
-
-1. Make the two folders as in step 1 above. Start Rust-DOS and press
-   **Ctrl+F12**. On **Drives**, select **C:**, press **Enter** and
-   choose the `installed` folder.
-2. Choose **+ Mount a drive**, take **D:** as the drive and the
-   `installer` folder as the path, and mount it. Close the window with
-   **Esc**.
-3. At the prompt, type `D:`, then `DIR` to see the installer's name,
-   then that name, such as `DXBALL19`.
-4. When a Windows installer ends, Rust-DOS opens **Games** and lists
-   what it installed under **Installed in Windows**. Select the game
-   and press **A** to make its profile. If the list isn't there, type
-   `WIN` at the prompt.
-
-   After a DOS installer, go to the game's folder on C: and start the
-   game once to see that it runs. Then choose **+ New game from the
-   current settings** on **Games** ([Add a game](#add-a-game)).
-
-The profile can have a `D=` line for the installer's folder. Remove it
-before you delete that folder.
+Keep the `installer` folder where it is. The profile has it as drive D:,
+and Rust-DOS doesn't start a game when the folder of one of its drives is
+missing. To delete it, first remove the `D=` line from the game's file in
+the `games` folder.
 
 If a Windows installer doesn't run, [getting the game
 installed](CONFIGURATION.md#getting-the-game-installed) has other ways.
 
+### A DOS installer
+
+Follow the same steps without step 3, and drop the installer's `.EXE` or
+`.BAT` file. The shareware version of Quake, for example, has an
+`INSTALL.BAT`, which asks for a drive and offers the folder `\QUAKE_SW`.
+
+A DOS installer doesn't tell Rust-DOS what it installed, so you add the
+game yourself in place of step 5. Quit the game if the installer started
+it, press **Ctrl+F12**, and on **Games** choose **+ New game from the
+current settings**. For Quake, enter `Quake` for **Name**, `C:\QUAKE_SW`
+for **Directory** and `QUAKE` for **Command**, and choose **Create**.
+
+### With a profile file instead
+
+If you prefer to write the profile yourself, one file can both install
+the game and start it. `C=` is the folder to install into, and `D=` the
+folder that holds the installer:
+
+```ini
+# games/dxball.conf
+[game]
+name=DX-Ball
+windows=builtin
+
+[emulator]
+machine=svga_voodoo3
+cpu=pentium_ii
+windows_version=98se
+
+[drives]
+C=D:\Games\DX-Ball\installed
+D=D:\Games\DX-Ball\installer -ro
+
+[launch]
+game=C:\Program Files\DX-Ball\DXBall.exe
+installer=D:\dxball19.exe
+```
+
+```sh
+rust-dos --game dxball
+```
+
+The first start runs the installer, as `game=` isn't there yet, and then
+the game. Later starts run the game directly. Both paths under `[launch]`
+are paths inside the emulator, so `D:\dxball19.exe` is the file in your
+`installer` folder. `-ro` makes that drive read-only, so the installer
+can't change your download. Without `overlay=true`, the game's saves stay
+in `installed` too.
+
+A DOS game takes the same lines without `windows=` and `[emulator]`. For
+Quake, `[launch]` has `game=C:\QUAKE_SW\QUAKE.EXE` and
+`installer=D:\INSTALL.BAT`. Before you delete the installer, remove the
+`D=` and `installer=` lines.
+
 See: [`[drives]`](CONFIGURATION.md#drives),
 [`[launch]`](CONFIGURATION.md#launch),
-[mounting drives](CONFIGURATION.md#mounting-drives).
+[a setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt).
 
 ## A Windows game installed on your PC
 
