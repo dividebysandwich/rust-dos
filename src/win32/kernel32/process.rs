@@ -15,6 +15,7 @@ const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
+const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 const CREATE_SUSPENDED: u32 = 4;
 const DETACHED_PROCESS: u32 = 8;
@@ -154,6 +155,47 @@ fn find_program(cpu: &mut Cpu, name: &str) -> Option<String> {
     };
     let found = super::path::search(cpu, None, &name)?;
     Some(cpu.program_path(&super::path::dos_path(&found)))
+}
+
+/// The DOS path of the program `name` that CreateProcessA's
+/// lpApplicationName gives, or the error. Windows 98 SE completes the
+/// name from the current directory alone and adds no extension: a program
+/// of that name in the running program's directory, in the Windows
+/// directories or on PATH isn't found, and nor is NAME for NAME.EXE, or
+/// "C:NAME.EXE" without a path after the drive. A directory gives error 5
+/// and a file without an extension 1157 (fixtures/probe-application-name).
+/// The setup of Sydney 2000 is SETUP.EXE in the CD's root, which goes to
+/// DISK1 and starts the "setup.exe" there.
+fn program_given(cpu: &mut Cpu, name: &str) -> Result<String, u32> {
+    const ERROR_ACCESS_DENIED: u32 = 5;
+    let after_drive = name.as_bytes().get(1..).and_then(|n| n.strip_prefix(b":"));
+    if name.is_empty() || after_drive.is_some_and(|n| !n.starts_with(b"\\") && !n.starts_with(b"/"))
+    {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    let full = super::path::full_path(cpu, name);
+    let path = super::path::dos_path(&full);
+    if !cpu.bus.disk.is_file(&path) {
+        return Err(if crate::win32::kernel32::is_directory(cpu, &full) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_FILE_NOT_FOUND
+        });
+    }
+    if !has_extension(&path) {
+        return Err(ERROR_DLL_NOT_FOUND);
+    }
+    Ok(cpu.program_path(&path))
+}
+
+/// Whether the file at the DOS path `path` has an extension. CreateProcessA
+/// starts none without one: PLAIN as the program and "PLAIN." in the
+/// command line both give error 1157 for a program that is there
+/// (fixtures/probe-application-name).
+fn has_extension(path: &str) -> bool {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    file.split_once('.')
+        .is_some_and(|(_, extension)| !extension.is_empty())
 }
 
 /// The environment block at `at`: "NAME=value" strings, each ended by a
@@ -300,11 +342,36 @@ fn spawn_in(
     {
         return Err(ERROR_DIRECTORY);
     }
+    let given = match app {
+        Some(app) => Some((program_given(cpu, app)?, app)),
+        None => None,
+    };
+    let line_decides = given.as_ref().is_some_and(|(path, _)| {
+        let com = path.ends_with(".COM");
+        path.ends_with(".BAT")
+            || com
+                && cpu
+                    .peek_program_file(path)
+                    .is_some_and(|file| dosvm::is_program(path, &file))
+    });
     // The program, its command line and the arguments in that.
-    let (path, line, arguments, launch_name) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (given, line) {
+        // With a batch file or a DOS .COM, what the line names runs: BAT.BAT
+        // with "ONLY.BAT a" runs ONLY.BAT. "BAT a", "argv0 a" and a line
+        // that begins with a blank give error 2
+        // (fixtures/probe-application-name, lines.c).
+        (Some(_), Some(line)) if line_decides => {
+            let found = if line.starts_with([' ', '\t']) {
+                None
+            } else {
+                program_in_line(cpu, line)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            let command_line = found.command_line(line);
+            (found.path, command_line, found.args, found.name)
+        }
         // Given the program, Windows passes the line on as it is.
-        (Some(app), line) => {
-            let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
+        (Some((path, app)), line) => {
             let arguments = line.map_or("", arguments_in);
             let line = match line {
                 Some(line) => line.to_string(),
@@ -327,6 +394,9 @@ fn spawn_in(
                 program_after_blanks(cpu, name_on)
             };
             let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            if !has_extension(&found.path) {
+                return Err(ERROR_DLL_NOT_FOUND);
+            }
             let command_line = found.command_line(name_on);
             (found.path, command_line, found.args, found.name)
         }

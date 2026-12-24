@@ -699,6 +699,22 @@ fn dsp_dma_identification_leaves_memory_to_a_read_channel() {
     assert_eq!(dma1_count(&mut bus), 0xFFFF, "the channel took its one transfer");
 }
 
+/// Each program that loads Creative's CT_VOICE.DRV resets the DSP and then
+/// needs the same answers to 76h and 27h, which are the address of the
+/// driver's play routine (fixtures/probe-dsp-identification). Whale's
+/// Voyage loads it in two programs, and the second one crashed.
+#[test]
+fn a_dsp_reset_starts_dma_identification_over() {
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    cpu.bus.set_cycles_per_ms(1000);
+    cpu.bus.configure_sound(Some(SbConfig::default()), true);
+    for program in 1..=2 {
+        reset_dsp(&mut cpu.bus);
+        let answers = [0x76, 0x27].map(|byte| identify_dma(&mut cpu, byte).0);
+        assert_eq!(answers, [0x8A, 0x0C], "program {program}");
+    }
+}
+
 #[test]
 fn a_loaded_state_starts_dma_identification_over() {
     let mut cpu = Cpu::new(PathBuf::from("."));

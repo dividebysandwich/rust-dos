@@ -1944,7 +1944,7 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
 /// left it. Windows runs it on the locked stack its DPMI host gives
 /// protected-mode interrupt handlers, which is why the function has to
 /// be in a DLL, whose code doesn't take SS for DS (issue #3434).
-/// Windows' virtual interrupt flag isn't kept (`task::interrupt_flag`),
+/// Windows' virtual interrupt flag isn't kept (`task::passes_over`),
 /// so a task's CLI doesn't hold the calls back (issue #3435). True when
 /// a call is made.
 pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {

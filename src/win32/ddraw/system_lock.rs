@@ -25,7 +25,7 @@ use crate::win32::{Win32, user32};
 const DDLOCK_NOSYSLOCK: u32 = 0x800;
 
 /// The W32 section's version that saves who holds the mutex.
-pub const SYSTEM_LOCK_SAVED: u16 = 237;
+pub const SYSTEM_LOCK_SAVED: u16 = 238;
 
 /// What `Wait::section` has while a thread waits for the mutex: no
 /// critical section's address, as those are multiples of 4.

@@ -396,6 +396,8 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // proxy/stub DLLs in states saved before it point at
         // IPSFactoryBuffer's vtable there.
         "RPCRT4.DLL" => &[(49, 1)],
+        // The window procedure alone, before IRichEditOle.
+        "RICHED32.DLL" | "RICHED20.DLL" => &[(1, 0)],
         _ => &[],
     }
 }
