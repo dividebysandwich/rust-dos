@@ -8,6 +8,7 @@ gives the replies. tests/program/fixture_runner_tests.rs runs the tools
 with the real emulator. Nothing here is a result of a real run.
 """
 
+import base64
 import contextlib
 import http.client
 import importlib.util
@@ -178,7 +179,7 @@ class Run(Tools):
         self.assertIs(result["deterministic"], True)
         self.assertEqual(result["captures"], "samples")
         self.assertEqual(result["other_files"], "files not hashed")
-        self.assertEqual(result["pictures_checked"], 0)
+        self.assertEqual(result["screens_checked"], 0)
         self.assertEqual([s["ns"] for s in result["stops"]], [s * MS for s in (1000, 2000, 3000)])
         self.assertEqual([s["planned_ms"] for s in result["stops"]], [1000, 2000, 3000])
         self.assertEqual([s["icount"] for s in result["stops"]], [10**8, 2 * 10**8, 3 * 10**8])
@@ -1662,6 +1663,7 @@ class Waits(Tools):
         menu |= {"icount": menu_ns // 10, "waited_ms": 100}
         game |= {"icount": game_ns // 10, "waited_ms": 100}
         self.assertEqual(result["waits"], [menu, game])
+        self.assertEqual(result["screens_checked"], 1)
         stop = result["stops"][1]
         self.assertEqual(stop["after"], {"wait": "menu", "ms": 500})
         times = (stop["planned_ms"], stop["target_ms"], stop["ns"])
@@ -2923,18 +2925,33 @@ class SoundCapture(unittest.TestCase):
 
 
 class ReleasePlans(unittest.TestCase):
-    """release_plans.py, with runs that the test makes in run.py's place."""
+    """release_plans.py, with a program that makes up runs as run.py."""
 
-    def setUp(self):
-        self.tool = load("release_plans")
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = pathlib.Path(temporary.name).resolve()
-        for name in ("old.exe", "new.exe"):
-            (self.root / name).write_bytes(b"")
-        (self.root / "args.json").write_text("{}", encoding="utf-8")
-        self.entry = {"plan": "doom/waits", "setup": "svga", "seconds": 1, "covers": "a game"}
-        self.works, self.plan_hash = 0, "1"
+    # Beside the emulator EXE, EXE.json has the run it makes: its pictures
+    # by name, its loudest samples, why it stops, and the plan's hash.
+    RUNNER = """
+import base64, json, pathlib, sys
+given = dict(zip(sys.argv[2::2], sys.argv[3::2]))
+play = json.loads(pathlib.Path(given["--exe"] + ".json").read_text("utf-8"))
+work = pathlib.Path(given["--work"])
+(work / "run" / "copy-c").mkdir(parents=True)
+if play.get("breaks"):
+    sys.exit("no space left")
+run = work / given["--name"]
+(work / "run").rename(run)
+stops = [{"shot": name} for name in play["shots"]]
+for stop, peak in zip(stops, play.get("peaks", ())):
+    stop["audio_peak"] = peak
+same = {"plan": play.get("plan", "1"), "path": sys.argv[1]}
+result = json.dumps({"stops": stops, "same": same})
+(run / "result.json").write_text(result, encoding="utf-8")
+for name, data in play["shots"].items():
+    (run / name).write_bytes(base64.b64decode(data))
+if play.get("why"):
+    print(play["why"], file=sys.stderr)
+    sys.exit(4)
+print("complete:", run)
+"""
 
     # Two pixels of one color, and of two.
     BLACK, GRAY, RED = [0, 0, 0, 255], [9, 9, 9, 255], [7, 0, 0, 255]
@@ -2942,119 +2959,144 @@ class ReleasePlans(unittest.TestCase):
     DRAWN = png(2, 1, bytes([0, *BLACK, *GRAY]))
     OTHER = png(2, 1, bytes([0, *RED, *GRAY]))
 
-    def go(self, *against, old=None, new=None, why=None, extra=()):
-        """Run the tool. `old` and `new` are the pictures of each build's
-        run, by name, and `why` why the new one's doesn't count."""
-        pictures = {"old.exe": old, "new.exe": new}
+    def setUp(self):
+        self.tool = load("release_plans")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name).resolve()
+        (self.root / "runner.py").write_text(self.RUNNER, encoding="utf-8")
+        self.enterContext(mock.patch.object(self.tool, "RUNNER", self.root / "runner.py"))
+        self.entry = {"plan": "doom/waits", "setup": "svga", "seconds": 1, "covers": "a game"}
+        self.entries, self.args, self.works = [self.entry], {"doom/waits": {}}, 0
+        (self.root / "fixtures" / "doom").mkdir(parents=True)
+        (self.root / "fixtures" / "doom" / "waits.plan.json").write_text("{}", encoding="utf-8")
 
-        def fake_play(entry, exe, side, args):
-            run = side / self.tool.folder_name(entry)
-            run.mkdir(parents=True)
-            stops = [{"shot": name} for name in pictures[exe.name]]
-            result = {"stops": stops, "same": {"plan": self.plan_hash}}
-            (run / "result.json").write_text(json.dumps(result), encoding="utf-8")
-            for name, data in pictures[exe.name].items():
-                (run / name).write_bytes(data)
-            return why if exe.name == "new.exe" else None
-
-        plans = self.root / "plans.json"
-        plans.write_text(json.dumps({"plans": [self.entry]}), encoding="utf-8")
+    def go(self, old, new, *extra):
+        """Run the tool on two builds that make the runs `old` and `new`: a
+        dictionary as EXE.json has, or its pictures."""
+        for name, run in (("old.exe", old), ("new.exe", new)):
+            run = run if "shots" in run else {"shots": run}
+            shots = {key: base64.b64encode(data).decode() for key, data in run["shots"].items()}
+            (self.root / name).write_bytes(name.encode())
+            text = json.dumps({**run, "shots": shots})
+            (self.root / f"{name}.json").write_text(text, encoding="utf-8")
+        (self.root / "plans.json").write_text(json.dumps({"plans": self.entries}), "utf-8")
+        (self.root / "args.json").write_text(json.dumps(self.args), encoding="utf-8")
         self.works += 1
         self.work = self.root / f"work{self.works}"
-        args = [*against, "--new", str(self.root / "new.exe"), "--list", str(plans)]
-        args += ["--args", str(self.root / "args.json"), "--work", str(self.work)]
+        given = {"old": "old.exe", "new": "new.exe", "old-fixtures": "fixtures"}
+        given |= {"args": "args.json", "list": "plans.json", "work": self.work.name}
+        args = [text for key, name in given.items() for text in (f"--{key}", str(self.root / name))]
         out = io.StringIO()
-        with mock.patch.object(self.tool, "play", fake_play), contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = self.tool.main([*args, *extra])
         return code, out.getvalue()
 
-    def two_builds(self, old, new, **keys):
-        return self.go("--old", str(self.root / "old.exe"), old=old, new=new, **keys)
+    def page(self):
+        return (self.work / "report.html").read_text("utf-8")
 
-    def test_equal_pictures_pass(self):
-        code, text = self.two_builds({"a.png": self.DRAWN}, {"a.png": self.DRAWN})
-        self.assertEqual(code, 0, text)
-        self.assertIn("0 of 1 pictures differ", text)
+    def expect(self, word, why, old, new):
+        code, text = self.go(old, new)
+        self.assertEqual(code, int(word == "FAILED"), text)
+        self.assertIn(f"{word} doom-waits-svga: ", text)
+        self.assertIn(why, text)
 
-    def test_a_difference_passes_and_is_on_the_page(self):
-        code, text = self.two_builds({"a.png": self.DRAWN}, {"a.png": self.OTHER})
-        self.assertEqual(code, 0, text)
-        page = (self.work / "report.html").read_text("utf-8")
-        self.assertEqual(page.count("<img "), 2)
+    def test_equal_pictures_are_ok(self):
+        self.expect("ok", "no picture differs", {"a.png": self.DRAWN}, {"a.png": self.DRAWN})
+        self.assertEqual(self.page().count("<img "), 0)
 
-    def test_a_picture_of_one_color_on_one_side_fails(self):
-        for old, new, side in ((self.DRAWN, self.BLANK, "new"), (self.BLANK, self.DRAWN, "old")):
-            with self.subTest(side=side):
-                code, text = self.two_builds({"a.png": old}, {"a.png": new})
-                self.assertEqual(code, 1, text)
-                self.assertIn(f"a.png is of one color on the {side} side alone", text)
+    def test_a_difference_is_worth_a_look(self):
+        old = {"a.png": self.DRAWN, "b.png": self.DRAWN}
+        self.expect("LOOK", "1 of 2 pictures differ", old, {**old, "b.png": self.OTHER})
+        self.assertEqual(self.page().count("<img "), 2)
 
-    def test_one_color_on_both_sides_passes(self):
-        code, text = self.two_builds({"a.png": self.BLANK}, {"a.png": self.BLANK})
-        self.assertEqual(code, 0, text)
+    def test_a_picture_of_one_color_fails_on_the_new_side(self):
+        drawn = {"a.png": self.DRAWN, "b.png": self.DRAWN}
+        blank = {**drawn, "b.png": self.BLANK}
+        self.expect("FAILED", "b.png is of one color on the new side alone", drawn, blank)
+        self.expect("LOOK", "b.png is of one color on the old side alone", blank, drawn)
+        self.expect("ok", "", blank, blank)
 
-    def test_a_run_that_stops_fails(self):
-        shots = {"a.png": self.DRAWN}
-        code, text = self.two_builds(shots, shots, why="incomplete: a wait timed out")
-        self.assertEqual(code, 1, text)
-        self.assertIn("the new build: incomplete: a wait timed out", text)
-
-    def test_a_plan_that_isnt_compared_fails_only_when_all_is_blank(self):
+    def test_a_run_of_one_color_fails_whatever_the_old_one_shows(self):
+        blank = {"a.png": self.BLANK}
+        self.expect("FAILED", "every picture is of one color", blank, blank)
         self.entry["compare"] = False
-        shots = {"a.png": self.BLANK, "b.png": self.DRAWN}
-        code, text = self.two_builds({}, shots)
-        self.assertEqual(code, 0, text)
-        code, text = self.two_builds({}, {"a.png": self.BLANK})
-        self.assertEqual(code, 1, text)
-        self.assertIn("every picture is of one color", text)
+        self.expect("FAILED", "every picture is of one color", {}, blank)
 
-    def test_core_leaves_the_other_plans_out(self):
+    def test_lost_sound_fails(self):
+        shots = {"a.png": self.DRAWN, "b.png": self.DRAWN}
+        old, silent = ({"shots": shots, "peaks": peaks} for peaks in ([0, 900], [0, 0]))
+        self.expect("FAILED", "the new run is silent", old, silent)
+        self.expect("ok", "", silent, silent)
+
+    def test_a_new_run_that_stops_fails_and_an_old_one_is_worth_a_look(self):
         shots = {"a.png": self.DRAWN}
-        with contextlib.redirect_stderr(io.StringIO()) as out:
-            code, _ = self.two_builds(shots, shots, extra=["--core"])
-        self.assertEqual(code, 20)
-        self.assertIn("no plan is left", out.getvalue())
-        self.entry["core"] = True
-        code, text = self.two_builds(shots, shots, extra=["--core"])
-        self.assertEqual(code, 0, text)
+        stopped = {"shots": shots, "why": "incomplete: a wait timed out"}
+        self.expect("FAILED", "the new build: incomplete: a wait timed out", shots, stopped)
+        # The page has what both runs showed.
+        self.assertEqual(self.page().count("<img "), 2)
+        self.expect("LOOK", "the old build: incomplete: a wait timed out", stopped, shots)
 
-    def test_kept_runs_are_compared_and_replaced(self):
-        kept = ["--kept", str(self.root / "kept")]
-        code, text = self.go(*kept, new={"a.png": self.DRAWN})
-        self.assertEqual(code, 0, text)
-        self.assertIn("not compared", text)
-        # A run that stops leaves the kept one for the next time.
-        code, text = self.go(*kept, new={"a.png": self.BLANK}, why="incomplete")
+    def test_other_stops_fail_unless_the_plan_changed(self):
+        old, new = {"a.png": self.DRAWN}, {"b.png": self.DRAWN}
+        self.expect("FAILED", "the stops differ", old, new)
+        self.expect("LOOK", "the stops differ", old, {"shots": new, "plan": "2"})
+
+    def test_each_build_plays_its_own_versions_plan(self):
+        shots = {"a.png": self.DRAWN}
+        self.go(shots, shots)
+        for side, fixtures in (("old", self.root / "fixtures"), ("new", HERE)):
+            result = json.loads((self.work / "doom-waits-svga" / side / "result.json").read_text())
+            self.assertEqual(pathlib.Path(result["same"]["path"]), fixtures / "doom/waits.plan.json")
+        (self.root / "fixtures" / "doom" / "waits.plan.json").unlink()
+        self.expect("LOOK", "the old version has no such plan", shots, shots)
+
+    def test_an_error_fails_its_plan_and_leaves_the_report(self):
+        self.entries.append({**self.entry, "plan": "doom/other"})
+        self.args["doom/other"] = {}
+        shots = {"a.png": self.DRAWN}
+        with mock.patch.object(self.tool, "read_entries", lambda options: self.entries):
+            with mock.patch.object(self.tool, "screen_checks", lambda entry: 1):
+                other = self.root / "fixtures" / "doom" / "other.plan.json"
+                other.write_text("{}", encoding="utf-8")
+                code, text = self.go(shots, {"a.png": self.DRAWN[:40]})
         self.assertEqual(code, 1, text)
-        code, text = self.go(*kept, new={"a.png": self.OTHER})
-        self.assertEqual(code, 0, text)
-        self.assertIn("1 of 1 pictures differ", text)
-        page = (self.work / "report.html").read_text("utf-8")
-        self.assertIn((self.work / "old" / "doom-waits-svga" / "a.png").as_uri(), page)
-        code, text = self.go(*kept, new={"a.png": self.OTHER})
-        self.assertIn("0 of 1 pictures differ", text)
+        self.assertEqual(text.count("FAILED doom-"), 2, text)
+        self.assertIn("2 plans, 2 failed", text)
+        self.assertIn("doom-other-svga", self.page())
 
-    def test_a_blank_run_fails_until_it_is_fixed(self):
-        kept = ["--kept", str(self.root / "kept")]
-        self.go(*kept, new={"a.png": self.DRAWN})
-        for _ in range(2):
-            code, text = self.go(*kept, new={"a.png": self.BLANK})
-            self.assertEqual(code, 1, text)
+    def test_the_copies_of_drives_go(self):
+        shots = {"a.png": self.DRAWN}
+        self.go(shots, shots)
+        self.assertEqual([p for p in self.work.rglob("copy-c")], [])
+        self.expect("FAILED", "no space left", shots, {"shots": shots, "breaks": True})
+        self.assertEqual([p for p in self.work.rglob("copy-c")], [])
 
-    def test_a_kept_run_of_another_plan_isnt_compared(self):
-        kept = ["--kept", str(self.root / "kept")]
-        self.go(*kept, new={"a.png": self.DRAWN})
-        self.plan_hash = "2"
-        code, text = self.go(*kept, new={"b.png": self.DRAWN})
-        self.assertEqual(code, 0, text)
-        self.assertIn("not compared", text)
+    def refused(self, why, *extra):
+        code, text = self.go({}, {}, *extra)
+        self.assertEqual(code, 20, text)
+        self.assertIn(why, text)
+        self.assertFalse(self.work.exists())
 
-    def test_the_committed_list_names_plans_and_setups_that_exist(self):
-        for entry in json.loads((HERE / "release-plans.json").read_text("utf-8"))["plans"]:
-            with self.subTest(plan=entry["plan"], setup=entry["setup"]):
-                plan = json.loads((HERE / f"{entry['plan']}.plan.json").read_text("utf-8"))
-                self.assertIn(entry["setup"], plan["setups"])
-                self.assertTrue(entry["covers"])
+    def test_wrong_arguments_are_refused_before_a_plan_plays(self):
+        self.refused("no plan is left", "--core")
+        self.refused("isn't in plans.json", "--only", "doom/none")
+        self.args = {}
+        self.refused("args.json has no paths for doom/waits")
+        self.args = {"doom/waits": {"disc": str(self.root / "gone")}}
+        self.refused("doesn't exist")
+        self.args = {"doom/waits": {}}
+        self.entries.append(self.entry)
+        self.refused("in plans.json twice: doom-waits-svga")
+
+    def test_the_same_program_twice_is_refused(self):
+        with mock.patch.object(self.tool, "digest", lambda exe: "1"):
+            self.refused("are the same program")
+
+    def test_the_committed_list_fits_the_plans(self):
+        options = mock.Mock(only=[], core=False, list=HERE / "release-plans.json")
+        for entry in self.tool.read_entries(options):
+            self.assertTrue(entry["covers"], entry["plan"])
 
 
 class Started(unittest.TestCase):

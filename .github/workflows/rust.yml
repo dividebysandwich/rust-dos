@@ -21,7 +21,9 @@ on:
   # coding agents' skills and scripts, and `fixtures/`'s folders the
   # scenes of games that checks by hand replay. Of all of `fixtures/`,
   # the tests read only the files directly in it and GLQuake's
-  # `prep.py`, so those run this workflow.
+  # `prep.py`, so those run this workflow. They also look for the plans
+  # that `release-plans.json` names, so renaming one of those needs a
+  # change to that file too, which runs it.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:

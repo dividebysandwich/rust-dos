@@ -7,7 +7,7 @@
     {"plan": "ultrafighters/training-flight", "setup": "game", "seconds": 207, "core": false, "covers": "a film through DirectShow, menus, a flight"},
     {"plan": "heavy-gear-2/instant-action", "setup": "voodoo3", "seconds": 147, "core": false, "covers": "menus and a mission on the Voodoo3"},
     {"plan": "nfl-football/practice-snap", "setup": "depth8", "seconds": 152, "core": false, "covers": "a desktop with 256 colors"},
-    {"plan": "myth-the-fallen-lords/crows-bridge", "setup": "toadforce", "seconds": 218, "core": true, "covers": "a game that draws with OpenGL, on the ToadForce"},
+    {"plan": "myth-the-fallen-lords/crows-bridge", "setup": "toadforce", "seconds": 218, "core": true, "covers": "a game that draws with OpenGL, on the ToadForce, whose battle the host's graphics card draws"},
     {"plan": "test-drive-4/race", "setup": "voodoo3", "seconds": 115, "core": false, "covers": "a race in Glide 2 on the Voodoo3"},
     {"plan": "test-drive-4/race", "setup": "voodoo3-opengl", "seconds": 85, "core": true, "covers": "a race, with the Voodoo3 drawn by the host's OpenGL", "compare": false},
     {"plan": "magic-and-mayhem/installed/music-volume", "setup": "s3", "seconds": 33, "core": true, "covers": "an S3 card, music and its volume"},
