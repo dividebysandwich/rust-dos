@@ -176,6 +176,12 @@ archive put on C: keeps its place in the record of `?zip=` copies, so a
 later `?zip=` copy leaves the imported file alone; so does a file no
 archive has.
 
+An import can hold more than saved games. If it adds a file that DOS runs
+(a program, a batch file such as `AUTOEXEC.BAT`, or `CONFIG.SYS`), or has
+files for a directory that the page doesn't mount, the page lists them and
+asks before it imports anything. Import such an archive only if you made
+it, or trust who did.
+
 A directory's changes go to the `?dir=` drive of the same address, over
 the changes it has: a file of the export replaces the drive's file at
 the same path, and the drive's other changes stay. The lists of files
@@ -333,15 +339,15 @@ name puts the new version in a new directory: keep the name,
 
 #### Zip or 7z
 
-`?zip=` takes 7z archives too, and so do archives dropped on the page
-or picked with *Add files*. The page tells the two kinds apart by their
-first bytes, whatever the name says: if `game.zip` is a 7z archive, or
-a name ends in none of `.zip`, `.dosz` (a zip) and `.7z`, the page
-reads it as what it is and says so in a notice. A zip with other bytes
-in front of it, such as a self-extracting program, is read as a zip. A
-7z that would unpack to more than 3 GB, with the archive itself, is
-refused. A dropped file is taken as an archive only when its name ends
-in `.zip` or `.7z`; any other dropped file is copied to C: as it is.
+`?zip=` takes 7z archives too, and so do archives dropped on the page or
+picked with *Add files*. The page tells the two kinds apart by their first
+bytes, whatever the name says: if `game.zip` is a 7z archive, or a name
+ends in none of `.zip`, `.dosz` (a zip) and `.7z`, the page reads it as
+what it is and says so in a notice. A zip with other bytes in front of it,
+such as a self-extracting program, is read as a zip. A zip or 7z that
+would take more than 3 GB unpacked, with the archive itself, is refused. A
+dropped file is taken as an archive only when its name ends in `.zip` or
+`.7z`; any other dropped file is copied to C: as it is.
 
 Zip is the format to choose. A 7z archive of a game's CD image is 5 to
 18% smaller than a zip of it (both packed with 7-Zip's highest setting,
@@ -547,14 +553,15 @@ an archive can keep its images as files on C:.
 ### Archives dropped on the page
 
 A `.zip` archive dropped on the page on its own, or picked with *Add
-files*, is used as a `?zip=` archive is: its files go on C: in a
-directory named after it, as the [`?zip=`](#zip) section says, keeping
-the files that changed on C: since an earlier copy and those that no
-archive's copy put there, its `rust-dos.conf` applies, and its disk and
-CD images go in drives ([images in the
-archive](#images-in-the-archive)). A `.zip` in a dropped folder is a
-file like any other, copied to C: as it is, and so are the other files
-and folders dropped.
+files*, is used as a `?zip=` archive is: its files go on C: in a directory
+named after it, as the [`?zip=`](#zip) section says, keeping the files
+that changed on C: since an earlier copy and those that no archive's copy
+put there, its `rust-dos.conf` applies, and its disk and CD images go in
+drives ([images in the archive](#images-in-the-archive)). The page knows a
+dropped archive by its name: another one of the same name counts as a
+newer version of it, and finds the saved games of the first. A `.zip` in a
+dropped folder is a file like any other, copied to C: as it is, and so are
+the other files and folders dropped.
 
 An archive with a `rust-dos.conf` restarts the machine at once, as
 *Save and restart* in *Config file* does, since its settings apply only
@@ -722,6 +729,33 @@ one), choose *Drives*, *Export saves*, then open the game's link and
 choose *Import saves*. The export has everything on that C:, and the
 game can read it then, so this is for a C: with that game alone. What
 the game changed on a `?dir=` drive isn't in such an export.
+
+## Hosting the page
+
+Give the page an origin of its own (a scheme, host and port), such as
+`https://dos.example`. A browser keeps storage by origin, so any other
+page or script at the same origin can read and change every C:, save state
+and `rust-dos.conf` that the page keeps. That includes other projects
+under one `user.github.io`, and the folders of other users of one host.
+
+Keep nothing private at that origin. A link can make the page load any
+archive or text file there.
+
+The page works with these headers, which limit what a mistake in it, or in
+a script beside it, could do:
+
+```text
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src * data: blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+```
+
+`connect-src` lets `?zip=`, `?dir=` and `?conf=` load from other sites;
+with `'self' data: blob:` there, only your own site's games load.
+`frame-ancestors` names the sites that may show the page in a frame
+([Embedding](#embedding)). If you add scripts or styles of your own to
+`index.html`, allow them too. Browsers that don't know
+`'wasm-unsafe-eval'`, such as Safari before 16, don't start the emulator
+with this policy.
 
 ## Embedding
 

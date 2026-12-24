@@ -471,6 +471,36 @@ export function replacedBy(files, stampOf) {
     .map((file) => file.path);
 }
 
+/// Whether DOS runs a file of the name `name`: a program, a batch file or
+/// CONFIG.SYS. A long name counts as DOS sees it, without the dots and
+/// spaces at its end and with three characters of its extension.
+export function runsInDos(name) {
+  const last = name.split(/[/\\]/).at(-1).replace(/[. ]+$/, '');
+  return /\.(bat|com|exe)[^.]*$/i.test(last) || /^config\.sys/i.test(last);
+}
+
+/// The files of an import (readExport) that DOS runs and that C: doesn't
+/// have: their DOS paths, those that DOS runs as it starts first.
+/// `stampOf` is as replacedBy takes it.
+export function addedPrograms(files, stampOf) {
+  const paths = files.map((file) => file.path).filter((path) => runsInDos(path) && !stampOf(path));
+  const atStart = (path) => /^(autoexec\.bat|config\.sys)/i.test(path);
+  return [...paths.filter(atStart), ...paths.filter((path) => !atStart(path))];
+}
+
+/// The files of a directory's changes in an import, `imported`, that DOS
+/// runs and that aren't in `current`, the changes its drive has, as they
+/// are: their names. They can take the place of the server's.
+export function dirPrograms(current, imported) {
+  const byKey = new Map(current.map((entry) => [dirKey(entry.name), entry]));
+  return imported
+    .filter((entry) => {
+      const now = byKey.get(dirKey(entry.name));
+      return entry.data && runsInDos(entry.name) && !now?.data;
+    })
+    .map((entry) => entry.name);
+}
+
 /// DOS's upper case of `name`: ASCII letters only, as C:'s names are
 /// matched (fat.rs). Other characters stay, since toUpperCase would make
 /// another DOS name of them.

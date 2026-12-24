@@ -52,7 +52,9 @@ import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
 import { archiveKind, archivePaths, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
 import {
   MANIFEST,
+  addedPrograms,
   dirKey,
+  dirPrograms,
   dirTargets,
   exportEntries,
   gamesMismatch,
@@ -2437,9 +2439,10 @@ async function downloadConf(url, urls) {
 /// without the file, or null if the index couldn't be loaded, which the
 /// page says.
 async function downloadDirIndex(value, urls) {
-  const { drive, url } = parseDirParam(value, location.href);
-  const indexUrl = fileUrl(url, INDEX_NAME);
+  let indexUrl = value;
   try {
+    const { drive, url } = parseDirParam(value, location.href);
+    indexUrl = fileUrl(url, INDEX_NAME);
     const response = await fetchSource(indexUrl, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
@@ -3261,8 +3264,10 @@ async function storedDirEntries(url) {
 /// why it is another game's, or null, `replaced`, the DOS paths of the
 /// files on C: it replaces, `replacedStates`, the keys of the slots
 /// whose other save state it replaces, `targets`, where each directory's
-/// changes go (saves.js dirTargets), and `replacedDir`, the files of the
-/// directories' drives that it replaces, as the page names them.
+/// changes go (saves.js dirTargets), `replacedDir`, the files of the
+/// directories' drives that it replaces, `programs`, the files DOS runs
+/// that it adds, and `elsewhere`, what it has for directories this page
+/// doesn't mount, as the page names them.
 async function readSaves(bytes) {
   withC();
   const contents = readExport(await unzip(bytes));
@@ -3280,6 +3285,8 @@ async function readSaves(bytes) {
     }
   }
   const replacedDir = [];
+  const elsewhere = [];
+  const programs = addedPrograms(contents.files, (path) => machine.file_stamp(path)).map((path) => `C:\\${path}`);
   for (const [i, dir] of contents.dirs.entries()) {
     const { drive, url } = targets[i];
     if (drive === undefined && !store) {
@@ -3288,11 +3295,17 @@ async function readSaves(bytes) {
     const current = drive === undefined ? await storedDirEntries(url) : dirEntries(drive);
     const { replaced } = mergeDirEntries(current, dir.entries);
     replacedDir.push(...replaced.map((name) => dirPathName(drive, url, name)));
+    if (drive === undefined) {
+      elsewhere.push(`${fileCount(dir.entries.filter((entry) => entry.data).length)} for ${url}`);
+    }
+    programs.push(...dirPrograms(current, dir.entries).map((name) => dirPathName(drive, url, name)));
   }
   return {
     ...contents,
     targets,
     replacedDir,
+    programs,
+    elsewhere,
     mismatch: [gamesMismatch(contents.manifest.games, gamesOf(visitArchives)), moved].filter(Boolean).join('; ') || null,
     replaced: replacedBy(contents.files, (path) => machine.file_stamp(path)),
     replacedStates: contents.states
@@ -3556,6 +3569,19 @@ async function importFromPage(name, bytes) {
     if (replaced.length) {
       const text = `${name} replaces ${replaced.length === 1 ? 'this file or save state' : `these ${replaced.length} files and save states`} with its own, and what is there now is lost.`;
       if (!(await ask('Replace files and save states?', text, replaced, 'Replace'))) {
+        return;
+      }
+    }
+    // Saved games are data. What runs, or goes where the player doesn't
+    // see it, is named before it is there.
+    const more = [...contents.elsewhere, ...contents.programs];
+    if (more.length) {
+      const has = [
+        contents.programs.length ? 'files that DOS runs' : '',
+        contents.elsewhere.length ? "files for a directory that this page doesn't have" : '',
+      ].filter(Boolean);
+      const text = `${name} adds ${has.join(' and ')}. Import it only if you made it, or trust who did.`;
+      if (!(await ask('Import more than saved games?', text, more, 'Import'))) {
         return;
       }
     }

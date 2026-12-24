@@ -4,8 +4,10 @@ import test from 'node:test';
 import {
   FORMAT,
   MANIFEST,
+  addedPrograms,
   crc32,
   dirKey,
+  dirPrograms,
   dirTargets,
   dosUpper,
   exportEntries,
@@ -51,6 +53,20 @@ test("an export holds every file but those as a ?zip= copy left them", () => {
     { path: 'NOTES.TXT', long: 'NOTES.TXT', size: 4, time: 5, date: 6 },
   ]);
   assert.equal(planExport(cFiles, {}).length, 5, 'with no record, every file');
+});
+
+test('an import names the files that DOS runs and that are new', () => {
+  const file = (path) => ({ path });
+  const files = ['KEEN\\SAVEGAM0.CK4', 'KEEN\\PLAY.EXE', 'KEEN\\KEEN4E.EXE', 'A.COMPLETE', 'B.BAT. ', 'AUTOEXEC.BAT', 'NOTES.BATS\\X.TXT', 'CONFIG.SYS', 'CONFIG.CK4'].map(file);
+  const has = (path) => (path === 'KEEN\\KEEN4E.EXE' ? [100, 1, 2] : undefined);
+  assert.deepEqual(addedPrograms(files, has), ['AUTOEXEC.BAT', 'CONFIG.SYS', 'KEEN\\PLAY.EXE', 'A.COMPLETE', 'B.BAT. ']);
+});
+
+test("an import names the programs it adds to a directory's changes", () => {
+  const entry = (name, data = bytes('x')) => ({ name, data });
+  const imported = [entry('KEEN.EXE'), entry('sub/Setup.exe'), entry('SAVE.DAT'), entry('TOOLS.COM', null)];
+  assert.deepEqual(dirPrograms([entry('SUB/SETUP.EXE')], imported), ['KEEN.EXE']);
+  assert.deepEqual(dirPrograms([], imported), ['KEEN.EXE', 'sub/Setup.exe']);
 });
 
 test('CRC-32 is the one zip archives use', () => {
