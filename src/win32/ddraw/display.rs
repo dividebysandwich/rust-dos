@@ -877,7 +877,11 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         return;
     }
     display.exclusive = 0;
-    if restore_mode && let Some(d) = super::directdraw::ddraw(cpu, id) {
+    // A mode that stays on the screen is still the object's, but one that
+    // went with its window isn't set again after exclusive mode.
+    if let Some(d) = super::directdraw::ddraw(cpu, id)
+        && (restore_mode || *d.deactivated)
+    {
         *d.own_mode = (0, 0, 0);
     }
     if restore_mode && state(cpu).display.mode_owner == id {

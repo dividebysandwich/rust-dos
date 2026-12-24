@@ -4349,7 +4349,7 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
 /// if it `sets` a mode, minimized and restored: the screen's size at each
 /// step, and whether the surface is lost at the end. With `gives_back` it
 /// calls RestoreDisplayMode while it is minimized.
-fn restored_ddraw_mode_program(sets: bool, gives_back: bool) -> (Vec<u8>, u32) {
+fn restored_ddraw_mode_program(sets: bool, gives_back: bool, flags: u32) -> (Vec<u8>, u32) {
     const S_SHOW_WINDOW: usize = 16;
     const S_DISPATCH_MESSAGE: usize = 17;
     const SW_MINIMIZE: u32 = 6;
@@ -4366,7 +4366,7 @@ fn restored_ddraw_mode_program(sets: bool, gives_back: bool) -> (Vec<u8>, u32) {
         screen_window(a, l, &mut c, (640, 480))?;
         let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
         c.api(a, l, S_DIRECT_DRAW_CREATE, &create)?;
-        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN | flags);
         c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
         let mode = [Arg::I(800), Arg::I(600), Arg::I(16)];
         if sets {
@@ -4409,16 +4409,18 @@ fn restored_ddraw_mode_program(sets: bool, gives_back: bool) -> (Vec<u8>, u32) {
 /// the desktop's mode keeps its surface.
 #[test]
 fn a_restored_window_has_its_mode_again() {
+    const DDSCL_NOWINDOWCHANGES: u32 = 0x4;
     const DDERR_SURFACELOST: u32 = 0x8876_01C2;
-    for (card, sets, gives_back) in [
-        (FlipCard::S3, true, false),
-        (FlipCard::Virge, true, false),
-        (FlipCard::Voodoo3, true, false),
-        (FlipCard::Virge, true, true),
-        (FlipCard::Virge, false, false),
+    for (card, sets, gives_back, flags) in [
+        (FlipCard::S3, true, false, 0),
+        (FlipCard::Virge, true, false, 0),
+        (FlipCard::Voodoo3, true, false, 0),
+        (FlipCard::Voodoo3, true, false, DDSCL_NOWINDOWCHANGES),
+        (FlipCard::Virge, true, true, 0),
+        (FlipCard::Virge, false, false, 0),
     ] {
-        let (program, data) = restored_ddraw_mode_program(sets, gives_back);
-        let mut cpu = machine_with_card(&format!("restored_{sets}_{gives_back}"), program, card);
+        let (program, data) = restored_ddraw_mode_program(sets, gives_back, flags);
+        let mut cpu = machine_with_card(&format!("restored_{sets}_{gives_back}_{flags}"), program, card);
         run_until_done(&mut cpu, data);
         let r = results(&mut cpu, data, 19);
         let own = if sets { [800, 600] } else { [640, 480] };
