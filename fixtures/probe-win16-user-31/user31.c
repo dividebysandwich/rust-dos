@@ -12,6 +12,7 @@ static HFILE out;
 static HWND frame, dialog;
 static FARPROC keybd, mouse;
 static int keys, buttons, moves;
+static UINT last_button, last_key;
 
 static void put(LPCSTR text) {
     _lwrite(out, text, lstrlen(text));
@@ -31,7 +32,7 @@ static void rect(LPCSTR name, const RECT *r) {
 }
 
 /* USER's entries for the drivers' events take registers. */
-static void key(BYTE vk, BYTE scan, BOOL up) {
+static void key(BYTE vk, WORD scan, BOOL up) {
     WORD code = vk | (up ? 0x8000 : 0), from = scan;
     _asm {
         push si
@@ -63,7 +64,11 @@ static void mouse_do(WORD flags, int x, int y) {
 }
 
 LRESULT CALLBACK _export frame_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_KEYDOWN || msg == WM_KEYUP) keys++;
+    if (msg == WM_KEYDOWN || msg == WM_KEYUP) {
+        keys++;
+        last_key = HIWORD(lp);
+    }
+    if (msg > WM_MOUSEMOVE && msg <= WM_MBUTTONDBLCLK) last_button = msg;
     if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) buttons++;
     if (msg == WM_MOUSEMOVE) moves++;
     return DefWindowProc(hwnd, msg, wp, lp);
@@ -146,6 +151,93 @@ static void hardware_input(void) {
     counts("enabled");
 }
 
+/* The bits of the two entries that the rest doesn't use. */
+static void driver_events(void) {
+    static const WORD flags[] = {2, 4, 8, 0x10, 0x20, 0x40};
+    static const WORD places[] = {0, 0x4000, 0x8000, 0xFFFF};
+    POINT p;
+    int n;
+    for (n = 0; n < 4; n++) {
+        last_key = 0;
+        key(VK_RIGHT, n & 1 ? 0x14D : 0x4D, n >> 1);
+        pump();
+        say("key up %d, BH %d: the message's high word %04X", n >> 1, n & 1, last_key, 0);
+    }
+    for (n = 0; n < 6; n++) {
+        last_button = 0;
+        mouse_do(flags[n], 0, 0);
+        pump();
+        say("mouse flags %02X: message %04X", flags[n], last_button, 0, 0);
+    }
+    for (n = 0; n < 4; n++) {
+        mouse_do(0x8001, places[n], places[3 - n]);
+        pump();
+        GetCursorPos(&p);
+        say("mouse to %04X %04X: at %d %d", places[n], places[3 - n], p.x, p.y);
+    }
+    SetCursorPos(100, 100);
+    pump();
+    mouse_do(1, -3, -2);
+    pump();
+    GetCursorPos(&p);
+    say("mouse by -3 -2 from 100 100: left %d, up %d", p.x < 100, p.y < 100, 0, 0);
+}
+
+/* A null pointer, in a copy of the program started for it, as the call
+   may end that. */
+static const LPCSTR null_calls[] = {
+    "GetClipCursor",
+    "LoadMenuIndirect",
+    "DlgDirSelectEx",
+    "DlgDirSelectComboBoxEx",
+    "GetPriorityClipboardFormat",
+    "SystemParametersInfo(SPI_GETWORKAREA)",
+};
+
+static void null_call(int n) {
+    int result = 0;
+    SendDlgItemMessage(dialog, 1, LB_ADDSTRING, 0, (LPARAM)(LPSTR)"text");
+    SendDlgItemMessage(dialog, 2, CB_ADDSTRING, 0, (LPARAM)(LPSTR)"text");
+    SendDlgItemMessage(dialog, 1, LB_SETCURSEL, 0, 0);
+    SendDlgItemMessage(dialog, 2, CB_SETCURSEL, 0, 0);
+    if (n == 0) GetClipCursor(NULL);
+    if (n == 1) result = LoadMenuIndirect(NULL) != 0;
+    if (n == 2) result = DlgDirSelectEx(dialog, NULL, 8, 1);
+    if (n == 3) result = DlgDirSelectComboBoxEx(dialog, NULL, 8, 2);
+    if (n == 4) result = GetPriorityClipboardFormat(NULL, 1);
+    if (n == 5) result = SystemParametersInfo(48, 0, NULL, 0);
+    out = _lcreat("C:\\PRB\\NULL.TXT", 0);
+    say("returns, with %d", result, 0, 0, 0);
+    _lclose(out);
+}
+
+static void nulls(void) {
+    char line[200], text[60];
+    MSG msg;
+    OFSTRUCT of;
+    DWORD until;
+    HFILE in;
+    int k, n;
+    for (k = 0; k < sizeof null_calls / sizeof *null_calls; k++) {
+        OpenFile("C:\\PRB\\NULL.TXT", &of, OF_DELETE);
+        wsprintf(line, "%s %d", (LPSTR)PROGRAM, k);
+        WinExec(line, SW_SHOWNOACTIVATE);
+        until = GetTickCount() + 4000;
+        while (GetTickCount() < until)
+            while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
+        n = 0;
+        in = _lopen("C:\\PRB\\NULL.TXT", READ);
+        if (in != HFILE_ERROR) {
+            n = _lread(in, text, sizeof text - 1);
+            _lclose(in);
+        }
+        text[n > 2 ? n - 2 : 0] = 0;
+        wsprintf(line, "%s of a null pointer: %s", (LPSTR)null_calls[k],
+                 (LPSTR)(n > 2 ? text : "doesn't return"));
+        put(line);
+    }
+}
+
 /* Another program that disables the input and ends. */
 static void left_disabled(void) {
     HINSTANCE child = WinExec(PROGRAM " x", SW_SHOWNOACTIVATE);
@@ -195,9 +287,9 @@ static void select_one(int id, int message, int index, LPCSTR name) {
         lstrcpy(text, "unchanged");
         now = id == 1 ? DlgDirSelectEx(dialog, text, n, id)
                       : DlgDirSelectComboBoxEx(dialog, text, n, id);
-        /* With nothing selected, Windows 98 leaves whatever its own
-           buffer held. */
-        if (index < 0) lstrcpy(text, lstrcmp(text, "unchanged") ? "written" : "unchanged");
+        /* With nothing selected, a list box's text is whatever Windows
+           98's own buffer held, which can be anything. */
+        if (index < 0 && id == 1) lstrcpy(text, lstrcmp(text, "unchanged") ? "written" : "unchanged");
         wsprintf(line + lstrlen(line), ", size %d gives %d '%s'", n, now, (LPSTR)text);
     }
     put(line);
@@ -321,17 +413,27 @@ static void messages(void) {
     say("GetMessageExtraInfo %04X%04X", HIWORD(extra), LOWORD(extra), 0, 0);
 }
 
+static void make_dialog(HINSTANCE inst) {
+    dialog = CreateWindow("User31Probe", "", WS_POPUP, 0, 0, 300, 200, NULL, NULL, inst, NULL);
+    CreateWindow("LISTBOX", "", WS_CHILD, 0, 0, 100, 100, dialog, (HMENU)1, inst, NULL);
+    CreateWindow("COMBOBOX", "", WS_CHILD | CBS_DROPDOWNLIST, 0, 100, 100, 100, dialog, (HMENU)2,
+                 inst, NULL);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     WNDCLASS wc;
     HMODULE user = GetModuleHandle("USER");
     int n;
     (void)prev;
     (void)show;
-    if (*line) {
+    if (*line == 'x') {
         EnableHardwareInput(FALSE);
         return 0;
     }
-    out = _lcreat(LOG, 0);
+    if (*line)
+        SetErrorMode(SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS);
+    else
+        out = _lcreat(LOG, 0);
     keybd = GetProcAddress(user, MAKEINTRESOURCE(289));
     mouse = GetProcAddress(user, MAKEINTRESOURCE(299));
     _fmemset(&wc, 0, sizeof wc);
@@ -340,19 +442,30 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     wc.hbrBackground = GetStockObject(WHITE_BRUSH);
     wc.lpszClassName = "User31Probe";
     RegisterClass(&wc);
+    if (*line) {
+        make_dialog(inst);
+        null_call(*line - '0');
+        return 0;
+    }
     frame = CreateWindow("User31Probe", "Probe", WS_POPUP | WS_VISIBLE, 40, 40, 400, 300, NULL,
                          NULL, inst, NULL);
     SetWindowPos(frame, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-    dialog = CreateWindow("User31Probe", "", WS_POPUP, 0, 0, 300, 200, NULL, NULL, inst, NULL);
-    CreateWindow("LISTBOX", "", WS_CHILD, 0, 0, 100, 100, dialog, (HMENU)1, inst, NULL);
-    CreateWindow("COMBOBOX", "", WS_CHILD | CBS_DROPDOWNLIST, 0, 100, 100, 100, dialog, (HMENU)2,
-                 inst, NULL);
+    make_dialog(inst);
     SetFocus(frame);
     /* The window comes to the front a while after it opens. */
-    for (n = 0; n < 10; n++) pump();
+    for (n = 0; n < 60 && (n < 10 || GetFocus() != frame); n++) {
+        BringWindowToTop(frame);
+        SetActiveWindow(frame);
+        SetFocus(frame);
+        pump();
+    }
     say("focus %d", GetFocus() == frame, 0, 0, 0);
-    if (keybd && mouse) hardware_input();
-    else put("no driver entries");
+    if (keybd && mouse) {
+        hardware_input();
+        driver_events();
+    } else {
+        put("no driver entries");
+    }
     left_disabled();
     menus();
     directories(inst);
@@ -360,6 +473,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     cursor();
     scrolling();
     messages();
+    nulls();
     put("done");
     _lclose(out);
     DestroyWindow(dialog);

@@ -539,10 +539,10 @@ fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// LoadMenuIndirect(template): the menu of a 16-bit template, whose
-/// strings are in the ANSI code page. A null one gives no menu.
+/// strings are in the ANSI code page. A null one ends the program.
 fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
-        return Some(0);
+        return null_pointer(cpu);
     }
     let bytes = super::peek_upto(cpu, args[0], 0x8000);
     let converted = super::resource::menu32(crate::win32::nls::ansi(cpu), &bytes);
@@ -562,8 +562,20 @@ fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     None
 }
 
-/// GetClipCursor(rect), a 16-bit one.
+/// USER takes a null pointer at its word here: the program ends with a
+/// general protection fault, as on Windows 98 SE
+/// (fixtures/probe-win16-user-31).
+fn null_pointer(cpu: &mut Cpu) -> Option<u32> {
+    let ctx = Context::of(cpu);
+    super::task::fault(cpu, 13, Some(0), ctx);
+    None
+}
+
+/// GetClipCursor(rect), a 16-bit one. A null one ends the program.
 fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return null_pointer(cpu);
+    }
     let s = thunk::scratch32(cpu, 16);
     go_at(cpu, s, "GetClipCursor", &[s], vec![P_RECT, s, args[0]])
 }

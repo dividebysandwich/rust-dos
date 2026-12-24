@@ -787,7 +787,9 @@ fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
 /// WM_SYSKEYDOWN; Alt's own release is WM_SYSKEYUP only when no other
 /// key went down since it did. For F10 every key message is a system
 /// one. A key that the thread reads with no focus is one too, which the
-/// read decides (message::key_target).
+/// read decides (message::key_target). Bit 30 is whether the key was down:
+/// clear for keybd_event's release of a key that is up already (Windows
+/// 98 SE, fixtures/probe-win16-user-31).
 fn key_message(
     input: &mut Input,
     vk: usize,
@@ -827,7 +829,7 @@ fn key_message(
         | (scan as u32) << 16
         | (extended as u32) << 24
         | (input.async_down(VK_MENU) as u32) << 29
-        | ((!down || repeat || was_down) as u32) << 30
+        | ((repeat || was_down) as u32) << 30
         | (!down as u32) << 31;
     (message, lparam)
 }

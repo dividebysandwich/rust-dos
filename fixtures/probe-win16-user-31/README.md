@@ -14,8 +14,10 @@ DlgDirSelectComboBoxEx.
 entries for keys and the mouse, ordinals 289 and 299, which take their
 arguments in registers, so nobody has to touch the machine. It writes to
 `C:\PRB\USER31.TXT` and starts itself once more with an argument: that
-copy only disables the input and ends. It needs `C:\PRB\DIR` with the
-files `ONE.TXT` and `NOEXT` and the folder `SUB`.
+copy only disables the input and ends. A null pointer may end the
+program that passes it, so six more copies pass one to a function each.
+It needs `C:\PRB\DIR` with the files `ONE.TXT` and `NOEXT` and the folder
+`SUB`.
 
 `build.sh` builds it with Open Watcom 2.0 beta (the build of 2026-10-01).
 
@@ -44,15 +46,22 @@ other answers.
   before. SetCursorPos still moves the cursor, with its WM_MOUSEMOVE.
 - Nothing that came while it was disabled comes after it is enabled.
 - It stays disabled when the program that disabled it ends.
+- **keybd_event** takes the key in AL, with 80h in AH for a release, and
+  the scan code in BL. Bit 0 of BH is the message's extended bit. The
+  message of a release of a key that is up already says so: its bit 30,
+  the key's state before, is clear.
+- **mouse_event** takes USER32's flags in AX: 2 to 40h are the left,
+  right and middle button going down and up, 1 a move by BX and CX, and
+  8000h with it a move to a place, where 0 to FFFFh is the whole screen.
 - **LoadMenuIndirect** takes a 16-bit template, with strings of bytes.
 - **DlgDirSelectEx** and **DlgDirSelectComboBoxEx** do what DlgDirSelect
   and DlgDirSelectComboBox do, but cut the text to the size given, with
   the NUL. With a size of 0 they write nothing and return the same.
 - With nothing selected, both return 0 and write to the buffer, where
-  DlgDirSelect and DlgDirSelectComboBox leave it alone. The probe logs
-  only "written" then, for the list box and for the combo box, so the
-  log doesn't show what they write. rust-dos gives an empty string for
-  both.
+  DlgDirSelect and DlgDirSelectComboBox leave it alone. A combo box gives
+  an empty string. A list box gives what USER's own buffer held, which
+  can be anything, so the log says only "written" there and rust-dos
+  gives an empty string.
 - **GetClipCursor** gives ClipCursor's rectangle as it was given, past
   the screen's edges too. USER32's gives the same.
 - **ScrollWindowEx** returns the uncovered region's kind (2 a rectangle,
@@ -61,3 +70,5 @@ other answers.
 - **GetPriorityClipboardFormat** returns 0 when the clipboard is empty
   and -1 when it has none of the formats.
 - **GetMessageExtraInfo** returned 0 here.
+- A null pointer ends the program in GetClipCursor and LoadMenuIndirect.
+  The others return: 0, and SPI_GETWORKAREA of SystemParametersInfo 1.

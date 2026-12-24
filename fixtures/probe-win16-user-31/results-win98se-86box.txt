@@ -24,6 +24,21 @@ enabled: key messages 0, button messages 0, moves no
 the button's release again: key messages 0, button messages 1, moves no
 SetCursorPos while disabled: key messages 0, button messages 0, moves yes
 enabled: key messages 0, button messages 0, moves no
+key up 0, BH 0: the message's high word 004D
+key up 0, BH 1: the message's high word 414D
+key up 1, BH 0: the message's high word C04D
+key up 1, BH 1: the message's high word 814D
+mouse flags 02: message 0201
+mouse flags 04: message 0202
+mouse flags 08: message 0204
+mouse flags 10: message 0205
+mouse flags 20: message 0207
+mouse flags 40: message 0208
+mouse to 0000 FFFF: at 0 479
+mouse to 4000 8000: at 160 240
+mouse to 8000 4000: at 320 120
+mouse to FFFF 0000: at 639 0
+mouse by -3 -2 from 100 100: left 1, up 1
 started 1, left disabled by it: EnableHardwareInput(TRUE) 0
 LoadMenuIndirect 1, items 2
   popup 1, items 3, ids 101 102
@@ -36,7 +51,7 @@ list box items 4, combo box items 2
   list box 1: old 0 'noext.', size 40 gives 0 'noext.', size 5 gives 0 'noex', size 1 gives 0 '', size 0 gives 0 'unchanged'
   list box 2: old 1 '..\', size 40 gives 1 '..\', size 5 gives 1 '..\', size 1 gives 1 '', size 0 gives 1 'unchanged'
   list box 3: old 1 'sub\', size 40 gives 1 'sub\', size 5 gives 1 'sub\', size 1 gives 1 '', size 0 gives 1 'unchanged'
-  combo box -1: old 0 'unchanged', size 40 gives 0 'written', size 5 gives 0 'written', size 1 gives 0 'written', size 0 gives 0 'unchanged'
+  combo box -1: old 0 'unchanged', size 40 gives 0 '', size 5 gives 0 '', size 1 gives 0 '', size 0 gives 0 'unchanged'
   combo box 0: old 1 '..\', size 40 gives 1 '..\', size 5 gives 1 '..\', size 1 gives 1 '', size 0 gives 1 'unchanged'
   combo box 1: old 1 'sub\', size 40 gives 1 'sub\', size 5 gives 1 'sub\', size 1 gives 1 '', size 0 gives 1 'unchanged'
 GetOpenClipboardWindow, closed 0
@@ -60,4 +75,10 @@ ScrollWindowEx 0, 0: 1
   update 0 0 0 0
 ScrollWindowEx of no window: 0
 GetMessageExtraInfo 00000000
+GetClipCursor of a null pointer: doesn't return
+LoadMenuIndirect of a null pointer: doesn't return
+DlgDirSelectEx of a null pointer: returns, with 0
+DlgDirSelectComboBoxEx of a null pointer: returns, with 0
+GetPriorityClipboardFormat of a null pointer: returns, with 0
+SystemParametersInfo(SPI_GETWORKAREA) of a null pointer: returns, with 1
 done

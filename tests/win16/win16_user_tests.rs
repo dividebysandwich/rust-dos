@@ -2680,12 +2680,10 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
 
 #[test]
 fn null_pointers_to_windows_3_1_functions_are_left_alone() {
-    // A null rectangle, menu template or buffer: the program goes on, and
-    // the interrupt vectors at linear address 0 stay as they are. Exit
-    // code 1, or which check failed.
+    // A null buffer: the program goes on, and the interrupt vectors at
+    // linear address 0 stay as they are. Exit code 1, or which check
+    // failed.
     const ZERO_SELECTOR: u16 = 183; // KERNEL's __0000H
-    const LOAD_MENU_INDIRECT: u16 = 220;
-    const GET_CLIP_CURSOR: u16 = 309;
     const DLG_DIR_SELECT_EX: u16 = 422;
     const DLG_DIR_SELECT_COMBO_BOX_EX: u16 = 423;
     let mut p = Program::default();
@@ -2708,9 +2706,6 @@ fn null_pointers_to_windows_3_1_functions_are_left_alone() {
     };
     p.code.fixup(zero, ne::ADDR_OFFSET, target);
 
-    p.code.push(0).push(0).call("USER", GET_CLIP_CURSOR);
-    p.code.push(0).push(0).call("USER", LOAD_MENU_INDIRECT);
-    expect_ax(&mut p.code, 0, 2);
     for (ordinal, id, fail) in [
         (DLG_DIR_SELECT_EX, 8, 3),
         (DLG_DIR_SELECT_COMBO_BOX_EX, 9, 4),
@@ -2736,4 +2731,27 @@ fn null_pointers_to_windows_3_1_functions_are_left_alone() {
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("user_31_null_pointers", p.build());
     assert_eq!(exit, 1, "{log}");
+}
+
+/// A program that calls USER's `ordinal` with a null pointer.
+fn null_pointer(test: &str, ordinal: u16) {
+    let mut p = Program::default();
+    p.code.push(0).push(0).call("USER", ordinal);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    run(test, p.build());
+}
+
+/// Windows 98 SE ends a program that gives GetClipCursor a null pointer
+/// (fixtures/probe-win16-user-31).
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_null_rectangle_for_get_clip_cursor_ends_the_program() {
+    null_pointer("user_31_null_rect", 309);
+}
+
+/// The same for LoadMenuIndirect.
+#[test]
+#[should_panic(expected = "ended: a general protection fault")]
+fn a_null_template_for_load_menu_indirect_ends_the_program() {
+    null_pointer("user_31_null_menu", 220);
 }
