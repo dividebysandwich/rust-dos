@@ -1,0 +1,23 @@
+disc A is in
+  ONE.DAT: information 1 error 0, attributes 1, serial 30915C86, index 0000000100000003, links 1
+  BOTH.DAT, open for itself alone: information 1 error 0, attributes 1, serial 30915C86, index 0000000100000002, links 1
+  ONE.DAT at 0: seek 0, read 1 error 0, 14 bytes [A-ONE  0000000]
+  BOTH.DAT at 0: seek 0, read 1 error 0, 14 bytes [A-BOTH 0000000]
+  BOTH.DAT by name, share 1: opened
+  BOTH.DAT: information 1 error 0, attributes 1, serial 30915C86, index 0000000100000002, links 1
+  BOTH.DAT at 0: seek 0, read 1 error 0, 14 bytes [A-BOTH 0000000]
+  ONE.DAT by name, share 0: opened
+  ONE.DAT: information 1 error 0, attributes 1, serial 30915C86, index 0000000100000003, links 1
+  ONE.DAT at 0: seek 0, read 1 error 0, 14 bytes [A-ONE  0000000]
+disc B goes in
+  ONE.DAT: information 1 error 0, attributes 1, serial 30915C86, index 0000000100000003, links 1
+  BOTH.DAT, open for itself alone: information 1 error 0, attributes 1, serial 30915C86, index 0000000100000002, links 1
+  BOTH.DAT by name, share 1: opened
+  BOTH.DAT: information 1 error 0, attributes 1, serial 30915D86, index 0000000100000002, links 1
+  BOTH.DAT at 0: seek 0, read 1 error 0, 14 bytes [B-BOTH 0000000]
+  BOTH.DAT by name, share 0: opened
+  BOTH.DAT: information 1 error 0, attributes 1, serial 30915D86, index 0000000100000002, links 1
+  BOTH.DAT at 0: seek 0, read 1 error 0, 14 bytes [B-BOTH 0000000]
+  ONE.DAT by name, share 1: not opened, error 2
+  a second handle: 1, closed: 1 error 0
+ONE.DAT, not read before, is read next
