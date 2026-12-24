@@ -33,9 +33,20 @@ reset didn't start the sequence over would play samples only for the
 first start of the driver after the PC was switched on.
 
 This shows what a card that the driver works on does after the driver's
-own reset, with no transfer running. It doesn't show what a reset during
-a high-speed transfer does, or one while the MPU-401 is in UART mode.
-rust-dos starts the sequence over at every reset of the DSP.
+own reset, with no transfer running.
+
+## The DSP's firmware
+
+Two public collections have the firmware read out of real cards:
+github.com/schlae/sb-firmware (DSP 2.02) and
+github.com/SaxxonPike/sb-dsp-firmware (3.02, 4.05 and 4.13). In all four
+versions the DSP makes each answer from two values that it keeps, and an
+ordinary reset gives both their start values again, as a power-on does.
+There is none of 2.01 and 3.00, which rust-dos's `sb2` and `sbpro1` give.
+
+A reset during a high-speed transfer, or while the MPU-401 is in UART
+mode, isn't covered here. rust-dos starts the sequence over at every reset
+of the DSP.
 
 ## Results
 
@@ -43,10 +54,10 @@ rust-dos starts the sequence over at every reset of the DSP.
 `results-86box-sb16.txt` are the logs from MS-DOS 6.22 in 86Box, with a
 Sound Blaster 2.0 (DSP 2.01), a Sound Blaster Pro 2 (DSP 3.02) and a
 Sound Blaster 16 (DSP 4.05). 86Box's cards are models too, so they agree
-with the driver and don't prove it. A reset of the DSP starts the answers
-over on all three, and one of the mixer doesn't on the Pro 2 and the 16.
-A Sound Blaster 2.0 has no such mixer, so that line in its log says
-nothing about one.
+with the driver and the firmware and don't prove either. A reset of the
+DSP starts the answers over on all three, and one of the mixer doesn't on
+the Pro 2 and the 16. A Sound Blaster 2.0 has no such mixer, so that line
+in its log says nothing about one.
 
 rust-dos kept the sequence through every reset. Whale's Voyage's WV.EXE
 starts WVT.EXE and then WVD.EXE, which runs on a planet. Both load the
