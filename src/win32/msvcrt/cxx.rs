@@ -573,62 +573,110 @@ fn throw(cpu: &mut Cpu, class: usize, message: &[u8]) -> Option<u32> {
 
 // Run-time type information.
 
-/// The word at `at`, if the program may read it. The real functions
-/// read inside a __try, and an access violation is a
-/// __non_rtti_object; these read nothing that isn't there.
-fn peek(cpu: &mut Cpu, at: u32) -> Option<u32> {
-    allows(cpu, at, 4, false).then(|| cpu.bus.guest_read_32(at))
+/// The program's memory as the functions below read it. The real ones
+/// read inside a __try, and an access violation is a __non_rtti_object;
+/// these read only from pages the program may read. That is asked once
+/// for the pages read last, as a cast goes back to the same few pages for
+/// each base of a class, and nothing changes them during a call.
+struct Reader<'a> {
+    cpu: &'a mut Cpu,
+    /// Pages the program may read, and the place of the next one.
+    pages: [Option<u32>; 4],
+    next: usize,
+    /// The two names compared last, kept for their memory.
+    names: [Vec<u8>; 2],
 }
 
-/// The decorated name at `at`, if the program may read it.
-fn peek_name(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
-    let mut name = Vec::new();
-    loop {
-        let lin = at.wrapping_add(name.len() as u32);
-        if name.len() >= 0x1000 || !allows(cpu, lin, 1, false) {
-            return None;
-        }
-        match cpu.bus.guest_read_8(lin) {
-            0 => return Some(name),
-            b => name.push(b),
+impl<'a> Reader<'a> {
+    fn new(cpu: &'a mut Cpu) -> Self {
+        Reader {
+            cpu,
+            pages: [None; 4],
+            next: 0,
+            names: [Vec::new(), Vec::new()],
         }
     }
-}
 
-/// Whether the type descriptors at `a` and `b` are of the same type: the
-/// same descriptor, or ones with the same name, as each module has its
-/// own.
-fn same_type(cpu: &mut Cpu, a: u32, b: u32) -> Option<bool> {
-    if a == b {
-        return Some(true);
+    /// Whether the program may read the page `at` is in.
+    fn readable(&mut self, at: u32) -> bool {
+        let page = Some(at & !0xFFF);
+        if self.pages.contains(&page) {
+            return true;
+        }
+        if !allows(self.cpu, at, 1, false) {
+            return false;
+        }
+        self.pages[self.next] = page;
+        self.next = (self.next + 1) % self.pages.len();
+        true
     }
-    Some(peek_name(cpu, a.wrapping_add(8))? == peek_name(cpu, b.wrapping_add(8))?)
+
+    /// The word at `at`, if the program may read it.
+    fn peek(&mut self, at: u32) -> Option<u32> {
+        let last = at.checked_add(3)?;
+        (self.readable(at) && self.readable(last)).then(|| self.cpu.bus.guest_read_32(at))
+    }
+
+    /// Put the decorated name at `at` in `names[i]`, if the program may
+    /// read it. It is read in runs that end with its page at the latest,
+    /// so none reaches a page that the name doesn't.
+    fn read_name(&mut self, i: usize, at: u32) -> Option<()> {
+        self.names[i].clear();
+        while self.names[i].len() < 0x1000 {
+            let lin = at.wrapping_add(self.names[i].len() as u32);
+            if !self.readable(lin) {
+                return None;
+            }
+            let mut run = [0; 64];
+            let len = run.len().min(0x1000 - (lin & 0xFFF) as usize);
+            let run = &mut run[..len];
+            self.cpu.bus.guest_read_bytes(lin, run);
+            let end = run.iter().position(|&b| b == 0);
+            self.names[i].extend_from_slice(&run[..end.unwrap_or(len)]);
+            if end.is_some() {
+                return (self.names[i].len() < 0x1000).then_some(());
+            }
+        }
+        None
+    }
+
+    /// Whether the type descriptors at `a` and `b` are of the same type:
+    /// the same descriptor, or ones with the same name, as each module
+    /// has its own.
+    fn same_type(&mut self, a: u32, b: u32) -> Option<bool> {
+        if a == b {
+            return Some(true);
+        }
+        self.read_name(0, a.wrapping_add(8))?;
+        self.read_name(1, b.wrapping_add(8))?;
+        Some(self.names[0] == self.names[1])
+    }
 }
 
 /// Whether the base class descriptor at `bcd` is of the type whose
 /// descriptor is at `td`.
-fn is_type(cpu: &mut Cpu, bcd: u32, td: u32) -> Option<bool> {
-    let ty = peek(cpu, bcd.wrapping_add(B_TYPE))?;
-    same_type(cpu, ty, td)
+fn is_type(mem: &mut Reader, bcd: u32, td: u32) -> Option<bool> {
+    let ty = mem.peek(bcd.wrapping_add(B_TYPE))?;
+    mem.same_type(ty, td)
 }
 
 /// The complete object locator of the object at `object`, from the word
 /// before its vtable.
-fn locator(cpu: &mut Cpu, object: u32) -> Option<u32> {
-    let vtable = peek(cpu, object)?;
-    peek(cpu, vtable.wrapping_sub(4))
+fn locator(mem: &mut Reader, object: u32) -> Option<u32> {
+    let vtable = mem.peek(object)?;
+    mem.peek(vtable.wrapping_sub(4))
 }
 
 /// The whole object the polymorphic object at `object` is part of: back
 /// by the locator's offset, and by the constructor displacement for a
 /// part in a virtual base.
-fn complete_object(cpu: &mut Cpu, object: u32) -> Option<u32> {
-    let col = locator(cpu, object)?;
-    let offset = peek(cpu, col.wrapping_add(4))?;
-    let cd_offset = peek(cpu, col.wrapping_add(8))?;
+fn complete_object(mem: &mut Reader, object: u32) -> Option<u32> {
+    let col = locator(mem, object)?;
+    let offset = mem.peek(col.wrapping_add(4))?;
+    let cd_offset = mem.peek(col.wrapping_add(8))?;
     let mut complete = object.wrapping_sub(offset);
     if cd_offset != 0 {
-        complete = complete.wrapping_add(peek(cpu, object.wrapping_sub(cd_offset))?);
+        complete = complete.wrapping_add(mem.peek(object.wrapping_sub(cd_offset))?);
     }
     Some(complete)
 }
@@ -636,14 +684,14 @@ fn complete_object(cpu: &mut Cpu, object: u32) -> Option<u32> {
 /// Where the base a pointer to member describes is in the object at
 /// `object`: its offset, through the virtual base table when the base is
 /// virtual (a displacement in the vbtable at `pdisp`).
-fn member_offset(cpu: &mut Cpu, object: u32, pmd: u32) -> Option<u32> {
-    let mdisp = peek(cpu, pmd)?;
-    let pdisp = peek(cpu, pmd.wrapping_add(4))?;
-    let vdisp = peek(cpu, pmd.wrapping_add(8))?;
+fn member_offset(mem: &mut Reader, object: u32, pmd: u32) -> Option<u32> {
+    let mdisp = mem.peek(pmd)?;
+    let pdisp = mem.peek(pmd.wrapping_add(4))?;
+    let vdisp = mem.peek(pmd.wrapping_add(8))?;
     let mut offset = 0u32;
     if (pdisp as i32) >= 0 {
-        let table = peek(cpu, object.wrapping_add(pdisp))?;
-        offset = pdisp.wrapping_add(peek(cpu, table.wrapping_add(vdisp))?);
+        let table = mem.peek(object.wrapping_add(pdisp))?;
+        offset = pdisp.wrapping_add(mem.peek(table.wrapping_add(vdisp))?);
     }
     Some(offset.wrapping_add(mdisp))
 }
@@ -663,11 +711,11 @@ const CHD_MULTIPLE: u32 = 1;
 const CHD_VIRTUAL: u32 = 2;
 
 /// The base class descriptors of the hierarchy at `hierarchy`.
-fn bases(cpu: &mut Cpu, hierarchy: u32) -> Option<Vec<u32>> {
-    let count = peek(cpu, hierarchy.wrapping_add(8))?;
-    let array = peek(cpu, hierarchy.wrapping_add(12))?;
+fn bases(mem: &mut Reader, hierarchy: u32) -> Option<Vec<u32>> {
+    let count = mem.peek(hierarchy.wrapping_add(8))?;
+    let array = mem.peek(hierarchy.wrapping_add(12))?;
     (0..count.min(0x1000))
-        .map(|i| peek(cpu, array.wrapping_add(4 * i)))
+        .map(|i| mem.peek(array.wrapping_add(4 * i)))
         .collect()
 }
 
@@ -683,10 +731,10 @@ struct Cast {
 
 impl Cast {
     /// Single inheritance: the first target that is a public base.
-    fn single(&self, cpu: &mut Cpu, bases: &[u32]) -> Option<u32> {
+    fn single(&self, mem: &mut Reader, bases: &[u32]) -> Option<u32> {
         for &bcd in bases {
-            if is_type(cpu, bcd, self.target)?
-                && peek(cpu, bcd.wrapping_add(B_ATTRIBUTES))? & BCD_NOT_VISIBLE == 0
+            if is_type(mem, bcd, self.target)?
+                && mem.peek(bcd.wrapping_add(B_ATTRIBUTES))? & BCD_NOT_VISIBLE == 0
             {
                 return Some(bcd);
             }
@@ -696,11 +744,11 @@ impl Cast {
 
     /// Whether the target `bcd`, the `i`th base, contains the source at
     /// its offset in the object.
-    fn contains_source(&self, cpu: &mut Cpu, bases: &[u32], i: usize) -> Option<bool> {
-        let contained = peek(cpu, bases[i].wrapping_add(B_CONTAINED))? as usize;
+    fn contains_source(&self, mem: &mut Reader, bases: &[u32], i: usize) -> Option<bool> {
+        let contained = mem.peek(bases[i].wrapping_add(B_CONTAINED))? as usize;
         for &sub in bases.iter().skip(i + 1).take(contained) {
-            if is_type(cpu, sub, self.src)?
-                && member_offset(cpu, self.complete, sub.wrapping_add(B_WHERE))? == self.src_offset
+            if is_type(mem, sub, self.src)?
+                && member_offset(mem, self.complete, sub.wrapping_add(B_WHERE))? == self.src_offset
             {
                 return Some(true);
             }
@@ -710,10 +758,10 @@ impl Cast {
 
     /// The target that is a public base reached once, for a cast that
     /// isn't down from the source.
-    fn cross(&self, cpu: &mut Cpu, bases: &[u32]) -> Option<u32> {
+    fn cross(&self, mem: &mut Reader, bases: &[u32]) -> Option<u32> {
         for &bcd in bases {
-            if is_type(cpu, bcd, self.target)?
-                && peek(cpu, bcd.wrapping_add(B_ATTRIBUTES))? & (BCD_NOT_VISIBLE | BCD_AMBIGUOUS)
+            if is_type(mem, bcd, self.target)?
+                && mem.peek(bcd.wrapping_add(B_ATTRIBUTES))? & (BCD_NOT_VISIBLE | BCD_AMBIGUOUS)
                     == 0
             {
                 return Some(bcd);
@@ -724,34 +772,34 @@ impl Cast {
 
     /// Multiple inheritance: a target containing the source, else a
     /// cross cast.
-    fn multiple(&self, cpu: &mut Cpu, bases: &[u32]) -> Option<u32> {
+    fn multiple(&self, mem: &mut Reader, bases: &[u32]) -> Option<u32> {
         for (i, &bcd) in bases.iter().enumerate() {
-            if is_type(cpu, bcd, self.target)? && self.contains_source(cpu, bases, i)? {
+            if is_type(mem, bcd, self.target)? && self.contains_source(mem, bases, i)? {
                 return Some(bcd);
             }
         }
-        self.cross(cpu, bases)
+        self.cross(mem, bases)
     }
 
     /// Virtual inheritance: as multiple, but targets containing the
     /// source at different places in the object make the cast fail.
-    fn virtual_(&self, cpu: &mut Cpu, bases: &[u32]) -> Option<u32> {
+    fn virtual_(&self, mem: &mut Reader, bases: &[u32]) -> Option<u32> {
         let mut found = 0u32;
         for (i, &bcd) in bases.iter().enumerate() {
-            if !is_type(cpu, bcd, self.target)? {
+            if !is_type(mem, bcd, self.target)? {
                 continue;
             }
-            let contained = peek(cpu, bcd.wrapping_add(B_CONTAINED))? as usize;
+            let contained = mem.peek(bcd.wrapping_add(B_CONTAINED))? as usize;
             for &sub in bases.iter().skip(i + 1).take(contained) {
-                if !is_type(cpu, sub, self.src)?
-                    || member_offset(cpu, self.complete, sub.wrapping_add(B_WHERE))?
+                if !is_type(mem, sub, self.src)?
+                    || member_offset(mem, self.complete, sub.wrapping_add(B_WHERE))?
                         != self.src_offset
                 {
                     continue;
                 }
                 if found != 0
-                    && member_offset(cpu, self.complete, bcd.wrapping_add(B_WHERE))?
-                        != member_offset(cpu, self.complete, found.wrapping_add(B_WHERE))?
+                    && member_offset(mem, self.complete, bcd.wrapping_add(B_WHERE))?
+                        != member_offset(mem, self.complete, found.wrapping_add(B_WHERE))?
                 {
                     return Some(0);
                 }
@@ -761,7 +809,7 @@ impl Cast {
         if found != 0 {
             return Some(found);
         }
-        self.cross(cpu, bases)
+        self.cross(mem, bases)
     }
 }
 
@@ -792,12 +840,13 @@ pub fn rt_dynamic_cast(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if object == 0 {
         return Some(0);
     }
+    let mem = &mut Reader::new(cpu);
     let result = (|| {
-        let complete = complete_object(cpu, object)?;
-        let col = locator(cpu, object)?;
-        let hierarchy = peek(cpu, col.wrapping_add(16))?;
-        let attributes = peek(cpu, hierarchy.wrapping_add(4))?;
-        let bases = bases(cpu, hierarchy)?;
+        let complete = complete_object(mem, object)?;
+        let col = locator(mem, object)?;
+        let hierarchy = mem.peek(col.wrapping_add(16))?;
+        let attributes = mem.peek(hierarchy.wrapping_add(4))?;
+        let bases = bases(mem, hierarchy)?;
         let cast = Cast {
             complete,
             src,
@@ -805,17 +854,17 @@ pub fn rt_dynamic_cast(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             src_offset: object.wrapping_sub(vfdelta).wrapping_sub(complete),
         };
         let bcd = if attributes & CHD_MULTIPLE == 0 {
-            cast.single(cpu, &bases)?
+            cast.single(mem, &bases)?
         } else if attributes & CHD_VIRTUAL == 0 {
-            cast.multiple(cpu, &bases)?
+            cast.multiple(mem, &bases)?
         } else {
-            cast.virtual_(cpu, &bases)?
+            cast.virtual_(mem, &bases)?
         };
         Some(match bcd {
             0 if is_reference != 0 => Rt::Throw(BAD_CAST, BAD_DYNAMIC_CAST),
             0 => Rt::Value(0),
             bcd => Rt::Value(complete.wrapping_add(member_offset(
-                cpu,
+                mem,
                 complete,
                 bcd.wrapping_add(B_WHERE),
             )?)),
@@ -833,8 +882,9 @@ pub fn rt_typeid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return throw(cpu, BAD_TYPEID, TYPEID_OF_NULL);
     }
     let result = (|| {
-        let col = locator(cpu, object)?;
-        let td = peek(cpu, col.wrapping_add(12))?;
+        let mem = &mut Reader::new(cpu);
+        let col = locator(mem, object)?;
+        let td = mem.peek(col.wrapping_add(12))?;
         Some(if allows(cpu, td, 8, false) {
             Rt::Value(td)
         } else {
@@ -850,7 +900,7 @@ pub fn rt_cast_to_void(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if object == 0 {
         return Some(0);
     }
-    let result = complete_object(cpu, object).map(Rt::Value);
+    let result = complete_object(&mut Reader::new(cpu), object).map(Rt::Value);
     finish(cpu, result)
 }
 
