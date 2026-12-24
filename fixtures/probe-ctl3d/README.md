@@ -69,8 +69,11 @@ and `flag310.exe` as its copy for 3.10) looks at the flags and the rest:
   static frames and rectangles. No other bit of the low 16, nor 10000h,
   changes a control's procedure, and `Ctl3dSubclassDlgEx` changes the
   dialog's with all of them, 10000h and 0 too.
-- `Ctl3dDlgFramePaint` leaves the corners of windows without DS_MODALFRAME
-  as DefWindowProc draws them, with any border.
+- `Ctl3dDlgFramePaint` draws the frame of a window with a caption and
+  DS_MODALFRAME, whether it is a dialog or has a class of its own. It leaves
+  the corners of the others as DefWindowProc draws them: without
+  DS_MODALFRAME, with any border, and with DS_MODALFRAME alone. It gives 0
+  for WM_SETTEXT for all of them.
 - A list box and an edit control without a border get the frame too, and
   keep it when they are painted again. In a program for 3.10 a list box
   is a pixel larger on each side than it was asked to be.
@@ -80,7 +83,7 @@ and `flag310.exe` as its copy for 3.10) looks at the flags and the rest:
   `Ctl3dAutoSubclass`.
 - While nothing is registered, every function gives 0 but
   `Ctl3dUnAutoSubclass`, which gives 1, and `Ctl3dDlgFramePaint`, which
-  goes on as DefWindowProc.
+  gives 1 for WM_NCACTIVATE and 0 for WM_SETTEXT, as before.
 
 The built-in one has the functions that the two programs call. It lacks
 the window procedures that the DLL exports (`BtnWndProc3d` and the like),

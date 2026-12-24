@@ -67,6 +67,35 @@ static LRESULT CALLBACK framed(HWND w, UINT m, WPARAM wp, LPARAM lp)
     return DefWindowProcA(w, m, wp, lp);
 }
 
+/* Whether the frame goes by DS_MODALFRAME or by the class. */
+static void modal(void)
+{
+    static const struct { const char *name, *cls; DWORD style; } f[] = {
+        {"own class, WS_CAPTION and DS_MODALFRAME", "Framed", WS_CAPTION | DS_MODALFRAME},
+        {"own class, DS_MODALFRAME alone", "Framed", DS_MODALFRAME},
+        {"dialog class, WS_CAPTION", "#32770", WS_CAPTION},
+        {"dialog class, WS_CAPTION and DS_MODALFRAME", "#32770", WS_CAPTION | DS_MODALFRAME},
+        {"dialog class, DS_MODALFRAME alone", "#32770", DS_MODALFRAME}};
+    int i, k;
+    for (i = 0; i < 5; i++)
+        for (k = 0; k < 2; k++) {
+            RECT r = {60, 60, 260, 160};
+            HWND w, back = CreateWindowExA(WS_EX_TOPMOST, "Static", "", WS_POPUP | WS_VISIBLE | SS_WHITERECT, 20, 20, 400, 300, 0, 0, inst, 0);
+            char name[100];
+            painted = k;
+            w = CreateWindowExA(WS_EX_TOPMOST, f[i].cls, "", WS_POPUP | f[i].style, 60, 60, 200, 100, 0, 0, inst, 0);
+            SetWindowLongA(w, GWL_WNDPROC, (LONG)framed);
+            ShowWindow(w, SW_SHOW);
+            pump();
+            sprintf(name, "%s, %s", f[i].name, k ? "Ctl3dDlgFramePaint" : "DefWindowProc");
+            corners(name, 0, r);
+            DestroyWindow(w);
+            DestroyWindow(back);
+            pump();
+        }
+    painted = 0;
+}
+
 static void frames(void)
 {
     static const struct { const char *name; DWORD style, ex; } f[] = {
@@ -240,6 +269,7 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR line, int s)
     put("Ctl3dRegister %d", reg(i));
     single_flags();
     frames();
+    modal();
     lists();
     own_brushes();
     message("a message box");

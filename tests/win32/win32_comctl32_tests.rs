@@ -5764,6 +5764,7 @@ fn ctl3d32s_frame_moves_with_its_control() {
     use Arg::*;
     const LISTBOX_TYPE: u32 = 1;
     const BUTTON_TYPE: u32 = 0;
+    const WM_SETTEXT: u32 = 0x0C;
     const WM_NCPAINT: u32 = 0x85;
     const SWP_NOSIZE_NOZORDER: u32 = 5;
     const GWL_WNDPROC: u32 = -4i32 as u32;
@@ -5777,6 +5778,8 @@ fn ctl3d32s_frame_moves_with_its_control() {
             "Ctl3dAutoSubclassEx",
             "Ctl3dUnAutoSubclass",
             "Ctl3dIsAutoSubclass",
+            "Ctl3dDlgFramePaint",
+            "Ctl3dUnregister",
         ],
     ));
     let mut d = data();
@@ -5806,6 +5809,10 @@ fn ctl3d32s_frame_moves_with_its_control() {
         call("Ctl3dIsAutoSubclass", &[]),
         call("Ctl3dUnAutoSubclass", &[]),
         call("Ctl3dIsAutoSubclass", &[]),
+        call("Ctl3dDlgFramePaint", &[Res(0), I(WM_SETTEXT), I(0), I(0)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("Ctl3dDlgFramePaint", &[Res(0), I(WM_SETTEXT), I(0), I(0)]),
     ];
     let version = rust_dos::config::WindowsVersion::Win98Se;
     let (exe, at) = program_with(imports.leak(), &d, &calls);
@@ -5819,4 +5826,6 @@ fn ctl3d32s_frame_moves_with_its_control() {
     assert_eq!(r[14], 0x80_8080, "where it is");
     assert_eq!((r[15], r[16], r[17]), (1, r[3], 1));
     assert_eq!(r[18..=21], [1, 1, 1, 0]);
+    assert_eq!(r[22], 0, "DefWindowProc gives 1");
+    assert_eq!((r[24], r[25]), (0, 0), "with nothing registered");
 }

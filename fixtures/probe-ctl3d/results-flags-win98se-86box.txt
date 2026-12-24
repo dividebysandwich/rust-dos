@@ -167,6 +167,76 @@ Ctl3dDlgFramePaint's results
     wwgkkk wwwwww
     wwgkww wwwwww
     wwgkww wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww w.gkww
+    wwwwww ..gkww
+    wwgggg gggkww
+    wwgwww kkkkww
+    wwgw.. wwwwww
+    wwgw.. wwwwww
+  own class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  own class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  dialog class, WS_CAPTION, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  dialog class, WS_CAPTION, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    ww.... gggkww
+    ww.www kkkkww
+    ww.w.. wwwwww
+    ww.w.? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ..gkww
+    wwwwww ..gkww
+    wwgggg gggkww
+    wwgwww kkkkww
+    wwgw.. wwwwww
+    wwgw.. wwwwww
+  dialog class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
+  dialog class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
 a list box and an edit control without a border
   list, 00000000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
     ...... www.w.
@@ -459,6 +529,76 @@ Ctl3dDlgFramePaint's results
     wwgkkk wwwwww
     wwgkww wwwwww
     wwgkww wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  own class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwgggg wwwkww
+    wwgwww kkkkww
+    wwgw.g wwwwww
+    wwgw.g wwwwww
+  own class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  own class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  dialog class, WS_CAPTION, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ???kww
+    wwwwww ???kww
+    wwkkkk ???kww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  dialog class, WS_CAPTION, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ???kww
+    wwwwww ???kww
+    wwkkkk ???kww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ???kww
+    wwwwww ???kww
+    wwkkkk ???kww
+    wwk??? kkkkww
+    wwk??? wwwwww
+    wwk??? wwwwww
+  dialog class, WS_CAPTION and DS_MODALFRAME, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ?.gkww
+    wwwwww ..gkww
+    wwgggg gggkww
+    wwgwww kkkkww
+    wwgw.g wwwwww
+    wwgw.g wwwwww
+  dialog class, DS_MODALFRAME alone, DefWindowProc, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
+  dialog class, DS_MODALFRAME alone, Ctl3dDlgFramePaint, 200 by 100, corners from 2 pixels outside
+    wwwwww ????ww
+    wwwwww ????ww
+    ww???? ????ww
+    ww???? ????ww
+    ww???? wwwwww
+    ww???? wwwwww
 a list box and an edit control without a border
   list, 00000000, Ctl3dSubclassCtl 1, 100 by 48, corners from 2 pixels outside
     gggggg wwww.w

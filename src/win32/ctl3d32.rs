@@ -236,10 +236,11 @@ fn subclass_ctl_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(u32::from(on))
 }
 
-/// Ctl3dUnsubclassCtl(control): TRUE, also for a control without the look.
+/// Ctl3dUnsubclassCtl(control): TRUE, also for a control without the look,
+/// but FALSE with nothing registered.
 fn unsubclass_ctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     restore(cpu, args[0]);
-    Some(1)
+    Some((state(cpu).clients > 0) as u32)
 }
 
 /// Give `hwnd` the procedure back that it had, unless it has another one
@@ -293,8 +294,9 @@ fn subclass_dlg_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// DS_3DLOOK, with which Windows gives a dialog the look itself.
 const DS_3DLOOK: u32 = 0x04;
-/// DS_MODALFRAME, the dialogs whose frame Ctl3dDlgFramePaint draws.
-const DS_MODALFRAME: u32 = 0x80;
+/// WS_CAPTION and DS_MODALFRAME, which the windows have whose frame
+/// Ctl3dDlgFramePaint draws.
+const FRAMED: u32 = 0xC0_0080;
 
 /// The controls that get the look by themselves in the dialog `hwnd`, as
 /// flags. A program for Windows 95 has none: its dialogs have the look
@@ -374,18 +376,28 @@ fn ctl_color_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Ctl3dDlgFramePaint(dialog, message, wParam, lParam): what DefWindowProc
-/// does, then the 3D frame over the one it drew. The other frames that the
-/// probe tried stay as they are.
+/// does, then the 3D frame over the one it drew (`has_dialog_frame`).
+/// WM_SETTEXT gives 0, for any window and with nothing registered too.
 fn dlg_frame_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let modal = user32::user(cpu)
-        .window(args[0])
-        .is_some_and(|w| w.style & DS_MODALFRAME != 0);
-    let frames = matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT);
-    if state(cpu).clients <= 0 || !modal || !frames {
+    let mine = match args[1] {
+        WM_SETTEXT => true,
+        WM_NCPAINT | WM_NCACTIVATE => has_dialog_frame(cpu, args[0]),
+        _ => false,
+    };
+    if !mine {
         return defwnd::def_window_proc(cpu, args);
     }
     let vars = [&[FRAME][..], args].concat();
     task::start(cpu, task::CTL3D32, vars, 0)
+}
+
+/// Whether Ctl3dDlgFramePaint draws the 3D frame of the window `hwnd`: one
+/// of any class with a caption and DS_MODALFRAME. The other frames that the
+/// probe tried stay as they are.
+fn has_dialog_frame(cpu: &mut Cpu, hwnd: u32) -> bool {
+    let window = user32::user(cpu).window(hwnd);
+    let modal = window.is_some_and(|w| w.style & FRAMED == FRAMED);
+    modal && state(cpu).clients > 0
 }
 
 /// A dialog's outer line in the shadow's color, at its top and left too,
@@ -516,7 +528,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (DIALOG, _) => Next::Done(ctl_color_ex(cpu, &args[1..]).unwrap_or(0)),
         (FRAME, 0) => Next::call(user32::address_of(cpu, "DefWindowProcA"), &args, 1),
         (FRAME, _) => {
-            draw_dialog_frame(cpu, hwnd);
+            if has_dialog_frame(cpu, hwnd) {
+                draw_dialog_frame(cpu, hwnd);
+            }
             // Windows 98 SE's DefWindowProc gives 0 for it.
             Next::Done(if msg == WM_SETTEXT { 0 } else { value })
         }
