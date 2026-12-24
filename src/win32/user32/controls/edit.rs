@@ -303,6 +303,9 @@ pub struct Edit {
     pub fore: crate::savestate::Since<FORE_SAVED, u32>,
     /// A rich edit's character formats.
     pub formats: rich::Saved,
+    /// What a rich edit has for MFC's programs: its interface, the
+    /// program's callback, options and where its lines wrap.
+    pub host: rich::SavedHost,
 }
 
 // Calls a message makes after its work.
@@ -340,6 +343,19 @@ impl Calls {
 
     pub fn call(&mut self, cpu: &Cpu, name: &str, args: &[u32]) {
         self.call_with(cpu, name, args, 0, false);
+    }
+
+    /// Call the method at `index` of the vtable of the program's COM
+    /// object `object`, which takes the object alone.
+    pub fn method(&mut self, cpu: &mut Cpu, object: u32, index: u32) {
+        if object == 0 || !cpu.bus.guest_probe(object, 4, false) {
+            return;
+        }
+        let entry = cpu.bus.guest_read_32(object).wrapping_add(4 * index);
+        if cpu.bus.guest_probe(entry, 4, false) {
+            let target = cpu.bus.guest_read_32(entry);
+            self.ops.extend([OP_CALL, target, 1, object]);
+        }
     }
 
     pub fn send(&mut self, cpu: &Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) {
@@ -888,8 +904,8 @@ impl Edit {
             return out;
         }
         let t = &self.text;
-        let fw = self.format_width();
-        let wrap = self.style & ES_AUTOHSCROLL == 0;
+        let fw = self.wrap_width();
+        let wrap = self.wraps();
         let mut out = Vec::new();
         let mut pos = 0;
         loop {
@@ -2243,11 +2259,13 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(make_long(index, line));
         }
         WM_NCDESTROY => {
-            rich::destroyed(cpu, hwnd);
+            let Some(calls) = rich::destroyed(cpu, hwnd) else {
+                return Some(0);
+            };
             if let Some(w) = user(cpu).window_mut(hwnd) {
                 w.control.edit = Edit::default();
             }
-            return Some(0);
+            return run(cpu, EDIT, calls, 0);
         }
         WM_GETDLGCODE => {
             let mut code = DLGC_HASSETSEL | DLGC_WANTCHARS | DLGC_WANTARROWS;
@@ -2710,7 +2728,7 @@ fn h_scroll(cpu: &Cpu, c: &mut Ctx, action: u32, pos: i32) -> u32 {
     let tw = c.e.text_width(&lines);
     let cw = c.e.char_width.max(1);
     let x = c.e.x_offset;
-    if !c.e.ml() || c.e.style & ES_AUTOHSCROLL == 0 && c.e.style & WS_HSCROLL == 0 {
+    if !c.e.ml() || c.e.wraps() && c.e.style & WS_HSCROLL == 0 {
         return 0;
     }
     let dx = match action {
@@ -3174,9 +3192,8 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// such a control's style. Windows 98 SE's RICHED32 does that
 /// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
 /// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
-/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
-/// all but its Rich Edit 1.0 emulation), so its control keeps the
-/// edit's style. The scroll bars of either show only while the text
+/// ES_AUTOHSCROLL, as an edit does (fixtures/probe-rich-edit-ole), so its
+/// control keeps the edit's style. The scroll bars of either show only while the text
 /// doesn't fit, unless the control has ES_DISABLENOSCROLL.
 ///
 /// Rich Edit 1.0 shows its selection before it first has the focus, and
@@ -3201,6 +3218,7 @@ pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
                 w.style &= !WS_HSCROLL;
             }
             e.style &= !CHAR_STYLES;
+            e.host.options = asked & rich::ES_SELECTIONBAR;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
             }
@@ -3365,7 +3383,8 @@ crate::state_fields!(Edit {
     bars,
     back,
     fore,
-    formats
+    formats,
+    host
 });
 
 #[cfg(test)]
@@ -3399,5 +3418,19 @@ mod tests {
         let mut w = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
         w.widths.truncate(256);
         assert_eq!(w.extent(0, 0, 4), 8 + 16 + 8 + 8);
+    }
+
+    /// EM_SETTARGETDEVICE's width can be any number. One that came out
+    /// negative in pixels had the lines go on past the text's end, which
+    /// ended the emulator.
+    #[test]
+    fn lines_hold_all_of_the_text_at_any_page_width() {
+        let mut e = shift_jis_edit(b"ab");
+        e.style = ES_MULTILINE;
+        for twips in [3, i32::MAX as u32, i32::MIN as u32, u32::MAX] {
+            e.host.wrap = twips;
+            let length: usize = e.lines().iter().map(|l| l.length).sum();
+            assert_eq!(length, 2, "{twips:X}");
+        }
     }
 }
