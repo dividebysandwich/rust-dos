@@ -182,6 +182,11 @@ pub struct Frame {
     pub doubled: bool,
     /// Coverage distinguishes same-colour overlays from untouched pixels.
     overlay: Option<Vec<u8>>,
+    /// The pixels that Windows' cursor set, by their index in the
+    /// picture (`draw_cursors`). A 3D card's picture that only the GPU
+    /// has isn't in the frame under the cursor, so a cursor's pixel can
+    /// have the colour the frame had there (`render::overlay::band`).
+    pub cursor_pixels: Vec<u32>,
     /// What the rows were drawn from, where the renderer keeps it (see
     /// `DrawnFrom`).
     drawn_from: DrawnFrom,
@@ -209,6 +214,7 @@ impl Clone for Frame {
         } else {
             self.overlay = source.overlay.clone();
         }
+        self.cursor_pixels.clear();
         self.drawn_from = DrawnFrom::default();
     }
 }
@@ -292,6 +298,7 @@ impl Frame {
             rgba,
             doubled: false,
             overlay: None,
+            cursor_pixels: Vec::new(),
             drawn_from: DrawnFrom::default(),
         }
     }
