@@ -2849,17 +2849,17 @@ fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, out: u32, size: u32, bits16: u32
 }
 
 fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let bitmap = args[0];
-    Some(
-        cpu.bus
-            .win32
-            .win16
-            .wing_bitmaps
-            .iter()
-            .rev()
-            .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
-            .map_or(0, |b| b.1),
-    )
+    Some(wing_bits(cpu, args[0]))
+}
+
+/// The 16:16 pointer to the bits that WinGCreateBitmap gave for
+/// `bitmap`, or 0 for a bitmap that it didn't make.
+pub(super) fn wing_bits(cpu: &Cpu, bitmap: u32) -> u32 {
+    let made = &cpu.bus.win32.win16.wing_bitmaps;
+    made.iter()
+        .rev()
+        .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
+        .map_or(0, |b| b.1)
 }
 
 fn wing_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

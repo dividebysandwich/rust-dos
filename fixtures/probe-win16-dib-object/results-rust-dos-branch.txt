@@ -1,0 +1,48 @@
+WinG's WinGCreateBitmap
+-- 8 bits, bottom up: made bits given
+no buffer: size 0 0, 14 0, 200 0
+GetObject size 0: 0, wrote 0
+GetObject size 10: 10, wrote 10
+GetObject size 14: 14, wrote 14
+ 0000 0025 0005 0028 0801 BITS
+GetObject size 24: 24, wrote 24
+GetObject size 54: 54, wrote 54
+GetObject size 64: 64, wrote 64
+GetObject size 70: 70, wrote 70
+GetObject size 84: 84, wrote 84
+GetObject size 200: 200, wrote 200
+ 0000 0025 0005 0028 0801 BITS 0028 0000 0025 0000 0005 0000 0001 0008 0000 0000 00C8 0000 0000
+ 0000 0000 0000 0100 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000
+GetBitmapBits 0, no buffer: 0
+GetBitmapBits 200: 190, first 00 00, second row 00
+-- 8 bits, top down: made bits given
+no buffer: size 0 0, 14 0, 200 0
+GetObject size 0: 0, wrote 0
+GetObject size 10: 10, wrote 10
+GetObject size 14: 14, wrote 14
+ 0000 0025 0005 0028 0801 BITS
+GetObject size 24: 24, wrote 24
+GetObject size 54: 54, wrote 54
+GetObject size 64: 64, wrote 64
+GetObject size 70: 70, wrote 70
+GetObject size 84: 84, wrote 84
+GetObject size 200: 200, wrote 200
+ 0000 0025 0005 0028 0801 BITS 0028 0000 0025 0000 FFFB FFFF 0001 0008 0000 0000 00C8 0000 0000
+ 0000 0000 0000 0100 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ 0000 0000 0000 0000
+GetBitmapBits 0, no buffer: 0
+GetBitmapBits 200: 190, first 01 02, second row 00
+-- other objects
+bitmap: no buffer, size 0 0, 200 0; size 200 200, wrote 200
+pen: no buffer, size 0 0, 200 0; size 200 10, wrote 10
+brush: no buffer, size 0 0, 200 0; size 200 8, wrote 8
+font: no buffer, size 0 0, 200 0; size 200 24, wrote 24
+palette: no buffer, size 0 0, 200 0; size 200 2, wrote 2
+done
