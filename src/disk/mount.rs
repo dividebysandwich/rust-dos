@@ -19,10 +19,11 @@ impl DiskController {
     /// Mount a host directory, or a disk or CD image, as `drive`. A list of
     /// images (the path and `opts.more_images`) puts the first in, and
     /// Ctrl+F4 the next (`swap_image`). Unless `replace` is set, the drive
-    /// must not already be mounted. Replacing closes the files open on it.
-    /// On A: and B: the drive is a floppy whatever `opts.kind` says. A
-    /// numbered drive (`numbered_drive`) takes floppy or hard disk images
-    /// whatever is on them.
+    /// must not already be mounted. Replacing closes the files open on it,
+    /// except those on a CD image (`close_drive_files`). On A: and B: the
+    /// drive is a floppy whatever `opts.kind` says. A numbered drive
+    /// (`numbered_drive`) takes floppy or hard disk images whatever is on
+    /// them.
     pub fn mount(
         &mut self,
         drive: u8,
@@ -416,6 +417,29 @@ impl DiskController {
         Ok((DriveKind::CdRom, storage, volume_label, false))
     }
 
+    /// The storage of the CD image at `path`, which is in no drive: an
+    /// image in an archive by its path there, as `FileId::Disc` has it.
+    /// The archive's layer is needed only while the image is opened.
+    pub(super) fn cd_out_of_drive(
+        path: &Path,
+        opts: &MountOptions,
+        cd_pregap: CdPregap,
+    ) -> Result<Storage, String> {
+        let archive = match crate::archive::split(path) {
+            Some((archive, inner)) if !hostfs::exists(path) => {
+                let stack = crate::archive::open(&archive)?;
+                Some((Self::overlaid(Box::new(stack), archive, None)?, inner))
+            }
+            _ => None,
+        };
+        let path = match &archive {
+            Some((overlaid, inner)) => overlaid.layer.root().join(inner),
+            None => path.to_path_buf(),
+        };
+        let (_, storage, ..) = Self::cd_storage(CdImage::open(&path)?, opts, cd_pregap)?;
+        Ok(storage)
+    }
+
     /// The type, storage, volume label and writability of `drive` with the
     /// floppy or hard disk image `open` opens, which was `found` to be of
     /// that kind and `name` names in messages.
@@ -490,7 +514,7 @@ impl DiskController {
     }
 
     /// Put an image held in memory in `drive`, closing the files open on
-    /// what was there.
+    /// what was there (`close_drive_files`).
     fn insert_image_drive(
         &mut self,
         drive: u8,
@@ -651,7 +675,8 @@ impl DiskController {
         self.drives[DRIVE_C as usize] = Some(Self::memory_drive(MemFs::new(), ""));
     }
 
-    /// Unmount `drive`, closing its open files. C: and Z: cannot be removed.
+    /// Unmount `drive`, closing its open files, except those on a CD image
+    /// (`close_drive_files`). C: and Z: cannot be removed.
     /// If it was the current drive, C: becomes current.
     pub fn unmount(&mut self, drive: u8) -> Result<(), String> {
         if drive >= DRIVE_SLOTS || !self.is_mounted(drive) {
@@ -678,13 +703,28 @@ impl DiskController {
         }
     }
 
+    /// Whether the file `open` at `sft` closes when what is in `drive` goes
+    /// (`close_drive_files`).
+    pub(super) fn goes_with_drive(sft: u16, open: &OpenFile, drive: u8) -> bool {
+        sft >= FIRST_FILE && open.drive == drive && !matches!(open.id, FileId::Disc(..))
+    }
+
+    /// Close the files open on `drive`, whose folder or disk goes. Files on
+    /// a CD image stay open and keep reading their own disc, whatever is in
+    /// the drive, as `swap_image` leaves them. Windows 98 SE keeps them open
+    /// too: they read again once their disc is back, bytes they never read
+    /// before included, and until then a read shows a full screen that asks
+    /// for the disc (fixtures/probe-cd-change). Installers of
+    /// several discs count on that: SWAT 3's reads its own SETUP.EXE on disc
+    /// 1 after a visit of disc 2.
     fn close_drive_files(&mut self, drive: u8) {
+        let goes = |sft: u16, f: &OpenFile| Self::goes_with_drive(sft, f, drive);
         // Closed by DOS, which emptied them at the create.
-        self.settle_where(|sft, f| sft >= FIRST_FILE && f.drive == drive);
+        self.settle_where(goes);
         let gone: Vec<u16> = self
             .open_files
             .iter()
-            .filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive)
+            .filter(|&(&sft, f)| goes(sft, f))
             .map(|(&sft, _)| sft)
             .collect();
         for sft in gone {
