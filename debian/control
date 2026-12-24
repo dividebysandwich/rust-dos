@@ -1,6 +1,5 @@
 Source: rust-dos
 Section: otherosfs
-Priority: optional
 Maintainer: Igor Savin <iselwin@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
@@ -83,11 +82,10 @@ Build-Depends:
  librust-web-time-1+default-dev,
  librust-xmlparser-0.13+default-dev,
  librust-zip-9-dev (>= 9.0.4-~~),
-Standards-Version: 4.7.2
+Standards-Version: 4.7.4
 Homepage: https://rust-dos.com
 Vcs-Browser: https://github.com/dividebysandwich/rust-dos/tree/debian/latest
 Vcs-Git: https://github.com/dividebysandwich/rust-dos.git -b debian/latest
-Rules-Requires-Root: no
 
 Package: rust-dos
 Architecture: amd64 arm64
