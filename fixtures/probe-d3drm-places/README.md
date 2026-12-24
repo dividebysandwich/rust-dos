@@ -9,6 +9,10 @@ back buffer that follow each drawn line are those of `render.c` in
 `fixtures/probe-d3drm-render`. Matrices and vectors are logged as the
 words of their floats.
 
+`through.c` draws groups with an alpha of less than 1 in front of others,
+in each render mode of the device and in both orders. It builds and runs
+the same way, to `C:\THROUGH.TXT`, and its log is `through-win98se.txt`.
+
 ## Build and run
 
 In this folder, with MinGW-w64:
@@ -79,6 +83,12 @@ tests nor writes the depth, 0 takes the parent's, and the scene's 0 tests.
 No sort mode changes the order, neither of a frame's meshes nor of the
 frames under it.
 
+No render mode does either, also not for groups that show what is behind
+them. Each is drawn in its turn and writes its depth, so it hides what
+comes after it and lies behind it. That holds for the groups of a mesh,
+the meshes of a frame and the frames under one. After mode 2 of the depth
+modes the device is left with its depth test on.
+
 A light's setters take any value. A point light's brightness is divided by
 constant + linear x distance + quadratic x distance x distance, at each
 vertex. The range changes nothing. Types past 4 light as a point does.
@@ -96,3 +106,8 @@ on the built-in Windows but for these:
 - After a Render, the render states 27 and 41 are 1 and 42 is 0. Windows
   has 0, 0 and ffffffff here, and 1 for the first two in
   `fixtures/probe-d3drm-render`. They don't change the picture.
+
+`through.exe` draws the same in all its cases. The states 27 and 41 are
+always 1 here, and 0 in Windows when a solid group was drawn last after
+others. Windows then leaves 19 and 20 as the last blended group had them,
+which doesn't count while 27 is 0.

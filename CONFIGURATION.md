@@ -2885,17 +2885,21 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
-* `almanac_auto` asks almanac.rust-dos.com for the settings players
-  found best for a program started from the prompt, by its file's name,
-  size and checksums, and starts it with them; your own settings come
-  back once it has ended. A moderator's blessed settings win over the
-  ones most reports chose. The program waits ten seconds at most for the
-  answer, and Esc ends the wait. Only the machine's settings (CPU,
-  memory, sound cards and the like), the [frame rate
-  cap](#frame-rate-cap) and what draws the 3D cards (OpenGL or
-  software) come from it, never drives, commands or paths. A game
-  launched from its profile and deterministic mode never ask. `true` or
-  `false` (the default).
+* `almanac_auto` asks almanac.rust-dos.com for the settings players found
+  best for a program started from the prompt, by its file's name, size and
+  checksums, and starts it with them; your own settings come back once it
+  has ended. Saving the settings meanwhile leaves the almanac's out: it
+  writes your own, with what you changed since the program started, and
+  you have those changes after the program too. To keep the almanac's
+  settings, pick the game in *Fetch settings from Almanac* on the settings
+  window's Emulator page, then save. A moderator's blessed settings win
+  over the ones most reports chose. The program waits ten seconds at most
+  for the answer, and Esc ends the wait; while the settings window is open,
+  the answer waits until it closes. Only the machine's settings (CPU,
+  memory, sound cards and the like), the [frame rate cap](#frame-rate-cap)
+  and what draws the 3D cards (OpenGL or software) come from it, never
+  drives, commands or paths. A game launched from its profile and
+  deterministic mode never ask. `true` or `false` (the default).
 
 ### `[sound]`
 
@@ -2985,8 +2989,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   configuration's `oplmode=opl3gold` imports as `adlibgold=true`. The
   card's sampled sound is the mixer's `adlibgold` channel; its FM goes
   through the card's output stage on the `fm` channel.
-* `soundfont` is a General MIDI SoundFont (`.sf2`) for music programs
-  send to the MPU-401 at 330h.
+* `soundfont` is a General MIDI SoundFont (`.sf2`, or compressed `.sf3`)
+  for music programs send to the MPU-401 at 330h. A large `.sf3` stops
+  rust-dos for some seconds, at the start or when it is picked.
 * `gus` installs the Gravis Ultrasound: `true` (the default) or `false`.
   `gusbase` (hex: 210, 220, 240, 250 or 260), `gusirq` and `gusdma` set
   its resources; the defaults are 240, 5 and 3. The `ULTRASND` and

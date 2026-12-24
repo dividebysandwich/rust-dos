@@ -24,7 +24,7 @@ pub(super) const VISUALS_SAVED: u16 = 218;
 pub(super) const SURFACES_SAVED: u16 = 219;
 /// Fog, motion, sort and depth modes and lights' attenuation are saved
 /// from here on.
-pub(super) const FOG_SAVED: u16 = 239;
+pub(super) const FOG_SAVED: u16 = 240;
 
 type Matrix = [f32; 16];
 
