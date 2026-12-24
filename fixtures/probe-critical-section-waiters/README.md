@@ -104,7 +104,9 @@ an installed disk image. The logs are `results-win98se-86box.txt`,
   of priority 1 got in before it too, unless it had run for 50 ms.
 - The next owner is in 17 us after the leaving thread stops, for nearly
   every round and pair of priorities, while the main thread spins.
-LONGWIN
+- In the ten cases of `longest.c` every thread got in. The longest wait for
+  the section was 140 ms, and the longest round 676 ms, for the thread of
+  priority 0 under three higher ones that don't pause.
 
 ## The built-in Windows
 
