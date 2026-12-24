@@ -6,7 +6,10 @@ tabs
   item 2: 25-40 85-109
   item 101: 8 characters, 'Pause>F3', state 0000
 neither
-  not measured
+  window 101 by 57
+  item 0: 25-53
+  item 1: 25-76
+  item 2: 25-40
   item 101: 5 characters, 'Pause', state 0000
 08h
   window 116 by 57
@@ -33,7 +36,10 @@ a tab and 08h
   item 2: 25-40
   item 101: 19 characters, 'Pause>Ctrl+Shift+F3', state 0000
 a tab and 08h in one item
-  not measured
+  window 142 by 57
+  item 0: 25-68 101-119
+  item 1: 25-76 83-93 100-104
+  item 2: 25-40
   item 101: 10 characters, 'Pause>F3^x', state 0000
 08h first
   window 183 by 57
@@ -65,4 +71,16 @@ bar, MF_HELP on the last
   bar: 7-21 35-51 465-485
   item 202: 4 characters, 'Edit', state 0000
   item 203: 4 characters, 'Help', state 4000
+a template's bar
+  bar: 7-21 35-51 65-85
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 4 characters, 'Help', state 0000
+a template's bar, 08h first in the last
+  bar: 7-21 35-51 65-85
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 5 characters, '^Help', state 0000
+a template's bar, 08h first in the second
+  bar: 7-21 35-51 62-82
+  item 202: 5 characters, '^Edit', state 0000
+  item 203: 4 characters, 'Help', state 0000
 done

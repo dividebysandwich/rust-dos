@@ -1893,7 +1893,8 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             let (left, end) = split_right(left);
             label(cpu, hdc, left, tr, flags, color, gray);
             if let Some(part) = end {
-                let tr = Rect::new(tr.left, r.top, it.tab - TAB_SPACE, r.bottom);
+                // Windows ends it 2 pixels after the column's widest text.
+                let tr = Rect::new(tr.left, r.top, it.tab - TAB_SPACE + 2, r.bottom);
                 label(cpu, hdc, part, tr, flags | text::DT_RIGHT, color, gray);
             }
             if let Some(right) = right {
@@ -3852,8 +3853,41 @@ mod tests {
             measure(cpu, hdc, &it, false).0
         };
         assert!(width(&mut cpu, b"Pause\x08F3") > width(&mut cpu, b"PauseF3"));
-        assert_eq!(split_right(b"Pause\x08F3"), (&b"Pause"[..], Some(&b"F3"[..])));
         assert_eq!(split_right(b"\x08F3"), (&b""[..], None));
+    }
+
+    /// The text after an 08h ends where the column's widest text would, and
+    /// a gap is between it and the item's own: columns 25 to 53 and 83 to
+    /// 93 of the window on Windows 98 SE, its border 3 of them
+    /// (fixtures/probe-menu-right-text).
+    #[test]
+    fn text_after_a_backspace_is_drawn_at_its_columns_right_end() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+        for text in [&b"Pause\x08F3"[..], b"New Game\x08F2", b"Exit\x08Alt+X"] {
+            let info = info_of(0, 1, 0, Some(text.to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let (w, height) = layout_popup(&mut cpu, h);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let size = [hdc, w as u32, height as u32];
+        let bitmap = gdi32::bitmap::create_compatible_bitmap(&mut cpu, &size).unwrap();
+        gdi32::dc::select_object(&mut cpu, &[hdc, bitmap]);
+        let all = [hdc, 0, 0, w as u32, height as u32, 0x00FF_0062];
+        gdi32::draw::pat_blt(&mut cpu, &all);
+        gdi32::dc::with(&mut cpu, hdc, |d| d.attrs.bk_mode = TRANSPARENT);
+        let it = item(user(&mut cpu), (h, 0)).unwrap().clone();
+        with_font(&mut cpu, hdc, |cpu| draw_item(cpu, hdc, &it, false));
+        let mut dark = |x: i32| {
+            (it.rect.top..it.rect.bottom).any(|y| {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x as u32, y as u32]) == Some(0)
+            })
+        };
+        let columns: Vec<i32> = (0..w).filter(|&x| dark(x)).collect();
+        let gap = columns.windows(2).find(|c| c[1] - c[0] >= 6).unwrap();
+        let (first, last) = (columns[0], columns[columns.len() - 1]);
+        assert_eq!((first, gap[0], gap[1], last), (25, 53, 83, 93));
     }
 
     /// Windows 98 SE's File popup from the same window: at (24, 61), 131

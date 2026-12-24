@@ -13,32 +13,32 @@ neither
   item 101: 5 characters, 'Pause', state 0000
 08h
   window 114 by 57
-  item 0: 25-53 81-91
-  item 1: 25-91
-  item 2: 25-40 68-91
+  item 0: 25-53 83-93
+  item 1: 25-76 83-93
+  item 2: 25-40 70-93
   item 101: 8 characters, 'Pause^F3', state 0000
 08h, a longer item without
   window 163 by 57
-  item 0: 25-53 130-140
+  item 0: 25-53 132-142
   item 1: 25-140
-  item 2: 25-40 117-140
+  item 2: 25-40 119-142
   item 101: 8 characters, 'Pause^F3', state 0000
 a tab, 08h and a longer item
   window 183 by 57
   item 0: 25-53 150-160
   item 1: 25-140
-  item 2: 25-40 117-140
+  item 2: 25-40 119-142
   item 101: 8 characters, 'Pause>F3', state 0000
 a tab and 08h
   window 182 by 57
   item 0: 25-53 101-159
-  item 1: 25-91
+  item 1: 25-76 83-93
   item 2: 25-40
   item 101: 19 characters, 'Pause>Ctrl+Shift+F3', state 0000
 a tab and 08h in one item
   window 142 by 57
   item 0: 25-53 101-119
-  item 1: 25-91 101-104
+  item 1: 25-76 83-93 101-104
   item 2: 25-40
   item 101: 10 characters, 'Pause>F3^x', state 0000
 08h first

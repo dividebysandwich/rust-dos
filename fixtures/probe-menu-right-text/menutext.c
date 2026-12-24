@@ -2,11 +2,17 @@
    script's MENUITEM): the columns with text in each item of some popup
    menus and of a menu bar. README.md says how to run it. */
 #include <windows.h>
-#include <string.h>
 
 #define TAB "\t"
 #define RIGHT "\b"
 #define DIRECTORY "C:\\PRB\\"
+/* build.sh builds this as a 16-bit program, build.cmd as a 32-bit one. */
+#ifdef _WIN32
+#define LOG "MENUTX32.TXT"
+#define _export
+#else
+#define LOG "MENUTEXT.TXT"
+#endif
 
 static HFILE out;
 static HWND frame;
@@ -86,29 +92,32 @@ static void stored(HMENU menu, int id) {
 
 static void popup(LPCSTR name, LPCSTR a, LPCSTR b, LPCSTR c) {
     HMENU menu = CreatePopupMenu();
+    MSG msg;
+    int tries;
     put(name);
     AppendMenu(menu, MF_STRING, 101, a);
     AppendMenu(menu, MF_STRING, 102, b);
     AppendMenu(menu, MF_STRING, 103, c);
     count = 3;
     measured = FALSE;
-    SetTimer(frame, 1, 700, NULL);
-    TrackPopupMenu(menu, 0, 40, 200, 0, frame, NULL);
-    KillTimer(frame, 1);
+    /* A menu that closes before the timer fires is shown again. */
+    for (tries = 0; tries < 5 && !measured; tries++) {
+        SetTimer(frame, 1, 700, NULL);
+        TrackPopupMenu(menu, 0, 40, 200, 0, frame, NULL);
+        KillTimer(frame, 1);
+        while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
+    }
     if (!measured) put("  not measured");
     stored(menu, 101);
     DestroyMenu(menu);
 }
 
-static void bar(LPCSTR name, LPCSTR a, LPCSTR b, LPCSTR c, UINT flags) {
-    HMENU menu = CreateMenu(), old = GetMenu(frame);
+static void show_bar(LPCSTR name, HMENU menu) {
+    HMENU old = GetMenu(frame);
     RECT r;
     POINT origin;
     MSG msg;
     int height = GetSystemMetrics(SM_CYMENU);
-    AppendMenu(menu, MF_STRING, 201, a);
-    AppendMenu(menu, MF_STRING, 202, b);
-    AppendMenu(menu, MF_STRING | flags, 203, c);
     SetMenu(frame, menu);
     if (old) DestroyMenu(old);
     DrawMenuBar(frame);
@@ -124,12 +133,49 @@ static void bar(LPCSTR name, LPCSTR a, LPCSTR b, LPCSTR c, UINT flags) {
     stored(menu, 203);
 }
 
+static void bar(LPCSTR name, LPCSTR a, LPCSTR b, LPCSTR c, UINT flags) {
+    HMENU menu = CreateMenu();
+    AppendMenu(menu, MF_STRING, 201, a);
+    AppendMenu(menu, MF_STRING, 202, b);
+    AppendMenu(menu, MF_STRING | flags, 203, c);
+    show_bar(name, menu);
+}
+
+/* A bar of LoadMenuIndirect, as a resource's menu is made. Its strings are
+   of 16-bit characters in a 32-bit template. */
+static void word(BYTE **at, WORD value) {
+    *(*at)++ = LOBYTE(value);
+    *(*at)++ = HIBYTE(value);
+}
+
+static void template_item(BYTE **at, WORD flags, WORD id, const char *text) {
+    word(at, flags);
+    word(at, id);
+    do {
+#ifdef _WIN32
+        word(at, *text);
+#else
+        *(*at)++ = *text;
+#endif
+    } while (*text++);
+}
+
+static void template_bar(LPCSTR name, const char *b, const char *c) {
+    static WORD buffer[100];
+    BYTE *at = (BYTE *)buffer;
+    word(&at, 0);
+    word(&at, 0);
+    template_item(&at, 0, 201, "File");
+    template_item(&at, 0, 202, b);
+    template_item(&at, MF_END, 203, c);
+    show_bar(name, LoadMenuIndirect((const void FAR *)buffer));
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
-    WNDCLASS wc;
+    static WNDCLASS wc;
     char text[60];
-    (void)prev; (void)line; (void)show;
-    out = _lcreat(DIRECTORY "MENUTEXT.TXT", 0);
-    _fmemset(&wc, 0, sizeof wc);
+    (void)prev; (void)show;
+    out = _lcreat(DIRECTORY LOG, 0);
     wc.lpfnWndProc = frame_proc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -158,7 +204,19 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     bar("bar, a tab inside", "File", "Edit" TAB "x", "Help", 0);
     /* MF_HELP, 4000h, which Windows 95 calls MFT_RIGHTJUSTIFY. */
     bar("bar, MF_HELP on the last", "File", "Edit", "Help", 0x4000);
+    /* With an argument: rust-dos has no 16-bit LoadMenuIndirect. */
+    if (*line) {
+        template_bar("a template's bar", "Edit", "Help");
+        template_bar("a template's bar, 08h first in the last", "Edit", RIGHT "Help");
+        template_bar("a template's bar, 08h first in the second", RIGHT "Edit", "Help");
+    }
     put("done");
     _lclose(out);
     return 0;
 }
+
+#ifdef _WIN32
+void start(void) {
+    ExitProcess(WinMain(GetModuleHandle(NULL), NULL, "t", 0));
+}
+#endif
