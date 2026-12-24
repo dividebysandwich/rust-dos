@@ -489,11 +489,13 @@ look at the pictures, or a comparison, shows what the program did.
 
 Each build plays the plans of its own version, since many wait for the
 exact picture that their version draws. A plan fails when the new run
-doesn't reach its end, loses its sound, or shows a single color where the
-old one doesn't. Every other difference makes it a "LOOK", with the
-pictures on `DIR/report.html` for somebody to look at. `--core` plays only
-the plans that the list marks so, about 20 minutes for one build. `--help`
-has the rest, and the form of FILE, which has this computer's paths.
+doesn't reach its end, is silent up to a stop where the old one isn't, or
+shows a single color where the old one doesn't. Every other difference
+makes it a "LOOK", with the pictures on `DIR/report.html` for somebody to
+look at. The page says where no sound was compared, which takes setups
+that save `audio_peak`. `--core` plays only the plans that the list marks
+so, about 20 minutes for one build. `--help` has the rest, and the form of
+FILE, which has this computer's paths.
 
 A plan on the list is there for what it covers, which its line says: a
 graphics card, a kind of film or sound, an installer. Add one when a

@@ -29,13 +29,18 @@ take about 20 minutes for one build, and --only just the ones it names.
 Each plan ends as one of these, on the screen and in DIR/report.html:
 
     FAILED  the new run doesn't end, its pictures are all of one color, one
-            of them is where the old one isn't, it is silent throughout and
-            the old one isn't, or its stops aren't the old ones though the
-            plan is the same; or something went wrong here
+            of them is where the old one isn't, it is silent up to a stop
+            where the old one has sound since the stop before, or its stops
+            aren't the old ones though the plan is the same; or something
+            went wrong here
     LOOK    the pictures or the stops differ, the old run doesn't end or has
             the one color, or there is nothing to compare with: the page has
             the pictures, for somebody to look at
     ok      no picture differs
+
+The page also says which plans don't check the sound: their setups don't
+save it (audio_peak, in run.py). It is written after each plan, so a check
+that is stopped leaves what it found by then.
 
 "compare": false in the list is for a plan whose pictures aren't the same
 from run to run, as where the host's graphics card draws at its own pace.
@@ -47,7 +52,6 @@ or the files don't fit. It needs what run.py needs, Python 3.11 and xxhash.
 
 import argparse
 import concurrent.futures
-import hashlib
 import html
 import json
 import os
@@ -60,6 +64,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 RUNNER = HERE / "run.py"
 sys.path.insert(0, str(HERE))
 import compare  # noqa: E402
+from run import hash_file  # noqa: E402
 
 
 class Refused(Exception):
@@ -130,14 +135,15 @@ def play(entry, side, exe, fixtures, work, paths):
 
 class Run:
     """What a finished run shows: its pictures by name, in order, and the
-    loudest sample at any stop, or None where the setup saves none."""
+    loudest samples up to each stop with one, where the setup saves them."""
 
     def __init__(self, folder):
         self.folder = folder
         self.result = read_json(folder / "result.json")
         stops = self.result["stops"]
         self.shots = [stop["shot"] for stop in stops if "shot" in stop]
-        self.loudest = max((s["audio_peak"] for s in stops if "audio_peak" in s), default=None)
+        with_both = [stop for stop in stops if "shot" in stop and "audio_peak" in stop]
+        self.peaks = {stop["shot"]: stop["audio_peak"] for stop in with_both}
 
     def picture(self, name):
         return compare.decode_png((self.folder / name).read_bytes())
@@ -182,8 +188,14 @@ def look(old, new):
             notes.append(f"{name} is of one color on the old side alone")
     if differ:
         notes.append(f"{len(differ)} of {len(both)} pictures differ")
-    if old.loudest and new.loudest == 0:
-        failures.append("the new run is silent, the old one isn't")
+    # The new version's plan can have pictures that nothing is compared with.
+    alone = [name for name in new.shots if name not in old.shots]
+    dark = [name for name in alone if one_color(new.picture(name))]
+    if dark:
+        notes.append(f"{', '.join(dark)}, which the old run hasn't, is of one color")
+    silent = [name for name in new.peaks if old.peaks.get(name) and not new.peaks[name]]
+    if silent:
+        failures.append(f"silent up to {', '.join(silent)} on the new side alone")
     return failures, notes, differ
 
 
@@ -198,7 +210,7 @@ def screen_checks(entry):
 def check_entry(entry, options, args):
     """Play one plan on both builds and compare the runs. Returns its row
     of the report, whatever goes wrong: the others' runs still count."""
-    row = {"entry": entry, "failures": [], "notes": [], "differ": [], "shots": {}}
+    row = {"entry": entry, "failures": [], "notes": [], "differ": [], "shots": {}, "sound": "no"}
     try:
         check_runs(row, options, args[entry["plan"]])
     except Exception as error:  # noqa: BLE001
@@ -234,15 +246,18 @@ def check_runs(row, options, paths):
             runs.pop(side, None)
     if "new" in runs:
         row["failures"] += look_alone(runs["new"])
+        if len(runs) == 2 and runs["new"].peaks and runs["old"].peaks:
+            row["sound"] = "yes"
     if len(runs) == 2:
         failures, notes, row["differ"] = look(runs["old"], runs["new"])
         row["failures"] += failures
         row["notes"] += notes
 
 
-def report(options, rows, builds):
-    """Write report.html: a line for each plan, then the pictures: the pairs
-    that differ, or all of both runs where they weren't compared."""
+def report(options, rows, lines):
+    """Write report.html with `lines` and the rows so far: a line for each
+    plan, then the pictures: the pairs that differ and those that one side
+    alone has, or all of both runs where they weren't compared."""
 
     def link(row, side, shot):
         path = options.work / folder_name(row["entry"]) / side / shot
@@ -253,13 +268,15 @@ def report(options, rows, builds):
     out.append("<style>body{font:14px sans-serif}td,th{text-align:left;padding:2px 8px}")
     out.append(".FAILED{color:#b00}.LOOK{color:#950}img{width:480px;margin:2px}</style>")
     out.append("<h1>Release plans</h1>")
-    out += [f"<p>{html.escape(line)}" for line in builds]
+    out += [f"<p>{html.escape(line)}" for line in lines]
     out.append("<table><tr><th>Result<th>Plan<th>Covers<th>Why<th>Waits that check the screen")
+    out.append("<th>Sound compared")
     for row in rows:
         name = html.escape(folder_name(row["entry"]))
         out.append(f'<tr class="{row["word"]}"><td>{row["word"]}<td><a href="#{name}">{name}</a>')
         out.append(f"<td>{html.escape(row['entry']['covers'])}<td>{html.escape(row['text'])}")
-        out.append(f"<td>{screen_checks(row['entry']) or 'none: played, nothing checked'}")
+        out.append(f"<td>{row['entry']['waits'] or 'none: played, nothing checked'}")
+        out.append(f"<td>{row['sound']}")
     out.append("</table>")
     for row in rows:
         if row["word"] == "ok":
@@ -267,7 +284,9 @@ def report(options, rows, builds):
         name = html.escape(folder_name(row["entry"]))
         out.append(f'<h2 id="{name}">{name}</h2><p>{html.escape(row["text"])}')
         sides = row["shots"]
-        shown = row["differ"] or list(dict.fromkeys(s for names in sides.values() for s in names))
+        every = list(dict.fromkeys(name for names in sides.values() for name in names))
+        alone = [name for name in every if any(name not in names for names in sides.values())]
+        shown = [name for name in every if name in row["differ"] or name in alone] or every
         for shot in shown:
             has = [side for side in sides if shot in sides[side]]
             out.append(f"<p>{html.escape(shot)} ({', '.join(has)})<br>")
@@ -290,8 +309,10 @@ def read_entries(options):
     twice = {name for name in folders if folders.count(name) > 1}
     need(not twice, f"in {options.list.name} twice: {', '.join(sorted(twice))}")
     for entry in entries:
+        need(entry.get("covers"), f"{entry['plan']} doesn't say what it covers")
         setups = read_json(plan_file(HERE, entry))["setups"]
         need(entry["setup"] in setups, f"{entry['plan']} has no setup {entry['setup']}")
+        entry["waits"] = screen_checks(entry)
     return entries
 
 
@@ -321,6 +342,10 @@ def main(argv=None):
     which.add_argument("--only", action="append", default=[], metavar="PLAN")
     parser.add_argument("--list", type=pathlib.Path, default=HERE / "release-plans.json")
     options = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        # A path can have characters that the console's code page hasn't.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     try:
         for name in ("old", "old_fixtures", "new", "work"):
             setattr(options, name, getattr(options, name).resolve())
@@ -338,17 +363,19 @@ def main(argv=None):
         print(f"refused: {error}", file=sys.stderr)
         return 20
     options.work.mkdir(parents=True)
-    with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
-        rows = list(pool.map(lambda entry: check_entry(entry, options, args), entries))
-    builds, changed = [], False
+    lines, rows = [], []
     for side, before in digests.items():
-        exe = getattr(options, side)
-        builds.append(f"{side}: {exe}, SHA-256 {before}")
-        if digest(exe) != before:
-            changed = True
-            builds.append(f"FAILED: {exe} changed while the plans played")
-            print(builds[-1])
-    report(options, rows, builds)
+        lines.append(f"{side}: {getattr(options, side)}, XXH3-128 {before}")
+    with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
+        for row in pool.map(lambda entry: check_entry(entry, options, args), entries):
+            rows.append(row)
+            left = len(entries) - len(rows)
+            report(options, rows, [*lines, f"plans still to come: {left}"] if left else lines)
+    changed = [side for side in digests if digest(getattr(options, side)) != digests[side]]
+    for side in changed:
+        lines.append(f"FAILED: {getattr(options, side)} changed while the plans played")
+        print(lines[-1])
+    report(options, rows, lines)
     failed, to_look = (sum(row["word"] == word for row in rows) for word in ("FAILED", "LOOK"))
     page = options.work / "report.html"
     print(f"{len(rows)} plans, {failed} failed, {to_look} to look at: {page}")
@@ -357,7 +384,7 @@ def main(argv=None):
 
 def digest(exe):
     try:
-        return hashlib.sha256(exe.read_bytes()).hexdigest()
+        return hash_file(exe) or "none: it is gone"
     except OSError as error:
         return f"none: {error}"
 

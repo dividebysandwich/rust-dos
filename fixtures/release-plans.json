@@ -1,8 +1,8 @@
 {
   "plans": [
-    {"plan": "nhl-2000/opening", "setup": "voodoo3", "seconds": 243, "core": true, "covers": "Glide 3 on the Voodoo3, a film read by a thread, sound threads, a match"},
+    {"plan": "nhl-2000/opening", "setup": "voodoo3", "seconds": 243, "core": true, "covers": "Glide 3 on the Voodoo3, a film read by a thread while others play sound, a match"},
     {"plan": "final-fantasy-8/infirmary-toadforce", "setup": "toadforce", "seconds": 507, "core": false, "covers": "Bink films and play on the ToadForce"},
-    {"plan": "tiberian-sun/keyboard-options", "setup": "voodoo3", "seconds": 111, "core": true, "covers": "DirectDraw and DirectSound, a battle, the game's options"},
+    {"plan": "tiberian-sun/keyboard-options", "setup": "voodoo3", "seconds": 111, "core": true, "covers": "DirectDraw and DirectSound, the menus, assigning a key"},
     {"plan": "enemy-infestation/prologue-credits", "setup": "voodoo3-game", "seconds": 133, "core": false, "covers": "films, a fight, the credits"},
     {"plan": "ultrafighters/training-flight", "setup": "game", "seconds": 207, "core": false, "covers": "a film through DirectShow, menus, a flight"},
     {"plan": "heavy-gear-2/instant-action", "setup": "voodoo3", "seconds": 147, "core": false, "covers": "menus and a mission on the Voodoo3"},

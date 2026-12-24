@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -3026,8 +3027,15 @@ print("complete:", run)
     def test_lost_sound_fails(self):
         shots = {"a.png": self.DRAWN, "b.png": self.DRAWN}
         old, silent = ({"shots": shots, "peaks": peaks} for peaks in ([0, 900], [0, 0]))
-        self.expect("FAILED", "the new run is silent", old, silent)
+        self.expect("FAILED", "silent up to b.png on the new side alone", old, silent)
         self.expect("ok", "", silent, silent)
+        self.assertIn("<td>yes", self.page())
+        # Sound that stops midway is lost too, and other loudness isn't.
+        whole, half = ({"shots": shots, "peaks": peaks} for peaks in ([800, 900], [800, 0]))
+        self.expect("FAILED", "silent up to b.png on the new side alone", whole, half)
+        self.expect("ok", "", whole, {"shots": shots, "peaks": [700, 1]})
+        self.expect("ok", "", {"shots": shots}, half)
+        self.assertIn("<td>no", self.page())
 
     def test_a_new_run_that_stops_fails_and_an_old_one_is_worth_a_look(self):
         shots = {"a.png": self.DRAWN}
@@ -3041,6 +3049,10 @@ print("complete:", run)
         old, new = {"a.png": self.DRAWN}, {"b.png": self.DRAWN}
         self.expect("FAILED", "the stops differ", old, new)
         self.expect("LOOK", "the stops differ", old, {"shots": new, "plan": "2"})
+        # A new stop's picture is on the page beside those that differ.
+        new = {"shots": {"a.png": self.OTHER, "b.png": self.BLANK}, "plan": "2"}
+        self.expect("LOOK", "b.png, which the old run hasn't, is of one color", old, new)
+        self.assertEqual(self.page().count("<img "), 3)
 
     def test_each_build_plays_its_own_versions_plan(self):
         shots = {"a.png": self.DRAWN}
@@ -3056,10 +3068,11 @@ print("complete:", run)
         self.args["doom/other"] = {}
         shots = {"a.png": self.DRAWN}
         with mock.patch.object(self.tool, "read_entries", lambda options: self.entries):
-            with mock.patch.object(self.tool, "screen_checks", lambda entry: 1):
-                other = self.root / "fixtures" / "doom" / "other.plan.json"
-                other.write_text("{}", encoding="utf-8")
-                code, text = self.go(shots, {"a.png": self.DRAWN[:40]})
+            for entry in self.entries:
+                entry["waits"] = 1
+            other = self.root / "fixtures" / "doom" / "other.plan.json"
+            other.write_text("{}", encoding="utf-8")
+            code, text = self.go(shots, {"a.png": self.DRAWN[:40]})
         self.assertEqual(code, 1, text)
         self.assertEqual(text.count("FAILED doom-"), 2, text)
         self.assertIn("2 plans, 2 failed", text)
@@ -3071,6 +3084,41 @@ print("complete:", run)
         self.assertEqual([p for p in self.work.rglob("copy-c")], [])
         self.expect("FAILED", "no space left", shots, {"shots": shots, "breaks": True})
         self.assertEqual([p for p in self.work.rglob("copy-c")], [])
+
+    def test_the_report_is_there_after_each_plan(self):
+        self.entries.append({**self.entry, "setup": "other"})
+        for entry in self.entries:
+            entry["waits"] = 1
+        check, seen = self.tool.check_entry, []
+
+        def stopped(entry, options, args):
+            if entry["setup"] == "other":
+                page = options.work / "report.html"
+                text, deadline = "", time.monotonic() + 20
+                while "</table>" not in text and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                    text = page.read_text("utf-8") if page.exists() else ""
+                seen.append(text)
+            return check(entry, options, args)
+
+        shots = {"a.png": self.DRAWN}
+        with mock.patch.object(self.tool, "read_entries", lambda options: self.entries):
+            with mock.patch.object(self.tool, "check_entry", stopped):
+                self.go(shots, shots)
+        self.assertIn("plans still to come: 1", seen[0])
+        self.assertIn("doom-waits-svga", seen[0])
+        self.assertNotIn("still to come", self.page())
+
+    def test_text_that_the_console_cant_show_is_no_error(self):
+        shots = {"a.png": self.DRAWN}
+        console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with mock.patch.object(contextlib, "redirect_stdout", lambda _: contextlib.nullcontext()):
+            with mock.patch.object(sys, "stdout", console):
+                code, _ = self.go(shots, {"shots": shots, "why": "refused: D:/\u65e5/x"})
+        console.flush()
+        self.assertEqual(code, 1)
+        self.assertIn(b"FAILED doom-waits-svga", console.buffer.getvalue())
+        self.assertIn("\u65e5", self.page())
 
     def refused(self, why, *extra):
         code, text = self.go({}, {}, *extra)
@@ -3086,6 +3134,9 @@ print("complete:", run)
         self.args = {"doom/waits": {"disc": str(self.root / "gone")}}
         self.refused("doesn't exist")
         self.args = {"doom/waits": {}}
+        self.entry["covers"] = ""
+        self.refused("doesn't say what it covers")
+        self.entry["covers"] = "a game"
         self.entries.append(self.entry)
         self.refused("in plans.json twice: doom-waits-svga")
 
