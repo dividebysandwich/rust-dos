@@ -35,14 +35,14 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
    higher priority, and flips. The log keeps the flips apart that were
    called while the `Lock` hadn't returned.
 10. Only with `more`: calls that parts 1 to 9 leave out. After one flip,
-    `Lock` and `GetDC` of the front buffer, a plain surface, a texture and
-    a Z buffer, and `Lock` through each older interface. `GetDC` after a
-    wait for the retrace, and a flip made as a retrace begins. `Lock` and
-    `GetDC` after flips with `DDFLIP_NOVSYNC`, alone and behind one at the
-    retrace. `GetFlipStatus(DDGFS_CANFLIP)` after 1 to 6 flips. What `Lock`
-    leaves in the `DDSURFACEDESC2`. A second thread that keeps the buffer
-    for 30 ms once its `Lock` has it, with a flip made while it waited.
-    `FlipToGDISurface` and a mode change with a flip pending.
+    `Lock` and `GetDC` of the front buffer, a plain surface and a texture,
+    `Lock` of a Z buffer, and `Lock` through each older interface. `GetDC`
+    after a wait for the retrace, and a flip made as a retrace begins.
+    `Lock` and `GetDC` after flips with `DDFLIP_NOVSYNC`, alone and behind
+    one at the retrace. `GetFlipStatus(DDGFS_CANFLIP)` after 1 to 6 flips.
+    What `Lock` leaves in the `DDSURFACEDESC2`. A second thread that keeps
+    the buffer for 30 ms once its `Lock` has it, with a flip made while it
+    waited. `FlipToGDISurface` and a mode change with a flip pending.
 
 A fault ends the log with its address. `flippend rgb` takes the software
 Direct3D device, `flippend sync` runs only parts 8 and 9, and `flippend
@@ -113,23 +113,27 @@ parts 8 and 9:
 part 10:
 
 - **The Voodoo3** holds the Z buffer as it does a plain surface, and `GetDC`
-  waits for every surface in video memory. The older interfaces do as
-  `IDirectDrawSurface7` does, and `Lock` of a texture waits through each,
-  whatever its flags. `results-voodoo3-86box-more-dx80a.txt` has the same
-  with DirectX 8.0a.
+  waits for the front buffer and a texture too. `Lock` through the older
+  interfaces does as through `IDirectDrawSurface7`, and of a texture it
+  waits through each, whatever its flags.
+  `results-voodoo3-86box-more-dx80a.txt` has the same with DirectX 8.0a.
 - **A flip made as a retrace begins** isn't shown for the Voodoo3's `Lock`
   until the next one: it waits 13.3 ms, a frame. The ViRGE refuses such a
   flip, though none is pending.
 - **After flips with `DDFLIP_NOVSYNC`** the Voodoo3 refuses `Lock` with
   `DDLOCK_DONOTWAIT`, and one that waits takes 0.3 ms on average and 1 ms
-  at most. The ViRGE's takes 9 ms.
+  at most. Behind a flip at the retrace it waits for that one as well, 9 ms
+  on average. The ViRGE's takes 9 ms in each case.
 - **`GetFlipStatus(DDGFS_CANFLIP)`** says yes on the Voodoo3 after up to six
   flips, though its queue is full after three.
-- **A refused `Lock`** leaves 0 in `lpSurface` on both cards and changes
-  nothing else.
-- **`FlipToGDISurface`** ends no pending flip on either card. On the ViRGE
-  it waits.
-- **After a mode change** a new chain has no flip pending on the Voodoo3.
+- **A `Lock` refused for a flip** leaves 0 in `lpSurface` on both cards and
+  changes nothing else, through `IDirectDrawSurface7`.
+- **After a flip and `FlipToGDISurface`** a flip is still pending on both
+  cards. The probe doesn't show whether it is the first or the call's own.
+  On the ViRGE the call waits, 9.5 ms on average.
+- **After a mode change,** which takes more than 100 ms, a new chain has no
+  flip pending on the Voodoo3. On the ViRGE the chain's first call takes
+  0.34 s, and the first flip is refused.
 
 The same probe on rust-dos's built-in Windows 98 SE, with
 `--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
@@ -152,13 +156,17 @@ does otherwise:
 - While another thread has the buffer locked, `Flip` returns
   `DDERR_SURFACEBUSY`. The real cards wait for `Unlock`.
 - After a flip with `DDFLIP_NOVSYNC` no surface is held, where the
-  Voodoo3's driver holds them for up to 1 ms.
-- With the S3 (`svga_s3`, a Trio64, set beside the ViRGE), `Lock`,
-  `GetDC`, blits, 3D drawing, `FlipToGDISurface` and flips with
-  `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused. After
-  `WaitForVerticalBlank` a flip counts as shown from the next frame's
-  start, not after a whole frame. The second flip is refused beside another
-  thread's `Lock` too, and the first after a scene or in the retrace isn't.
+  Voodoo3's driver holds them for up to 1 ms, or until the flip at the
+  retrace before it has shown.
+- After a flip and `FlipToGDISurface` the ToadForce doesn't hold the back
+  buffer, which both real cards do.
+- With the S3 (`svga_s3`, a Trio64, set beside the ViRGE), `Lock`, `GetDC`,
+  blits, 3D drawing, `FlipToGDISurface` and flips with `DDFLIP_NOVSYNC`
+  don't wait for a pending flip and aren't refused. After
+  `WaitForVerticalBlank` a flip counts as shown from the next frame's start,
+  not after a whole frame. The first flip after a mode change is made at
+  once. The second flip is refused beside another thread's `Lock` too, and
+  the first after a scene or in the retrace isn't.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait 4 to 12 ms after

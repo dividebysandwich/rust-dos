@@ -997,9 +997,10 @@ fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
     }
 }
 
-/// After WaitForVerticalBlank(DDWAITVB_BLOCKEND) the flip before it has
-/// shown here, with no call after that refused or held, though the display
-/// has yet to take its picture (`display::picture_pending`). The Voodoo3's
+/// After WaitForVerticalBlank(DDWAITVB_BLOCKEND) a flip made before that
+/// retrace has shown here, with no call after it refused or held, though
+/// the display has yet to take its picture
+/// (`display::picture_pending`). The Voodoo3's
 /// driver lets go of the surfaces when the retrace has begun or up to
 /// 0.5 ms later. The ViRGE's still refuses them then, which the S3 doesn't
 /// here (`fixtures/probe-flip-pending`).
@@ -1158,9 +1159,8 @@ fn beside_the_chain_program() -> (Vec<u8>, u32) {
 /// While a flip is still to show, the Voodoo3's driver holds the surfaces
 /// in video memory beside the chain as well: Lock of a plain one is
 /// refused, and of a texture waits, without DDLOCK_WAIT too. GetDC of the
-/// back buffer waits as well (`fixtures/probe-flip-pending`, through each
-/// interface). The ToadForce holds the chain's buffers alone, and the S3
-/// none (`held_by_flip`).
+/// back buffer waits as well (`fixtures/probe-flip-pending`). The ToadForce
+/// holds the chain's buffers alone, and the S3 none (`held_by_flip`).
 #[test]
 fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
     let refused = DDERR_WASSTILLDRAWING;

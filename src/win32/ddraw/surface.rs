@@ -2082,7 +2082,7 @@ pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // flags (`fixtures/probe-flip-pending`).
         let wait = s.caps[0] & DDSCAPS_TEXTURE != 0 && display::flips_hold_video_memory(cpu)
             || waits(vtable, flags, DDLOCK_WAIT, DDLOCK_DONOTWAIT);
-        // A Lock that fails leaves no address
+        // A Lock refused for a flip leaves no address
         // (`fixtures/probe-flip-pending`).
         cpu.bus.guest_write_32(desc_at + 0x24, 0);
         return still_to_show(cpu, until, wait);
@@ -3097,7 +3097,8 @@ fn gdi_colors(cpu: &mut Cpu, s: &Surface) -> Vec<u32> {
 }
 
 /// GetDC(this, out): `get_dc`, once no flip holds the surface any more
-/// (`held_by_flip`). It waits for that through every interface.
+/// (`held_by_flip`). It has no flags, and waits through every interface.
+/// The probe tried the first and IDirectDrawSurface7.
 pub fn get_dc_waiting(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(usable(cpu, args[0]));
     let taken = |s: &Surface| s.locked || s.dc != 0;

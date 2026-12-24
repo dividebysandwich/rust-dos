@@ -204,7 +204,8 @@ pub fn flips_always_wait(cpu: &Cpu) -> bool {
 }
 
 /// Whether Lock and GetDC of any surface in video memory wait for the
-/// flips still to show, and not only those of the flip chain's buffers.
+/// flips still to show, and not only those of the flip chain's buffers,
+/// and for one made during a retrace until the next retrace (`flipped`).
 /// 3dfx's driver for the Voodoo3 does so (`fixtures/probe-flip-pending`).
 /// No GeForce was probed: that the ToadForce doesn't is a judgement.
 pub fn flips_hold_video_memory(cpu: &Cpu) -> bool {
