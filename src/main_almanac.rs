@@ -92,8 +92,7 @@ fn today() -> chrono::NaiveDate {
 /// a test with an almanac of its own.
 fn asks_here(host: &MainHost) -> bool {
     let own = std::env::var(almanac::API_VARIABLE).is_ok_and(|v| !v.is_empty());
-    host.deterministic.is_none()
-        && (own || !host.args.hidden && host.args.debug_server.is_none())
+    host.deterministic.is_none() && (own || !host.args.hidden && host.args.debug_server.is_none())
 }
 
 /// What looking a game up takes: the settings it starts with, what its
@@ -117,15 +116,18 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         return None;
     }
     let (own, drives, program) = host.prepared(launch)?;
-    let package = || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
-    if own.almanac != Setting::Ask
-        || note.holds(&own)
-        || package()
-    {
+    let package =
+        || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
+    if own.almanac != Setting::Ask || note.holds(&own) || package() {
         return None;
     }
     let program = program.or_else(|| note.program.clone())?;
-    Some(LookUp { own, note, drives, program })
+    Some(LookUp {
+        own,
+        note,
+        drives,
+        program,
+    })
 }
 
 impl AutoApply {
@@ -170,7 +172,10 @@ impl AutoApply {
         host.cpu.almanac.auto = host.settings.almanac.is_on()
             && host.game.is_none()
             && self.applied.is_none()
-            && self.asking.as_ref().is_none_or(|a| matches!(a.waiting, Waiting::Program(_)))
+            && self
+                .asking
+                .as_ref()
+                .is_none_or(|a| matches!(a.waiting, Waiting::Program(_)))
             && asks_here(host);
 
         if let Some(before) = self.applied
@@ -224,7 +229,11 @@ impl AutoApply {
             offer: None,
         };
         let known = self.known.get(&md5).cloned();
-        let kept = asking.note.entry.clone().filter(|_| asking.note.own_holds(&asking.own));
+        let kept = asking
+            .note
+            .entry
+            .clone()
+            .filter(|_| asking.note.own_holds(&asking.own));
         if asking.note.quiet(today()) || self.declined.contains(&md5) {
             host.cpu.almanac.answer = Some("your own settings".to_string());
         } else if let Some(entry) = kept {
@@ -246,8 +255,15 @@ impl AutoApply {
     /// The game `launch` is to start from its profile: look it up first, or
     /// start it. Returns what to tell the user.
     fn game_waits(&mut self, host: &mut MainHost, launch: Launch) -> Option<String> {
-        let asked = looks_up(host, &launch).filter(|_| !self.failed && !self.declined.contains(&launch.id));
-        let Some(LookUp { own, note, drives, program }) = asked else {
+        let asked =
+            looks_up(host, &launch).filter(|_| !self.failed && !self.declined.contains(&launch.id));
+        let Some(LookUp {
+            own,
+            note,
+            drives,
+            program,
+        }) = asked
+        else {
             return Some(host.start_looked_up(&launch));
         };
         let answer = ask(move || {
@@ -399,13 +415,19 @@ impl AutoApply {
 
     /// What waits plays with the almanac's settings.
     fn play(&mut self, host: &mut MainHost, mut asking: Asking, offer: Offer) -> Option<String> {
-        let about = format!("{}'s settings from the almanac ({})", offer.entry.game, offer.entry.source);
+        let about = format!(
+            "{}'s settings from the almanac ({})",
+            offer.entry.game, offer.entry.source
+        );
         asking.note.accept(offer.entry, offer.set, &asking.own);
         if let Waiting::Game(launch) = &mut asking.waiting {
             asking.note.own.clear();
             // The settings and the note go into the profile together.
             match host.keep_in_profile(launch, &asking.own, &offer.with, &asking.note) {
-                Ok(()) => host.cpu.bus.log_string(&format!("[ALMANAC] games/{}.conf has {}", launch.id, about)),
+                Ok(()) => host
+                    .cpu
+                    .bus
+                    .log_string(&format!("[ALMANAC] games/{}.conf has {}", launch.id, about)),
                 Err(e) => config_warning(host.cpu, &e),
             }
             return self.start(host, asking);
@@ -478,7 +500,9 @@ impl AutoApply {
 }
 
 /// Find `file`, and what the almanac has for it, on a thread of its own.
-fn ask(file: impl FnOnce() -> Result<FileInfo, String> + Send + 'static) -> Option<Receiver<Answer>> {
+fn ask(
+    file: impl FnOnce() -> Result<FileInfo, String> + Send + 'static,
+) -> Option<Receiver<Answer>> {
     let (done, answer) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("almanac".to_string())

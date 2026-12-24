@@ -1068,7 +1068,7 @@ cap. `/api/status` has the cap in force as `video.fps_cap` (`"auto"`,
 a rate, or null for off), for a script to check before it quotes a
 frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
-the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
+the machine's settings (`almanac`), to `auto`, a rate or `off`.
 
 ### Pixel art upscalers
 
@@ -2882,20 +2882,49 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
+* `almanac` looks a game up in almanac.rust-dos.com as it starts, by its
+  program file's name, size and checksums, which is all that is sent. If
+  the almanac has settings for it that differ from yours, Rust-DOS asks
+  whether to use them. For a game with a [game profile](#game-profiles)
+  they go into the profile. A program started from the prompt plays with
+  them, and your own come back once it has ended; the next time it gets
+  them without asking. A moderator's blessed settings win over the ones
+  most reports chose. Only the machine's settings (CPU, memory, sound cards
+  and the like), the [frame rate cap](#frame-rate-cap) and what draws the
+  3D cards (OpenGL or software) come from it, never drives, commands or
+  paths. The values:
+  * `ask` (the default) asks before the settings are used.
+  * `apply` uses them for programs from the prompt without asking. Games
+    with a profile keep theirs.
+  * `off` (the default in a Linux distribution's package) sends nothing.
+    *Fetch settings from Almanac* in the settings window still works.
+  * `never` is `off` for a copy shipped with a game, and also takes the
+    setting out of the settings window. See [Shipping Rust-DOS with a
+    game](#shipping-rust-dos-with-a-game).
+
+  The game waits three seconds at most for the answer, and Esc or a click
+  ends the wait. Without an answer it starts with your settings, only the
+  log says so, and nothing more is asked in that run. What was answered is
+  kept, so a game is looked up again only when one of the settings that the
+  almanac gave has changed, or a week after the almanac didn't know it. A
+  game with [known-good settings](#known-good-settings) that it still has
+  isn't looked up. Saving the settings while a program plays with the
+  almanac's writes only what you changed since it started. Deterministic
+  mode, `--hidden` and the debug server never ask. A game's profile can
+  turn it off for the game, but not on.
+
+  `almanac` replaces `almanac_auto`. `almanac_auto=true` works as
+  `almanac=apply`, and the next save writes it so. `almanac_auto=false` has
+  no effect any more, since the settings window wrote it into every file it
+  saved: to turn the lookup off, set `almanac=off`.
+
+  This and `version_check` are what Rust-DOS itself asks for on the
+  internet as it or a game starts. Besides them, a RetroAchievements login
+  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a network
+  that your configuration names is joined.
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
-* `almanac_auto` asks almanac.rust-dos.com for the settings players found
-  best for a program started from the prompt, by its file's name, size and
-  checksums, and starts it with them; your own settings come back once it
-  has ended. Saving the settings meanwhile writes only what you changed
-  since the program started. A moderator's blessed settings win over the
-  ones most reports chose. The program waits ten seconds at most for the
-  answer, and Esc ends the wait. Only the machine's settings (CPU, memory,
-  sound cards and the like), the [frame rate cap](#frame-rate-cap) and what
-  draws the 3D cards (OpenGL or software) come from it, never drives,
-  commands or paths. A game launched from its profile and deterministic
-  mode never ask. `true` or `false` (the default).
 
 ### `[sound]`
 
@@ -6717,12 +6746,13 @@ rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
 A store or an installer that ships Rust-DOS with a game, and keeps it at
 the version it tested, sets it up like this:
 
-* Ship one configuration file for the machine, `rust-dos.conf`, next to
-  the executable or passed with `--config FILE`. Put
-  `version_check=never` in its `[emulator]` section: Rust-DOS then never
-  asks rust-dos.com for a newer version or says there is one, and the
-  setting is left out of the settings window. It has to be in this file:
-  a game profile's settings apply only when the game launches, after the
+* Ship one configuration file for the machine, `rust-dos.conf`, next to the
+  executable or passed with `--config FILE`. Put `version_check=never` and
+  `almanac=never` in its `[emulator]` section: Rust-DOS then never asks
+  rust-dos.com for a newer version or says there is one, never looks a
+  game's settings up in almanac.rust-dos.com, and both settings are left
+  out of the settings window. `version_check` has to be in this file: a
+  game profile's settings apply only when the game launches, after the
   check would have started.
 * Put each way of starting the game (the game, its setup program, a
   network game) in a [game profile](#game-profiles) in the `games` folder
@@ -6744,5 +6774,5 @@ limit, so without a connection it goes on as it would with one:
   window, and say there when they fail.
 * RetroAchievements asks the site only for a player who has logged in
   (a saved login logs in again at startup), on its own thread.
-* `almanac_auto` is off by default. When it is on, a program started
-  from the prompt waits up to ten seconds for the almanac's answer.
+* Looking a game up in the almanac (off with `almanac=never`) waits at most
+  three seconds as the game starts, and a failure only goes to the log.

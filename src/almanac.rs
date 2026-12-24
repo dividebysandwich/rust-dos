@@ -4,7 +4,7 @@
 //!
 //! The settings window asks it for a program's settings and reports the
 //! ones a game played well with (config_ui/almanac.rs). With
-//! `almanac_auto`, a program started from the prompt waits while the
+//! `almanac`, a program started from the prompt waits while the
 //! frontend asks it by the program file's name and checksums, and starts
 //! with what it answers (`ask_first`, `ShellWait::Almanac`); the frontend
 //! puts the user's settings back once it has ended.
@@ -548,7 +548,7 @@ impl Candidate {
     }
 }
 
-/// The candidate whose settings a program starts with (`almanac_auto`):
+/// The candidate whose settings a program starts with (`almanac`):
 /// one its file matched by checksum, blessed settings before a consensus.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
@@ -784,11 +784,11 @@ pub const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// machine can run ahead of the host's clock while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
-/// The prompt's side of `almanac_auto`.
+/// The prompt's side of `almanac`.
 #[derive(Clone, Debug, Default)]
 pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
-    /// sets it, with `almanac_auto` on and no game profile playing.
+    /// sets it, with `almanac` on and no game profile playing.
     pub auto: bool,
     /// The game that starts from its profile is being looked up: Esc skips
     /// it, as it does for a program that the prompt waits with.
@@ -805,7 +805,7 @@ pub struct Shell {
 }
 
 /// Before the command line `line` starts the program `command` from the
-/// top-level prompt: with `almanac_auto`, the prompt waits while the
+/// top-level prompt: with `almanac`, the prompt waits while the
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {

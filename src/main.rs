@@ -559,7 +559,7 @@ fn main() -> Result<ExitCode, String> {
     // The game launched from its profile and not ended yet.
     let mut game: Option<ActiveGame> = None;
     // Games looked up in the almanac as they start (`almanac`).
-    let mut almanac_auto = main_almanac::AutoApply::new();
+    let mut lookups = main_almanac::AutoApply::new();
     let mut look_up: Option<main_almanac::Launch> = None;
     let mut almanac_said: Option<config_ui::AlmanacAnswer> = None;
     // A game whose ways to start are to be offered (launch.rs).
@@ -2894,10 +2894,10 @@ fn main() -> Result<ExitCode, String> {
         // A program or a game waiting for the almanac's settings, and a
         // program that played with them and has ended.
         let (window_open, asks) = (ui.is_open(), ui.asks_almanac_settings());
-        if let Some(notice) = almanac_auto.step(&mut host!(), window_open, asks) {
+        if let Some(notice) = lookups.step(&mut host!(), window_open, asks) {
             osd.show(notice);
         }
-        if let Some(question) = almanac_auto.question() {
+        if let Some(question) = lookups.question() {
             if ui.is_open() {
                 toggle_ui!();
             }

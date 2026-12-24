@@ -1420,7 +1420,7 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     assert_eq!(cpu.errorlevel, 5);
 }
 
-/// With `almanac_auto`, `win game` at the prompt asks the almanac about
+/// With `almanac`, `win game` at the prompt asks the almanac about
 /// the game before it starts, as `game` does.
 #[test]
 fn win_asks_the_almanac_about_the_program_first() {
