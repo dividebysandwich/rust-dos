@@ -5711,6 +5711,26 @@ mod tests {
         }
     }
 
+    /// A "0" of the Japanese faces has the same corners left and right. One
+    /// whose left side fell between two columns looked like a "D", as in
+    /// The Tower's money.
+    #[test]
+    fn a_zero_of_the_japanese_faces_is_round_on_both_sides() {
+        for (i, face) in japanese::FACES.iter().enumerate() {
+            for h in 10..=20 {
+                let log = logfont(-h, 0, 400, DEFAULT_CHARSET, 0, face.name);
+                let f = super::realize(&Log::of(&log), &japanese(), -h, 0);
+                let lit: Vec<(i32, i32)> = f.glyph(b'0').lit().collect();
+                let columns = lit.iter().map(|p| p.0);
+                let (left, right) = (columns.clone().min().unwrap(), columns.max().unwrap());
+                let top = lit.iter().map(|p| p.1).min().unwrap();
+                let first = lit.iter().filter(|p| p.1 == top).map(|p| p.0);
+                let cut = (first.clone().min().unwrap() - left, right - first.max().unwrap());
+                assert!(cut.0 > 0 && cut.0 == cut.1, "{i} {h} {cut:?} {lit:?}");
+            }
+        }
+    }
+
     /// The widths that an edit keeps give each double-byte character of a
     /// proportional face its own, and those of MS Gothic aren't asked for.
     #[test]

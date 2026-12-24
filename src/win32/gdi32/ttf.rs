@@ -649,7 +649,9 @@ impl Path {
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
     /// return's fourth tells. With `thin`, a part of the glyph that crosses
     /// the middle of a row without lighting a pixel there lights the one at
-    /// its middle.
+    /// its middle, and the glyph's edges are put on whole columns: a round
+    /// letter's sides come out alike, where a "0" with one of them between
+    /// two columns looked like a "D".
     fn fill(
         &self,
         stretch: f32,
@@ -666,6 +668,17 @@ impl Path {
         }
         if self.segments.is_empty() || x1 <= x0 || y1 <= y0 {
             return (vec![0; height], 1, 0, false);
+        }
+        // Where a point comes across: from its place in the outline.
+        let edge = x0.round();
+        let columns = (x1 - x0).round().max(1.0);
+        let (from, wide) = (x0, x1 - x0);
+        let across = |x: f32| match thin {
+            true => edge + (x * stretch - from) * columns / wide,
+            false => x * stretch,
+        };
+        if thin {
+            (x0, x1) = (edge, edge + columns);
         }
         let (left, top) = (x0.floor(), y0.floor());
         let full = (x1.ceil() - left) as i32;
@@ -686,7 +699,7 @@ impl Path {
         // Sorry!'s questions (#2262). A column to the left of the glyph's
         // keeps such a part in the rasterizer, in its own row.
         let at = |(x, y): (f32, f32)| -> Point {
-            point(x * stretch - left + 1.0, ascent as f32 - y - top)
+            point(across(x) - left + 1.0, ascent as f32 - y - top)
         };
         let mut r = Rasterizer::new(width + 1, depth);
         for s in &self.segments {
@@ -710,7 +723,7 @@ impl Path {
             }
         });
         if thin {
-            let place = |(x, y): (f32, f32)| (x * stretch - left, ascent as f32 - y);
+            let place = |(x, y): (f32, f32)| (across(x) - left, ascent as f32 - y);
             let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
             for (y, row) in rows.chunks_mut(stride).enumerate() {
                 for (from, to) in spans(&lines, y as f32 + 0.5, place) {
