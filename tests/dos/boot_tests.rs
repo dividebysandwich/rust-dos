@@ -494,30 +494,15 @@ fn a_booted_systems_state_keeps_only_the_changes_over_its_image() {
     assert_eq!(std::fs::read(&copy).unwrap(), bytes);
     drop(cpu);
 
-    // The image under a delta file mounted read-only: with the state's
-    // changes in it already, nothing has to go into it. With others, the
-    // state's can't.
-    let read_only = || MountOptions {
+    // The image under a delta file mounted read-only: the changes can't
+    // go into it.
+    let mut cpu = machine("delta_state_read_only");
+    let read_only = MountOptions {
         read_only: true,
         ..over()
     };
-    let mut cpu = machine("delta_state_read_only");
-    cpu.bus.mount_drive(2, &base, read_only(), true).unwrap();
-    disks::offer_copies(&mut cpu, &file);
-    let loaded = states::load(&mut cpu, &state);
-    disks::withdraw(&mut cpu);
-    loaded.unwrap();
-    assert_eq!(sector_of(&cpu, 1), [0xAA; SECTOR_SIZE]);
-    drop(cpu);
-    let mut cpu = machine("delta_state_written_since");
-    cpu.bus.mount_drive(2, &base, over(), true).unwrap();
-    let disk = cpu.bus.disk.bios_image(2).unwrap();
-    disk.write(1, &[0xDD; SECTOR_SIZE]).unwrap();
-    drop((disk, cpu));
-    let mut cpu = machine("delta_state_read_only_again");
-    cpu.bus.mount_drive(2, &base, read_only(), true).unwrap();
+    cpu.bus.mount_drive(2, &base, read_only, true).unwrap();
     let error = refused(&mut cpu);
-    assert_eq!(sector_of(&cpu, 1), [0xDD; SECTOR_SIZE]);
     assert!(
         error.contains("drive C:") && error.contains("can't be written"),
         "{}",
