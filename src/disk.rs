@@ -32,7 +32,7 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::SavedDisc;
+pub(crate) use state::{FilesOnDiscs, SavedDisc};
 use host_dir::{DirCount, HostDirCache, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
@@ -1297,6 +1297,10 @@ pub struct DiskController {
     /// The discs of a state's open files that aren't in their drives
     /// (`saved_discs`), for `load_state` to open the files on.
     pub(crate) discs_from_state: Option<Vec<SavedDisc>>,
+    /// The files on discs that were open before a load that failed, for
+    /// the load that goes back: a disc held in memory can't be read again.
+    /// Empty at any other time.
+    pub(crate) held_discs: FilesOnDiscs,
     /// The files shown in directories that the drive doesn't have: the
     /// built-in Windows's DLLs and its NOTEPAD.EXE (system_files.rs).
     system_files: system_files::SystemFiles,
@@ -1361,6 +1365,7 @@ impl DiskController {
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
             discs_from_state: None,
+            held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,
             win32_open: false,

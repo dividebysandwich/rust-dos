@@ -16,7 +16,6 @@ use crate::diskimage::SavedDisk;
 use crate::mount::{MountSpec, mount_spec_value, parse_mount_spec, tokenize};
 use crate::savestate::{Reader, Result, State, StateError, Writer};
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -43,6 +42,10 @@ struct SavedFile {
 }
 
 crate::state_fields!(SavedFile { sft, refs, fcb, drive, owner, key, path, mode, device, position });
+
+/// Files open on CD images, which hold their discs (`files_on_discs`).
+#[derive(Default)]
+pub(crate) struct FilesOnDiscs(Vec<(FileId, FileData)>);
 
 /// The disc of an open file on a CD image that isn't the one in the file's
 /// drive (`DiskController::close_drive_files`).
@@ -87,6 +90,7 @@ impl DiskController {
             host_aliases: _,
             aliases_from_state: _,
             discs_from_state: _,
+            held_discs: _,
             // Told as the drive was mounted.
             notes: _,
             // Told after the call that couldn't list a folder.
@@ -190,8 +194,24 @@ impl DiskController {
         discs
     }
 
+    /// The open files on CD images and what they read. A load takes the
+    /// discs of its files from here, and `savestate::load` hands them back
+    /// in `held_discs` to the load that goes back to the machine from
+    /// before.
+    pub(crate) fn files_on_discs(&self) -> FilesOnDiscs {
+        let of_file = |open: &OpenFile| {
+            let data = match &open.data {
+                OpenData::Image(image, extent, _) => FileData::Image(image.clone(), *extent),
+                OpenData::Memory(data, _) => FileData::Memory(data.clone()),
+                _ => return None,
+            };
+            matches!(open.id, FileId::Disc(..)).then(|| (open.id.clone(), data))
+        };
+        FilesOnDiscs(self.open_files.values().filter_map(of_file).collect())
+    }
+
     /// Open `file` of a state again on its disc, which isn't in the drive.
-    /// `before` has the files on CD images that the machine had open: one
+    /// `before` has the files that the machine had open on CD images: one
     /// of them that is the same file gives its disc. A libretro frontend
     /// may load a state every frame, and an image held in memory has no
     /// path to read it from. `read` keeps the discs read so far, for the
@@ -200,7 +220,7 @@ impl DiskController {
         &mut self,
         file: &SavedFile,
         disc: &SavedDisc,
-        before: &HashMap<u16, OpenFile>,
+        before: &FilesOnDiscs,
         read: &mut Vec<(PathBuf, Storage)>,
     ) -> Option<OpenFile> {
         let of_drive = disc.index.and_then(|i| {
@@ -209,14 +229,8 @@ impl DiskController {
         });
         let path = of_drive.unwrap_or_else(|| PathBuf::from(&disc.image));
         let id = FileId::Disc(path.clone(), disc.name.clone());
-        let kept = before.values().find(|open| open.id == id);
-        let kept = kept.and_then(|open| match &open.data {
-            OpenData::Image(image, extent, _) => Some(FileData::Image(image.clone(), *extent)),
-            OpenData::Memory(data, _) => Some(FileData::Memory(data.clone())),
-            _ => None,
-        });
-        let data = match kept {
-            Some(data) => data,
+        let data = match before.0.iter().find(|(kept, _)| *kept == id) {
+            Some((_, data)) => data.clone(),
             None => {
                 if !read.iter().any(|(p, _)| *p == path) {
                     let mount = self.drive(file.drive).and_then(|d| d.mount.as_ref());
@@ -279,8 +293,9 @@ impl DiskController {
         self.load_checkpoints(0..LASTDRIVE, r)?;
 
         // The machine's own files on CD images stay for `reopen_on_disc`.
-        let mut before = std::mem::take(&mut self.open_files);
-        before.retain(|_, open| matches!(open.id, FileId::Disc(..)));
+        let mut before = std::mem::take(&mut self.held_discs);
+        before.0.extend(self.files_on_discs().0);
+        self.open_files.clear();
         // The state's, if it has any, come in a later section.
         self.locks.clear();
         let mut files = Vec::new();

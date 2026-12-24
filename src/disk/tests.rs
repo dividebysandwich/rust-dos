@@ -4804,8 +4804,18 @@ fn a_state_takes_an_open_files_disc_from_the_machine() {
     let state = state_with_discs(&disk);
     assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
 
-    let lost = load_with_discs(&mut disk, state);
+    let (bytes, discs) = &state;
+    let lost = load_with_discs(&mut disk, (bytes.clone(), discs.clone()));
     assert!(lost.is_empty(), "{lost:?}");
     assert_eq!(disk.position(kept), Some(2));
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
+
+    // A load that failed after it closed the file: `savestate::load` goes
+    // back with what was open before.
+    let held = disk.files_on_discs();
+    disk.close_file(kept);
+    disk.held_discs = held;
+    let lost = load_with_discs(&mut disk, state);
+    assert!(lost.is_empty(), "{lost:?}");
     assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
 }
