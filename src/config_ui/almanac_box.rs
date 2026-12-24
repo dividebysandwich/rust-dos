@@ -116,11 +116,7 @@ impl ConfigUi {
             (apply, draw::BRIGHT, Some(Target::Row(0))),
             ("Not now", draw::BRIGHT, Some(Target::Row(1))),
             ("Never for this game", draw::BRIGHT, Some(Target::Row(2))),
-            (
-                "Look no games up any more",
-                draw::BRIGHT,
-                Some(Target::Row(3)),
-            ),
+            ("Turn off Almanac lookups", draw::BRIGHT, Some(Target::Row(3))),
             ("Up/Down: select   Enter: choose", draw::KEY, None),
         ]);
         let list: Vec<QuestionLine> = asked

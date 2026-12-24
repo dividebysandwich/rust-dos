@@ -2882,23 +2882,25 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
-* `almanac` looks a game up in almanac.rust-dos.com as it starts, by its
-  program file's name, size and checksums, which is all that is sent. If
-  the almanac has settings for it that differ from yours, Rust-DOS asks
-  whether to use them. For a game with a [game profile](#game-profiles)
-  they go into the profile. A program started from the prompt plays with
-  them, and your own come back once it has ended; the next time it gets
-  them without asking. A moderator's blessed settings win over the ones
-  most reports chose. Only the machine's settings (CPU, memory, sound cards
-  and the like), the [frame rate cap](#frame-rate-cap) and what draws the
-  3D cards (OpenGL or software) come from it, never drives, commands or
-  paths. The values:
+* `almanac` (*Almanac lookups* on the settings window's Emulator page)
+  looks a game up in almanac.rust-dos.com as it starts, by its program
+  file's name, size and checksums, which is all that is sent. If the
+  almanac has settings for it that differ from yours, Rust-DOS asks whether
+  to use them. For a game with a [game profile](#game-profiles) they go
+  into the profile. A program started from the prompt plays with them, and
+  your own come back once it has ended; the next time it gets them without
+  asking. A moderator's blessed settings win over the ones most reports
+  chose. Only the machine's settings (CPU, memory, sound cards and the
+  like), the [frame rate cap](#frame-rate-cap) and what draws the 3D cards
+  (OpenGL or software) come from it, never drives, commands or paths. The
+  values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
     theirs.
   * `off` (the default in a Linux distribution's package) sends nothing.
-    *Fetch settings from Almanac* in the settings window still works.
+    *Turn off Almanac lookups* in the question sets it. *Fetch settings
+    from Almanac* in the settings window still works.
   * `never` is `off` for a copy shipped with a game, and also takes the
     setting out of the settings window. See [Shipping Rust-DOS with a
     game](#shipping-rust-dos-with-a-game).

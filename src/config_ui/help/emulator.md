@@ -797,7 +797,7 @@ is fetched; nothing about you or your games is sent. **Off** skips the
 check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
-# Look games up in Almanac {#almanac-setting}
+# Almanac lookups {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
