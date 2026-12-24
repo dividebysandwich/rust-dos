@@ -460,7 +460,11 @@ Sarah Walker and the 86Box contributors: the Voodoo Banshee and Voodoo3
 (src/voodoo/banshee), the AWE32's EMU8000
 (crates/soundblaster/src/awe32), and parts that follow 86Box's code:
 86F floppy images (src/d86f.rs), the ET4000 (src/video/et4000.rs) and
-the ViRGE's 3D engine (src/video/s3/s3d.rs).
+the ViRGE's 3D engine (src/video/s3/s3d.rs). The parts from PCem are
+taken from 86Box's copies, some of whose files have no licence of their
+own. 86Box's README (https://github.com/86Box/86Box), as of December 24,
+2026, states it for all of 86Box: "86Box is released under the GNU
+General Public License, version 2 or later."
 
 Nuked-SC55 (https://github.com/jcmoyer/Nuked-SC55), copyright (C) 2021,
 2024 nukeykt, modified by J.C. Moyer: crates/sc55 is a Rust port of it.
