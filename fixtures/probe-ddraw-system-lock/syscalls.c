@@ -70,7 +70,7 @@ static void say(const char *t)
     X(mciSendCommandA(MCI_ALL_DEVICE_ID, MCI_SYSINFO, MCI_SYSINFO_QUANTITY, (DWORD_PTR)&info)) \
     X(mciSendCommandW(MCI_ALL_DEVICE_ID, MCI_SYSINFO, MCI_SYSINFO_QUANTITY, (DWORD_PTR)&info)) \
     X(mciSendStringW(L"sysinfo all quantity", wide, 60, NULL)) \
-    X(mciExecute("sysinfo all quantity")) X(mciGetErrorStringA(257, text, 60)) \
+    X(mciExecute("close all")) X(mciGetErrorStringA(257, text, 60)) \
     X(PlaySoundW(NULL, NULL, 0)) X(sndPlaySoundW(NULL, 0)) \
     X(waveOutGetVolume((HWAVEOUT)0, &dw2)) X(auxGetVolume(0, &dw2)) \
     X(waveOutGetPosition(wave, &mm, sizeof mm)) \

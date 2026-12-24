@@ -41,9 +41,10 @@ pub struct Hold {
 crate::state_fields!(Hold { surface, tid });
 
 /// The functions of USER32 and GDI32 that don't take the mutex, as the
-/// probe measured them. An A or W at the end is left out. DefWindowProc goes
-/// on with WM_NULL alone, so it isn't here.
-const FREE: [&str; 20] = [
+/// probe measured them. An A or W at the end is left out. DefWindowProc
+/// and TranslateMessage go on with WM_NULL alone, and SetTextColor with the
+/// color that the DC has, so they aren't here.
+const FREE: [&str; 18] = [
     "CallWindowProc",
     "CharNext",
     "CharUpper",
@@ -58,12 +59,10 @@ const FREE: [&str; 20] = [
     "OffsetRect",
     "PtInRect",
     "SetRect",
-    "TranslateMessage",
     "wsprintf",
     "GdiFlush",
     "GetDeviceCaps",
     "GetStockObject",
-    "SetTextColor",
 ];
 
 /// USER32's functions that weren't measured but do the same kind of work
@@ -92,26 +91,49 @@ const ALIKE: [&str; 20] = [
 ];
 
 /// The functions of other DLLs that the probe saw wait.
-const WAITING: [(&str, &str); 11] = [
+const WAITING: [(&str, &str); 26] = [
     ("KERNEL32.DLL", "CreateThread"),
+    ("KERNEL32.DLL", "GetPrivateProfileStringA"),
     ("KERNEL32.DLL", "GetProfileStringA"),
+    // PlaySoundA by another name.
+    ("WINMM.DLL", "PlaySound"),
     ("WINMM.DLL", "PlaySoundA"),
+    ("WINMM.DLL", "auxGetDevCapsA"),
     ("WINMM.DLL", "auxGetNumDevs"),
+    ("WINMM.DLL", "auxGetVolume"),
+    ("WINMM.DLL", "joyGetDevCapsA"),
     ("WINMM.DLL", "joyGetNumDevs"),
+    ("WINMM.DLL", "mciExecute"),
+    ("WINMM.DLL", "mciGetErrorStringA"),
+    ("WINMM.DLL", "mciSendCommandA"),
     ("WINMM.DLL", "mciSendStringA"),
+    ("WINMM.DLL", "midiInGetDevCapsA"),
+    ("WINMM.DLL", "midiInGetNumDevs"),
+    ("WINMM.DLL", "midiOutGetDevCapsA"),
     ("WINMM.DLL", "midiOutGetNumDevs"),
+    ("WINMM.DLL", "midiOutReset"),
+    ("WINMM.DLL", "mixerGetDevCapsA"),
     ("WINMM.DLL", "mixerGetNumDevs"),
     ("WINMM.DLL", "sndPlaySoundA"),
+    ("WINMM.DLL", "waveInGetDevCapsA"),
+    ("WINMM.DLL", "waveInGetNumDevs"),
     ("WINMM.DLL", "waveOutGetDevCapsA"),
-    ("WINMM.DLL", "waveOutGetNumDevs"),
+    ("WINMM.DLL", "waveOutGetVolume"),
 ];
 
+/// Direct3D's methods that the probe saw wait, of a device and a viewport.
+/// Setting and getting a render state and DrawPrimitive go on. The others
+/// weren't measured.
+const DIRECT3D: [&str; 5] = ["BeginScene", "Clear", "Clear2", "EndScene", "GetCaps"];
+
 /// Whether `function` of the built-in DLL `dll` takes the mutex, and so
-/// waits while another thread holds it. Direct3D's methods, which are in
-/// DDRAW.DLL here, weren't measured and don't.
+/// waits while another thread holds it.
 pub fn takes(dll: &str, function: &str) -> bool {
     match dll {
-        "DDRAW.DLL" => !function.starts_with("IDirect3D") && !function.starts_with("Dll"),
+        "DDRAW.DLL" => match function.split_once('_') {
+            Some((object, method)) if object.starts_with("IDirect3D") => DIRECT3D.contains(&method),
+            _ => !function.starts_with("Dll"),
+        },
         "USER32.DLL" | "GDI32.DLL" => {
             let name = function.strip_suffix(['A', 'W']).unwrap_or(function);
             ![name, function]

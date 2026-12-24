@@ -21,6 +21,10 @@ writes `C:\PRB\SYSCALLS.TXT`.
 other thread a message, or unlocks and locks again at once. It writes
 `C:\PRB\HOLDER.TXT`, and Windows hangs before its last line.
 
+Built with `-DMORE`, `syscalls.c` calls another 60 functions, with some of
+Direct3D's methods, and writes `C:\PRB\MORE.TXT`. Its waveOut calls had no
+open device in the run here.
+
 `build.sh` builds them with MinGW-w64.
 
 ## The runs
@@ -35,33 +39,43 @@ Voodoo 3 3000 PCI and 3dfx's driver 4.12.01.0666 (`docs/guest-probes.md`,
   The primary surface takes the mutex with DDLOCK_NOSYSLOCK too.
   (With DDLOCK_NOSYSLOCK some calls of DirectDraw give
   DDERR_SURFACEBUSY instead.)
-- Every DirectDraw call waits, whichever surface it is for.
-- Of USER32's and GDI32's functions, all wait but those that only work
-  on memory or give a value they keep: `syscalls-win98se-86box.txt` has
-  the list.
-- WINMM's device counts and capabilities, MCI and PlaySound wait. Its
-  timers, joyGetPosEx, DirectSound's buffers, the heap, files, the
-  registry and Sleep don't.
+- Every DirectDraw call waits, whichever surface it is for. Of Direct3D's,
+  GetCaps, BeginScene, EndScene and a viewport's Clear do. DrawPrimitive and
+  the render states don't.
+- Of the functions of USER32 and GDI32 that were called, those go on that
+  only work on memory or give a value they keep:
+  `syscalls-win98se-86box.txt` and `more-win98se-86box.txt` have the list.
+  Some wait in one case alone: DefWindowProc and TranslateMessage go on with
+  WM_NULL, and SetTextColor with the color that the DC has.
+- WINMM's device counts and capabilities, the volumes, MCI and PlaySound
+  wait. The versions for Unicode, its timers, joyGetPos, midiOutShortMsg,
+  DirectSound's buffers, the heap, files, the registry and Sleep don't.
 - The second thread's Unlock waits too. The first thread's end lets the
-  mutex go, and the surface stays locked.
-
-- Each function that `syscalls.c` lists as going on was called once.
-  `holder.c` saw GetWindowThreadProcessId for the other thread's window
-  wait, and DefWindowProc with WM_SETTEXT.
+  mutex go, with ExitThread too, and the surface stays locked. Releasing a
+  locked surface lets it go as well.
 - The thread that has the mutex keeps it while it sleeps, waits for an
-  object or calls PeekMessage. When it called GetMessage with nothing in
-  its queue, and the other thread then called GetCursorPos, Windows 98 SE
+  object or calls PeekMessage. When it called GetMessage with a timer of
+  400 ms, and the other thread then called GetCursorPos, Windows 98 SE
   hung: `holder-win98se-86box.txt` ends there.
 - A message that it sends to the other thread, which waits in GetMessage,
   doesn't arrive before the mutex is free.
-- With the mutex free for a moment, a waiting thread of a higher priority
-  gets it, also if the first locks again at once.
+- A thread that unlocks and locks again at once, 40 times, lets one of the
+  same priority in 35 times if it sleeps with the mutex, and 16 times if it
+  works. One of a higher priority gets in 35 to 39 times.
 
 ## rust-dos
 
-The calls that wait on Windows 98 SE wait in rust-dos too, except IsLost,
-which answers from a cache in the program's memory
-(`src/win32/ddraw/system_lock.rs`). Direct3D's methods and the other
-functions of WINMM and KERNEL32 weren't measured and don't wait. Where
-Windows 98 SE hangs, only the two threads do, and a message sent while the
-mutex is held arrives.
+The calls that wait on Windows 98 SE wait in rust-dos too
+(`src/win32/ddraw/system_lock.rs`). It differs in this:
+
+- IsLost answers from a cache in the program's memory and doesn't wait.
+- The functions that weren't measured don't wait, but for USER32's,
+  GDI32's and DirectDraw's.
+- Nothing hangs where Windows 98 SE does: the thread in GetMessage gets its
+  timer and unlocks.
+- A message sent or posted to a thread that waits in GetMessage arrives
+  while the mutex is held.
+- A waiting thread of the same priority always gets in.
+- While a surface is locked with DDLOCK_NOSYSLOCK, Flip, GetFlipStatus and
+  a fill of another surface work, where Windows gives DDERR_SURFACEBUSY,
+  and GetDC of the locked one gives that where Windows gives 88760249h.
