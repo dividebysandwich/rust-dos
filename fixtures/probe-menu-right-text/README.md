@@ -2,9 +2,10 @@
 
 `\a` in a resource script's MENUITEM leaves the byte 08h in the item's
 text: the resource compiler of Visual Studio 2019 makes "Pause", 08h, "F3"
-of `"Pause\aF3"`. (It drops one at the start of a text.) The game menu of Activision's Atari 2600 Action Pack (#5253) has it
-before the names of the keys. This probe records what Windows 98 SE makes
-of it, in popup menus and on a menu bar.
+of `"Pause\aF3"`. (It drops one at the start of a text.) The game menu of
+Activision's Atari 2600 Action Pack (#5253) has it before the names of the
+keys. This probe records what Windows 98 SE makes of it, in popup menus
+and on a menu bar.
 
 ## The program
 
