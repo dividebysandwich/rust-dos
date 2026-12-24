@@ -816,11 +816,13 @@ a Windows game whose installer is the one file `dxball19.exe`.
    **Games**, choose **+ Install a game from an installer file** and go
    to `dxball19.exe`.
 
-3. **Name the game and choose its folder.** Enter `DX-Ball` for **Game's
-   name**, and `D:\Games\DX-Ball\installed` for **Install into**. This is
+3. **Name the game and choose its folder.** Both fields are filled in:
+   delete what is there and type your own. Make **Game's name**
+   `DX-Ball`, press **Tab** (**Enter** would start the installer at
+   once), and make **Install into** `D:\Games\DX-Ball\installed`. This is
    where the game goes: an empty folder, or a new one, which Rust-DOS
-   makes. The one it offers is inside the installer's folder. Then choose
-   **Install**.
+   makes. The folder it offers is inside the installer's folder. Then
+   choose **Install**.
 
 4. **Go through the installer.** Keep the folder it offers. If it asks
    for a drive, choose **C**: that is the folder from step 3. If the
@@ -841,9 +843,10 @@ example, has an `INSTALL.BAT`, and the program to pick is `QUAKE.EXE`.
 The game and what it saves are in the folder you installed into. Keep
 the installer's folder where it is too: the profile has it as drive D:,
 and Rust-DOS doesn't start a game when the folder of one of its drives is
-missing. To delete it, first check that the game isn't installed inside
-it, and remove the lines `D=` and `installer=` from the game's file in
-the `games` folder.
+missing. To delete it, open the game's file in the `games` folder. Its
+`C=` line is the folder the game is in: if that is inside the installer's
+folder, keep that folder. Otherwise remove the lines `D=` and
+`installer=`, and then delete the installer's folder.
 
 If a Windows installer doesn't run, [getting the game
 installed](CONFIGURATION.md#getting-the-game-installed) has other ways.
