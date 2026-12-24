@@ -211,8 +211,8 @@ the game:
 * batch files, `C:\AUTOEXEC.BAT` among them;
 * the commands of a game's profile, and the `[autoexec]` of a
   `rust-dos.conf` found in the working directory;
-* what is typed at the prompt once a program has run, or a save state was
-  loaded.
+* what is typed at the prompt once a program has run, or a save state of
+  an earlier start was loaded.
 
 While a game from the Games page or from its package runs, only the
 drives mounted for it count: the folder that was C: before isn't open to
