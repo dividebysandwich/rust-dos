@@ -1106,17 +1106,27 @@ const RASTERS: &[Raster] = &[
 /// the height asked for is near enough to a multiple of it. MS Serif, Small
 /// Fonts, Courier and Fixedsys follow `nearest_size`, which their sizes
 /// showed (fixtures/probe-raster-widths). Fixedsys has a size of its own in
-/// SHIFTJIS_CHARSET.
-fn raster_of(fi: usize, charset: u8, device_height: i32) -> Option<(usize, i32)> {
+/// SHIFTJIS_CHARSET. The sizes are those of the code page `page`'s own
+/// font where there is one (`raster`).
+fn raster_of(
+    fi: usize,
+    charset: u8,
+    page: CodePage,
+    device_height: i32,
+) -> Option<(usize, i32)> {
     let japanese = charset == nls::SHIFTJIS_CHARSET;
     let of = |r: &Raster| {
         r.face == fi && (fi != FIXEDSYS_FACE || japanese == (r.height == FIXEDSYS_JAPANESE))
     };
-    let sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| of(&RASTERS[i])).collect();
+    let mut sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| of(&RASTERS[i])).collect();
+    let own = |&i: &usize| raster(i, page).page == page.number();
+    if sizes.iter().any(own) {
+        sizes.retain(own);
+    }
     if fi != SANS_FACE && fi != SYSTEM_FACE {
         let heights = sizes
             .iter()
-            .map(|&i| (RASTERS[i].height, RASTERS[i].internal));
+            .map(|&i| (raster(i, page).height, raster(i, page).internal));
         // No height is these cells' height: 16 pixels to the em, where a
         // face has more than one size.
         let height = match device_height {
@@ -1136,7 +1146,7 @@ fn raster_of(fi: usize, charset: u8, device_height: i32) -> Option<(usize, i32)>
     }
     let heights: Vec<(i32, i32)> = sizes
         .iter()
-        .map(|&i| (RASTERS[i].height, RASTERS[i].internal))
+        .map(|&i| (raster(i, page).height, raster(i, page).internal))
         .collect();
     size_of(&heights, device_height).map(|(k, scale)| (sizes[k], scale))
 }
@@ -1520,7 +1530,7 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
         return (size && any && !fixed).then_some((SYSTEM_FACE, ANSI_CHARSET));
     }
     let own_width = |&(fi, charset): &(usize, u8)| {
-        let own = raster_of(fi, charset, log.height).map(|(i, _)| RASTERS[i].average);
+        let own = raster_of(fi, charset, CodePage::WESTERN, log.height).map(|(i, _)| RASTERS[i].average);
         log.width == 0 || own == Some(log.width)
     };
     let terminal = || {
@@ -1948,8 +1958,8 @@ fn sans8_rows(c: u16, body: i32) -> Option<[u64; sans8::HEIGHT]> {
 /// raster size `r`, `w` wide, if the size has drawn glyphs and the
 /// character has one: `sans8`'s for MS Sans Serif's 8-point size, and
 /// for System's 16-pixel size `system16`'s where it moves on as far as
-/// `w`, unless it is the bar for a character VGASYS.FON lacks and the
-/// code page isn't 1252. Its rows are stretched to the key's cell and
+/// `w`. The bar for a character VGASYS.FON lacks is another code page's
+/// too where that font gives the character the bar's width. Its rows are stretched to the key's cell and
 /// width by whole numbers, and made bold as `raster_glyphs` does. A
 /// character stretched past the 60 columns `raster_glyphs` gives a
 /// glyph has none: its ROM glyph squeezed into them keeps all its
@@ -1965,17 +1975,16 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
         &sans8_rows(page.char(b), w / x_scale - 1)?
     } else if is_system16(r) {
         let c = page.char(b);
-        if page.number() != CodePage::WESTERN.number() && system16_lacks(r, c) {
+        let w = w / x_scale;
+        let bar = CodePage::WESTERN.char(r.default);
+        let as_bar = r.page == page.number() && system16::advance(bar) == Some(w);
+        if system16_lacks(r, c) && !as_bar {
             return None;
         }
-        let w = w / x_scale;
         // Another code page's font is within a few columns of these
-        // glyphs. What it lacks has the bar too.
+        // glyphs.
         let other = || (r.page != CodePage::WESTERN.number()).then_some(());
-        let bar = CodePage::WESTERN.char(r.default);
-        &system16::glyph(c, w)
-            .or_else(|| other().and_then(|_| system16::placed(c, w)))
-            .or_else(|| other().and_then(|_| system16::glyph(bar, w)))?
+        &system16::glyph(c, w).or_else(|| other().and_then(|_| system16::placed(c, w)))?
     } else if matches!(r.face, SERIF_FACE | SMALL_FACE) {
         let set = small::set_of(r.face == SERIF_FACE, r.height)?;
         &set.glyph(page.char(b), w / x_scale - 1, r.height, r.ascent)?
@@ -2631,7 +2640,7 @@ fn realize_with(
         }
         h => h,
     };
-    let size = raster_of(fi, charset, raster_height);
+    let size = raster_of(fi, charset, page, raster_height);
     let mut ascent = None;
     let mut x_scale = 1;
     if let Some((i, y_scale)) = size {
@@ -6923,10 +6932,7 @@ mod tests {
     /// of the 8-point size had stems of two pixels beside Latin ones of one.
     #[test]
     fn cyrillic_in_ms_sans_serif_can_be_read() {
-        for (height, te) in [
-            (-11, ["#####", "..#..", "..#..", "..#..", "..#..", "..#.."]),
-            (-13, ["#####", "..#..", "..#..", "..#..", "..#..", "..#.."]),
-        ] {
+        for height in [-11, -13] {
             let log = Log::of(&logfont(height, 0, 400, 0, 0, "MS Sans Serif"));
             let f = super::realize(&log, &RUSSIAN, height, 0);
             let rows = |b: u8| {
@@ -6941,7 +6947,12 @@ mod tests {
                     })
                     .collect::<Vec<_>>()
             };
-            assert_eq!(rows(0xF2)[..6], te, "{height}");
+            // Te is a bar over one stem that isn't at its end.
+            let te = rows(0xF2);
+            assert!(te[0].len() >= 4 && !te[0].contains('.'), "{height} {te:?}");
+            let one = |r: &String| r == &te[1] && r.matches('#').count() == 1;
+            assert!(te[1..].iter().all(one), "{height} {te:?}");
+            assert!(te[1].starts_with('.') && te[1].ends_with('.'), "{te:?}");
             // Pe has two stems of one pixel, and the small a is Latin's.
             assert!(rows(0xEF)[1..].iter().all(|r| r.matches('#').count() == 2));
             assert_eq!(rows(0xE0), rows(b'a'), "{height}");
@@ -6961,6 +6972,10 @@ mod tests {
                 continue;
             };
             let words: Vec<&str> = rest.split_whitespace().collect();
+            // The line before a face's sizes only counts them.
+            if !words.contains(&"height") {
+                continue;
+            }
             let of = |name: &str| number(words[words.iter().position(|w| *w == name).unwrap() + 1]);
             let charset = number(words[0]) as u8;
             let sys = System {
@@ -7011,10 +7026,10 @@ mod tests {
     }
 
     #[test]
-    fn system_bar_stands_for_a_missing_character_in_1252_only() {
+    fn system_bar_stands_for_a_missing_character() {
         // Wine's System font draws Œ, Ÿ, € and the like with the bar of
         // VGASYS.FON's default character. Code page 1252's font lacks
-        // them; code page 1254's has them as letters.
+        // them, and code page 1254's gives its Ÿ and Œ the bar's width.
         let r = &RASTERS[0];
         let key = |page: u32| Key {
             page: page as u16,
@@ -7029,14 +7044,14 @@ mod tests {
         let w = raster_width(r, western, 0x9F, 1);
         assert_eq!(w, 4);
         let bar = drawn_rows(&key(1252), r, western, 0x80, 4).unwrap();
-        assert_eq!(drawn_rows(&key(1252), r, western, 0x9F, w), Some(bar));
-        // Ÿ in Turkish: as wide as Y, and not the bar.
+        assert_eq!(drawn_rows(&key(1252), r, western, 0x9F, w), Some(bar.clone()));
         let turkish = CodePage::by_number(1254).unwrap();
         let r = raster(0, turkish);
         let w = raster_width(r, turkish, 0x9F, 1);
-        assert_eq!(w, raster_width(r, western, b'Y', 1));
-        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x9F, w), None);
-        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x8C, 4), None);
+        assert_eq!((w, raster_width(r, turkish, 0x8C, 1)), (4, 4));
+        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x9F, w), Some(bar));
+        // In a width of another character's it isn't the bar.
+        assert_eq!(drawn_rows(&key(1254), r, turkish, 0x9F, 10), None);
     }
 
     #[test]

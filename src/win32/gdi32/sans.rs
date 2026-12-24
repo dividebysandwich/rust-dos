@@ -85,7 +85,9 @@ pub fn glyphs(
             if d.stride != 1 || d.rows.len() != height as usize {
                 return None;
             }
-            fit(d, width, stem, joins(c))
+            // The 8-point size keeps the last column free, as `sans8` does.
+            let small = ppem < 13;
+            fit(d, width, stem, small, joins(c))
         })
         .collect()
 }
@@ -103,10 +105,10 @@ fn joins(c: u16) -> bool {
 }
 
 /// The rows of the glyph `d` made to go `width` columns on, the last of
-/// them free unless `whole` lets the glyph have it, and its stems `stem`
-/// columns wide. None where the width would take over half of its columns,
+/// them free unless `whole` or a narrow width lets the glyph have it,
+/// which it never does with `apart`, and its stems `stem` columns wide. None where the width would take over half of its columns,
 /// which leaves nothing to read.
-fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Option<Vec<u64>> {
+fn fit(d: Drawn, width: i32, stem: i32, apart: bool, whole: bool) -> Option<Vec<u64>> {
     let mut rows = d.rows;
     let all = rows.iter().fold(0, |a, r| a | r);
     if all == 0 {
@@ -119,7 +121,7 @@ fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Option<Vec<u64>> {
         return None;
     }
     let mut lit = drawn + even_stems(&mut rows, drawn, stem);
-    let whole = whole || width <= 3 || width <= NARROW && lit > width;
+    let whole = !apart && (whole || width <= 3 || width <= NARROW && lit > width);
     let most = (width - i32::from(!whole)).max(1);
     while lit > most {
         let x = plainest(&rows, lit, u32::MAX);
