@@ -137,7 +137,7 @@ pub fn triangle(cpu: &mut Cpu, t: &FloatTriangle) {
 pub(super) fn write_triangle(cpu: &mut Cpu, t: &FloatTriangle) {
     let banshee = banshee(cpu);
     let mut run = FixedVec::<(u32, u32), MAX_WRITES>::new((0, 0));
-    for &(reg, chips, value) in t.writes().iter() {
+    for (reg, chips, value) in t.writes() {
         run.push((offset_on(banshee, chips, reg), value.to_bits()));
     }
     cpu.bus.voodoo_write_run(&run);

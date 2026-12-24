@@ -36,7 +36,7 @@ use super::state;
 use crate::cpu::Cpu;
 use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::render3d;
-use crate::voodoo::float_triangle::{FloatTriangle, MAX_PARAMS, Param as TriangleParam};
+use crate::voodoo::float_triangle::{DX, DY, FloatTriangle, MAX_PARAMS, Param as TriangleParam};
 use crate::voodoo::regs::*;
 
 // --- Glide's values ---
@@ -1940,10 +1940,6 @@ fn param_list(p: u32) -> ParamList {
     list
 }
 
-/// The start register's gradients: in X 8 registers on, in Y 16.
-const DX: usize = 8;
-const DY: usize = 16;
-
 /// A float's order as Glide compares Y: by its bits, negative ones
 /// turned round.
 fn y_key(y: f32) -> i32 {
@@ -2879,12 +2875,13 @@ mod tests {
                 set_modes(&mut written, &mut r);
                 for _ in 0..8 {
                     let [a, b, c] = std::array::from_fn(|_| r.vertex());
-                    let t = set_up_triangle(&mut written, &a, &b, &c);
-                    assert_eq!(draw_triangle(&mut whole, &a, &b, &c), t.is_some());
-                    let Some(t) = t else {
+                    // Set up once for both: Rust leaves the sign of a NaN
+                    // that arithmetic makes open, and the card takes it.
+                    let Some(t) = set_up_triangle(&mut whole, &a, &b, &c) else {
                         culled += 1;
                         continue;
                     };
+                    hw::triangle(&mut whole, &t);
                     hw::write_triangle(&mut written, &t);
                     drawn += 1;
                     sets.insert(params(gc(&mut whole)));

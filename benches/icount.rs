@@ -159,7 +159,7 @@ mod counted {
     // A slice (20,000 guest instructions) of a Win32 program that draws
     // a small Gouraud-shaded, depth-tested triangle through the built-in
     // Glide over and over, on a Voodoo3 drawing on this thread: each
-    // triangle's trap, its register writes and the card's setup and
+    // triangle's trap, handing it to the card, and the card's setup and
     // rasterizing of it. `recorded` has the card record its drawing for
     // an OpenGL renderer that takes every triangle: the setup, the
     // recording and what the card keeps for the renderer, and no

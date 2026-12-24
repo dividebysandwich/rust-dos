@@ -45,8 +45,8 @@ pub const MAX_WRITES: usize = 6 + 3 * MAX_PARAMS + 1;
 
 /// The register of a parameter's gradient in X is this many after its
 /// start's, and that of its gradient in Y this many.
-const DX: usize = FD_R_DX - FSTART_R;
-const DY: usize = FD_R_DY - FSTART_R;
+pub const DX: usize = FD_R_DX - FSTART_R;
+pub const DY: usize = FD_R_DY - FSTART_R;
 
 /// A parameter of a triangle.
 #[derive(Clone, Copy, Debug)]
@@ -88,20 +88,20 @@ impl FloatTriangle {
     }
 
     /// The writes that make the triangle, in Glide's order: each a
-    /// register, the chips it goes to and the value.
-    pub fn writes(&self) -> FixedVec<(usize, u32, f32), MAX_WRITES> {
-        let mut writes = FixedVec::new((0, 0, 0.0));
-        for (i, &v) in self.corners.iter().enumerate() {
-            writes.push((FVERTEX_AX + i, 0, v));
-        }
-        for p in self.params.iter() {
+    /// register, the chips it goes to and the value. Not a list of them:
+    /// the older cards take every triangle this way, and would pay for
+    /// another copy of it.
+    pub fn writes(&self) -> impl Iterator<Item = (usize, u32, f32)> + '_ {
+        let corners = (FVERTEX_AX..).zip(self.corners).map(|(reg, v)| (reg, 0, v));
+        let params = self.params.iter().flat_map(|p| {
             let [start, dx, dy] = p.values;
-            writes.push((p.start, p.chips, start));
-            writes.push((p.start + DX, p.chips, dx));
-            writes.push((p.start + DY, p.chips, dy));
-        }
-        writes.push((FTRIANGLE_CMD, 0, self.area));
-        writes
+            [
+                (p.start, p.chips, start),
+                (p.start + DX, p.chips, dx),
+                (p.start + DY, p.chips, dy),
+            ]
+        });
+        corners.chain(params).chain([(FTRIANGLE_CMD, 0, self.area)])
     }
 }
 
@@ -245,7 +245,7 @@ pub(crate) mod tests {
                 values: [0.0; 3],
             });
         }
-        let regs: Vec<usize> = t.writes().iter().map(|w| w.0).collect();
+        let regs: Vec<usize> = t.writes().map(|w| w.0).collect();
         for reg in FVERTEX_AX..=FTRIANGLE_CMD {
             assert_eq!(regs.iter().filter(|&&r| r == reg).count(), 1, "{reg:X}");
             assert!(v.banshee_parameter(0x20_0000 + 4 * reg as u32).is_some());
