@@ -1231,17 +1231,23 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             "T.EXE ended",
         ),
     ];
+    let mut wrong = Vec::new();
     for (name, subsystem, steps, expected, left) in cases {
         let mut files = files.to_vec();
         files.push(("T.EXE", steps_program(subsystem, steps)));
         let mut cpu = machine_with(&format!("desktop_{name}"), &files);
         let seen = screens(&mut cpu);
-        assert_eq!(seen, expected, "{name}: {:?}", printed(&cpu));
+        if seen != expected {
+            wrong.push(format!("{name}: {seen:?}, {:?}", printed(&cpu)));
+        }
         let shown: String = (0..80 * 25)
             .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
             .collect();
-        assert!(shown.contains(left), "{name}: {shown}");
+        if !shown.contains(left) {
+            wrong.push(format!("{name}: no {left:?} in {:?}", shown.trim()));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A program whose second thread makes a visible window and ends, which
