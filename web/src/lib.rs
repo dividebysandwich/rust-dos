@@ -2953,7 +2953,8 @@ mod tests {
             let m = Machine::new("", vec![text.to_string()], vec![]);
             assert_eq!(m.autoexec[1], Machine::config_commands(text), "{text:?}");
         }
-        assert_eq!(Machine::config_commands("[launch]\ngame=KEEN4E.EXE\n").len(), 1);
+        let launch = Machine::config_commands("[launch]\ngame=C:\\KEEN\\KEEN4E.EXE\nargs=/x\n");
+        assert_eq!(launch, ["C:", "CD \\KEEN", "KEEN4E.EXE /x"]);
     }
 
     #[test]
