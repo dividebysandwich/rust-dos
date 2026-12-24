@@ -934,7 +934,16 @@ const QUEUED: usize = 5;
 /// does. All through the first IDirectDrawSurface, where a flag of 0
 /// doesn't wait. POLLS counts the calls that have returned.
 fn flip_queue_program(chain: Chain) -> (Vec<u8>, u32) {
+    flip_queue_program_of(0, chain)
+}
+
+/// `flip_queue_program` with `caps` more for the chain.
+fn flip_queue_program_of(caps: u32, chain: Chain) -> (Vec<u8>, u32) {
     let mut d = chain_data(chain);
+    d[DESC as usize + 0x68..][..4]
+        .iter_mut()
+        .zip(caps.to_le_bytes())
+        .for_each(|(a, b)| *a |= b);
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
     put32(&mut d, LOCKED, 108);
     program(&[USER32, DDRAW], &d, |a, l| {
@@ -1033,6 +1042,21 @@ fn a_voodoo3_queues_the_flips_of_16_bit_3d_chains_alone() {
             assert_eq!(frames, [0, 0, 0, 0, 0, 0, 0, 1], "{chain:?}");
         }
     }
+}
+
+/// A flip of a chain in system memory copies the back buffer to the
+/// screen, and is done on the Voodoo3 when it returns: the next flip isn't
+/// refused, and Lock doesn't wait (`fixtures/probe-flip-chains`). Here the
+/// next one still waits until the display has shown the copy.
+#[test]
+fn a_flip_that_copies_leaves_nothing_to_show_on_the_voodoo3() {
+    let (program, data) = flip_queue_program_of(DDSCAPS_SYSTEMMEMORY, Chain::Plain8);
+    let mut cpu = machine_with_card("flip_queue_system", program, FlipCard::Voodoo3);
+    let mut times = Vec::new();
+    run_flip_queue(&mut cpu, data, 9, &mut times);
+    let got = results(&mut cpu, data, 15)[7..].to_vec();
+    assert_eq!(got, [0, 0, 0, 0, 0, 0, 0, DDERR_SURFACEBUSY]);
+    assert_eq!(in_frames(&mut cpu, &times), [0, 1, 2, 3, 4, 4, 4, 4]);
 }
 
 /// A flip that waited for the last one goes ahead once the display has

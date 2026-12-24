@@ -180,6 +180,15 @@ pub fn forget_flip(cpu: &mut Cpu) {
     *display.leaving = (0, 0);
 }
 
+/// The last flip copied a back buffer in system memory to the screen: with
+/// the Voodoo3's driver that is done when Flip returns, and holds nothing
+/// (`fixtures/probe-flip-chains`).
+pub fn flip_copied(cpu: &mut Cpu) {
+    if screen::is_card(cpu) {
+        *state(cpu).display.leaving = (0, 0);
+    }
+}
+
 /// The buffer that the last flip of the primary surface takes off the
 /// screen, by its offset in video memory, and until when, by the clock's
 /// nanoseconds, while it hasn't. On the Voodoo3, Lock goes through again

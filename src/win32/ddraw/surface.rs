@@ -2740,6 +2740,9 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
                 .surface(m)
                 .is_some_and(|s| s.memory == MEM_SYSTEM)
         });
+    if copies && flags & DDFLIP_NOVSYNC == 0 {
+        display::flip_copied(cpu);
+    }
     // An older build left the front buffer in system memory after some
     // flips of such a chain (a save state of G-Police made before #1830
     // was fixed), and the screen with one of the back buffers. A page
