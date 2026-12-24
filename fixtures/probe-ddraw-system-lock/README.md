@@ -95,7 +95,10 @@ The calls that wait on Windows 98 SE wait in rust-dos too
   timer and unlocks.
 - A message sent or posted to a thread that waits in GetMessage arrives
   while the mutex is held.
-- A waiting thread of the same priority always gets in.
+- A waiting thread of the same priority always gets in. After
+  WaitForVerticalBlank it does too, which the probe didn't try. One of a
+  lower priority stays out while the other goes on without a rest, and the
+  probe has none.
 - Direct3D 8's Present, SwapBuffers and the frame rate cap wait without the
   mutex. The probe has none of them.
 - While a surface is locked with DDLOCK_NOSYSLOCK, Flip, GetFlipStatus and

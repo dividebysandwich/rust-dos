@@ -788,7 +788,8 @@ pub fn call(cpu: &mut Cpu, id: u32) {
             super::ddraw::system_lock::wait(cpu);
             return;
         }
-        super::ddraw::system_lock::enter(cpu);
+        let tid = super::user32::current_tid(cpu);
+        super::ddraw::system_lock::turn_ended(&mut cpu.bus.win32, tid);
     }
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();

@@ -198,7 +198,8 @@ fn hold_for(cpu: &mut Cpu, surface: u32) {
 /// mutex while it waited. A thread that waited for the mutex gets it, if
 /// its priority isn't lower: `tid` goes on, and waits at its next call that
 /// takes the mutex. A program that waits for the display in a loop would
-/// keep the other out for good otherwise.
+/// keep the other out for good otherwise. That is our choice: the probe has
+/// such a loop only after Unlock (`done`).
 pub fn wait_ended(win32: &mut Win32, tid: u32) {
     if win32.ddraw.system_lock.is_empty() {
         return;
@@ -207,26 +208,17 @@ pub fn wait_ended(win32: &mut Win32, tid: u32) {
     if let Some(woken) = woken
         && priority(win32, woken) >= priority(win32, tid)
     {
-        hand_to(win32, woken);
+        let hold = Hold { surface: HANDED, tid: woken };
+        win32.ddraw.system_lock.push(hold);
     }
 }
 
-fn hand_to(win32: &mut Win32, tid: u32) {
-    let hold = Hold { surface: HANDED, tid };
-    win32.ddraw.system_lock.push(hold);
-}
-
-/// The running thread is at the trap of a function that takes the mutex,
-/// which no other holds. If it was handed to this thread, the call has it,
-/// and it goes to the next that waits.
-pub fn enter(cpu: &mut Cpu) {
-    let tid = user32::current_tid(cpu);
-    let win32 = &mut cpu.bus.win32;
-    if let Some(woken) = let_go(win32, |h| h.surface == HANDED && h.tid == tid)
-        && priority(win32, woken) >= priority(win32, tid)
-    {
-        hand_to(win32, woken);
-    }
+/// The thread `tid` is at the trap of a function that takes the mutex, which
+/// no other holds, or it can't make that call now, as it is suspended or
+/// moved elsewhere: if the mutex was handed to it, that ends. The others
+/// that wait try again, and find it held if this call took it.
+pub fn turn_ended(win32: &mut Win32, tid: u32) {
+    let_go(win32, |h| h.surface == HANDED && h.tid == tid);
 }
 
 /// Flip, Lock or GetDC gave `result`, or None if it waits and runs again:
@@ -327,15 +319,8 @@ pub fn held(cpu: &Cpu) -> bool {
     !cpu.bus.win32.ddraw.system_lock.is_empty()
 }
 
-/// Whether a thread other than the running one holds the mutex. One that it
-/// was handed to loses it while it can't run, as when it is suspended.
-pub fn held_by_another(cpu: &mut Cpu) -> bool {
-    let win32 = &mut cpu.bus.win32;
-    let threads = || win32.processes.iter().flat_map(|p| &p.threads);
-    let stuck = |h: &Hold| h.surface == HANDED && !threads().any(|t| t.id == h.tid && t.ready());
-    if let Some(i) = win32.ddraw.system_lock.iter().position(stuck) {
-        win32.ddraw.system_lock.remove(i);
-    }
+/// Whether a thread other than the running one holds the mutex.
+pub fn held_by_another(cpu: &Cpu) -> bool {
     holder(&cpu.bus.win32).is_some_and(|tid| tid != user32::current_tid(cpu))
 }
 

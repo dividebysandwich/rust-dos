@@ -8926,7 +8926,7 @@ fn waits_for_the_display_program() -> (Vec<u8>, u32) {
 /// or GetDC holds the system's lock: another's calls of DirectDraw stop for
 /// nearly the whole frame (`flipwait.c` in
 /// fixtures/probe-ddraw-system-lock). It gets one in between two such waits,
-/// as after an Unlock.
+/// which is our choice, after what an Unlock does.
 #[test]
 fn a_wait_for_the_display_holds_the_systems_lock() {
     let (program, data) = waits_for_the_display_program();
@@ -8962,6 +8962,75 @@ fn a_wait_for_the_display_holds_the_systems_lock() {
         }
     }
     panic!("the main thread didn't get through: {longest:?} us");
+}
+
+/// Whether the second thread of `turns_at_the_systems_lock` has its surface
+/// locked.
+const INSIDE: u32 = 0x8A8;
+/// How often the first thread's call returned in that time.
+const TOGETHER: u32 = 0x8B0;
+
+/// A thread that waited for a call of WaitForVerticalBlank to end, and then
+/// locks a surface, has the system's lock until its Unlock: the first
+/// thread's next call waits that long.
+#[test]
+fn turns_at_the_systems_lock() {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.mov(dword_ptr(l.at(INSIDE)), 1)?;
+            a.inc(dword_ptr(l.at(WORKER)))?;
+            // Longer than the first thread's turn.
+            a.mov(ecx, 400_000)?;
+            let mut busy = a.create_label();
+            a.set_label(&mut busy)?;
+            a.dec(ecx)?;
+            a.jnz(busy)?;
+            a.mov(dword_ptr(l.at(INSIDE)), 0)?;
+            c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            a.jmp(again)
+        })?;
+        a.mov(dword_ptr(l.at(LEFT)), 20)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        // Twice: these flags are none, and it fails at once.
+        for _ in 0..2 {
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &[Arg::I(3), Arg::I(0)])?;
+            a.mov(eax, dword_ptr(l.at(INSIDE)))?;
+            a.add(dword_ptr(l.at(TOGETHER)), eax)?;
+        }
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(again)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_with_card("lock_turns", program, FlipCard::Voodoo3);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&cpu, data + DONE) == 1 {
+            let holds = peek(&cpu, data + WORKER);
+            assert!(holds >= 10, "{holds} holds of the second thread");
+            let together = peek(&cpu, data + TOGETHER);
+            // A thread can lose its turn between the call and the look.
+            assert!(together <= 2, "{together} calls returned in a hold");
+            return;
+        }
+    }
+    panic!("the first thread didn't get through");
 }
 
 #[test]
