@@ -902,7 +902,9 @@ pub fn split(path: &Path) -> Option<(PathBuf, String)> {
 }
 
 /// The contents of a file in an archive, by its path into the archive
-/// (`split`). None if the path isn't into one.
+/// (`split`). None if the path isn't into one. Without an `Opening`
+/// (beside.rs) it reads for the player: who calls it for the machine has
+/// to have one `of_given` around it.
 pub fn read_member(path: &Path) -> Option<Result<Vec<u8>, String>> {
     let (archive, inner) = split(path)?;
     let _opening = crate::beside::Opening::as_around();

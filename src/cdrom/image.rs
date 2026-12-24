@@ -2257,7 +2257,9 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
 /// the DPM file beside it; the companion Track 0 pregap file beside a
 /// CUE sheet, if read; and the subchannel file beside it, or beside a
 /// bare image at `path`, that the image reads. None if `path` isn't an
-/// image that `CdImage::open` reads.
+/// image that `CdImage::open` reads. Without an `Opening` (beside.rs) it
+/// looks for the player: who calls it for the machine has to have one
+/// `of_given` around it.
 pub fn track_files(path: &Path) -> Vec<PathBuf> {
     let _opening = crate::beside::Opening::as_around();
     if is_b6t(path) {
