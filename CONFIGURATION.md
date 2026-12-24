@@ -2909,9 +2909,12 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   almanac gave has changed, or a week after the almanac didn't know it. A
   game with [known-good settings](#known-good-settings) that it still has
   isn't looked up. Saving the settings while a program plays with the
-  almanac's writes only what you changed since it started. Deterministic
-  mode, `--hidden` and the debug server never ask. A game's profile can
-  turn it off for the game, but not on.
+  almanac's writes your own, with what you changed since it started. To
+  keep the almanac's, pick the game in *Fetch settings from Almanac*, then
+  save. While the settings window is open, the answer for a program from
+  the prompt waits until it closes. Deterministic mode, `--hidden` and the
+  debug server never ask. A game's profile can turn it off for the game,
+  but not on.
 
   `almanac` replaces `almanac_auto`. `almanac_auto=true` works as
   `almanac=apply`, and the next save writes it so. `almanac_auto=false` has
