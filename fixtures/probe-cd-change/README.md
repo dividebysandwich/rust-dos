@@ -16,6 +16,8 @@ of Fortune II, going by a player's report.
   them: bytes that were read before, and bytes that never were. They write
   "disc B goes in" to the log and wait 25 seconds, in which the disc has to
   be changed.
+- `cdmore.c` is a second Windows probe: sharing, what
+  GetFileInformationByHandle tells, and the drive with no disc.
 
 ## The runs
 
@@ -24,6 +26,14 @@ standard machine of [guest-probes.md](../../docs/guest-probes.md) with an
 ATAPI CD-ROM drive. The discs were changed through 86Box's Media menu,
 "Eject" and then the image. The logs are `results-win98se-86box.txt` and
 `results-dos-mscdex-86box.txt`, with CRLF turned into LF.
+
+`cdwin.c` and `cdmore.c` end with a read that Windows stops with a full
+screen, so their logs have no "done" and `guest_probe.py` doesn't write
+them: they were read from the machine's disk image while that screen was
+up. `cdmore.c` ran twice. In `results-more-b-win98se-86box.txt` an earlier
+version of it put disc B in right away.
+`results-more-empty-win98se-86box.txt` is of the version here, and stopped
+at the first read with disc B in.
 
 ```
 wcl386 -bt=nt -l=nt_win -fe=CDWIN.EXE cdwin.c
@@ -43,23 +53,31 @@ On Windows 98 SE:
   every seek and read succeeds, of bytes never read before too. It makes
   no difference whether another disc was in meanwhile, or whether a file
   was opened by name in between.
-- While another disc is in, a seek and a read of bytes that Windows has in
-  its cache succeed. A read of others stops the machine with a full
-  screen, "Please Insert CD-ROM DISC_A With Serial Number 3091-5C86 in
-  Drive D:", also with SEM_FAILCRITICALERRORS set. The Windows log ends
-  there. The Windows probe has no step that reads with the drive empty;
-  the DOS one has.
-- Windows knows the disc by its label and serial number, which it makes
-  from the volume descriptor: with `a2.iso` in, the open files read that
-  disc's bytes.
+- While another disc is in, a read of bytes that Windows has in its cache
+  can succeed. Any other stops the machine with a full screen, "Error
+  Reading CD-ROM in Drive D: Please Insert CD-ROM DISC_A With Serial Number
+  3091-5C86 in Drive D:", also with SEM_FAILCRITICALERRORS set. What the
+  read returns after an answer there isn't in the logs.
+- With the drive empty, a read of cached bytes succeeds, and opening a
+  file by its name fails with error 21. Other reads weren't tried.
+- With `a2.iso` in, the open files read that disc's bytes. Its label and
+  serial number are those of disc A, and so is its whole volume
+  descriptor.
+- GetFileInformationByHandle gives a file's own serial number, attributes
+  (1, read-only) and index with its disc in, with another disc in and with
+  none. The two discs' `BOTH.DAT` have the same index and other serial
+  numbers.
+- Sharing isn't checked on a CD. `BOTH.DAT`, open with no sharing, opens
+  again by its name with share modes 0 and 1, on the same disc and with
+  disc B in, and gives the bytes of the disc that is in.
 
 In DOS with MSCDEX:
 
 - An open file stays open, and reads the sectors where it was on its own
   disc from whichever disc is in: with disc B in, `ONE.DAT` gives bytes of
   `TWO.DAT`. With its disc back it reads as before, apart from one read
-  right after the first change back that still got disc B's bytes, from a
-  cache.
+  right after the first change back that still got disc B's bytes. That may
+  be a cache, which wasn't tested.
 - With no disc in, a read is a critical error (INT 24h, code 0Bh). The
   handler fails it, and the read gives 0 bytes.
 
@@ -67,8 +85,17 @@ In DOS with MSCDEX:
 
 Files open on a CD image stay open when another image goes in, by whatever
 way, and when the drive is unmounted. They read their own disc the whole
-time. That is the same as the real system whenever a program reads with the
-right disc in. It differs when another is in: Windows asks for the disc
-and DOS reads the wrong one's sectors, where rust-dos reads on.
+time, so a program that reads with the right disc in gets what it gets on
+Windows. With another disc or none in, rust-dos departs from both systems
+on purpose. Windows asks for the disc, DOS reads the wrong disc's sectors
+or fails with a critical error, and a disc with the same label and serial
+number passes for the first one. rust-dos reads on from the file's own
+image: a player who changed the disc too early or too late loses nothing
+by it, and an installation doesn't get another disc's bytes.
 `files_open_on_a_cd_image_outlive_a_change_of_the_disc` in
 `src/disk/tests.rs` checks it.
+
+Files on a CD image have no sharing checks, and GetFileInformationByHandle
+gives attributes without the archive bit, 1 with the disc out. The serial
+number is still one that rust-dos makes up from the drive, the same for
+every disc (#217), and the index is one of rust-dos's own.
