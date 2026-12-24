@@ -503,6 +503,7 @@ pub fn prepare_with_launcher(
     } else {
         None
     };
+    let player = base.almanac;
     let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
@@ -512,6 +513,11 @@ pub fn prepare_with_launcher(
     // The profile's renderer is its own lines' alone, which replaces the
     // configuration's (`Config::renderer`).
     settings.renderer = own.renderer_over(base.renderer);
+    // A game's profile, which can come from anywhere, turns the almanac off
+    // for itself and never on.
+    if settings.almanac.is_on() {
+        settings.almanac = player;
+    }
     // `base_text` has no `[phonebook]`, which isn't among the settings
     // `update_text` writes: the base's numbers go after the profile's
     // own, as the first line of a number is the one dialed.

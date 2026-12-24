@@ -242,7 +242,6 @@ impl Page {
                 KeyboardLayout,
                 // Settings known to work, for a game that doesn't.
                 AlmanacFetch,
-                AlmanacAuto,
                 AlmanacReport,
                 GameFixes,
                 // The machine a game needs: video and 3D cards, processor,
@@ -309,7 +308,9 @@ impl Page {
                 SaveShellHistory,
                 Post,
                 PortableMode,
+                // What goes online as rust-dos or a game starts.
                 VersionCheck,
+                Almanac,
             ],
             Page::Sound => &[
                 SbType, SbPorts, Cms, Awe32Rom, Awe32Download, Awe32Ram, Opl, Gus, GusPorts, GusDrive, UltraDir, Midi,

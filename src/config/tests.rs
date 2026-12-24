@@ -1845,7 +1845,7 @@ fn changed_settings() -> Settings {
         pause_in_settings: crate::config::PauseInSettings::Never,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
-        almanac_auto: true,
+        almanac: crate::almanac_note::Setting::Apply,
         rewind: true,
         rewind_memory: 512,
         rewind_interval_ms: 5000,

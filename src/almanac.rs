@@ -104,7 +104,7 @@ pub const KEYS: [(&str, &str); 46] = [
 /// Whether the almanac's setting `key` of `section` is one of `KEYS`,
 /// under its current name or an old one (`config::OLD_NAMES`), which a
 /// recommendation may still carry and the configuration still reads.
-fn known(section: &str, key: &str) -> bool {
+pub fn known(section: &str, key: &str) -> bool {
     let key = config::renamed(section, key);
     KEYS.iter()
         .any(|&(s, k)| s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key))

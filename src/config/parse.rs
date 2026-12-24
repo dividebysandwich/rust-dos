@@ -121,7 +121,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
 
         match section {
             Section::Autoexec => config.autoexec.push(line.to_string()),
-            Section::Unknown => {}
+            Section::Unknown | Section::Almanac => {}
             Section::None => warn("setting outside of a section".to_string()),
             Section::Emulator
             | Section::Drives
@@ -591,8 +591,15 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Ok(setting) => config.run_lock = setting,
                             Err(e) => warn(e),
                         },
+                        "almanac" => match crate::almanac_note::Setting::parse(value) {
+                            Some(setting) => config.almanac = Some(setting),
+                            None => warn(format!(
+                                "invalid almanac '{}' (ask, apply, off or never)",
+                                value
+                            )),
+                        },
                         "almanac_auto" => match parse_bool(value) {
-                            Some(on) => config.almanac_auto = Some(on),
+                            Some(on) => config.almanac_auto = on,
                             None => {
                                 warn(format!("invalid almanac_auto '{}' (true or false)", value))
                             }

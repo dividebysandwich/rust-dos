@@ -201,6 +201,22 @@ fn split_xbrz_shader(lines: &mut Vec<String>) {
     }
 }
 
+/// Take out `almanac_auto`, which `almanac` replaces: `true` becomes
+/// `almanac=apply`, and `false` was never read (`Config::almanac_auto`).
+fn replace_almanac_auto(lines: &mut Vec<String>) {
+    let config = parse(&lines.join("\n"), Path::new("."), None);
+    if config.almanac_auto && config.almanac.is_none() {
+        set_key(lines, Section::Emulator, "almanac", Some("apply"));
+    }
+    let layout = classify(lines);
+    let old = |(section, line): &(Section, Line)| {
+        *section == Section::Emulator
+            && matches!(line, Line::Setting(key) if key == "almanac_auto")
+    };
+    let mut keep = layout.iter().map(|line| !old(line));
+    lines.retain(|_| keep.next().unwrap_or(true));
+}
+
 /// Set the `[drives]` line of `drive` to `spec`: the last line for the
 /// drive gets the new value, or a line is added after the other drives.
 /// With None, the drive's lines are removed.
@@ -249,6 +265,7 @@ pub fn set_keys(text: &str) -> Vec<SettingKey> {
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     split_xbrz_shader(&mut lines);
+    replace_almanac_auto(&mut lines);
     let layout = classify(&lines);
     let sets = |section: Section, key: &str| {
         layout.iter().any(|(s, line)| {
@@ -329,6 +346,7 @@ fn edit_text(
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
 
     split_xbrz_shader(&mut lines);
+    replace_almanac_auto(&mut lines);
     write(&mut lines);
     for (drive, spec) in drives {
         set_drive(&mut lines, *drive, spec.as_ref(), home);

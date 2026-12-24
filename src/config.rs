@@ -401,9 +401,12 @@ pub struct Config {
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
     pub run_lock: Option<RunLockSetting>,
-    /// Programs started from the prompt with the almanac's settings
-    /// (`almanac_auto`, almanac.rs).
-    pub almanac_auto: Option<bool>,
+    /// Whether a start looks the game up in the almanac (`almanac`,
+    /// almanac_note.rs).
+    pub almanac: Option<crate::almanac_note::Setting>,
+    /// The setting it replaces, `almanac_auto`: the settings window wrote
+    /// its `false` into every file it saved, so only `true` counts.
+    pub almanac_auto: bool,
     /// Rewind (`rewind`), the memory its states may take in MB
     /// (`rewind_memory`), and the emulated time between its states in
     /// ms (`rewind_interval`, given in seconds).
@@ -712,6 +715,9 @@ enum Section {
     Install,
     /// The game's program and installer (launch.rs).
     Launch,
+    /// What a game profile keeps of the almanac's answers
+    /// (almanac_note.rs), which no setting comes from.
+    Almanac,
     Unknown,
 }
 
@@ -737,6 +743,7 @@ impl Section {
             "gamepad" => Section::Gamepad,
             "install" => Section::Install,
             "launch" => Section::Launch,
+            "almanac" => Section::Almanac,
             _ => Section::Unknown,
         }
     }
@@ -762,6 +769,7 @@ impl Section {
             Section::Gamepad => "gamepad",
             Section::Install => "install",
             Section::Launch => "launch",
+            Section::Almanac => "almanac",
             Section::None | Section::Unknown => "",
         }
     }
