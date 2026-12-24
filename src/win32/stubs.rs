@@ -783,9 +783,12 @@ pub fn call(cpu: &mut Cpu, id: u32) {
         super::fatal(cpu, &unknown_message(id, module.as_deref()), None);
         return;
     };
-    if super::ddraw::system_lock::held_by_another(cpu) && takes_system_lock(id) {
-        super::ddraw::system_lock::wait(cpu);
-        return;
+    if super::ddraw::system_lock::held(cpu) && takes_system_lock(id) {
+        if super::ddraw::system_lock::held_by_another(cpu) {
+            super::ddraw::system_lock::wait(cpu);
+            return;
+        }
+        super::ddraw::system_lock::enter(cpu);
     }
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
