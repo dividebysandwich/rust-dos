@@ -703,6 +703,72 @@ fn set_input(port: u32, device: u32, index: u32, id: u32, value: i16) {
     with(|fe| fe.input.insert((port, device, index, id), value));
 }
 
+/// A program that reads the mouse driver's state (INT 33h AX=0003h) once
+/// a tick of the BIOS's timer, and keeps what it saw with a button down in
+/// the BIOS's area for programs: the buttons at 4F0h, the position at
+/// 4F2h and 4F4h.
+#[rustfmt::skip]
+const MOUSE_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xCD, 0x33,             // int 33h
+    0xA0, 0x6C, 0x04,       // tick: mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xB8, 0x03, 0x00,       // mov ax, 3
+    0xCD, 0x33,             // int 33h
+    0x84, 0xDB,             // test bl, bl
+    0x74, 0xEE,             // jz tick
+    0x88, 0x1E, 0xF0, 0x04, // mov [04F0h], bl
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x89, 0x16, 0xF4, 0x04, // mov [04F4h], dx
+    0xEB, 0xE0,             // jmp tick
+];
+
+/// What `MOUSE_READER` saw last: the buttons and the position.
+fn mouse_seen() -> (u8, i32, i32) {
+    let word = |ram: &[u8], at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]) as i32;
+    with_ram(|ram| (ram[0x4F0], word(ram, 0x4F2), word(ram, 0x4F4)))
+}
+
+/// A program that looks at the buttons 18 times a second missed taps
+/// whose press lasted a frame.
+#[test]
+fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
+    let dir = scratch("direct-touch");
+    fs::create_dir_all(dir.join("game")).unwrap();
+    fs::write(dir.join("game/MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("game/MOUSE.COM"))));
+    run(180);
+    let finger = |index, down| {
+        set_input(0, RETRO_DEVICE_POINTER, index, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // Each tap is somewhere else, and at another point of the tick.
+    for tap in 0..24i32 {
+        let (x, y) = ((-30000 + tap * 2500) as i16, (28000 - tap * 2300) as i16);
+        let button = if tap % 3 == 2 { 2 } else { 1 };
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y, y);
+        finger(0, 1);
+        run(1);
+        if button == 2 {
+            finger(1, 1);
+            run(1);
+        }
+        finger(0, 0);
+        finger(1, 0);
+        run(12 + tap as usize % 4);
+        // The text screen is 640x200 to the driver.
+        let on = |v: i16, size: i32| (v as i32 + 32767) * size / 65534;
+        let (buttons, seen_x, seen_y) = mouse_seen();
+        assert_eq!(buttons, button, "tap {tap}");
+        assert!((seen_x - on(x, 640)).abs() <= 8, "tap {tap}: x {seen_x}");
+        assert!((seen_y - on(y, 200)).abs() <= 8, "tap {tap}: y {seen_y}");
+    }
+    stop();
+}
+
 /// A .dosz's DOS.YML: keys typed as it starts, and a gamepad mapping with
 /// an action wheel, on the port played as keyboard.
 #[test]
