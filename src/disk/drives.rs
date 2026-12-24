@@ -464,6 +464,13 @@ impl DiskController {
         now.as_ref() != Some(disc)
     }
 
+    /// Whether the open file `sft` is on a CD image. Windows 98 SE doesn't
+    /// check the sharing of a CD's files: one that is open for its program
+    /// alone opens again (fixtures/probe-cd-change, cdmore.c).
+    pub fn on_cd_image(&self, sft: u16) -> bool {
+        self.open_files.get(&sft).is_some_and(|open| matches!(open.id, FileId::Disc(..)))
+    }
+
     /// Which drive a DOS path is on.
     pub fn drive_of(&self, dos_path: &str) -> Option<u8> {
         self.split_drive(&dos_path.replace('/', "\\")).map(|(drive, _)| drive)

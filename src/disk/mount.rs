@@ -713,8 +713,8 @@ impl DiskController {
     /// a CD image stay open and keep reading their own disc, whatever is in
     /// the drive, as `swap_image` leaves them. Windows 98 SE keeps them open
     /// too: they read again once their disc is back, bytes they never read
-    /// before included, and until then Windows asks for the disc by its
-    /// label and serial number (fixtures/probe-cd-change). Installers of
+    /// before included, and until then a read shows a full screen that asks
+    /// for the disc (fixtures/probe-cd-change). Installers of
     /// several discs count on that: SWAT 3's reads its own SETUP.EXE on disc
     /// 1 after a visit of disc 2.
     fn close_drive_files(&mut self, drive: u8) {

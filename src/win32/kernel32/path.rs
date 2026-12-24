@@ -1106,8 +1106,7 @@ pub(super) fn copy_path(
 
 /// The sharing that the handles CreateFileA opened of the file at `path`
 /// all allow (FILE_SHARE_READ, FILE_SHARE_WRITE), or None if none has it
-/// open. A file open on a CD that is out of the drive isn't the one of its
-/// name on the disc that is in (`DiskController::disc_out`).
+/// open. Files on a CD aren't checked (`DiskController::on_cd_image`).
 pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
     let disk = &cpu.bus.disk;
     let path = disk.qualify_path(path)?;
@@ -1116,7 +1115,7 @@ pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
         .filter_map(|o| match o.kind {
             Kind::File { sft, share, .. } => disk
                 .open_path(sft)
-                .is_some_and(|p| p.eq_ignore_ascii_case(&path) && !disk.disc_out(sft))
+                .is_some_and(|p| p.eq_ignore_ascii_case(&path) && !disk.on_cd_image(sft))
                 .then_some(share),
             _ => None,
         })
