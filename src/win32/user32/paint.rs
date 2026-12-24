@@ -300,11 +300,9 @@ pub(crate) fn drew_under(cpu: &mut Cpu, hwnd: u32, flags: u32, at: Rect) {
     if hwnd == 0 || hwnd == DESKTOP || !state.is_visible(hwnd) {
         return;
     }
-    // A DC with DCX_PARENTCLIP draws beside its window too, anywhere in
-    // the parent (`visible_region`).
-    let mut at = if flags & DCX_PARENTCLIP != 0 {
-        at
-    } else if flags & DCX_WINDOW != 0 {
+    // What a DC with DCX_PARENTCLIP draws beside its window doesn't count,
+    // though it is in the parent.
+    let mut at = if flags & DCX_WINDOW != 0 {
         at.intersect(&state.screen_rect(hwnd))
     } else {
         at.intersect(&state.screen_client(hwnd))
@@ -4089,9 +4087,13 @@ mod tests {
         assert_eq!(stale(button, None, all, false), Rect::new(60, 72, 140, 98));
         assert!(stale(frame, None, small, true).is_empty());
         assert!(stale(popup, None, all, false).is_empty());
-        // A DC with DCX_PARENTCLIP draws beside its window too.
+        // A DC with DCX_PARENTCLIP draws beside its window too, which
+        // doesn't count.
         drew_under(&mut cpu, button, DCX_CACHE | DCX_PARENTCLIP, all);
-        assert_eq!(user(&mut cpu).saved_bits[0].stale.bounds(), over);
+        assert_eq!(
+            user(&mut cpu).saved_bits[0].stale.bounds(),
+            Rect::new(60, 72, 140, 98)
+        );
         // Drawing beside the popup leaves a stale region of many pieces.
         let spot = |i: i32| Rect::new(52 + 4 * i, 52, 54 + 4 * i, 54);
         let spots = (0..17).fold(Region::new(), |r, i| r.or_rect(&spot(i)));

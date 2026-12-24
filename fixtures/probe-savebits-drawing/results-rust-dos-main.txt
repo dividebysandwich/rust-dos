@@ -1,3 +1,4 @@
+done
 SAVEBITS, nothing drawn: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, GetDC, FillRect wholly under: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, GetDC, FillRect partly under: update region 1 (0,0)-(0,0) pixel FFFFFF
@@ -21,6 +22,14 @@ SAVEBITS, GetWindowDC, FillRect of (60,60)-(70,70) of the window: update region 
 SAVEBITS, ExtFloodFill from beside, of the white around too: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, ExtFloodFill inside a black frame beside: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, Rectangle beside, 5 pixels from the window: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, GetWindowDC, FillRect of (70,90)-(80,100) of the window: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, TextOut in the window's middle: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, TextOut that ends 5 pixels from the window: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, LineTo that ends 1 pixel from the window: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, two DCs one after the other, a FillRect each: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, the screen's DC, FillRect wholly under: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, BitBlt to a memory DC from under: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, a CS_PARENTDC child beside, FillRect of its parent under: update region 1 (0,0)-(0,0) pixel FFFFFF
 plain, nothing drawn: update region 2 (50,50)-(150,130) pixel C0C0C0
 plain, GetDC, FillRect wholly under: update region 2 (50,50)-(150,130) pixel C0C0C0
 a menu, nothing drawn: WM_PAINT of nothing

@@ -937,7 +937,8 @@ fn draw_figures(
     let pen_width = gdi(cpu)
         .pen(dc.attrs.pen)
         .map_or(1, |p| dc.width_to_device(p.width));
-    let bounds = bounds_of(&all, pen_width.max(1));
+    // Only a wide pen draws beside the points (`paint::drew_under`).
+    let bounds = bounds_of(&all, if pen_width > 1 { pen_width } else { 0 });
     let Some(mut c) = Canvas::open(cpu, hdc, bounds) else {
         return true;
     };
@@ -4383,7 +4384,7 @@ fn fill_figures(cpu: &mut Cpu, hdc: u32, figures: &[Vec<(i32, i32)>]) {
         return;
     };
     let all: Vec<(i32, i32)> = figures.iter().flatten().copied().collect();
-    let Some(mut c) = Canvas::open(cpu, hdc, bounds_of(&all, 1)) else {
+    let Some(mut c) = Canvas::open(cpu, hdc, bounds_of(&all, 0)) else {
         return;
     };
     let (ox, oy) = c.origin;

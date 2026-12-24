@@ -4,7 +4,7 @@
 #include <windows.h>
 
 static HANDLE out;
-static HWND frame, own, button, other;
+static HWND frame, own, button, other, kid;
 static HINSTANCE instance;
 /* What WM_PAINT does: 0 as DefWindowProc, 1 fill all of it, 2 write its
    rectangle to `painted`. */
@@ -85,7 +85,7 @@ static void box(HDC dc, int l, int t, int r, int b) {
     FillRect(dc, &rect, GetStockObject(BLACK_BRUSH));
 }
 
-#define CASES 21
+#define CASES 29
 static LPCSTR names[CASES] = {
     "nothing drawn",
     "GetDC, FillRect wholly under",
@@ -108,6 +108,14 @@ static LPCSTR names[CASES] = {
     "ExtFloodFill from beside, of the white around too",
     "ExtFloodFill inside a black frame beside",
     "Rectangle beside, 5 pixels from the window",
+    "GetWindowDC, FillRect of (70,90)-(80,100) of the window",
+    "TextOut in the window's middle",
+    "TextOut that ends 5 pixels from the window",
+    "LineTo that ends 1 pixel from the window",
+    "two DCs one after the other, a FillRect each",
+    "the screen's DC, FillRect wholly under",
+    "BitBlt to a memory DC from under",
+    "a CS_PARENTDC child beside, FillRect of its parent under",
 };
 
 /* The window lies over client (50,50)-(150,130) of the frame, or of
@@ -140,6 +148,8 @@ static void one(int n, DWORD style, LPCSTR kind) {
         ReleaseDC(frame, dc);
     }
     if (n == 11) before = GetDC(frame);
+    /* Beside the window that covers the frame, and its corner over it. */
+    if (n == 28) MoveWindow(kid, 10, 10, 20, 20, TRUE), settle();
     top = CreateWindowExA(WS_EX_TOPMOST, kind, "", WS_POPUP, p.x, p.y, 100, 80, NULL, NULL, instance,
                           NULL);
     ShowWindow(top, SW_SHOWNOACTIVATE);
@@ -238,6 +248,57 @@ static void one(int n, DWORD style, LPCSTR kind) {
         Rectangle(dc, 20, 60, 45, 70);
         ReleaseDC(frame, dc);
         break;
+    case 21:
+        dc = GetWindowDC(frame);
+        box(dc, 70, 90, 80, 100);
+        ReleaseDC(frame, dc);
+        break;
+    case 22: case 23: {
+        SIZE size;
+        dc = GetDC(frame);
+        GetTextExtentPoint32A(dc, "MMM", 3, &size);
+        TextOutA(dc, n == 22 ? 80 : 45 - size.cx, 70, "MMM", 3);
+        ReleaseDC(frame, dc);
+        break;
+    }
+    case 24:
+        dc = GetDC(frame);
+        MoveToEx(dc, 20, 65, NULL);
+        LineTo(dc, 49, 65);
+        ReleaseDC(frame, dc);
+        break;
+    case 25:
+        dc = GetDC(frame);
+        box(dc, 60, 60, 70, 70);
+        ReleaseDC(frame, dc);
+        dc = GetDC(frame);
+        box(dc, 100, 100, 110, 110);
+        ReleaseDC(frame, dc);
+        break;
+    case 26:
+        dc = GetDC(NULL);
+        box(dc, p.x + 10, p.y + 10, p.x + 20, p.y + 20);
+        ReleaseDC(NULL, dc);
+        break;
+    case 27: {
+        HDC mem;
+        HBITMAP b, old;
+        dc = GetDC(frame);
+        mem = CreateCompatibleDC(dc);
+        b = CreateCompatibleBitmap(dc, 10, 10);
+        old = SelectObject(mem, b);
+        BitBlt(mem, 0, 0, 10, 10, dc, 60, 60, SRCCOPY);
+        SelectObject(mem, old);
+        DeleteObject(b);
+        DeleteDC(mem);
+        ReleaseDC(frame, dc);
+        break;
+    }
+    case 28:
+        dc = GetDC(kid);
+        box(dc, 50, 50, 60, 60);
+        ReleaseDC(kid, dc);
+        break;
     case 11:
         box(before, 60, 60, 70, 70);
         ReleaseDC(frame, before);
@@ -317,6 +378,10 @@ void start(void) {
                           NULL, NULL, instance, NULL);
     button = CreateWindowA("BUTTON", "One", WS_CHILD | WS_VISIBLE, 60, 72, 80, 26, frame, NULL, instance,
                            NULL);
+    wc.style = CS_PARENTDC;
+    wc.lpszClassName = "SaveBitsKid";
+    RegisterClassA(&wc);
+    kid = CreateWindowA("SaveBitsKid", "", WS_CHILD | WS_VISIBLE, 10, 150, 20, 20, frame, NULL, instance, NULL);
     settle();
     for (i = 0; i < CASES; i++) one(i, CS_SAVEBITS, "SAVEBITS");
     one(0, 0, "plain");

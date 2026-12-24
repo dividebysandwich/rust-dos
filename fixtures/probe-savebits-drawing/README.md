@@ -10,7 +10,7 @@ they stayed half gray after it closed (#678).
 
 `savebits.c` is a Win32 program. It lays a popup window over client
 (50,50)-(150,130) of another window of its own, draws something in that
-other window in one of 21 ways, hides the popup, and takes no message until
+other window in one of 29 ways, hides the popup, and takes no message until
 it has read the update region. For each way it writes to
 `C:\PRB\SAVEBITS.TXT`:
 
@@ -36,22 +36,26 @@ The last two show a real menu and say what WM_PAINTs come after it.
 
 - Without drawing, the popup leaves no update region.
 - Where a DC of the window under it drew, the window has an update region
-  when the popup hides: the bounds of what the DC drew, within the popup.
-  Two rectangles drawn with one DC count as the rectangle around both.
+  when the popup hides: the bounds of what was drawn, within the popup.
+  Two rectangles count as the rectangle around both, drawn with one DC or
+  with two one after the other.
 - The DC's clip region and BeginPaint's update region don't narrow this: a
   fill of the whole client area that a clip region cuts down to a small
   part leaves an update region all over the popup's place.
-- A DC taken before the popup shows counts, and so does a class's or
-  window's own DC that isn't released.
+- A DC taken before the popup shows counts, and so do a window's own DC
+  that isn't released, the DC of GetWindowDC and the screen's.
 - What was drawn before the popup shows, or beside it, doesn't count.
-  Neither does GetPixel.
+  Neither do GetPixel and a BitBlt from the window to a memory DC, nor
+  what a child's DC draws beside the child, in its parent (CS_PARENTDC).
 - ExtFloodFill counts too, by the bounds of what it filled: a fill all
   around the popup makes the popup's whole place stale, though none of it
   was drawn there.
-- Two cases weren't the same in each of three runs, the FillRect partly
-  under the popup and the one with GetWindowDC. The popup's whole place
-  needed painting in some, as if its pixels hadn't been kept. The log is
-  the third run's.
+- A text's bounds are wider than the text: 14 pixels at its left and 20 at
+  its right for the System font. A line's are its own.
+- The FillRect partly under the popup isn't the same in each run. In this
+  log the popup's whole place needs painting, as if its pixels hadn't been
+  kept. In an earlier run it was the fill's part under the popup,
+  (50,60)-(70,70), as on rust-dos.
 - EnableWindow and SetWindowText of a button under it leave the button and
   its parent an update region, so the button paints itself again.
 - A menu is the same: a FillRect under it brings a WM_PAINT for the
@@ -62,8 +66,8 @@ The last two show a real menu and say what WM_PAINTs come after it.
 - Each piece that is drawn counts for itself, and more than 16 pieces
   become the rectangle around them. So the two rectangles of one DC are
   two pieces of the update region there.
-- The text's bounds are the text's own. On Windows 98 SE they are 10 and
-  20 pixels wider at the sides.
+- The text's bounds are the text's own, which is where it draws.
+- What is drawn through the screen's DC doesn't count.
 - Where the window needs painting, its pixels are still the popup's when
   ShowWindow returns (C0C0C0), and the window's paint erases them. On
   Windows 98 SE they are white by then, also with the popup that has no
