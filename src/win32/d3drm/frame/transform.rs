@@ -6,10 +6,10 @@ use super::{CHILD, Cpu, NEXT, PARENT, VIEWS, com, object};
 use crate::win32::d3drm::{BAD_VALUE, read_floats, scene, write_floats};
 use crate::win32::with_process;
 
-type Matrix = [f32; 16];
+pub(super) type Matrix = [f32; 16];
 const BYTES: usize = size_of::<Matrix>();
 #[rustfmt::skip]
-const IDENTITY: Matrix = [
+pub(super) const IDENTITY: Matrix = [
     1., 0., 0., 0.,
     0., 1., 0., 0.,
     0., 0., 1., 0.,
@@ -19,7 +19,7 @@ const IDENTITY: Matrix = [
 // Windows rounds only the sum of each entry. With that, the detached
 // matrices of the probe come out bit for bit but for the sign of one
 // zero.
-fn product(a: Matrix, b: Matrix) -> Matrix {
+pub(super) fn product(a: Matrix, b: Matrix) -> Matrix {
     std::array::from_fn(|i| {
         let term = |k: usize| f64::from(a[(i & !3) + k]) * f64::from(b[(i & 3) + 4 * k]);
         (term(0) + term(1) + term(2) + term(3)) as f32
@@ -29,7 +29,7 @@ fn product(a: Matrix, b: Matrix) -> Matrix {
 // Invert the linear part, then undo the translation in that basis.
 // The determinant is rounded before the test: a scale of 1e-14 still
 // has an inverse, and one of 1e-16 counts as collapsed.
-fn inverse(m: Matrix) -> Option<Matrix> {
+pub(super) fn inverse(m: Matrix) -> Option<Matrix> {
     let m = m.map(f64::from);
     let mut minors = [0.0; 12];
     for r in 0..3 {
@@ -109,7 +109,7 @@ pub(super) fn prepare_child(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
 // This also covers a tree created in an older saved process. Publish
 // identity blocks from the leaves up, so a failed setter changes no
 // matrix and completed subtrees can be reused on the next attempt.
-fn prepare(cpu: &mut Cpu, base: u32) -> bool {
+pub(super) fn prepare(cpu: &mut Cpu, base: u32) -> bool {
     if let Some(block) = storage(cpu, base) {
         return cpu.bus.guest_probe(block, 2 * BYTES, true);
     }
@@ -346,8 +346,31 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for i in 0..4 {
         matrix[4 * i + 3] = IDENTITY[4 * i + 3];
     }
+    combine(cpu, base, args[1], matrix)
+}
+
+/// A frame's matrix to its parent's space, or to the scene without one.
+pub(super) fn local(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
+    let top = cpu.bus.guest_read_32(base + PARENT) == 0;
+    read(cpu, base, top)
+}
+
+/// Give a frame that matrix (`local`).
+pub(super) fn set(cpu: &mut Cpu, base: u32, matrix: &Matrix) -> Option<u32> {
+    if !prepare(cpu, base) {
+        return Some(com::E_OUTOFMEMORY);
+    }
+    let block = storage(cpu, base)?;
+    write_floats(cpu, block, matrix);
+    write_floats(cpu, block + BYTES as u32, matrix);
+    Some(0)
+}
+
+/// Put `matrix` in the place of the frame's own (0), before it (1) or
+/// after it (2).
+pub(super) fn combine(cpu: &mut Cpu, base: u32, how: u32, matrix: Matrix) -> Option<u32> {
     refresh(cpu, base);
-    let next = match args[1] {
+    let next = match how {
         0 => matrix,
         1 => product(matrix, read(cpu, base, false)?),
         2 => product(read(cpu, base, false)?, matrix),
@@ -356,13 +379,7 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // there, though.
         _ => read(cpu, base, false)?,
     };
-    if !prepare(cpu, base) {
-        return Some(com::E_OUTOFMEMORY);
-    }
-    let block = storage(cpu, base)?;
-    write_floats(cpu, block, &next);
-    write_floats(cpu, block + BYTES as u32, &next);
-    Some(0)
+    set(cpu, base, &next)
 }
 
 pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

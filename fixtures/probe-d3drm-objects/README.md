@@ -116,5 +116,3 @@ the vertices' own color (001f in `cases-win98se.txt`), and later a color
 without a visible source (4e79 in `objects-win98se.txt`). After it, the
 same mesh stays black under every light but an ambient one, so the lines
 "type 1" to "type 4" with quarters say nothing about those lights.
-
-rust-dos doesn't have the lights' attenuation setters yet.

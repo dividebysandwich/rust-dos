@@ -32,6 +32,40 @@ pub(super) struct View {
     /// From the scene to the camera, and on to Direct3D's clip space.
     pub view: Matrix,
     pub projection: Matrix,
+    /// The scene's fog, while it is drawn (`render`).
+    pub fog: Option<Fog>,
+}
+
+/// Fog between a start and an end along the camera's axis.
+///
+/// fixtures/probe-d3drm-places has it linear for every mode that
+/// SetSceneFogMode takes, whatever the density, and not on the background.
+/// Windows works it out for each vertex.
+#[derive(Clone, Copy)]
+pub(super) struct Fog {
+    color: u32,
+    start: f32,
+    end: f32,
+}
+
+impl Fog {
+    /// The fog of the scene under `root`, if it is on.
+    fn of(cpu: &mut Cpu, root: u32) -> Option<Fog> {
+        let fog = scene::with(cpu, root, |f| f.fog.0.clone());
+        let [start, end, _] = fog.params;
+        (fog.enable != 0).then_some(Fog {
+            color: fog.color,
+            start,
+            end,
+        })
+    }
+
+    /// How much of a vertex's color is left this far from the camera, as
+    /// the alpha of its specular color, which Direct3D takes it from.
+    fn alpha(&self, depth: f32) -> u32 {
+        let left = pipeline::fog_factor(pipeline::FOG_LINEAR, self.start, self.end, 0.0, depth);
+        ((255.0 * left) as u32) << 24
+    }
 }
 
 /// Clear's flags: the target, the depth buffer.
@@ -75,6 +109,24 @@ struct Lamp {
     position: [f32; 3],
     direction: [f32; 3],
     cone: [f32; 2],
+    /// What the constant, linear and quadratic attenuation divide by.
+    fade: [f32; 3],
+}
+
+impl Lamp {
+    /// What is left of a point's or a spot's light at `own`, the way from
+    /// a vertex to it as the frame's own axes measure it: the highlight's
+    /// distance is one too (`highlight`). The range doesn't count.
+    fn left(&self, own: [f32; 3]) -> f32 {
+        let [constant, linear, quadratic] = self.fade;
+        let square = dot(own, own);
+        let by = constant + linear * square.sqrt() + quadratic * square;
+        if by > 0.0 { 1.0 / by } else { 1.0 }
+    }
+
+    fn fades(&self) -> bool {
+        !matches!(self.kind, AMBIENT | DIRECTIONAL | PARALLEL_POINT)
+    }
 }
 
 /// A group of a mesh in the scene, with the color and the texture's
@@ -88,6 +140,8 @@ struct Shown {
     group: usize,
     /// The group's material, which doesn't count under a frame's.
     material: Option<Material>,
+    /// Whether it is tested against the depth buffer (`tests_depth`).
+    depth: bool,
 }
 
 // D3DRMLIGHTTYPE.
@@ -95,6 +149,7 @@ const AMBIENT: u32 = 0;
 const POINT: u32 = 1;
 const SPOT: u32 = 2;
 const DIRECTIONAL: u32 = 3;
+const PARALLEL_POINT: u32 = 4;
 
 /// Render(frame): the frame and all under it. It clears nothing.
 pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -117,7 +172,8 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for &(node, _) in &all {
         frame::transform::refresh(cpu, node);
     }
-    let view = viewport::view_of(cpu, at)?;
+    let mut view = viewport::view_of(cpu, at)?;
+    view.fog = Fog::of(cpu, root);
     // The lights of the whole scene count, also when only a part of it
     // is drawn, but not those of a frame that is there as a visual.
     let mut lamps = Vec::new();
@@ -127,12 +183,14 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for lamp in light::lights_of(cpu, node) {
             let (kind, color) = light::kind_and_color(cpu, lamp);
             let cone = light::cone(cpu, lamp);
+            let [_, fade @ ..] = light::reach_of(cpu, lamp);
             lamps.push(Lamp {
                 kind,
                 color,
                 position: [place[12], place[13], place[14]],
                 direction: normal([place[8], place[9], place[10]]),
                 cone,
+                fade,
             });
         }
     }
@@ -149,6 +207,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             continue;
         }
         let own = material(cpu, &order, node, above);
+        let depth = tests_depth(cpu, &order, node, above);
         for at in visuals {
             if scene::state(cpu, |s| s.textures.contains_key(&at)) {
                 let surface = texture_surface(cpu, &view, at);
@@ -159,6 +218,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     mesh: at,
                     group: 0,
                     material: None,
+                    depth,
                 });
                 continue;
             }
@@ -179,6 +239,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     mesh: at,
                     group,
                     material,
+                    depth,
                 });
             }
         }
@@ -292,8 +353,33 @@ fn material(
     }
 }
 
+/// Whether what a frame draws is tested against the depth buffer, as its
+/// SetZbufferMode says: yes (1), no (2), or as for the frame above it (0),
+/// which is yes at the top. The other values aren't in the log.
+fn tests_depth(
+    cpu: &mut Cpu,
+    order: &[(u32, Option<usize>)],
+    mut node: u32,
+    mut above: Option<usize>,
+) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        match (scene::with(cpu, node, |f| *f.depth), above) {
+            (0, Some(i)) => (node, above) = order[i],
+            // Render can have been given a frame under others.
+            (0, None) if seen.insert(node) => match frame::above(cpu, node) {
+                0 => return true,
+                parent => node = parent,
+            },
+            (mode, _) => return mode != 2,
+        }
+    }
+}
+
 /// What a render changes on the device and puts back.
 struct Saved {
+    /// The program's own fog modes, which a scene's fog doesn't use.
+    fog_modes: [u32; 2],
     transforms: [Matrix; 3],
     viewport: d3d::Viewport7,
     current: (u32, u32),
@@ -318,6 +404,11 @@ const STATES: [(u32, u32); 10] = [
 const RS_ALPHABLEND: u32 = 27;
 const RS_COLORKEY: u32 = 41;
 
+/// D3DRENDERSTATE_FOGCOLOR.
+const RS_FOGCOLOR: u32 = 34;
+/// Direct3D's own fog modes: without them the fog is in the vertices.
+const FOG_MODES: [u32; 2] = [d3d::RS_FOGTABLEMODE, d3d::RS_FOGVERTEXMODE];
+
 fn set_state(cpu: &mut Cpu, device: u32, state: u32, value: u32) {
     states::set(cpu, device, states::render_change(state, value));
 }
@@ -335,8 +426,18 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
         s.shone.len() != before
     });
     set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
+    let modes = d3d::get(cpu, view.device)?;
+    let modes = FOG_MODES.map(|state| modes.state(state));
+    if let Some(fog) = view.fog {
+        set_state(cpu, view.device, d3d::RS_FOGENABLE, 1);
+        set_state(cpu, view.device, RS_FOGCOLOR, fog.color);
+        for state in FOG_MODES {
+            set_state(cpu, view.device, state, pipeline::FOG_NONE);
+        }
+    }
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
+        fog_modes: modes,
         transforms: [d.transforms[1], d.transforms[2], d.transforms[3]],
         viewport: d.viewport,
         current: d.current,
@@ -367,6 +468,11 @@ fn end(cpu: &mut Cpu, view: &View, saved: Option<Saved>) {
     let Some(saved) = saved else {
         return;
     };
+    if view.fog.is_some() {
+        for (state, mode) in FOG_MODES.into_iter().zip(saved.fog_modes) {
+            set_state(cpu, view.device, state, mode);
+        }
+    }
     states::set_stage_texture(cpu, view.device, 0, saved.texture);
     if saved.texture != 0 {
         ddraw::release(cpu, saved.texture);
@@ -429,6 +535,8 @@ fn draw_group(
         mapping: group.mapping,
         quality: group.quality,
         gloss: material.is_some(),
+        specular: material.is_some() || view.fog.is_some(),
+        depth: shown.depth,
     };
     // The ToadForce draws the points and lines of a vertex half a pixel
     // outside the view.
@@ -449,6 +557,7 @@ fn draw_group(
     let lamps = if lit { lamps } else { &[] };
     let lamps: Vec<Beam> = lamps.iter().map(|l| Beam::of(l, origin, to_eye)).collect();
     let axes = axes(place);
+    let specular = look.specular;
     let vertices: Vec<Vertex> = group
         .vertices
         .iter()
@@ -457,7 +566,7 @@ fn draw_group(
             let at = frame::transform::moved([v[0], v[1], v[2]], place);
             let normal_there = turned([v[3], v[4], v[5]], &axes);
             let light = if lit {
-                shine(&lamps, at, normal_there)
+                shine(&lamps, at, normal_there, place)
             } else {
                 [[0.0; 3]; 2]
             };
@@ -469,13 +578,18 @@ fn draw_group(
                 std::array::from_fn(|i| under[i] * ambient[i] + base[i] * light[i] + glow[i]);
             let [r, g, b] = sum.map(channel);
             // The two are rounded as one, and added after the texture.
-            let specular = gloss.map(|gloss| {
+            let gloss = gloss.map(|gloss| {
                 let [r, g, b]: [u32; 3] = std::array::from_fn(|i| {
                     let all = (sum[i] + 255.0 * gloss[i]).round();
                     (all - sum[i].round()).clamp(0.0, 255.0) as u32
                 });
-                0xff00_0000 | r << 16 | g << 8 | b
+                r << 16 | g << 8 | b
             });
+            let clear = view.fog.map(|fog| {
+                let [_, _, depth] = frame::transform::moved(at, &view.view);
+                fog.alpha(depth)
+            });
+            let specular = specular.then(|| gloss.unwrap_or(0) | clear.unwrap_or(0xff00_0000));
             Vertex {
                 position: [at[0], at[1], at[2], 1.0],
                 diffuse: Some(color & 0xff00_0000 | r << 16 | g << 8 | b),
@@ -581,8 +695,13 @@ struct Look {
     /// The group's D3DRMMAPPING and quality.
     mapping: u32,
     quality: u32,
-    /// The vertices have a highlight.
+    /// It has a material: the vertices have a highlight.
     gloss: bool,
+    /// The vertices have a specular color, with the fog in its alpha. The
+    /// device adds it while its state for that is on.
+    specular: bool,
+    /// Tested against the depth buffer.
+    depth: bool,
 }
 
 /// Draw triangles whose vertices are in the space that the device's view
@@ -593,7 +712,7 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
         d.transforms[1] = IDENTITY;
     }
     let mut format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
-    if look.gloss {
+    if look.specular {
         format |= pipeline::FVF_SPECULAR;
     }
     let Some(layout) = pipeline::Layout::of(format) else {
@@ -627,6 +746,7 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
         (d3d::RS_WRAPV, look.mapping >> 1 & 1),
         (d3d::RS_SRCBLEND, if look.through { 5 } else { 2 }),
         (d3d::RS_DESTBLEND, if look.through { 6 } else { 1 }),
+        (d3d::RS_ZENABLE, u32::from(look.depth)),
     ] {
         set_state(cpu, view.device, state, value);
     }
@@ -667,12 +787,15 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> b
     let origin = texture.decal_origin.map(|v| v as i32 as f32);
     let left = at[0] - origin[0] / image[0] * width;
     let top = at[1] + origin[1] / image[1] * height;
+    // That a decal is in the fog as a mesh is isn't in the log.
+    let specular = view.fog.map(|fog| fog.alpha(at[2]));
     let corner = |u: f32, v: f32| {
         let mut tex = [[0.0; 4]; 8];
         tex[0] = [u, v, 0.0, 1.0];
         Vertex {
             position: [left + u * width, top - v * height, at[2], 1.0],
             diffuse: Some(u32::MAX),
+            specular,
             tex,
             ..Vertex::default()
         }
@@ -690,6 +813,8 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> b
         mapping: PERSPECTIVE,
         quality: visual::GOURAUD,
         gloss: false,
+        specular: view.fog.is_some(),
+        depth: shown.depth,
     };
     send(cpu, view, &vertices, &[0, 1, 2, 0, 2, 3], look);
     set_view(cpu, view.view);
@@ -822,7 +947,7 @@ impl Beam<'_> {
 /// white (shine-win98se.txt, "diffuse alone"). A parallel point light
 /// shines on all of a group the way from the light to its frame's place,
 /// and not at all when it is there itself.
-fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3]) -> [[f32; 3]; 2] {
+fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3], place: &Matrix) -> [[f32; 3]; 2] {
     let mut sum = [0.0f32; 3];
     let mut ambient = [0.0f32; 3];
     for beam in lamps {
@@ -833,12 +958,19 @@ fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3]) -> [[f32; 3]; 2] 
         };
         let amount = match lamp.kind {
             AMBIENT => 1.0,
-            POINT => dot(normal_there, normal(sub(lamp.position, at))),
+            DIRECTIONAL | PARALLEL_POINT => dot(normal_there, beam.to_light),
             SPOT => {
                 let to_light = normal(sub(lamp.position, at));
                 dot(normal_there, to_light) * cone(-dot(lamp.direction, to_light), lamp.cone)
             }
-            _ => dot(normal_there, beam.to_light),
+            // SetType takes values that aren't types, which light as a
+            // point does.
+            _ => dot(normal_there, normal(sub(lamp.position, at))),
+        };
+        let amount = match lamp.fade {
+            [1.0, 0.0, 0.0] => amount,
+            _ if lamp.fades() => amount * lamp.left(inverse(sub(lamp.position, at), place)),
+            _ => amount,
         };
         for (sum, color) in sum.iter_mut().zip(lamp.color) {
             *sum += color * amount.max(0.0);
@@ -852,9 +984,9 @@ fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3]) -> [[f32; 3]; 2] 
 /// every vertex of it. A camera at that place has no direction and leaves
 /// the light's. Under a point or a spot light it also fades with the
 /// vertex's distance from the light, as the frame's own axes measure it.
-/// This gives each pixel of shine-win98se.txt's lines without attenuation,
-/// which no call can set yet. A spot light's cone is a choice: the log has
-/// it only where it is whole.
+/// This gives each pixel of shine-win98se.txt's lines without attenuation.
+/// What attenuation does to it isn't in the logs, so it does nothing. A
+/// spot light's cone is a choice: the log has it only where it is whole.
 fn highlight(
     lamps: &[Beam],
     at: [f32; 3],

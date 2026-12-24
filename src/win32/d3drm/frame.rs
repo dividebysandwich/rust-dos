@@ -1,6 +1,7 @@
 //! Retained Mode frame ownership on Windows 98 SE.
 //! See fixtures/probe-d3drm-frames for the interface and lifetime tests.
 
+pub(super) mod place;
 pub(super) mod transform;
 
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
@@ -18,6 +19,8 @@ const PARENT: u32 = OWNER + 4;
 const CHILD: u32 = PARENT + 4;
 const NEXT: u32 = CHILD + 4;
 const SIZE: u32 = NEXT + 4;
+/// D3DRMFOGMETHOD_ANY, which a frame made by the third interface has.
+const ANY_FOG: u32 = 4;
 
 const fn original(id: u32) -> Guid {
     Guid::new(
@@ -129,6 +132,9 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if parent != 0 && !transform::prepare_child(cpu, parent, base) {
         com::free_interface(cpu, base);
         return Some(E_OUTOFMEMORY);
+    }
+    if version == super::VT_D3DRM3 {
+        super::scene::with(cpu, base, |f| f.fog.method = ANY_FOG);
     }
     retain_owner(cpu, owner);
     cpu.bus.guest_write_32(base + OWNER, owner);

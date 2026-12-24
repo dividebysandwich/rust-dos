@@ -8186,3 +8186,48 @@ fn a_retained_pick_and_the_lists_find_what_is_there() {
     assert!((place(16) - 0.883_835).abs() < 1e-6, "{}", place(16));
     assert!((place(36) - 0.909_088).abs() < 1e-6, "{}", place(36));
 }
+
+// Windows 98 SE, fixtures/probe-d3drm-places. The scene's fog goes
+// linearly from its start to its end along the camera's axis: a square 10
+// away is half the fog's color from 5 to 15, all of it once it has moved
+// 5 on, and has none of it while the fog is off or a part's own.
+#[test]
+fn the_retained_scenes_fog_covers_a_mesh_by_its_distance() {
+    const PART: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let real = |v: f32| Arg::I(v.to_bits());
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xffff_0000)])?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(RM_SCENE), Arg::At(PART)])?;
+        c.com(a, l, PART, 18, &[Arg::Val(RM_MESH)])?;
+        for frame in [PART, RM_SCENE] {
+            c.com(a, l, frame, 53, &[Arg::I(0xff00_ff00)])?;
+            c.com(a, l, frame, 55, &[real(5.0), real(15.0), real(1.0)])?;
+        }
+        c.com(a, l, PART, 52, &[Arg::I(1)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_SCENE, 52, &[Arg::I(1)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        let args = [Arg::I(0), real(0.0), real(0.0), real(2.5), Arg::I(0)];
+        c.com(a, l, PART, 66, &args)?;
+        c.com(a, l, RM_SCENE, 37, &[real(2.0)])?;
+        retained_look(a, l, c, SEEN + 8)?;
+        let args = [Arg::Val(RM_SCENE), real(0.0), real(0.0), real(-5.0)];
+        c.com(a, l, PART, 61, &args)?;
+        retained_look(a, l, c, SEEN + 12)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_fog", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!([seen[0], seen[2], seen[3]], [0xf800, 0x07e0, 0xf800], "{seen:X?}");
+    let (red, green) = (seen[1] >> 11, seen[1] >> 5 & 0x3f);
+    assert!((14..=17).contains(&red) && (30..=33).contains(&green), "{seen:X?}");
+}

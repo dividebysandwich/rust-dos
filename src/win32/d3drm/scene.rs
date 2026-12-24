@@ -22,6 +22,9 @@ pub(super) const VISUALS_SAVED: u16 = 218;
 /// Textures made from a surface, materials, picks and the list of
 /// devices are saved from here on.
 pub(super) const SURFACES_SAVED: u16 = 219;
+/// Fog, motion, sort and depth modes and lights' attenuation are saved
+/// from here on.
+pub(super) const FOG_SAVED: u16 = 239;
 
 type Matrix = [f32; 16];
 
@@ -53,6 +56,8 @@ pub(in crate::win32) struct State {
     /// Their buffer counts that aren't 1.
     pub(super) buffers: Since<SURFACES_SAVED, BTreeMap<u32, u32>>,
     pub(super) picked: Since<SURFACES_SAVED, BTreeMap<u32, pick::Picked>>,
+    /// The lights' range and attenuation, once the program set one.
+    pub(super) light_reach: Since<FOG_SAVED, BTreeMap<u32, [f32; 4]>>,
 }
 
 #[derive(Clone, Debug)]
@@ -70,6 +75,36 @@ pub(super) struct Frame {
     /// apart from its matrices (`frame::transform::camera`). None before
     /// the first time it is worked out.
     place: Option<Matrix>,
+    /// SetSortMode's value, and SetZbufferMode's.
+    sort: Since<FOG_SAVED, u32>,
+    pub(super) depth: Since<FOG_SAVED, u32>,
+    pub(super) fog: Since<FOG_SAVED, Fog>,
+    pub(super) motion: Since<FOG_SAVED, frame::place::Motion>,
+}
+
+/// A scene's fog, as its setters got it.
+#[derive(Clone, Debug)]
+pub(super) struct Fog {
+    pub enable: u32,
+    pub color: u32,
+    mode: u32,
+    /// The start, the end and the density.
+    pub params: [f32; 3],
+    /// D3DRMFOGMETHOD: in the vertices (1), a table (2) or either (4). The
+    /// fog here is in the vertices whatever it says.
+    pub method: u32,
+}
+
+impl Default for Fog {
+    fn default() -> Self {
+        Fog {
+            enable: 0,
+            color: 0xffff_ffff,
+            mode: 0,
+            params: [1.0, 100.0, 0.0],
+            method: 1,
+        }
+    }
 }
 
 impl Default for Frame {
@@ -82,6 +117,10 @@ impl Default for Frame {
             visuals: Vec::new(),
             textures: Since([0; 2]),
             place: None,
+            sort: Since(0),
+            depth: Since(0),
+            fog: Since::default(),
+            motion: Since::default(),
         }
     }
 }
@@ -125,7 +164,8 @@ crate::state_fields!(State {
     shone,
     devices,
     buffers,
-    picked
+    picked,
+    light_reach
 });
 crate::state_fields!(Frame {
     color,
@@ -134,7 +174,18 @@ crate::state_fields!(Frame {
     app_data,
     visuals,
     textures,
-    place
+    place,
+    sort,
+    depth,
+    fog,
+    motion
+});
+crate::state_fields!(Fog {
+    enable,
+    color,
+    mode,
+    params,
+    method
 });
 crate::state_fields!(View {
     projection,
@@ -271,6 +322,92 @@ pub(super) fn set_material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn material_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get(cpu, args, |f| f.material_mode)
+}
+
+/// SetSortMode takes any value. The meshes of a frame are drawn in the
+/// order it got them whatever the value, and so are its frames
+/// (fixtures/probe-d3drm-places).
+pub(super) fn set_sort(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| *f.sort = args[1])
+}
+
+pub(super) fn sort(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| *f.sort)
+}
+
+/// SetZbufferMode takes any value (`render::tests_depth`).
+pub(super) fn set_depth(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| *f.depth = args[1])
+}
+
+pub(super) fn depth(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| *f.depth)
+}
+
+/// SetSceneFogEnable keeps any value as it is.
+pub(super) fn set_fog_enable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.fog.enable = args[1])
+}
+
+pub(super) fn fog_enable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.fog.enable)
+}
+
+pub(super) fn set_fog_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.fog.color = args[1])
+}
+
+pub(super) fn fog_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.fog.color)
+}
+
+/// SetSceneFogMode takes any value, and none changes what is drawn: the
+/// fog is linear (`render::fog`).
+pub(super) fn set_fog_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, |f| f.fog.mode = args[1])
+}
+
+pub(super) fn fog_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, |f| f.fog.mode)
+}
+
+/// SetSceneFogParams(start, end, density), in any order.
+pub(super) fn set_fog_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let params = [1, 2, 3].map(|i| super::float(args[i]));
+    set(cpu, args, |f| f.fog.params = params)
+}
+
+/// SetSceneFogMethod(method), of the third interface alone.
+pub(super) fn set_fog_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !matches!(args[1], 1 | 2 | 4) {
+        return Some(BAD_VALUE);
+    }
+    set(cpu, args, |f| f.fog.method = args[1])
+}
+
+pub(super) fn fog_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let method = with(cpu, base, |f| f.fog.method);
+    if !com::write_out(cpu, args[1], method) {
+        return Some(BAD_VALUE);
+    }
+    Some(0)
+}
+
+pub(super) fn fog_params(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = frame::object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !args[1..].iter().all(|&at| cpu.bus.guest_probe(at, 4, true)) {
+        return Some(BAD_VALUE);
+    }
+    let params = with(cpu, base, |f| f.fog.params);
+    for (&at, value) in args[1..].iter().zip(params) {
+        cpu.bus.guest_write_32(at, value.to_bits());
+    }
+    Some(0)
 }
 
 pub(super) fn set_app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
