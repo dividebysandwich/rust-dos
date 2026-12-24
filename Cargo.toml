@@ -64,7 +64,7 @@ icon = ["assets/rust-dos.png", "packaging/linux/rust-dos.png"]
 # tests the crates too.
 [workspace]
 members = ["crates/*"]
-exclude = ["vendor/oxideav-indeo"]
+exclude = ["vendor/oxideav-indeo", "vendor/oxisynth", "vendor/soundfont"]
 default-members = ["."]
 
 [workspace.package]

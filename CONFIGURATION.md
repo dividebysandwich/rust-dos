@@ -2985,8 +2985,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   configuration's `oplmode=opl3gold` imports as `adlibgold=true`. The
   card's sampled sound is the mixer's `adlibgold` channel; its FM goes
   through the card's output stage on the `fm` channel.
-* `soundfont` is a General MIDI SoundFont (`.sf2`) for music programs
-  send to the MPU-401 at 330h.
+* `soundfont` is a General MIDI SoundFont (`.sf2`, or compressed `.sf3`)
+  for music programs send to the MPU-401 at 330h. A large `.sf3` stops
+  rust-dos for some seconds, at the start or when it is picked.
 * `gus` installs the Gravis Ultrasound: `true` (the default) or `false`.
   `gusbase` (hex: 210, 220, 240, 250 or 260), `gusirq` and `gusdma` set
   its resources; the defaults are 240, 5 and 3. The `ULTRASND` and

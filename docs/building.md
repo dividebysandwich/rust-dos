@@ -118,7 +118,7 @@ Rust-DOS's, as Debian's
 [lightning-matrix](https://sources.debian.org/src/lightning-matrix/)
 does. They don't belong in this repository. To keep them few, Rust-DOS
 takes a range of versions of some crates, with the older ones that
-Debian has. `vendor/oxideav-indeo` is a changed copy that no package can
+Debian has. The crates in `vendor/` are changed copies that no package can
 replace yet ([vendor/README.md](../vendor/README.md)).
 
 Cargo resolves all that the manifests name before it compiles anything,
