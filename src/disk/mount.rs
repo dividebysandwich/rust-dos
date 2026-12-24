@@ -595,7 +595,7 @@ impl DiskController {
             return Ok(None);
         }
         let path = d.images[index].clone();
-        let opts = d.mount_of(index).0.map(|m| m.opts).unwrap_or_default();
+        let opts = d.options_of(index);
         let (kind, storage, volume_label, writable) =
             Self::open_image(drive, &path, &opts, self.cd_pregap)?;
         let d = self.drives[drive as usize].as_mut().unwrap();

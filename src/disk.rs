@@ -735,16 +735,6 @@ impl Drive {
             return (self.mount.clone(), at);
         }
         let alone = self.mount.clone().map(|mut spec| {
-            // Their changes go to files with the images' names, so one
-            // called as another here (`Disk 2/GAME.IMG`) has a folder of
-            // its own for them.
-            let same = |i: &PathBuf| i != image && i.file_name() == image.file_name();
-            let folder = image.parent().and_then(Path::file_name);
-            if let (Some(overlay), Some(folder)) = (&mut spec.opts.overlay, folder)
-                && self.images.iter().any(same)
-            {
-                overlay.push(folder);
-            }
             spec.path = image.clone();
             spec.opts.label = None;
             spec.opts.more_images.clear();
@@ -752,6 +742,29 @@ impl Drive {
             spec
         });
         (alone, 0)
+    }
+
+    /// The options that image `index` is opened with. Images' changes go to
+    /// files with their names in the overlay folder, so one called as
+    /// another of the drive's (`Disk 2/GAME.IMG`) has a folder of its own
+    /// there. The first that the drive was mounted from has the plain name,
+    /// which it has alone too.
+    fn options_of(&self, index: usize) -> MountOptions {
+        let mut opts = self.mount_of(index).0.map(|m| m.opts).unwrap_or_default();
+        let (Some(overlay), Some(image)) = (&mut opts.overlay, self.images.get(index)) else {
+            return opts;
+        };
+        let alike = |i: &&PathBuf| match (i.file_name(), image.file_name()) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        };
+        let first = self.own_images().iter().chain(&self.images).find(alike);
+        if first.is_some_and(|first| first != image)
+            && let Some(folder) = image.parent().and_then(Path::file_name)
+        {
+            overlay.push(folder);
+        }
+        opts
     }
 
     /// The drive's files, if they are held in memory.

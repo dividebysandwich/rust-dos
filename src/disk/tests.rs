@@ -4971,7 +4971,8 @@ fn a_state_keeps_a_disc_put_in_an_archives_drive() {
 
 /// Two floppies called alike (`Disk 1/GAME.IMG`, `Disk 2/GAME.IMG`) keep
 /// their changes apart in the drive's overlay folder: neither is set aside
-/// for the other's when they are changed.
+/// for the other's when they are changed. The second is in the list that
+/// the drive was mounted from, or joined the first.
 #[test]
 fn floppies_called_alike_keep_their_changes_apart() {
     let base = scratch("joined_alike");
@@ -4980,11 +4981,23 @@ fn floppies_called_alike_keep_their_changes_apart() {
         fs::create_dir_all(image.parent().unwrap()).unwrap();
         fs::write(image, vec![byte; 368_640]).unwrap();
     }
+    for saves in ["list", "joined"].map(|name| base.join(name)) {
+        let more_images = if saves.ends_with("list") { vec![images[1].clone()] } else { vec![] };
+        let opts =
+            MountOptions { overlay: Some(saves.clone()), more_images, ..MountOptions::default() };
+        change_between(&base, &images, opts);
+        assert!(saves.join("GAME.IMG.rdelta").exists());
+        assert!(saves.join("Disk 2/GAME.IMG.rdelta").exists());
+    }
+}
+
+/// Mount the first of `images` with `opts`, write to both, and find both
+/// writes again.
+fn change_between(base: &Path, images: &[PathBuf], opts: MountOptions) {
     let drive = numbered_drive(0);
-    let mut disk = DiskController::new(base.clone());
-    let opts = MountOptions { overlay: Some(base.join("saves")), ..MountOptions::default() };
+    let mut disk = DiskController::new(base.to_path_buf());
     disk.mount(drive, &images[0], opts, false).unwrap();
-    disk.set_images(drive, &images).unwrap();
+    disk.set_images(drive, images).unwrap();
     let write = |disk: &DiskController, byte: u8| {
         disk.bios_image(drive).unwrap().write(10, &[byte; 512]).unwrap();
     };
@@ -4997,8 +5010,6 @@ fn floppies_called_alike_keep_their_changes_apart() {
         disk.bios_image(drive).unwrap().read(10, &mut sector).unwrap();
         assert_eq!(sector, [byte; 512]);
     }
-    assert!(base.join("saves/GAME.IMG.rdelta").exists());
-    assert!(base.join("saves/Disk 2/GAME.IMG.rdelta").exists());
 }
 
 /// Whether a drive boots is told and saved with its mount, also once other
