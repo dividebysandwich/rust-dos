@@ -21,7 +21,9 @@ on:
   # coding agents' skills and scripts, and `fixtures/`'s folders the
   # scenes of games that checks by hand replay. Of all of `fixtures/`,
   # the tests read only the files directly in it and GLQuake's
-  # `prep.py`, so those run this workflow.
+  # `prep.py`, so those run this workflow. They also look for the plans
+  # that `release-plans.json` names, so renaming one of those needs a
+  # change to that file too, which runs it.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -37,6 +39,7 @@ on:
       - "!fixtures/**"
       - "fixtures/*.py"
       - "fixtures/requirements.txt"
+      - "fixtures/release-plans.json"
       - "fixtures/glquake/prep.py"
   # Manual runs build every artifact (downloadable from the run page)
   # without creating a release.
@@ -219,7 +222,7 @@ jobs:
           else
             echo 'needed=false' >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(Cargo\.(toml|lock)$|(crates|vendor)/.*Cargo\.toml$|build\.rs$|src/voodoo/overlay\.rs$|src/config_ui/(glide|glide_box|item|sc55)\.rs$|crates/sc55/src/(download|lib)\.rs$|crates/soundblaster/src/awe32/rom\.rs$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
+          if grep -Eq '^(Cargo\.(toml|lock)$|(crates|vendor)/.*Cargo\.toml$|build\.rs$|src/voodoo/overlay\.rs$|src/config_ui/(glide|glide_box|item|sc55)\.rs$|crates/sc55/src/(download|lib)\.rs$|crates/soundblaster/src/awe32/rom\.rs$|crates/gus/src/builtin\.rs$|src/(ultrasnd|sound)\.rs$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
             echo 'distro=true' >> "$GITHUB_OUTPUT"
           else
             echo 'distro=false' >> "$GITHUB_OUTPUT"
@@ -393,12 +396,13 @@ jobs:
       # the program build, that nothing offers a download, and that the
       # settings window works without the features left out. The dev profile
       # compiles sooner, and these tests run no guest code. It runs only for
-      # changes to the manifests, the downloads or this file.
+      # changes to the manifests, the downloads, the Ultrasound's
+      # patches or this file.
       - name: Check the build for Linux distributions (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.distro == 'true'
         run: >-
           cargo test --profile dev --locked --no-default-features --features distro
-          --lib --bin rust-dos -- config_ui:: voodoo::overlay::
+          --lib --bin rust-dos -- config_ui:: voodoo::overlay:: ultrasnd::
 
       - name: Check SDL renderer without OpenGL (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.needed == 'true'

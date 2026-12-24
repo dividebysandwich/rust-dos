@@ -98,7 +98,7 @@ impl Bus {
         result
     }
 
-    /// Put the Ultrasound software built into rust-dos (`gus::builtin`) on
+    /// Put the Ultrasound software (`ultrasnd::drive`) on
     /// `drive`, or with None nowhere, in place of where it was.
     pub fn mount_ultrasnd(&mut self, drive: Option<u8>) -> Result<(), String> {
         // Unless a MOUNT has taken its place.

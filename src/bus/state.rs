@@ -417,6 +417,8 @@ impl Bus {
             // header.
             tandy_mode: _,
             ultrasnd_drive: _,
+            ultrasnd_missing: _,
+            ultrasnd_lacked: _,
             dos_version: _,
             ide_hard_disks: _,
             floppy_controller: _,
@@ -886,6 +888,8 @@ impl Bus {
             disk_io,
             tandy_mode: _,
             ultrasnd_drive: _,
+            ultrasnd_missing: _,
+            ultrasnd_lacked,
             dos_version: _,
             ide_hard_disks: _,
             floppy_controller: _,
@@ -956,6 +960,7 @@ impl Bus {
         // It doesn't have the programs' Glide files: one that waited for
         // the player's choice asks again.
         glide.forget_programs();
+        *ultrasnd_lacked = None;
         file_trouble.forget_programs();
         let mut section = r.section(b"RAM ", RAM_VERSION)?;
         let len = section.count()?;
