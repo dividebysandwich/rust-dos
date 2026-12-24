@@ -722,13 +722,14 @@ All output goes through the emulated video hardware (`screen.rs`):
   locale's character set, Arial, Times New Roman and Courier New the six of
   WGL4, and the font mapper weighs the character set over the face as
   Windows does. Arial, Times New Roman and Courier New move on by Windows
-  98's widths (`gdi32/truetype.bin`) and are drawn from the outlines of
-  Windows' own font files where the machine has them (the `windows_fonts`
-  setting, `gdi32/outlines.rs`), else of the Liberation fonts, which have
-  the same advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT
-  resources of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their
-  faces are listed with the built-in ones, a font that names one is drawn
-  with its glyphs at the nearest size, and a save state keeps their bytes.
+  98's widths (`gdi32/truetype.bin`, which `tools/truetype_metrics.py` makes
+  from `gdi32/truetype.txt`) and are drawn from the outlines of Windows' own
+  font files where the machine has them (the `windows_fonts` setting,
+  `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
+  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
+  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
+  listed with the built-in ones, a font that names one is drawn with its
+  glyphs at the nearest size, and a save state keeps their bytes.
   With `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps
   a system palette in the DAC as Windows does on a 256-colour display:
   palettes realized in the foreground or the background, `PC_RESERVED`
