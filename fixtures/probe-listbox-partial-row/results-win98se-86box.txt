@@ -941,4 +941,92 @@ CBS_DROPDOWNLIST, CBS_OWNERDRAWFIXED
     WM_MEASUREITEM item -1 type 3 id 6 height 18
     WM_MEASUREITEM item 0 type 3 id 6 height 16
   heights: field 24, items 20
+LBS_EXTENDEDSEL, LBS_NOINTEGRALHEIGHT, client 200 by 100
+  LB_SETSEL of row 6: top row 0; again from 12: 6, from 0: 0; FALSE from 12: 12
+LBS_EXTENDEDSEL, whole rows, client 200 by 96
+  LB_SETSEL of row 6: top row 1; again from 12: 6, from 0: 1; FALSE from 12: 12
+LBS_MULTICOLUMN, LBS_EXTENDEDSEL, columns of 80, 200 wide, client 200 by 50
+  LB_SETCARETINDEX, FALSE of item 4: gave 0, top item 0, its left edge 80
+  LB_SETCARETINDEX, FALSE of item 7: gave 0, top item 3, its left edge 80
+  LB_SETCARETINDEX, FALSE of item 10: gave 0, top item 6, its left edge 80
+  LB_SETCARETINDEX, FALSE of item 13: gave 0, top item 9, its left edge 80
+  LB_SETCARETINDEX, FALSE of item 16: gave 0, top item 12, its left edge 80
+  LB_SETCARETINDEX, TRUE of item 4: gave 0, top item 0, its left edge 80
+  LB_SETCARETINDEX, TRUE of item 7: gave 0, top item 0, its left edge 160
+  LB_SETCARETINDEX, TRUE of item 10: gave 0, top item 6, its left edge 80
+  LB_SETCARETINDEX, TRUE of item 13: gave 0, top item 9, its left edge 80
+  LB_SETCARETINDEX, TRUE of item 16: gave 0, top item 12, its left edge 80
+LBS_MULTICOLUMN, LBS_EXTENDEDSEL, columns of 80, 240 wide, client 240 by 50
+  LB_SETCARETINDEX, FALSE of item 4: gave 0, top item 0, its left edge 80
+  LB_SETCARETINDEX, FALSE of item 7: gave 0, top item 0, its left edge 160
+  LB_SETCARETINDEX, FALSE of item 10: gave 0, top item 3, its left edge 160
+  LB_SETCARETINDEX, FALSE of item 13: gave 0, top item 6, its left edge 160
+  LB_SETCARETINDEX, FALSE of item 16: gave 0, top item 9, its left edge 160
+  LB_SETCARETINDEX, TRUE of item 4: gave 0, top item 0, its left edge 80
+  LB_SETCARETINDEX, TRUE of item 7: gave 0, top item 0, its left edge 160
+  LB_SETCARETINDEX, TRUE of item 10: gave 0, top item 0, its left edge 240
+  LB_SETCARETINDEX, TRUE of item 13: gave 0, top item 6, its left edge 160
+  LB_SETCARETINDEX, TRUE of item 16: gave 0, top item 9, its left edge 160
+LBS_MULTICOLUMN, LBS_EXTENDEDSEL, columns of 80, 100 wide, client 100 by 50
+  LB_SETCARETINDEX, FALSE of item 4: gave 0, top item 3, its left edge 0
+  LB_SETCARETINDEX, FALSE of item 7: gave 0, top item 6, its left edge 0
+  LB_SETCARETINDEX, FALSE of item 10: gave 0, top item 9, its left edge 0
+  LB_SETCARETINDEX, FALSE of item 13: gave 0, top item 12, its left edge 0
+  LB_SETCARETINDEX, FALSE of item 16: gave 0, top item 15, its left edge 0
+  LB_SETCARETINDEX, TRUE of item 4: gave 0, top item 0, its left edge 80
+  LB_SETCARETINDEX, TRUE of item 7: gave 0, top item 6, its left edge 0
+  LB_SETCARETINDEX, TRUE of item 10: gave 0, top item 9, its left edge 0
+  LB_SETCARETINDEX, TRUE of item 13: gave 0, top item 12, its left edge 0
+  LB_SETCARETINDEX, TRUE of item 16: gave 0, top item 15, its left edge 0
+drag under a list, LBS_NOINTEGRALHEIGHT, client 200 by 100
+  move 0: caret 7, selected 7, top 1
+  move 1: caret 8, selected 8, top 2
+  move 2: caret 9, selected 9, top 3
+  move 3: caret 10, selected 10, top 4
+drag under a list of whole rows, client 200 by 96
+  move 0: caret 7, selected 7, top 1
+  move 1: caret 8, selected 8, top 2
+  move 2: caret 9, selected 9, top 3
+  move 3: caret 10, selected 10, top 4
+drag right of a list, columns of 80, 100 wide, client 100 by 50
+  move 0: caret 7, selected 7, top 3
+  move 1: caret 10, selected 10, top 6
+  move 2: caret 13, selected 13, top 9
+  move 3: caret 16, selected 16, top 12
+drag right of a list, columns of 80, 200 wide, client 200 by 50
+  move 0: caret 10, selected 10, top 3
+  move 1: caret 13, selected 13, top 6
+  move 2: caret 16, selected 16, top 9
+  move 3: caret 19, selected 19, top 12
+LBS_NOSEL, client 200 by 100
+  before one is current: LB_SETCARETINDEX 3 gave 0, caret 3; LB_SETSEL 4 gave -1, LB_GETCURSEL -1, LB_GETSEL 4 0
+  LB_SETCURSEL 6 gave 6, LB_GETCURSEL 6, LB_GETSEL 6 1, top row 1, caret 6
+  LB_SETCURSEL 99 gave -1, -1 gave -1, LB_GETCURSEL -1, caret 6
+LBS_NOSEL, LBS_EXTENDEDSEL, client 200 by 100
+  before one is current: LB_SETCARETINDEX 3 gave 0, caret 3; LB_SETSEL 4 gave -1, LB_GETCURSEL -1, LB_GETSEL 4 0
+  LB_SETCURSEL 6 gave 6, LB_GETCURSEL 6, LB_GETSEL 6 1, top row 1, caret 6
+  LB_SETCURSEL 99 gave -1, -1 gave -1, LB_GETCURSEL -1, caret 6
+LBS_NOSEL, LBS_MULTIPLESEL, client 200 by 100
+  before one is current: LB_SETCARETINDEX 3 gave 0, caret 3; LB_SETSEL 4 gave -1, LB_GETCURSEL -1, LB_GETSEL 4 0
+  LB_SETCURSEL 6 gave 6, LB_GETCURSEL 6, LB_GETSEL 6 1, top row 1, caret 6
+  LB_SETCURSEL 99 gave -1, -1 gave -1, LB_GETCURSEL -1, caret 6
+nothing selected, LBS_NOINTEGRALHEIGHT, client 200 by 100
+  LB_SETCARETINDEX, FALSE of row 6: gave 0, caret 6, top row 1
+  LB_SETCARETINDEX, TRUE of row 6: gave 0, caret 6, top row 0
+a DC with a clip region of 50 by 50 and an origin of 10, 20, client 200 by 100
+    WM_CTLCOLORLISTBOX clip 2 0 0 40 30
+  WM_PAINT: clip box 2 0 0 40 30, brush kept 1
+    WM_CTLCOLORLISTBOX clip 2 0 0 40 30
+  WM_PRINTCLIENT: clip box 2 0 0 40 30, brush kept 1
+    WM_MEASUREITEM item 0 type 2 id 5 height 16
+    WM_CTLCOLORLISTBOX clip 2 -40 -40 360 260
+LBS_OWNERDRAWFIXED, messages for the current item, client 200 by 100
+  LB_SETCURSEL 2
+    WM_DRAWITEM 2 action 2 item 0 40 200 60 clip 2 0 0 200 100
+  after it
+  LB_SETCURSEL 2 again
+    WM_DRAWITEM 2 action 2 item 0 40 200 60 clip 2 0 0 200 100
+    WM_DRAWITEM 2 action 2 item 0 40 200 60 clip 2 0 0 200 100
+  after it
+  LB_SETCARETINDEX 2
 done

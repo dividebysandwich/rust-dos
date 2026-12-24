@@ -33,12 +33,17 @@ const GDI32: &[&str] = &[
 ];
 
 const WM_MEASUREITEM: i32 = 0x2C;
+const WM_MOUSEMOVE: u32 = 0x200;
+const WM_LBUTTONDOWN: u32 = 0x201;
+const WM_LBUTTONUP: u32 = 0x202;
 const WM_PRINTCLIENT: u32 = 0x318;
 const LB_ADDSTRING: u32 = 0x180;
 const LB_SETSEL: u32 = 0x185;
 const LB_SETCURSEL: u32 = 0x186;
+const LB_GETSEL: u32 = 0x187;
 const LB_GETCURSEL: u32 = 0x188;
 const LB_GETTOPINDEX: u32 = 0x18E;
+const LB_SETCOLUMNWIDTH: u32 = 0x195;
 const LB_SETTOPINDEX: u32 = 0x197;
 const LB_SETCARETINDEX: u32 = 0x19E;
 const LB_GETITEMHEIGHT: u32 = 0x1A1;
@@ -67,6 +72,10 @@ const DC: u32 = 0x6C;
 const MEMORY_DC: u32 = 0x70;
 const BITMAP: u32 = 0x74;
 const FONT: u32 = 0x78;
+
+fn point(x: u32, y: u32) -> u32 {
+    y << 16 | x
+}
 
 /// An argument of a call: a number, or the value of a variable.
 #[derive(Clone, Copy)]
@@ -142,9 +151,14 @@ impl Code {
     /// A list box of 100 by 40 pixels with ten items, each 16 high in the
     /// system font: two rows and a half.
     fn list(&mut self, style: u32) {
+        self.list_of(style, 100, 40);
+    }
+
+    /// `list` of another size.
+    fn list_of(&mut self, style: u32, width: u32, height: u32) {
         let (name, text) = (self.data + LISTBOX, self.data + TEXT);
         let style = WS_CHILD_VISIBLE | LBS_NOINTEGRALHEIGHT | style;
-        let place = [N(style), N(0), N(0), N(100), N(40)];
+        let place = [N(style), N(0), N(0), N(width), N(height)];
         let mut args = vec![N(0), N(name), N(0)];
         args.extend(place);
         args.extend([Var(PARENT), N(5), N(BASE), N(0)]);
@@ -310,14 +324,19 @@ fn lb_setcursel_scrolls_the_item_wholly_into_view() {
         c.send(LB_GETCURSEL, 0, 0);
         c.check(7, true);
         c.top_row(6);
-        // 7, 8: LB_SETCARETINDEX with TRUE is content with a part of the
+        // 7, 8: an LBS_NOSEL list tells which item is current.
+        c.send(LB_GETSEL, 7, 0);
+        c.check(1, true);
+        c.send(LB_GETSEL, 6, 0);
+        c.check(0, true);
+        // 9, 10: LB_SETCARETINDEX with TRUE is content with a part of the
         // row.
         c.list(LBS_MULTIPLESEL);
         c.send(LB_SETCARETINDEX, 2, 1);
         c.top_row(0);
         c.send(LB_SETCARETINDEX, 7, 1);
         c.top_row(5);
-        // 9: with FALSE it isn't.
+        // 11: with FALSE it isn't.
         c.send(LB_SETCARETINDEX, 8, 0);
         c.top_row(7);
     });
@@ -352,6 +371,14 @@ fn a_part_of_an_item_is_enough_in_columns_and_rows_of_any_height() {
         c.top_row(0);
         c.send(LB_SETCARETINDEX, 5, 1);
         c.top_row(4);
+        // Two columns of 50 pixels fill the list. The one after them is
+        // shown enough for TRUE, and the last whole one for FALSE.
+        c.list(LBS_MULTIPLESEL | LBS_MULTICOLUMN);
+        c.send(LB_SETCOLUMNWIDTH, 50, 0);
+        c.send(LB_SETCARETINDEX, 5, 1);
+        c.top_row(0);
+        c.send(LB_SETCARETINDEX, 5, 0);
+        c.top_row(2);
         // Rows of 15 pixels: row 2 shows in part, row 4 comes wholly into
         // view.
         c.list(LBS_MULTIPLESEL | LBS_OWNERDRAWVARIABLE);
@@ -361,6 +388,36 @@ fn a_part_of_an_item_is_enough_in_columns_and_rows_of_any_height() {
         c.top_row(3);
     });
     assert_eq!(run("columns", program), 0);
+}
+
+#[test]
+fn a_drag_out_of_a_list_scrolls_a_row_or_a_column_each_time() {
+    let program = program(|c| {
+        // Two whole rows and a part of one, then two whole rows.
+        for height in [40, 32] {
+            c.list_of(0, 100, height);
+            c.send(WM_LBUTTONDOWN, 1, point(10, 20));
+            for top in 1..3 {
+                c.send(WM_MOUSEMOVE, 1, point(10, 45));
+                c.top_row(top);
+                c.send(LB_GETCURSEL, 0, 0);
+                c.check(top + 2, true);
+            }
+            c.send(WM_LBUTTONUP, 0, point(10, 45));
+        }
+        // Columns of two items, one whole and a part of another.
+        c.list_of(LBS_MULTICOLUMN, 100, 40);
+        c.send(LB_SETCOLUMNWIDTH, 80, 0);
+        c.send(WM_LBUTTONDOWN, 1, point(10, 20));
+        for top in [2, 4] {
+            c.send(WM_MOUSEMOVE, 1, point(105, 20));
+            c.top_row(top);
+            c.send(LB_GETCURSEL, 0, 0);
+            c.check(top + 3, true);
+        }
+        c.send(WM_LBUTTONUP, 0, point(105, 20));
+    });
+    assert_eq!(run("drag", program), 0);
 }
 
 #[test]

@@ -271,6 +271,146 @@ static void one(const char *name, DWORD style, DWORD ex, int height)
     pump();
 }
 
+static HWND owner_window;
+
+/* A list of 30 items in a window of its own, which the next one replaces. */
+static HWND make(const char *name, DWORD style, int width, int height, int column)
+{
+    HWND list;
+    RECT r;
+    int i;
+    if (owner_window) DestroyWindow(owner_window);
+    owner_window = CreateWindowExA(WS_EX_TOPMOST, "lclip", "", WS_POPUP | WS_VISIBLE, 50, 50, 400, 300, 0, 0, 0, 0);
+    list = CreateWindowExA(0, "LISTBOX", "", WS_CHILD | WS_VISIBLE | style, 40, 40, width, height, owner_window, (HMENU)5, 0, 0);
+    quiet = TRUE;
+    if (column) SendMessageA(list, LB_SETCOLUMNWIDTH, column, 0);
+    for (i = 0; i < 30; i++) SendMessageA(list, LB_ADDSTRING, 0, (LPARAM) "Item");
+    pump();
+    quiet = FALSE;
+    GetClientRect(list, &r);
+    line("%s, client %ld by %ld", name, r.right, r.bottom);
+    return list;
+}
+
+#define SEND(m, w, l) ((int)SendMessageA(list, m, w, l))
+
+/* An item that has the caret by LB_SETSEL, several whole columns, dragging,
+   LBS_NOSEL without a current item, and more. */
+static void more(void)
+{
+    HWND list;
+    int i, k, a, b, c, d;
+    static const int widths[] = {200, 240, 100};
+    list = make("LBS_EXTENDEDSEL, LBS_NOINTEGRALHEIGHT", LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL, 200, 100, 0);
+    for (k = 0; k < 2; k++) {
+        if (k) list = make("LBS_EXTENDEDSEL, whole rows", LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL, 200, 96, 0);
+        SEND(LB_SETSEL, TRUE, 6);
+        a = SEND(LB_GETTOPINDEX, 0, 0);
+        SEND(LB_SETTOPINDEX, 12, 0);
+        SEND(LB_SETSEL, TRUE, 6);
+        b = SEND(LB_GETTOPINDEX, 0, 0);
+        SEND(LB_SETTOPINDEX, 0, 0);
+        SEND(LB_SETSEL, TRUE, 6);
+        c = SEND(LB_GETTOPINDEX, 0, 0);
+        SEND(LB_SETTOPINDEX, 12, 0);
+        SEND(LB_SETSEL, FALSE, 6);
+        line("  LB_SETSEL of row 6: top row %d; again from 12: %d, from 0: %d; FALSE from 12: %d", a, b, c, SEND(LB_GETTOPINDEX, 0, 0));
+    }
+    for (i = 0; i < 3; i++) {
+        char name[80];
+        wsprintfA(name, "LBS_MULTICOLUMN, LBS_EXTENDEDSEL, columns of 80, %d wide", widths[i]);
+        list = make(name, LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL | LBS_MULTICOLUMN, widths[i], 50, 80);
+        for (k = 0; k < 2; k++) {
+            int n;
+            for (n = 1; n < 6; n++) {
+                RECT q;
+                SEND(LB_SETTOPINDEX, 0, 0);
+                SEND(LB_SETCARETINDEX, 0, 0);
+                a = SEND(LB_SETCARETINDEX, n * 3 + 1, k);
+                SendMessageA(list, LB_GETITEMRECT, n * 3 + 1, (LPARAM)&q);
+                line("  LB_SETCARETINDEX, %s of item %d: gave %d, top item %d, its left edge %ld", k ? "TRUE" : "FALSE", n * 3 + 1, a,
+                     SEND(LB_GETTOPINDEX, 0, 0), q.left);
+            }
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        BOOL side = i >= 2;
+        list = make(i == 0 ? "drag under a list, LBS_NOINTEGRALHEIGHT" : i == 1 ? "drag under a list of whole rows" :
+                    i == 2 ? "drag right of a list, columns of 80, 100 wide" : "drag right of a list, columns of 80, 200 wide",
+                    LBS_NOINTEGRALHEIGHT | (side ? LBS_MULTICOLUMN : 0), i == 2 ? 100 : 200, side ? 50 : i ? 96 : 100, side ? 80 : 0);
+        SetForegroundWindow(owner_window);
+        SetFocus(list);
+        SEND(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 20));
+        a = side ? i == 2 ? 105 : 205 : 10;
+        b = side ? 20 : 105;
+        for (k = 0; k < 4; k++) {
+            SEND(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(a, b));
+            line("  move %d: caret %d, selected %d, top %d", k, SEND(LB_GETCARETINDEX, 0, 0), SEND(LB_GETCURSEL, 0, 0), SEND(LB_GETTOPINDEX, 0, 0));
+        }
+        SEND(WM_LBUTTONUP, 0, MAKELPARAM(a, b));
+    }
+    for (i = 0; i < 3; i++) {
+        list = make(i == 0 ? "LBS_NOSEL" : i == 1 ? "LBS_NOSEL, LBS_EXTENDEDSEL" : "LBS_NOSEL, LBS_MULTIPLESEL",
+                    LBS_NOINTEGRALHEIGHT | LBS_NOSEL | (i == 1 ? LBS_EXTENDEDSEL : i ? LBS_MULTIPLESEL : 0), 200, 100, 0);
+        a = SEND(LB_SETCARETINDEX, 3, 0);
+        b = SEND(LB_GETCARETINDEX, 0, 0);
+        c = SEND(LB_SETSEL, TRUE, 4);
+        d = SEND(LB_GETCURSEL, 0, 0);
+        line("  before one is current: LB_SETCARETINDEX 3 gave %d, caret %d; LB_SETSEL 4 gave %d, LB_GETCURSEL %d, LB_GETSEL 4 %d", a, b, c, d,
+             SEND(LB_GETSEL, 4, 0));
+        a = SEND(LB_SETCURSEL, 6, 0);
+        b = SEND(LB_GETCURSEL, 0, 0);
+        c = SEND(LB_GETSEL, 6, 0);
+        d = SEND(LB_GETTOPINDEX, 0, 0);
+        line("  LB_SETCURSEL 6 gave %d, LB_GETCURSEL %d, LB_GETSEL 6 %d, top row %d, caret %d", a, b, c, d, SEND(LB_GETCARETINDEX, 0, 0));
+        a = SEND(LB_SETCURSEL, 99, 0);
+        b = SEND(LB_SETCURSEL, (WPARAM)-1, 0);
+        line("  LB_SETCURSEL 99 gave %d, -1 gave %d, LB_GETCURSEL %d, caret %d", a, b, SEND(LB_GETCURSEL, 0, 0), SEND(LB_GETCARETINDEX, 0, 0));
+    }
+    list = make("nothing selected, LBS_NOINTEGRALHEIGHT", LBS_NOINTEGRALHEIGHT, 200, 100, 0);
+    for (k = 0; k < 2; k++) {
+        SEND(LB_SETTOPINDEX, 0, 0);
+        a = SEND(LB_SETCARETINDEX, 6, k);
+        line("  LB_SETCARETINDEX, %s of row 6: gave %d, caret %d, top row %d", k ? "TRUE" : "FALSE", a, SEND(LB_GETCARETINDEX, 0, 0), SEND(LB_GETTOPINDEX, 0, 0));
+        SEND(LB_SETCARETINDEX, 0, 0);
+    }
+    list = make("a DC with a clip region of 50 by 50 and an origin of 10, 20", LBS_NOINTEGRALHEIGHT, 200, 100, 0);
+    for (k = 0; k < 2; k++) {
+        HDC s = GetDC(0), dc = CreateCompatibleDC(s);
+        HBITMAP bmp = CreateCompatibleBitmap(s, 300, 300);
+        HRGN region = CreateRectRgn(0, 0, 50, 50);
+        HBRUSH pink = CreateSolidBrush(PINK);
+        RECT q;
+        SelectObject(dc, bmp);
+        SelectObject(dc, pink);
+        SelectClipRgn(dc, region);
+        SetViewportOrgEx(dc, 10, 20, NULL);
+        colors = 0;
+        SendMessageA(list, k ? WM_PRINTCLIENT : WM_PAINT, (WPARAM)dc, PRF_CLIENT);
+        i = GetClipBox(dc, &q);
+        line("  %s: clip box %d %ld %ld %ld %ld, brush kept %d", k ? "WM_PRINTCLIENT" : "WM_PAINT", i, q.left, q.top, q.right, q.bottom,
+             GetCurrentObject(dc, OBJ_BRUSH) == pink);
+        DeleteDC(dc);
+        ReleaseDC(0, s);
+        DeleteObject(bmp);
+        DeleteObject(region);
+        DeleteObject(pink);
+    }
+    list = make("LBS_OWNERDRAWFIXED, messages for the current item", LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS, 200, 100, 0);
+    line("  LB_SETCURSEL 2");
+    SEND(LB_SETCURSEL, 2, 0);
+    line("  after it");
+    pump();
+    line("  LB_SETCURSEL 2 again");
+    SEND(LB_SETCURSEL, 2, 0);
+    line("  after it");
+    pump();
+    line("  LB_SETCARETINDEX 2");
+    SEND(LB_SETCARETINDEX, 2, 0);
+    pump();
+    DestroyWindow(owner_window);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASSA c;
@@ -299,6 +439,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     combo("CBS_SIMPLE, CBS_OWNERDRAWFIXED", CBS_SIMPLE | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
     combo("CBS_DROPDOWN, CBS_OWNERDRAWFIXED", CBS_DROPDOWN | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
     combo("CBS_DROPDOWNLIST, CBS_OWNERDRAWFIXED", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
+    more();
     line("done");
     CloseHandle(out);
     return 0;

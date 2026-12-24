@@ -859,11 +859,9 @@ impl Ctx {
         } else if l.style & LBS_MULTICOLUMN != 0 {
             let width = l.column_width.max(1);
             let whole = (l.width / width).max(1);
-            let shown = if fully {
-                whole
-            } else {
-                whole.max((l.width + width - 1) / width)
-            };
+            // The column after the last whole one counts as shown in part,
+            // also where the list ends at its edge.
+            let shown = whole + !fully as i32;
             if index < l.top + l.page * shown {
                 return;
             }
@@ -900,7 +898,7 @@ impl Ctx {
     // The selection.
 
     fn set_caret_index(&mut self, index: i32, fully: bool) -> i32 {
-        if self.l.style & LBS_NOSEL != 0 || index < 0 || index >= self.l.count() {
+        if index < 0 || index >= self.l.count() {
             return LB_ERR;
         }
         self.move_focus(index, fully);
@@ -1002,8 +1000,14 @@ impl Ctx {
         LB_OKAY
     }
 
-    /// Move the caret to `index`, the selection with it.
+    /// Move the caret to `index`, the selection with it, and scroll the
+    /// item into view.
     fn move_caret(&mut self, cpu: &mut Cpu, index: i32, fully: bool) {
+        self.take_caret(cpu, index, Some(fully));
+    }
+
+    /// `move_caret`, without scrolling for a `fully` of None.
+    fn take_caret(&mut self, cpu: &mut Cpu, index: i32, fully: Option<bool>) {
         if index < 0 || index >= self.l.count() {
             return;
         }
@@ -1022,7 +1026,9 @@ impl Ctx {
             self.set_selection(cpu, index, true, false);
         }
         self.l.focus = index;
-        self.make_item_visible(index, fully);
+        if let Some(fully) = fully {
+            self.make_item_visible(index, fully);
+        }
         self.draw_focus_rect();
     }
 
@@ -1410,6 +1416,26 @@ impl Ctx {
         } else if y >= l.height {
             dir = 3;
         }
+        // Under the list and right of its columns it scrolls by a row or a
+        // column, and takes the item after the last whole one, in view or
+        // not (fixtures/probe-listbox-partial-row; a list with rows of
+        // different heights isn't probed).
+        let past = match dir {
+            3 if l.style & LBS_OWNERDRAWVARIABLE == 0 => Some((1, l.page)),
+            4 => {
+                let whole = (l.width / l.column_width.max(1)).max(1);
+                Some((l.page, l.page * whole + y / l.item_height.max(1)))
+            }
+            _ => None,
+        };
+        if let Some((step, below)) = past
+            && l.top + step + below < l.count()
+        {
+            let top = l.top + step;
+            self.set_top_item(top);
+            self.take_caret(cpu, top + below, None);
+            return;
+        }
         let mut index = l.item_from_point(x, y);
         if index == -1 {
             index = l.focus;
@@ -1790,6 +1816,13 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             index
         }
+        LB_GETSEL if c.l.style & LBS_NOSEL != 0 && (wp as i32) >= 0 => {
+            if (wp as i32) < c.l.count() {
+                (wp as i32 == c.l.selected) as i32
+            } else {
+                LB_ERR
+            }
+        }
         LB_GETSEL => match c.l.items.get(wp as usize) {
             Some(i) => i.selected as i32,
             None => LB_ERR,
@@ -1829,6 +1862,10 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 index
             } else {
                 c.set_caret_index(index, true);
+                if index != -1 && index == c.l.selected {
+                    // Windows has the current item drawn again.
+                    c.repaint_item(index);
+                }
                 let r = c.set_selection(cpu, index, true, false);
                 if r != LB_ERR { c.l.selected } else { r }
             }
@@ -2121,7 +2158,8 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
     }
     if style & LBS_OWNERDRAWFIXED != 0 {
         let cs = combobox::state(cpu, combo);
-        if combo != 0 && cs.style & combobox::CBS_DROPDOWN != 0 {
+        // A combo box has asked its owner already.
+        if combo != 0 {
             c.l.item_height = cs.fixed_height.max(1);
         } else {
             c.measure_item(cpu, 0, 0);
