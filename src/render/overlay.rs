@@ -6,9 +6,10 @@
 //! the GPU. This finds the band of rows that have such pixels and makes
 //! those rows' pixels, so that a card uploads that band and no more.
 //!
-//! While only the GPU has the card's picture, `base` isn't kept up to
-//! date and is mostly black, so a black pixel of the cursor doesn't
-//! differ from it.
+//! While only the GPU has a 3dfx card's picture, `base` keeps whatever it
+//! had before, black after a change of mode, so a pixel of the cursor may
+//! have `base`'s colour. For a ToadForce the front ends fill `base` with
+//! a colour that no cursor is expected to have.
 
 use crate::video::Frame;
 use std::ops::Range;
@@ -45,9 +46,13 @@ pub fn band(
     let set = screen.cursor_pixels.iter().map(|&at| at as usize);
     let set = set.filter(|at| rows.contains(&(at / width)));
     // The cursor's pixels are in the order of its rows.
-    let cursor = (set.clone().next().map(|at| at / width), set.clone().last().map(|at| at / width));
-    let first = rows.clone().find(differs).into_iter().chain(cursor.0).min()?;
-    let last = rows.clone().rev().find(differs).into_iter().chain(cursor.1).max()?;
+    let mut set_rows = set.clone().map(|at| at / width);
+    let top = set_rows.next();
+    let bottom = set_rows.next_back().or(top);
+    let differing = rows.clone().find(differs);
+    let first = differing.into_iter().chain(top).min()?;
+    let differing = rows.clone().rev().find(differs);
+    let last = differing.into_iter().chain(bottom).max()?;
     let bytes = first * row..(last + 1) * row;
     pixels.clear();
     pixels.extend_from_slice(&screen.rgba[bytes.clone()]);
