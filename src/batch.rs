@@ -20,6 +20,8 @@
 use crate::host_guard::Actor;
 use crate::dosstr;
 use crate::savestate::{Reader, Result, State, Writer};
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 /// Where a frame's lines come from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -65,8 +67,15 @@ struct Frame {
     /// whose ECHO at the bottom is `Batch::echo_before`, and for frames
     /// that aren't batch files.
     echo_before: Option<bool>,
-    /// Whose lines they are. Not saved: a program's in a state loaded.
+    /// Whose lines they are. Not saved: in a state loaded, the player's
+    /// are those that they gave in this session too.
     by: Actor,
+}
+
+thread_local! {
+    /// The lines that the player gave in this session: their
+    /// configuration's, and what follows from them.
+    static HOST_LINES: RefCell<HashSet<[u8; 32]>> = RefCell::default();
 }
 
 impl Frame {
@@ -85,8 +94,30 @@ impl Frame {
     }
 
     fn by(self, by: Actor) -> Self {
+        if by == Actor::Host {
+            let own = self.own_text();
+            HOST_LINES.with(|lines| lines.borrow_mut().insert(own));
+        }
         Self { by, ..self }
     }
+
+    /// The lines and their parameters, by which `HOST_LINES` knows them.
+    fn own_text(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        let params = self.params.iter().map(|param| param.as_bytes());
+        for text in params.chain([&b"\0"[..]]).chain(self.lines.iter().map(Vec::as_slice)) {
+            hash.update((text.len() as u64).to_le_bytes());
+            hash.update(text);
+        }
+        hash.finalize().into()
+    }
+}
+
+/// Another session's player gave none of this one's lines.
+#[cfg(test)]
+pub(crate) fn forget_host_lines() {
+    HOST_LINES.with(|lines| lines.borrow_mut().clear());
 }
 
 /// A line to run, with its parameters and variables in place.
@@ -675,7 +706,6 @@ impl State for Frame {
             echo_before,
             by,
         } = self;
-        *by = Actor::Guest;
         kind.load(r)?;
         lines.load(r)?;
         pc.load(r)?;
@@ -690,6 +720,11 @@ impl State for Frame {
         *echo_before = None;
         if r.version().is_none_or(|v| v >= ECHO_SAVED) {
             echo_before.load(r)?;
+        }
+        *by = Actor::Guest;
+        let own = self.own_text();
+        if HOST_LINES.with(|lines| lines.borrow().contains(&own)) {
+            self.by = Actor::Host;
         }
         Ok(())
     }

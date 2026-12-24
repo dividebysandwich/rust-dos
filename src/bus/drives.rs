@@ -47,6 +47,7 @@ impl Bus {
         for note in self.disk.take_listing_notes() {
             self.log_limited(&note, || note.clone());
         }
+        self.notices.extend(self.disk.guard.take_asked());
     }
 
     /// Mount a disk or CD image held in memory as a DOS drive, replacing
@@ -450,6 +451,7 @@ impl Bus {
         let spec = self.disk.drive_info(from).and_then(|info| info.mount).ok_or("Drive not mounted, or not from the host")?;
         self.shared_in_use(from)?;
         let current = self.disk.get_current_drive() == from;
+        let by_guest = self.disk.is_by_guest(from);
         if from == crate::disk::DRIVE_C {
             self.disk.empty_drive_c();
         } else {
@@ -462,6 +464,7 @@ impl Bus {
         } else if current {
             self.disk.set_current_drive(to);
         }
+        self.disk.set_by_guest(if mounted.is_ok() { to } else { from }, by_guest);
         self.cdaudio.stop_drive(from);
         self.booted_media_changed(from);
         self.sync_drive_bda();

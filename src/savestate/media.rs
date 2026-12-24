@@ -209,6 +209,7 @@ pub fn relocate(media: &mut [Medium], folders: &[(u8, PathBuf)]) -> Result<(), S
 }
 
 fn medium(info: &DriveInfo) -> Option<Medium> {
+    let _opening = crate::beside::Opening::as_around();
     // A CUE sheet's tracks are in the files it names.
     let paths: Vec<PathBuf> = listed(info)
         .into_iter()

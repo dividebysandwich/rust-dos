@@ -1308,6 +1308,7 @@ impl Core {
         if let Some(drive) = self.disk.drive {
             return self.m.cpu.bus.disk.add_image(drive, path);
         }
+        let _opening = rust_dos::beside::Opening::as_around();
         let kind = rust_dos::diskimage::detect(path, DriveKind::HardDisk)?;
         let (drive, kind) = match kind {
             rust_dos::diskimage::ImageKind::Floppy => (0, DriveKind::Floppy),

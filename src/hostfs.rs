@@ -178,11 +178,28 @@ pub fn add_layer(backend: Arc<dyn Backend>) -> Layer {
 }
 
 /// The path under a layer's root, `/`-separated, without the root: ""
-/// for the root itself.
+/// for the root itself. One that isn't of names alone, below the root, is
+/// a name that no file has.
 pub fn layer_path(path: &Path) -> String {
     let s = path.to_string_lossy();
     let rest = s.split_once(':').map_or(&*s, |(_, rest)| rest);
-    rest.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".").collect::<Vec<_>>().join("/")
+    let parts = rest.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".");
+    let parts: Vec<&str> = parts.collect();
+    match parts.iter().all(|part| is_plain_name(part)) {
+        true => parts.join("/"),
+        false => NO_NAME.to_string(),
+    }
+}
+
+/// A name that no host gives a file.
+pub(crate) const NO_NAME: &str = "\0";
+
+/// Whether `name` is that of a file in a folder: no way out of there, nor
+/// another drive's or a stream's.
+pub(crate) fn is_plain_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    let one = matches!(parts.next(), Some(std::path::Component::Normal(_)));
+    one && parts.next().is_none() && !(cfg!(windows) && name.contains(':'))
 }
 
 /// Install the backend for paths with a scheme on this thread, or (None)

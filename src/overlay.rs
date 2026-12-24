@@ -49,10 +49,14 @@ pub trait Lower {
     }
 }
 
-/// `path` (`A/B`) under the host folder `root`.
+/// `path` (`A/B`) under the host folder `root`, and never out of it.
 fn join(root: &Path, path: &str) -> PathBuf {
     let mut joined = root.to_path_buf();
-    joined.extend(path.split('/').filter(|c| !c.is_empty()));
+    let parts = path.split('/').filter(|c| !c.is_empty());
+    joined.extend(parts.map(|part| match hostfs::is_plain_name(part) {
+        true => part,
+        false => hostfs::NO_NAME,
+    }));
     joined
 }
 
@@ -95,7 +99,8 @@ impl Folder {
             let ends = folded.match_indices('/').map(|(at, _)| at).chain([folded.len()]);
             for end in ends {
                 let part = &folded[..end];
-                let alias = part.rsplit('/').next().is_some_and(|name| name.contains('~'));
+                let name = part.rsplit('/').next().unwrap_or(part);
+                let alias = name.contains('~') || !name.is_ascii();
                 let leaves = || {
                     let link = join(&self.dir, &path[..end]);
                     std::fs::symlink_metadata(&link).is_ok() && self.guard.link_leaves(&link)
@@ -106,6 +111,20 @@ impl Folder {
             }
         }
         Ok(join(&self.dir, path))
+    }
+
+    /// Whether writing to `path`, one of the folder, stays in it, or goes
+    /// to where a link may lead.
+    fn is_inside(&self, path: &Path) -> bool {
+        if hostfs::has_scheme(path) || self.guard.is_anywhere() {
+            return true;
+        }
+        let (Some(to), Some(dir)) =
+            (crate::config::resolved(path), crate::config::resolved(&self.dir))
+        else {
+            return false;
+        };
+        to.starts_with(dir) || self.guard.check_write(&to).is_ok()
     }
 }
 
@@ -266,6 +285,11 @@ impl Overlay {
         })?;
         // The upper folder can be the program's own.
         crate::own_files::check(&upper)?;
+        if let Some(folder) = self.upper.as_ref().filter(|folder| !folder.is_inside(&upper)) {
+            let shown = folder.dir.display();
+            let why = format!("{path} is a link out of {shown}");
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+        }
         Ok(upper)
     }
 
@@ -317,6 +341,8 @@ impl Overlay {
         }
         let text: String = deleted.values().map(|p| format!("{}\n", p)).collect();
         let partial = file.with_extension("partial");
+        // One left there can be a link.
+        let _ = hostfs::remove_file(&partial);
         hostfs::write(&partial, text)?;
         hostfs::rename(&partial, &file)
     }

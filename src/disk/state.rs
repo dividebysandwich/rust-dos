@@ -9,11 +9,14 @@
 //! are any, so states of machines without them load as they did.
 
 use super::{
-    CharDevice, DRIVE_C, DRIVE_SLOTS, DiskController, Drive, LASTDRIVE, MountOptions, OpenData, OpenFile, drive_name,
+    CharDevice, DRIVE_C, DRIVE_SLOTS, DiskController, Drive, LASTDRIVE, MountOptions, OpenData, OpenFile, Overlaid,
+    drive_name,
 };
 use super::{DriveKind, FileData, FileId, Storage};
+use crate::beside::Opening;
 use crate::diskimage::{DiskImage, SavedDisk};
 use crate::mount::{MountSpec, display_host_path, mount_spec_value, parse_mount_spec, tokenize};
+use crate::savestate::owners::Owners;
 use crate::savestate::{Reader, Result, State, StateError, Writer};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -129,6 +132,8 @@ impl DiskController {
             // theirs.
             guard: _,
             foreign_state: _,
+            // In a section of their own (savestate/owners.rs).
+            owners_from_state: _,
             // Made again from the drives as they are mounted.
             media: _,
             // Read again from the host folders.
@@ -311,6 +316,12 @@ impl DiskController {
     /// Mount the drives as the state has them, where they differ, and open
     /// its files again. Returns the files that couldn't be opened.
     pub(crate) fn load_state(&mut self, r: &mut Reader) -> Result<Vec<String>> {
+        // What a state from elsewhere names is opened as for a batch file.
+        let guard = self.guard.clone();
+        let _opening = match self.foreign_state {
+            true => Opening::of_given(&guard),
+            false => Opening::as_around(),
+        };
         self.host_dirs.forget();
         self.other_images.clear();
         // Taken by this load alone: a failed load's roll back to the
@@ -322,6 +333,8 @@ impl DiskController {
         for drive in 0..LASTDRIVE {
             self.load_drive(drive, &folders, &overlays, r)?;
         }
+        // Its files are opened with the rights it leaves.
+        self.restore_unmounted();
         self.current_drive = if self.is_mounted(current) { current } else { DRIVE_C };
         self.restore_shared().map_err(StateError::Mismatch)?;
         // The aliases the state's host folders kept, before its files
@@ -404,10 +417,58 @@ impl DiskController {
                 self.load_drive(drive, &[], &[], r)?;
             }
         }
+        self.restore_unmounted();
         if !r.is_empty() {
             self.load_checkpoints(LASTDRIVE..DRIVE_SLOTS, r)?;
         }
         Ok(lost)
+    }
+
+    /// What the machine can mount besides its drives is what it could in
+    /// the state, if this session made it.
+    fn restore_unmounted(&mut self) {
+        let owners = self.owners_from_state.as_ref().filter(|owners| owners.ours);
+        self.guard.restore_unmounted(owners.map(|owners| &owners.roots[..]));
+        self.host_dirs.forget();
+    }
+
+    /// Put what a state says of the drives' owners into `owners`.
+    pub(crate) fn save_owners(&self, owners: &mut Owners) {
+        owners.roots = self.guard.unmounted_roots();
+        for (drive, d) in (0..).zip(&self.drives) {
+            let Some(d) = d else { continue };
+            if let Some(mount) = &d.mount {
+                owners.mounts.push((drive, state_value(mount), d.by_guest));
+            }
+            owners.views.extend(d.overlay.as_ref().map(view_of));
+        }
+    }
+
+    /// `path` of the state as this machine has it: one in a drive's own
+    /// view, whose number is another drive's in another run, in the view
+    /// here of the same folders. The error is what people know it by.
+    fn path_here(&self, path: &Path) -> std::result::Result<PathBuf, String> {
+        if !crate::hostfs::is_layer(path) {
+            return Ok(path.to_path_buf());
+        }
+        let inner = crate::hostfs::layer_path(path);
+        let owners = self.owners_from_state.as_ref();
+        let Some(owners) = owners else {
+            // A state from before they were told: this rust-dos's own files
+            // go on as they did.
+            return match self.foreign_state {
+                true => Err(inner),
+                false => Ok(path.to_path_buf()),
+            };
+        };
+        let theirs = owners.views.iter().find(|(root, ..)| path.starts_with(root));
+        let Some((_, lower, upper)) = theirs else { return Err(inner) };
+        let here = self.drives.iter().flatten().filter_map(|d| d.overlay.as_ref()).find(|o| {
+            let (_, its_lower, its_upper) = view_of(o);
+            (its_lower, its_upper) == (lower.clone(), upper.clone())
+        });
+        let shown = Path::new(lower).join(&inner);
+        here.map(|o| o.layer.root().join(&inner)).ok_or_else(|| display_host_path(&shown))
     }
 
     /// Mount `drive` as the state has it, where it differs, with the disk
@@ -448,6 +509,26 @@ impl DiskController {
             let tokens = tokenize(text).map_err(StateError::Invalid)?;
             parse_mount_spec(drive, &tokens, &cwd, None).map_err(StateError::Invalid)
         };
+        // Whether this session mounted it so, and for whom.
+        let said = self.owners_from_state.as_ref();
+        let said = said.and_then(|owners| {
+            let same = |(d, text, _): &&(u8, String, bool)| *d == drive && mount.as_ref() == Some(text);
+            owners.mounts.iter().find(same).map(|(.., by_guest)| (owners.ours, *by_guest))
+        });
+        let mut no_view = None;
+        if let Some(text) = mount.as_ref().filter(|text| text.contains("layer")) {
+            let mut spec = spec_of(text)?;
+            let MountOptions { more_images, overlay, .. } = &mut spec.opts;
+            for path in std::iter::once(&mut spec.path).chain(more_images).chain(overlay) {
+                match self.path_here(path) {
+                    Ok(here) => *path = here,
+                    Err(shown) => no_view = no_view.or(Some(shown)),
+                }
+            }
+            if no_view.is_none() {
+                mount = Some(state_value(&spec));
+            }
+        }
         // A folder drive the load takes from another folder is mounted from it.
         if let (Some(text), Some((_, folder))) = (&mount, folders.iter().find(|(d, _)| *d == drive)) {
             let spec = MountSpec { path: folder.clone(), ..spec_of(text)? };
@@ -488,6 +569,12 @@ impl DiskController {
             }
             _ => false,
         };
+        if let Some(shown) = no_view.filter(|_| !into_mounted) {
+            return Err(StateError::Media(format!(
+                "drive {name} is {shown} in the state, and this machine hasn't the drive that it \
+                 is on: start the game, or mount that drive, and load again"
+            )));
+        }
         let now = self.drive(drive).and_then(|d| d.mount.as_ref()).map(state_value);
         if let Some(text) = mount
             .as_ref()
@@ -500,7 +587,8 @@ impl DiskController {
             // CUE sheet's track file gone, says it may have moved since the
             // save.
             let more_images = spec.opts.more_images.clone();
-            if self.foreign_state {
+            let players = matches!(said, Some((true, false)));
+            if self.foreign_state && !players {
                 let checked = self.guard.check_mount(drive, &spec.path, spec.opts);
                 spec.opts = checked.map_err(|e| {
                     StateError::Media(format!(
@@ -509,6 +597,13 @@ impl DiskController {
                     ))
                 })?;
             }
+            // What a batch file mounted opens no more than it could then.
+            let guard = self.guard.clone();
+            let _opening = match said {
+                Some((true, false)) => Opening::as_player(),
+                Some((_, true)) => Opening::of_given(&guard),
+                _ => Opening::as_around(),
+            };
             self.mount(drive, &spec.path, spec.opts, true).map_err(|e| {
                 let missing = |p: &PathBuf| {
                     crate::hostfs::metadata(p)
@@ -719,15 +814,10 @@ impl DiskController {
         self.replaced = Some(vec![Replaced::Rights(self.guard.rights())]);
     }
 
-    /// Let go of the drives that a load replaced, and of the rights to
-    /// them: they are of a machine that this one no longer is, maybe from
-    /// before the game started that the state is of.
+    /// Let go of the drives that a load replaced.
     pub(crate) fn drop_replaced(&mut self) {
-        let mut replaced = self.replaced.take().unwrap_or_default().into_iter();
-        if let Some(Replaced::Rights(rights)) = replaced.next() {
-            self.guard.forget_since(rights);
-            self.host_dirs.forget();
-        }
+        self.replaced = None;
+        self.owners_from_state = None;
     }
 
     /// Put the drives that a failed load replaced back as they were, with
@@ -816,6 +906,14 @@ fn same_mounted(ours: &MountSpec, a: usize, theirs: &MountSpec, b: usize) -> boo
             (None, None) => true,
             _ => false,
         }
+}
+
+/// A drive's own view for `Owners::views`: its root, what is below, and
+/// where the changes go.
+fn view_of(overlaid: &Overlaid) -> (String, String, String) {
+    let text = |path: &Path| display_host_path(path);
+    let upper = overlaid.upper.as_deref().map(text).unwrap_or_default();
+    (overlaid.layer.root().display().to_string(), text(&overlaid.lower), upper)
 }
 
 /// Whether two paths are of one file on the host. A file that isn't there

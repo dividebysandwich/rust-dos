@@ -661,7 +661,14 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(path) = &redirect.input {
         cpu.stdin_redirect = redirected_input(cpu, path);
     }
+    // What the command mounts, and what lies beside that, is opened for the
+    // player or for what the machine was given (beside.rs).
+    let _opening = match cpu.actor {
+        Actor::Host => crate::beside::Opening::as_player(),
+        Actor::Guest => crate::beside::Opening::of_given(&cpu.bus.disk.guard),
+    };
     let builtin = CommandDispatcher::new().dispatch(cpu, command, args);
+    cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
         && let Some(input) = cpu.stdin_redirect.clone()

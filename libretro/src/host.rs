@@ -152,7 +152,7 @@ impl Machine {
         for warning in &prepared.warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
-        games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
+        let game_saves = games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
         let settings = content::frontend_settings(prepared.settings);
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
@@ -166,8 +166,6 @@ impl Machine {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
-        let saves = self.dirs.saves().join(id);
-        let game_saves = prepared.saves_lock.is_some().then_some(saves);
         let drives = &prepared.drives;
         let failed = games::mount_profile_drives(&mut self.cpu, drives, game_saves);
         self.cpu.bus.disk.guard.give_drives(&prepared.boots);

@@ -836,7 +836,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         }
                         "checked" => {}
                         "parents" => {
-                            config.game_parents = value.split('|').map(PathBuf::from).collect();
+                            let whole = |path| crate::mount::expand_host_path(path, base_dir, home);
+                            let paths = value.split('|').filter(|path| !path.is_empty());
+                            config.game_parents = paths.map(whole).collect();
                         }
                         "overlay" => match parse_bool(value) {
                             Some(on) => config.game_overlay = on,

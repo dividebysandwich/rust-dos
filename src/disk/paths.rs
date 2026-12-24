@@ -668,10 +668,16 @@ impl DiskController {
             return false;
         }
         let path = dir.join(part);
-        // A new file can have a `~` in its name too.
-        let there = || std::fs::symlink_metadata(&path).is_ok();
-        self.guard.is_hidden_link(&path)
-            || (part.contains('~') && there() && self.guard.link_leaves(&path))
+        // A new file can have a `~` in its name too, and the host matches
+        // other letters by rules of its own.
+        let there = || std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
+        let other_name = part.contains('~') || !part.is_ascii();
+        let hidden = self.guard.is_hidden_link(&path)
+            || (other_name && there() && self.guard.link_leaves(&path));
+        if hidden {
+            self.guard.link_asked_for(&path);
+        }
+        hidden
     }
 
     /// Keep `line`, a warning about a host folder a call couldn't list or

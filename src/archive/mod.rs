@@ -713,6 +713,7 @@ pub fn open_variant(path: &Path, variant: Option<&str>) -> Result<Stack, String>
         if chain.contains(&parent) {
             return Err(format!("{}: the parent archives go round in a circle", path.display()));
         }
+        crate::beside::read(&parent)?;
         if !hostfs::is_file(&parent) {
             return Err(format!("the parent archive {} isn't there", parent.display()));
         }
@@ -725,7 +726,7 @@ pub fn open_variant(path: &Path, variant: Option<&str>) -> Result<Stack, String>
     // (its setup's configuration files, DOS.YML).
     let mut stack = Stack { layers: Vec::new(), patched: BTreeMap::new(), hidden: Vec::new(), notes: RefCell::default() };
     let mut pairs = Vec::new();
-    let doscs: Vec<Option<PathBuf>> = chain.iter().map(|archive| dosc_of(archive)).collect();
+    let doscs: Vec<Option<PathBuf>> = chain.iter().map(|archive| dosc_to_open(archive)).collect();
     // The launch configuration's folders on top, each patching its own
     // game; they are layers numbered from the archives' after them.
     let variant_layers: Vec<(PathBuf, usize)> = match variant {
@@ -774,6 +775,11 @@ pub fn dosc_of(path: &Path) -> Option<PathBuf> {
     })
 }
 
+/// `dosc_of`, if it may be read (beside.rs).
+fn dosc_to_open(path: &Path) -> Option<PathBuf> {
+    dosc_of(path).filter(|dosc| crate::beside::read(dosc).is_ok())
+}
+
 /// The archive a .dosc goes over: the .dosz (or .zip) with its name.
 pub fn dosz_of(dosc: &Path) -> Option<PathBuf> {
     let stem = dosc.file_stem()?.to_string_lossy().to_lowercase();
@@ -790,6 +796,7 @@ pub fn dosz_of(dosc: &Path) -> Option<PathBuf> {
 /// (its parents, its .dosc), in the order they apply: each one's keys over
 /// the ones before.
 pub fn dos_yml(path: &Path, variant: Option<&str>) -> Vec<String> {
+    let _opening = crate::beside::Opening::as_around();
     let Ok(stack) = open_variant(path, variant) else { return Vec::new() };
     stack
         .layers
@@ -807,15 +814,17 @@ pub fn dos_yml(path: &Path, variant: Option<&str>) -> Vec<String> {
 /// (and of its parents) have: their `[...]` folders' names, the child's
 /// first.
 pub fn variants(path: &Path) -> Vec<String> {
+    let _opening = crate::beside::Opening::as_around();
     let mut chain = vec![path.to_path_buf()];
     while let Ok(Some(parent)) = parent_of(chain.last().expect("an archive")) {
-        if chain.contains(&parent) || !hostfs::is_file(&parent) {
+        let read = !chain.contains(&parent) && crate::beside::read(&parent).is_ok();
+        if !read || !hostfs::is_file(&parent) {
             break;
         }
         chain.push(parent);
     }
     let mut names: Vec<String> = Vec::new();
-    for dosc in chain.iter().filter_map(|a| dosc_of(a)) {
+    for dosc in chain.iter().filter_map(|a| dosc_to_open(a)) {
         let Ok(mut file) = hostfs::File::open(&dosc) else { continue };
         let Ok(entries) = zip::central_directory(&mut file) else { continue };
         for entry in entries {

@@ -468,6 +468,10 @@ pub fn parse_mount_tokens(tokens: &[String], paths: &PathContext) -> Result<Moun
     if tokens.iter().any(|t| matches!(t.to_ascii_lowercase().as_str(), "/?" | "-?" | "-h" | "--help")) {
         return Ok(MountCmd::Help);
     }
+    // Only rust-dos itself names a drive's own view (`hostfs::add_layer`).
+    if let Some(own) = tokens.iter().find(|word| hostfs::is_layer(Path::new(word))) {
+        return Err(format!("{own} isn't a host path"));
+    }
     let mut args = parse_arguments(tokens)?;
     // MOUNT -u d, or MOUNT d -u.
     if args.unmount {

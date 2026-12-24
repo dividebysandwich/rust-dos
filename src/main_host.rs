@@ -130,10 +130,10 @@ impl MainHost<'_, '_> {
         }
         let games = self.saved.file.as_deref().and_then(|f| games_dir(Some(f)));
         let saves = games.map(|games| games::saves_dir(&games));
-        if let Some(saves) = &saves {
-            games::overlay_drives(&mut prepared, id, saves)?;
-        }
-        let saves = saves.map(|saves| saves.join(id));
+        let game_saves = match &saves {
+            Some(saves) => games::overlay_drives(&mut prepared, id, saves)?,
+            None => None,
+        };
         for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
             let warning =
                 format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
@@ -151,7 +151,6 @@ impl MainHost<'_, '_> {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        let game_saves = saves.filter(|_| prepared.saves_lock.is_some());
         let failed = games::mount_profile_drives(self.cpu, &prepared.drives, game_saves);
         self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
@@ -570,7 +569,7 @@ impl MainHost<'_, '_> {
     fn load_state(&mut self, path: &std::path::Path, header: slots::Header, state: &[u8]) -> Result<slots::Header, String> {
         let (old_settings, old_hardware) = (self.settings.clone(), self.machine.clone());
         // With the memory the state has, which it brings (bus/state.rs).
-        let mut hardware = slots::loaded_settings(&header, self.settings);
+        let mut hardware = slots::loaded_settings(&header, self.settings)?;
         // The speed isn't the machine's hardware: outside deterministic
         // mode the machine goes on at the speed it runs at (`--cycles`,
         // the configuration's, the last one the window or /api/speed set).

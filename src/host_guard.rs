@@ -67,16 +67,27 @@ struct Given {
     /// What was mounted before: a batch file that changes disks unmounts
     /// first.
     before: Vec<Root>,
+    /// What the game that runs can mount without having had it: the disks
+    /// that its BOOT lines name.
+    starts: Vec<Root>,
     /// The game that runs, if its changes are kept in its saves.
     saves: Option<Saves>,
     /// The links that weren't followed, each told of once.
     links: BTreeSet<PathBuf>,
     notes: Vec<String>,
+    /// Those that were asked for by name, and what to tell the player of
+    /// them.
+    asked: BTreeSet<PathBuf>,
+    asked_notes: Vec<(String, String)>,
 }
 
 impl Given {
     fn roots(&self) -> impl Iterator<Item = &Root> {
-        self.mounted.values().flatten().chain(&self.before)
+        self.mounted.values().flatten().chain(self.unmounted())
+    }
+
+    fn unmounted(&self) -> impl Iterator<Item = &Root> {
+        self.before.iter().chain(&self.starts)
     }
 
     /// Keep `roots`, no longer mounted: what is in them was mounted that
@@ -95,6 +106,7 @@ impl Given {
 pub struct Rights {
     mounted: BTreeMap<u8, Vec<Root>>,
     before: Vec<Root>,
+    starts: Vec<Root>,
 }
 
 /// What the machine was given, shared by its drives.
@@ -111,7 +123,7 @@ impl HostGuard {
         let guard = Self::default();
         guard.set_anywhere(crate::config::host_code().guest_mounts_anywhere);
         for spec in drives {
-            guard.mounted(spec.drive, &spec.path, &spec.opts);
+            guard.mounted(spec.drive, &spec.path, &spec.opts, &[]);
         }
         guard
     }
@@ -153,20 +165,42 @@ impl HostGuard {
             let rest = path.strip_prefix(root).ok()?;
             Some((drive.clone(), rest.to_path_buf()))
         };
-        // By its place in the game, which can move. A `+` of the folder's
-        // own is two.
-        if let Some((mut name, rest)) = saves.drives.iter().find_map(inside) {
-            for part in rest.components() {
-                let part = part.as_os_str().to_string_lossy();
-                name = format!("{name}+{}", part.replace('+', "++"));
-            }
-            return Some(saves.mounts.join(name));
+        // By its place in the game, which can move, or as a system in an
+        // `os` folder by its whole path.
+        let (drive, rest) =
+            saves.drives.iter().find_map(inside).unwrap_or(("os".to_string(), path.clone()));
+        let mut hash = Sha256::new().chain_update(&drive);
+        for part in rest.components() {
+            let part = part.as_os_str().as_encoded_bytes();
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part);
         }
-        // A system in an `os` folder.
-        let name = path.file_name()?.to_string_lossy();
-        let hash = Sha256::digest(path.as_os_str().as_encoded_bytes());
-        let hash: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
-        Some(saves.mounts.join(format!("os+{name}+{hash}")))
+        let hash: String = hash.finalize()[..8].iter().map(|b| format!("{b:02x}")).collect();
+        // Its name is for who looks into the folder.
+        let name = rest.file_name().map(|name| name.to_string_lossy().into_owned());
+        let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+        let name: String = name.unwrap_or_default().chars().filter(plain).take(24).collect();
+        Some(saves.mounts.join(format!("{drive}-{name}-{hash}")))
+    }
+
+    /// The changes to the image `path` that a run from before the game kept
+    /// them in `dir` made beside it, copied there once.
+    fn bring_changes(&self, path: &Path, dir: &Path) {
+        let beside = crate::diskdelta::beside(path);
+        let Some(name) = beside.file_name().filter(|_| hostfs::is_file(&beside)) else { return };
+        let to = dir.join(name);
+        if hostfs::exists(&to) || self.need(&beside, Access::Read).is_err() {
+            return;
+        }
+        let part = crate::diskdelta::with_suffix(&to, ".partial");
+        let copied = hostfs::create_dir_all(dir)
+            .and_then(|()| std::fs::copy(&beside, &part))
+            .and_then(|_| hostfs::rename(&part, &to));
+        let shown = crate::mount::display_host_path;
+        crate::diskdelta::note(match copied {
+            Ok(()) => format!("The changes in {} go on in {}", shown(&beside), shown(&to)),
+            Err(e) => format!("{} can't be copied to {}: {e}", shown(&beside), shown(&to)),
+        });
     }
 
     /// The machine is given `path`, which no drive has: a folder with all
@@ -179,8 +213,10 @@ impl HostGuard {
     /// The machine may use what `drives` mount, though they aren't yet.
     pub fn give_drives(&self, drives: &[MountSpec]) {
         for spec in drives {
-            let roots = Self::roots_of(spec.drive, &spec.path, &spec.opts);
-            self.0.borrow_mut().keep(roots);
+            let images = std::iter::once(&spec.path).chain(&spec.opts.more_images);
+            let beside: Vec<_> = images.flat_map(|image| opened_with(image)).collect();
+            let roots = Self::roots_of(spec.drive, &spec.path, &spec.opts, &beside);
+            self.0.borrow_mut().starts.extend(roots);
         }
     }
 
@@ -197,8 +233,8 @@ impl HostGuard {
     }
 
     /// What the machine is given with `path` mounted as `drive` with
-    /// `opts`.
-    fn roots_of(drive: u8, path: &Path, opts: &MountOptions) -> Vec<Root> {
+    /// `opts`, for which the files `beside` it were opened (beside.rs).
+    fn roots_of(drive: u8, path: &Path, opts: &MountOptions, beside: &[PathBuf]) -> Vec<Root> {
         let mut roots = Vec::new();
         for path in std::iter::once(path).chain(opts.more_images.iter().map(PathBuf::as_path)) {
             let written = || {
@@ -213,19 +249,18 @@ impl HostGuard {
                 () => Access::Image,
             };
             roots.extend(Self::root(path, access, false));
-            // The image goes on needing those, mounted again too.
-            for parent in crate::vhd::parent_paths(path) {
-                roots.extend(Self::root(&parent, Access::Read, false));
-            }
         }
+        // It goes on needing those, mounted again too.
+        roots.extend(beside.iter().filter_map(|file| Self::root(file, Access::Read, false)));
         let overlay = opts.overlay.as_deref();
         roots.extend(overlay.and_then(|dir| Self::root(dir, Access::Write, true)));
         roots
     }
 
-    /// `drive` has `path` mounted now, with `opts`.
-    pub fn mounted(&self, drive: u8, path: &Path, opts: &MountOptions) {
-        let roots = Self::roots_of(drive, path, opts);
+    /// `drive` has `path` mounted now, with `opts` and the files `beside`.
+    /// `DiskController::drive_changed` calls it.
+    pub fn mounted(&self, drive: u8, path: &Path, opts: &MountOptions, beside: &[PathBuf]) {
+        let roots = Self::roots_of(drive, path, opts, beside);
         self.unmounted(drive);
         self.0.borrow_mut().mounted.insert(drive, roots);
     }
@@ -244,6 +279,7 @@ impl HostGuard {
         Rights {
             mounted: given.mounted.clone(),
             before: given.before.clone(),
+            starts: given.starts.clone(),
         }
     }
 
@@ -252,18 +288,37 @@ impl HostGuard {
         let mut given = self.0.borrow_mut();
         given.mounted = rights.mounted;
         given.before = rights.before;
+        given.starts = rights.starts;
     }
 
-    /// What was unmounted since `rights` was taken isn't the machine's any
-    /// more.
-    pub fn forget_since(&self, rights: Rights) {
-        self.0.borrow_mut().before = rights.before;
+    /// What the machine could mount without having it now, for a state:
+    /// the path, the access and whether changes are kept there.
+    pub fn unmounted_roots(&self) -> Vec<(String, u8, bool)> {
+        let of = |root: &Root| Some((root.path.to_str()?.to_string(), root.access as u8, root.overlay));
+        self.0.borrow().unmounted().filter_map(of).collect()
+    }
+
+    /// The machine is another now: besides its drives it has `roots`, of a
+    /// state of this session. For None, of another state, it has what the
+    /// game that runs starts from.
+    pub fn restore_unmounted(&self, roots: Option<&[(String, u8, bool)]>) {
+        let mut given = self.0.borrow_mut();
+        given.before.clear();
+        let Some(roots) = roots else { return };
+        given.starts.clear();
+        let all = [Access::Read, Access::Kept, Access::Image, Access::Write];
+        given.before.extend(roots.iter().filter_map(|(path, access, overlay)| {
+            let access = all.into_iter().find(|&a| a as u8 == *access)?;
+            Some(Root { path: PathBuf::from(path), access, overlay: *overlay })
+        }));
     }
 
     /// The machine has only what is mounted, and no longer what was: DOS
     /// starts, or a game with drives of its own.
     pub fn forget_unmounted(&self) {
-        self.0.borrow_mut().before.clear();
+        let mut given = self.0.borrow_mut();
+        given.before.clear();
+        given.starts.clear();
     }
 
     /// The shares of other computers that the roots are on: the only ones
@@ -295,7 +350,7 @@ impl HostGuard {
             roots.filter(holds).map(|root| root.access).max()
         };
         most(&mut given.mounted.values().flatten())
-            .or_else(|| most(&mut given.before.iter()))
+            .or_else(|| most(&mut given.unmounted()))
             .or_else(|| {
                 // The player's operating systems, which games start by name
                 // and share.
@@ -345,7 +400,8 @@ impl HostGuard {
 
     /// The options that a batch file or a program mounts `path` as `drive`
     /// with, which it asked for as `opts`: what the machine can't write
-    /// elsewhere, it can't write through this drive either.
+    /// elsewhere, it can't write through this drive either. The files that
+    /// the image needs are asked for as it is opened (beside.rs).
     pub fn check_mount(
         &self,
         drive: u8,
@@ -359,11 +415,6 @@ impl HostGuard {
             let found = self.need(image, Access::Read)?;
             access = access.min(found);
             in_image |= found == Access::Image && DiskController::writes_image(drive, image, &opts);
-            // Its data can be in other files.
-            let parents = crate::vhd::parent_paths(image);
-            for file in parents.iter().chain(&crate::cdrom::image::track_files(image)) {
-                self.need(file, Access::Read)?;
-            }
         }
         match &opts.overlay {
             Some(dir) => self.check_overlay(dir)?,
@@ -373,6 +424,9 @@ impl HostGuard {
         if access == Access::Kept && opts.overlay.is_none() && !opts.read_only && !is_cd {
             opts.overlay = self.changes_of(path);
             opts.read_only = opts.overlay.is_none();
+            if let Some(dir) = opts.overlay.as_ref().filter(|_| hostfs::is_file(path)) {
+                self.bring_changes(path, dir);
+            }
         }
         opts.in_place &= access == Access::Write;
         Ok(opts)
@@ -392,9 +446,9 @@ impl HostGuard {
         });
         let here = here.unwrap_or(Access::Read);
         let leaves = |to: &Path| self.access(to).is_none_or(|there| there < here);
-        // One to another computer isn't followed even to look.
-        let to = std::fs::read_link(path).ok();
-        let leaves = match to.filter(|to| hostfs::is_share(to)) {
+        // One to another computer isn't followed even to look, nor is one
+        // that leads to such a link.
+        let leaves = match share_behind(path) {
             Some(share) => leaves(&share),
             None => hostfs::canonicalize(path).map_or(true, |to| leaves(&to)),
         };
@@ -422,6 +476,43 @@ impl HostGuard {
                 .contains(&PathBuf::from(path.to_string_lossy().to_lowercase()))
     }
 
+    /// The machine asked for the link `path`, which isn't followed, by its
+    /// name: the player is told once how to allow it.
+    pub fn link_asked_for(&self, path: &Path) {
+        let mut given = self.0.borrow_mut();
+        if given.asked.len() >= 16 || !given.asked.insert(path.to_path_buf()) {
+            return;
+        }
+        let shown = |path: &Path| {
+            crate::outside_drives::shown(&crate::mount::display_host_path(path))
+        };
+        let to = match share_behind(path) {
+            Some(share) => share,
+            None => match hostfs::canonicalize(path) {
+                Ok(to) if hostfs::is_dir(&to) => to,
+                _ => return,
+            },
+        };
+        let free = (crate::disk::DRIVE_C + 1..crate::disk::DRIVE_Z)
+            .find(|drive| !given.mounted.contains_key(drive));
+        let key = crate::disk::drive_key(free.unwrap_or(crate::disk::DRIVE_C + 1));
+        let file = crate::config::host_code().file;
+        let file = file.map_or("your rust-dos.conf".to_string(), |file| shown(&file));
+        let name = shown(Path::new(path.file_name().unwrap_or_default()));
+        given.asked_notes.push((
+            format!("The folder {name} is a link out of its drive"),
+            format!("To use it, put  {key}={}  under [drives] in {file}", shown(&to)),
+        ));
+    }
+
+    /// What there is to tell of such links since this was last called.
+    pub fn take_asked(&self) -> Vec<(String, String)> {
+        if self.0.borrow().asked_notes.is_empty() {
+            return Vec::new();
+        }
+        std::mem::take(&mut self.0.borrow_mut().asked_notes)
+    }
+
     /// Whether any link isn't followed.
     pub fn hides_links(&self) -> bool {
         !self.0.borrow().links.is_empty()
@@ -434,6 +525,40 @@ impl HostGuard {
         }
         std::mem::take(&mut self.0.borrow_mut().notes)
     }
+}
+
+/// The share of another computer that the link `path` leads to, through
+/// other links too.
+fn share_behind(path: &Path) -> Option<PathBuf> {
+    let mut at = path.to_path_buf();
+    for _ in 0..40 {
+        let mut links = at.ancestors().filter_map(|part| Some((part, std::fs::read_link(part).ok()?)));
+        let (part, to) = links.next()?;
+        let rest = at.strip_prefix(part).ok()?.to_path_buf();
+        at = part.parent().unwrap_or(part).join(to).join(rest);
+        if hostfs::is_share(&at) {
+            return Some(at);
+        }
+    }
+    None
+}
+
+/// The files that the image at `path` is opened with (beside.rs): none for
+/// one that can't be.
+fn opened_with(path: &Path) -> Vec<PathBuf> {
+    let opening = crate::beside::Opening::as_around();
+    if hostfs::is_file(path) || crate::archive::split(path).is_some() {
+        let ext = path.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+        let cd = |ext: &str| crate::diskimage::CD_EXTENSIONS.contains(&ext);
+        let opened = match ext.as_deref().is_some_and(cd) {
+            true => crate::cdrom::image::CdImage::open(path).is_ok(),
+            false => crate::diskimage::open_read_only(path).is_ok(),
+        };
+        if opened {
+            return opening.opened();
+        }
+    }
+    Vec::new()
 }
 
 /// Whether `path`, by the host's own name, is one of the operating systems
@@ -507,13 +632,13 @@ mod tests {
         let dir = scratch("mount");
         let guard = HostGuard::default();
         let opts = MountOptions::default;
-        guard.mounted(2, &dir.join("c"), &opts());
+        guard.mounted(2, &dir.join("c"), &opts(), &[]);
         let read_only = MountOptions {
             read_only: true,
             ..opts()
         };
-        guard.mounted(3, &dir.join("ro"), &read_only);
-        guard.mounted(4, &dir.join("other/a.img"), &opts());
+        guard.mounted(3, &dir.join("ro"), &read_only, &[]);
+        guard.mounted(4, &dir.join("other/a.img"), &opts(), &[]);
         let check = |path: &str, opts| guard.check_mount(5, &dir.join(path), opts);
         assert_eq!(check("c/GAME", opts()), Ok(opts()));
         assert_eq!(check("ro/SUB", opts()), Ok(read_only));
@@ -562,8 +687,8 @@ mod tests {
             ..MountOptions::default()
         };
         let writes = |path: &str| guard.check_write(&dir.join(path)).is_ok();
-        guard.mounted(2, &folder, &MountOptions::default());
-        guard.mounted(3, &folder, &read_only);
+        guard.mounted(2, &folder, &MountOptions::default(), &[]);
+        guard.mounted(3, &folder, &read_only, &[]);
         assert!(writes("c/GAME"), "C: still writes it");
         guard.unmounted(2);
         assert!(!writes("c/GAME"));
@@ -577,7 +702,7 @@ mod tests {
             overlay: Some(dir.join("other")),
             ..MountOptions::default()
         };
-        guard.mounted(2, &folder, &overlay);
+        guard.mounted(2, &folder, &overlay, &[]);
         assert_eq!(guard.access(&dir.join("other")), None);
         assert_eq!(
             guard.check_mount(4, &folder, overlay.clone()),
@@ -588,10 +713,9 @@ mod tests {
     }
 
     /// A floppy's image has no delta file: one that isn't the machine's to
-    /// write is read-only. So is a disc sheet with a track elsewhere no way
-    /// to read it.
+    /// write is read-only.
     #[test]
-    fn an_image_gives_nothing_that_it_only_names() {
+    fn a_floppy_that_isnt_the_machines_is_read_only() {
         let dir = scratch("images");
         let guard = HostGuard::default();
         let floppy = dir.join("other/floppy.img");
@@ -599,41 +723,6 @@ mod tests {
         guard.give(&floppy, Access::Image);
         let checked = guard.check_mount(0, &floppy, MountOptions::default());
         assert!(checked.unwrap().read_only);
-
-        guard.mounted(2, &dir.join("c"), &MountOptions::default());
-        fs::write(dir.join("other/track.bin"), vec![0; 2352]).unwrap();
-        let sheet = "FILE \"track.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
-        fs::write(dir.join("c/disc.cue"), sheet).unwrap();
-        let (to, link) = (dir.join("other/track.bin"), dir.join("c/track.bin"));
-        #[cfg(unix)]
-        let linked = std::os::unix::fs::symlink(to, link).is_ok();
-        // Without the right to make links, there is nothing to test.
-        #[cfg(windows)]
-        let linked = std::os::windows::fs::symlink_file(to, link).is_ok();
-        if linked {
-            let disc = guard.check_mount(3, &dir.join("c/disc.cue"), MountOptions::default());
-            assert!(disc.unwrap_err().ends_with(OUTSIDE));
-        }
-    }
-
-    /// An image in an archive can take its data from one outside too.
-    #[test]
-    fn an_image_in_an_archive_names_its_parent_too() {
-        let dir = scratch("archived");
-        let image = |parent: &str| crate::vhd::make_differencing(4 << 20, 1 << 20, [1; 16], parent);
-        let base = dir.join("other/base.vhd");
-        fs::write(&base, image("none.vhd")).unwrap();
-        let disk = image(&base.display().to_string());
-        let zip = rust_dos_zip::tests::zip(&[("disk.vhd", &disk, false)]);
-        fs::write(dir.join("c/GAME.zip"), zip).unwrap();
-        let guard = HostGuard::default();
-        guard.mounted(2, &dir.join("c"), &MountOptions::default());
-        let inside = dir.join("c/GAME.zip/disk.vhd");
-        let checked = guard.check_mount(3, &inside, MountOptions::default());
-        assert!(checked.unwrap_err().ends_with(OUTSIDE));
-        guard.mounted(4, &base, &MountOptions::default());
-        let checked = guard.check_mount(3, &inside, MountOptions::default());
-        assert!(checked.is_ok());
     }
 
     /// A game's batch file mounts folders of a drive whose changes are kept
@@ -648,7 +737,7 @@ mod tests {
             overlay,
             ..MountOptions::default()
         };
-        guard.mounted(2, &dir.join("c"), &kept);
+        guard.mounted(2, &dir.join("c"), &kept, &[]);
         let mount = |drive| {
             let checked = guard.check_mount(drive, &dir.join("c/GAME"), MountOptions::default());
             checked.unwrap()
@@ -657,7 +746,10 @@ mod tests {
         guard.keep_changes_in(Some(dir.join("other")));
         let first = mount(0);
         assert!(!first.read_only);
-        assert_eq!(first.overlay, Some(dir.join("other/mounts/C+GAME")));
+        let place = first.overlay.clone().unwrap();
+        let name = place.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(place.parent(), Some(dir.join("other/mounts").as_path()));
+        assert!(name.starts_with("C-GAME-"), "{name}");
         assert_eq!(mount(1), first);
         // No two folders have one place, and none is outside `mounts`.
         fs::create_dir_all(dir.join("c/A/B")).unwrap();
@@ -665,9 +757,6 @@ mod tests {
         let of = |path: &str| guard.changes_of(&dir.join(path)).unwrap();
         assert_ne!(of("c/A/B"), of("c/A+B"));
         assert_eq!(of("c/A/../GAME"), of("c/GAME"));
-        guard.mounted(2, &dir.join("c/A"), &kept);
-        assert_ne!(of("c/A/B"), dir.join("other/mounts/C+B"));
-        guard.mounted(2, &dir.join("c"), &kept);
         for path in ["c", "c/A/..", "ro", "ro/../other", "c/A/B/../../.."] {
             let place = of(path);
             assert_eq!(place.parent(), Some(dir.join("other/mounts").as_path()));

@@ -481,6 +481,10 @@ fn copy_out(volume: &FatVolume, entry: &Entry, target: &Path) -> Result<(), Stri
                 .unwrap_or_default()
         ))
     };
+    if !direct {
+        // One left there can be a link.
+        let _ = fs::remove_file(&partial);
+    }
     let result = (|| {
         let mut out = fs::File::create(&partial).map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; COPY_CHUNK];

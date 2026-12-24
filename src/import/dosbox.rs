@@ -275,6 +275,7 @@ fn shown(path: &Path) -> String {
 /// changes to the image at `system`: a game's install in the system, as
 /// its package's `automount/c.vhd`.
 fn changes_to(child: &Path, system: &Path) -> Result<(), String> {
+    let _opening = crate::beside::Opening::as_around();
     let (file, _, _layer) = crate::diskimage::open_file_read_only(child)?;
     let Some((_, Some(parent))) = crate::vhd::ids(&file) else {
         return Err("it isn't a differencing VHD image, the changes to the system's".to_string());

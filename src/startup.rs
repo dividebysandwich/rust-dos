@@ -571,9 +571,8 @@ pub(crate) fn game_to_launch(
             // Those that the command line allows aren't left out.
             let allowed = asked.as_ref().filter(|_| args.allow_outside_drives);
             let is_allowed = |warning: &str| {
-                let names = allowed.iter().flat_map(|asked| &asked.drives);
-                let mut names = names.map(|drive| drive.name.trim_end_matches(':'));
-                names.any(|name| warning.starts_with(&format!("{}drive {name} is ", config::LEFT_OUT)))
+                let mut drives = allowed.iter().flat_map(|asked| &asked.drives);
+                drives.any(|drive| drive.is_told_by(warning))
             };
             for warning in warnings.iter().filter(|warning| !is_allowed(warning)) {
                 println!("  {}", shown(warning));

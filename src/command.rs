@@ -1634,9 +1634,8 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
     if cpu.actor == Actor::Host {
         return Ok(spec);
     }
-    let asked = crate::mount::mount_spec_value(&spec, None);
     let asked_read_only = spec.opts.read_only || spec.opts.kind == DriveKind::CdRom;
-    let refused = match cpu.bus.disk.guard.check_mount(spec.drive, &spec.path, spec.opts) {
+    match cpu.bus.disk.guard.check_mount(spec.drive, &spec.path, spec.opts.clone()) {
         Ok(opts) => {
             if opts.read_only && !asked_read_only {
                 let name = drive_name(spec.drive);
@@ -1645,16 +1644,29 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
                     &format!("Drive {name} is read-only: -overlay DIR keeps changes in DIR\r\n"),
                 );
             }
-            return Ok(MountSpec { opts, ..spec });
+            Ok(MountSpec { opts, ..spec })
         }
-        Err(e) if e.ends_with(OUTSIDE) => e,
-        Err(e) => return Err(e),
-    };
+        Err(e) => Err(not_mounted(cpu, &spec, e)),
+    }
+}
+
+/// What to tell where `spec` of a batch file or a program can't be mounted
+/// for `refused`: how the player allows it, if it is outside.
+pub(crate) fn not_mounted(cpu: &mut Cpu, spec: &MountSpec, refused: String) -> String {
+    if cpu.actor == Actor::Host || !refused.ends_with(OUTSIDE) {
+        return refused;
+    }
+    let asked = crate::mount::mount_spec_value(spec, None);
     cpu.bus.log_string(&format!("[DISK] Not mounted: {refused}"));
     // Any program can write that file. Its messages scroll away as DOS
     // starts: the player is told over the picture too.
     if cpu.batch.runs_autoexec_bat() {
-        cpu.startup.refused.push(spec.path);
+        cpu.startup.refused.push(spec.path.clone());
+        // With a line for a folder that isn't there, the next start fails.
+        if !crate::hostfs::is_share(&spec.path) && !crate::hostfs::exists(&spec.path) {
+            let path = crate::outside_drives::shown(&display_host_path(&spec.path));
+            return format!("{path} isn't there");
+        }
         let line = format!("{}={asked}", crate::disk::drive_key(spec.drive));
         let line = crate::outside_drives::shown(&line);
         let file = crate::config::host_code().file;
@@ -1664,13 +1676,13 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
             format!("If that line is yours, put  {line}  under [drives] in {file}"),
         ));
         let window = settings_window(cpu);
-        return Err(format!(
+        return format!(
             "{refused}.\r\nIf that line is yours, put this one under [drives] in\r\n{file}:\r\n\
              {line}\r\nOr mount it in {window} under Drives,\r\n\
              where F2 keeps it for the next start"
-        ));
+        );
     }
-    Err(format!("{refused}.\r\n{}", other_folders(cpu)))
+    format!("{refused}.\r\n{}", other_folders(cpu))
 }
 
 /// The settings window, with the key that opens it.
@@ -1701,7 +1713,7 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
     // and anything the empty C: REMOUNT leaves.
     let replace = spec.drive == DRIVE_C
         && (spec.path.is_file() || cpu.bus.disk.drive_kind(DRIVE_C) == Some(DriveKind::Virtual));
-    match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace) {
+    match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
         Ok(path) => {
             let kind = cpu.bus.disk.drive_kind(spec.drive).map_or("", DriveKind::name);
             let count = cpu.bus.disk.drive_info(spec.drive).map_or(0, |info| info.images.len());
@@ -1715,6 +1727,7 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             print_host_text(cpu, &msg);
         }
         Err(e) => {
+            let e = not_mounted(cpu, &spec, e);
             print_host_text(cpu, &format!("{}\r\n", e));
             if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
                 print_string(
@@ -1738,12 +1751,15 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
         Ok(spec) => spec,
         Err(e) => return print_host_text(cpu, &format!("{}\r\n", e)),
     };
-    match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
+    match cpu.bus.mount_drive(drive, &spec.path, spec.opts.clone(), true) {
         Ok(_) => {
             let dir = display_host_path(&dir);
             print_host_text(cpu, &format!("Drive {}'s changes go to {}\r\n", drive_name(drive), dir))
         }
-        Err(e) => print_host_text(cpu, &format!("{}\r\n", e)),
+        Err(e) => {
+            let e = not_mounted(cpu, &spec, e);
+            print_host_text(cpu, &format!("{}\r\n", e))
+        }
     }
 }
 

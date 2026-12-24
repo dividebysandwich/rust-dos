@@ -137,6 +137,10 @@ fn rewrite_value(
         Some(relative(dir, &resolved).display().to_string())
     };
     match (section, key) {
+        (Section::Game, "parents") => {
+            let of_path = |path: &str| rebase(path).unwrap_or_else(|| path.to_string());
+            return Some(value.split('|').map(of_path).collect::<Vec<_>>().join("|"));
+        }
         (Section::Drives, _) => {
             mount::parse_drive_name(key)?;
             return mount::map_paths(value, rebase);

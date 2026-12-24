@@ -15,6 +15,7 @@ pub mod autospeed;
 pub mod aweutil;
 pub use rust_dos_soundblaster::awe32;
 pub mod batch;
+pub mod beside;
 pub mod bios;
 pub mod boot;
 pub mod boot_command;

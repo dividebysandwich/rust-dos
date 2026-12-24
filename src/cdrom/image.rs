@@ -431,6 +431,7 @@ impl CdImage {
         let mut next = 0u32;
         for cue_file in &sheet.files {
             let file_path = find_file(dir, &cue_file.name)?;
+            crate::beside::read(&file_path)?;
             let backing = Backing::open(&file_path, cue_file.format)?;
             let file = image.files.len();
             // Sector of the disc where this file's sector 0 is, moved on by
@@ -516,6 +517,7 @@ impl CdImage {
         let mut files = Vec::new();
         for block in &disc.blocks {
             let found = find_file(dir, &block.file)?;
+            crate::beside::read(&found)?;
             let file = match paths.iter().position(|p| *p == found) {
                 Some(file) => file,
                 None => {
@@ -624,6 +626,7 @@ impl CdImage {
             return Err(error("it has no tracks".into()));
         }
         image.dpm = bwa_file(path)
+            .filter(|p| crate::beside::read(p).is_ok())
             .and_then(|p| hostfs::read(p).ok())
             .and_then(|d| b6t::parse_bwa(&d))
             .or(disc.dpm);
@@ -653,6 +656,7 @@ impl CdImage {
         for session in &disc.sessions {
             for (i, t) in session.tracks.iter().enumerate() {
                 let found = mds_data_file(path, &t.file)?;
+                crate::beside::read(&found)?;
                 let file = match paths.iter().position(|p| *p == found) {
                     Some(file) => file,
                     None => {
@@ -754,7 +758,9 @@ impl CdImage {
         let stride = track.mode.sector_size();
         let shown = crate::mount::display_host_path;
         for path in lead_file_paths(&self.path, files) {
-            let backing = match Backing::open(&path, FileFormat::Binary) {
+            let opened = crate::beside::read(&path)
+                .and_then(|()| Backing::open(&path, FileFormat::Binary));
+            let backing = match opened {
                 Ok(b) => b,
                 Err(e) => {
                     self.notes.push(format!(
@@ -1628,11 +1634,13 @@ fn sub_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec<
 /// `SubFile::open` takes as the subchannel of the disc of `tracks`.
 fn sub_file(named: &[PathBuf], tracks: &[Track]) -> SubLookup {
     let mut refused = Vec::new();
-    let found = named.iter().find_map(|path| {
-        SubFile::open(path, tracks)
+    let mut open = |path: &PathBuf| {
+        crate::beside::read(path)
+            .and_then(|()| SubFile::open(path, tracks))
             .map_err(|why| refused.push((path.clone(), why)))
             .ok()
-    });
+    };
+    let found = named.iter().find_map(|path| crate::beside::if_taken(|| open(path)));
     SubLookup { found, refused }
 }
 

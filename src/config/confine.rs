@@ -201,7 +201,9 @@ fn check(
         homes.iter().any(leads_out).then(|| value.to_string())
     };
     // BOOT mounts the images it names.
-    let drives = super::parse(text, base, home).drives;
+    // It takes a file on a drive first, if that drive isn't left out.
+    let mut drives = super::parse(text, base, home).drives;
+    drives.retain(|spec| allowed.contains(spec) || spec_outside(spec, kept_apart).is_none());
     let boot_outside = |line: &str| {
         let specs = crate::boot_command::images_named([line], &drives);
         let spec = specs.first().filter(|spec| !allowed.contains(spec))?;
@@ -466,7 +468,7 @@ pub fn is_inside(root: &Path, path: &Path) -> bool {
 
 /// The host's own name of `path`: the part of it that exists as the host
 /// resolves it, and the rest as it is. None where that rest goes up
-/// again, or it depends on a drive's current folder.
+/// again, a link leads nowhere, or it depends on a drive's current folder.
 pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
     if hostfs::has_scheme(path) {
         // The front end's paths have no links to follow.
@@ -485,6 +487,10 @@ pub(crate) fn resolved(path: &Path) -> Option<PathBuf> {
         if let Ok(mut found) = std::fs::canonicalize(there) {
             found.extend(rest.iter().rev());
             return Some(found);
+        }
+        // A link to nowhere: writing to it would make what it names.
+        if std::fs::symlink_metadata(there).is_ok_and(|m| m.file_type().is_symlink()) {
+            return None;
         }
         // A `..` here comes after a name that isn't there.
         let Some(parent) = there.parent() else {

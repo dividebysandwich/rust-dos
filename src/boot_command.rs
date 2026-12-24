@@ -94,7 +94,12 @@ pub(crate) fn images_named<'a>(
             return None;
         };
         let whole = |path: &PathBuf| path.is_absolute() && on_a_drive(path) != Some(true);
-        let mut images = images.into_iter().map(PathBuf::from).filter(whole);
+        let home = crate::hostdirs::home_dir();
+        let host = |word: String| match word.starts_with('~') {
+            true => crate::mount::expand_host_path(&word, Path::new(""), home.as_deref()),
+            false => PathBuf::from(word),
+        };
+        let mut images = images.into_iter().map(host).filter(whole);
         let path = images.next()?;
         let opts = MountOptions {
             more_images: images.collect(),
@@ -187,7 +192,8 @@ fn mount_as(cpu: &mut Cpu, drive: u8, images: &[String]) -> Result<(), String> {
         return Err(e);
     }
     let replace = spec.path.is_file() && cpu.bus.disk.drive_kind(drive) != Some(DriveKind::Virtual);
-    cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace).map(|_| ())
+    let mounted = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace);
+    mounted.map(|_| ()).map_err(|e| crate::command::not_mounted(cpu, &spec, e))
 }
 
 #[cfg(test)]

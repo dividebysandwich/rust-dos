@@ -547,6 +547,23 @@ pub fn prepare_with_launcher(
             return Err(format!("{id} doesn't start: {why}"));
         }
     }
+    let mut boot_images = boots_of(&own);
+    if own.game_checked.is_some() {
+        // A DOS path can be one of the host's once the game deleted the
+        // file, and nobody was asked about that one.
+        let seen: Vec<_> = own.game_parents.iter().filter_map(|p| config::resolved(p)).collect();
+        let was_seen = |path: &PathBuf| config::resolved(path).is_some_and(|p| seen.contains(&p));
+        boot_images.retain(|spec| {
+            let images = std::iter::once(&spec.path).chain(&spec.opts.more_images).cloned();
+            let Some(new) = images.chain(far_parents(spec)).find(|path| !was_seen(path)) else {
+                return true;
+            };
+            let new = crate::mount::display_host_path(&new);
+            let what = "wasn't there as the game was imported (import it again to use it)";
+            warnings.push(format!("{}the image of BOOT is {new}, which {what}", config::LEFT_OUT));
+            false
+        });
+    }
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -574,9 +591,8 @@ pub fn prepare_with_launcher(
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
     let registry = hostfs::read(reg).ok().map(|bytes| crate::dosstr::from_bytes(&bytes));
-    let lines = own.autoexec.iter().map(String::as_str);
     Ok(Prepared {
-        boots: crate::boot_command::images_named(lines, &own.drives),
+        boots: boot_images,
         launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
         base: base.clone(),
@@ -758,9 +774,24 @@ pub(crate) fn mark_checked(text: &str, dir: &Path, home: Option<&Path>) -> Strin
     let text = config::without_game_keys(text, &IMPORT_MARKS);
     let text = set_game_value(&text, "source", source);
     let text = set_game_value(&text, "checked", source);
-    let drives = config::parse(&text, dir, home).drives;
-    let far: Vec<PathBuf> = drives.iter().flat_map(far_parents).collect();
+    let own = config::parse(&text, dir, home);
+    let boots = boots_of(&own);
+    let mut far: Vec<PathBuf> = own.drives.iter().chain(&boots).flat_map(far_parents).collect();
+    far.extend(images_of(&boots));
     set_parents(&text, &far)
+}
+
+/// The images of the host that the profile `own` boots.
+fn boots_of(own: &config::Config) -> Vec<MountSpec> {
+    crate::boot_command::images_named(own.autoexec.iter().map(String::as_str), &own.drives)
+}
+
+fn images_of(specs: &[MountSpec]) -> impl Iterator<Item = PathBuf> + '_ {
+    let of_spec = |spec: &MountSpec| {
+        let first = std::iter::once(spec.path.clone());
+        first.chain(spec.opts.more_images.clone()).collect::<Vec<_>>()
+    };
+    specs.iter().flat_map(of_spec)
 }
 
 fn set_parents(text: &str, parents: &[PathBuf]) -> String {
@@ -939,11 +970,18 @@ pub fn saves_dir(games: &Path) -> PathBuf {
 /// each that is a host directory or disk image, unless it has one or is
 /// read-only. The saves are held while the game plays (`SavesLock`): an
 /// error if another rust-dos plays it.
-pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result<(), String> {
-    if set_saves_overlays(prepared, id, saves) {
-        prepared.saves_lock = lock_saves(&saves.join(id))?;
+/// Gives the game's folder there, if a drive keeps its changes in it.
+pub fn overlay_drives(
+    prepared: &mut Prepared,
+    id: &str,
+    saves: &Path,
+) -> Result<Option<PathBuf>, String> {
+    if !set_saves_overlays(prepared, id, saves) {
+        return Ok(None);
     }
-    Ok(())
+    let folder = saves.join(id);
+    prepared.saves_lock = lock_saves(&folder)?;
+    Ok(Some(folder))
 }
 
 /// What `overlay_drives` does to the drives, without holding the saves
@@ -1321,6 +1359,7 @@ fn package_entry(package: &Path, name: &str) -> Option<String> {
     let names: Vec<String> = if hostfs::is_dir(package) {
         hostfs::read_dir(package).ok()?.into_iter().map(|e| e.name.to_string_lossy().into_owned()).collect()
     } else {
+        let _opening = crate::beside::Opening::as_around();
         let mut names: Vec<String> = crate::archive::open(package).ok()?.files();
         // A folder of it, by the files in it.
         for file in names.clone() {
@@ -1388,6 +1427,7 @@ pub fn package_extras(root: &Path) -> Vec<crate::manuals::Manual> {
         hostfs::read_dir(root.join(&extras)).into_iter().flatten().filter(|e| !e.is_dir).map(|e| e.path).collect()
     } else {
         let prefix = format!("{}/", extras);
+        let _opening = crate::beside::Opening::as_around();
         crate::archive::open(root)
             .map(|a| a.files())
             .unwrap_or_default()
@@ -1565,7 +1605,9 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
             }
         }
     }
-    allow_kept(dir, config::parse(&text, dir, None).drives);
+    let kept = config::parse(&text, dir, None);
+    let boots = boots_of(&kept);
+    allow_kept(dir, kept.drives.into_iter().chain(boots).collect());
     let text = config::output_text(dir, with_uuid(&text));
     let remade = remade.map(|(id, _)| id);
     // Its profile made before, or neither a profile nor a folder there
@@ -1597,6 +1639,7 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
     let is_archive = !hostfs::is_dir(&package);
     let variants = if is_archive { crate::archive::variants(&package) } else { Vec::new() };
     let files: Vec<String> = if is_archive {
+        let _opening = crate::beside::Opening::as_around();
         crate::archive::open_variant(&package, variant)?.files()
     } else {
         hostfs::read_dir(&package)
@@ -1868,13 +1911,17 @@ pub fn variant_profile(
     let source = own.game_source.clone().unwrap_or_default();
     let made = package_profile(package, &source, Some(variant), own.game_os.as_deref())?.0;
     let beside = images_beside(package);
-    let confined = config::confine_but(&made, dir, package, &beside, &own.drives, None);
+    let allowed: Vec<MountSpec> = own.drives.iter().cloned().chain(boots_of(&own)).collect();
+    let confined = config::confine_but(&made, dir, package, &beside, &allowed, None);
     let note = |note| {
         format!("{note}; its line under [drives] in the game's profile lets {variant} use it")
     };
     // Made at each start: what the game wrote since its import counts for
     // nothing.
-    let text = set_parents(&mark_checked(&confined.text, dir, None), &own.game_parents);
+    let text = mark_checked(&confined.text, dir, None);
+    let mut seen = own.game_parents.clone();
+    seen.extend(images_of(&boots_of(&config::parse(&text, dir, None))));
+    let text = set_parents(&text, &seen);
     Ok((
         text,
         confined.notes.into_iter().map(note).collect(),
@@ -1916,7 +1963,10 @@ impl SourceParts {
         // any: a profile made before one was added, renamed or taken away is
         // made again.
         let files = match is_archive {
-            true => crate::archive::open_variant(package, None).map(|s| s.files()),
+            true => {
+                let _opening = crate::beside::Opening::as_around();
+                crate::archive::open_variant(package, None).map(|s| s.files())
+            }
             false => Ok(Vec::new()),
         };
         let candidates = loose_candidates(package, is_archive, &files.unwrap_or_default());

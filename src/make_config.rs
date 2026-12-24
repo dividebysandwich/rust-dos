@@ -224,6 +224,7 @@ struct DiscFiles {
 
 impl DiscFiles {
     fn open(disc: &Path) -> Result<DiscFiles, String> {
+        let _opening = crate::beside::Opening::as_around();
         let image = CdImage::open(disc)?;
         let volume = iso9660::read_volume(&image)?;
         Ok(DiscFiles { image, volume })

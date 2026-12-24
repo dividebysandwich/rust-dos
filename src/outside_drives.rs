@@ -32,6 +32,17 @@ pub struct OutsideDrive {
     pub writes: bool,
 }
 
+impl OutsideDrive {
+    /// Whether `warning` of the import says that this one is left out.
+    pub fn is_told_by(&self, warning: &str) -> bool {
+        let what = match config::is_boot(&self.line) {
+            true => "the image of BOOT".to_string(),
+            false => format!("drive {}", self.name.trim_end_matches(':')),
+        };
+        warning.starts_with(&format!("{}{what} is ", config::LEFT_OUT))
+    }
+}
+
 impl OutsideDrives {
     /// The one among them without which the game doesn't start, as a
     /// message names it.

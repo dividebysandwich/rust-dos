@@ -1,7 +1,7 @@
 //! A whole machine's state: the CPU's section, then the bus's (bus/state.rs),
 //! in the order they are read back.
 
-use super::{Reader, Result, State, Writer};
+use super::{Reader, Result, State, Writer, owners};
 use crate::cpu::Cpu;
 use std::sync::OnceLock;
 
@@ -57,6 +57,7 @@ fn write(cpu: &Cpu, w: &mut Writer) {
     w.section(b"RC  ", RC_VERSION, |w| cpu.rc_resume.save(w));
     w.section(b"CRLF", CRLF_VERSION, |w| cpu.batch.crlf.save(w));
     w.section(b"ANSI", ANSI_VERSION, |w| cpu.ansi.save(w));
+    owners::save(cpu, w);
 }
 
 /// Load a state `save` wrote into the machine, between batches. A state
@@ -81,6 +82,7 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
         cpu.bus.disk.held_discs = discs;
+        cpu.bus.disk.owners_from_state = None;
         // And the machine's own state is no one else's.
         cpu.bus.disk.foreign_state = false;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
@@ -93,7 +95,15 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.programs.running = u32::from(!cpu.program.is_empty());
         cpu.ended_itself = false;
         cpu.client_aborted = false;
-        cpu.guest_runs();
+        // A line that waits in someone else's state sets nothing that a
+        // batch file can't.
+        if let Some(crate::shell::ShellWait::Settings { requests, .. }) = &mut cpu.shell_wait
+            && cpu.actor == crate::host_guard::Actor::Guest
+        {
+            requests.retain(|(section, key, value)| {
+                crate::config::guest_may_set(section, key, value)
+            });
+        }
     }
     cpu.forget_caches();
     cpu.bus.after_load();
@@ -126,6 +136,9 @@ pub fn roll_back(cpu: &mut Cpu, hardware: &mut crate::hardware::Hardware, old: &
 
 fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
     let mut r = Reader::new(data);
+    // Before the drives and the files that are opened by it.
+    let owners = owners::find(data);
+    cpu.bus.disk.owners_from_state = owners.clone();
     let lost = cpu.bus.load_state(&mut r)?;
     cpu.load(&mut r.section_of(b"CPU ", &CPU_LOADS)?)?;
     // A state from before the record was saved has none: its variables count as the guest's.
@@ -181,6 +194,21 @@ fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
     } else {
         cpu.ansi = Default::default();
     }
+    if r.next_is(owners::TAG) {
+        owners::skip(&mut r)?;
+    }
+    // In a state of this session the player is still at the prompt, and in
+    // any other a program may have run.
+    match owners.filter(|owners| owners.ours) {
+        Some(owners) => {
+            cpu.guest_ran = owners.guest_ran;
+            cpu.actor = match owners.guest_acts {
+                true => crate::host_guard::Actor::Guest,
+                false => crate::host_guard::Actor::Host,
+            };
+        }
+        None => cpu.guest_runs(),
+    }
     // Less than a section's header left: a state cut short.
     if !r.is_empty() && r.take(10).is_err() {
         return Err(super::StateError::Truncated);
@@ -212,6 +240,7 @@ pub fn reload(cpu: &mut Cpu) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::owners::as_another_session;
     use super::*;
     use std::path::Path;
 
@@ -309,7 +338,7 @@ mod tests {
             cpu.bus.mount_drive(4, &dir.join(folder), options, false).unwrap();
             cpu
         };
-        let (state, _) = save_parts(&machine("other"));
+        let state = as_another_session(|| save(&machine("other")));
         let mut cpu = machine("mine");
         // Mounted, but not the machine's to mount again.
         cpu.bus.disk.guard = Default::default();
@@ -370,7 +399,7 @@ mod tests {
             (&["other"], false),
             (&["c", "other"], false),
         ] {
-            let state = save(&machine(folders));
+            let state = as_another_session(|| save(&machine(folders)));
             cpu.bus.disk.foreign_state = true;
             assert_eq!(load(&mut cpu, &state).is_ok(), loads, "{folders:?}");
             assert_eq!(rights(&cpu), ["c"], "{folders:?}");

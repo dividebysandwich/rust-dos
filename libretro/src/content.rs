@@ -314,6 +314,7 @@ fn playlist(path: &Path) -> Result<Vec<PathBuf>, String> {
 fn images(images: Vec<PathBuf>, boot: bool, dirs: &Dirs, plan: &mut Plan) -> Result<(), String> {
     let first = images[0].clone();
     let more_images = images[1..].to_vec();
+    let _opening = rust_dos::beside::Opening::as_around();
     let kind = diskimage::detect(&first, DriveKind::HardDisk)?;
     plan.c_root = dirs.drive_c();
     let (drive, kind, command) = match kind {

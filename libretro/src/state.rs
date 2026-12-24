@@ -81,7 +81,7 @@ pub fn load(m: &mut Machine, buf: &[u8]) -> Result<slots::Header, String> {
     if let Some(why) = slots::refusal(&header, m.cpu.bus.ram().len() >> 20) {
         return Err(why);
     }
-    let mut hardware = slots::loaded_settings(&header, &m.settings);
+    let mut hardware = slots::loaded_settings(&header, &m.settings)?;
     // A state can lie in the content's folder, where the game can write:
     // the files of the host that the sound uses are this machine's.
     let (own, sound) = (&m.settings.sound, &mut hardware.sound);
