@@ -615,6 +615,13 @@ impl Bus {
         if !discs.is_empty() {
             w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
         }
+        // The discs that joined those drives were mounted from, only with
+        // any, so other states are as they were. Before the drives, which get
+        // them as they are mounted.
+        let joined = disk.saved_joined();
+        if !joined.is_empty() {
+            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
+        }
         w.section(b"DOS ", DOS_VERSION, |w| {
             save_all!(w; xms, mouse, mscdex, disk_io);
             w.label("ems");
@@ -652,12 +659,6 @@ impl Bus {
         let labels = disk.set_labels();
         if !labels.is_empty() {
             w.section(b"LABL", LABEL_VERSION, |w| labels.save(w));
-        }
-        // The discs that joined those drives were mounted from, only with
-        // any, so other states are as they were.
-        let joined = disk.saved_joined();
-        if !joined.is_empty() {
-            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
         }
         // The Ultrasound's memory first, where it stays in place for
         // rewind's deltas (rewind.rs) whatever the queues after it hold.
@@ -1143,6 +1144,10 @@ impl Bus {
             discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
             disk.discs_from_state = Some(discs);
         }
+        disk.joined_from_state.clear();
+        if r.next_is(b"JOIN") {
+            disk.joined_from_state.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
+        }
         // The drives before the sound: the CD playing is in one.
         let mut section = r.section(b"DOS ", DOS_VERSION)?;
         load_all!(&mut section; xms, mouse, mscdex, disk_io);
@@ -1185,11 +1190,6 @@ impl Bus {
             labels.load(&mut r.section(b"LABL", LABEL_VERSION)?)?;
         }
         disk.restore_set_labels(&labels);
-        if r.next_is(b"JOIN") {
-            let mut joined = Vec::new();
-            joined.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
-            disk.restore_joined(joined);
-        }
         let mut section = r.section_of(b"SOUN", &SOUND_LOADS)?;
         load_device(gus, "Gravis Ultrasound", &mut section)?;
         load_all!(&mut section; opl, mpu, gus_line, tandy_sound);

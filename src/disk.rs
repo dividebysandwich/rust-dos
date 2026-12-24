@@ -32,7 +32,7 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::{FilesOnDiscs, SavedDisc};
+pub(crate) use state::{FilesOnDiscs, HeldDisk, JoinedDiscs, SavedDisc};
 use host_dir::{DirCount, HostDirCache, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
@@ -735,6 +735,16 @@ impl Drive {
             return (self.mount.clone(), at);
         }
         let alone = self.mount.clone().map(|mut spec| {
+            // Their changes go to files with the images' names, so one
+            // called as another here (`Disk 2/GAME.IMG`) has a folder of
+            // its own for them.
+            let same = |i: &PathBuf| i != image && i.file_name() == image.file_name();
+            let folder = image.parent().and_then(Path::file_name);
+            if let (Some(overlay), Some(folder)) = (&mut spec.opts.overlay, folder)
+                && self.images.iter().any(same)
+            {
+                overlay.push(folder);
+            }
             spec.path = image.clone();
             spec.opts.label = None;
             spec.opts.more_images.clear();
@@ -742,19 +752,6 @@ impl Drive {
             spec
         });
         (alone, 0)
-    }
-
-    /// Leave of the drive what `mount_of` has of it: the images it was
-    /// mounted from, or the one in it if that joined them.
-    fn drop_joined(&mut self) {
-        let (mount, at) = self.mount_of(self.image);
-        let Some(own) = self.own.take() else {
-            return;
-        };
-        let now = self.images[self.image].clone();
-        self.images = if own.contains(&now) { own } else { vec![now] };
-        self.mount = mount;
-        self.image = at;
     }
 
     /// The drive's files, if they are held in memory.
@@ -1358,6 +1355,13 @@ pub struct DiskController {
     /// The discs of a state's open files that aren't in their drives
     /// (`saved_discs`), for `load_state` to open the files on.
     pub(crate) discs_from_state: Option<Vec<SavedDisc>>,
+    /// The discs that joined the drives' own in a state (`saved_joined`),
+    /// for `load_state` to put in.
+    pub(crate) joined_from_state: Vec<JoinedDiscs>,
+    /// The disk images in the drives before a load that failed, for the
+    /// load that goes back: a booted system's have journals of its writes.
+    /// Empty at any other time.
+    pub(crate) held_disks: Vec<HeldDisk>,
     /// The files on discs that were open before a load that failed, for
     /// the load that goes back: a disc held in memory can't be read again.
     /// Empty at any other time.
@@ -1427,6 +1431,8 @@ impl DiskController {
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
             discs_from_state: None,
+            joined_from_state: Vec::new(),
+            held_disks: Vec::new(),
             held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,

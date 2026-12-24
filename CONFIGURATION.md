@@ -5226,9 +5226,10 @@ A drive without a list is changed by itself: the one that was read or
 changed last. You can also drop an image on the window while a program
 runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
 was in it stays among those Ctrl+F4 changes, as after a change on the
-settings window's Drives page. Saving with **F2** keeps the drive as you
-mounted it, and once a game started from the Games page has ended, the
-drive has the disc from before it again.
+settings window's Drives page (there, a disc inside an archive doesn't).
+Saving with **F2** keeps the drive as you mounted it, and once a game
+started from the Games page has ended, the drive has the disc from before
+it again.
 
 In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
 drives mounted from a list.

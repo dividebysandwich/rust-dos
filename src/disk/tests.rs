@@ -4886,10 +4886,8 @@ fn a_state_finds_an_open_files_disc_in_its_archive() {
 /// drives, as the bus does (bus/state.rs).
 fn load_with_joined(disk: &DiskController, loaded: &mut DiskController) -> Vec<String> {
     let state = state_with_discs(disk);
-    let joined = disk.saved_joined();
-    let lost = load_with_discs(loaded, state);
-    loaded.restore_joined(joined);
-    lost
+    loaded.joined_from_state = disk.saved_joined();
+    load_with_discs(loaded, state)
 }
 
 /// Discs that joined a drive's (`set_images`) leave its mount, which the
@@ -4929,8 +4927,8 @@ fn a_state_keeps_the_discs_that_joined_a_drive() {
     // Into the machine that saved it, with another of them in since.
     let state = (state_with_discs(&disk), disk.saved_joined());
     disk.select_image(3, 2).unwrap();
+    disk.joined_from_state = state.1;
     load_with_discs(&mut disk, state.0);
-    disk.restore_joined(state.1);
     assert_eq!(disk.images(3).unwrap().1, 1);
     assert_eq!(mount(&disk), asked);
 
@@ -4964,7 +4962,43 @@ fn a_state_keeps_a_disc_put_in_an_archives_drive() {
         let file = loaded.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
         assert_eq!(loaded.read_file(file, 8).unwrap(), bytes);
         assert_eq!(loaded.drive_info(3).unwrap().mount, asked);
+        // Both are there to change to, the archive's own among them.
+        assert_eq!(loaded.images(3).unwrap().0.len(), 2);
+        loaded.select_image(3, 1 - at).unwrap();
+        assert!(!loaded.is_list(3));
     }
+}
+
+/// Two floppies called alike (`Disk 1/GAME.IMG`, `Disk 2/GAME.IMG`) keep
+/// their changes apart in the drive's overlay folder: neither is set aside
+/// for the other's when they are changed.
+#[test]
+fn floppies_called_alike_keep_their_changes_apart() {
+    let base = scratch("joined_alike");
+    let images = ["Disk 1", "Disk 2"].map(|folder| base.join(folder).join("GAME.IMG"));
+    for (image, byte) in images.iter().zip([1u8, 2]) {
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(image, vec![byte; 368_640]).unwrap();
+    }
+    let drive = numbered_drive(0);
+    let mut disk = DiskController::new(base.clone());
+    let opts = MountOptions { overlay: Some(base.join("saves")), ..MountOptions::default() };
+    disk.mount(drive, &images[0], opts, false).unwrap();
+    disk.set_images(drive, &images).unwrap();
+    let write = |disk: &DiskController, byte: u8| {
+        disk.bios_image(drive).unwrap().write(10, &[byte; 512]).unwrap();
+    };
+    write(&disk, 0xA1);
+    disk.select_image(drive, 1).unwrap();
+    write(&disk, 0xA2);
+    for (at, byte) in [(0, 0xA1), (1, 0xA2)] {
+        disk.select_image(drive, at).unwrap();
+        let mut sector = [0u8; 512];
+        disk.bios_image(drive).unwrap().read(10, &mut sector).unwrap();
+        assert_eq!(sector, [byte; 512]);
+    }
+    assert!(base.join("saves/GAME.IMG.rdelta").exists());
+    assert!(base.join("saves/Disk 2/GAME.IMG.rdelta").exists());
 }
 
 /// Whether a drive boots is told and saved with its mount, also once other

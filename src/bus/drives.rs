@@ -477,6 +477,10 @@ impl Bus {
         let set = self.disc_set(drive);
         if !set.is_empty() {
             self.join_discs(drive, &set);
+        } else if let Some((images, _)) = self.disk.images(drive) {
+            // Without those that joined and are gone since.
+            let images = images.to_vec();
+            let _ = self.disk.set_images(drive, &images);
         }
         if self.disc_is_chosen(drive, within) {
             return NextDisc::Choose(drive);

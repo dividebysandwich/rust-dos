@@ -706,17 +706,19 @@ impl DiskController {
     }
 
     /// Give a drive mounted from an image `images` to change between, the
-    /// one in among them: those that are `joinable`. The drive's mount,
-    /// which the configuration keeps, stays as it was.
+    /// one in among them: those that are `joinable`, and all of its own.
+    /// The drive's mount, which the configuration keeps, stays as it was.
     pub fn set_images(&mut self, drive: u8, images: &[PathBuf]) -> Result<(), String> {
         let not_mounted = || format!("Drive {} isn't mounted from disk images", drive_name(drive));
         let (now, at) = self.images(drive).ok_or_else(not_mounted)?;
         let now = now[at].clone();
+        let own = self.drive(drive).map(|d| d.own_images().to_vec()).unwrap_or_default();
         let mut list: Vec<PathBuf> = Vec::new();
         for image in images {
-            // The one in is kept, also once its file is gone.
-            let image =
-                if *image == now { Ok(now.clone()) } else { self.joinable(drive, image) };
+            // The one in and the drive's own are kept, also once a file is
+            // gone.
+            let stays = *image == now || own.contains(image);
+            let image = if stays { Ok(image.clone()) } else { self.joinable(drive, image) };
             if let Ok(image) = image
                 && !list.contains(&image)
             {
@@ -727,7 +729,6 @@ impl DiskController {
             return Err(format!("{} is in drive {}", now.display(), drive_name(drive)));
         };
         let d = self.drives[drive as usize].as_mut().ok_or_else(not_mounted)?;
-        let own = d.own.take().unwrap_or_else(|| d.images.clone());
         d.own = (list != own).then_some(own);
         d.images = list;
         d.image = at;

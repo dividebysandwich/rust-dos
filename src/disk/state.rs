@@ -13,10 +13,10 @@ use super::{
 };
 use super::{FileData, FileId, Storage};
 use crate::diskimage::SavedDisk;
-use crate::mount::{MountSpec, mount_spec_value, parse_mount_spec, tokenize};
+use crate::mount::{MountSpec, display_host_path, mount_spec_value, parse_mount_spec, tokenize};
 use crate::savestate::{Reader, Result, State, StateError, Writer};
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 crate::state_enum!(CharDevice {
@@ -65,6 +65,13 @@ crate::state_fields!(SavedDisc { sft, name, index, image });
 /// A drive that discs joined (`DiskController::saved_joined`).
 pub(crate) type JoinedDiscs = (u8, String, Vec<(PathBuf, bool)>);
 
+/// A disk image as it was open in a drive (`DiskController::held_disks`).
+pub(crate) struct HeldDisk {
+    drive: u8,
+    image: PathBuf,
+    storage: Storage,
+}
+
 /// Set in `SavedFile::refs` for a file a create call left to empty on its
 /// first use, which hasn't come: older states load with it clear.
 const EMPTY_ON_USE: u16 = 0x8000;
@@ -93,7 +100,9 @@ impl DiskController {
             host_aliases: _,
             aliases_from_state: _,
             discs_from_state: _,
+            joined_from_state: _,
             held_discs: _,
+            held_disks: _,
             // Told as the drive was mounted.
             notes: _,
             // Told after the call that couldn't list a folder.
@@ -203,8 +212,9 @@ impl DiskController {
     /// The drives whose images others joined (`set_images`), which a save
     /// state keeps in a section of their own: each drive's mount as it was
     /// asked for, and its images with whether it was mounted from them.
-    /// Without the section, a drive has what `mount_of` gives, so a disc
-    /// that only joined can be gone from the host when the state loads.
+    /// It comes before the drives, which are mounted as it says and then
+    /// get their discs (`put_discs`): a disk image goes back into its own
+    /// file that way, and not into the one the drive was mounted from.
     pub(crate) fn saved_joined(&self) -> Vec<JoinedDiscs> {
         (0..DRIVE_SLOTS)
             .filter_map(|drive| {
@@ -217,31 +227,71 @@ impl DiskController {
             .collect()
     }
 
-    /// Give the drives of a state just loaded the discs that had joined
-    /// theirs (`saved_joined`), but for those that are gone.
-    pub(crate) fn restore_joined(&mut self, joined: Vec<JoinedDiscs>) {
-        let cwd = std::env::current_dir().unwrap_or_else(|_| "/".into());
-        for (drive, mount, images) in joined {
-            let asked = tokenize(&mount)
-                .ok()
-                .and_then(|tokens| parse_mount_spec(drive, &tokens, &cwd, None).ok());
-            let (Some(mut asked), Some(d)) = (asked, self.drive(drive)) else {
-                continue;
+    /// The disks in the drives, for the load that goes back to this machine
+    /// after one that failed (`held_disks`).
+    pub(crate) fn disks_in_drives(&self) -> Vec<HeldDisk> {
+        let in_drive = |drive: u8| {
+            let d = self.drive(drive)?;
+            let storage = match &d.storage {
+                Storage::Fat(volume) => Storage::Fat(volume.clone()),
+                Storage::Raw(disk) => Storage::Raw(disk.clone()),
+                Storage::Host(_) | Storage::Tree { .. } => return None,
             };
-            asked.opts.boot = d.mount.as_ref().is_some_and(|mount| mount.opts.boot);
-            let images: Vec<(PathBuf, bool)> =
-                images.into_iter().map(|(image, own)| (d.unshown(&image), own)).collect();
-            let all: Vec<PathBuf> = images.iter().map(|(image, _)| image.clone()).collect();
-            if self.set_images(drive, &all).is_err() {
-                continue;
+            Some(HeldDisk { drive, image: d.shown(d.images.get(d.image)?.clone()), storage })
+        };
+        (0..DRIVE_SLOTS).filter_map(in_drive).collect()
+    }
+
+    /// Give `drive`, mounted as a state has it, the discs that had joined
+    /// its own there (`saved_joined`), and put in the one the state has in:
+    /// `joiner`, or its own image `image`. This machine's own images stand
+    /// for the state's where a copy of the state's goes into them
+    /// (`load_drive`).
+    fn put_discs(
+        &mut self,
+        drive: u8,
+        joined: Option<&JoinedDiscs>,
+        joiner: Option<&Path>,
+        image: usize,
+    ) -> std::result::Result<(), String> {
+        let Some(d) = self.drive(drive).filter(|d| !d.images.is_empty()) else {
+            return Ok(());
+        };
+        if joined.is_none() && d.own.is_none() {
+            if image < d.images.len() {
+                self.select_image(drive, image)?;
             }
-            if let Some(d) = self.drives[drive as usize].as_mut() {
-                let own: Vec<PathBuf> =
-                    images.into_iter().filter(|(_, own)| *own).map(|(image, _)| image).collect();
-                d.mount = Some(asked);
-                d.own = (d.images != own).then_some(own);
+            return Ok(());
+        }
+        let now = d.images[d.image].clone();
+        let own = d.own_images().to_vec();
+        let goes_in = match joiner {
+            Some(joiner) => {
+                let there = crate::hostfs::canonicalize(joiner);
+                there.map_err(|_| format!("{} isn't there", display_host_path(joiner)))?
+            }
+            None => own.get(image).unwrap_or(&own[0]).clone(),
+        };
+        let mut rest = own.into_iter();
+        let mut discs = Vec::new();
+        for (disc, own) in joined.map_or(&[][..], |(_, _, images)| images) {
+            if *own {
+                discs.extend(rest.next());
+            } else {
+                discs.push(disc.clone());
             }
         }
+        discs.extend(rest);
+        // With the one in now, until it is out.
+        let with_now: Vec<PathBuf> =
+            discs.iter().cloned().chain((!discs.contains(&now)).then_some(now)).collect();
+        self.set_images(drive, &with_now)?;
+        let (images, _) = self.images(drive).unwrap_or_default();
+        let Some(at) = images.iter().position(|i| *i == goes_in) else {
+            return Err(format!("{} can't go in the drive", display_host_path(&goes_in)));
+        };
+        self.select_image(drive, at)?;
+        self.set_images(drive, &discs)
     }
 
     /// The open files on CD images and what they read. A load takes the
@@ -328,11 +378,14 @@ impl DiskController {
         // machine from before mounts its drives where they were.
         let folders = std::mem::take(&mut self.folders_from_state);
         let overlays = std::mem::take(&mut self.overlays_from_state);
+        let joined = std::mem::take(&mut self.joined_from_state);
+        let held = std::mem::take(&mut self.held_disks);
         let mut current = 0u8;
         current.load(r)?;
         for drive in 0..LASTDRIVE {
-            self.load_drive(drive, &folders, &overlays, r)?;
+            self.load_drive(drive, &folders, &overlays, &joined, r)?;
         }
+        self.put_back(&held);
         self.current_drive = if self.is_mounted(current) { current } else { DRIVE_C };
         self.restore_shared().map_err(StateError::Mismatch)?;
         // The aliases the state's host folders kept, before its files
@@ -412,9 +465,10 @@ impl DiskController {
                     self.unmount(drive).map_err(StateError::Mismatch)?;
                 }
             } else {
-                self.load_drive(drive, &[], &[], r)?;
+                self.load_drive(drive, &[], &[], &joined, r)?;
             }
         }
+        self.put_back(&held);
         if !r.is_empty() {
             self.load_checkpoints(LASTDRIVE..DRIVE_SLOTS, r)?;
         }
@@ -430,6 +484,7 @@ impl DiskController {
         drive: u8,
         folders: &[(u8, PathBuf)],
         overlays: &[(u8, PathBuf)],
+        joined: &[JoinedDiscs],
         r: &mut Reader,
     ) -> Result<()> {
         let name = drive_name(drive);
@@ -459,6 +514,17 @@ impl DiskController {
             let tokens = tokenize(text).map_err(StateError::Invalid)?;
             parse_mount_spec(drive, &tokens, &cwd, None).map_err(StateError::Invalid)
         };
+        // A disc that joined the drive's is in: the drive is mounted as the
+        // player did it, and then the disc goes in (`put_discs`).
+        let joined = joined.iter().find(|(d, ..)| *d == drive);
+        let mut joiner = None;
+        if let (Some(text), Some((_, asked, _))) = (&mount, joined)
+            && text != asked
+        {
+            joiner = Some(spec_of(text)?.path);
+            image = 0;
+            mount = Some(asked.clone());
+        }
         // A folder drive the load takes from another folder is mounted from it.
         if let (Some(text), Some((_, folder))) = (&mount, folders.iter().find(|(d, _)| *d == drive)) {
             let spec = MountSpec { path: folder.clone(), ..spec_of(text)? };
@@ -497,23 +563,6 @@ impl DiskController {
             }
             _ => false,
         };
-        // A disc that the drive changes to (`set_images`) goes in as the
-        // player puts it in: a mount of it would let go of an archive that
-        // others are in. The discs that joined come after the load
-        // (`restore_joined`).
-        let place = self.drive(drive).filter(|d| d.own.is_some()).and_then(|d| {
-            (0..d.images.len()).find(|&i| {
-                let (spec, at) = d.mount_of(i);
-                at == image && spec.as_ref().map(state_value) == mount
-            })
-        });
-        if let Some(at) = place {
-            // One that is gone fails at its mount below, which says so.
-            let _ = self.select_image(drive, at);
-        }
-        if let Some(d) = self.drives[drive as usize].as_mut() {
-            d.drop_joined();
-        }
         let now = self.drive(drive).and_then(|d| d.mount.as_ref()).map(state_value);
         if let Some(text) = mount
             .as_ref()
@@ -560,17 +609,17 @@ impl DiskController {
                 name, name
             )),
         };
-        let images = match self.drive(drive) {
-            Some(d) => d.images.len(),
+        match self.drive(drive) {
+            Some(_) => {}
             None if into_mounted => return Err(no_image()),
             None => return Err(StateError::Mismatch(format!("it has a drive {} and this machine hasn't", name))),
         };
-        for _ in 0..images {
-            if self.drive(drive).is_some_and(|d| d.image == image) {
-                break;
-            }
-            self.swap_image(drive).map_err(StateError::Mismatch)?;
-        }
+        self.put_discs(drive, joined, joiner.as_deref(), image).map_err(|e| {
+            let gone = joiner.as_deref().is_some_and(|disc| !crate::hostfs::exists(disc));
+            let hint =
+                if gone { " (moved or deleted since the state was saved?)" } else { "" };
+            StateError::Media(format!("drive {} can't have its disc back: {}{}", name, e, hint))
+        })?;
         // The saved disk goes into the disk now in the drive once the state
         // is in (`revert_disks`), if the journal doesn't reach back to the
         // state: `load_checkpoints` checks then that it can.
@@ -581,6 +630,23 @@ impl DiskController {
         d.current_dir = dir;
         d.media_changed = changed;
         Ok(())
+    }
+
+    /// Put the disks of `held` back in their drives, which a load that goes
+    /// back opened anew: only the machine's own have the journals that the
+    /// machine's state counts on.
+    fn put_back(&mut self, held: &[HeldDisk]) {
+        for HeldDisk { drive, image, storage } in held {
+            let Some(d) = self.drives[*drive as usize].as_mut() else {
+                continue;
+            };
+            let same = d.images.get(d.image).is_some_and(|now| d.shown(now.clone()) == *image);
+            match storage {
+                Storage::Fat(volume) if same => d.storage = Storage::Fat(volume.clone()),
+                Storage::Raw(disk) if same => d.storage = Storage::Raw(disk.clone()),
+                _ => {}
+            }
+        }
     }
 
     /// The checkpoints of the disks of `drives`, which they go back to once
