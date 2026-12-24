@@ -5924,13 +5924,16 @@ fn a_thread_passed_over_leaves_a_deleted_critical_section_alone() {
         "Sleep",
         "ExitProcess",
     ];
-    // The section is at 0. The exit code has what its object keeps of the
-    // leave (at 18h), after the leave and after ResumeThread.
-    let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x20], |a, l| {
+    // The section is at 0. Another at 20h stays, so that the memory page of
+    // their objects does too. The exit code has what the first one's object
+    // keeps of the leave (at 18h), before and after ResumeThread.
+    let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
         let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
         let mut over = a.create_label();
-        a.push(l.data)?;
-        a.call(f("InitializeCriticalSection"))?;
+        for section in [l.data, l.data + 0x20] {
+            a.push(section)?;
+            a.call(f("InitializeCriticalSection"))?;
+        }
         a.push(l.data)?;
         a.call(f("EnterCriticalSection"))?;
         a.call(over)?;
