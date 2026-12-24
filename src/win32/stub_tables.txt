@@ -671,6 +671,8 @@ DeleteFiber
 SwitchToFiber
 FiberEndHandler
 CreateDirectoryExA
+GetPrivateProfileStructA
+WritePrivateProfileStructA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
