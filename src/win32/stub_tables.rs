@@ -632,12 +632,11 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
 
 /// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX, RPCRT4,
 /// RICHED32 or RICHED20 image its appended stubs, and the vtables after
-/// them. Leave an earlier
-/// code layout alone. A later load of a mended image has the same section
-/// size, so leave a stub's bytes if already set. The code is written a
-/// stub's length at a time, the last piece shorter where a vtable's
-/// length isn't a multiple of it (IOleAdviseHolder's nine methods take
-/// 36 bytes).
+/// them. Leave an earlier code layout alone. A later load of a mended
+/// image has the same section size, so leave a stub's bytes if already
+/// set. The code is written a stub's length at a time, the last piece
+/// shorter where a vtable's length isn't a multiple of it
+/// (IOleAdviseHolder's nine methods take 36 bytes).
 fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
     let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
