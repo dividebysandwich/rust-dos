@@ -93,10 +93,10 @@ three"
   EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94200144
   lines 4
   EM_SETTARGETDEVICE 0, 0: 1, lines 4
-  EM_SETTARGETDEVICE 0, 1: 1, lines 4
-  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
-  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
-  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 8
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 2
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
   DestroyWindow
     callback Release to 2
     callback Release to 1
@@ -195,11 +195,11 @@ three"
   EM_SETOPTIONS 0 00000000: 00000140, EM_GETOPTIONS 00000140, style 94100144
   EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94100144
   lines 1
-  EM_SETTARGETDEVICE 0, 0: 1, lines 1
-  EM_SETTARGETDEVICE 0, 1: 1, lines 4
-  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
-  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
-  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 8
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 2
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
   DestroyWindow
     callback Release to 2
     callback Release to 1
@@ -296,10 +296,10 @@ three"
   EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94200144
   lines 4
   EM_SETTARGETDEVICE 0, 0: 1, lines 4
-  EM_SETTARGETDEVICE 0, 1: 1, lines 4
-  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
-  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
-  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 8
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 2
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
   DestroyWindow
 RichEdit20A, style 003011C4, window made
   EM_GETOPTIONS 000011C0
@@ -392,10 +392,56 @@ three"
   EM_SETOPTIONS 0 00000000: 00000140, EM_GETOPTIONS 00000140, style 94300144
   EM_SETOPTIONS 5 00000000: 00000140, EM_GETOPTIONS 00000140, style 94300144
   lines 1
-  EM_SETTARGETDEVICE 0, 0: 1, lines 1
-  EM_SETTARGETDEVICE 0, 1: 1, lines 4
-  EM_SETTARGETDEVICE the window, 1440: 1, lines 1
-  EM_SETTARGETDEVICE the window, 9000: 1, lines 8
-  EM_SETTARGETDEVICE 0, 0: 1, lines 2
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE the window, 1440: 1, lines 8
+  EM_SETTARGETDEVICE the window, 9000: 1, lines 2
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
   DestroyWindow
+RICHEDIT with ES_AUTOHSCROLL, no interface asked for
+  lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  style 94000084, EM_GETOPTIONS 00000080
+    callback AddRef to 4
+  EM_SETOLECALLBACK: 1
+  DestroyWindow
+    callback Release to 3
+  destroyed
+RICHEDIT with ES_AUTOHSCROLL, the interface released before the control goes
+  lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  style 94000084, EM_GETOPTIONS 00000080
+  Release gives 1
+    callback AddRef to 4
+  EM_SETOLECALLBACK: 1
+  DestroyWindow
+    callback Release to 3
+  destroyed
+RichEdit20A with ES_AUTOHSCROLL, no interface asked for
+  lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  style 94000084, EM_GETOPTIONS 00000080
+    callback AddRef to 4
+  EM_SETOLECALLBACK: 1
+  DestroyWindow
+    callback Release to 3
+  destroyed
+RichEdit20A with ES_AUTOHSCROLL, the interface released before the control goes
+  lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  EM_SETTARGETDEVICE 0, 1: 1, lines 1
+  EM_SETTARGETDEVICE 0, 0: 1, lines 4
+  style 94000084, EM_GETOPTIONS 00000080
+  Release gives 1
+    callback AddRef to 4
+  EM_SETOLECALLBACK: 1
+  DestroyWindow
+    callback Release to 3
+  destroyed
 done
