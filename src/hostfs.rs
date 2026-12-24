@@ -938,6 +938,15 @@ pub mod tests {
             .is_ok_and(|done| done.status.success());
     }
 
+    /// Make the link `name` to the file `to`, there or not, and whether it
+    /// could be: Windows needs a right for it.
+    pub(crate) fn link_file(to: &Path, name: &Path) -> bool {
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(to, name).is_ok();
+        #[cfg(windows)]
+        return std::os::windows::fs::symlink_file(to, name).is_ok();
+    }
+
     /// A disk that Windows mounts in a folder is this computer's.
     #[cfg(windows)]
     #[test]

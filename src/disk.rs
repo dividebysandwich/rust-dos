@@ -1526,4 +1526,6 @@ pub fn dos_to_system_time(time: u16, date: u16) -> Option<std::time::SystemTime>
 }
 
 #[cfg(test)]
+mod given_tests;
+#[cfg(test)]
 mod tests;

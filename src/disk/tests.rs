@@ -3,18 +3,18 @@ use crate::hostfs::tests::link_folder;
 use std::fs;
 
 /// PSP that owns the files the tests open.
-const PSP: u16 = 0x1000;
+pub(super) const PSP: u16 = 0x1000;
 
 /// A fresh scratch directory for one test, deleted with the test
 /// process's folder.
-fn scratch(name: &str) -> PathBuf {
+pub(super) fn scratch(name: &str) -> PathBuf {
     let dir = crate::test_dir::path("disk").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn cdrom() -> MountOptions {
+pub(super) fn cdrom() -> MountOptions {
     MountOptions {
         kind: DriveKind::CdRom,
         ..Default::default()
