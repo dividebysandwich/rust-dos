@@ -2189,13 +2189,16 @@ fn enum_printers_lists_the_printer() {
     let field = |b: u32, i: u32| peek(&cpu, at + b + 4 * i);
     let text = |b: u32, i: u32| peek_str(&cpu, field(b, i));
     assert_eq!(field(info1, 0), 0x0080_0000, "PRINTER_ENUM_ICON8");
-    assert_eq!(text(info1, 1), "rust-dos Printer,RUSTDOS,LPT1:");
+    assert_eq!(text(info1, 1), "rust-dos Printer,RUSTDOS,");
     assert_eq!(text(info1, 2), "rust-dos Printer");
     assert_eq!(text(info5, 0), "rust-dos Printer");
     assert_eq!(text(info5, 1), "LPT1:");
     assert_eq!(field(info5, 2), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
     assert_eq!((field(info5, 3), field(info5, 4)), (15_000, 45_000));
-    assert_eq!(field(info2, 0), 0, "pServerName");
+    let empty = [("pServerName", 0), ("pShareName", 2), ("pComment", 5), ("pLocation", 6)];
+    for (name, i) in empty {
+        assert_eq!(field(info2, i), 0, "{name}");
+    }
     assert_eq!(text(info2, 1), "rust-dos Printer");
     assert_eq!(text(info2, 3), "LPT1:");
     assert_eq!(text(info2, 4), "RUSTDOS");

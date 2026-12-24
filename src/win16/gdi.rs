@@ -9,7 +9,7 @@ use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::gdi32::print;
+use crate::win32::gdi32::{font, print};
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -215,7 +215,7 @@ static APIS: &[Api16] = &[
     win32("RectInRegion", 181, "wR", G, "RectInRegion", b'b'),
     win32("SetBoundsRect", 193, "wRw", G, "SetBoundsRect", b'w'),
     win32("GetBoundsRect", 194, "wRw", G, "GetBoundsRect", b'w'),
-    win32("GetFontData", 311, "wllpl", G, "GetFontData", b'w'),
+    rust("GetFontData", 311, "wllpl", get_font_data),
     win32("GetRasterizerCaps", 313, "pw", G, "GetRasterizerCaps", b'b'),
     rust("EnumFontFamilies", 330, "wpSl", enum_font_families),
     win32("GetTextAlign", 345, "w", G, "GetTextAlign", b'w'),
@@ -417,13 +417,15 @@ static APIS: &[Api16] = &[
         "CreateScalableFontResourceA",
         b'b',
     ),
-    // 0 for every font: the 16-bit OUTLINETEXTMETRIC isn't built yet.
-    // Windows answers 0 for a raster font, such as a new DC's System,
-    // and fills the structure for a TrueType one, as GDI32's
-    // GetOutlineTextMetricsA does for Arial, Times New Roman, Courier
-    // New and added .TTF fonts; here those get 0 too. Authorware's
-    // runtime calls it for every font it sets up.
-    rust("GetOutlineTextMetrics", 308, "wwp", zero),
+    rust(
+        "GetOutlineTextMetrics",
+        308,
+        "wwp",
+        get_outline_text_metrics,
+    ),
+    rust("GetCharABCWidths", 307, "wwwp", get_char_abc_widths),
+    rust("GetGlyphOutline", 309, "wwwplpp", get_glyph_outline),
+    rust("GetKerningPairs", 332, "wwp", get_kerning_pairs),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -463,6 +465,7 @@ fn go(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
 const P_POINT_DWORD: u32 = P_GDI;
 const P_OBJECT: u32 = P_GDI + 1;
 const P_TEXTMETRIC: u32 = P_GDI + 2;
+const P_NO_DATA: u32 = P_GDI + 3;
 
 /// A GDI32 function returned `value`: what 16-bit code gets.
 pub fn post(cpu: &mut Cpu, value: u32, data: &[u32]) -> Option<u32> {
@@ -479,6 +482,8 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32]) -> Option<u32> {
             Some(x & 0xFFFF | y << 16)
         }
         P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3))),
+        // GetFontData copied nothing, or failed.
+        P_NO_DATA => Some(if value == u32::MAX { value } else { 0 }),
         P_TEXTMETRIC => {
             if value != 0 {
                 text_metric16(cpu, d(1), d(2));
@@ -872,6 +877,91 @@ fn get_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         &[args[0], tm],
         vec![P_TEXTMETRIC, tm, args[1]],
     )
+}
+
+/// GetOutlineTextMetrics(hdc, size, metrics): the bytes that the
+/// structure and its names take without a buffer; with one, as many of
+/// them as `size` says and TRUE. 0 for a raster font.
+fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(otm) = font::outline_text_metric16(cpu, args[0]) else {
+        return Some(0);
+    };
+    if args[2] == 0 {
+        return Some(otm.len() as u32);
+    }
+    let n = otm.len().min(args[1] as u16 as usize);
+    super::poke(cpu, args[2], &otm[..n]);
+    Some(1)
+}
+
+/// GetFontData(hdc, table, offset, buffer, size), as GDI32's
+/// (`font::get_font_data`), but a size of 0 with a buffer copies nothing
+/// and gives 0 (fixtures/probe-rasterizer-caps).
+fn get_font_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[3] == 0 || args[4] != 0 {
+        return go(cpu, "GetFontData", args);
+    }
+    let top = thunk::scratch32(cpu, 0);
+    go_at(cpu, top, "GetFontData", args, vec![P_NO_DATA])
+}
+
+/// GetCharABCWidths(hdc, first, last, widths): FALSE for a raster font.
+fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(widths) = font::abc_widths(cpu, args[0], args[1], args[2]) else {
+        return Some(0);
+    };
+    if args[3] == 0 {
+        return Some(0);
+    }
+    let words = widths.into_iter().flatten();
+    let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
+    super::poke(cpu, args[3], &bytes);
+    Some(1)
+}
+
+/// GetGlyphOutline(hdc, char, format, metrics, size, buffer, matrix), as
+/// GDI32's (`font::get_glyph_outline`): the metrics in words, and only the
+/// identity matrix.
+fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const GDI_ERROR: u32 = u32::MAX;
+    const GGO_METRICS: u32 = 0;
+    const IDENTITY: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+    let &[hdc, ch, format, metrics, size, buffer, matrix] = args else {
+        unreachable!()
+    };
+    if metrics == 0 || matrix == 0 || super::peek_upto(cpu, matrix, 16) != IDENTITY {
+        return Some(GDI_ERROR);
+    }
+    let Some((box_and_cell, bits)) = font::glyph_outline(cpu, hdc, ch, format) else {
+        return Some(GDI_ERROR);
+    };
+    let words = box_and_cell.into_iter().chain([0]);
+    let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
+    super::poke(cpu, metrics, &bytes);
+    if format == GGO_METRICS {
+        return Some(0);
+    }
+    if buffer != 0 && size as usize >= bits.len() {
+        super::poke(cpu, buffer, &bits);
+    }
+    Some(bits.len() as u32)
+}
+
+/// GetKerningPairs(hdc, count, pairs): how many there are without a
+/// buffer, and with one how many it got.
+fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (all, pairs) = font::kerning_pairs16(cpu, args[0], args[1] as usize);
+    if args[2] == 0 {
+        return Some(if args[1] == 0 { all as u32 } else { 0 });
+    }
+    let bytes: Vec<u8> = (pairs.iter())
+        .flat_map(|&(l, r, amount)| {
+            let [low, high] = (amount as i16).to_le_bytes();
+            [l, 0, r, 0, low, high]
+        })
+        .collect();
+    super::poke(cpu, args[2], &bytes);
+    Some(pairs.len() as u32)
 }
 
 /// TEXTMETRICA at `tm` as the 16-bit TEXTMETRIC at `tm16`, whose fields

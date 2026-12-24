@@ -4317,6 +4317,9 @@ EnumPrintersA
 OpenPrinterA
 ClosePrinter
 DocumentPropertiesA
+GetPrinterA
+SetPrinterA
+DeviceCapabilitiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
@@ -7563,6 +7566,10 @@ RasEnumDevicesA
 RasGetEntryProperties
 RasGetEntryPropertiesA
 
+DLL URLMON.DLL
+DllCanUnloadNow
+DllRegisterServer
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -8318,6 +8325,9 @@ GetAspectRatioFilterEx
 IsDCCurrentPalette
 CreateScalableFontResource
 GetOutlineTextMetrics
+GetCharABCWidths
+GetGlyphOutline
+GetKerningPairs
 
 MODULE KEYBOARD
 ToAscii

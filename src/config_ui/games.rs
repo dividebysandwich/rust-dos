@@ -106,6 +106,25 @@ impl ConfigUi {
         }
     }
 
+    /// Start the game `id`: after the choice of how, or the question about
+    /// the program running, where there is one.
+    pub(super) fn launch_selected(&mut self, id: &str, host: &mut dyn Host) {
+        if self.show_launch(id, host) {
+            return;
+        }
+        if host.program_running() {
+            self.status = None;
+            return self.confirm_game_launch(id);
+        }
+        match host.launch_game(id) {
+            Ok(message) => {
+                self.close();
+                self.notice = Some(message);
+            }
+            Err(e) => self.error(e),
+        }
+    }
+
     pub(super) fn refresh_games(&mut self, host: &dyn Host) {
         self.games = host.games();
         self.active_game = host.active_game();
@@ -187,18 +206,11 @@ impl ConfigUi {
                 self.status = None;
                 self.game_dialog = Some(GameDialog::new(&host.current_directory()));
             }
-            (UiKey::Enter, Some(game)) if self.show_launch(&game.id, host) => {}
-            (UiKey::Enter, Some(game)) if host.program_running() => {
-                self.status = None;
-                self.confirm_game_launch(&game.id);
-            }
-            (UiKey::Enter, Some(game)) => match host.launch_game(&game.id) {
-                Ok(message) => {
-                    self.close();
-                    self.notice = Some(message);
+            (UiKey::Enter, Some(game)) => {
+                if !self.asks_for_drive_c(&game.id, host) {
+                    self.launch_selected(&game.id, host);
                 }
-                Err(e) => self.error(e),
-            },
+            }
             (UiKey::Delete, Some(game)) => {
                 self.confirm_delete = Some(self.row);
                 self.confirm_reset = false;

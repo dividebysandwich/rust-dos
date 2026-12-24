@@ -227,7 +227,9 @@ START
   drive) or a disk or CD image (`D=CD/POOL.CUE`, `A=DISKS/DISK1.IMG`,
   `A=DISKS/DISK1.IMG DISKS/DISK2.IMG` for a list that Ctrl+F4 steps
   through). The mount options are those of
-  [`[drives]`](CONFIGURATION.md#drives).
+  [`[drives]`](CONFIGURATION.md#drives). A drive or a path setting that
+  leads out of the package is left out: see [configurations that come
+  with a game](CONFIGURATION.md#configurations-that-come-with-a-game).
 * **`[autoexec]`:** the commands that start the game. Without them, C: is
   the current drive, and if the package's root holds a single program
   (setup and install programs aside), that program runs. To run a batch
@@ -261,13 +263,14 @@ package beside it (`Pool of Radiance.conf` next to `Pool of
 Radiance.zip`). The profile gets the settings rust-dos has an
 equivalent for (CPU speed, memory, video card, sound cards, MIDI,
 joystick, network), the drives its `[autoexec]` mounts, with paths taken
-from the package's root, and its commands. A configuration beside the
-package can be only an `[autoexec]` section. The package is C: before
-the commands run. If D: is free, `REMOUNT C D` moves the package there.
-Then `SUBST C: D:\GAME` makes its `GAME` folder C:, or you can mount
-another C:. Use `C:` to switch back to that drive. What doesn't come
-across goes to the log. A folder with a `dosbox.conf` is imported the
-same way.
+from the package's root, and its commands. Drives outside the package are
+left out, but a configuration beside an archive can mount disk images
+beside it. A configuration beside the package can be only an
+`[autoexec]` section. The package is C: before the commands run. If D: is
+free, `REMOUNT C D` moves the package there. Then `SUBST C: D:\GAME`
+makes its `GAME` folder C:, or you can mount another C:. Use `C:` to
+switch back to that drive. What doesn't come across goes to the log. A
+folder with a `dosbox.conf` is imported the same way.
 
 **CONFIG -SET in a batch file.** A launcher that sets up the machine for
 the choice made in its menu with DOSBox's `CONFIG -set "section

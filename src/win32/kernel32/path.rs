@@ -29,9 +29,7 @@ pub(super) const ERROR_INVALID_NAME: u32 = 123;
 const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
-const FILE_ATTRIBUTE_READONLY: u32 = 0x01;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
-const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
 const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 /// Read-only, hidden, system and archive.
@@ -776,15 +774,7 @@ fn directory_name(cpu: &mut Cpu, path: &str, of: NameOf) -> Result<String, u32> 
 /// The attributes of CreateDirectoryExA's template.
 fn template_attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
     let full = directory_name(cpu, path, NameOf::Template)?;
-    let attr = attributes(cpu, &full)?;
-    // On a CD, Windows' files don't have the archive attribute, and its
-    // folders aren't read-only either.
-    let not_on_cd = if attr & FILE_ATTRIBUTE_DIRECTORY != 0 {
-        FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_READONLY
-    } else {
-        FILE_ATTRIBUTE_ARCHIVE
-    };
-    Ok(if is_cd(cpu, &full) { attr & !not_on_cd } else { attr })
+    attributes(cpu, &full)
 }
 
 /// Whether the full path `full` is on a CD-ROM drive.
@@ -1106,17 +1096,20 @@ pub(super) fn copy_path(
 
 /// The sharing that the handles CreateFileA opened of the file at `path`
 /// all allow (FILE_SHARE_READ, FILE_SHARE_WRITE), or None if none has it
-/// open.
+/// open. A file on a CD allows both, since its sharing isn't checked
+/// (`DiskController::on_cd`), and one that is out of the drive isn't the
+/// one of its name on the disc that is in (`DiskController::disc_out`).
 pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
     let disk = &cpu.bus.disk;
     let path = disk.qualify_path(path)?;
+    let both = super::FILE_SHARE_READ | super::FILE_SHARE_WRITE;
     let objects = cpu.bus.win32.objects.objects.iter().flatten();
     objects
         .filter_map(|o| match o.kind {
             Kind::File { sft, share, .. } => disk
                 .open_path(sft)
-                .is_some_and(|p| p.eq_ignore_ascii_case(&path))
-                .then_some(share),
+                .is_some_and(|p| p.eq_ignore_ascii_case(&path) && !disk.disc_out(sft))
+                .then(|| if disk.on_cd(sft) { both } else { share }),
             _ => None,
         })
         .reduce(|a, b| a & b)
@@ -1168,6 +1161,10 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
         return Ok(());
     }
     let same_drive = drive_of(from_full) == drive_of(to_full);
+    // Nor anything on a CD (fixtures/probe-cd-change, cdmore.c).
+    if same_drive && is_cd(cpu, from_full) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
     // Nor one whose program or DLL a process has loaded.
     let in_use = open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from);
     if in_use && same_drive {
@@ -1254,8 +1251,7 @@ pub(super) fn attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
             Err(ERROR_PATH_NOT_FOUND)
         };
     }
-    disk.get_file_attribute(trim_slash(&full))
-        .map(u32::from)
+    disk.windows_attributes(trim_slash(&full))
         .map_err(u32::from)
 }
 
@@ -1330,6 +1326,7 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
         long.entry(short.as_str()).or_insert(name.as_str());
     }
     let mut entries = Vec::new();
+    let drive = drive_of(&spec);
     for entry in listed {
         let name = long
             .get(entry.filename.as_str())
@@ -1343,7 +1340,7 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
             entry.filename.clone()
         };
         entries.push(FindEntry {
-            attributes: entry.attr as u32,
+            attributes: disk.windows_attributes_on(drive, entry.attr as u32),
             date: entry.dos_date,
             time: entry.dos_time,
             size: entry.size,
@@ -1525,8 +1522,9 @@ mod tests {
         }
     }
 
-    /// A CD's folders give a new directory no attributes, and its files
-    /// read-only alone. No directory can be made on one.
+    /// A CD's folders have no attributes and its files are read-only
+    /// alone, by name, in a search and for a new directory. No directory
+    /// can be made on one, and nothing renamed.
     #[test]
     fn a_cd_has_templates_and_no_room() {
         let dir = crate::test_dir::path("create-directory-ex-cd");
@@ -1548,6 +1546,14 @@ mod tests {
             let given = template_attributes(&mut cpu, template).unwrap();
             assert_eq!(given & SETTABLE_ATTRIBUTES, attr, "{template}");
         }
+        for (name, attr) in [("FOLDER", 0x10), ("FILE.TXT", 0x01)] {
+            assert_eq!(attributes(&mut cpu, &format!("D:\\{name}")), Ok(attr));
+            let found = find_entries(&cpu, "D:\\", name).unwrap();
+            assert_eq!(found.len(), 1, "{name}");
+            assert_eq!(found[0].attributes, attr, "{name}");
+        }
+        let moved = move_path(&mut cpu, "D:\\FILE.TXT", "D:\\NEW.TXT");
+        assert_eq!(moved, Err(ERROR_ACCESS_DENIED));
         let made = make_directory_like(&mut cpu, "D:\\FOLDER", "D:\\NEW");
         assert_eq!(made, Err(ERROR_DISK_FULL));
         let there = make_directory(&mut cpu, "D:\\FOLDER");

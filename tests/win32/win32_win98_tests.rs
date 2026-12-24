@@ -6905,3 +6905,144 @@ fn fibers_resume_on_their_own_stack_and_share_the_threads_last_error() {
     let (code, text) = run(Win98Se, "fibers", image);
     assert_eq!(code, 0, "{text}");
 }
+
+/// Bits of the exit code: a window made with an owner of only a high word
+/// has no owner; one whose owner's handle has a high word added has that
+/// owner; one of a wrong low word isn't made; and a message box of such
+/// an owner comes up, which a timer ends with 7.
+fn owner_handles() -> Vec<u8> {
+    const STATIC: u32 = 0;
+    const GW_OWNER: i32 = 4;
+    const WS_POPUP: u32 = 0x8000_0000;
+    let imports: &[(&str, &[&str])] = &[(
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "GetWindow",
+            "MessageBoxA",
+            "SetTimer",
+            "GetActiveWindow",
+            "EndDialog",
+        ],
+    )];
+    program(imports, b"Static\0\0", |a, l| {
+        // CreateWindowExA of a popup, whose owner is in EAX.
+        let make = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let owner = eax;
+            for arg in [0, 0, 0] {
+                a.push(arg)?;
+            }
+            a.push(owner)?;
+            for arg in [10, 10, 0, 0, WS_POPUP as i32, 0] {
+                a.push(arg)?;
+            }
+            a.push(l.at(STATIC) as i32)?;
+            a.push(0)?;
+            a.call(l.import(0))
+        };
+        // The call pushes the address of the timer's function: edi.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(7)?;
+        a.call(l.import(4))?;
+        a.push(eax)?;
+        a.call(l.import(5))?;
+        a.ret_1(16)?;
+        a.set_label(&mut start)?;
+        a.pop(edi)?;
+        a.xor(ebx, ebx)?;
+        // The first window: esi.
+        a.mov(eax, 0x1234_0000)?;
+        make(a)?;
+        a.mov(esi, eax)?;
+        a.push(GW_OWNER)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        let mut next = a.create_label();
+        a.test(esi, esi)?;
+        a.jz(next)?;
+        a.test(eax, eax)?;
+        a.jnz(next)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, esi)?;
+        a.or(eax, 0x1234_0000)?;
+        make(a)?;
+        a.push(GW_OWNER)?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        let mut next = a.create_label();
+        a.cmp(eax, esi)?;
+        a.jne(next)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 0x1234_0003)?;
+        make(a)?;
+        let mut next = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(next)?;
+        a.or(ebx, 4)?;
+        a.set_label(&mut next)?;
+        a.push(edi)?;
+        a.push(50)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(l.at(STATIC) as i32)?;
+        a.push(l.at(STATIC) as i32)?;
+        a.push(BASE as i32)?;
+        a.call(l.import(2))?;
+        let mut next = a.create_label();
+        a.cmp(eax, 7)?;
+        a.jne(next)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE takes an owner's handle by its low word
+/// (fixtures/probe-owner-handle). Ancient Evil's setup gives MessageBoxA
+/// its instance, 00400000, and none of its boxes came up.
+#[test]
+fn an_owner_is_its_handles_low_word() {
+    assert_eq!(run(Win98Se, "owner_handles", owner_handles()).0, 0xF);
+}
+
+/// A program that imports URLMON.DLL for functions it never calls starts,
+/// as Deer Hunter 2's configuration program does for MFC's monikers, and
+/// the server functions answer S_OK (fixtures/probe-urlmon-server). No
+/// file of the built-in DLL is in the system directory, so that a setup
+/// still copies its own there.
+#[test]
+fn a_program_that_never_calls_urlmon_starts() {
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "URLMON.DLL",
+            &["CreateURLMoniker", "DllRegisterServer", "DllCanUnloadNow"],
+        ),
+        ("KERNEL32.DLL", &["GetFileAttributesA"]),
+        ("VERSION.DLL", &["GetFileVersionInfoSizeA"]),
+    ];
+    let exe = program(imports, b"C:\\WINDOWS\\SYSTEM\\URLMON.DLL\0", |a, l| {
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        a.call(l.import(2))?;
+        a.or(ebx, eax)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(3))?;
+        // 0xFFFFFFFF, INVALID_FILE_ATTRIBUTES, makes this 0.
+        a.inc(eax)?;
+        a.or(ebx, eax)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(4))?;
+        a.or(eax, ebx)?;
+        a.add(eax, 42)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "urlmon_uncalled", exe);
+    assert_eq!(code, 42, "{text}");
+}

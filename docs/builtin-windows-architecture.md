@@ -525,6 +525,10 @@ against that DLL's results in `undname_vc6.txt`).
   `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`, `SETUPAPI.DLL` and
   `WINTRUST.DLL` from Windows 98 on (`loader::from_windows_98`), and a DLL
   that `windows_replaced_dlls` replaces with one of the folder's not at all.
+  `URLMON.DLL`, also from Windows 98 on, has no file: the built-in one lacks
+  most functions, and a setup has to see that it should copy its own, which
+  the loader takes first (`loader::supplied_wins`), as it does an
+  `IPHLPAPI.DLL`.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI runtime
   for modal dialogs and applications with a main window. Its methods take
   the object in ECX and use the stdcall return sequence for explicit

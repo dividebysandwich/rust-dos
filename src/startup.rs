@@ -547,21 +547,30 @@ pub(crate) fn prepare_game(
 }
 
 /// The game to launch at startup (`--game`, or the one `--import` made a
-/// profile of): its entry, its text and its folder, and the memory of the
-/// machine, which is the game's.
+/// profile of): its entry, its text and its folder, the memory of the
+/// machine, which is the game's, and instead of the game its id if the
+/// window has to ask about its drives first.
 pub(crate) fn game_to_launch(
     args: &Args,
     config: &config::Config,
     settings: &Settings,
-) -> Result<(Option<Launch>, config::Memory), String> {
+) -> Result<(Option<Launch>, config::Memory, Option<String>), String> {
     let imported = match &args.import {
         Some(source) => {
             let dir = games_dir(config.source.as_deref()).ok_or("--import needs a configuration file, beside which the games folder is")?;
             let (id, name, warnings) = games::import(&dir, source, rust_dos::hostdirs::home_dir().as_deref())?;
-            println!("Imported {} as the game profile {}", name, dir.join(format!("{}.conf", id)).display());
+            // What came with the game goes to the terminal, where an escape
+            // sequence in it could hide the drives told of next.
+            let shown = rust_dos::outside_drives::shown;
+            println!(
+                "Imported {} as the game profile {}",
+                shown(&name),
+                dir.join(format!("{}.conf", id)).display()
+            );
             for warning in warnings {
-                println!("  {}", warning);
+                println!("  {}", shown(&warning));
             }
+            drives_of_import(args, &dir, &id)?;
             Some(id)
         }
         None => None,
@@ -572,6 +581,9 @@ pub(crate) fn game_to_launch(
     };
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
+            if !args.hidden && must_ask(&entry.id, text, dir, args.import.is_some()) {
+                return Ok((None, settings.memory(), Some(entry.id.clone())));
+            }
             let prepared = prepare_game(args, &entry.id, settings, text, dir)?;
             // A missing folder or image stops the start here, before the
             // window opens, naming the line to change.
@@ -581,7 +593,49 @@ pub(crate) fn game_to_launch(
         }
         None => settings.memory(),
     };
-    Ok((startup_game, memory))
+    Ok((startup_game, memory, None))
+}
+
+/// Whether the player is asked about the game's drives outside its folder
+/// before it starts: as it is `new`, or as it can't start without C:.
+fn must_ask(id: &str, text: &str, dir: &std::path::Path, new: bool) -> bool {
+    let home = rust_dos::hostdirs::home_dir();
+    let asked = rust_dos::outside_drives::find(id, text, dir, home.as_deref());
+    asked.is_some_and(|asked| new || asked.has_c())
+}
+
+/// Write the profile `text` in `dir` with the drives of `asked` allowed.
+pub(crate) fn allow_drives(
+    text: &str,
+    dir: &std::path::Path,
+    asked: &rust_dos::outside_drives::OutsideDrives,
+) -> Result<(), String> {
+    let home = rust_dos::hostdirs::home_dir();
+    let text = rust_dos::outside_drives::allow(text, dir, home.as_deref(), asked);
+    config::replace_file(&dir.join(format!("{}.conf", asked.id)), text.as_bytes())
+}
+
+/// Tell of the drives of the game just imported that are outside its
+/// folder, and allow them if the command line does.
+fn drives_of_import(args: &Args, dir: &std::path::Path, id: &str) -> Result<(), String> {
+    let file = dir.join(format!("{}.conf", id));
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file.display(), e))?;
+    let home = rust_dos::hostdirs::home_dir();
+    let Some(asked) = rust_dos::outside_drives::find(id, &text, dir, home.as_deref()) else {
+        return Ok(());
+    };
+    match args.allow_outside_drives {
+        true => println!("  These drives outside the game's folder are allowed:"),
+        false => println!(
+            "  These drives outside the game's folder are left out \
+             (--allow-outside-drives allows them):"
+        ),
+    }
+    asked.lines().for_each(|line| println!("    {line}"));
+    match args.allow_outside_drives {
+        true => allow_drives(&text, dir, &asked),
+        false => Ok(()),
+    }
 }
 
 /// The command line's options over the configuration's settings.

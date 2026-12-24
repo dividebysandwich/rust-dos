@@ -93,6 +93,22 @@ fn rewrite(dir: &Path, text: &str, home: Option<&Path>) -> String {
     result
 }
 
+/// Whether `value`, of the setting `key` outside `[drives]`, is a path on
+/// the host.
+pub(super) fn is_host_path(section: Section, key: &str, value: &str) -> bool {
+    match (section, key) {
+        (Section::Game, "manual" | "launcher") => true,
+        (Section::Printer, "docpath" | "fontpath") => true,
+        (Section::Game, "achievements") => !crate::achievements::hash::is_hash(value),
+        (
+            Section::Emulator,
+            "capture_dir" | "verite_rom" | "windows_dll_folder" | "windows_fonts",
+        ) => true,
+        (Section::Sound, "awe32rom" | "soundfont" | "mt32roms" | "mt32lib" | "sc55roms") => true,
+        _ => false,
+    }
+}
+
 fn rewrite_value(
     section: Section,
     key: &str,
@@ -112,14 +128,7 @@ fn rewrite_value(
             mount::parse_drive_name(key)?;
             return mount::map_paths(value, rebase);
         }
-        (Section::Game, "manual" | "launcher") => {}
-        (Section::Printer, "docpath" | "fontpath") => {}
-        (Section::Game, "achievements") if !crate::achievements::hash::is_hash(value) => {}
-        (
-            Section::Emulator,
-            "capture_dir" | "verite_rom" | "windows_dll_folder" | "windows_fonts",
-        ) => {}
-        (Section::Sound, "awe32rom" | "soundfont" | "mt32roms" | "mt32lib" | "sc55roms") => {}
+        _ if is_host_path(section, key, value) => {}
         _ => return None,
     }
     let (path, title) = if key == "manual" {

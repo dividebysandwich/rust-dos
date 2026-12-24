@@ -4678,3 +4678,237 @@ fn fetched_files_are_fetched_when_first_opened() {
     // Read-only, as the other drives held in memory are.
     assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 1, PSP), Err(0x05));
 }
+
+/// Where C: is the program's own folder, as after a double click on it, a
+/// program can read rust-dos's files there and can't change them in any
+/// way, through an overlay's upper folder neither.
+#[test]
+fn programs_cannot_change_rust_doss_own_files() {
+    let base = scratch("own_files");
+    let app = base.join("app");
+    fs::create_dir_all(app.join("SUB")).unwrap();
+    fs::write(app.join("RUST-DOS.EXE"), b"program").unwrap();
+    fs::write(app.join("MUNT.DLL"), b"library").unwrap();
+    fs::write(app.join("OTHER.TXT"), b"other").unwrap();
+    let configs = [app.join("rust-dos.conf")];
+    let games = [app.join("games")];
+    let states = [app.join("STATES"), app.join("folders")];
+    fs::create_dir_all(app.join("STATES/dos")).unwrap();
+    fs::create_dir_all(app.join("STATES/empty")).unwrap();
+    fs::write(app.join("STATES/dos/slot1.state"), b"state").unwrap();
+    crate::own_files::with_protected(&app.join("RUST-DOS.EXE"), &configs, &games, &states, || {
+        let mut disk = DiskController::new(base.clone());
+        for name in ["C:\\APP\\RUST-DOS.EXE", "C:\\APP\\MUNT.DLL"] {
+            assert_eq!(disk.create_file(name, PSP), Err(0x05), "{name}");
+            assert_eq!(disk.open_file(name, 1, PSP), Err(0x05), "{name}");
+            assert_eq!(disk.delete_file(name), Err(0x05), "{name}");
+            assert_eq!(disk.rename_file(name, "C:\\APP\\X.BIN"), Err(0x05), "{name}");
+            assert_eq!(disk.rename_file("C:\\APP\\OTHER.TXT", name), Err(0x05), "{name}");
+            assert_eq!(disk.write_whole_file(name, b"x", None), Err(0x05), "{name}");
+            // To read, or to read and write as programs do that only read.
+            for mode in [0, 2] {
+                let file = disk.open_file(name, mode, PSP).unwrap();
+                assert!(disk.close_file(file));
+            }
+        }
+        // Ones that aren't there yet, and the folder.
+        assert_eq!(disk.create_file("C:\\APP\\NEW.DLL", PSP), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\OTHER.TXT", "C:\\APP\\NEW.DLL"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP", "C:\\OLD"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\SUB", "C:\\APP\\GAMES"), Err(0x05));
+        disk.long_name_call(|disk| {
+            assert_eq!(disk.create_file("C:\\APP\\rust-dos.conf", PSP), Err(0x05));
+        });
+        // The rest of the folder is the program's to use.
+        let file = disk.create_file("C:\\APP\\SAVE.DAT", PSP).unwrap();
+        assert!(disk.close_file(file));
+        disk.create_directory("C:\\APP\\GAMES").unwrap();
+        // A state names the drives that loading it mounts: it is there to
+        // read, and nothing goes in or takes the folders' names.
+        disk.long_name_call(|disk| {
+            let state = "C:\\APP\\STATES\\DOS\\slot1.state";
+            let file = disk.open_file(state, 0, PSP).unwrap();
+            assert!(disk.close_file(file));
+            assert_eq!(disk.open_file(state, 1, PSP), Err(0x05));
+            assert_eq!(disk.write_whole_file(state, b"x", None), Err(0x05));
+            assert_eq!(disk.delete_file(state), Err(0x05));
+            assert_eq!(disk.rename_file(state, "C:\\APP\\X.BIN"), Err(0x05));
+            assert_eq!(disk.rename_file("C:\\APP\\SAVE.DAT", state), Err(0x05));
+            assert_eq!(disk.create_file("C:\\APP\\STATES\\DOS\\slot2.state", PSP), Err(0x05));
+        });
+        assert_eq!(disk.rename_file("C:\\APP\\STATES\\DOS", "C:\\APP\\OLD"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\SUB", "C:\\APP\\STATES\\KEEN"), Err(0x05));
+        assert_eq!(disk.rename_file("C:\\APP\\SUB", "C:\\APP\\FOLDERS"), Err(0x05));
+        assert!(disk.create_directory("C:\\APP\\STATES\\KEEN").is_err());
+        assert!(disk.create_directory("C:\\APP\\FOLDERS").is_err());
+        assert_eq!(disk.remove_directory("C:\\APP\\STATES\\EMPTY"), Err(0x05));
+
+        // But no game's profile, a new one or a line more in one there is.
+        let profile = "C:\\APP\\GAMES\\game.conf";
+        fs::write(base.join("app/GAMES/game.conf"), b"[game]\n").unwrap();
+        disk.long_name_call(|disk| {
+            assert_eq!(disk.create_file("C:\\APP\\GAMES\\new.conf", PSP), Err(0x05));
+            assert_eq!(disk.open_file(profile, 1, PSP), Err(0x05));
+            assert_eq!(disk.write_whole_file(profile, b"x", None), Err(0x05));
+            assert_eq!(disk.delete_file(profile), Err(0x05));
+        });
+        disk.delete_file("C:\\APP\\OTHER.TXT").unwrap();
+
+        // Through a drive whose changes go to the folder.
+        let options = MountOptions { overlay: Some(app.clone()), ..MountOptions::default() };
+        disk.mount(4, &app.join("SUB"), options, false).unwrap();
+        assert!(disk.create_file("E:\\NEW.DLL", PSP).is_err());
+        let file = disk.create_file("E:\\NEW.TXT", PSP).unwrap();
+        assert!(disk.close_file(file));
+        // And as a disk of raw sectors.
+        let options = MountOptions { kind: DriveKind::Floppy, ..MountOptions::default() };
+        let refused = disk.mount(0, &app.join("MUNT.DLL"), options, false).unwrap_err();
+        assert!(refused.contains("own files"), "{refused}");
+    });
+    assert_eq!(fs::read(app.join("RUST-DOS.EXE")).unwrap(), b"program");
+    assert_eq!(fs::read(app.join("MUNT.DLL")).unwrap(), b"library");
+    assert_eq!(fs::read(app.join("STATES/dos/slot1.state")).unwrap(), b"state");
+    assert!(!app.join("NEW.DLL").exists() && !app.join("rust-dos.conf").exists());
+}
+
+/// Two discs with the same names and label, and other bytes in
+/// SETUP.INI (`ON_BOTH_DISCS`): seven of 33 on the first, of 44 on the
+/// second.
+fn two_discs() -> (Vec<u8>, Vec<u8>) {
+    let first = crate::cdrom::iso9660::primary_iso_disc();
+    let mut second = first.clone();
+    let at = second.windows(7).position(|bytes| bytes == [33; 7]).unwrap();
+    second[at..at + 7].fill(44);
+    (first, second)
+}
+
+const ON_BOTH_DISCS: &str = r"D:\INSTAL~1\SETUP.INI";
+
+/// A state of `disk`, and what the bus's ODSC section keeps (bus/state.rs).
+fn state_with_discs(disk: &DiskController) -> (Vec<u8>, Vec<SavedDisc>) {
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    (w.buf, disk.saved_discs())
+}
+
+/// Load a state `state_with_discs` made into `disk`: the files it lost.
+fn load_with_discs(
+    disk: &mut DiskController,
+    (state, discs): (Vec<u8>, Vec<SavedDisc>),
+) -> Vec<String> {
+    disk.discs_from_state = Some(discs);
+    disk.load_state(&mut crate::savestate::Reader::new(&state)).unwrap()
+}
+
+/// A file open on a CD image reads on when another image is mounted over
+/// it, when the drive is unmounted and once its disc is back, as Windows
+/// 98 SE's files do after a change and back (fixtures/probe-cd-change).
+/// SWAT 3's installer reads its own SETUP.EXE on disc 1 after disc 2 was
+/// in. Two discs' files of one name are two files. A state keeps the disc
+/// of such a file, and names the file as lost once the image is gone.
+#[test]
+fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
+    let base = scratch("cd_change");
+    let (first, second) = two_discs();
+    let discs = [("one.iso", first), ("two.iso", second)];
+    for (name, bytes) in &discs {
+        fs::write(base.join(name), bytes).unwrap();
+    }
+    let put = |disk: &mut DiskController, name: &str| {
+        disk.mount(3, &base.join(name), cdrom(), true).unwrap();
+    };
+    let name = ON_BOTH_DISCS;
+
+    let mut disk = DiskController::new(base.clone());
+    put(&mut disk, "one.iso");
+    let kept = disk.open_file(name, 0, PSP).unwrap();
+    assert!(!disk.disc_out(kept));
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    put(&mut disk, "two.iso");
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    let other = disk.open_file(name, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(other, 8).unwrap(), [44; 7]);
+    assert_ne!(disk.handle_key(kept), disk.handle_key(other));
+    assert!(disk.disc_out(kept) && !disk.disc_out(other));
+    assert_eq!(disk.handle_attributes(kept), Some(1));
+    disk.close_file(other);
+
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_discs(&mut loaded, state_with_discs(&disk));
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(loaded.position(kept), Some(4));
+    assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 3]);
+
+    disk.unmount(3).unwrap();
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    let without = state_with_discs(&disk);
+    put(&mut disk, "one.iso");
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 1]);
+    assert!(state_with_discs(&disk).1.is_empty());
+    disk.close_file(kept);
+
+    fs::remove_file(base.join("one.iso")).unwrap();
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_discs(&mut loaded, without);
+    assert_eq!(lost, [name]);
+    assert_eq!(loaded.position(kept), None);
+}
+
+/// A state finds a disc that was in an archive by its path there: the
+/// layer the mount read it through is gone, and may be another archive's
+/// in the next run. The disc mounted again from its archive is the one
+/// the file is on.
+#[test]
+fn a_state_finds_an_open_files_disc_in_its_archive() {
+    let base = scratch("cd_change_archive");
+    let (first, second) = two_discs();
+    for (name, bytes) in [("one.zip", &first), ("two.zip", &second)] {
+        let zip = crate::archive::zip::tests::zip(&[("GAME.ISO", bytes, false)]);
+        fs::write(base.join(name), zip).unwrap();
+    }
+    let mut disk = DiskController::new(base.clone());
+    disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
+    let kept = disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+    disk.mount(3, &base.join("two.zip"), cdrom(), true).unwrap();
+    assert!(disk.disc_out(kept));
+
+    let mut loaded = DiskController::new(base.clone());
+    let lost = load_with_discs(&mut loaded, state_with_discs(&disk));
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(loaded.read_file(kept, 8).unwrap(), [33; 7]);
+
+    disk.mount(3, &base.join("one.zip"), cdrom(), true).unwrap();
+    assert!(!disk.disc_out(kept));
+    assert!(state_with_discs(&disk).1.is_empty());
+}
+
+/// A state loaded into the machine that saved it takes the disc from the
+/// file the machine has open there, without reading the image again: one
+/// held in memory has no path to read it from.
+#[test]
+fn a_state_takes_an_open_files_disc_from_the_machine() {
+    let base = scratch("cd_change_memory");
+    let (first, second) = two_discs();
+    let mut disk = DiskController::new(base.clone());
+    disk.mount_memory_image(3, "ONE.ISO", first.into(), cdrom()).unwrap();
+    let kept = disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(kept, 2).unwrap(), [33; 2]);
+    disk.mount_memory_image(3, "TWO.ISO", second.into(), cdrom()).unwrap();
+    let state = state_with_discs(&disk);
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
+
+    let (bytes, discs) = &state;
+    let lost = load_with_discs(&mut disk, (bytes.clone(), discs.clone()));
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(disk.position(kept), Some(2));
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
+
+    // A load that failed after it closed the file: `savestate::load` goes
+    // back with what was open before.
+    let held = disk.files_on_discs();
+    disk.close_file(kept);
+    disk.held_discs = held;
+    let lost = load_with_discs(&mut disk, state);
+    assert!(lost.is_empty(), "{lost:?}");
+    assert_eq!(disk.read_file(kept, 8).unwrap(), [33; 5]);
+}

@@ -112,7 +112,11 @@ oxideav-mp2 = "=0.0.10"
 oxideav-core = "=0.1.42"
 # Compound files (structured storage), the files OLE32's StgCreateDocfile
 # and StgOpenStorage read and write (src/win32/ole32/storage.rs).
-cfb = "0.16"
+#
+# A range of versions, here and for skrifa, dirs and libloading, is what
+# rust-dos builds with: Linux distributions package one version of a crate,
+# often not the newest (docs/building.md, "For a Linux distribution").
+cfb = ">=0.15, <0.17"
 # The CLSIDs of compound files' storages, as cfb takes them.
 uuid = "1"
 # An XML tokenizer, which MSXML.DLL's DOM builds its documents from
@@ -141,7 +145,7 @@ serde_json = "1"
 png = "0.18"
 # The virtual printer's TrueType and OpenType fonts (src/printer/font.rs).
 ab_glyph_rasterizer = "0.1"
-skrifa = { version = "0.46", default-features = false, features = ["std"] }
+skrifa = { version = ">=0.44, <0.47", default-features = false, features = ["std"] }
 # zlib for the ZMBV video codec of the AVI recordings.
 flate2 = "1"
 # MSZIP blocks of cabinets, each of which can refer back to the one
@@ -181,10 +185,13 @@ sdl3 = { version = "0.22", optional = true }
 glow = { version = "0.18.0", optional = true }
 axum = { version = "0.8", features = ["ws"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
+# This computer's own addresses, which programs in the machine reach only
+# with hostaccess (src/net/outgoing.rs).
+if-addrs = { version = "0.16", features = ["link-local"] }
 # Libraries loaded when wanted, by the VR headset view (src/display/stage).
-libloading = "0.9.0"
+libloading = { version = ">=0.8, <0.10", optional = true }
 # Random tokens, secrets and network addresses (src/net).
-getrandom = "0.3"
+getrandom = "0.4"
 # The TCP of the network card's router to the internet (src/net/nat).
 smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
 # The machine-wide run lock (crates/runlock), which the program takes
@@ -242,10 +249,23 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 mimalloc = { version = "0.1", optional = true }
 
 [features]
-default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
+default = ["sdl", "downloads", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
-sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
+sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
+# The settings window's downloads of other companies' files, which
+# rust-dos works without and doesn't come with: the AWE32's ROM, the Sound
+# Canvas's ROMs and 3dfx's GLIDE2X.OVL. Without it, a user puts those files
+# in place by hand.
+downloads = ["sdl", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
+# What a Linux distribution's package is built with, on its own:
+# `--no-default-features --features distro`. It leaves out `downloads`, and
+# the features that need crates Debian lacks or has only in an older
+# version (docs/building.md, "For a Linux distribution"). `mimalloc` is
+# for distributions with musl, such as Alpine: with glibc, its crate isn't
+# compiled. The check for a newer version is off by default in this build
+# (src/config/settings.rs).
+distro = ["sdl", "gl", "midi", "hostmidi", "cdaudio", "mimalloc", "cjk-font"]
 # mimalloc as the rust-dos program's allocator on Windows and on Linux
 # with musl (src/main.rs); other systems keep their own. On Windows,
 # Rust's allocator takes every block from the process heap, whose calls
@@ -272,7 +292,7 @@ voodoo-gl = ["dep:glow"]
 # The picture on a screen in a 3D scene: in a window with a camera to fly
 # (--vr-desktop), or in a VR headset through OpenXR (--vr, on Linux and
 # Windows).
-vr = ["gl", "dep:gltf", "dep:glam", "dep:openxr", "dep:ash"]
+vr = ["gl", "dep:gltf", "dep:glam", "dep:libloading", "dep:openxr", "dep:ash"]
 midi = ["rust-dos-mpu401/midi"]
 # CD audio tracks in Ogg Vorbis, FLAC or MP3 files.
 cdaudio = ["dep:symphonia"]
@@ -292,8 +312,10 @@ hostmidi = ["rust-dos-mpu401/hostmidi"]
 # `cargo test-local` turns it on.
 skip-host-network-tests = []
 
-[build-dependencies]
-# Links the program's icon (packaging/windows/rust-dos.rc) into rust-dos.exe.
+# Links the program's icon (packaging/windows/rust-dos.rc) into
+# rust-dos.exe. For a build dependency, Cargo asks the condition of the
+# system that builds, so builds on Linux need none of its crates.
+[target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
 
 [dev-dependencies]

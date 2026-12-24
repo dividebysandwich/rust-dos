@@ -99,6 +99,7 @@ static LISTS: &[(&str, &str)] = &[
     ("SHLWAPI.DLL", include_str!("ordinals/shlwapi_dll.txt")),
     ("STREAMCI.DLL", include_str!("ordinals/streamci_dll.txt")),
     ("TAPI32.DLL", include_str!("ordinals/tapi32_dll.txt")),
+    ("URLMON.DLL", include_str!("ordinals/urlmon_dll.txt")),
     ("USER32.DLL", include_str!("ordinals/user32_dll.txt")),
     ("VERSION.DLL", include_str!("ordinals/version_dll.txt")),
     ("WININET.DLL", include_str!("ordinals/wininet_dll.txt")),
