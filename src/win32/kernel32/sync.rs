@@ -7,6 +7,7 @@ use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_erro
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::call::{self, Call};
+use crate::win32::memory::Memory;
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Thread, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
 use crate::win32::{TRAP, Win32, process, with_process};
@@ -699,28 +700,63 @@ pub(super) fn critical_section_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
         cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
         return Some(0);
     }
-    let last = waiters(&cpu.bus.win32, object)
-        .map(|(_, place)| place)
-        .max();
+    let win32 = &cpu.bus.win32;
+    let threads = &win32.processes[win32.running].threads;
+    let place = end_of_line(threads, object);
     thread::block(
         cpu,
         Wait {
             section: object,
-            place: Since(last.map_or(0, |place| place + 1)),
+            place: Since(place),
             ..Wait::default()
         },
     );
     None
 }
 
-/// The threads of the running process that wait for the section `object`:
-/// each one's index and its place among them (`Wait::place`).
-fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '_ {
-    let threads = win32.processes[win32.running].threads.iter().enumerate();
-    threads.filter_map(move |(t, thread)| {
+/// Those of a process's `threads` that wait for the section `object`: each
+/// one's place among them (`Wait::place`) and its index.
+fn waiters(threads: &[Thread], object: u32) -> impl Iterator<Item = (u32, usize)> + '_ {
+    (threads.iter().enumerate()).filter_map(move |(t, thread)| {
         let wait = thread.wait.as_ref().filter(|w| w.section == object)?;
-        Some((t, *wait.place))
+        Some((*wait.place, t))
     })
+}
+
+/// The place behind all those that wait for the section `object`.
+fn end_of_line(threads: &[Thread], object: u32) -> u32 {
+    let last = waiters(threads, object).max();
+    last.map_or(0, |(place, _)| place + 1)
+}
+
+/// The thread `t` of the process `p` was suspended and isn't any more. If
+/// a leave passed it over (`Wait::passed`), it comes to the section again,
+/// as on Windows 98 SE: it gets in if the section is free, and is behind
+/// the others that wait otherwise. There a thread that enters right after
+/// ResumeThread, of the same priority, is in before it; here it isn't.
+pub(super) fn resumed(cpu: &mut Cpu, (p, t): (usize, usize)) {
+    let process = &mut cpu.bus.win32.processes[p];
+    let memory = Memory::tables(process.memory.cr3);
+    let tib = process.threads[t].tib;
+    let Some(wait) = process.threads[t].wait.as_mut().filter(|w| *w.passed) else {
+        return;
+    };
+    *wait.passed = false;
+    let object = wait.section;
+    leave_line(&mut process.threads, object, t);
+    let handovers = memory.read_32(&cpu.bus, object.wrapping_add(HANDOVERS));
+    if let Some(handovers) = handovers.filter(|&n| n != 0) {
+        thread::end_wait(&mut cpu.bus.win32, (p, t), 0);
+        for (field, value) in [(HANDOVERS, handovers - 1), (OWNER, tib), (RECURSION, 1)] {
+            memory.write_32(&mut cpu.bus, object.wrapping_add(field), value);
+        }
+        return;
+    }
+    let threads = &mut cpu.bus.win32.processes[p].threads;
+    let place = end_of_line(threads, object);
+    if let Some(wait) = threads[t].wait.as_mut() {
+        *wait.place = place;
+    }
 }
 
 /// LeaveCriticalSection's trap, after its code left the section and found
@@ -734,16 +770,18 @@ fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '
 /// count and its trap, and the hand-over is kept for the first to reach
 /// its trap (`critical_section_wait`).
 ///
+/// A suspended thread is passed over, and the section is free if no other
+/// waits, as there: the one behind it may be the one that resumes it.
+///
 /// If that thread's priority is higher than the leaving one's, it runs
 /// before LeaveCriticalSection returns, as there. Without that, it would
 /// wait for the next timer event or for the leaving thread to stop, and
 /// NBA Live 2000's sound threads kept each other waiting for a minute.
 ///
-/// Windows 98 SE differs in more, which the probe shows too (#5012): a
-/// suspended thread is passed over, the leaving thread can get the section
-/// back before one that waits, and with two higher threads waiting the
-/// second is in before the call returns too (here only if it is higher
-/// than the first).
+/// Windows 98 SE differs in more, which the probe shows too (#5012): the
+/// leaving thread can get the section back before one that waits, and with
+/// two higher threads waiting the second is in before the call returns too
+/// (here only if it is higher than the first).
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -752,7 +790,20 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     }
     let win32 = &mut cpu.bus.win32;
     let p = win32.running;
-    let Some((t, _)) = waiters(win32, object).min_by_key(|&(_, place)| place) else {
+    let threads = &mut win32.processes[p].threads;
+    let first = waiters(threads, object)
+        .filter(|&(_, t)| threads[t].suspended == 0)
+        .min();
+    let passed: Vec<usize> = waiters(threads, object)
+        .filter(|&waiter| first.is_none_or(|first| waiter < first))
+        .map(|(_, t)| t)
+        .collect();
+    for t in passed {
+        if let Some(wait) = threads[t].wait.as_mut() {
+            *wait.passed = true;
+        }
+    }
+    let Some((_, t)) = first else {
         cpu.bus
             .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
         return Some(0);
@@ -767,7 +818,7 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
     if higher {
         cpu.set_eax(0);
-        if thread::give_way_to(cpu, tid) {
+        if thread::lend_turn(cpu, tid) {
             return None;
         }
     }

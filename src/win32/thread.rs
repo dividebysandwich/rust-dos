@@ -70,7 +70,8 @@ pub const WAIT_IO_COMPLETION: u32 = 0xC0;
 pub const APCS: u16 = 138;
 
 /// The first version of the W32 section with the order of the threads that
-/// wait for a critical section (`Wait::place`).
+/// wait for a critical section (`Wait::place`, `Wait::passed`) and with the
+/// turns that a leaving thread lent (`Thread::lent_to`).
 pub const PLACE_SAVED: u16 = 236;
 
 /// DllMain's reason for a thread that starts.
@@ -129,6 +130,11 @@ pub struct Wait {
     /// (`kernel32::sync::critical_section_wake`). All have 0 in a state
     /// from before it was kept, which leaves them in the threads' order.
     pub place: Since<PLACE_SAVED, u32>,
+    /// Whether it was suspended when a thread left `section` and so was
+    /// passed over (`kernel32::sync::critical_section_wake`). Once it is
+    /// resumed, it takes the section if that is free, or else comes to it
+    /// again, behind the others (`kernel32::sync::resumed`).
+    pub passed: Since<PLACE_SAVED, bool>,
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
     pub queue: Option<super::user32::message::QueueWait>,
@@ -202,6 +208,10 @@ pub struct Thread {
     pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
     /// This thread's SERVENT and PROTOENT, once either is needed.
     pub(crate) winsock_database: Since<{ super::wsock32::SOCKETS_SAVED }, Option<u32>>,
+    /// The thread that goes on in this one's turn since this one left a
+    /// critical section that the other waited for (`lend_turn`), by its
+    /// id, or 0. Until this one runs again.
+    pub lent_to: Since<PLACE_SAVED, u32>,
 }
 
 impl Thread {
@@ -334,8 +344,10 @@ struct RotationThread {
     exit_code: Option<u32>,
     /// The wait's objects, timeout, section and whether it waits for all.
     wait: Option<(Vec<u32>, Option<u64>, u32, bool)>,
-    /// Its place among those waiting for the section.
-    place: Option<u32>,
+    /// Its place among those waiting for the section, and whether it was
+    /// passed over.
+    place: Option<(u32, bool)>,
+    lent_to: u32,
     calls: usize,
     apcs: usize,
 }
@@ -414,7 +426,8 @@ pub(crate) fn rotation(win32: &Win32) -> Rotation {
                         .wait
                         .as_ref()
                         .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
-                    place: thread.wait.as_ref().map(|w| *w.place),
+                    place: thread.wait.as_ref().map(|w| (*w.place, *w.passed)),
+                    lent_to: *thread.lent_to,
                     calls: thread.calls.len(),
                     apcs: thread.apcs.len(),
                 })
@@ -509,6 +522,7 @@ fn run(cpu: &mut Cpu, (p, t): At, used: u64) {
     let owner = super::directories::owner_of(win32, p, t);
     let process = &mut win32.processes[p];
     process.current = Some(t);
+    *process.threads[t].lent_to = 0;
     let thread = &process.threads[t];
     let (ctx, fpu, sse, dr, tib) = (
         thread.ctx,
@@ -663,12 +677,19 @@ fn next_where(win32: &Win32, after: Option<At>, pick: impl Fn(At) -> bool) -> Op
 
 /// The running thread doesn't go on for now (it waits, was suspended or
 /// gave up its turn): the next one that can run does, or else the idle
-/// loop.
+/// loop. The one that lent it its turn goes on with what is left of that
+/// (`lend_turn`).
 pub fn reschedule(cpu: &mut Cpu) {
     let ctx = Context::of(cpu);
     save(cpu, ctx);
-    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
-        run(cpu, at, used);
+    let now = cpu.bus.clock.now_micros();
+    let win32 = &mut cpu.bus.win32;
+    let stopped = current(win32).map(|(p, t)| win32.processes[p].threads[t].id);
+    if let Some(((p, t), mut used)) = take_preempted(win32, |_, _| true) {
+        if stopped == Some(*win32.processes[p].threads[t].lent_to) {
+            used = used.max(now.saturating_sub(win32.slice_start));
+        }
+        run(cpu, (p, t), used);
         return;
     }
     let win32 = &cpu.bus.win32;
@@ -919,15 +940,34 @@ pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
 /// running one, and true: the caller has set its result in EAX, as for
 /// `give_way_to_higher`.
 pub fn give_way_to(cpu: &mut Cpu, tid: u32) -> bool {
-    let win32 = &cpu.bus.win32;
-    let (Some(from), Some(next)) = (current(win32), find(win32, tid)) else {
+    let Some((from, next)) = can_give_way_to(&cpu.bus.win32, tid) else {
         return false;
     };
-    let ready = win32.processes[next.0].threads[next.1].ready();
-    if from == next || !ready || !crate::win16::task::may_run(win32, next.0, next.1) {
-        return false;
-    }
     take_over(cpu, from, next);
+    true
+}
+
+/// The running thread and the one with the id `tid`, if that is another
+/// one that can run.
+fn can_give_way_to(win32: &Win32, tid: u32) -> Option<(At, At)> {
+    let (from, next) = (current(win32)?, find(win32, tid)?);
+    (from != next && can_run(win32, next)).then_some((from, next))
+}
+
+/// `give_way_to` for a thread that the running one just handed a critical
+/// section: it goes on in the running one's turn, and that one gets what is
+/// left of the turn when the other stops (`reschedule`). With a turn of its
+/// own at each hand-over, two threads that pass two sections back and forth
+/// would keep the processor, and a third one that is ready would wait until
+/// the lower of the two had used up 20 ms by itself, more than a second in
+/// `fixtures/probe-critical-section-waiters`.
+pub fn lend_turn(cpu: &mut Cpu, tid: u32) -> bool {
+    let Some((from, next)) = can_give_way_to(&cpu.bus.win32, tid) else {
+        return false;
+    };
+    let used = put_aside(cpu, from);
+    *cpu.bus.win32.processes[from.0].threads[from.1].lent_to = tid;
+    run(cpu, next, used);
     true
 }
 
@@ -963,13 +1003,20 @@ fn higher(win32: &Win32, mine: i32) -> Option<At> {
 /// which goes on when the other stops, or before the one taken from
 /// earlier if the other is preempted in turn.
 fn take_over(cpu: &mut Cpu, from: At, next: At) {
+    put_aside(cpu, from);
+    enter(cpu, next);
+}
+
+/// The running thread `from` is saved and goes on when the one that runs
+/// next stops (`preempted`): how much of its turn it has used.
+fn put_aside(cpu: &mut Cpu, from: At) -> u64 {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     let used = now.saturating_sub(win32.slice_start);
     let id = win32.processes[from.0].threads[from.1].id;
     win32.preempted.push((id, used));
     save(cpu, Context::of(cpu));
-    enter(cpu, next);
+    used
 }
 
 /// Whether the object `id` is signaled for the thread `tid`.
@@ -1613,7 +1660,8 @@ crate::state_fields!(Wait {
     section,
     queue,
     alertable,
-    place
+    place,
+    passed
 });
 
 /// Move the TIB fields of a state saved before `TIB_98` to where the TIB
@@ -1680,7 +1728,8 @@ crate::state_fields!(Thread {
     vxd_call,
     winsock_block,
     winsock_database,
-    apc_reentry
+    apc_reentry,
+    lent_to
 });
 
 #[cfg(test)]

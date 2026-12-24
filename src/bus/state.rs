@@ -1698,7 +1698,7 @@ mod tests {
         (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
         (232, 0xA297_0BB8_A398_08A9), // the buffer a flip takes off the screen
         (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
-        (236, 0x5A12_C716_633E_8280), // the order of the threads waiting for a critical section
+        (236, 0x68A8_1B37_7121_5CFF), // the threads waiting for a critical section: their order, turns lent
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
