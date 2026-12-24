@@ -6941,7 +6941,7 @@ mod tests {
     #[test]
     fn cyrillic_in_ms_sans_serif_can_be_read() {
         for height in [-11, -13] {
-            let log = Log::of(&logfont(height, 0, 400, 0, 0, "MS Sans Serif"));
+            let log = Log::of(&logfont(height, 0, 400, 204, 0, "MS Sans Serif"));
             let f = super::realize(&log, &RUSSIAN, height, 0);
             let rows = |b: u8| {
                 let g = f.glyph(b);
