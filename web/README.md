@@ -176,11 +176,14 @@ archive put on C: keeps its place in the record of `?zip=` copies, so a
 later `?zip=` copy leaves the imported file alone; so does a file no
 archive has.
 
-An import can hold more than saved games. If it adds a file that DOS runs
-(a program, a batch file such as `AUTOEXEC.BAT`, or `CONFIG.SYS`), or has
-files for a directory that the page doesn't mount, the page lists them and
-asks before it imports anything. Import such an archive only if you made
-it, or trust who did.
+An import can hold more than saved games. If it adds or changes a file
+that DOS runs (a program, a batch file such as `AUTOEXEC.BAT`, or
+`CONFIG.SYS`), or has files for a directory that the page doesn't mount,
+the page lists them and asks before it imports anything. The list isn't
+all that can run: a save state holds the machine's memory, programs
+included, and Windows can start a program that its registry
+(`REGISTRY.REG`) or `WININIT.INI` names. Import an archive only if you
+made it, or trust who did.
 
 A directory's changes go to the `?dir=` drive of the same address, over
 the changes it has: a file of the export replaces the drive's file at
@@ -344,10 +347,11 @@ picked with *Add files*. The page tells the two kinds apart by their first
 bytes, whatever the name says: if `game.zip` is a 7z archive, or a name
 ends in none of `.zip`, `.dosz` (a zip) and `.7z`, the page reads it as
 what it is and says so in a notice. A zip with other bytes in front of it,
-such as a self-extracting program, is read as a zip. A zip or 7z that
-would take more than 3 GB unpacked, with the archive itself, is refused. A
-dropped file is taken as an archive only when its name ends in `.zip` or
-`.7z`; any other dropped file is copied to C: as it is.
+such as a self-extracting program, is read as a zip. A 7z that would
+unpack to more than 3 GB, with the archive itself, is refused, and so is a
+zip whose files take more than 4 GB. A dropped file is taken as an archive
+only when its name ends in `.zip` or `.7z`; any other dropped file is
+copied to C: as it is.
 
 Zip is the format to choose. A 7z archive of a game's CD image is 5 to
 18% smaller than a zip of it (both packed with 7-Zip's highest setting,
@@ -855,7 +859,7 @@ program}`.
 | `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
 | `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states, dirs, dirFiles, failed}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, the number of files of C: and of save states in it, the number of `?dir=` drives with changes in it and of their files, and the reasons of the files and directories of C: that couldn't be read, which aren't in it. |
-| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C:, on `?dir=` drives and save states without asking. Saves for another game's directory, or a directory's changes that would go to a drive of another address, fail unless `force` is `true`. It fails while a program has a file open on a `?dir=` drive it would change. Its result is `{files, replaced, states, replacedStates, dirs, dirFiles, replacedDirFiles, failed}`: the numbers of files written on C:, of files on C: they replaced, of save states and of other save states they replaced, of directories whose changes were imported, of their files and of the drives' files they replaced, and the reasons of what couldn't be written or kept. |
+| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C:, on `?dir=` drives and save states without asking. Programs, and files for directories the page doesn't mount, are imported without asking too. Saves for another game's directory, or a directory's changes that would go to a drive of another address, fail unless `force` is `true`. It fails while a program has a file open on a `?dir=` drive it would change. Its result is `{files, replaced, states, replacedStates, dirs, dirFiles, replacedDirFiles, failed}`: the numbers of files written on C:, of files on C: they replaced, of save states and of other save states they replaced, of directories whose changes were imported, of their files and of the drives' files they replaced, and the reasons of what couldn't be written or kept. |
 | `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, on C: and the `?dir=` drives together, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing; while the `?dir=` drives' changes can't be saved it fails after putting the server's files back on them, and leaves C: as it is. |
 
 `status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,

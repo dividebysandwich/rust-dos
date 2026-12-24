@@ -459,32 +459,56 @@ export function gamesMismatch(theirs, ours) {
   return `these saves are for ${list(a)}, and this page has ${list(b)}`;
 }
 
-/// The files of an import (readExport) that replace a file on C: with
-/// other contents: their DOS paths. `stampOf(path)` gives the [size,
-/// time, date] of the file on C:, or nothing.
-export function replacedBy(files, stampOf) {
-  return files
-    .filter((file) => {
-      const stamp = stampOf(file.path);
-      return stamp && !(stamp[0] === file.data.length && stamp[1] === file.time && stamp[2] === file.date);
-    })
-    .map((file) => file.path);
+/// Whether C: has the file `file` of an import (readExport) as it is.
+/// `stampOf(path)` gives the [size, time, date] of the file on C:, or
+/// nothing, and `dataOf(path)` its contents.
+function isOnC(file, stampOf, dataOf) {
+  const stamp = stampOf(file.path);
+  if (!stamp || stamp[0] !== file.data.length || stamp[1] !== file.time || stamp[2] !== file.date) {
+    return false;
+  }
+  const data = dataOf(file.path);
+  return Boolean(data) && sameBytes(data, file.data);
 }
 
-/// Whether DOS runs a file of the name `name`: a program, a batch file or
-/// CONFIG.SYS. A long name counts as DOS sees it, without the dots and
-/// spaces at its end and with three characters of its extension.
+/// The files of an import that replace a file on C: with other contents:
+/// their DOS paths. `stampOf` and `dataOf` are as isOnC takes them.
+export function replacedBy(files, stampOf, dataOf) {
+  return files.filter((file) => stampOf(file.path) && !isOnC(file, stampOf, dataOf)).map((file) => file.path);
+}
+
+/// The characters that a DOS name can't have, which a drive's names lose
+/// or refuse (src/fat.rs, src/disk.rs).
+const NOT_IN_DOS_NAMES = /[^A-Za-z0-9!#$%&'()\-@^_`{}~\u0080-\uffff.]/g;
+
+/// The name `name` as DOS cuts it: at most 8 characters, a dot and 3, in
+/// upper case.
+function dosCut(name) {
+  const parts = name.replace(NOT_IN_DOS_NAMES, '').replace(/\.+$/, '').split('.');
+  const extension = parts.length > 1 ? `.${parts.pop().slice(0, 3)}` : '';
+  return dosUpper(parts.join('.').slice(0, 8) + extension);
+}
+
+/// Whether a file of the name or path `name` is one that DOS runs: a
+/// program, a batch file or CONFIG.SYS, as DOS cuts its name.
 export function runsInDos(name) {
-  const last = name.split(/[/\\]/).at(-1).replace(/[. ]+$/, '');
-  return /\.(bat|com|exe)[^.]*$/i.test(last) || /^config\.sys/i.test(last);
+  const last = dosCut(name.split(/[/\\]/).at(-1));
+  return /\.(BAT|COM|EXE|PIF|SCR)$/.test(last) || last === 'CONFIG.SYS';
 }
 
-/// The files of an import (readExport) that DOS runs and that C: doesn't
-/// have: their DOS paths, those that DOS runs as it starts first.
-/// `stampOf` is as replacedBy takes it.
-export function addedPrograms(files, stampOf) {
-  const paths = files.map((file) => file.path).filter((path) => runsInDos(path) && !stampOf(path));
-  const atStart = (path) => /^(autoexec\.bat|config\.sys)/i.test(path);
+/// The files of an import that DOS runs and that C: doesn't have as they
+/// are: their DOS paths as DOS cuts them, those that DOS runs as it
+/// starts first. A file whose long name is a program's counts, and has it
+/// behind its path, since a program can be started by it. `stampOf` and
+/// `dataOf` are as isOnC takes them.
+export function addedPrograms(files, stampOf, dataOf) {
+  const paths = files
+    .filter((file) => (runsInDos(file.path) || runsInDos(file.long)) && !isOnC(file, stampOf, dataOf))
+    .map((file) => {
+      const path = file.path.split('\\').map(dosCut).join('\\');
+      return runsInDos(file.path) ? path : `${path} (${file.long})`;
+    });
+  const atStart = (path) => path === 'AUTOEXEC.BAT' || path === 'CONFIG.SYS';
   return [...paths.filter(atStart), ...paths.filter((path) => !atStart(path))];
 }
 
@@ -495,8 +519,8 @@ export function dirPrograms(current, imported) {
   const byKey = new Map(current.map((entry) => [dirKey(entry.name), entry]));
   return imported
     .filter((entry) => {
-      const now = byKey.get(dirKey(entry.name));
-      return entry.data && runsInDos(entry.name) && !now?.data;
+      const now = byKey.get(dirKey(entry.name))?.data;
+      return entry.data && runsInDos(entry.name) && !(now && sameBytes(now, entry.data));
     })
     .map((entry) => entry.name);
 }

@@ -2159,7 +2159,10 @@ async function archiveFiles(name, bytes, folders = []) {
     // program has: unzip finds it from its end.
     try {
       return await unzip(bytes, folders);
-    } catch {
+    } catch (error) {
+      if (zipNames(bytes).length) {
+        throw error;
+      }
       throw new Error('not a zip or 7z archive');
     }
   }
@@ -3266,7 +3269,7 @@ async function storedDirEntries(url) {
 /// whose other save state it replaces, `targets`, where each directory's
 /// changes go (saves.js dirTargets), `replacedDir`, the files of the
 /// directories' drives that it replaces, `programs`, the files DOS runs
-/// that it adds, and `elsewhere`, what it has for directories this page
+/// that it adds or changes, and `elsewhere`, what it has for directories this page
 /// doesn't mount, as the page names them.
 async function readSaves(bytes) {
   withC();
@@ -3286,7 +3289,9 @@ async function readSaves(bytes) {
   }
   const replacedDir = [];
   const elsewhere = [];
-  const programs = addedPrograms(contents.files, (path) => machine.file_stamp(path)).map((path) => `C:\\${path}`);
+  const stampOf = (path) => machine.file_stamp(path);
+  const dataOf = (path) => machine.read_c_file(path);
+  const programs = addedPrograms(contents.files, stampOf, dataOf).map((path) => `C:\\${path}`);
   for (const [i, dir] of contents.dirs.entries()) {
     const { drive, url } = targets[i];
     if (drive === undefined && !store) {
@@ -3307,7 +3312,7 @@ async function readSaves(bytes) {
     programs,
     elsewhere,
     mismatch: [gamesMismatch(contents.manifest.games, gamesOf(visitArchives)), moved].filter(Boolean).join('; ') || null,
-    replaced: replacedBy(contents.files, (path) => machine.file_stamp(path)),
+    replaced: replacedBy(contents.files, stampOf, dataOf),
     replacedStates: contents.states
       .filter(({ key, data }) => {
         const now = machine.state_data(key);
@@ -3492,11 +3497,10 @@ async function restoreGame(plan) {
 
 /// Ask the player: `title`, `text`, and the lines `list`, with `ok` the
 /// button that goes ahead. True if it was clicked.
-function ask(title, text, list, ok) {
+function ask(title, text, list, ok, shown = 8) {
   const dialog = $('ask');
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
-  const shown = 8;
   $('ask-list').replaceChildren(
     ...list.slice(0, shown).map((line) => Object.assign(document.createElement('li'), { textContent: line })),
     ...(list.length > shown ? [Object.assign(document.createElement('li'), { textContent: `and ${list.length - shown} more` })] : []),
@@ -3572,16 +3576,16 @@ async function importFromPage(name, bytes) {
         return;
       }
     }
-    // Saved games are data. What runs, or goes where the player doesn't
-    // see it, is named before it is there.
-    const more = [...contents.elsewhere, ...contents.programs];
+    // Saved games are data. A program, or a file that goes where the
+    // player doesn't see it, is named before it is there.
+    const more = [...contents.programs, ...contents.elsewhere];
     if (more.length) {
       const has = [
         contents.programs.length ? 'files that DOS runs' : '',
         contents.elsewhere.length ? "files for a directory that this page doesn't have" : '',
       ].filter(Boolean);
-      const text = `${name} adds ${has.join(' and ')}. Import it only if you made it, or trust who did.`;
-      if (!(await ask('Import more than saved games?', text, more, 'Import'))) {
+      const text = `${name} adds or changes ${has.join(' and ')}. Import it only if you made it, or trust who did.`;
+      if (!(await ask('Import more than saved games?', text, more, 'Import', 500))) {
         return;
       }
     }

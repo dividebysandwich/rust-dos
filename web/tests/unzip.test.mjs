@@ -47,11 +47,13 @@ test('a file longer or shorter than its size is damaged', async () => {
   }
 });
 
-test('an archive whose files take too much together is refused', async () => {
+test('an archive whose files take too much together is refused before any is unpacked', async () => {
   const data = Buffer.alloc(1 << 20);
   const zip = zipOf([['A', data], ['B', data], ['C', data]]);
-  assert.equal((await unzip(zip, [], 4 << 20)).length, 3);
-  await assert.rejects(unzip(zip, [], 3 << 20), /more than 3 MB together/);
-  // The 3 GB that a page has for it.
-  await assert.rejects(unzip(zipOf([['A', data, 0xc0000000]])), /more than 3072 MB together/);
+  assert.equal((await unzip(zip, [], 3 << 20)).length, 3);
+  // The first file is damaged, which unpacking it would show.
+  const damaged = zipOf([['A', data, 10], ['B', data], ['C', data], ['D', data]]);
+  await assert.rejects(unzip(damaged, [], 3 << 20), /its files take more than 3 MB/);
+  // The 4 GB that the emulator has.
+  await assert.rejects(unzip(zipOf([['A', data, 0xc0000000], ['B', data, 0x40000001]])), /more than 4096 MB/);
 });

@@ -9,9 +9,9 @@ const END_OF_DIRECTORY = 0x06054b50;
 const SEVEN_Z = [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
 const DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_HEADER = 0x04034b50;
-/// The most that an archive and its files may take together, as for 7z
-/// archives (web/src/sevenz.rs).
-const MEMORY_BYTES = 3 * 2 ** 30;
+/// The most that an archive's files may take: the emulator, which gets
+/// them, has no more memory.
+const MEMORY_BYTES = 4 * 2 ** 30;
 
 /// What the archive `bytes` is, by its first bytes: 'zip' (a file's local
 /// header, or the end of an empty zip's directory), '7z', or null for
@@ -46,8 +46,8 @@ export function kindNotice(name, kind) {
 /// with forward slashes and `crc` the CRC-32 the archive gives. Directories
 /// are left out, since their files carry them: the paths of those the
 /// archive lists, which can be empty ones, go in `folders`, each with a
-/// slash at the end. An archive that takes more than `limit` bytes with
-/// its files is refused before anything is unpacked.
+/// slash at the end. An archive whose files take more than `limit` bytes
+/// is refused before anything is unpacked.
 export async function unzip(bytes, folders = [], limit = MEMORY_BYTES) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = findEndOfDirectory(view);
@@ -59,8 +59,10 @@ export async function unzip(bytes, folders = [], limit = MEMORY_BYTES) {
   if (count === 0xffff || at === 0xffffffff) {
     throw new Error('ZIP64 archives are not supported');
   }
+  if (unpackedSize(view, at, count) > limit) {
+    throw new Error(`its files take more than ${Math.floor(limit / 2 ** 20)} MB, more than the page can hold`);
+  }
   const files = [];
-  let total = bytes.length;
   for (let n = 0; n < count; n++) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== DIRECTORY_ENTRY) {
       throw new Error('the archive is damaged');
@@ -90,10 +92,6 @@ export async function unzip(bytes, folders = [], limit = MEMORY_BYTES) {
     if (view.getUint32(local, true) !== LOCAL_HEADER) {
       throw new Error('the archive is damaged');
     }
-    total += method === 0 ? 0 : size;
-    if (total > limit) {
-      throw new Error(`the archive and its files take more than ${Math.floor(limit / 2 ** 20)} MB together, more than the page can unpack`);
-    }
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const stored = bytes.subarray(start, start + compressed);
     let data;
@@ -110,6 +108,17 @@ export async function unzip(bytes, folders = [], limit = MEMORY_BYTES) {
     files.push({ path, data, time, date, crc });
   }
   return files;
+}
+
+/// The bytes that the files of the archive `view`, whose directory of
+/// `count` entries starts at `at`, take unpacked, as the directory says.
+function unpackedSize(view, at, count) {
+  let total = 0;
+  for (let n = 0; n < count && at + 46 <= view.byteLength; n++) {
+    total += view.getUint32(at + 24, true);
+    at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return total;
 }
 
 /// The names in the zip archive `bytes`, directories included, read from
