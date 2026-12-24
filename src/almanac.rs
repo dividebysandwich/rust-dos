@@ -648,6 +648,34 @@ pub fn with_drives_pregap<'a>(
     settings
 }
 
+/// A program playing with the almanac's settings: what the user's own are,
+/// which come back once it has ended, and what it started with.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub own: Settings,
+    pub with: Settings,
+}
+
+impl Run {
+    /// What saving the settings `now` writes: the user's own, with what the
+    /// user has changed since the program started. The almanac's stay out
+    /// of the configuration file (#5226).
+    pub fn to_save(&self, now: &Settings, home: Option<&Path>) -> Settings {
+        let changed = config::changed_keys(&self.with, now, home);
+        if changed.is_empty() {
+            return self.own.clone();
+        }
+        config::with_keys_of(&self.own, now, &changed, home)
+    }
+
+    /// The settings `now` were saved: the user has them after the program
+    /// too.
+    pub fn saved(&mut self, now: &Settings, home: Option<&Path>) {
+        self.own = self.to_save(now, home);
+        self.with = now.clone();
+    }
+}
+
 /// `base` with `settings` over it, those of `KEYS` only, as a profile's
 /// are layered over the configuration's (games.rs's `prepare`). Each
 /// value goes through the configuration's parser, which ignores one it
@@ -1805,6 +1833,28 @@ mod tests {
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(64), 64));
         let layered = layer(&own, &[&cpu], None);
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(32), 32));
+    }
+
+    /// F2 while a program plays with the almanac's settings writes what the
+    /// user changed over their own, and none of the almanac's (#5226).
+    #[test]
+    fn saving_leaves_the_almanacs_settings_out() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\ncpu=486\ncycles=8000\n[sound]\nsbtype=sb16\n");
+        let with = of("[emulator]\ncpu=386\ncycles=12345\n[sound]\nsbtype=sbpro2\n");
+        let mut run = Run {
+            own: own.clone(),
+            with: with.clone(),
+        };
+        assert!(run.to_save(&with, None) == own, "nothing changed");
+
+        // The user picks another speed in the window: that alone is saved.
+        let now = of("[emulator]\ncpu=386\ncycles=20000\n[sound]\nsbtype=sbpro2\n");
+        let expected = of("[emulator]\ncpu=486\ncycles=20000\n[sound]\nsbtype=sb16\n");
+        assert!(run.to_save(&now, None) == expected, "the change alone");
+        run.saved(&now, None);
+        assert!(run.own == expected, "it stays after the program");
+        assert!(run.to_save(&now, None) == expected, "saved again");
     }
 
     #[test]

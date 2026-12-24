@@ -966,6 +966,9 @@ impl Host for MainHost<'_, '_> {
             }
             None => {
                 self.saved.settings = restored.applied_to(&self.saved.settings);
+                if let Some(run) = &mut self.saved.almanac {
+                    run.own = restored.applied_to(&run.own);
+                }
                 restored.applied_to(current)
             }
         };

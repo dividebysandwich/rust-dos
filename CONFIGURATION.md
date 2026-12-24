@@ -2885,17 +2885,17 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
-* `almanac_auto` asks almanac.rust-dos.com for the settings players
-  found best for a program started from the prompt, by its file's name,
-  size and checksums, and starts it with them; your own settings come
-  back once it has ended. A moderator's blessed settings win over the
+* `almanac_auto` asks almanac.rust-dos.com for the settings players found
+  best for a program started from the prompt, by its file's name, size and
+  checksums, and starts it with them; your own settings come back once it
+  has ended. Saving the settings meanwhile writes only what you changed
+  since the program started. A moderator's blessed settings win over the
   ones most reports chose. The program waits ten seconds at most for the
-  answer, and Esc ends the wait. Only the machine's settings (CPU,
-  memory, sound cards and the like), the [frame rate
-  cap](#frame-rate-cap) and what draws the 3D cards (OpenGL or
-  software) come from it, never drives, commands or paths. A game
-  launched from its profile and deterministic mode never ask. `true` or
-  `false` (the default).
+  answer, and Esc ends the wait. Only the machine's settings (CPU, memory,
+  sound cards and the like), the [frame rate cap](#frame-rate-cap) and what
+  draws the 3D cards (OpenGL or software) come from it, never drives,
+  commands or paths. A game launched from its profile and deterministic
+  mode never ask. `true` or `false` (the default).
 
 ### `[sound]`
 
