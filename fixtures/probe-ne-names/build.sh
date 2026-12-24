@@ -24,4 +24,12 @@ wrc -q nresimp.res impord.exe
 wcl -q -c -bt=windows -zW -ml -dBYNAME -fo=impname.obj nresimp.c
 wlink option quiet system windows name impname.exe file impname.obj \
     import NONRES NRESDLL.NONRES
+wcl -q -c -bt=windows -zW -zu -ml nresnew.c
+wlink option quiet system windows_dll name nresnew.dll file nresnew.obj \
+    export DLLENTRYPOINT.3
+wlink option quiet system windows_dll name nresres.dll file nresnew.obj \
+    export DLLENTRYPOINT.3 resident
+python typelib.py nresnew.tlb
+wrc -q -r -bt=windows nresnew.rc
+wrc -q nresnew.res nresnew.dll
 python cut.py .

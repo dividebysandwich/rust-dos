@@ -604,10 +604,10 @@ fn resident_names(file: &[u8], mut at: usize) -> Result<Vec<(String, u16)>> {
 /// The table of non-resident names, laid out as the resident ones, whose
 /// size the header gives. The table may end without the empty string, as
 /// in Borland's BIVBX102.DLL. Windows 98 SE loads a module wherever the
-/// size cuts the table (libraries marked for Windows 3.10,
-/// fixtures/probe-ne-names): a name that is cut, or has no byte of its
-/// ordinal, isn't found, and one whose ordinal lacks only its high byte
-/// is, with 0 for that byte.
+/// size cuts the table (fixtures/probe-ne-names): a name that is cut
+/// isn't found, and one whose ordinal lacks only its high byte is, with 0
+/// for that byte. One with no byte of its ordinal wasn't found either,
+/// or its lookup ended the program; here it isn't found.
 fn nonresident_names(table: &[u8]) -> Vec<(String, u16)> {
     let mut names = Vec::new();
     let mut at = 0;

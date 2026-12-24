@@ -25,8 +25,10 @@ def read(name):
     return file, ne, table, names
 
 
-def write(name, source, kept, after=b"", over=0, past=0):
+def write(name, source, kept, after=b"", over=0, past=0, version=None):
     file, ne = bytearray(source[0]), source[1]
+    if version:
+        struct.pack_into("<H", file, ne + 0x3E, version)
     struct.pack_into("<H", file, ne + 0x20, len(kept) + over)
     struct.pack_into("<I", file, ne + 0x2C, len(file) + past)
     with open(f"{folder}/{name}", "wb") as f:
@@ -78,3 +80,13 @@ program = read("impord.exe")
 write("IMPCUT.EXE", program, program[2][:-1], b"\x04JUNK\x01\x00\x00")
 write("IMPPAST.EXE", program, program[2][:-1], over=40)
 write("IMPOFF.EXE", program, program[2][:-1], past=4096)
+
+# Marked for Windows 3.10 and for 4.0, whose DllEntryPoint Windows calls.
+new = read("nresnew.dll")
+assert new[3][-1] == b"DLLENTRYPOINT", new[3]
+for letter, version in ("T", 0x30A), ("E", 0x400):
+    write(letter + "WHOLE.DLL", new, new[2], version=version)
+    write(letter + "NOORD.DLL", new, new[2][:-3], new[2][-3:], version=version)
+    write(letter + "PAST.DLL", new, new[2], over=40, version=version)
+resident = read("nresres.dll")
+write("RESIDENT.DLL", resident, resident[2], version=0x400)

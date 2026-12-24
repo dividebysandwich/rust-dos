@@ -52,4 +52,40 @@ Win32, IMPORD.EXE: CreateProcess gives 1; starts, its import gives 7
 Win32, IMPCUT.EXE: CreateProcess gives 1; starts, its import gives 7
 Win32, IMPPAST.EXE: CreateProcess gives 1; starts, its import gives 7
 Win32, IMPOFF.EXE: CreateProcess gives 1; starts, its import gives 7
+3.10, whole table
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+4.0, whole table
+  LibMain
+  DllEntryPoint, attach
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+4.0, cut before DllEntryPoint's ordinal
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress doesn't find DllEntryPoint
+  freed
+4.0, the size runs past the file
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress doesn't find DllEntryPoint
+  freed
+LoadTypeLib, a type library's own file: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL with a whole table: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL cut before the last ordinal: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL whose size runs past the file: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL without one: 80029C4A
+4.0, DllEntryPoint a resident name
+  LibMain
+  DllEntryPoint, attach
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
 done

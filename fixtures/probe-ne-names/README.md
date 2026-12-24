@@ -42,6 +42,16 @@ ExtractIcon. Last it runs `nres32.exe`, a Win32 program that calls
 ExtractIconA, ExtractIconExA and CreateProcessA on the same files. The
 results go to `C:\PRB\NRESPRB.TXT`.
 
+`nresnew.c` is a second library, with a DllEntryPoint and a type library in
+its resources (`typelib.py` makes that from the one of rust-dos's OLEAUT32
+tests). `cut.py` makes three variants of it marked for Windows 3.10 and
+three marked for 4.0: the table whole, cut before the ordinal of
+DllEntryPoint, the last name, and with a size past the end of the file. In
+one more, for 4.0, DllEntryPoint is a resident name. The program loads the
+ones for 4.0, whose entries write that they ran, and opens the others with
+the 16-bit LoadTypeLib. It does each of these in a copy of itself, as a
+call may end that.
+
 `build.sh` builds the 16-bit part with Open Watcom 2.0 beta (the build of
 2026-10-01), and `build.cmd` `nres32.exe` with Visual Studio 2019. The
 variants go to `C:\PRB` on the guest.
@@ -56,7 +66,7 @@ variants go to `C:\PRB` on the guest.
 
 With a `--put` for each DLL that `cut.py` makes and for the programs
 `IMPORD.EXE`, `IMPNAME.EXE`, `IMPCUT.EXE`, `IMPPAST.EXE`, `IMPOFF.EXE` and
-`NRES32.EXE`, as for `WHOLE.DLL`:
+`NRES32.EXE` and for `NRESNEW.TLB`, as for `WHOLE.DLL`:
 
 ```
 rust-dos-lock shared --name guest-probe-ne-names -- \
@@ -91,10 +101,19 @@ rust-dos-lock shared --name guest-probe-ne-names -- \
   from Win32's CreateProcess. ExtractIcon, and Win32's ExtractIcon and
   ExtractIconEx, find the icon of such programs and DLLs.
 
-`nresdll.dll` is marked for Windows 3.10. A library marked for 4.0, whose
-DllEntryPoint Windows finds by name, wasn't tried (#5279).
+- The 16-bit LoadTypeLib reads the type library in a DLL with each of the
+  three tables.
+- A library marked for Windows 4.0 loads with each of them. Its
+  DllEntryPoint runs only if that is a resident name, so losing it from
+  this table changes nothing. It runs again when the library goes.
+- GetProcAddress of the name that is cut before its ordinal ended the
+  program for the library marked for 4.0, and found nothing for
+  `nresdll.dll`. Windows seems to take what follows in memory for the
+  ordinal. In rust-dos the name isn't found.
 
-The branch gives the same results but for the four programs started
+The branch gives the same results but for that last call, for
+DllEntryPoint, which rust-dos calls from this table too and not when the
+library goes, on main as well (#5279), and for the four programs started
 through COMMAND.COM, which write nothing within the 5 seconds that the
 probe waits. The one with a whole table doesn't either, on main and on
 the branch (#5272). Main loads the variants whose table is whole, and no
