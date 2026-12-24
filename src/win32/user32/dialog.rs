@@ -1024,17 +1024,21 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
         || face.eq_ignore_ascii_case(b"MS Shell Dlg")
         || face.eq_ignore_ascii_case(b"MS Sans Serif");
     // The Japanese Windows' GUI font is MS UI Gothic, and these are MS Sans
-    // Serif there too (fixtures/probe-japanese-faces). DEFAULT_CHARSET has
-    // it drawn in Japanese (`gdi32::font`).
+    // Serif there too. The character set of an extended template changes
+    // nothing: each face comes in its own, as DEFAULT_CHARSET gives it
+    // (fixtures/probe-japanese-faces).
     let japanese = nls::current(cpu).charset == nls::SHIFTJIS_CHARSET;
     if sans && !win3 && h.point == 8 && !japanese {
         return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
     }
-    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
-        match nls::current(cpu).charset {
-            nls::SHIFTJIS_CHARSET => nls::DEFAULT_CHARSET,
-            charset => charset,
-        }
+    let own = matches!(
+        h.charset,
+        nls::ANSI_CHARSET | nls::DEFAULT_CHARSET | nls::SHIFTJIS_CHARSET
+    );
+    let charset = if japanese && (sans || own) {
+        nls::DEFAULT_CHARSET
+    } else if sans || h.charset == nls::DEFAULT_CHARSET {
+        nls::current(cpu).charset
     } else {
         h.charset
     };

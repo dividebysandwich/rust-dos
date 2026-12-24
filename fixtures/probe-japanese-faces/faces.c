@@ -286,6 +286,186 @@ static void units(const char *face, int points)
     DestroyWindow(w);
 }
 
+/* Which font a name gets in SHIFTJIS_CHARSET, and a bold one. */
+static void more_mapping(void)
+{
+    static const char *names[] = {"No Such Font", "MS Sans Serif", "Arial", "MS Gothic", "Tms Rmn"};
+    static const int pitches[] = {0, 1, 2, 0x10, 0x11, 0x12, 0x20, 0x21, 0x22, 0x30, 0x31, 0x32, 0x40, 0x41, 0x50};
+    static const int heights[] = {-8, -9, -11, -12, -13, -15, -16, -18, -20, -24, -32, -48, 0, 12, 16, 24};
+    int i, j;
+    part("names in character set 128 at -16, by pitch and family\r\n");
+    for (i = 0; i < COUNT(names); i++) {
+        part("  \"%s\":", names[i]);
+        for (j = 0; j < COUNT(pitches); j++) {
+            part(" [%02X]", pitches[j]);
+            got(names[i], -16, 0, 400, 128, 0, pitches[j]);
+        }
+        part("\r\n");
+    }
+    part("no such font in character set 128, pitch and family 20 then 22, by height, then bold\r\n");
+    for (i = 0; i < 4; i++) {
+        part("  %02X %d:", i & 1 ? 0x22 : 0x20, i & 2 ? 700 : 400);
+        for (j = 0; j < COUNT(heights); j++) {
+            part(" [%d]", heights[j]);
+            got("No Such Font", heights[j], 0, i & 2 ? 700 : 400, 128, 0, i & 1 ? 0x22 : 0x20);
+        }
+        part("\r\n");
+    }
+    part("no such font, bold at -16, by pitch and family: character set 1 with precision 4, then 128 with 0\r\n");
+    for (j = 0; j < COUNT(pitches); j++) {
+        part("  %02X:", pitches[j]);
+        got("No Such Font", -16, 0, 700, 1, 4, pitches[j]);
+        got("No Such Font", -16, 0, 700, 128, 0, pitches[j]);
+        part("\r\n");
+    }
+}
+
+/* What the calls that take a character's code give for one of two bytes. */
+static void codes(const char *face, int h)
+{
+    static const UINT list[] = {0x48, 0xB1, 0x81, 0x82A0, 0x8141, 0x8100, 0xA082, 0x10048};
+    HFONT f = make(face, h, 0, 400, 0, 128, 0, 0);
+    HGDIOBJ old = SelectObject(dc, f);
+    int i;
+    part("  %s %d:", face, h);
+    for (i = 0; i < COUNT(list); i++) {
+        MAT2 m = {{0, 1}, {0, 0}, {0, 0}, {0, 1}};
+        GLYPHMETRICS g;
+        ABC w = {-99, 0, -99};
+        int a = -99, b = -99, c, d, e;
+        c = GetCharWidthA(dc, list[i], list[i], &a);
+        d = GetCharWidth32A(dc, list[i], list[i], &b);
+        GetCharABCWidthsA(dc, list[i], list[i], &w);
+        memset(&g, 0, sizeof g);
+        e = (int)GetGlyphOutlineA(dc, list[i], GGO_METRICS, &g, 0, NULL, &m);
+        part(" %X=%d %d, %d %d, abc %d, outline %d %d;", list[i], c, a, d, b, w.abcA + (int)w.abcB + w.abcC, e, g.gmCellIncX);
+    }
+    part("\r\n");
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
+/* The characters of two bytes that aren't an em wide, in every row. */
+static void rows(const char *face)
+{
+    HFONT f = make(face, -256, 0, 400, 0, 128, 0, 0);
+    HGDIOBJ old = SelectObject(dc, f);
+    int a, b, n = 0;
+    part("  %s:", face);
+    for (a = 0x81; a < 0xFD; a++) {
+        if (a >= 0xA0 && a < 0xE0)
+            continue;
+        if (a >= 0x81 && a <= 0x84)
+            continue;
+        for (b = 0x40; b < 0xFD; b++) {
+            char s[2];
+            int w;
+            if (b == 0x7F)
+                continue;
+            s[0] = (char)a;
+            s[1] = (char)b;
+            w = width(s, 2);
+            if (w != 256)
+                part("%s %02X%02X=%d", n++ % 12 ? "" : "\r\n   ", a, b, w);
+        }
+    }
+    part(" %d characters\r\n", n);
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
+static int CALLBACK font(const LOGFONTA *l, const TEXTMETRICA *t, DWORD type, LPARAM p)
+{
+    const ENUMLOGFONTEXA *e = (const ENUMLOGFONTEXA *)l;
+    part("    %s | %s | %s | %s: charset %d weight %ld italic %d height %ld type %lu\r\n", l->lfFaceName, e->elfFullName,
+        type & 4 ? (const char *)e->elfStyle : "-", type & 4 ? (const char *)e->elfScript : "-", l->lfCharSet, l->lfWeight,
+        l->lfItalic, t->tmHeight, type);
+    return 1;
+}
+
+static void list(const char *face, int charset)
+{
+    LOGFONTA l;
+    memset(&l, 0, sizeof l);
+    lstrcpyA(l.lfFaceName, face);
+    l.lfCharSet = (BYTE)charset;
+    part("  \"%s\" %d\r\n", face, charset);
+    EnumFontFamiliesExA(dc, &l, (FONTENUMPROCA)font, 0, 0);
+}
+
+static void log_font(const char *what, HFONT f)
+{
+    LOGFONTA l;
+    memset(&l, 0, sizeof l);
+    GetObjectA(f, sizeof l, &l);
+    part("  %s: \"%s\" %ld weight %ld charset %d pitch %02X, gives", what, l.lfFaceName, l.lfHeight, l.lfWeight,
+        l.lfCharSet, l.lfPitchAndFamily);
+    got(l.lfFaceName, l.lfHeight, l.lfWidth, l.lfWeight, l.lfCharSet, l.lfOutPrecision, l.lfPitchAndFamily);
+    part("\r\n");
+}
+
+static void metrics(void)
+{
+    NONCLIENTMETRICSA m;
+    LOGFONTA l;
+    HFONT f;
+    memset(&m, 0, sizeof m);
+    m.cbSize = sizeof m;
+    SystemParametersInfoA(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0);
+#define FONT(name, field) f = CreateFontIndirectA(&m.field); log_font(name, f); DeleteObject(f)
+    FONT("caption", lfCaptionFont);
+    FONT("small caption", lfSmCaptionFont);
+    FONT("menu", lfMenuFont);
+    FONT("status", lfStatusFont);
+    FONT("message", lfMessageFont);
+    SystemParametersInfoA(SPI_GETICONTITLELOGFONT, sizeof l, &l, 0);
+    f = CreateFontIndirectA(&l);
+    log_font("icon title", f);
+    DeleteObject(f);
+}
+
+/* A dialog of the extended kind, with a character set of its font. */
+static void extended(const char *face, int points, int charset)
+{
+    static WORD t[80];
+    HWND w;
+    RECT r;
+    memset(t, 0, sizeof t);
+    t[0] = 1;
+    t[1] = 0xFFFF;
+    *(DWORD *)&t[6] = WS_POPUP | DS_SETFONT;
+    t[11] = t[12] = 400;
+    t[16] = (WORD)points;
+    t[17] = 400;
+    ((BYTE *)&t[18])[1] = (BYTE)charset;
+    MultiByteToWideChar(CP_ACP, 0, face, -1, (WCHAR *)&t[19], 32);
+    w = CreateDialogIndirectParamA(GetModuleHandle(NULL), (DLGTEMPLATE *)t, NULL, NULL, 0);
+    if (!w) {
+        part("  %s %d %d: none\r\n", face, points, charset);
+        return;
+    }
+    GetClientRect(w, &r);
+    part("  %s %d %d: %ld by %ld\r\n  ", face, points, charset, r.right, r.bottom);
+    log_font("its font", (HFONT)SendMessageA(w, WM_GETFONT, 0, 0));
+    DestroyWindow(w);
+}
+
+/* Where an edit control puts its characters. */
+static void edit(const char *face, int weight, int charset)
+{
+    static const char text[] = "\x82\xA0\x82\xA2H\x8D\x91\x82\x4Fii";
+    HFONT f = make(face, -16, 0, weight, 0, charset, 0, 0);
+    HWND w = CreateWindowExA(0, "EDIT", text, WS_POPUP | ES_AUTOHSCROLL, 0, 0, 400, 40, NULL, NULL, NULL, NULL);
+    int i;
+    SendMessageA(w, WM_SETFONT, (WPARAM)f, 0);
+    part("  %s %d %d:", face, weight, charset);
+    for (i = 0; i < (int)sizeof text; i++)
+        part(" %d", (int)(short)LOWORD(SendMessageA(w, EM_POSFROMCHAR, i, 0)));
+    part("\r\n");
+    DestroyWindow(w);
+    DeleteObject(f);
+}
+
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
 {
     static const struct { const char *face; int points; } dialogs[] = {{PGOTHIC, 9}, {GOTHIC, 9},
@@ -323,6 +503,42 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
     part("dialogs of 400 by 400 units\r\n");
     for (i = 0; i < COUNT(dialogs); i++)
         units(dialogs[i].face, dialogs[i].points);
+    more_mapping();
+    part("fonts of windows\r\n");
+    metrics();
+    part("extended dialogs of 400 by 400 units\r\n");
+    for (i = 0; i < COUNT(dialogs); i++) {
+        extended(dialogs[i].face, dialogs[i].points, 0);
+        extended(dialogs[i].face, dialogs[i].points, 1);
+        extended(dialogs[i].face, dialogs[i].points, 128);
+    }
+    part("fonts listed by name and character set: name, full name, style, script\r\n");
+    for (i = 0; i < 5; i++) {
+        list(faces[i], 1);
+        list(faces[i], 128);
+    }
+    list("", 128);
+    list("System", 1);
+    list("Small Fonts", 1);
+    part("where an edit control's characters are, text 82A0 82A2 H 8D91 824F i i\r\n");
+    for (i = 0; i < 3; i++) {
+        edit(faces[i], 400, 128);
+        edit(faces[i], 700, 128);
+    }
+    edit("Arial", 400, 0);
+    edit("Arial", 700, 0);
+    if (GetACP() == 932) {
+        part("characters of one and two bytes by GetCharWidth, GetCharWidth32, GetCharABCWidths and GetGlyphOutline\r\n");
+        codes(faces[0], -16);
+        codes(faces[1], -16);
+        codes("Arial", -16);
+        codes("System", 0);
+        part("characters of two bytes that aren't 256 wide at -256, but for the rows 81h to 84h\r\n");
+        rows(faces[0]);
+        rows(faces[1]);
+        rows(faces[2]);
+        rows(faces[4]);
+    }
     part("done\r\n");
     CloseHandle(out);
     return 0;

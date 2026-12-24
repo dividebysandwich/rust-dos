@@ -16,7 +16,8 @@ i686-w64-mingw32-gcc -O1 -mwindows -o faces.exe faces.c -lgdi32
 Run it with `tools/guest_probe.py` (`docs/guest-probes.md`).
 `results-win98se-86box.txt` is the log of an English Windows 98 SE in 86Box
 6.0, `results-win98se-jp-86box.txt` that of a Japanese one. The Japanese
-names in them are in code page 932.
+names in them are in code page 932. The sizes of Terminal in them change
+from one run to the next.
 
 ## A name no font has
 
@@ -37,9 +38,13 @@ names in them are in code page 932.
   `DEFAULT_CHARSET`, unless `OUT_TT_ONLY_PRECIS` is asked for.
 - The Japanese Windows does the same, with MS P Gothic, MS P Mincho and MS
   Gothic (MS Mincho for `FF_ROMAN` with a fixed pitch) as the TrueType fonts
-  of `DEFAULT_CHARSET`, and Arial for `FF_SWISS`. In `SHIFTJIS_CHARSET` it
-  gives these at every size, for the names of fonts without the character
-  set too, such as Arial and MS Sans Serif.
+  of `DEFAULT_CHARSET`, and Arial for `FF_SWISS`. Bold ones are Arial,
+  Times New Roman and Courier New for most pitches and families. In
+  `SHIFTJIS_CHARSET` it gives the Japanese faces at every size, for the
+  names of fonts without the character set too, such as Arial and MS Sans
+  Serif. Only for `FF_SWISS`, `FF_SCRIPT` and `FF_DECORATIVE` do System and,
+  for a fixed pitch, Fixedsys come first, at heights around theirs (-16 to
+  -24, 16 to 24 and 0).
 - `Helv`, `Helvetica`, `Tms Rmn` and `Times` give MS Sans Serif, Arial, MS
   Serif and Times New Roman. `MS Shell Dlg` gives MS Sans Serif on the
   English system and nothing of its own on the Japanese one.
@@ -50,7 +55,7 @@ names in them are in code page 932.
   of 36, each rounded by itself: 32 pixels to the em give 33. The half-width
   characters of MS Gothic and MS Mincho are half an em wide, the full-width
   ones an em. The kana, the Latin letters and the punctuation of the other
-  three have widths of their own, and nearly all kanji an em.
+  three have widths of their own, and all kanji an em.
 - Other sizes' widths are those at 256 pixels to the em, scaled and
   rounded, but for 168 characters at 9 to 20 pixels.
 - MS Gothic, MS P Gothic, MS Mincho and MS P Mincho are known by their
@@ -63,13 +68,29 @@ names in them are in code page 932.
   lead byte in the high one. Two bytes that are no character are an em
   wide, and a lead byte alone is as wide as a byte without a character.
 - MS Sans Serif, MS Serif and Courier have `ANSI_CHARSET` alone there,
-  System, Fixedsys and Terminal `SHIFTJIS_CHARSET`, and Small Fonts both.
-  `DEFAULT_GUI_FONT` is MS UI Gothic.
+  System, Fixedsys and Small Fonts `SHIFTJIS_CHARSET` too.
+- `DEFAULT_GUI_FONT` and the fonts of captions, menus, messages and icons
+  are MS UI Gothic, 12 pixels to the em and not bold. A dialog that asks
+  for MS Sans Serif, MS Shell Dlg or Helv gets MS Sans Serif in
+  `ANSI_CHARSET`. The character set in an extended template changes
+  nothing.
+- `GetCharWidth` and `GetGlyphOutline` take the two bytes too.
+  `GetCharWidth32` fails.
+- An edit control gives each character the font's own width, a bold one
+  without the overhang.
 
 ## What rust-dos does differently
 
-- A name no font has gets MS Sans Serif, MS Serif or Courier at every size
-  and in every character set of theirs.
+- On a system that isn't Japanese, a name no font has gets MS Sans Serif, MS
+  Serif or Courier at every size and in every character set of theirs. A
+  Japanese system takes them where Windows takes a raster font.
+- System, Fixedsys and Terminal have the Western sizes on a Japanese system
+  too, where Windows has them 18 pixels high.
+- `GetCharWidth32` gives what `GetCharWidth` does.
+- `EM_POSFROMCHAR` for the second byte of a character gives the place after
+  it, where Windows gives one inside it for most fonts.
+- `EnumFontFamiliesEx` lists each Japanese face once and without the names
+  that start with "@".
 - It has no Tahoma, Lucida Console, Comic Sans MS and Wingdings. Arial
   stands in for them, and Courier New for Lucida Console.
 - Its glyphs for the Japanese faces are its own: Latin letters from

@@ -82,8 +82,8 @@ names, by character set, at heights -16, -11, -13, 14 and 0
   "Fixedsys" 1: Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0;
   "Fixedsys" 128: Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0;
   "Terminal" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
-  "Terminal" 1: Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255;
-  "Terminal" 128: Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255;
+  "Terminal" 1: Terminal 16/14/0/12/255; Terminal 8/7/0/6/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 16/14/0/12/255;
+  "Terminal" 128: Terminal 16/14/0/12/255; Terminal 8/7/0/6/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 16/14/0/12/255;
   "Courier" 0: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
   "Courier" 1: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
   "Courier" 128: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
@@ -307,4 +307,112 @@ dialogs of 400 by 400 units
   System 10: 800 by 800
   MS Shell Dlg 8: 600 by 650
   Helv 8: 600 by 650
+names in character set 128 at -16, by pitch and family
+  "No Such Font": [00] MS Serif 19/15/3/8/0; [01] Courier 16/13/0/9/0; [02] MS Serif 19/15/3/8/0; [10] MS Serif 19/15/3/8/0; [11] Courier 16/13/0/9/0; [12] MS Serif 19/15/3/8/0; [20] MS Sans Serif 20/16/4/8/0; [21] Courier 16/13/0/9/0; [22] MS Sans Serif 20/16/4/8/0; [30] Courier 16/13/0/9/0; [31] Courier 16/13/0/9/0; [32] Courier 16/13/0/9/0; [40] Comic Sans MS 23/18/7/7/0; [41] Courier 16/13/0/9/0; [50] Wingdings 17/14/1/14/2;
+  "MS Sans Serif": [00] MS Sans Serif 20/16/4/8/0; [01] MS Sans Serif 20/16/4/8/0; [02] MS Sans Serif 20/16/4/8/0; [10] MS Sans Serif 20/16/4/8/0; [11] MS Sans Serif 20/16/4/8/0; [12] MS Sans Serif 20/16/4/8/0; [20] MS Sans Serif 20/16/4/8/0; [21] MS Sans Serif 20/16/4/8/0; [22] MS Sans Serif 20/16/4/8/0; [30] MS Sans Serif 20/16/4/8/0; [31] MS Sans Serif 20/16/4/8/0; [32] MS Sans Serif 20/16/4/8/0; [40] MS Sans Serif 20/16/4/8/0; [41] MS Sans Serif 20/16/4/8/0; [50] MS Sans Serif 20/16/4/8/0;
+  "Arial": [00] Arial 18/15/2/7/0; [01] Courier 16/13/0/9/0; [02] Arial 18/15/2/7/0; [10] Arial 18/15/2/7/0; [11] Courier 16/13/0/9/0; [12] Arial 18/15/2/7/0; [20] Arial 18/15/2/7/0; [21] Arial 18/15/2/7/0; [22] Arial 18/15/2/7/0; [30] Arial 18/15/2/7/0; [31] Courier 16/13/0/9/0; [32] Arial 18/15/2/7/0; [40] Arial 18/15/2/7/0; [41] Courier 16/13/0/9/0; [50] Arial 18/15/2/7/0;
+  "MS Gothic": [00] MS Serif 19/15/3/8/0; [01] Courier 16/13/0/9/0; [02] MS Serif 19/15/3/8/0; [10] MS Serif 19/15/3/8/0; [11] Courier 16/13/0/9/0; [12] MS Serif 19/15/3/8/0; [20] MS Sans Serif 20/16/4/8/0; [21] Courier 16/13/0/9/0; [22] MS Sans Serif 20/16/4/8/0; [30] Courier 16/13/0/9/0; [31] Courier 16/13/0/9/0; [32] Courier 16/13/0/9/0; [40] Comic Sans MS 23/18/7/7/0; [41] Courier 16/13/0/9/0; [50] Wingdings 17/14/1/14/2;
+  "Tms Rmn": [00] Tms Rmn 19/15/3/8/0; [01] Tms Rmn 19/15/3/8/0; [02] Tms Rmn 19/15/3/8/0; [10] Tms Rmn 19/15/3/8/0; [11] Tms Rmn 19/15/3/8/0; [12] Tms Rmn 19/15/3/8/0; [20] Tms Rmn 19/15/3/8/0; [21] Tms Rmn 19/15/3/8/0; [22] Tms Rmn 19/15/3/8/0; [30] Tms Rmn 19/15/3/8/0; [31] Tms Rmn 19/15/3/8/0; [32] Tms Rmn 19/15/3/8/0; [40] Tms Rmn 19/15/3/8/0; [41] Tms Rmn 19/15/3/8/0; [50] Tms Rmn 19/15/3/8/0;
+no such font in character set 128, pitch and family 20 then 22, by height, then bold
+  20 400: [-8] Small Fonts 10/8/2/4/0; [-9] Small Fonts 11/9/2/5/0; [-11] MS Sans Serif 13/11/2/5/0; [-12] Tahoma 14/12/2/5/0; [-13] MS Sans Serif 16/13/3/7/0; [-15] Tahoma 18/15/3/7/0; [-16] MS Sans Serif 20/16/4/8/0; [-18] MS Sans Serif 24/19/6/9/0; [-20] Tahoma 24/20/4/9/0; [-24] MS Sans Serif 29/23/5/12/0; [-32] MS Sans Serif 37/29/5/16/0; [-48] Tahoma 58/48/10/21/0; [0] MS Sans Serif 20/16/4/8/0; [12] Tahoma 12/10/2/4/0; [16] MS Sans Serif 16/13/3/7/0; [24] MS Sans Serif 24/19/6/9/0;
+  22 400: [-8] Small Fonts 10/8/2/4/0; [-9] Small Fonts 11/9/2/5/0; [-11] MS Sans Serif 13/11/2/5/0; [-12] Tahoma 14/12/2/5/0; [-13] MS Sans Serif 16/13/3/7/0; [-15] Tahoma 18/15/3/7/0; [-16] MS Sans Serif 20/16/4/8/0; [-18] MS Sans Serif 24/19/6/9/0; [-20] Tahoma 24/20/4/9/0; [-24] MS Sans Serif 29/23/5/12/0; [-32] MS Sans Serif 37/29/5/16/0; [-48] Tahoma 58/48/10/21/0; [0] MS Sans Serif 20/16/4/8/0; [12] Tahoma 12/10/2/4/0; [16] MS Sans Serif 16/13/3/7/0; [24] MS Sans Serif 24/19/6/9/0;
+  20 700: [-8] Tahoma 10/8/2/4/0; [-9] Tahoma 11/9/2/5/0; [-11] Tahoma 13/11/2/6/0; [-12] Tahoma 14/12/2/6/0; [-13] System 16/13/3/7/0; [-15] Tahoma 18/15/3/8/0; [-16] Tahoma 19/16/3/8/0; [-18] Tahoma 22/18/4/9/0; [-20] Tahoma 24/20/4/10/0; [-24] Tahoma 29/24/5/12/0; [-32] Tahoma 39/32/7/16/0; [-48] Tahoma 58/48/10/24/0; [0] Tahoma 19/16/3/8/0; [12] Tahoma 12/10/2/5/0; [16] System 16/13/3/7/0; [24] Tahoma 24/20/4/10/0;
+  22 700: [-8] Tahoma 10/8/2/4/0; [-9] Tahoma 11/9/2/5/0; [-11] Tahoma 13/11/2/6/0; [-12] Tahoma 14/12/2/6/0; [-13] System 16/13/3/7/0; [-15] Tahoma 18/15/3/8/0; [-16] Tahoma 19/16/3/8/0; [-18] Tahoma 22/18/4/9/0; [-20] Tahoma 24/20/4/10/0; [-24] Tahoma 29/24/5/12/0; [-32] Tahoma 39/32/7/16/0; [-48] Tahoma 58/48/10/24/0; [0] Tahoma 19/16/3/8/0; [12] Tahoma 12/10/2/5/0; [16] System 16/13/3/7/0; [24] Tahoma 24/20/4/10/0;
+no such font, bold at -16, by pitch and family: character set 1 with precision 4, then 128 with 0
+  00: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  01: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  02: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  10: Times New Roman 19/15/3/7/0; Times New Roman 19/15/3/7/0;
+  11: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  12: Times New Roman 19/15/3/7/0; Times New Roman 19/15/3/7/0;
+  20: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  21: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  22: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  30: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  31: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  32: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  40: Comic Sans MS 23/18/7/8/0; Comic Sans MS 23/18/7/8/0;
+  41: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  50: Marlett 16/16/0/16/2; Marlett 16/16/0/16/2;
+fonts of windows
+  caption: "MS Sans Serif" -11 weight 700 charset 0 pitch 00, gives MS Sans Serif 13/11/2/6/0;
+  small caption: "MS Sans Serif" -5 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  menu: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  status: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  message: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  icon title: "MS Sans Serif" -8 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+extended dialogs of 400 by 400 units
+  ÇlÇr ÇoÉSÉVÉbÉN 9 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÇoÉSÉVÉbÉN 9 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÇoÉSÉVÉbÉN 9 128: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÉSÉVÉbÉN 9 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÉSÉVÉbÉN 9 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÉSÉVÉbÉN 9 128: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS UI Gothic 9 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS UI Gothic 9 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS UI Gothic 9 128: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS Sans Serif 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 10 0: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 00, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 1: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 00, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 128: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 00, gives MS Sans Serif 16/13/3/7/0;
+  System 10 0: 800 by 800
+    its font: "System" -13 weight 400 charset 0 pitch 00, gives System 16/13/3/7/0;
+  System 10 1: 800 by 800
+    its font: "System" -13 weight 400 charset 0 pitch 00, gives System 16/13/3/7/0;
+  System 10 128: 800 by 800
+    its font: "System" -13 weight 400 charset 128 pitch 00, gives System 16/13/3/7/0;
+  MS Shell Dlg 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+fonts listed by name and character set: name, full name, style, script
+  "ÇlÇr ÉSÉVÉbÉN" 1
+  "ÇlÇr ÉSÉVÉbÉN" 128
+  "ÇlÇr ÇoÉSÉVÉbÉN" 1
+  "ÇlÇr ÇoÉSÉVÉbÉN" 128
+  "MS UI Gothic" 1
+  "MS UI Gothic" 128
+  "ÇlÇr ñæí©" 1
+  "ÇlÇr ñæí©" 128
+  "ÇlÇr Çoñæí©" 1
+  "ÇlÇr Çoñæí©" 128
+  "" 128
+  "System" 1
+    System | pÅÿGœÅ‡hL¡`˙z | - | -: charset 0 weight 700 italic 0 height 16 type 1
+  "Small Fonts" 1
+    Small Fonts | pÅÿGœÅ‡hL¡`˙z | - | -: charset 0 weight 400 italic 0 height 3 type 1
+where an edit control's characters are, text 82A0 82A2 H 8D91 824F i i
+  ÇlÇr ÉSÉVÉbÉN 400 128: 0 5 9 14 22 34 39 43 48 60 64 -1
+  ÇlÇr ÉSÉVÉbÉN 700 128: 1 5 10 14 24 36 52 56 60 72 77 -1
+  ÇlÇr ÇoÉSÉVÉbÉN 400 128: 0 5 9 14 22 34 39 43 48 60 64 -1
+  ÇlÇr ÇoÉSÉVÉbÉN 700 128: 1 5 10 14 24 36 52 56 60 72 77 -1
+  MS UI Gothic 400 128: 0 5 9 14 22 34 39 43 48 60 64 -1
+  MS UI Gothic 700 128: 1 5 10 14 24 36 52 56 60 72 77 -1
+  Arial 400 0: 1 5 9 13 22 33 45 49 53 65 69 -1
+  Arial 700 0: 1 5 9 13 22 34 46 50 54 66 70 -1
 done

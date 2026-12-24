@@ -200,6 +200,7 @@ impl System {
             Sets::System if self.japanese() && fi == SMALL_FACE => {
                 vec![ANSI_CHARSET, nls::SHIFTJIS_CHARSET]
             }
+            Sets::System if self.japanese() => vec![nls::SHIFTJIS_CHARSET, ANSI_CHARSET],
             Sets::System => vec![self.charset],
             Sets::Oem => vec![OEM_CHARSET],
             Sets::Japanese(_) if self.japanese() => vec![nls::SHIFTJIS_CHARSET],
@@ -223,10 +224,9 @@ impl System {
     fn has(&self, fi: usize, charset: u8) -> bool {
         match FACES[fi].charset {
             Sets::System if self.western_raster(fi) => charset == ANSI_CHARSET,
-            Sets::System if fi == SMALL_FACE && charset == ANSI_CHARSET => {
-                self.japanese() || self.charset == ANSI_CHARSET
+            Sets::System => {
+                charset == self.charset || self.japanese() && charset == ANSI_CHARSET
             }
-            Sets::System => charset == self.charset,
             Sets::Oem => charset == OEM_CHARSET,
             Sets::Wgl4 => charset == self.charset && !self.japanese() || WGL4.contains(&charset),
             Sets::Japanese(_) => self.japanese() && charset == nls::SHIFTJIS_CHARSET,
@@ -235,8 +235,7 @@ impl System {
 
     /// Whether `fi` is one of the raster faces that the Japanese Windows
     /// 98 SE has in ANSI_CHARSET alone (fixtures/probe-japanese-faces).
-    /// Small Fonts has SHIFTJIS_CHARSET there too, and System, Fixedsys
-    /// and Terminal have only that.
+    /// Small Fonts, System and Fixedsys have SHIFTJIS_CHARSET there too.
     fn western_raster(&self, fi: usize) -> bool {
         self.japanese() && (SANS_FACE..=COURIER_FACE).contains(&fi)
     }
@@ -373,6 +372,8 @@ const SERIF_FACE: usize = 4;
 const COURIER_FACE: usize = 5;
 const SMALL_FACE: usize = 6;
 const ARIAL_FACE: usize = 7;
+const TIMES_FACE: usize = 8;
+const COURIER_NEW_FACE: usize = 9;
 /// lfOutPrecision's OUT_TT_PRECIS: a TrueType font where there is one.
 const OUT_TT_PRECIS: u8 = 4;
 /// The first of `japanese`'s faces.
@@ -1229,6 +1230,71 @@ fn missing_western(name: &str) -> bool {
     NAMES.iter().any(|n| n.eq_ignore_ascii_case(name))
 }
 
+/// Whether the Japanese Windows 98 SE has a raster font of the size that
+/// `log` asks for, which a font of an unknown name in DEFAULT_CHARSET gets
+/// there (fixtures/probe-japanese-faces).
+fn raster_size(log: &Log) -> bool {
+    let fixed = log.pitch_family & 3 == FIXED_PITCH;
+    let em = log.height < 0;
+    let h = log.height.unsigned_abs();
+    match (log.pitch_family & FF_FAMILY, fixed, em) {
+        (0 | FF_MODERN, true, _) if h == 0 => true,
+        (0 | FF_ROMAN | FF_SWISS, false, _) if h == 0 => true,
+        (0 | FF_MODERN, true, true) => {
+            matches!(h, 2 | 3 | 5 | 6 | 8 | 10..=13 | 16 | 18 | 20 | 22)
+        }
+        (0 | FF_MODERN, true, false) => {
+            matches!(h, 2 | 3 | 5 | 6 | 8 | 10..=13 | 15 | 16 | 18 | 20 | 22)
+        }
+        (FF_ROMAN, false, true) => matches!(h, 8 | 9 | 11 | 13 | 16 | 18 | 24 | 32),
+        (FF_ROMAN, false, false) => matches!(h, 10 | 11 | 13 | 16 | 19 | 21 | 27 | 35),
+        (0 | FF_SWISS, false, true) => {
+            matches!(h, 2..=5 | 7..=9 | 11 | 13 | 16 | 18 | 24 | 32)
+        }
+        (FF_SWISS, false, false) => {
+            matches!(h, 2 | 3 | 5 | 6 | 8 | 10 | 11 | 13 | 16 | 20 | 24 | 29 | 37)
+        }
+        (0, false, false) => matches!(
+            h,
+            1..=3 | 5 | 6 | 8 | 10 | 11 | 13 | 16 | 18..=21 | 24 | 27 | 29 | 35 | 37
+        ),
+        _ => false,
+    }
+}
+
+/// The face and character set that the Japanese Windows 98 SE gives a font
+/// of a name it doesn't have, in DEFAULT_CHARSET
+/// (fixtures/probe-japanese-faces). For Comic Sans MS and Wingdings, which
+/// it takes for FF_SCRIPT and FF_DECORATIVE, it is a Japanese face here.
+fn japanese_unknown(log: &Log) -> (usize, u8) {
+    let bold = log.weight >= 600;
+    let pitch = log.pitch_family & 3;
+    let fixed = pitch == FIXED_PITCH;
+    let family = log.pitch_family & FF_FAMILY;
+    if fixed && !matches!(family, 0 | FF_ROMAN | FF_MODERN) {
+        return (FIXEDSYS_FACE, nls::SHIFTJIS_CHARSET);
+    }
+    if log.out_precision != OUT_TT_PRECIS && !bold && log.width == 0 && raster_size(log) {
+        return (face_by_family(log), ANSI_CHARSET);
+    }
+    let face = match family {
+        FF_SWISS => ARIAL_FACE,
+        FF_ROMAN if bold && !fixed => TIMES_FACE,
+        FF_MODERN if bold && pitch != VARIABLE_PITCH => COURIER_NEW_FACE,
+        0 if bold && fixed => COURIER_NEW_FACE,
+        FF_ROMAN | FF_MODERN => return japanese_by_family(log),
+        _ if bold => ARIAL_FACE,
+        _ => return japanese_by_family(log),
+    };
+    (face, ANSI_CHARSET)
+}
+
+/// The Japanese face of the pitch and family that `log` asks for.
+fn japanese_by_family(log: &Log) -> (usize, u8) {
+    let face = JAPANESE_FACE + japanese::by_family(log.pitch_family);
+    (face, nls::SHIFTJIS_CHARSET)
+}
+
 /// The face a logical font of no face GDI has gets, by its pitch and
 /// family.
 fn face_by_family(log: &Log) -> usize {
@@ -1255,10 +1321,10 @@ fn face_by_family(log: &Log) -> usize {
 /// leaves the face as asked for in a character set it has.
 ///
 /// On Japanese Windows 98 SE a font asked for in SHIFTJIS_CHARSET gets one
-/// of `japanese`'s faces unless its own has the character set, and so does
-/// one of no face there is in DEFAULT_CHARSET with OUT_TT_PRECIS
-/// (fixtures/probe-japanese-faces). The other faces are in ANSI_CHARSET
-/// there in DEFAULT_CHARSET. Japanese text in them is unreadable on
+/// of `japanese`'s faces unless its own has the character set, and so do
+/// most of no face there is in DEFAULT_CHARSET (`japanese_unknown`). The
+/// other faces are in ANSI_CHARSET there in DEFAULT_CHARSET
+/// (fixtures/probe-japanese-faces). Japanese text in them is unreadable on
 /// Windows, and stays readable here (`dbcs_page`).
 fn choose(log: &Log, sys: &System) -> (usize, u8) {
     let named = face_named(&log.face).filter(|&(i, _)| sys.knows(i));
@@ -1274,27 +1340,29 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
         if face == TERMINAL_FACE {
             return (face, OEM_CHARSET);
         }
-        let swiss = log.pitch_family & FF_FAMILY == FF_SWISS;
         if asked == DEFAULT_CHARSET {
-            // Of no face there is, but not one of Windows' own that is
-            // missing here.
-            let unknown = named.is_none() && !missing_western(&log.face);
-            if !unknown || log.out_precision != OUT_TT_PRECIS {
-                return match FACES[face].charset {
-                    Sets::System if face <= FIXEDSYS_FACE => (face, want),
-                    Sets::Japanese(_) => (face, want),
-                    _ => (face, ANSI_CHARSET),
-                };
+            if named.is_none() && !missing_western(&log.face) {
+                return japanese_unknown(log);
             }
-            if swiss && log.pitch_family & 3 != FIXED_PITCH {
-                return (ARIAL_FACE, ANSI_CHARSET);
-            }
-        } else if has(face, want) {
-            return (face, want);
-        } else if log.pitch_family == FF_SWISS {
-            return (SYSTEM_FACE, want);
+            return (face, sys.sets(face)[0]);
         }
-        return (JAPANESE_FACE + japanese::by_family(log.pitch_family), want);
+        if face == TERMINAL_FACE {
+            return (face, OEM_CHARSET);
+        }
+        if named.is_some() && has(face, want) {
+            return (face, want);
+        }
+        // For the families from FF_SWISS on, System and Fixedsys come first
+        // at the sizes near theirs.
+        let near = matches!(log.height, -24..=-16 | 0 | 16..=24);
+        if log.pitch_family & FF_FAMILY >= FF_SWISS
+            && log.pitch_family & FF_FAMILY != FF_MODERN
+            && near
+        {
+            let fixed = log.pitch_family & 3 == FIXED_PITCH;
+            return (if fixed { FIXEDSYS_FACE } else { SYSTEM_FACE }, want);
+        }
+        return japanese_by_family(log);
     }
     if has(face, want) {
         return (face, want);
@@ -1303,9 +1371,10 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
     if asked == DEFAULT_CHARSET || candidates.is_empty() {
         return (face, sys.sets(face)[0]);
     }
-    // A Japanese face in a Western character set gets MS Serif.
+    // On a Japanese system a Japanese face, and Terminal, get MS Serif in a
+    // Western character set.
     let pf = match FACES[face].charset {
-        Sets::Japanese(_) => FF_ROMAN | VARIABLE_PITCH,
+        Sets::Japanese(_) | Sets::Oem if sys.japanese() => FF_ROMAN | VARIABLE_PITCH,
         _ => FACES[face].pitch_family,
     };
     let pick = candidates
@@ -3701,12 +3770,18 @@ fn char_widths(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         .map(|c| {
             // A W function's characters are Unicode's: U+00E0 is byte
             // E0h in code page 1252 and '?' in 1251, as TextOutW draws it.
-            let b = if c < 0x100 && !wide {
-                c as u8
+            let advance = if wide {
+                f.advance(f.page.byte(c as u16).unwrap_or(b'?'))
+            } else if c < 0x100 {
+                f.advance(c as u8)
+            } else if f.japanese.is_some() {
+                // The two bytes of a character, the first in the high one
+                // (fixtures/probe-japanese-faces).
+                char_bitmap(cpu, &f, c & 0xFFFF).advance
             } else {
-                f.page.byte(c as u16).unwrap_or(b'?')
+                f.advance(f.page.byte(c as u16).unwrap_or(b'?'))
             };
-            to_logical_width(&dc, f.advance(b)) as u32
+            to_logical_width(&dc, advance) as u32
         })
         .collect();
     write_words(cpu, args[3], &widths);
@@ -4092,7 +4167,7 @@ fn char_bitmap(cpu: &mut Cpu, f: &Realized, ch: u32) -> GlyphBitmap {
         Err(_) => ch.to_be_bytes().to_vec(),
     };
     let mut known = bytes.len() == 1 || f.page.is_lead(bytes[0]);
-    if !known && f.japanese.is_some() {
+    if f.japanese.is_some() && bytes.len() == 2 && (!known || bytes[1] < 0x40) {
         // As any two bytes that are no character.
         (bytes, known) = (vec![0xFC, 0xFC], true);
     }
@@ -5328,11 +5403,14 @@ mod tests {
     /// em (fixtures/probe-japanese-faces).
     #[test]
     fn japanese_windows_maps_fonts_to_its_own_faces() {
-        let pick = |name: &str, charset: u8, precision: u8, pitch: u8| {
-            let mut log = logfont(-16, 0, 400, charset, pitch, name);
+        let at = |h: i32, weight: i32, name: &str, charset: u8, precision: u8, pitch: u8| {
+            let mut log = logfont(h, 0, weight, charset, pitch, name);
             log[24] = precision;
-            let f = super::realize(&Log::of(&log), &japanese(), -16, 0);
+            let f = super::realize(&Log::of(&log), &japanese(), h, 0);
             (f.face.to_string(), f.charset)
+        };
+        let pick = |name: &str, charset, precision, pitch| {
+            at(-16, 400, name, charset, precision, pitch)
         };
         let [gothic, p_gothic, ui_gothic, _, p_mincho] =
             std::array::from_fn(|i| japanese::FACES[i].name);
@@ -5350,8 +5428,41 @@ mod tests {
             let picked = pick("No Such Font", DEFAULT_CHARSET, OUT_TT_PRECIS, pitch);
             assert_eq!(picked, ("Arial".into(), ANSI_CHARSET));
         }
-        let swiss = pick("No Such Font", sjis, 0, 0x20);
-        assert_eq!(swiss, ("System".into(), sjis));
+        // An unknown name: the pitch and family, the height, the weight,
+        // the precision and the font.
+        let ansi = |name: &str| (name.to_string(), ANSI_CHARSET);
+        let own = |name: &str| (name.to_string(), sjis);
+        for (pitch, h, weight, precision, font) in [
+            (0x00, -12, 400, 0, own(p_gothic)),
+            (0x00, -16, 400, 0, ansi("MS Sans Serif")),
+            (0x00, 22, 400, 0, own(p_gothic)),
+            (0x01, -14, 400, 0, own(gothic)),
+            (0x01, -13, 400, 0, ansi("Courier")),
+            (0x10, 12, 400, 0, own(p_mincho)),
+            (0x20, -12, 400, 0, ansi("Arial")),
+            (0x30, -16, 400, 0, own(p_gothic)),
+            (0x41, -16, 400, 0, own("Fixedsys")),
+            (0x00, -11, 700, 0, ansi("Arial")),
+            (0x01, -16, 700, OUT_TT_PRECIS, ansi("Courier New")),
+            (0x10, -16, 700, OUT_TT_PRECIS, ansi("Times New Roman")),
+            (0x32, -16, 700, OUT_TT_PRECIS, own(p_gothic)),
+        ] {
+            let picked = at(h, weight, "No Such Font", DEFAULT_CHARSET, precision, pitch);
+            assert_eq!(picked, font, "{pitch:02X} {h} {weight}");
+        }
+        for (pitch, h, face) in [
+            (0x20, -16, "System"),
+            (0x22, -24, "System"),
+            (0x21, -16, "Fixedsys"),
+            (0x20, -12, p_gothic),
+            (0x22, -32, p_gothic),
+        ] {
+            let picked = at(h, 400, "MS Sans Serif", sjis, 0, pitch);
+            assert_eq!(picked, own(face), "{pitch:02X} {h}");
+        }
+        for face in ["System", "Fixedsys"] {
+            assert_eq!(pick(face, ANSI_CHARSET, 0, 0), ansi(face));
+        }
         // The character set that a font reports finds the same font again.
         for name in ["Arial", "Times New Roman", "MS Sans Serif", "Courier"] {
             for charset in [DEFAULT_CHARSET, ANSI_CHARSET] {
@@ -5450,10 +5561,11 @@ mod tests {
             assert_eq!(got, advance, "{ch:X}");
             assert!(ink > 4, "{ch:X}");
         }
-        // A space of two bytes has no ink. A082h and FCFCh are no
+        // A space of two bytes has no ink. A082h, 8100h and FCFCh are no
         // characters, and 81h is a lead byte alone.
         assert_eq!(widths(0x8140), (11, 1));
         assert_eq!(widths(0xA082).0, 16);
+        assert_eq!(widths(0x8100).0, 16);
         assert_eq!(widths(0xFCFC).0, 16);
         assert_eq!(widths(0x81).0, 7);
     }

@@ -82,7 +82,7 @@ names, by character set, at heights -16, -11, -13, 14 and 0
   "Fixedsys" 1: FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128;
   "Fixedsys" 128: FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128; FixedSys 18/16/0/8/128;
   "Terminal" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Arial 14/11/3/5/0; MS Serif 19/15/3/8/0;
-  "Terminal" 1: Terminal 12/10/0/8/255; Terminal 10/8/0/6/128; Terminal 13/12/0/6/128; Terminal 13/12/0/6/128; Terminal 16/14/0/12/255;
+  "Terminal" 1: Terminal 16/14/0/12/255; Terminal 10/8/0/6/128; Terminal 13/12/0/6/128; Terminal 13/12/0/6/128; Terminal 16/14/0/12/255;
   "Terminal" 128: Terminal 16/14/0/10/128; Terminal 10/8/0/6/128; Terminal 13/12/0/6/128; Terminal 13/12/0/6/128; Terminal 16/14/0/10/128;
   "Courier" 0: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
   "Courier" 1: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
@@ -435,4 +435,158 @@ dialogs of 400 by 400 units
   System 10: 800 by 900
   MS Shell Dlg 8: 600 by 650
   Helv 8: 600 by 650
+names in character set 128 at -16, by pitch and family
+  "No Such Font": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "MS Sans Serif": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "Arial": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "MS Gothic": [00] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [01] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [02] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [10] ‚l‚r ‚o–¾’© 16/14/0/7/128; [11] ‚l‚r –¾’© 16/14/0/8/128; [12] ‚l‚r ‚o–¾’© 16/14/0/7/128; [20] System 18/16/0/8/128; [21] FixedSys 18/16/0/8/128; [22] System 18/16/0/8/128; [30] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [31] ‚l‚r ƒSƒVƒbƒN 16/14/0/8/128; [32] ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/7/128; [40] System 18/16/0/8/128; [41] FixedSys 18/16/0/8/128; [50] System 18/16/0/8/128;
+  "Tms Rmn": [00] Tms Rmn 19/15/3/8/0; [01] Tms Rmn 19/15/3/8/0; [02] Tms Rmn 19/15/3/8/0; [10] Tms Rmn 19/15/3/8/0; [11] Tms Rmn 19/15/3/8/0; [12] Tms Rmn 19/15/3/8/0; [20] Tms Rmn 19/15/3/8/0; [21] Tms Rmn 19/15/3/8/0; [22] Tms Rmn 19/15/3/8/0; [30] Tms Rmn 19/15/3/8/0; [31] Tms Rmn 19/15/3/8/0; [32] Tms Rmn 19/15/3/8/0; [40] Tms Rmn 19/15/3/8/0; [41] Tms Rmn 19/15/3/8/0; [50] Tms Rmn 19/15/3/8/0;
+no such font in character set 128, pitch and family 20 then 22, by height, then bold
+  20 400: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/4/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/6/128; [-16] System 18/16/0/8/128; [-18] System 18/16/0/8/128; [-20] System 18/16/0/8/128; [-24] System 18/16/0/8/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/13/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/20/128; [0] System 18/16/0/8/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [16] System 18/16/0/8/128; [24] System 18/16/0/8/128;
+  22 400: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/4/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/5/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/5/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/6/128; [-16] System 18/16/0/8/128; [-18] System 18/16/0/8/128; [-20] System 18/16/0/8/128; [-24] System 18/16/0/8/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/13/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/20/128; [0] System 18/16/0/8/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128; [16] System 18/16/0/8/128; [24] System 18/16/0/8/128;
+  20 700: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/5/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/6/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/6/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/7/128; [-16] System 18/16/0/9/128; [-18] System 18/16/0/9/128; [-20] System 18/16/0/9/128; [-24] System 18/16/0/9/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/14/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/21/128; [0] System 18/16/0/9/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [16] System 18/16/0/9/128; [24] System 18/16/0/9/128;
+  22 700: [-8] Small Fonts 8/7/0/5/128; [-9] ‚l‚r ‚oƒSƒVƒbƒN 9/8/0/5/128; [-11] ‚l‚r ‚oƒSƒVƒbƒN 11/9/0/6/128; [-12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [-13] ‚l‚r ‚oƒSƒVƒbƒN 13/11/0/6/128; [-15] ‚l‚r ‚oƒSƒVƒbƒN 15/13/0/7/128; [-16] System 18/16/0/9/128; [-18] System 18/16/0/9/128; [-20] System 18/16/0/9/128; [-24] System 18/16/0/9/128; [-32] ‚l‚r ‚oƒSƒVƒbƒN 33/28/1/14/128; [-48] ‚l‚r ‚oƒSƒVƒbƒN 48/41/0/21/128; [0] System 18/16/0/9/128; [12] ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/6/128; [16] System 18/16/0/9/128; [24] System 18/16/0/9/128;
+no such font, bold at -16, by pitch and family: character set 1 with precision 4, then 128 with 0
+  00: Arial 19/15/3/8/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  01: Courier New 18/13/2/10/0; ‚l‚r ƒSƒVƒbƒN 16/14/0/9/128;
+  02: Arial 19/15/3/8/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  10: Times New Roman 19/15/3/7/0; ‚l‚r ‚o–¾’© 16/14/0/8/128;
+  11: ‚l‚r –¾’© 16/14/0/9/128; ‚l‚r –¾’© 16/14/0/9/128;
+  12: Times New Roman 19/15/3/7/0; ‚l‚r ‚o–¾’© 16/14/0/8/128;
+  20: Arial 19/15/3/8/0; System 18/16/0/9/128;
+  21: FixedSys 18/16/0/9/128; FixedSys 18/16/0/9/128;
+  22: Arial 19/15/3/8/0; System 18/16/0/9/128;
+  30: Courier New 18/13/2/10/0; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  31: Courier New 18/13/2/10/0; ‚l‚r ƒSƒVƒbƒN 16/14/0/9/128;
+  32: ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128; ‚l‚r ‚oƒSƒVƒbƒN 16/14/0/8/128;
+  40: Comic Sans MS 23/18/7/8/0; System 18/16/0/9/128;
+  41: FixedSys 18/16/0/9/128; FixedSys 18/16/0/9/128;
+  50: Marlett 16/16/0/16/2; System 18/16/0/9/128;
+fonts of windows
+  caption: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  small caption: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  menu: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  status: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  message: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+  icon title: "MS UI Gothic" -12 weight 400 charset 128 pitch 00, gives MS UI Gothic 12/10/0/5/128;
+extended dialogs of 400 by 400 units
+  ‚l‚r ‚oƒSƒVƒbƒN 9 0: 700 by 600
+    its font: "‚l‚r ‚oƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 32, gives ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128;
+  ‚l‚r ‚oƒSƒVƒbƒN 9 1: 700 by 600
+    its font: "‚l‚r ‚oƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 32, gives ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128;
+  ‚l‚r ‚oƒSƒVƒbƒN 9 128: 700 by 600
+    its font: "‚l‚r ‚oƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 32, gives ‚l‚r ‚oƒSƒVƒbƒN 12/10/0/5/128;
+  ‚l‚r ƒSƒVƒbƒN 9 0: 600 by 600
+    its font: "‚l‚r ƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 31, gives ‚l‚r ƒSƒVƒbƒN 12/10/0/6/128;
+  ‚l‚r ƒSƒVƒbƒN 9 1: 600 by 600
+    its font: "‚l‚r ƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 31, gives ‚l‚r ƒSƒVƒbƒN 12/10/0/6/128;
+  ‚l‚r ƒSƒVƒbƒN 9 128: 600 by 600
+    its font: "‚l‚r ƒSƒVƒbƒN" -12 weight 400 charset 128 pitch 31, gives ‚l‚r ƒSƒVƒbƒN 12/10/0/6/128;
+  MS UI Gothic 9 0: 700 by 600
+    its font: "MS UI Gothic" -12 weight 400 charset 128 pitch 32, gives MS UI Gothic 12/10/0/5/128;
+  MS UI Gothic 9 1: 700 by 600
+    its font: "MS UI Gothic" -12 weight 400 charset 128 pitch 32, gives MS UI Gothic 12/10/0/5/128;
+  MS UI Gothic 9 128: 700 by 600
+    its font: "MS UI Gothic" -12 weight 400 charset 128 pitch 32, gives MS UI Gothic 12/10/0/5/128;
+  MS Sans Serif 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 10 0: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 22, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 1: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 22, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 128: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 22, gives MS Sans Serif 16/13/3/7/0;
+  System 10 0: 800 by 900
+    its font: "System" -13 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128;
+  System 10 1: 800 by 900
+    its font: "System" -13 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128;
+  System 10 128: 800 by 900
+    its font: "System" -13 weight 400 charset 128 pitch 02, gives System 18/16/0/8/128;
+  MS Shell Dlg 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 22, gives MS Sans Serif 13/11/2/5/0;
+fonts listed by name and character set: name, full name, style, script
+  "‚l‚r ƒSƒVƒbƒN" 1
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ƒSƒVƒbƒN" 128
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚oƒSƒVƒbƒN" 1
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚oƒSƒVƒbƒN" 128
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "MS UI Gothic" 1
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "MS UI Gothic" 128
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r –¾’©" 1
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r –¾’©" 128
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚o–¾’©" 1
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "‚l‚r ‚o–¾’©" 128
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "" 128
+    System |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    @System |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    FixedSys |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    @FixedSys |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    Terminal |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    @Terminal |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    Small Fonts |  | - | -: charset 128 weight 400 italic 0 height 3 type 1
+    @Small Fonts |  | - | -: charset 128 weight 400 italic 0 height 3 type 1
+    ‚l‚r ƒSƒVƒbƒN | ‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚oƒSƒVƒbƒN | ‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    MS UI Gothic | MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r ƒSƒVƒbƒN | @‚l‚r ƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r ‚oƒSƒVƒbƒN | @‚l‚r ‚oƒSƒVƒbƒN | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @MS UI Gothic | @MS UI Gothic | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r –¾’© | ‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    ‚l‚r ‚o–¾’© | ‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r –¾’© | @‚l‚r –¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+    @‚l‚r ‚o–¾’© | @‚l‚r ‚o–¾’© | •W€ | “ú–{Œê: charset 128 weight 400 italic 0 height 33 type 4
+  "System" 1
+    System |  | - | -: charset 128 weight 400 italic 0 height 18 type 1
+    System |  | - | -: charset 0 weight 700 italic 0 height 16 type 1
+  "Small Fonts" 1
+    Small Fonts |  | - | -: charset 0 weight 400 italic 0 height 3 type 1
+    Small Fonts |  | - | -: charset 128 weight 400 italic 0 height 3 type 1
+where an edit control's characters are, text 82A0 82A2 H 8D91 824F i i
+  ‚l‚r ƒSƒVƒbƒN 400 128: 0 8 16 24 32 40 48 56 64 72 80 -1
+  ‚l‚r ƒSƒVƒbƒN 700 128: 0 17 17 34 34 43 60 60 77 77 86 -1
+  ‚l‚r ‚oƒSƒVƒbƒN 400 128: 0 7 15 22 30 40 47 56 63 67 70 -1
+  ‚l‚r ‚oƒSƒVƒbƒN 700 128: 0 8 16 24 32 43 51 60 68 72 76 -1
+  MS UI Gothic 400 128: 0 7 13 20 26 36 43 52 59 63 66 -1
+  MS UI Gothic 700 128: 0 8 14 22 28 39 47 56 64 68 72 -1
+  Arial 400 0: 1 5 9 13 22 33 45 49 53 65 69 -1
+  Arial 700 0: 1 5 9 13 22 34 46 50 54 66 70 -1
+characters of one and two bytes by GetCharWidth, GetCharWidth32, GetCharABCWidths and GetGlyphOutline
+  ‚l‚r ƒSƒVƒbƒN -16: 48=1 8, 0 -99, abc 8, outline 0 8; B1=1 8, 0 -99, abc 8, outline 0 8; 81=1 8, 0 -99, abc 8, outline 0 8; 82A0=1 16, 0 -99, abc 16, outline 0 16; 8141=1 16, 0 -99, abc 16, outline 0 16; 8100=1 16, 0 -99, abc 16, outline 0 16; A082=1 16, 0 -99, abc 16, outline 0 16; 10048=1 8, 0 -99, abc 8, outline 0 8;
+  ‚l‚r ‚oƒSƒVƒbƒN -16: 48=1 10, 0 -99, abc 10, outline 0 10; B1=1 10, 0 -99, abc 10, outline 0 10; 81=1 7, 0 -99, abc 7, outline 0 7; 82A0=1 15, 0 -99, abc 15, outline 0 15; 8141=1 11, 0 -99, abc 11, outline 0 11; 8100=1 16, 0 -99, abc 16, outline 0 16; A082=1 16, 0 -99, abc 16, outline 0 16; 10048=1 10, 0 -99, abc 10, outline 0 10;
+  Arial -16: 48=1 10, 0 -99, abc 10, outline 0 10; B1=1 10, 0 -99, abc 10, outline 0 10; 81=1 7, 0 -99, abc 7, outline 0 7; 82A0=1 15, 0 -99, abc 15, outline 0 15; 8141=1 11, 0 -99, abc 11, outline 0 11; 8100=1 16, 0 -99, abc 16, outline 0 16; A082=1 16, 0 -99, abc 16, outline 0 16; 10048=1 10, 0 -99, abc 10, outline 0 10;
+  System 0: 48=1 11, 0 -99, abc 65436, outline -1 367; B1=1 10, 0 -99, abc 65436, outline -1 367; 81=1 8, 0 -99, abc 65436, outline -1 367; 82A0=1 8, 0 -99, abc 65436, outline -1 367; 8141=1 8, 0 -99, abc 65436, outline -1 367; 8100=1 8, 0 -99, abc 65436, outline -1 367; A082=1 8, 0 -99, abc 65436, outline -1 367; 10048=1 11, 0 -99, abc 65436, outline -1 367;
+characters of two bytes that aren't 256 wide at -256, but for the rows 81h to 84h
+  ‚l‚r ƒSƒVƒbƒN: 0 characters
+  ‚l‚r ‚oƒSƒVƒbƒN: 0 characters
+  MS UI Gothic: 0 characters
+  ‚l‚r ‚o–¾’©: 0 characters
 done
