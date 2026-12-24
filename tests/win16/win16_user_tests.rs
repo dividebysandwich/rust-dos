@@ -2662,7 +2662,8 @@ fn functions_new_in_windows_3_1_do_what_windows_98_does() {
         .call("USER", DLG_DIR_SELECT_EX);
     expect_ax(&mut p.code, 0, 13);
     expect_buffer(&mut p.code, b"\x0A\0", 14);
-    // One with nothing selected gives an empty string.
+    // One with nothing selected gives an empty string. Windows writes to
+    // the buffer too, but the probe's log doesn't say what.
     p.create_window(b"LISTBOX\0", CHILD, [0, 0, 50, 50], true, 8);
     p.code
         .emit(&[0x56]) // push si

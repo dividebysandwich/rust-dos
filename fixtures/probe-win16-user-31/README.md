@@ -49,9 +49,10 @@ other answers.
   and DlgDirSelectComboBox do, but cut the text to the size given, with
   the NUL. With a size of 0 they write nothing and return the same.
 - With nothing selected, both return 0 and write to the buffer, where
-  DlgDirSelect leaves it alone. A combo box gives an empty string. A list
-  box gives whatever the system had in memory, so the log only says
-  "written", and rust-dos gives an empty string for it too.
+  DlgDirSelect and DlgDirSelectComboBox leave it alone. The probe logs
+  only "written" then, for the list box and for the combo box, so the
+  log doesn't show what they write. rust-dos gives an empty string for
+  both.
 - **GetClipCursor** gives ClipCursor's rectangle as it was given, past
   the screen's edges too. USER32's gives the same.
 - **ScrollWindowEx** returns the uncovered region's kind (2 a rectangle,

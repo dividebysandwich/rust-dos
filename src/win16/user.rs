@@ -1859,11 +1859,12 @@ fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// What DlgDirSelectEx and DlgDirSelectComboBoxEx leave in the buffer
 /// with nothing selected, which DlgDirSelect leaves alone: an empty
-/// string. Windows 98 SE writes one for a combo box, and for a list box
-/// what its own buffer happened to hold (fixtures/probe-win16-user-31).
-/// A null buffer gets nothing, as from USER32. None when the buffer's
-/// page isn't there: the call runs again, so it can't go on to USER32
-/// yet.
+/// string. Windows 98 SE writes to the buffer then too, for a list box
+/// and for a combo box, but the probe's log doesn't say what
+/// (fixtures/probe-win16-user-31), so the empty string is a choice made
+/// here. A null buffer gets nothing, as from USER32. None when the
+/// buffer's page isn't there: the call runs again, so it can't go on to
+/// USER32 yet.
 fn no_selection(cpu: &mut Cpu, args: &[u32]) -> Option<()> {
     if args[1] != 0 && args[2] != 0 && dlg_item(cpu, args[0], args[3]) != 0 {
         cpu.bus.guest_write_8(args[1], 0);
