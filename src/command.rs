@@ -1658,6 +1658,10 @@ pub(crate) fn not_mounted(cpu: &mut Cpu, spec: &MountSpec, refused: String) -> S
     }
     let asked = crate::mount::mount_spec_value(spec, None);
     cpu.bus.log_string(&format!("[DISK] Not mounted: {refused}"));
+    // The browser has no folder of the computer to give (`other_folders`).
+    if cfg!(target_arch = "wasm32") {
+        return format!("{refused}.\r\n{}", other_folders(cpu));
+    }
     // Any program can write that file. Its messages scroll away as DOS
     // starts: the player is told over the picture too.
     if cpu.batch.runs_autoexec_bat() {
@@ -1696,6 +1700,11 @@ fn settings_window(cpu: &Cpu) -> String {
 /// How the player gives the machine a folder that a batch file or a
 /// program couldn't use.
 pub(crate) fn other_folders(cpu: &Cpu) -> String {
+    if cfg!(target_arch = "wasm32") {
+        return "The browser has no folders of your computer. Drop files on the page to\r\n\
+                put them on C:, or disk and CD images to mount them."
+            .to_string();
+    }
     let window = settings_window(cpu);
     format!(
         "Batch files, and what is typed once a program has run, can use only\r\n\

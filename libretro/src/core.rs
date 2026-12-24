@@ -363,7 +363,13 @@ impl Core {
         if plan.profile.is_none() {
             commands.push(StartupItem::Lines(plan.commands.clone()));
         }
-        m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
+        m.cpu.startup = Startup {
+            notes,
+            update: None,
+            commands,
+            settings_key: Some("Ctrl+F12 or L3+R3".to_string()),
+            ..Default::default()
+        };
         m.cpu.start_dos();
         if let Some(overlay) = &plan.overlay {
             m.show_metadata(&overlay.file, m.settings.known_good_notice);
