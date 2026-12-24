@@ -2210,13 +2210,18 @@ fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 
 /// Until when Lock or GetDC of surface `id` has to wait for the primary
 /// surface's flips, or fail if it isn't to wait. While one is still to
-/// show, the ViRGE's driver holds the buffer that is still on the screen,
-/// and lets go of the front one, which the flip has yet to show. The
-/// Voodoo3's holds every surface in video memory until the flip has shown
+/// show, the Voodoo3's driver holds every surface in video memory
 /// (`fixtures/probe-flip-pending`). The ToadForce, whose card wasn't
-/// probed, holds both buffers, the one on the screen and the front one. A
-/// surface in system memory is the program's own.
+/// probed, holds the buffer that is still on the screen and the front one,
+/// which the flip has yet to show. A surface in system memory is the
+/// program's own. The ViRGE's driver holds the buffer on the screen, from
+/// blits too, but an S3 here holds none: with Lock alone held, a program
+/// draws half of its next frame there and then waits, in full view (the
+/// menu of Warhammer: Dark Omen).
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
+    if !display::flips_always_wait(cpu) {
+        return None;
+    }
     let (memory, bits) = state(cpu).surface(id).map(|s| (s.memory, s.bits))?;
     if memory != MEM_VIDEO {
         return None;
@@ -2230,10 +2235,7 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     if !st.surface(front).is_some_and(Surface::is_primary) {
         return None;
     }
-    if front == id {
-        return display::flips_always_wait(cpu).then_some(last);
-    }
-    display::leaves(cpu, bits).then_some(last)
+    (front == id || display::leaves(cpu, bits)).then_some(last)
 }
 
 /// What Lock or GetDC returns once it has the surface: the thread waits
@@ -2656,8 +2658,8 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
         && flags & DDFLIP_NOVSYNC == 0
         && let Some(pending) = display::flip_pending(cpu)
     {
-        // Flip runs again when that frame begins: the call that ends the
-        // wait stands for the polls until the frame, the last of which
+        // Flip runs again when the display has that frame: the call that
+        // ends the wait stands for the polls until then, the last of which
         // flips.
         return still_to_show(cpu, pending, wait || always_waits);
     }

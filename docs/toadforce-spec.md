@@ -642,8 +642,8 @@ the Voodoo3, a lock of the surface still shown waits until the flip has
 shown, or fails with DDERR_WASSTILLDRAWING. The ViRGE's driver answers a
 blit to it the same way, and with the Voodoo3's the blit returns at once
 (`fixtures/probe-flip-pending`). The built-in Windows' DirectDraw makes
-Lock of such a buffer wait or fail so too, and GetDC wait. Nothing a
-guest reads depends on which surface the screen shows.
+Lock of such a buffer wait or fail so too on the ToadForce, and GetDC
+wait. Nothing a guest reads depends on which surface the screen shows.
 
 ## 7. Interrupt
 

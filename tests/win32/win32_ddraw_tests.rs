@@ -972,9 +972,32 @@ fn a_card_that_flips_always_wait_refuses_none() {
     }
 }
 
+/// A flip that waited for the last one goes ahead once the display has
+/// taken its picture of the frame, which it does just after the frame's
+/// start (`Pacer::retrace_batch_end`), so no picture is missed.
+#[test]
+fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
+    use rust_dos::timer::PICTURE_TAKEN_NS;
+    let (program, data) = flip_queue_program();
+    let mut cpu = machine_with_card("flip_and_picture", program, FlipCard::Voodoo3);
+    run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+    let frame = cpu.bus.vga.timing().frame_ns();
+    let end = cpu.bus.clock.now_ns() + 2 * QUEUED as u64 * frame;
+    for calls in 3..=QUEUED as u32 + 1 {
+        while peek(&cpu, data + POLLS) < calls {
+            assert!(cpu.bus.clock.now_ns() < end, "call {calls} didn't return");
+            cpu.bus.start_batch(cpu.bus.clock.icount + 1);
+            run_batch(&mut cpu, &mut NoHook, false);
+        }
+        let past = cpu.bus.clock.now_ns() % frame;
+        assert!(past >= PICTURE_TAKEN_NS, "call {calls}: {past} ns");
+        assert!(past < frame / 4, "call {calls}: {past} ns");
+    }
+}
+
 /// The ViRGE's driver takes one flip and refuses the next until it has
-/// shown, as it does Lock of the buffer still on the screen, here the
-/// back buffer.
+/// shown. It refuses Lock of the buffer still on the screen as well, here
+/// the back buffer, which the S3 doesn't yet (`held_by_flip`).
 #[test]
 fn a_card_without_a_queue_refuses_the_second_flip() {
     let (program, data) = flip_queue_program();
@@ -985,9 +1008,18 @@ fn a_card_without_a_queue_refuses_the_second_flip() {
     let got = results(&mut cpu, data, 15)[7..].to_vec();
     assert_eq!(
         got,
-        [0, refused, refused, refused, refused, refused, refused, 0]
+        [
+            0,
+            refused,
+            refused,
+            refused,
+            refused,
+            refused,
+            0,
+            DDERR_SURFACEBUSY
+        ]
     );
-    assert_eq!(in_frames(&mut cpu, &times), [0, 0, 0, 0, 0, 0, 0, 1]);
+    assert_eq!(in_frames(&mut cpu, &times), [0; 8]);
 }
 
 /// The slot of the texture in `beside_the_chain_program`.
@@ -1039,16 +1071,18 @@ fn beside_the_chain_program() -> (Vec<u8>, u32) {
 
 /// While a flip is still to show, the Voodoo3's driver holds the surfaces
 /// in video memory beside the chain as well: Lock of a plain one is
-/// refused, and of a texture waits, without DDLOCK_WAIT too. The ViRGE's
-/// holds only the buffer still on the screen. GetDC of the back buffer
-/// waits on both (`fixtures/probe-flip-pending`). The ToadForce holds the
-/// chain's buffers alone.
+/// refused, and of a texture waits, without DDLOCK_WAIT too. GetDC of the
+/// back buffer waits as well (`fixtures/probe-flip-pending`). The ToadForce
+/// holds the chain's buffers alone, and the S3 none (`held_by_flip`).
 #[test]
 fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
     let refused = DDERR_WASSTILLDRAWING;
     let cards = [
-        (FlipCard::S3, ([0, 0, 0, 0, refused, 0], [0, 0, 0, 0, 0, 1])),
-        (FlipCard::Voodoo3, ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2])),
+        (FlipCard::S3, ([0, 0, 0, 0, refused, 0], [0; 6])),
+        (
+            FlipCard::Voodoo3,
+            ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2]),
+        ),
         (FlipCard::ToadForce, ([0; 6], [0, 0, 0, 0, 1, 2])),
     ];
     for (card, (answers, frames)) in cards {
@@ -1190,29 +1224,32 @@ fn chain_of_two_program(named: bool) -> (Vec<u8>, u32) {
 
 /// With two back buffers, only the one that took the picture still on the
 /// screen is held: the last after a plain flip, and the target of a flip
-/// that names one. The ToadForce holds the front buffer as well, which has
-/// the picture still to show; the ViRGE's driver doesn't
-/// (`fixtures/probe-flip-pending`, for one back buffer). A machine loaded
-/// from a state saved after the flip holds the same.
+/// that names one, as with the ViRGE's driver
+/// (`fixtures/probe-flip-pending`). The ToadForce holds the front buffer as
+/// well, which has the picture still to show. A machine loaded from a state
+/// saved after the flip holds the same.
 #[test]
 fn a_flip_holds_the_buffer_it_takes_off_the_screen() {
     use rust_dos::savestate::machine as snapshot;
     let refused = DDERR_WASSTILLDRAWING;
-    for (card, front) in [(FlipCard::S3, 0), (FlipCard::ToadForce, refused)] {
-        for named in [false, true] {
-            let (program, data) = chain_of_two_program(named);
-            let mut cpu = machine_with_card("chain_of_two", program.clone(), card);
-            run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
-            assert_eq!(peek(&cpu, data + RESULTS + 4 * 10), 0, "no Lock has failed yet");
-            let state = snapshot::save(&cpu);
-            let mut loaded = machine_with_card("chain_of_two_loaded", program, card);
-            snapshot::load(&mut loaded, &state).unwrap();
-            for cpu in [&mut cpu, &mut loaded] {
-                run_until_done(cpu, data);
-                let got = results(cpu, data, 12);
-                assert_eq!(got[5..9], [0; 4], "{card:?}, named {named}");
-                assert_eq!(got[9..], [0, refused, front], "{card:?}, named {named}");
-            }
+    let card = FlipCard::ToadForce;
+    for named in [false, true] {
+        let (program, data) = chain_of_two_program(named);
+        let mut cpu = machine_with_card("chain_of_two", program.clone(), card);
+        run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+        assert_eq!(
+            peek(&cpu, data + RESULTS + 4 * 10),
+            0,
+            "no Lock has failed yet"
+        );
+        let state = snapshot::save(&cpu);
+        let mut loaded = machine_with_card("chain_of_two_loaded", program, card);
+        snapshot::load(&mut loaded, &state).unwrap();
+        for cpu in [&mut cpu, &mut loaded] {
+            run_until_done(cpu, data);
+            let got = results(cpu, data, 12);
+            assert_eq!(got[5..9], [0; 4], "named {named}");
+            assert_eq!(got[9..], [0, refused, refused], "named {named}");
         }
     }
 }

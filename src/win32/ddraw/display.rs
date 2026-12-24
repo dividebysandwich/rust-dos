@@ -70,8 +70,8 @@ pub struct Display {
     pub blocks: Vec<(u32, u32)>,
     /// The processes' views of video memory: process id and address.
     pub views: Vec<(u32, u32)>,
-    /// When the last flip of the primary surface shows, by the clock's
-    /// nanoseconds.
+    /// When the display has taken the picture of the last flip of the
+    /// primary surface, by the clock's nanoseconds.
     pub flip_at: u64,
     /// The buffer that flip takes off the screen: its offset in video
     /// memory.
@@ -141,11 +141,14 @@ pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
     (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
 }
 
-/// The primary surface flipped at the retrace: that shows at `at`, and
-/// takes the buffer at `offset` of video memory off the screen.
+/// The primary surface flipped at the retrace: that shows from the frame
+/// that starts at `at`, and takes the buffer at `offset` of video memory
+/// off the screen. It is still to show until the display has taken its
+/// picture of that frame, a few microseconds later: the next flip changes
+/// the screen at once, and would take this one's picture away before that.
 pub fn flipped(cpu: &mut Cpu, offset: u32, at: u64) {
     let display = &mut state(cpu).display;
-    display.flip_at = at;
+    display.flip_at = at + crate::timer::PICTURE_TAKEN_NS;
     *display.leaving = offset;
     display.flip_polls = Default::default();
 }
@@ -173,9 +176,8 @@ pub fn flips_always_wait(cpu: &Cpu) -> bool {
 
 /// Whether Lock and GetDC of any surface in video memory wait for the
 /// flips still to show, and not only those of the flip chain's buffers.
-/// 3dfx's driver for the Voodoo3 does so (`fixtures/probe-flip-pending`),
-/// and the ViRGE's doesn't. No GeForce was probed: that the ToadForce
-/// doesn't is a judgement.
+/// 3dfx's driver for the Voodoo3 does so (`fixtures/probe-flip-pending`).
+/// No GeForce was probed: that the ToadForce doesn't is a judgement.
 pub fn flips_hold_video_memory(cpu: &Cpu) -> bool {
     screen::is_card(cpu)
 }

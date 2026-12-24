@@ -95,6 +95,13 @@ fn ticks_to_duration(ticks: u64) -> Duration {
 /// between instructions, ticks and nanoseconds.
 const RETRACE_MARGIN_NS: u64 = 1000;
 
+/// How long after a picture's start, in emulated time, the display has
+/// taken it when it takes one there (`Pacer::retrace_batch_end`): the
+/// margin, and room for up to two ticks of rounding and the instructions
+/// a batch can run over. What a program shows for the next picture must
+/// not replace it sooner.
+pub const PICTURE_TAKEN_NS: u64 = RETRACE_MARGIN_NS + 4000;
+
 /// How long before a frame is due `sleep_until` stops sleeping and spins:
 /// a sleep can overshoot by about that much, a millisecond with Windows'
 /// timer, a tenth of that elsewhere. (Spinning takes the host's time.)
@@ -3395,7 +3402,7 @@ mod tests {
             }
             // The batch ends just past the picture's start, after the
             // retrace.
-            assert!(clock.now_ns() % frame < 3000);
+            assert!(clock.now_ns() % frame < PICTURE_TAKEN_NS - 2000);
             assert_eq!(pacer.period, Duration::from_nanos(frame));
             last = Some((at, retraces));
             // The frame is shown at its deadline; the next starts then.
