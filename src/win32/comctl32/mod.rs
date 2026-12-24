@@ -19,7 +19,6 @@
 //! Windows 95's and 98's answers.
 
 pub mod animate;
-mod clips;
 pub mod datetime;
 pub mod dpa;
 pub mod gfx;

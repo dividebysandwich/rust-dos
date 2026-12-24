@@ -513,17 +513,6 @@ fn read_clip(cpu: &mut Cpu, hwnd: u32, module: u32, name: u32, wide: bool) -> Op
     (data.len() <= MAX_FILE).then_some(data)
 }
 
-/// The clip of a built-in DLL's that ACM_OPEN names by its number (`clips`).
-fn built_in_clip(cpu: &mut Cpu, module: u32, name: u32) -> Option<Animate> {
-    if module == 0 || name >= 0x1_0000 {
-        return None;
-    }
-    [("SHELL32.DLL", false), ("SETUPAPI.DLL", true)]
-        .into_iter()
-        .find(|(dll, _)| crate::win32::running_module_named(cpu, dll) == Some(module))
-        .and_then(|(_, setup)| super::clips::clip(setup, name))
-}
-
 /// ACM_OPEN: close the clip open, then open `name`, if it isn't 0.
 fn open(cpu: &mut Cpu, hwnd: u32, module: u32, name: u32, wide: bool) -> Option<u32> {
     stop(cpu, hwnd);
@@ -534,10 +523,7 @@ fn open(cpu: &mut Cpu, hwnd: u32, module: u32, name: u32, wide: bool) -> Option<
     if name == 0 {
         return Some(0);
     }
-    let clip = read_clip(cpu, hwnd, module, name, wide)
-        .and_then(load)
-        .or_else(|| built_in_clip(cpu, module, name));
-    let Some(clip) = clip else {
+    let Some(clip) = read_clip(cpu, hwnd, module, name, wide).and_then(load) else {
         return Some(0);
     };
     let (width, height) = (clip.width as u32, clip.height as u32);
