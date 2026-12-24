@@ -121,6 +121,17 @@ otherwise than the Voodoo3's driver:
   has shown that copy.
 - A primary surface that was released doesn't count for later chains.
 
+Of the 330 lines of `results-chains-rust-dos-branch.txt` 314 give the answer
+and the wait of `results-chains-86box.txt`. The other 16 are the first two of
+these differences. The frames with two back buffers take, in refreshes
+(`results-pace-rust-dos-main.txt` is main a04961654, before this change):
+
+| The work | 98 SE | main | with the change |
+|---|---|---|---|
+| 1.2 | 1.22 | 2.00 | 1.19 |
+| 2.1 | 2.12 | 3.00 | 2.09 |
+| 2.9 | 2.91 | 3.00 | 2.89 |
+
 The Banshee does as the Voodoo3, which is a judgement. The ToadForce does as
 before for every chain, since no GeForce was probed.
 
