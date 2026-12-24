@@ -1282,17 +1282,19 @@ pub fn moved(
         if super::window::frame_changed_in_place(flags, was_visible, old, new) {
             area = area.diff(&Region::from_rect(state.screen_client(hwnd)));
         }
-        // A child shown in a parent without WS_CLIPCHILDREN has the parent
-        // paint under it too (fixtures/probe-shown-child-erase). It isn't
-        // probed for a child that moves or grows, which leaves the parent
-        // alone here.
+        // A child shown has its parent paint where it shows, and the
+        // siblings there, over and under it. Only a WS_CLIPSIBLINGS child
+        // of a WS_CLIPCHILDREN parent leaves them alone
+        // (fixtures/probe-shown-child-erase). What a child grows over is
+        // invalidated in the same way there, but not here.
         let parent = state.parent(hwnd);
-        if !was_visible && !top_level && !clips_children(state, parent) {
+        let alone = clips_children(state, parent)
+            && state
+                .window(hwnd)
+                .is_some_and(|w| w.style & WS_CLIPSIBLINGS != 0);
+        if !was_visible && !top_level && !alone {
             let under = shown_region(state, hwnd);
-            let flags = RDW_INVALIDATE | RDW_ERASE | RDW_NOCHILDREN;
-            with_paint_status(state, parent, |state| {
-                redraw_in(state, parent, &under, flags, false, false)
-            });
+            invalidate_screen(state, parent, &under);
         }
         invalidate_screen(state, hwnd, &area);
     }

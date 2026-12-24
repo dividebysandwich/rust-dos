@@ -3076,12 +3076,13 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED and its WM_PAINT, unless
                 // SWP_DEFERERASE says not to: a program that draws with
                 // GetDC in WM_PAINT keeps what it drew, as on Windows. A
-                // child window shown has its parent erased then, and after
-                // it the child itself (step 8) if the parent has
-                // WS_CLIPCHILDREN: on Windows 98 SE, ShowWindow of a child
-                // of such a parent, WM_MDIRESTORE of a hidden MDI child and
-                // CreateWindow of a visible child send it WM_NCPAINT and
-                // WM_ERASEBKGND before they return
+                // child window shown has its parent erased then, if it was
+                // invalidated, and after it the child itself if the parent
+                // has WS_CLIPCHILDREN, with the siblings it was shown over:
+                // on Windows 98 SE, ShowWindow of a child of such a parent,
+                // WM_MDIRESTORE of a hidden MDI child and CreateWindow of a
+                // visible child send it WM_NCPAINT and WM_ERASEBKGND before
+                // they return
                 // (fixtures/probe-setredraw-children). Visual Basic 3
                 // sends its MDI client WM_SETREDRAW FALSE after it showed a
                 // form, which validates the form before its WM_PAINT, so
@@ -3105,18 +3106,19 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     if child {
                         let parent = user(cpu).parent(hwnd);
                         let clips = super::paint::clips_children(user(cpu), parent);
-                        t.step = if clips { 8 } else { 5 };
                         let pending = user(cpu)
                             .window(parent)
                             .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
                         if pending && parent != DESKTOP {
-                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            let erase =
+                                super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                             return Next::call(
                                 address_of(cpu, "RedrawWindow"),
                                 &[parent, 0, 0, erase],
-                                t.step,
+                                5,
                             );
                         }
+                        t.step = if clips { 8 } else { 5 };
                         continue;
                     }
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
@@ -3240,8 +3242,8 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 t.step = 5;
             }
             8 => {
-                // The child window shown is erased after its parent (step
-                // 7), and its children too if it has WS_CLIPCHILDREN.
+                // The child window shown is erased alone, and its children
+                // too if it has WS_CLIPCHILDREN.
                 t.step = 5;
                 if user(cpu).is_visible(hwnd) {
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;

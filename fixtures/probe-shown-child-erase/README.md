@@ -20,8 +20,16 @@ Build it with MinGW-w64:
 
     i686-w64-mingw32-gcc -O1 -mwindows -o pages.exe pages.c -lgdi32
 
+`siblings.c`, built in the same way, has two more children, one over and
+one under the page, that it overlaps. It shows the page with ShowWindow,
+SetWindowPos and DeferWindowPos, makes a visible one, and moves and
+widens a page that shows already, with and without WS_CLIPSIBLINGS in all
+three. At the end it restores a hidden MDI child and sends the MDI client
+WM_SETREDRAW FALSE.
+
 `results-win98se-86box.txt` is `C:\PRB\PAGES.TXT` from the English Windows
-98 SE in 86Box 6.0. `tools/guest_probe.py` started it.
+98 SE in 86Box 6.0, and `results-siblings-win98se-86box.txt` is
+`C:\PRB\SIBLINGS.TXT`. `tools/guest_probe.py` started both.
 
 ## Results
 
@@ -33,18 +41,31 @@ Build it with MinGW-w64:
 - **The other windows wait for their own BeginPaint.** It sends them
   WM_NCPAINT and WM_ERASEBKGND, after the WM_PAINT of the window they are
   in, so what that one draws doesn't stay on them.
-- **The parent is erased in the ShowWindow, before the child.** Without
-  WS_CLIPCHILDREN it is erased under the child, and that part is added to
-  its update region: it gets a WM_PAINT even if it had painted already.
-- With WS_CLIPCHILDREN a parent that had painted already gets
-  WM_ERASEBKGND too, on a DC with an empty clip box, and a WM_PAINT whose
-  rcPaint is empty.
+- **A child that is shown or made invalidates its area in its parent and
+  in the siblings there, over and under it.** The parent is erased in the
+  call, before the child, and gets a WM_PAINT, even if it had painted
+  already. With WS_CLIPCHILDREN it has nothing to draw on there: its
+  WM_ERASEBKGND comes with an empty clip box, or with what it still had to
+  paint elsewhere, and its rcPaint is empty.
+- **Only a WS_CLIPSIBLINGS child of a WS_CLIPCHILDREN parent leaves the
+  parent and the siblings alone.** An MDI child is one, in a client that
+  has WS_CLIPCHILDREN. In a parent without the style, a WS_CLIPSIBLINGS
+  child leaves out the siblings over it and what they cover.
+- SetWindowPos and DeferWindowPos with SWP_SHOWWINDOW do what ShowWindow
+  does. For a child that shows already, the flag changes nothing.
+- A child that moves invalidates what it uncovers, and one that grows its
+  new part, in the parent and the siblings by the same rule. The parent is
+  erased before SetWindowPos returns.
+- An MDI child restored in a client without WS_CLIPCHILDREN isn't erased
+  in the call. WM_SETREDRAW FALSE to the client then validates it, and it
+  is never drawn.
 - InvalidateRect of a part under the page reaches the page and its control
   only if the parent has no WS_CLIPCHILDREN. RDW_NOCHILDREN leaves them
   out.
 
-rust-dos does the same but for the WM_ERASEBKGND and WM_PAINT with nothing
-to draw on, which it doesn't send (#3905).
+rust-dos does the same for a child that is shown or made. One that grows
+invalidates only itself, and SetWindowPos of a child that shows already
+erases later.
 
-`fixtures/probe-setredraw-children` shows a child in parents that all have
-WS_CLIPCHILDREN.
+`fixtures/probe-setredraw-children` shows a child without WS_CLIPSIBLINGS
+in parents that all have WS_CLIPCHILDREN.
