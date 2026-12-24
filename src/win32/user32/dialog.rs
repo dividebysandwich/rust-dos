@@ -1031,11 +1031,7 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     if sans && !win3 && h.point == 8 && !japanese {
         return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
     }
-    let own = matches!(
-        h.charset,
-        nls::ANSI_CHARSET | nls::DEFAULT_CHARSET | nls::SHIFTJIS_CHARSET
-    );
-    let charset = if japanese && (sans || own) {
+    let charset = if japanese && (sans || h.charset != nls::SYMBOL_CHARSET) {
         nls::DEFAULT_CHARSET
     } else if sans || h.charset == nls::DEFAULT_CHARSET {
         nls::current(cpu).charset

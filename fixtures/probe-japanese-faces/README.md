@@ -39,6 +39,8 @@ it with `faces.c` beside it. `results-unknown-win98se-86box.txt` and
   `FF_ROMAN` is Arial, since Tahoma has none. `OUT_STROKE_PRECIS` gives
   Modern on the Japanese system, and the other output precisions change
   nothing.
+- A fixed pitch gets Terminal, not Courier, at 16 by 12, the size of
+  Terminal's own.
 - `ANSI_CHARSET` and the character sets of the TrueType fonts (Greek,
   Turkish, Baltic, Russian and Central European) give a TrueType font at
   any height but 0: Times New Roman, Arial for `FF_SWISS`, Courier New for a
@@ -53,8 +55,8 @@ it with `faces.c` beside it. `results-unknown-win98se-86box.txt` and
   `SHIFTJIS_CHARSET`.
 - The Japanese Windows does the same, with MS P Gothic, MS P Mincho and MS
   Gothic (MS Mincho for `FF_ROMAN` with a fixed pitch) as the TrueType fonts
-  of `DEFAULT_CHARSET`, and Arial for `FF_SWISS`. Bold ones are Arial,
-  Times New Roman and Courier New for most pitches and families. In
+  of `DEFAULT_CHARSET`, and Arial for `FF_SWISS`. Bold and italic ones are
+  Arial, Times New Roman and Courier New for most pitches and families. In
   `SHIFTJIS_CHARSET` it gives the Japanese faces at every size, for the
   names of fonts without the character set too, such as Arial and MS Sans
   Serif. Only for `FF_SWISS`, `FF_SCRIPT` and `FF_DECORATIVE` do System and,
@@ -109,8 +111,12 @@ it with `faces.c` beside it. `results-unknown-win98se-86box.txt` and
 - A font in `OEM_CHARSET` of a name no font has is Terminal, where Windows
   gives Times New Roman, Arial or Courier New.
 - Terminal has the English system's five sizes on every system, in
-  `OEM_CHARSET`, and none for a width. System is bold in both its character
-  sets.
+  `OEM_CHARSET`, and none for a width. 30 pixels high it is 5 times its
+  smallest size, where Windows draws the one of 12 pixels twice as high.
+- System is bold in both its character sets.
+- An enlarged Courier or Fixedsys is 5 times as wide from 5 times its
+  average. The probe asked for 3 and 5 times Courier's, and 4.5 and 7.5
+  times Fixedsys'. Courier 26 by 12 is its size of 20 pixels on Windows.
 - An italic unknown name in `ANSI_CHARSET` gets a TrueType font at -8, -9
   and 10 too.
 - `Tms Rmn` in `SHIFTJIS_CHARSET` gives a Japanese face there.

@@ -1441,7 +1441,8 @@ fn raster_of_size(log: &Log, japanese: bool) -> Option<(usize, u8)> {
 /// The raster font that Windows 98 SE takes for `log`, whose name no font
 /// has, in DEFAULT_CHARSET: a regular one of just this size, and System,
 /// which is bold, for a bold one of its size. A width has to be the font's
-/// own, and an italic font is none.
+/// own, or that of Terminal's size for a fixed pitch, and an italic font is
+/// none.
 fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
     if log.out_precision == OUT_TT_PRECIS || log.italic {
         return None;
@@ -1452,10 +1453,17 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
         let size = matches!(log.height, -13 | 16) && log.width == 0;
         return (size && any && !fixed).then_some((SYSTEM_FACE, ANSI_CHARSET));
     }
-    raster_of_size(log, japanese).filter(|&(fi, charset)| {
+    let own_width = |&(fi, charset): &(usize, u8)| {
         let own = raster_of(fi, charset, log.height).map(|(i, _)| RASTERS[i].average);
         log.width == 0 || own == Some(log.width)
-    })
+    };
+    let terminal = || {
+        let terminal = Some((TERMINAL_FACE, OEM_CHARSET)).filter(own_width);
+        terminal.filter(|_| log.height == 16 && log.pitch_family & 3 == FIXED_PITCH)
+    };
+    raster_of_size(log, japanese)
+        .filter(own_width)
+        .or_else(terminal)
 }
 
 /// The face and character set that the Japanese Windows 98 SE gives a font
@@ -1463,7 +1471,8 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
 /// (fixtures/probe-japanese-faces). For Comic Sans MS and Wingdings, which
 /// it takes for FF_SCRIPT and FF_DECORATIVE, it is a Japanese face here.
 fn japanese_unknown(log: &Log) -> (usize, u8) {
-    let bold = log.weight >= 600;
+    // An italic one gets the same faces as a bold one.
+    let bold = log.weight >= 600 || log.italic;
     let pitch = log.pitch_family & 3;
     let fixed = pitch == FIXED_PITCH;
     let family = log.pitch_family & FF_FAMILY;
@@ -2468,10 +2477,13 @@ fn realize_with(
     device_width: i32,
     outline: &mut OutlineOf,
 ) -> Realized {
-    // Arial Bold is Arial's bold style, whatever the weight.
+    // Arial Bold is Arial's bold style, whatever the weight, where it is
+    // Arial.
     let bold;
-    let arial_bold = log.face.eq_ignore_ascii_case("Arial Bold");
-    let log = if arial_bold && log.charset != ANSI_CHARSET && log.weight < 600 {
+    let arial_bold = log.face.eq_ignore_ascii_case("Arial Bold")
+        && log.charset != ANSI_CHARSET
+        && !(log.charset == nls::SHIFTJIS_CHARSET && sys.japanese());
+    let log = if arial_bold && log.weight < 600 {
         bold = Log { weight: 700, ..log.clone() };
         &bold
     } else {
@@ -2516,9 +2528,14 @@ fn realize_with(
     // Fixedsys are at most 5 times wider, and a width asked for only draws a
     // size that isn't enlarged twice as wide, or Courier's larger two up to
     // 5 times (fixtures/probe-raster-widths). An enlarged Courier or Fixedsys
-    // is once, twice or 5 times as wide then
+    // is once, twice or 5 times as wide then, and Fixedsys as many times as
+    // high as fit into the height
     // (fixtures/probe-japanese-faces/unknown.c).
-    let raster = raster_of(fi, charset, device_height);
+    let raster_height = match device_height {
+        h if fi == FIXEDSYS_FACE && device_width > 0 && h > 15 => h / 15 * 15,
+        h => h,
+    };
+    let raster = raster_of(fi, charset, raster_height);
     let mut ascent = None;
     let mut x_scale = 1;
     if let Some((i, y_scale)) = raster {
@@ -5753,6 +5770,19 @@ mod tests {
             let picked = pick("No Such Font", DEFAULT_CHARSET, OUT_TT_PRECIS, pitch);
             assert_eq!(picked, ("Arial".into(), ANSI_CHARSET));
         }
+        // An italic one of an unknown name is a Western font, and Arial
+        // Bold is no bolder as a Japanese face.
+        for (pitch, face) in [(0, "Arial"), (0x01, "Courier New"), (0x10, "Times New Roman")] {
+            let mut log = logfont(-13, 0, 400, DEFAULT_CHARSET, pitch, "No Such Font");
+            log[20] = 1;
+            let f = super::realize(&Log::of(&log), &japanese(), -13, 0);
+            assert_eq!((&f.face[..], f.charset), (face, ANSI_CHARSET));
+        }
+        let average = |name: &str| {
+            let log = logfont(-13, 0, 400, sjis, 0, name);
+            super::realize(&Log::of(&log), &japanese(), -13, 0).average
+        };
+        assert_eq!(average("Arial Bold"), average("Arial"));
         // An unknown name: the pitch and family, the height, the weight,
         // the precision and the font.
         let ansi = |name: &str| (name.to_string(), ANSI_CHARSET);
@@ -5862,6 +5892,7 @@ mod tests {
         is(pick(1, 0, 0x01, 400, 0, 0), "Courier", 16, 9);
         is(pick(1, 0, 0x01, 400, -16, 9), "Courier", 16, 9);
         is(pick(1, 0, 0x01, 400, -12, 0), "Fixedsys", 15, 8);
+        is(pick(1, 0, 0x01, 400, 16, 12), "Terminal", 16, 12);
         is(pick(1, 0, 0x10, 400, -8, 0), "MS Serif", 10, 4);
         is(pick(1, 0, 0x20, 400, -16, 0), "MS Sans Serif", 20, 8);
         is(pick(1, 0, 0x20, 400, 0, 0), "MS Sans Serif", 20, 8);
@@ -7007,7 +7038,11 @@ mod tests {
             ("Courier", 32, 9, (32, 9)),
             ("Courier", 32, 27, (32, 18)),
             ("Courier", 40, 60, (40, 60)),
+            ("Fixedsys", 26, 12, (15, 8)),
+            ("Fixedsys", 26, 24, (15, 16)),
             ("Fixedsys", 32, 9, (30, 8)),
+            ("Fixedsys", 40, 12, (30, 16)),
+            ("Fixedsys", 40, 60, (30, 40)),
             ("Fixedsys", 32, 27, (30, 16)),
             ("Courier", -13, 13, (13, 16)),
             ("Fixedsys", 20, 12, (15, 8)),
