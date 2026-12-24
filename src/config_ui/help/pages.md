@@ -7,6 +7,8 @@ mounted as **C:**, with the game in it.
   `.iso`) or a floppy or hard disk image as a new drive.
 - **Enter** changes what a drive holds: this is how to put in the next
   CD or floppy when a game asks for it.
+  Give **C:** another folder this way, and **F2** keeps it for the next
+  start.
 - **Del** unmounts a drive.
 - **B** boots from a floppy or hard disk image, as `BOOT` does: for
   Windows 95, 3.1 or a game on its own boot disk.

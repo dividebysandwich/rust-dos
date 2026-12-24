@@ -1663,21 +1663,28 @@ pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, S
             format!("AUTOEXEC.BAT can't mount drive {}", drive_name(spec.drive)),
             format!("If that line is yours, put  {line}  under [drives] in {file}"),
         ));
+        let window = settings_window(cpu);
         return Err(format!(
             "{refused}.\r\nIf that line is yours, put this one under [drives] in\r\n{file}:\r\n\
-             {line}"
+             {line}\r\nOr mount it in {window} under Drives,\r\n\
+             where F2 keeps it for the next start"
         ));
     }
     Err(format!("{refused}.\r\n{}", other_folders(cpu)))
 }
 
+/// The settings window, with the key that opens it.
+fn settings_window(cpu: &Cpu) -> String {
+    match &cpu.startup.settings_key {
+        None => "the settings window".to_string(),
+        Some(key) => format!("the settings window ({key})"),
+    }
+}
+
 /// How the player gives the machine a folder that a batch file or a
 /// program couldn't use.
 pub(crate) fn other_folders(cpu: &Cpu) -> String {
-    let window = match &cpu.startup.settings_key {
-        None => "the settings window".to_string(),
-        Some(key) => format!("the settings window ({key})"),
-    };
+    let window = settings_window(cpu);
     format!(
         "Batch files, and what is typed once a program has run, can use only\r\n\
          what is in those folders. To use another one, open\r\n\

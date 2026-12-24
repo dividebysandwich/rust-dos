@@ -216,7 +216,13 @@ impl ConfigUi {
                             let shown = contract_home(&path, self.home.as_deref());
                             let boot = if boots { ", booting at startup once saved (F2)" } else { "" };
                             let note = self.booted_note(drive);
-                            format!("{} is mounted as {} {}{}{}", dialog::drive_title(drive), kind, shown, boot, note)
+                            match drive {
+                                // Many look for a setting of its folder.
+                                DRIVE_C => format!(
+                                    "Drive C: is mounted; F2 keeps it for the next start: {kind} {shown}{boot}{note}"
+                                ),
+                                _ => format!("{} is mounted as {} {}{}{}", dialog::drive_title(drive), kind, shown, boot, note),
+                            }
                         }
                         Err(e) => return self.error(e),
                     }

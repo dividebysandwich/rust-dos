@@ -4835,7 +4835,10 @@ If a program looks for `C:\GAME\PLAY.EXE`, make the folder that contains
 `GAME` drive C:. For example, if the file is in `DOS Files\GAME`, start
 Rust-DOS with `rust-dos --dir "DOS Files"`. To keep that choice, put
 `C = "DOS Files"` under `[drives]` in the configuration file. A relative
-path there starts at the folder containing the configuration file.
+path there starts at the folder containing the configuration file. The
+settings window does the same: under **Ctrl+F12 > Drives**, press
+**Enter** on C:, choose the folder and **Mount**, then press **F2** to
+keep it for the next start.
 
 At the DOS prompt, C: already has a folder. To change it as in DOSBox,
 unmount it first. If C: is current, the prompt switches to Z:. Mount the
