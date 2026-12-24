@@ -1107,6 +1107,11 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
+/// The process `pid` ends, and its views of files with it.
+pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
+    mapping::process_ending(cpu, pid);
+}
+
 /// Whether a program has a file mapping, apart from the system's own page.
 pub fn programs_have_mappings(cpu: &Cpu) -> bool {
     mapping::programs_have(&cpu.bus.win32.sections)
