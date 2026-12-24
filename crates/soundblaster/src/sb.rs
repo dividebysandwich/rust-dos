@@ -433,6 +433,9 @@ impl SoundBlaster {
     /// state does it too: the sequence isn't saved, and keeping the
     /// running machine's would make the answers depend on what ran before
     /// the load.
+    ///
+    /// A real card's sequence goes on through a reset that ends a
+    /// high-speed transfer or a UART mode. Here it starts over (#5278).
     pub fn restart_dma_identification(&mut self) {
         self.e2_value = 0xAA;
         self.e2_count = 0;

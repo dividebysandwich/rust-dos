@@ -44,9 +44,12 @@ versions the DSP makes each answer from two values that it keeps, and an
 ordinary reset gives both their start values again, as a power-on does.
 There is none of 2.01 and 3.00, which rust-dos's `sb2` and `sbpro1` give.
 
-A reset during a high-speed transfer, or while the MPU-401 is in UART
-mode, isn't covered here. rust-dos starts the sequence over at every reset
-of the DSP.
+Some resets aren't ordinary: the firmware then leaves both values alone,
+so the sequence goes on. In all four versions that is a reset that ends a
+high-speed transfer, and one that ends the DSP's MIDI UART mode (34h to
+37h). 4.05 and 4.13 seem to do the same for the MPU-401's UART mode, which
+no real card has confirmed. rust-dos starts the sequence over at every
+reset of the DSP (#5278). It doesn't have commands 34h to 37h.
 
 ## Results
 
