@@ -5713,11 +5713,11 @@ mod tests {
         }
     }
 
-    /// A "0" of the Japanese faces has the same corners left and right. One
-    /// whose left side fell between two columns looked like a "D", as in
-    /// The Tower's money. Letters and digits leave the last column of their
-    /// advance free in the narrowed faces, so they don't touch the next
-    /// one.
+    /// A "0" of the narrowed Japanese faces has the same corners left and
+    /// right. One whose left side fell between two columns looked like a
+    /// "D", as in The Tower's money. Letters and digits leave the last
+    /// column of their advance free, so they don't touch the next one, and
+    /// "_" and the overline (7Eh) fill theirs, so a row of them is a line.
     #[test]
     fn a_zero_of_the_japanese_faces_is_round_on_both_sides() {
         // MS P Mincho's Latin letters aren't narrowed.
@@ -5736,6 +5736,11 @@ mod tests {
                     let g = f.glyph(b);
                     let within = |(x, _): (i32, i32)| (0..g.advance - 1).contains(&(g.offset + x));
                     assert!(g.lit().all(within), "{i} {h} {}", b as char);
+                }
+                for b in [b'_', b'~'] {
+                    let g = f.glyph(b);
+                    let whole = (0..g.advance).all(|x| g.lit().any(|p| g.offset + p.0 == x));
+                    assert!(whole, "{i} {h} {}", b as char);
                 }
             }
         }

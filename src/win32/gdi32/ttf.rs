@@ -412,6 +412,8 @@ impl Ttf {
                     advance: adjusted
                         .and_then(|a| a.advance_width)
                         .map_or(advance as f32, |w| w * stretch),
+                    // "_" and the overline that Shift-JIS has for "~".
+                    joins: matches!(c, Some(0x5F | 0xAF | 0x203E)),
                 });
                 let within = thin.is_some();
                 let (mut rows, stride, mut offset, clipped) =
@@ -667,10 +669,12 @@ impl OutlinePen for Path {
 }
 
 /// Where `Path::fill` puts a narrowed glyph: a cell `width` columns wide,
-/// for a glyph whose own advance is `advance`.
+/// for a glyph whose own advance is `advance`. One that `joins` the next in
+/// a line takes the whole cell.
 struct Cell {
     width: i32,
     advance: f32,
+    joins: bool,
 }
 
 impl Path {
@@ -684,8 +688,9 @@ impl Path {
     /// return's fourth tells.
     ///
     /// With `thin`, the glyph is put in the middle of that cell and leaves
-    /// its last column free. Its left and right edges are on whole columns,
-    /// where a "0" with one of them between two columns looked like a "D".
+    /// its last column free, unless it joins the next one. Its left and
+    /// right edges are on whole columns, where a "0" with one of them
+    /// between two columns looked like a "D".
     /// A part of it that crosses the middle of a row without lighting a
     /// pixel there lights the one at its middle, and a stem half in each of
     /// two columns doesn't light both.
@@ -713,7 +718,11 @@ impl Path {
             let columns = wide.round().clamp(1.0, room);
             let middle = (cell.width as f32 - cell.advance) / 2.0;
             let edge = (x0 + middle).round().clamp(0.0, room - columns);
-            (x0, x1) = (edge, edge + columns);
+            (x0, x1) = if cell.joins {
+                (0.0, cell.width.max(1) as f32)
+            } else {
+                (edge, edge + columns)
+            };
         }
         let (edge, columns) = (x0, x1 - x0);
         let across = |x: f32| match thin {
@@ -977,7 +986,7 @@ pub(super) mod tests {
         path.line_to(7.5, 10.0);
         path.line_to(0.5, 0.0);
         path.close();
-        let cell = Cell { width: 7, advance: 6.0 };
+        let cell = Cell { width: 7, advance: 6.0, joins: false };
         let (thin, stride, ..) = path.fill(0.8, 10, 10, Some(cell));
         assert_eq!(stride, 1);
         let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
