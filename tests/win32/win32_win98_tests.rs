@@ -1386,10 +1386,10 @@ fn a_batch_file_starts_only_with_a_line_that_names_one() {
     assert_eq!(ran, ["B one", "C one"]);
 }
 
-/// ShellExecuteA with a directory that isn't there starts the program in
-/// the root of its drive, and a DOS program without parameters gets an
-/// empty command tail (fixtures/probe-application-name, lines.c, on
-/// Windows 98 SE).
+/// ShellExecuteA with a directory that isn't there starts a program that
+/// it finds in the Windows directory in the root of the missing one's
+/// drive, and a DOS program without parameters gets an empty command tail
+/// (fixtures/probe-application-name, lines.c, on Windows 98 SE).
 #[test]
 fn shellexecute_starts_a_dos_program_in_the_root_for_a_missing_directory() {
     let imports: &[(&str, &[&str])] = &[
@@ -1421,7 +1421,11 @@ fn shellexecute_starts_a_dos_program_in_the_root_for_a_missing_directory() {
         0x00, 0xBA, 0x80, 0x00, 0xCD, 0x21, 0xB4, 0x4C, 0xCD, 0x21, 0x90,
     ];
     tail.extend_from_slice(b"TAIL.TXT\0");
-    let files = [("T.EXE", caller), ("SUB/TAIL.COM", tail)];
+    let files = [
+        ("T.EXE", caller),
+        ("SUB/HERE.TXT", Vec::new()),
+        ("WINDOWS/TAIL.COM", tail),
+    ];
     let base = boot_scratch("missing_directory", &files);
     assert!(run_in(&base, "T.EXE") > 32, "TAIL.COM starts");
     assert_eq!(fs::read(base.join("TAIL.TXT")).unwrap(), [0]);
