@@ -487,8 +487,8 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
 /// place after it.
 #[test]
 fn page_keys_scroll_a_page() {
-    // Nine lines of the fixed font, 15 pixels high, and the border.
-    let (d, mut calls) = edit_program(137);
+    // Nine lines of the fixed font, 15 pixels high, the border and 4 pixels.
+    let (d, mut calls) = edit_program(141);
     let mut checks = Checks::new();
     let key = |vk: u32| send(WM_KEYDOWN, vk, 1);
     // From the top: a page is 8 lines, and the caret keeps its row.

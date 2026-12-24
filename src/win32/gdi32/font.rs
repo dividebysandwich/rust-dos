@@ -400,6 +400,9 @@ struct Raster {
     widths: [u8; 224],
 }
 
+/// The height of the Japanese Windows' Fixedsys in SHIFTJIS_CHARSET.
+const FIXEDSYS_JAPANESE: i32 = 18;
+
 #[rustfmt::skip]
 const RASTERS: &[Raster] = &[
     // System 10 (16 pixels).
@@ -959,6 +962,17 @@ const RASTERS: &[Raster] = &[
         default: 128,
         widths: [8; 224],
     },
+    // Fixedsys in SHIFTJIS_CHARSET, 18 pixels.
+    Raster {
+        face: FIXEDSYS_FACE,
+        height: FIXEDSYS_JAPANESE,
+        ascent: 16,
+        internal: 0,
+        average: 8,
+        max: Some(8),
+        default: 128,
+        widths: [8; 224],
+    },
     // Courier, 13 pixels.
     Raster {
         face: COURIER_FACE,
@@ -999,30 +1013,34 @@ const RASTERS: &[Raster] = &[
 /// never drawn at a height in between: the size is the highest one no
 /// higher than `device_height` (in its characters for a negative one), or
 /// else the lowest, and it is drawn a whole number of times higher when
-/// the height asked for is near enough to a multiple of it. MS Serif and
-/// Small Fonts follow `nearest_size`, which their many sizes showed.
-fn raster_of(fi: usize, device_height: i32) -> Option<(usize, i32)> {
-    let sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| RASTERS[i].face == fi).collect();
-    if matches!(fi, SERIF_FACE | SMALL_FACE) {
+/// the height asked for is near enough to a multiple of it. MS Serif, Small
+/// Fonts, Courier and Fixedsys follow `nearest_size`, which their sizes
+/// showed (fixtures/probe-raster-widths). Fixedsys has a size of its own in
+/// SHIFTJIS_CHARSET.
+fn raster_of(fi: usize, charset: u8, device_height: i32) -> Option<(usize, i32)> {
+    let japanese = charset == nls::SHIFTJIS_CHARSET;
+    let of = |r: &Raster| {
+        r.face == fi && (fi != FIXEDSYS_FACE || japanese == (r.height == FIXEDSYS_JAPANESE))
+    };
+    let sizes: Vec<usize> = (0..RASTERS.len()).filter(|&i| of(&RASTERS[i])).collect();
+    if matches!(fi, SERIF_FACE | SMALL_FACE | COURIER_FACE | FIXEDSYS_FACE) {
         let heights = sizes
             .iter()
             .map(|&i| (RASTERS[i].height, RASTERS[i].internal));
-        // No height is these cells' height.
+        // No height is these cells' height: 16 pixels to the em, where a
+        // face has more than one size.
         let height = match device_height {
             0 if fi == SERIF_FACE => 19,
-            0 => 20,
+            0 if fi == SMALL_FACE => 20,
+            0 => 16,
             h => h,
         };
         return nearest_size(heights, height).map(|(k, scale)| (sizes[k], scale));
     }
     if device_height == 0 {
-        // No height is 16 pixels to the em, where a face has more than one
-        // size (fixtures/probe-japanese-faces).
-        let height = match fi {
-            SANS_FACE => 20,
-            COURIER_FACE => 16,
-            _ => FACES[fi].cell,
-        };
+        // No height is 16 pixels to the em for MS Sans Serif
+        // (fixtures/probe-japanese-faces).
+        let height = if fi == SANS_FACE { 20 } else { FACES[fi].cell };
         let i = sizes.iter().find(|&&i| RASTERS[i].height == height);
         return i.or(sizes.first()).map(|&i| (i, 1));
     }
@@ -1267,35 +1285,48 @@ fn face_named(name: &str) -> Option<(usize, Option<u8>)> {
     })
 }
 
+/// What a name of `STAND_INS` is on Windows 98.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Name {
+    /// A face that it has.
+    Face,
+    /// One that it has, but not for ANSI_CHARSET: there it is as a name
+    /// that no font has, or that of a font of symbols as no name.
+    NotAnsi,
+    /// Another name of a face, from the registry's FontSubstitutes. The font
+    /// has that face's own name.
+    Other,
+}
+
 /// The faces that Windows 98 has and rust-dos doesn't, and the names that
-/// its registry gives a face (FontSubstitutes), each with the face that is
-/// drawn for it.
-const STAND_INS: &[(&str, usize)] = &[
-    ("Helv", SANS_FACE),
-    ("MS Shell Dlg", SANS_FACE),
-    ("Tms Rmn", SERIF_FACE),
-    ("Helvetica", ARIAL_FACE),
-    ("Times", TIMES_FACE),
-    ("Tahoma", ARIAL_FACE),
-    ("Verdana", ARIAL_FACE),
-    ("Arial Black", ARIAL_FACE),
-    ("Arial Bold", ARIAL_FACE),
-    ("Comic Sans MS", ARIAL_FACE),
-    ("Impact", ARIAL_FACE),
-    ("Lucida Console", COURIER_NEW_FACE),
-    ("Symbol", SANS_FACE),
-    ("Wingdings", SANS_FACE),
-    ("Webdings", SANS_FACE),
-    ("Marlett", SANS_FACE),
+/// its registry gives a face, each with the face that is drawn for it
+/// (fixtures/probe-japanese-faces).
+const STAND_INS: &[(&str, usize, Name)] = &[
+    ("Helv", SANS_FACE, Name::Face),
+    ("MS Shell Dlg", SANS_FACE, Name::Other),
+    ("Tms Rmn", SERIF_FACE, Name::Face),
+    ("Helvetica", ARIAL_FACE, Name::Other),
+    ("Times", TIMES_FACE, Name::Other),
+    ("Tahoma", ARIAL_FACE, Name::Face),
+    ("Verdana", ARIAL_FACE, Name::Face),
+    ("Arial Black", ARIAL_FACE, Name::Face),
+    ("Arial Bold", ARIAL_FACE, Name::NotAnsi),
+    ("Comic Sans MS", ARIAL_FACE, Name::Face),
+    ("Impact", ARIAL_FACE, Name::Face),
+    ("Lucida Console", COURIER_NEW_FACE, Name::Face),
+    ("Symbol", SANS_FACE, Name::Face),
+    ("Wingdings", SANS_FACE, Name::NotAnsi),
+    ("Webdings", SANS_FACE, Name::NotAnsi),
+    ("Marlett", SANS_FACE, Name::NotAnsi),
 ];
 
-/// The face drawn for the name `name` of a face that isn't here. The
-/// Japanese Windows 98 SE doesn't know MS Shell Dlg.
-fn stand_in(name: &str, sys: &System) -> Option<usize> {
-    let known = |&&(n, _): &&(&str, usize)| {
+/// The face drawn for the name `name` of a face that isn't here, and what
+/// the name is. The Japanese Windows 98 SE doesn't know MS Shell Dlg.
+fn stand_in(name: &str, sys: &System) -> Option<(usize, Name)> {
+    let known = |&&(n, _, _): &&(&str, usize, Name)| {
         n.eq_ignore_ascii_case(name) && !(sys.japanese() && n == "MS Shell Dlg")
     };
-    STAND_INS.iter().find(known).map(|&(_, fi)| fi)
+    STAND_INS.iter().find(known).map(|&(_, fi, what)| (fi, what))
 }
 
 /// The raster font that Windows 98 SE gives a font of an unknown name in
@@ -1366,8 +1397,8 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
         let size = matches!(log.height, -13 | 16) && log.width == 0;
         return (size && any && !fixed).then_some((SYSTEM_FACE, ANSI_CHARSET));
     }
-    raster_of_size(log, japanese).filter(|&(fi, _)| {
-        let own = raster_of(fi, log.height).map(|(i, _)| RASTERS[i].average);
+    raster_of_size(log, japanese).filter(|&(fi, charset)| {
+        let own = raster_of(fi, charset, log.height).map(|(i, _)| RASTERS[i].average);
         log.width == 0 || own == Some(log.width)
     })
 }
@@ -1406,29 +1437,47 @@ fn japanese_by_family(log: &Log) -> (usize, u8) {
 }
 
 /// The face that Windows 98 SE gives a font of a name it doesn't have, in
-/// the character set `asked` (fixtures/probe-japanese-faces). One of the
-/// TrueType faces' character sets, ANSI_CHARSET included, gives Times New
-/// Roman, Arial or Courier New at any height but 0. An empty name in
-/// ANSI_CHARSET doesn't, unless OUT_TT_ONLY_PRECIS asks for a TrueType font.
-/// Everything else gives a raster font where one has just the size, or
-/// Tahoma, Times New Roman or Lucida Console. Arial and Courier New stand in
-/// for Tahoma and Lucida Console, and Arial for the Comic Sans MS and
-/// Wingdings of FF_SCRIPT and FF_DECORATIVE.
+/// the character set `asked` (fixtures/probe-japanese-faces). In one of the
+/// TrueType faces' character sets, ANSI_CHARSET included, a name gives Times
+/// New Roman, Arial or Courier New at any height but 0. No name gives Tahoma,
+/// Times New Roman or Lucida Console in them, and in ANSI_CHARSET a raster
+/// font first, unless OUT_TT_ONLY_PRECIS asks for a TrueType font. In
+/// DEFAULT_CHARSET, and one that no font has, a raster font of just the size
+/// comes first too, then those three. Arial and Courier New stand in for
+/// Tahoma and Lucida Console, and Arial for the Comic Sans MS and Wingdings
+/// of FF_SCRIPT and FF_DECORATIVE.
 fn unknown_face(log: &Log, sys: &System, asked: u8) -> usize {
-    let family = log.pitch_family & FF_FAMILY;
-    let named = !log.face.is_empty() || log.out_precision == OUT_TT_ONLY_PRECIS;
-    let exact = log.height != 0
-        && asked != DEFAULT_CHARSET
-        && sys.has(ARIAL_FACE, asked)
-        && (named || asked != ANSI_CHARSET);
-    if !exact && let Some((face, _)) = raster_for_unknown(log, false) {
+    let symbols = |(fi, what): (usize, Name)| fi == SANS_FACE && what == Name::NotAnsi;
+    let named = !log.face.is_empty() && !stand_in(&log.face, sys).is_some_and(symbols)
+        || log.out_precision == OUT_TT_ONLY_PRECIS;
+    // Those of Times New Roman, Arial and Courier New. The Thai one is
+    // Tahoma's alone.
+    let truetype = matches!(
+        asked,
+        ANSI_CHARSET
+            | nls::GREEK_CHARSET
+            | nls::TURKISH_CHARSET
+            | nls::HEBREW_CHARSET
+            | nls::ARABIC_CHARSET
+            | nls::BALTIC_CHARSET
+            | nls::RUSSIAN_CHARSET
+            | nls::EASTEUROPE_CHARSET
+    );
+    if asked == nls::THAI_CHARSET {
+        return ARIAL_FACE;
+    }
+    let raster = !truetype || log.height == 0 || asked == ANSI_CHARSET && !named;
+    if raster
+        && let Some((face, charset)) = raster_for_unknown(log, false)
+        && (asked != ANSI_CHARSET || charset == ANSI_CHARSET)
+    {
         return face;
     }
-    match family {
+    match log.pitch_family & FF_FAMILY {
         _ if log.pitch_family & 3 == FIXED_PITCH => COURIER_NEW_FACE,
         FF_MODERN => COURIER_NEW_FACE,
         FF_ROMAN => TIMES_FACE,
-        0 if exact => TIMES_FACE,
+        0 if !raster && named => TIMES_FACE,
         _ => ARIAL_FACE,
     }
 }
@@ -1450,7 +1499,10 @@ fn unknown_face(log: &Log, sys: &System, asked: u8) -> usize {
 fn choose(log: &Log, sys: &System) -> (usize, u8) {
     let named = face_named(&log.face)
         .filter(|&(i, _)| sys.knows(i))
-        .or_else(|| stand_in(&log.face, sys).map(|i| (i, None)));
+        .or_else(|| {
+            let (i, what) = stand_in(&log.face, sys)?;
+            (what != Name::NotAnsi || log.charset != ANSI_CHARSET).then_some((i, None))
+        });
     let mut asked = named.and_then(|(_, c)| c).unwrap_or(log.charset);
     // The Macintosh's, Hangul's and the Chinese ones, which no font there
     // has.
@@ -2362,7 +2414,9 @@ fn realize_with(
     // Platform SDK's LOGFONT).
     let in_pixels = Log {
         height: device_height,
-        width: device_width,
+        // A font without a width has none in a stretched metafile either
+        // (`realized_of`): that one keeps its face.
+        width: if log.width == 0 { 0 } else { device_width },
         ..log.clone()
     };
     let (fi, charset) = choose(&in_pixels, sys);
@@ -2390,19 +2444,27 @@ fn realize_with(
     // one of its sizes, stretched as Windows stretches them: by whole
     // numbers, higher as `raster_of` says, and wider by as many times its
     // average width as the width asked for holds, or with no width asked
-    // for as many times as higher. MS Serif and Small Fonts are at most 5
-    // times wider, and a width asked for only draws a size that isn't
-    // enlarged twice as wide (fixtures/probe-raster-widths).
-    let raster = raster_of(fi, device_height);
+    // for as many times as higher. MS Serif, Small Fonts, Courier and
+    // Fixedsys are at most 5 times wider, and a width asked for only draws a
+    // size that isn't enlarged twice as wide, or Courier's largest up to 5
+    // times (fixtures/probe-raster-widths).
+    let raster = raster_of(fi, charset, device_height);
     let mut ascent = None;
     let mut x_scale = 1;
     if let Some((i, y_scale)) = raster {
         let r = &RASTERS[i];
         (cell, internal) = (r.height * y_scale, r.internal * y_scale);
         ascent = Some(r.ascent * y_scale);
-        let logged = matches!(fi, SERIF_FACE | SMALL_FACE);
-        x_scale = if logged && y_scale == 1 && 3 * device_width >= 5 * r.average {
-            2
+        let logged = matches!(fi, SERIF_FACE | SMALL_FACE | COURIER_FACE | FIXEDSYS_FACE);
+        let twice = match fi {
+            COURIER_FACE | FIXEDSYS_FACE => 2 * device_width > 3 * r.average,
+            _ => 3 * device_width >= 5 * r.average,
+        };
+        x_scale = if logged && y_scale == 1 && twice {
+            match (fi, r.height) {
+                (COURIER_FACE, 20) => ((device_width + 1) / r.average).clamp(2, 5),
+                _ => 2,
+            }
         } else if logged {
             y_scale.min(5)
         } else if device_width > 0 {
@@ -2998,12 +3060,18 @@ fn realize_sized(cpu: &mut Cpu, log: &Log, height: i32, width: i32) -> Realized 
 
 /// The dialog manager compares the full name, including a suffix
 /// such as the " Cyr" in "Arial Cyr". A face that another is drawn for,
-/// such as Tahoma, counts as there.
+/// such as Tahoma, counts as there, and the other name of one, such as
+/// Helvetica, doesn't.
 pub(crate) fn keeps_face(cpu: &mut Cpu, log: &[u8]) -> bool {
-    let name = Log::of(log).face;
+    let asked = Log::of(log);
     let selected = realize_log(cpu, log);
     let sys = System::of(cpu);
-    selected.face.eq_ignore_ascii_case(&name) || stand_in(&name, &sys).is_some()
+    let stands_in = match stand_in(&asked.face, &sys) {
+        Some((_, Name::Face)) => true,
+        Some((_, Name::NotAnsi)) => asked.charset != ANSI_CHARSET,
+        Some((_, Name::Other)) | None => false,
+    };
+    stands_in || selected.face.eq_ignore_ascii_case(&asked.face)
 }
 
 /// A new HFONT of the LOGFONTA `log` (60 bytes), for a built-in DLL.
@@ -3174,9 +3242,11 @@ struct CjkSize {
 fn cjk_glyph(f: &Realized, c: u16, full: bool, outline: Option<&Outline>) -> Option<Rc<Glyph>> {
     // A TrueType font's em is its height less its internal leading; a
     // raster font's characters fill the cell, as the East Asian
-    // Windows' system fonts do.
+    // Windows' system fonts do, or two letters of a fixed pitch.
     let own_em = if f.em != 0 {
         f.height - f.internal_leading
+    } else if f.pitch_family & 3 == FIXED_PITCH && f.height > 2 * f.average {
+        2 * f.average
     } else {
         f.height
     }
@@ -5736,6 +5806,8 @@ mod tests {
             assert_eq!(face(ANSI_CHARSET, 0, pitch, 400, -16, 0), name);
         }
         assert_eq!(face(ANSI_CHARSET, 0, 0, 400, 0, 0), "MS Serif");
+        // The Thai one is Tahoma's alone.
+        assert_eq!(face(nls::THAI_CHARSET, 0, 0x01, 400, -16, 0), "Arial");
         // Courier New asked for 1 to 12 columns wide has them.
         for width in 1..=12 {
             let (name, _, average) = pick(128, OUT_TT_PRECIS, 0x01, 400, -15, width);
@@ -5758,6 +5830,47 @@ mod tests {
         assert_eq!(face("helvetica", -11), "Arial");
         assert_eq!(face("Tahoma", -11), "Arial");
         assert_eq!(face("Lucida Console", -16), "Courier New");
+        // In a character set of the TrueType faces a name that no font has
+        // is Times New Roman, and no name Tahoma. In ANSI_CHARSET no name
+        // gives a raster font first, as a font of symbols does.
+        let at = |name: &str, charset: u8, pitch: u8, height: i32| {
+            let log = logfont(height, 0, 400, charset, pitch, name);
+            realize(&Log::of(&log), height, 0).face.to_string()
+        };
+        assert_eq!(at("No Such Font", nls::GREEK_CHARSET, 0, -16), "Times New Roman");
+        assert_eq!(at("", nls::GREEK_CHARSET, 0, -16), "Arial");
+        assert_eq!(at("", ANSI_CHARSET, 0, -16), "MS Serif");
+        assert_eq!(at("", ANSI_CHARSET, 0, 14), "Arial");
+        assert_eq!(at("Wingdings", ANSI_CHARSET, 0, -16), "MS Serif");
+        assert_eq!(at("Arial Bold", ANSI_CHARSET, 0, -16), "Times New Roman");
+        // Terminal has the size, but not the character set.
+        assert_eq!(at("", ANSI_CHARSET, 0x31, 12), "Courier New");
+    }
+
+    /// Fixedsys has another size in the Japanese character set, with two
+    /// letters to a double-byte character.
+    #[test]
+    fn the_japanese_fixedsys_is_18_pixels_high() {
+        for (charset, size) in [(nls::SHIFTJIS_CHARSET, (18, 16)), (ANSI_CHARSET, (15, 12))] {
+            let log = Log::of(&logfont(-12, 0, 400, charset, 0, "Fixedsys"));
+            let f = super::realize(&log, &japanese(), -12, 0);
+            assert_eq!((f.height, f.ascent), size);
+            let cells = cells_with(&f, japanese().oem, b"\x8D\x91", None);
+            let Cell::Cjk(kanji) = &cells[0] else {
+                panic!("no glyph");
+            };
+            assert_eq!(kanji.advance, if charset == ANSI_CHARSET { 15 } else { 16 });
+        }
+    }
+
+    /// A stretched metafile realizes its fonts anew with a width of its own
+    /// (`realized_of`), and the face stays.
+    #[test]
+    fn a_width_a_font_has_not_asked_for_leaves_its_face() {
+        let log = Log::of(&logfont(-16, 0, 400, DEFAULT_CHARSET, 0, "No Such Font"));
+        for width in [0, 3, 20] {
+            assert_eq!(realize(&log, -16, width).face, "MS Serif");
+        }
     }
 
     /// Another Windows has none of the Japanese faces: it doesn't list
@@ -6700,14 +6813,15 @@ mod tests {
         assert_eq!((rows, stride), (vec![0xF, 0xF << 16], 2));
     }
 
-    /// MS Serif's and Small Fonts' sizes are Windows 98 SE's: which one each
-    /// height gets, its metrics and its widths, as the probe logged them.
-    /// They were the VGA's glyphs scaled to any height (#1336).
+    /// The sizes of MS Serif, Small Fonts, Courier and Fixedsys are Windows
+    /// 98 SE's: which one each height gets, its metrics and its widths, as
+    /// the probe logged them. They were the VGA's glyphs scaled to any
+    /// height (#1336).
     #[test]
-    fn ms_serif_and_small_fonts_have_windows_98s_sizes() {
+    fn raster_fonts_have_windows_98s_sizes() {
         let log = include_str!("../../../fixtures/probe-raster-widths/results-win98se.txt");
         let mut others = Vec::new();
-        for face in ["MS Serif", "Small Fonts"] {
+        for face in ["MS Serif", "Small Fonts", "Courier", "Fixedsys"] {
             let part = log.split("face ").find(|p| p.starts_with(face)).unwrap();
             let mut logged = HashMap::new();
             let mut lines = part.lines();
@@ -6742,15 +6856,15 @@ mod tests {
                 }
             }
         }
-        assert!(others.len() <= 9, "{others:?}");
+        assert!(others.len() <= 10, "{others:?}");
         assert!(others.iter().all(|&(_, h)| h == 4 || !(-14..=28).contains(&h)));
     }
 
-    /// MS Serif and Small Fonts are drawn up to 8 times as high but 5 times
-    /// as wide, and a width asked for at most doubles a size, as the probe
-    /// logged: the height and average width of each.
+    /// These fonts are drawn up to 8 times as high but 5 times as wide, and
+    /// a width asked for at most doubles a size but Courier's largest, as
+    /// the probe logged: the height and average width of each.
     #[test]
-    fn ms_serif_and_small_fonts_are_stretched_as_windows_98_does() {
+    fn raster_fonts_are_stretched_as_windows_98_does() {
         for (face, height, width, logged) in [
             ("MS Serif", 200, 0, (210, 80)),
             ("MS Serif", 189, 0, (189, 60)),
@@ -6761,6 +6875,14 @@ mod tests {
             ("MS Serif", -13, 10, (16, 12)),
             ("MS Serif", 20, 60, (20, 8)),
             ("Small Fonts", 20, 3, (20, 8)),
+            ("Courier", 150, 0, (140, 60)),
+            ("Courier", 20, 18, (20, 12)),
+            ("Courier", 20, 19, (20, 24)),
+            ("Courier", 20, 35, (20, 36)),
+            ("Courier", 20, 60, (20, 60)),
+            ("Courier", -13, 13, (13, 16)),
+            ("Fixedsys", 20, 12, (15, 8)),
+            ("Fixedsys", 20, 60, (15, 16)),
         ] {
             let log = Log::of(&logfont(height, width, 400, 1, 0, face));
             let f = realize(&log, height, width);

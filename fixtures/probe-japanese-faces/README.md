@@ -39,7 +39,8 @@ from one run to the next.
   Turkish, Baltic, Russian and Central European) give a TrueType font at
   any height but 0: Times New Roman, Arial for `FF_SWISS`, Courier New for a
   fixed pitch. An empty name in `ANSI_CHARSET` is treated as in
-  `DEFAULT_CHARSET`, unless `OUT_TT_ONLY_PRECIS` is asked for.
+  `DEFAULT_CHARSET`, unless `OUT_TT_ONLY_PRECIS` is asked for, and in the
+  others it gives Tahoma, Times New Roman and Lucida Console.
 - The Japanese Windows does the same, with MS P Gothic, MS P Mincho and MS
   Gothic (MS Mincho for `FF_ROMAN` with a fixed pitch) as the TrueType fonts
   of `DEFAULT_CHARSET`, and Arial for `FF_SWISS`. Bold ones are Arial,
@@ -95,10 +96,9 @@ from one run to the next.
 - Terminal is in `OEM_CHARSET` at every size there. System is bold in both
   its character sets.
 - System is 16 pixels high in both its character sets, where Windows has it
-  and Fixedsys 18 pixels high in `SHIFTJIS_CHARSET`.
-- The Hebrew, Arabic and Thai character sets are missing. A name no font has
-  gets MS Sans Serif, MS Serif or Courier in them, where Windows gives Times
-  New Roman, Arial, Courier New and, for Thai, Tahoma.
+  18 pixels high in `SHIFTJIS_CHARSET`.
+- The Hebrew, Arabic and Thai character sets are missing: a font asked for
+  in them is in `ANSI_CHARSET`, in the face that Windows gives.
 - `GetCharWidth32` gives what `GetCharWidth` does.
 - `EM_POSFROMCHAR` for the second byte of a character gives the place after
   it, where Windows gives one inside it for most fonts.
