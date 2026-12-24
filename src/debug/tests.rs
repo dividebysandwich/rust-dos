@@ -2638,6 +2638,47 @@ fn a_resume_is_forgotten_when_its_program_ends() {
     }
 }
 
+/// The machine was turned off, or started again, and a program of the next
+/// run came to the same place with the same stack; or another copy of the
+/// program did, as on Windows 9x, where only FS tells the threads apart.
+#[test]
+fn a_resume_is_forgotten_in_another_run_or_thread() {
+    let changes: [fn(&mut Cpu); 3] = [
+        |cpu| cpu.bus.boot = Some(Default::default()),
+        |cpu| cpu.bus.power_ons += 1,
+        |cpu| cpu.load_seg_real(crate::cpu::Seg::FS, 0x1234),
+    ];
+    for (i, change) in changes.into_iter().enumerate() {
+        forgotten_after(&format!("pause-irq-elsewhere-{i}"), change);
+    }
+}
+
+/// A resume from before the machine started again goes at the next
+/// instruction, wherever that is: until it does, every instruction is
+/// looked at.
+#[test]
+fn a_restart_leaves_no_resumes() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("pause-restart");
+    let addr = format!("{cs}:0103");
+    let add = Cmd::AddBreakpoint { addr, once: false };
+    ask(&mut cpu, &mut hub, add, 0).unwrap();
+    let go = Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go, "breakpoint");
+    hub.resume(&cpu);
+    hub.begin_batch(&cpu);
+    cpu.bus.power_ons += 1;
+    // Below the stack the machine resumed with, as a handler would be.
+    cpu.set_ip(0x110);
+    cpu.set_sp(cpu.sp() - 6);
+    let phys = ((cpu.cs() as usize) << 4) + 0x110;
+    assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
+    assert!(hub.resumed.is_empty());
+}
+
 /// A load that keeps the breakpoints, through the debug server or from the
 /// window, doesn't keep where the machine before it resumed.
 #[test]

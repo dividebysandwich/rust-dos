@@ -1036,7 +1036,7 @@ impl DebugHub {
         let mask = super::overrides::sp_mask(cpu);
         self.resumed.retain(|r| {
             let popped = here.sp.wrapping_sub(r.sp) & mask;
-            r.ended == here.ended && (r.ss != here.ss || r.cr3 != here.cr3 || popped > mask / 2)
+            r.same_run(&here) && (r.ss != here.ss || r.cr3 != here.cr3 || popped > mask / 2)
         });
         back
     }
@@ -1103,12 +1103,18 @@ pub(super) struct Resumed {
     /// ESP, or SP on a 16-bit stack.
     sp: u32,
     cr3: u32,
+    /// FS's base: a thread's own block on Windows. Two copies of a program
+    /// on Windows 9x share the page tables, and can have the same stack.
+    fs: u32,
     /// The programs and processes that had ended: another one can be loaded
     /// at the same place.
     ended: u64,
     /// The machine's starts: a boot sector starts again at the same place,
     /// with the same stack.
     power_ons: u32,
+    /// Whether a system booted from a disk had the machine: the built-in
+    /// DOS comes back when that turns it off.
+    booted: bool,
     /// When it was there, in the machine's time.
     at_ns: u64,
 }
@@ -1122,20 +1128,28 @@ impl Resumed {
             ss: cpu.ss(),
             sp: cpu.esp() & super::overrides::sp_mask(cpu),
             cr3: cpu.cr3,
+            fs: cpu.seg_cache(Seg::FS).base,
             ended: cpu
                 .programs
                 .ended
                 .wrapping_add(cpu.programs.processes_ended),
             power_ons: cpu.bus.power_ons,
+            booted: cpu.bus.boot.is_some(),
             at_ns: cpu.bus.clock.now_ns(),
         }
     }
 
     /// Whether the two are the same place, whenever the machine was there.
     fn is(&self, other: &Resumed) -> bool {
-        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.ss, r.sp, r.cr3);
-        let life = |r: &Resumed| (r.ended, r.power_ons);
-        place(self) == place(other) && life(self) == life(other)
+        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.ss, r.sp, r.cr3, r.fs);
+        place(self) == place(other) && self.same_run(other)
+    }
+
+    /// Whether the same programs ran at both: after one ended, or the
+    /// machine started again, nothing comes back.
+    fn same_run(&self, other: &Resumed) -> bool {
+        let run = |r: &Resumed| (r.ended, r.power_ons, r.booted);
+        run(self) == run(other)
     }
 }
 
