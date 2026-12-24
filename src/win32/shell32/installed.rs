@@ -539,7 +539,8 @@ impl Tree {
         // An overlay folder that isn't there has no changes, and isn't
         // made by reading.
         let upper = spec.opts.overlay.clone().filter(|o| o.is_dir());
-        let lower = crate::overlay::Folder(spec.path.clone());
+        let guard = crate::host_guard::HostGuard::of(&spec.path);
+        let lower = crate::overlay::Folder::new(spec.path.clone(), guard);
         crate::overlay::Overlay::new(Box::new(lower), upper)
             .ok()
             .map(Tree)

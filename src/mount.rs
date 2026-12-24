@@ -37,6 +37,7 @@
 //! it (`DiskController::default_delta`), and `-inplace` writes the image
 //! itself.
 
+use crate::host_guard::HostGuard;
 use crate::disk::{DRIVE_Z, DriveKind, LASTDRIVE, MountOptions, NUMBERED_DRIVES, drive_number, numbered_drive};
 use crate::diskimage::Chs;
 use crate::diskio::CdPregap;
@@ -288,6 +289,15 @@ pub struct PathContext<'a> {
     /// current directory) names on a mounted drive, whether or not there is
     /// anything there.
     pub locate: &'a dyn Fn(&str) -> Option<PathBuf>,
+    /// For a batch file's or a program's command, what of the host it may
+    /// reach: nothing else is looked at.
+    pub guard: Option<&'a HostGuard>,
+}
+
+impl PathContext<'_> {
+    fn reaches(&self, path: &Path) -> bool {
+        self.guard.is_none_or(|guard| guard.access(path).is_some())
+    }
 }
 
 /// Split a line into whitespace-separated tokens. Double quotes group text
@@ -416,7 +426,7 @@ pub fn parse_mount_spec(
     if args.overlay_of_drive {
         return Err("-t overlay is for MOUNT; a drive here takes -overlay DIR".to_string());
     }
-    mount_spec(drive, args, &PathContext { base, config_dir: None, home, locate: &|_| None })
+    mount_spec(drive, args, &PathContext { base, config_dir: None, home, locate: &|_| None, guard: None })
 }
 
 /// Parse the arguments of a `MOUNT` (or `IMGMOUNT`) command.
@@ -437,8 +447,8 @@ pub fn parse_dos_mount_tokens(tokens: &[String], paths: &PathContext) -> Result<
     let dos_locate = |word: &str| (paths.locate)(&crate::dosstr::from_host_text(word));
     let parsed = parse_mount_tokens(&host, &PathContext { locate: &dos_locate, ..*paths });
     let names_something = |cmd: &MountCmd| match cmd {
-        MountCmd::Mount(spec) => hostfs::exists(&spec.path),
-        MountCmd::Overlay(_, dir) => hostfs::exists(dir),
+        MountCmd::Mount(spec) => paths.reaches(&spec.path) && hostfs::exists(&spec.path),
+        MountCmd::Overlay(_, dir) => paths.reaches(dir) && hostfs::exists(dir),
         _ => true,
     };
     if host == tokens || parsed.as_ref().is_ok_and(names_something) {
@@ -500,7 +510,8 @@ fn mount_spec(drive: u8, args: Arguments, paths: &PathContext) -> Result<MountSp
     let (first, rest) = words.split_first().ok_or("Missing host directory or disk image")?;
     let mut images = find_paths(first, base, paths)?;
     // The words after an image are more images, or its type.
-    let image = hostfs::is_file(&images[0]) || is_image_name(&images[0]);
+    let file = paths.reaches(&images[0]) && hostfs::is_file(&images[0]);
+    let image = file || is_image_name(&images[0]);
     for word in rest {
         match parse_kind(word) {
             Some(kind) => opts.kind = kind,
@@ -510,6 +521,7 @@ fn mount_spec(drive: u8, args: Arguments, paths: &PathContext) -> Result<MountSp
     }
     let path = images.remove(0);
     if drive_number(drive).is_some()
+        && paths.reaches(&path)
         && let Some(e) = crate::os_images::not_a_disk(first, &path)
     {
         return Err(e);
@@ -527,6 +539,16 @@ fn find_paths(word: &str, base: &Path, paths: &PathContext) -> Result<Vec<PathBu
     let host = expand_host_path(word, base, paths.home);
     let dos = (paths.locate)(word).filter(|p| hostfs::exists(p));
     let found = match dos {
+        Some(dos) if !paths.reaches(&host) => dos,
+        None if !paths.reaches(&host) => {
+            if let Some(os) = crate::os_images::find(word) {
+                return Ok(vec![os]);
+            }
+            if !word.contains(['*', '?']) {
+                return Ok(vec![host]);
+            }
+            return matching_files(word, base, paths);
+        }
         _ if hostfs::is_dir(&host) => host,
         Some(dos) if hostfs::is_file(&dos) || !hostfs::exists(&host) => dos,
         _ if hostfs::exists(&host) || !word.contains(['*', '?']) => host,
@@ -554,6 +576,9 @@ fn matching_files(word: &str, base: &Path, paths: &PathContext) -> Result<Vec<Pa
     let (dir, pattern) = word.split_at(split);
     let name = |path: &PathBuf| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for dir in [(paths.locate)(dir), Some(expand_host_path(dir, base, paths.home))].into_iter().flatten() {
+        if !paths.reaches(&dir) {
+            continue;
+        }
         let mut files: Vec<PathBuf> = hostfs::read_dir(&dir)
             .into_iter()
             .flatten()
@@ -809,7 +834,7 @@ mod tests {
     /// Parse a MOUNT line, with relative paths from `cwd` and nothing on
     /// the DOS drives.
     fn mount(line: &str, cwd: &Path) -> Result<MountCmd, String> {
-        parse_mount_command(line, &PathContext { base: cwd, config_dir: None, home: None, locate: &|_| None })
+        parse_mount_command(line, &PathContext { base: cwd, config_dir: None, home: None, locate: &|_| None, guard: None })
     }
 
     fn mounted(result: Result<MountCmd, String>) -> MountSpec {
@@ -919,7 +944,7 @@ mod tests {
         assert_eq!((spec.path, spec.opts.ide), (cwd.join("hdd.img"), None));
         assert!(mount("d x.iso -freesize", cwd).is_err());
         // -pr: from the configuration file's folder.
-        let paths = PathContext { base: cwd, config_dir: Some(Path::new("/cfg")), home: None, locate: &|_| None };
+        let paths = PathContext { base: cwd, config_dir: Some(Path::new("/cfg")), home: None, locate: &|_| None, guard: None };
         assert_eq!(mounted(parse_mount_command("c games -pr", &paths)).path, Path::new("/cfg/games"));
         assert_eq!(mounted(parse_mount_command("c games", &paths)).path, Path::new("/w/games"));
     }
@@ -936,7 +961,7 @@ mod tests {
             let rest = p.strip_prefix("C:").unwrap_or(p).trim_start_matches('\\').replace('\\', "/");
             Some(if rest == "DOTT/CD/DAYOFT~2.CUE" { c.join("DOTT/CD/Day Of The Tentacle.cue") } else { c.join(rest) })
         };
-        let paths = PathContext { base: &host, config_dir: None, home: None, locate: &locate };
+        let paths = PathContext { base: &host, config_dir: None, home: None, locate: &locate, guard: None };
         let parse = |line: &str| mounted(parse_mount_command(line, &paths));
         // As a DOSBox batch file names it, in 8.3 names.
         let spec = parse(r"d C:\DOTT\CD\DAYOFT~2.CUE -t cdrom");
@@ -956,7 +981,7 @@ mod tests {
             "wildcards",
             &["disk10.img", "Disk2.IMG", "disk1.img", "disk1.txt", "cd/b.cue", "cd/a.cue", "sub/x.img", "sub/y.img/z"],
         );
-        let paths = PathContext { base: &dir, config_dir: None, home: None, locate: &|_| None };
+        let paths = PathContext { base: &dir, config_dir: None, home: None, locate: &|_| None, guard: None };
         let spec = mounted(parse_mount_command("a disk*.img -t floppy", &paths));
         assert_eq!(spec.path, dir.join("disk1.img"));
         assert_eq!(spec.opts.more_images, [dir.join("Disk2.IMG"), dir.join("disk10.img")]);
@@ -970,7 +995,7 @@ mod tests {
         // In a folder on a DOS drive.
         let cd = dir.join("cd");
         let locate = |p: &str| p.strip_prefix(r"C:\CD\").map(|rest| cd.join(rest));
-        let paths = PathContext { base: Path::new("/nowhere"), config_dir: None, home: None, locate: &locate };
+        let paths = PathContext { base: Path::new("/nowhere"), config_dir: None, home: None, locate: &locate, guard: None };
         assert_eq!(mounted(parse_mount_command(r"d C:\CD\*.CUE", &paths)).path, dir.join("cd/a.cue"));
     }
 

@@ -456,6 +456,7 @@ fn main() -> Result<ExitCode, String> {
         title: None,
         known_good: None,
         autoexec: config.autoexec.clone(),
+        foreign: config.kept_to.is_some(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
     };
@@ -2921,10 +2922,22 @@ fn main() -> Result<ExitCode, String> {
         for hint in ended.into_iter().flatten() {
             osd.show_until_key(hint);
         }
-        // A game whose drives are outside its folder: the window asks.
+        // A game whose drives are outside its folder: the window asks. With
+        // --hidden nobody could answer: it starts without them, and the run
+        // ends with an error if its C: is among them.
         if let Some(id) = outside.take() {
             let asked = host!().outside_drives(&id);
-            if let Some(asked) = asked {
+            if let Some(asked) = asked.as_ref().filter(|_| args.hidden) {
+                startup::tell_left_out(asked);
+                let started = match asked.has_c() {
+                    true => Err(format!("{} can't start without its C:", asked.name)),
+                    false => host!().launch_game(&id),
+                };
+                if let Err(e) = started {
+                    cpu.bus.log_string(&format!("[CONFIG] {e}"));
+                    return Ok(startup::start_failed(&args, &e));
+                }
+            } else if let Some(asked) = asked {
                 if !ui.is_open() {
                     toggle_ui!();
                 }

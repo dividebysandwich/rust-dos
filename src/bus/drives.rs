@@ -21,9 +21,13 @@ impl Bus {
         if self.boot.is_some() && crate::hostfs::is_dir(path) && self.booted_cd_drive() == Some(drive) {
             opts.kind = DriveKind::CdRom;
         }
+        // Who may mount what was checked before (`command::check_mount`):
+        // the machine has it now.
+        let given = opts.clone();
         let mounted = self.mount_with(drive, |disk| disk.mount(drive, path, opts, replace));
         self.log_disk_notes();
         let mounted = mounted?;
+        self.disk.guard.give_mount(path, &given);
         // One drive boots at startup.
         if boot {
             self.disk.set_boot_drive(Some(drive));

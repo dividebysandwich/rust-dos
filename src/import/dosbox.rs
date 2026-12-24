@@ -1041,7 +1041,7 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
         // their host paths or their DOS paths on drives mounted before.
         "mount" | "imgmount" => {
             let locate = |path: &str| Some(image_path(path, bases, roots, &notes));
-            let paths = PathContext { base: working_dir, config_dir: None, home, locate: &locate };
+            let paths = PathContext { base: working_dir, config_dir: None, home, locate: &locate, guard: None };
             match parse_mount_tokens(&tokens[1..], &paths) {
                 Ok(MountCmd::Mount(spec)) => {
                     if !crate::hostfs::is_file(&spec.path) {

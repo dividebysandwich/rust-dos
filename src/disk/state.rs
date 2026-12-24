@@ -95,6 +95,11 @@ impl DiskController {
             notes: _,
             // Told after the call that couldn't list a folder.
             listing_notes: _,
+            // The session's: the drives that are mounted from a state give
+            // theirs.
+            guard: _,
+            foreign_state: _,
+            hidden_links: _,
             // Made again from the drives as they are mounted.
             media: _,
             // Read again from the host folders.
@@ -163,7 +168,7 @@ impl DiskController {
     /// their own (`HostAliases::saved`).
     pub(crate) fn saved_aliases(&self) -> Vec<super::SavedFolder> {
         // A folder that can't be listed has no names to keep aliases of.
-        self.host_aliases.saved(&self.host_roots(), |dir| Self::host_names(dir).unwrap_or_default())
+        self.host_aliases.saved(&self.host_roots(), |dir| self.host_names(dir).unwrap_or_default())
     }
 
     /// The discs of the open files whose disc isn't in their drive, which a
@@ -235,6 +240,10 @@ impl DiskController {
                 if !read.iter().any(|(p, _)| *p == path) {
                     let mount = self.drive(file.drive).and_then(|d| d.mount.as_ref());
                     let opts = mount.map(|m| m.opts.clone()).unwrap_or_default();
+                    // The state names the image, as it does a drive's.
+                    if self.foreign_state {
+                        self.guard.check_mount(&path, opts.clone()).ok()?;
+                    }
                     let storage = Self::cd_out_of_drive(&path, &opts, self.cd_pregap).ok()?;
                     read.push((path.clone(), storage));
                 }
@@ -459,6 +468,15 @@ impl DiskController {
             // CUE sheet's track file gone, says it may have moved since the
             // save.
             let more_images = spec.opts.more_images.clone();
+            let opts = spec.opts.clone();
+            if self.foreign_state {
+                self.guard.check_mount(&spec.path, spec.opts.clone()).map_err(|e| {
+                    StateError::Media(format!(
+                        "drive {name}: {e}. If you know this state, mount it in the settings \
+                         window (Drives) and load again"
+                    ))
+                })?;
+            }
             self.mount(drive, &spec.path, spec.opts, true).map_err(|e| {
                 let missing = |p: &PathBuf| {
                     crate::hostfs::metadata(p)
@@ -474,6 +492,7 @@ impl DiskController {
                 };
                 StateError::Media(format!("drive {} can't be mounted: {}{}", name, e, hint))
             })?;
+            self.guard.give_mount(&spec.path, &opts);
         }
         let no_image = || match &saved {
             Some(SavedDisk::Changes(path)) => StateError::Media(format!(

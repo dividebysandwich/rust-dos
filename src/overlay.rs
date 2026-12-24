@@ -14,13 +14,14 @@
 
 use std::cell::RefCell;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::SystemTime;
 
+use crate::host_guard::HostGuard;
 use crate::hostfs::{self, Backend, File, Handle, Listed, Meta, Mode, OpenOptions};
 
 /// The upper folder's list of the names deleted below, one path a line.
@@ -69,30 +70,70 @@ fn not_found() -> io::Error {
 }
 
 /// A host folder, below.
-pub struct Folder(pub PathBuf);
+pub struct Folder {
+    dir: PathBuf,
+    guard: HostGuard,
+    /// The links in it that lead out of what the machine was given, by
+    /// `fold`: nothing is behind them.
+    hidden: RefCell<BTreeSet<String>>,
+}
+
+impl Folder {
+    pub fn new(dir: PathBuf, guard: HostGuard) -> Self {
+        Self { dir, guard, hidden: RefCell::default() }
+    }
+
+    /// The host path of `path`, unless it leads through such a link. A path
+    /// is asked for once the folders on it were listed (`read_dir`).
+    fn at(&self, path: &str) -> io::Result<PathBuf> {
+        let hidden = self.hidden.borrow();
+        if !hidden.is_empty() {
+            let folded = fold(path);
+            let ends = folded.match_indices('/').map(|(at, _)| at).chain([folded.len()]);
+            for end in ends {
+                let part = &folded[..end];
+                let alias = part.rsplit('/').next().is_some_and(|name| name.contains('~'));
+                if hidden.contains(part)
+                    || (alias && self.guard.link_leaves(&join(&self.dir, &path[..end])))
+                {
+                    return Err(not_found());
+                }
+            }
+        }
+        Ok(join(&self.dir, path))
+    }
+}
 
 impl Lower for Folder {
     fn metadata(&self, path: &str) -> io::Result<Meta> {
-        hostfs::metadata(join(&self.0, path))
+        hostfs::metadata(self.at(path)?)
     }
 
     fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>> {
-        Ok(hostfs::read_dir(join(&self.0, path))?
-            .into_iter()
-            .map(|e| Listed { name: e.name, is_dir: e.is_dir, len: e.len })
-            .collect())
+        let mut entries = hostfs::read_dir(self.at(path)?)?;
+        entries.retain(|entry| {
+            let hide = entry.is_link && self.guard.link_leaves(&entry.path);
+            let key = fold(&child(path, &entry.name.to_string_lossy()));
+            match hide {
+                true => self.hidden.borrow_mut().insert(key),
+                false => self.hidden.borrow_mut().remove(&key),
+            };
+            !hide
+        });
+        let listed = |e: hostfs::DirEntry| Listed { name: e.name, is_dir: e.is_dir, len: e.len };
+        Ok(entries.into_iter().map(listed).collect())
     }
 
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>> {
-        Ok(Box::new(File::open(join(&self.0, path))?))
+        Ok(Box::new(File::open(self.at(path)?)?))
     }
 
     fn folder_time(&self, path: &str) -> Option<SystemTime> {
-        hostfs::folder_time(join(&self.0, path))
+        hostfs::folder_time(self.at(path).ok()?)
     }
 
     fn folder_time_of(&self, path: &str, meta: &Meta) -> Option<SystemTime> {
-        hostfs::folder_time_of(&join(&self.0, path), meta)
+        hostfs::folder_time_of(&self.at(path).ok()?, meta)
     }
 }
 
@@ -871,7 +912,7 @@ mod tests {
     }
 
     fn layer(dir: &Path) -> hostfs::Layer {
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), Some(dir.join("upper"))).unwrap();
+        let overlay = Overlay::new(Box::new(Folder::new(dir.join("lower"), HostGuard::default())), Some(dir.join("upper"))).unwrap();
         hostfs::add_layer(Arc::new(overlay))
     }
 
@@ -1223,7 +1264,7 @@ mod tests {
     #[test]
     fn without_an_upper_folder_nothing_is_written() {
         let dir = scratch("readonly");
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), None).unwrap();
+        let overlay = Overlay::new(Box::new(Folder::new(dir.join("lower"), HostGuard::default())), None).unwrap();
         let layer = hostfs::add_layer(Arc::new(overlay));
         assert_eq!(hostfs::read(layer.root().join("GAME.EXE")).unwrap(), b"game");
         assert!(hostfs::write(layer.root().join("NEW.TXT"), b"x").is_err());

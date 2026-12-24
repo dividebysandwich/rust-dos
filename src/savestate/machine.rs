@@ -87,6 +87,7 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.programs.running = u32::from(!cpu.program.is_empty());
         cpu.ended_itself = false;
         cpu.client_aborted = false;
+        cpu.guest_runs();
     }
     cpu.forget_caches();
     cpu.bus.after_load();

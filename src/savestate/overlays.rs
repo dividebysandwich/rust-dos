@@ -440,7 +440,7 @@ pub fn plan(
 /// carries: those of the folder `below` with the copy `side`'s changes.
 pub fn shown_files(below: &Path, side: &Path, state: &Path) -> Option<Vec<FileEntry>> {
     let overlay = crate::overlay::Overlay::new(
-        Box::new(crate::overlay::Folder(below.to_path_buf())),
+        Box::new(crate::overlay::Folder::new(below.to_path_buf(), crate::host_guard::HostGuard::of(below))),
         Some(side.to_path_buf()),
     );
     // A layer is this thread's alone (hostfs.rs), as a drive's is.

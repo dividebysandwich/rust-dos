@@ -29,6 +29,8 @@ pub(crate) struct Saved {
     pub(crate) known_good: Option<Option<(String, String)>>,
     /// The `[autoexec]` lines, whose MOUNTs aren't copied to `[drives]`.
     pub(crate) autoexec: Vec<String>,
+    /// They came with a game (`Config::foreign`).
+    pub(crate) foreign: bool,
     pub(crate) settings: Settings,
     pub(crate) drives: BTreeMap<u8, MountSpec>,
 }
@@ -100,45 +102,51 @@ pub(crate) fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
 
 /// The drives the startup commands (`[autoexec]` and C:\AUTOEXEC.BAT)
 /// mount with MOUNT or IMGMOUNT, in the configuration file in `config_dir`.
-fn startup_mounts(cpu: &Cpu, autoexec: &[String], config_dir: Option<&std::path::Path>) -> Vec<MountSpec> {
+fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountSpec> {
+    let config_dir = config_dir(saved.file.as_deref());
     let cwd = std::env::current_dir().unwrap_or_default();
     let home = rust_dos::hostdirs::home_dir();
-    let mut lines = autoexec.to_vec();
-    if let Some(file) = cpu.bus.disk.file_data("C:\\AUTOEXEC.BAT")
+    let disk = &cpu.bus.disk;
+    let mut bat = String::new();
+    if let Some(file) = disk.file_data("C:\\AUTOEXEC.BAT")
         && let Ok(bytes) = file.read()
     {
-        lines.extend(String::from_utf8_lossy(&bytes).lines().map(str::to_string));
+        bat = String::from_utf8_lossy(&bytes).into_owned();
     }
-    let disk = &cpu.bus.disk;
     let locate = |path: &str| disk.resolve_path(path);
-    let paths = mount::PathContext { base: &cwd, config_dir, home: home.as_deref(), locate: &locate };
-    lines
-        .iter()
-        .filter_map(|line| {
-            let (command, args) = line.trim().trim_start_matches('@').split_once(char::is_whitespace)?;
-            if !command.eq_ignore_ascii_case("MOUNT") && !command.eq_ignore_ascii_case("IMGMOUNT") {
-                return None;
-            }
-            match mount::parse_mount_command(args, &paths) {
-                Ok(MountCmd::Mount(spec)) => Some(spec),
-                _ => None,
-            }
-        })
-        .collect()
+    let find = |line: &str, guest: bool| {
+        let (command, args) = line.trim().trim_start_matches('@').split_once(char::is_whitespace)?;
+        if !command.eq_ignore_ascii_case("MOUNT") && !command.eq_ignore_ascii_case("IMGMOUNT") {
+            return None;
+        }
+        let _off = guest.then(|| disk.guard.off_other_shares());
+        let paths = mount::PathContext {
+            base: &cwd,
+            config_dir: config_dir.as_deref(),
+            home: home.as_deref(),
+            locate: &locate,
+            guard: guest.then_some(&disk.guard),
+        };
+        match mount::parse_mount_command(args, &paths) {
+            Ok(MountCmd::Mount(spec)) => Some(spec),
+            _ => None,
+        }
+    };
+    let own = saved.autoexec.iter().filter_map(|line| find(line, saved.foreign));
+    own.chain(bat.lines().filter_map(|line| find(line, true))).collect()
 }
 
 /// The drive letters the startup commands mount (`startup_mounts`), for
 /// the configuration `saved` was read from.
 pub(crate) fn startup_mount_drives(cpu: &Cpu, saved: &Saved) -> Vec<u8> {
-    let dir = config_dir(saved.file.as_deref());
-    startup_mounts(cpu, &saved.autoexec, dir.as_deref()).iter().map(|spec| spec.drive).collect()
+    startup_mounts(cpu, saved).iter().map(|spec| spec.drive).collect()
 }
 
 /// The drives that changed since the configuration file was read or last
 /// saved, but for those the startup commands mount.
 pub(crate) fn drive_changes(cpu: &Cpu, saved: &Saved) -> Vec<config::DriveChange> {
     let current = mounted_drives(cpu);
-    let startup = startup_mounts(cpu, &saved.autoexec, config_dir(saved.file.as_deref()).as_deref());
+    let startup = startup_mounts(cpu, saved);
     let same_place = |a: &MountSpec, b: &MountSpec| {
         a.drive == b.drive && std::fs::canonicalize(&a.path).ok() == std::fs::canonicalize(&b.path).ok()
     };
@@ -276,11 +284,36 @@ pub(crate) fn banner_notes(config: &config::Config, no_config: bool) -> Vec<(Str
         None if no_config => "none (--no-config)".to_string(),
         None => "none".to_string(),
     };
-    let left_out = config.left_out.iter().map(|note| {
-        let note = note.strip_prefix(config::LEFT_OUT).unwrap_or(note);
-        (config::LEFT_OUT.to_string(), note.to_string())
-    });
-    std::iter::once(("Config file: ".to_string(), file)).chain(left_out).collect()
+    let names = config.left_out.iter().map(|note| short_note(note));
+    let names = names.collect::<Vec<_>>().join(", ");
+    let left_out = (config::LEFT_OUT.to_string(), names);
+    std::iter::once(("Config file: ".to_string(), file))
+        .chain((!config.left_out.is_empty()).then_some(left_out))
+        .collect()
+}
+
+/// What `note` (`config::LEFT_OUT`) says in the few columns that the box
+/// has: the drive's letter or the setting's name, and the end of the path
+/// after a drive's. The messages over the picture and the log have it all.
+fn short_note(note: &str) -> String {
+    const PATH_COLUMNS: usize = 24;
+    let note = note.strip_prefix(config::LEFT_OUT).unwrap_or(note);
+    let Some((name, rest)) = note.split_once(" is ") else {
+        return note.to_string();
+    };
+    if !name.starts_with("drive ") {
+        return name.to_string();
+    }
+    let path = rest.split(", outside ").next().unwrap_or(rest);
+    let path = path.split(", a system ").next().unwrap_or(path);
+    let columns = path.chars().count();
+    match columns > PATH_COLUMNS {
+        true => {
+            let end: String = path.chars().skip(columns - PATH_COLUMNS + 3).collect();
+            format!("{name} (...{end})")
+        }
+        false => format!("{name} ({path})"),
+    }
 }
 
 /// Take the host's programs from the user's own configuration file
@@ -381,5 +414,14 @@ mod tests {
         assert_eq!(unused_library(&old, &old), None);
         std::fs::create_dir_all(new.join("states/game")).unwrap();
         assert_eq!(unused_library(&old, &new), None);
+    }
+
+    /// A long folder leaves the drive's letter in the box's one line.
+    #[test]
+    fn the_box_names_the_drive_before_its_shortened_folder() {
+        let long = r"Left out: drive E is D:\games\a long folder name\another one\outside, outside D:\g (x)";
+        assert_eq!(short_note(long), r"drive E (...e\another one\outside)");
+        assert_eq!(short_note(r"Left out: drive E is D:\cd, outside D:\g (x)"), r"drive E (D:\cd)");
+        assert_eq!(short_note("Left out: open_with is read only from a.conf"), "open_with");
     }
 }

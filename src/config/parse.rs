@@ -587,6 +587,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "guest_mounts" => match value.to_ascii_lowercase().as_str() {
+                            "inside" => config.guest_mounts_anywhere = false,
+                            "anywhere" => config.guest_mounts_anywhere = true,
+                            _ => {
+                                warn(format!("invalid guest_mounts '{value}' (inside or anywhere)"))
+                            }
+                        },
                         "run_lock" => match parse_run_lock(value, base_dir, home) {
                             Ok(setting) => config.run_lock = setting,
                             Err(e) => warn(e),
@@ -828,6 +835,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             config.game_checked = Some(value.to_string());
                         }
                         "checked" => {}
+                        "parents" => match parse_bool(value) {
+                            Some(on) => config.game_parents = on,
+                            None => warn(format!("invalid parents '{}' (true or false)", value)),
+                        },
                         "overlay" => match parse_bool(value) {
                             Some(on) => config.game_overlay = on,
                             None => warn(format!("invalid overlay '{}' (true or false)", value)),

@@ -351,7 +351,7 @@ impl Core {
         notes.extend(rust_dos::boot::drive_c_note(&m.cpu.bus.disk));
         // A reboot runs the commands again, the game a profile starts not.
         let mut commands = vec![
-            StartupItem::Lines(m.base.config().autoexec.clone()),
+            StartupItem::HostLines(m.base.config().autoexec.clone()),
             StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
         ];
         if plan.profile.is_none() {

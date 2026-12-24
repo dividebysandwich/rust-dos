@@ -3,6 +3,7 @@
 //! drive -l names) as MOUNT puts them there; a hard disk image mounted
 //! with MOUNT or IMGMOUNT boots with -l and its drive, or its number.
 
+use crate::host_guard::Actor;
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
 use crate::disk::{DriveKind, FLOPPY_DRIVES, drive_key, drive_number, numbered_drive};
@@ -123,13 +124,21 @@ fn mount_as(cpu: &mut Cpu, drive: u8, images: &[String]) -> Result<(), String> {
     let home = crate::hostdirs::home_dir();
     let disk = &cpu.bus.disk;
     let locate = |path: &str| disk.resolve_path(path);
-    let paths =
-        PathContext { base: &cwd, config_dir: cpu.bus.config_dir.as_deref(), home: home.as_deref(), locate: &locate };
+    let guest = cpu.actor == Actor::Guest;
+    let _off = guest.then(|| disk.guard.off_other_shares());
+    let paths = PathContext {
+        base: &cwd,
+        config_dir: cpu.bus.config_dir.as_deref(),
+        home: home.as_deref(),
+        locate: &locate,
+        guard: guest.then_some(&disk.guard),
+    };
     // Host paths as the host spells them (see MOUNT).
     let spec = match parse_dos_mount_tokens(&tokens, &paths)? {
         MountCmd::Mount(spec) => spec,
         _ => return Err("BOOT needs disk images".to_string()),
     };
+    let spec = crate::command::check_mount(cpu, spec)?;
     if let [word] = images
         && let Some(e) = crate::os_images::not_a_disk(word, &spec.path)
     {

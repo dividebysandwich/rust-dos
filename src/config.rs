@@ -40,7 +40,7 @@ mod edit;
 mod own;
 mod parse;
 mod portable;
-pub use portable::{install_key, output_text};
+pub use portable::{guest_may_set, install_key, output_text};
 mod rename;
 pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
@@ -198,6 +198,8 @@ pub struct Config {
     /// The lines of a file that isn't the user's own that aren't used, a
     /// message for each (`confine`). They are among `warnings` too.
     pub left_out: Vec<String>,
+    /// `guest_mounts=anywhere`, which counts in the user's own file.
+    pub guest_mounts_anywhere: bool,
     /// The folder that this file, found in the current folder and not the
     /// user's own, has to keep to, and with it the game profiles beside it
     /// (`games::keep_profiles_to`).
@@ -492,6 +494,10 @@ pub struct Config {
     /// (`games::prepare`). A package can't give it for its profile, as it
     /// can't know its own fingerprint.
     pub game_checked: Option<String>,
+    /// Whether the drives had an image over one in another folder then
+    /// (`[game]`'s `parents`): without it, one that has is left out
+    /// (`games::far_parent`).
+    pub game_parents: bool,
     /// The keys a game's profile presses as it starts (`[game]`'s `input`,
     /// autoinput.rs).
     pub game_input: Option<String>,

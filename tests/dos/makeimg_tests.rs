@@ -36,7 +36,7 @@ fn run(cpu: &mut Cpu, ms: u64) {
 
 /// Run `line` at the prompt.
 fn command(cpu: &mut Cpu, line: &str) {
-    cpu.queue_batch_lines([format!("@{}", line)]);
+    cpu.queue_host_lines([format!("@{}", line)]);
     run(cpu, 200);
 }
 

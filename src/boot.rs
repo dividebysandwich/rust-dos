@@ -107,6 +107,7 @@ pub fn boot(cpu: &mut Cpu, unit: u8) -> Result<(), String> {
     let name = unit_drive(&cpu.bus, unit).map_or("?".to_string(), drive_name);
     cpu.bus.log_string(&format!("[BOOT] Booting from drive {} (unit {:02X}h)", name, unit));
     power_on(cpu, unit);
+    cpu.guest_runs();
     start(cpu, unit, &sector);
     Ok(())
 }
@@ -331,7 +332,10 @@ impl Default for Startup {
 /// What a session runs at its start.
 #[derive(Clone, Debug)]
 pub enum StartupItem {
-    /// Command lines, as if typed at the prompt: the config's [autoexec].
+    /// The player's command lines, as if typed at the prompt: their
+    /// config's [autoexec].
+    HostLines(Vec<String>),
+    /// Command lines that came with a game.
     Lines(Vec<String>),
     /// A batch file, if it's there: C:\AUTOEXEC.BAT.
     BatchFile(String),

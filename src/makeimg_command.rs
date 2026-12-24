@@ -11,6 +11,7 @@
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
 use crate::diskimage::Chs;
+use crate::host_guard::Actor;
 use crate::makeimg::{self, ImageSpec, Plan};
 use crate::mount::{display_host_path, expand_host_path, tokenize};
 use crate::shell::ShellWait;
@@ -134,6 +135,9 @@ fn prepare(cpu: &Cpu, args: &str) -> Result<Option<Target>, String> {
         (expand_host_path(&request.file, &cwd, crate::hostdirs::home_dir().as_deref()), None)
     };
     let target = Target { path, dos, plan, force: request.force };
+    if cpu.actor == Actor::Guest && target.dos.is_none() {
+        disk.guard.check_write(&target.path)?;
+    }
     if crate::own_files::protects(&target.path) {
         return Err(format!("{} is one of rust-dos's own files", target.shown()));
     }

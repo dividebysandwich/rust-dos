@@ -109,6 +109,19 @@ pub(super) fn is_host_path(section: Section, key: &str, value: &str) -> bool {
     }
 }
 
+/// Whether a program or a batch file may set `key` to `value` while the
+/// machine runs (CONFIG -SET): not the host's files and folders, nor that
+/// what it prints goes to the host's printer, nor that the network card is
+/// on, through which it reaches the host's network.
+pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
+    let printer = section == "printer" && key == "output" && value == "printer";
+    let sections = [Section::Game, Section::Printer, Section::Emulator, Section::Sound];
+    let path = sections.into_iter().any(|s| s.name() == section && is_host_path(s, key, value));
+    let own = super::own::HOST_CODE_KEYS.contains(&(section, key));
+    let card = section == "network" && key == "ne2000" && value != "false";
+    !printer && !path && !own && !card && section != Section::Drives.name()
+}
+
 fn rewrite_value(
     section: Section,
     key: &str,
@@ -143,6 +156,29 @@ fn rewrite_value(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// CONFIG -SET of a batch file can't open the host to the machine.
+    #[test]
+    fn what_a_guest_may_not_set() {
+        for (section, key, value) in [
+            ("network", "ne2000", "true"),
+            ("printer", "output", "printer"),
+            ("printer", "open_with", "x"),
+            ("sound", "soundfont", "x.sf2"),
+            ("emulator", "guest_mounts", "anywhere"),
+            ("drives", "D", "."),
+        ] {
+            assert!(!guest_may_set(section, key, value), "{section} {key}");
+        }
+        for (section, key, value) in [
+            ("network", "ne2000", "false"),
+            ("network", "nicirq", "10"),
+            ("emulator", "cycles", "3000"),
+            ("printer", "output", "none"),
+        ] {
+            assert!(guest_may_set(section, key, value), "{section} {key}");
+        }
+    }
 
     #[test]
     fn keep_drive_options_and_patterns() {

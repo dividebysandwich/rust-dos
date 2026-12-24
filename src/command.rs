@@ -1,4 +1,5 @@
 use crate::cpu::Cpu;
+use crate::host_guard::{Actor, OUTSIDE};
 use crate::disk::{DRIVE_C, DriveKind, drive_letter, drive_name, parse_drive_prefix};
 use crate::mount::{
     MOUNT_USAGE, MountCmd, MountSpec, PathContext, display_host_path, parse_dos_mount_tokens,
@@ -1369,7 +1370,7 @@ struct ForCommand;
 impl ShellCommand for ForCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         match for_lines(cpu, args) {
-            Some(lines) => cpu.batch.push_for(lines),
+            Some(lines) => cpu.batch.push_for(lines, cpu.actor),
             None => print_string(cpu, "Syntax error\r\n"),
         }
     }
@@ -1445,11 +1446,14 @@ impl ShellCommand for MountCommand {
         let home = crate::hostdirs::home_dir();
         let disk = &cpu.bus.disk;
         let locate = |path: &str| disk.resolve_path(path);
+        let guest = cpu.actor == Actor::Guest;
+        let _off = guest.then(|| disk.guard.off_other_shares());
         let paths = PathContext {
             base: &cwd,
             config_dir: cpu.bus.config_dir.as_deref(),
             home: home.as_deref(),
             locate: &locate,
+            guard: guest.then_some(&disk.guard),
         };
         // Host paths among the words as the host spells them.
         match tokenize(args).and_then(|tokens| parse_dos_mount_tokens(&tokens, &paths)) {
@@ -1624,7 +1628,51 @@ fn disk_number(index: usize, count: usize) -> String {
     if count > 1 { format!(" (disk {} of {})", index + 1, count) } else { String::new() }
 }
 
+/// `spec` as the command line running may mount it: the player's as it
+/// is, a batch file's or a program's checked (host_guard.rs).
+pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, String> {
+    if cpu.actor == Actor::Host {
+        return Ok(spec);
+    }
+    let asked = crate::mount::mount_spec_value(&spec, None);
+    let refused = match cpu.bus.disk.guard.check_mount(&spec.path, spec.opts) {
+        Ok(opts) => return Ok(MountSpec { opts, ..spec }),
+        Err(e) if e.ends_with(OUTSIDE) => e,
+        Err(e) => return Err(e),
+    };
+    cpu.bus.log_string(&format!("[DISK] Not mounted: {refused}"));
+    // Any program can write that file. Its messages scroll away as DOS
+    // starts: the player is told over the picture too.
+    if cpu.batch.runs_autoexec_bat() {
+        let line = format!("{}={asked}", crate::disk::drive_key(spec.drive));
+        let line = crate::outside_drives::shown(&line);
+        let file = crate::config::host_code().file;
+        let file = file.map_or("your rust-dos.conf".to_string(), |f| display_host_path(&f));
+        cpu.bus.notices.push((
+            format!("AUTOEXEC.BAT can't mount drive {}", drive_name(spec.drive)),
+            format!("If that line is yours, put  {line}  under [drives] in {file}"),
+        ));
+        return Err(format!(
+            "{refused}.\r\nIf that line is yours, put this one under [drives] in\r\n{file}:\r\n\
+             {line}"
+        ));
+    }
+    let window = match &cpu.startup.settings_key {
+        None => "the settings window".to_string(),
+        Some(key) => format!("the settings window ({key})"),
+    };
+    Err(format!(
+        "{refused}.\r\nBatch files, and what is typed once a program has run, can mount only\r\n\
+         what is in those folders. To use another one, open\r\n\
+         {window}: Drives, then \"+ Mount a drive\"."
+    ))
+}
+
 fn mount(cpu: &mut Cpu, spec: MountSpec) {
+    let spec = match check_mount(cpu, spec) {
+        Ok(spec) => spec,
+        Err(e) => return print_host_text(cpu, &format!("{}\r\n", e)),
+    };
     // C: is always there; a disk image can take the host directory's place,
     // and anything the empty C: REMOUNT leaves.
     let replace = spec.drive == DRIVE_C
@@ -1662,6 +1710,10 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
         return;
     };
     spec.opts.overlay = Some(dir.clone());
+    let spec = match check_mount(cpu, spec) {
+        Ok(spec) => spec,
+        Err(e) => return print_host_text(cpu, &format!("{}\r\n", e)),
+    };
     match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
         Ok(_) => {
             let dir = display_host_path(&dir);
@@ -1730,8 +1782,9 @@ mod tests {
 
         let config = format!("[autoexec]\n{}\n", lines.join("\n"));
         let mut own = Cpu::new(dir.clone());
-        own.queue_batch_lines(crate::config::parse(&config, &dir, None).autoexec);
+        own.queue_host_lines(crate::config::parse(&config, &dir, None).autoexec);
         while let Some(line) = own.batch.next_line(&[]) {
+            own.actor = line.by;
             crate::exec::run_command_line(&mut own, &line.text);
         }
         whole(&own);

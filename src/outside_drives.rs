@@ -146,7 +146,7 @@ pub fn allow(text: &str, dir: &Path, home: Option<&Path>, asked: &OutsideDrives)
     let lines: Vec<&str> = asked.drives.iter().map(|d| d.line.as_str()).collect();
     let drives = config::parse(&format!("[drives]\n{}\n", lines.join("\n")), dir, home).drives;
     games::allow_kept(dir, drives);
-    games::mark_checked(&config::allow_drives(&text, &lines))
+    games::mark_checked(&config::allow_drives(&text, &lines), dir, home)
 }
 
 /// Whether the DOSBox configuration `source` is the player's own: a file

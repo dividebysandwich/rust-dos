@@ -150,7 +150,7 @@ impl DiskController {
         if overlaid.is_none()
             && let Some(upper) = opts.overlay.as_ref().filter(|_| kind != DriveKind::CdRom && !opts.read_only)
         {
-            let lower = Box::new(crate::overlay::Folder(canonical.clone()));
+            let lower = Box::new(crate::overlay::Folder::new(canonical.clone(), self.guard.clone()));
             overlaid = Some(Self::overlaid(lower, canonical.clone(), Some(upper.clone()))?);
         }
         let root = in_archive.unwrap_or_else(|| overlaid.as_ref().map_or_else(|| canonical.clone(), |o| o.layer.root().to_path_buf()));

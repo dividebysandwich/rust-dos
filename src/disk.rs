@@ -1284,6 +1284,14 @@ pub struct DiskController {
     /// Warnings about host folders a call couldn't list, for the bus's log
     /// (`note_listing`).
     listing_notes: RefCell<Vec<String>>,
+    /// What of the host the machine was given.
+    pub guard: crate::host_guard::HostGuard,
+    /// The state being loaded can be anyone's, such as one that a frontend
+    /// keeps or gets over the network: its drives have to lie in what the
+    /// machine was given.
+    pub foreign_state: bool,
+    /// Links in host folders that lead out of it, which aren't followed.
+    hidden_links: RefCell<std::collections::BTreeSet<PathBuf>>,
     /// The record of the drives' media a state's header has, kept with
     /// the mounts it was made of (savestate/media.rs).
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
@@ -1322,6 +1330,9 @@ impl DiskController {
     /// first, as the start checks `-d` and `[drives] C=` (startup.rs).
     pub fn new(root_path: PathBuf) -> Self {
         let canonical = hostfs::canonicalize(&root_path).unwrap_or_else(|_| root_path.clone());
+        let guard = crate::host_guard::HostGuard::default();
+        guard.set_anywhere(crate::config::host_code().guest_mounts_anywhere);
+        guard.give(&canonical, crate::host_guard::Access::Write);
 
         // COMMAND.COM on Z:, which programs run to shell out.
         let mut z_files = MemFs::new();
@@ -1360,6 +1371,9 @@ impl DiskController {
             shared_from_state: None,
             notes: Vec::new(),
             listing_notes: RefCell::default(),
+            guard,
+            foreign_state: false,
+            hidden_links: RefCell::default(),
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
             host_aliases: HostAliases::default(),

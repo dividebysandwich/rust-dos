@@ -199,7 +199,10 @@ impl DiskController {
             let (entries, found) = self
                 .find_host_where(&full_path, find)
                 .unwrap_or_else(|_| (Rc::from([]), None));
-            if found.is_none() && Self::host_alias_hidden(&full_path, part, &entries) {
+            if found.is_none()
+                && (self.is_hidden_link(&full_path, part)
+                    || Self::host_alias_hidden(&full_path, part, &entries))
+            {
                 return None;
             }
             dirs_matched = matched;
@@ -630,7 +633,7 @@ impl DiskController {
     /// that don't exist all the time.
     pub(super) fn read_host_entries(&self, dir: &Path) -> std::io::Result<Vec<(String, String)>> {
         use std::io::ErrorKind::{NotADirectory, NotFound};
-        let names = Self::host_names(dir).inspect_err(|e| {
+        let names = self.host_names(dir).inspect_err(|e| {
             if !matches!(e.kind(), NotFound | NotADirectory) {
                 self.note_listing(format!(
                     "[DISK] Warning: the host folder {} can't be listed: {}",
@@ -644,15 +647,50 @@ impl DiskController {
     }
 
     /// The names of the entries the host folder `dir` has now, without the
-    /// host's own files (`host_private`), sorted as they are numbered.
-    pub(super) fn host_names(dir: &Path) -> std::io::Result<Vec<String>> {
+    /// host's own files (`host_private`) and the links that lead out of
+    /// what the machine was given, sorted as they are numbered.
+    pub(super) fn host_names(&self, dir: &Path) -> std::io::Result<Vec<String>> {
         let mut names: Vec<String> = hostfs::read_dir(dir)?
             .into_iter()
+            .filter(|entry| !entry.is_link || self.follows(&entry.path))
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| !host_private(name))
             .collect();
         names.sort_by_key(|name| name.to_ascii_uppercase());
         Ok(names)
+    }
+
+    /// Whether the link `path` is followed: one that leads out of what the
+    /// machine was given isn't, and the log says so.
+    fn follows(&self, path: &Path) -> bool {
+        let key = PathBuf::from(path.to_string_lossy().to_lowercase());
+        let mut hidden = self.hidden_links.borrow_mut();
+        if !self.guard.link_leaves(path) {
+            hidden.remove(&key);
+            return true;
+        }
+        if hidden.insert(key) {
+            let shown = crate::mount::display_host_path(path);
+            self.note_listing(format!(
+                "[DISK] Warning: the link {shown} leads outside the folders this machine was \
+                 given, so it isn't followed. Mounting the folder it leads to, or guest_mounts=\
+                 anywhere, allows it"
+            ));
+        }
+        false
+    }
+
+    /// Whether `part` in the folder `dir`, which no entry matches, is a
+    /// link that isn't followed (`follows`), by its name or by the short
+    /// name that the host has for it.
+    fn is_hidden_link(&self, dir: &Path, part: &str) -> bool {
+        let hidden = self.hidden_links.borrow();
+        if hidden.is_empty() {
+            return false;
+        }
+        let path = dir.join(part);
+        let key = PathBuf::from(path.to_string_lossy().to_lowercase());
+        hidden.contains(&key) || (part.contains('~') && self.guard.link_leaves(&path))
     }
 
     /// Keep `line`, a warning about a host folder a call couldn't list or

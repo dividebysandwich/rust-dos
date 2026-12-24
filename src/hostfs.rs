@@ -63,6 +63,8 @@ pub struct DirEntry {
     /// Whether it is a folder; a link to one isn't (`metadata` follows
     /// links).
     pub is_dir: bool,
+    /// Whether it is a link, a junction among them.
+    pub is_link: bool,
     /// Its size, where it is a file (not a link) and the listing gave the
     /// size without another call: on Windows, which lists names with
     /// their sizes, and in an archive, whose entries have them, under an
@@ -672,6 +674,7 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
                 path: path.join(&listed.name),
                 name: listed.name,
                 is_dir: listed.is_dir,
+                is_link: false,
                 len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
@@ -693,6 +696,7 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
                         name: e.file_name(),
                         path: e.path(),
                         is_dir,
+                        is_link: kind.is_some_and(|t| t.is_symlink()),
                         len,
                     }
                 })

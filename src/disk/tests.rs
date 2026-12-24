@@ -891,7 +891,7 @@ fn a_cue_sheet_in_an_archive_mounts_its_disc() {
     fs::create_dir_all(base.join("c")).unwrap();
     fs::create_dir_all(base.join("disc")).unwrap();
     fs::write(base.join("disc/DATA.DAT"), b"on the disc").unwrap();
-    let folder = CdImage::from_folder(crate::cdrom::folder::build(&base.join("disc"), "GAMECD").unwrap(), &base.join("disc")).unwrap();
+    let folder = CdImage::from_folder(crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default()).unwrap(), &base.join("disc")).unwrap();
     let mut iso = Vec::new();
     for lba in 0..folder.leadout() {
         let mut sector = [0u8; crate::cdrom::DATA_SECTOR];
@@ -2847,7 +2847,7 @@ fn a_state_whose_cd_image_moved_says_the_image_is_gone() {
     fs::create_dir_all(base.join("disc")).unwrap();
     fs::write(base.join("disc/DATA.DAT"), b"on the disc").unwrap();
     let folder = CdImage::from_folder(
-        crate::cdrom::folder::build(&base.join("disc"), "GAMECD").unwrap(),
+        crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default()).unwrap(),
         &base.join("disc"),
     )
     .unwrap();
@@ -4769,6 +4769,115 @@ fn programs_cannot_change_rust_doss_own_files() {
     assert_eq!(fs::read(app.join("MUNT.DLL")).unwrap(), b"library");
     assert_eq!(fs::read(app.join("STATES/dos/slot1.state")).unwrap(), b"state");
     assert!(!app.join("NEW.DLL").exists() && !app.join("rust-dos.conf").exists());
+}
+
+/// A link in a drive's folder is followed only into what the machine was
+/// given: the others aren't there, by any of their names, and nothing is
+/// made behind them.
+#[test]
+fn links_out_of_the_drives_are_not_followed() {
+    let base = scratch("links");
+    for folder in ["c/GAME", "outside", "given"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+        fs::write(base.join(folder).join("A.TXT"), folder).unwrap();
+    }
+    let link = |to: &str, name: &str| {
+        let (to, name) = (base.join(to), base.join("c").join(name));
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(to, name).is_ok();
+        // A junction needs no rights.
+        #[cfg(windows)]
+        return std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&name, &to])
+            .output()
+            .is_ok_and(|done| done.status.success());
+    };
+    if !link("outside", "OUTSIDELINK") || !link("given", "GIVEN") || !link("c/GAME", "INSIDE") {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    disk.guard.give(&base.join("given"), crate::host_guard::Access::Write);
+    let check = |disk: &mut DiskController, drive: &str| {
+        let open = |disk: &mut DiskController, name: &str| {
+            disk.open_file(&format!("{drive}:\\{name}\\A.TXT"), 0, PSP)
+        };
+        for name in ["INSIDE", "GIVEN"] {
+            let file = open(disk, name).unwrap();
+            assert!(disk.close_file(file), "{drive} {name}");
+        }
+        for name in ["OUTSID~1", "OUTSIDEL", "OUTSIDELINK"] {
+            assert!(open(disk, name).is_err(), "{drive} {name}");
+            let new = format!("{drive}:\\{name}\\NEW.TXT");
+            assert!(disk.create_file(&new, PSP).is_err(), "{drive} {name}");
+        }
+        disk.long_name_call(|disk| {
+            assert!(open(disk, "OUTSIDELINK").is_err(), "{drive}");
+            let new = format!("{drive}:\\OUTSIDELINK\\NEW.TXT");
+            assert!(disk.create_file(&new, PSP).is_err(), "{drive}");
+        });
+    };
+    check(&mut disk, "C");
+    let options = MountOptions { overlay: Some(base.join("upper")), ..MountOptions::default() };
+    disk.mount(4, &base.join("c"), options, false).unwrap();
+    check(&mut disk, "E");
+    assert_eq!(fs::read_dir(base.join("outside")).unwrap().count(), 1);
+
+    // As the player asks.
+    disk.guard.set_anywhere(true);
+    let mut disk = DiskController::new(base.join("c"));
+    disk.guard.set_anywhere(true);
+    let file = disk.open_file("C:\\OUTSID~1\\A.TXT", 0, PSP).unwrap();
+    assert!(disk.close_file(file));
+}
+
+/// A state that isn't the user's own, as the RetroArch core's files can be,
+/// mounts what the machine was given and nothing else of the host.
+#[test]
+fn a_foreign_state_mounts_only_what_the_machine_was_given() {
+    let base = scratch("foreign_state");
+    for folder in ["c/CD", "other"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let saved = |folder: &str| {
+        let mut disk = DiskController::new(base.join("c"));
+        disk.mount(4, &base.join(folder), MountOptions::default(), false).unwrap();
+        let mut w = crate::savestate::Writer::new();
+        disk.save_state(&mut w);
+        w.buf
+    };
+    let load = |state: &[u8], foreign: bool, given: Option<&str>| {
+        let mut disk = DiskController::new(base.join("c"));
+        disk.foreign_state = foreign;
+        if let Some(folder) = given {
+            disk.guard.give(&base.join(folder), crate::host_guard::Access::Write);
+        }
+        let done = disk.load_state(&mut crate::savestate::Reader::new(state));
+        done.map(|_| ()).map_err(|e| (e.to_string(), disk.is_mounted(4)))
+    };
+    assert_eq!(load(&saved("c/CD"), true, None), Ok(()));
+    let other = saved("other");
+    let (message, mounted) = load(&other, true, None).unwrap_err();
+    assert!(message.contains("mount it in the settings window") && !mounted, "{message}");
+    assert_eq!(load(&other, true, Some("other")), Ok(()));
+    assert_eq!(load(&other, false, None), Ok(()), "the user's own");
+
+    // The same for the disc of a file that is open on one that is no longer
+    // in the drive: the file is lost.
+    for disc in ["c/ONE.ISO", "other/ONE.ISO"] {
+        fs::write(base.join(disc), crate::cdrom::iso9660::primary_iso_disc()).unwrap();
+        let mut disk = DiskController::new(base.join("c"));
+        disk.mount(3, &base.join(disc), cdrom(), false).unwrap();
+        disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+        disk.unmount(3).unwrap();
+        let state = state_with_discs(&disk);
+        for (foreign, lost) in [(true, disc.starts_with("other")), (false, false)] {
+            let mut disk = DiskController::new(base.join("c"));
+            disk.foreign_state = foreign;
+            let files = load_with_discs(&mut disk, state.clone());
+            assert_eq!(!files.is_empty(), lost, "{disc}, foreign: {foreign}");
+        }
+    }
 }
 
 /// Two discs with the same names and label, and other bytes in
