@@ -9304,7 +9304,7 @@ fn a_wait_for_the_display_holds_the_systems_lock() {
 /// locked.
 const INSIDE: u32 = 0x8A8;
 /// How often the first thread's call returned in that time.
-const TOGETHER: u32 = 0x8B0;
+const TOGETHER: u32 = 0x8B4;
 
 /// A thread that waited for a call of WaitForVerticalBlank to end, and then
 /// locks a surface, has the system's lock until its Unlock: the first
