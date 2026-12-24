@@ -789,6 +789,10 @@ pub struct Win32 {
     /// The exit code of the program DOS started, which DOS gets when the
     /// last program ends.
     exit_code: u32,
+    /// Why programs ended (`say`) while a window or a DirectDraw, Glide
+    /// or DISPDIB mode had the screen, for the text screen at the
+    /// session's end (`last_words`).
+    last_words: crate::savestate::Since<LAST_WORDS_SAVED, Vec<String>>,
     /// When the running thread's turn started, by the clock's
     /// microseconds.
     pub slice_start: u64,
@@ -2745,6 +2749,7 @@ fn release_session(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         user32::paint::leave_desktop(cpu);
     }
+    last_words(cpu);
     if let Some(pool) = cpu.bus.win32.pool.take() {
         pool.release(&mut cpu.bus);
     }
@@ -3088,7 +3093,9 @@ fn not_written_here(
 /// is about ends. If it was the last program for the GUI subsystem, a
 /// desktop with no window on it leaves the screen first
 /// (`paint::leave_bare_desktop`), so the message is on the text screen
-/// and stays there at the prompt after the program.
+/// and stays there at the prompt after the program. While windows or a
+/// game's own mode have the screen, the message waits for the session's
+/// end (`last_words`): the return to text mode would clear it.
 fn say(cpu: &mut Cpu, message: &str) {
     let win32 = &mut cpu.bus.win32;
     let mut ending = 0;
@@ -3099,11 +3106,24 @@ fn say(cpu: &mut Cpu, message: &str) {
     if !gui_keeps_desktop(cpu, ending) {
         user32::paint::leave_bare_desktop(cpu, ending);
     }
-    let mut bytes = crate::dosstr::to_bytes(message);
-    bytes.extend_from_slice(b"\r\n");
-    let _ = dos(cpu, |cpu| {
-        crate::interrupts::int21::write_handle(cpu, 2, &bytes)
-    });
+    cpu.bus.win32.last_words.push(message.to_string());
+    if !user32::user(cpu).desktop && !ddraw::owns_display(cpu) {
+        last_words(cpu);
+    }
+}
+
+/// The W32 section's version since which it has `Win32::last_words`.
+const LAST_WORDS_SAVED: u16 = 237;
+
+/// Write what `say` was given and hasn't written yet.
+fn last_words(cpu: &mut Cpu) {
+    for message in std::mem::take(&mut *cpu.bus.win32.last_words) {
+        let mut bytes = crate::dosstr::to_bytes(&message);
+        bytes.extend_from_slice(b"\r\n");
+        let _ = dos(cpu, |cpu| {
+            crate::interrupts::int21::write_handle(cpu, 2, &bytes)
+        });
+    }
 }
 
 /// Run DOS's code for the program. DOS's tables are in the first
@@ -3194,6 +3214,7 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         // could start.
         *cpu.bus.win32.dosvm = dosvm::State::default();
         cpu.bus.win32.real_mode.clear();
+        cpu.bus.win32.last_words.clear();
         cpu.bus.set_a20(a20);
     }
     cpu.bus.win32.pending = None;
@@ -3325,6 +3346,7 @@ crate::state_fields!(Win32 {
     pm_cr4,
     real_mode,
     exit_code,
+    last_words,
     slice_start,
     preempted,
     calls,

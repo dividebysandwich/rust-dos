@@ -37,7 +37,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 236;
+const WIN32_VERSION: u16 = 237;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -1711,6 +1711,7 @@ mod tests {
         (232, 0xA297_0BB8_A398_08A9), // the buffer a flip takes off the screen
         (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
         (236, 0x68A8_1B37_7121_5CFF), // the threads waiting for a critical section: their order, turns lent
+        (237, 0xAB5F_D1E6_41F4_98FB), // why programs ended, for the text screen
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

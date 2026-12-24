@@ -890,6 +890,8 @@ enum Step {
     Print,
     /// Show a window.
     Window,
+    /// Show a window and set a full-screen DirectDraw mode for it.
+    FullScreen,
     /// Make a DirectDraw surface in video memory, without a window.
     Surface,
     /// Load a 16-bit DLL through the flat thunks' LoadLibrary16, which
@@ -919,7 +921,7 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
         let text = match step {
             Step::Run(name) | Step::RunHidden(name) => name,
             Step::Print => TOOL_TEXT,
-            Step::Window => "STATIC",
+            Step::Window | Step::FullScreen => "STATIC",
             Step::LoadLibrary16 => "KEYBOARD",
             _ => continue,
         };
@@ -942,7 +944,8 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
     // Only for the steps that need them, as USER32 changes how Windows
     // treats a program.
     let mut dlls = vec![kernel32];
-    if (steps.iter()).any(|s| matches!(s, Step::Window | Step::Surface)) {
+    let needs = |s: &Step| matches!(s, Step::Window | Step::FullScreen | Step::Surface);
+    if steps.iter().any(needs) {
         dlls.extend([("USER32.DLL", &["CreateWindowExA"][..]), DDRAW]);
     }
     let (mut image, _) = program(&dlls, &d, |a, l| {
@@ -970,12 +973,20 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
                     c.api(a, l, 7, &args)?;
                 }
                 Step::LoadLibrary16 => c.api(a, l, 8, &[Arg::At(at(i))])?,
-                Step::Window => {
+                Step::Window | Step::FullScreen => {
                     let mut args = [Arg::I(0); 12];
                     args[1] = Arg::At(at(i));
                     args[3] = Arg::I(WS_POPUP | WS_VISIBLE);
                     (args[6], args[7], args[10]) = (Arg::I(64), Arg::I(64), Arg::I(BASE));
                     c.api(a, l, 9, &args)?;
+                    if matches!(step, Step::FullScreen) {
+                        a.mov(dword_ptr(l.at(HWND)), eax)?;
+                        c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+                        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+                        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+                        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+                        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                    }
                 }
                 Step::Surface => {
                     c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
@@ -1019,7 +1030,9 @@ fn screens(cpu: &mut Cpu) -> Vec<&'static str> {
 /// the program that ran it ends at once. Without windows, the desktop
 /// stays only for a GUI program that no console was opened after, or for
 /// a surface in video memory, and it leaves for a failing program's
-/// message, also when that has a task in the Win16 process.
+/// message, also when that has a task in the Win16 process. With another
+/// program's desktop, a window or a full-screen mode on the screen, the
+/// message is there once the session has ended.
 #[test]
 fn the_desktop_waits_for_consoles_and_dos_programs() {
     use Step::*;
@@ -1054,7 +1067,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
     // screen when it has ended.
     type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
     let (text, desktop) = ("vga", "banshee");
-    let cases: [Case; 21] = [
+    let cases: [Case; 23] = [
         (
             "long_child",
             CONSOLE,
@@ -1187,7 +1200,21 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             GUI,
             &[Sleep(1200), Run("FAIL.EXE"), Sleep(100)],
             &[text, desktop],
-            "",
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_with_window",
+            GUI,
+            &[Window, Fail],
+            &[text, desktop],
+            "T.EXE ended",
+        ),
+        (
+            "failing_full_screen",
+            GUI,
+            &[FullScreen, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
         ),
         (
             "failing_with_win16_task",
