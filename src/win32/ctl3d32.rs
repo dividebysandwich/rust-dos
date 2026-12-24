@@ -185,9 +185,7 @@ fn kind(cpu: &mut Cpu, hwnd: u32) -> u32 {
         EDITS
     } else if class::is_class(state, hwnd, "ListBox") {
         LISTBOXES
-    } else if !class::is_class(state, hwnd, "Static") {
-        0
-    } else if style & SS_TYPE == SS_ICON {
+    } else if !class::is_class(state, hwnd, "Static") || style & SS_TYPE == SS_ICON {
         0
     } else if (SS_BLACKRECT..=SS_WHITEFRAME).contains(&(style & SS_TYPE)) {
         STATIC_FRAMES
