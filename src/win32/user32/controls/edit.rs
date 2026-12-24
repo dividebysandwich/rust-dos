@@ -3101,6 +3101,14 @@ pub fn event_mask(cpu: &mut Cpu, hwnd: u32) -> u32 {
         .map_or(0, |w| (w.control.edit.flags >> EF_ENM_SHIFT) & ENM_KEPT)
 }
 
+/// Whether the edit `hwnd` draws its border itself, which its window's
+/// style then doesn't have.
+pub fn draws_border(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu)
+        .window(hwnd)
+        .is_some_and(|w| w.control.edit.style & WS_BORDER != 0)
+}
+
 /// Whether the edit `hwnd` has no text.
 pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
     user(cpu)

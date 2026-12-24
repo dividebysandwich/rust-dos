@@ -18,6 +18,7 @@ use super::comctl32::gfx::{self, COLOR_BTNFACE, COLOR_BTNTEXT};
 use super::gdi32::Rect;
 use super::stubs::{self, Api, Conv, Dll};
 use super::task::{self, Next, Task};
+use super::user32::controls::edit;
 use super::user32::{self, class, defwnd, message, paint, window};
 use crate::cpu::Cpu;
 
@@ -364,13 +365,15 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The window procedure of a control with the look.
 fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let mine = match kind(cpu, args[0]) {
+    let kind = kind(cpu, args[0]);
+    let mine = match kind {
         STATIC_FRAMES => args[1] == WM_PAINT,
         EDITS | LISTBOXES => {
             if args[1] == WM_SHOWWINDOW && args[2] == 0 {
                 erase_outside(cpu, args[0]);
             }
-            args[1] == WM_NCPAINT
+            // An edit control draws its border itself, in WM_PAINT.
+            args[1] == WM_NCPAINT || kind == EDITS && args[1] == WM_PAINT
         }
         _ => false,
     };
@@ -414,7 +417,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         },
         (DIALOG, _) if value != 0 => Next::Done(value),
         (DIALOG, _) => Next::Done(ctl_color_ex(cpu, &args[1..]).unwrap_or(0)),
-        (_, 0) if msg == WM_PAINT => {
+        (_, 0) if msg == WM_PAINT && kind(cpu, hwnd) == STATIC_FRAMES => {
             draw_static(cpu, hwnd);
             Next::Done(0)
         }
@@ -438,9 +441,10 @@ const HIGHLIGHT: u32 = gfx::COLOR_BTNHIGHLIGHT;
 /// The control's rectangle in its parent's client area, a pixel wider on
 /// each side, and the parent. None without a border.
 fn around(cpu: &mut Cpu, hwnd: u32) -> Option<(u32, Rect)> {
+    let own = edit::draws_border(cpu, hwnd);
     let state = user32::user(cpu);
     let w = state.window(hwnd)?;
-    if w.style & WS_BORDER == 0 || !window::is_child_style(w.style) {
+    if w.style & WS_BORDER == 0 && !own || !window::is_child_style(w.style) {
         return None;
     }
     let parent = w.parent;
