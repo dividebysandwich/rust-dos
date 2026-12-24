@@ -24,6 +24,20 @@ black after its licence screens (#5183).
   section in loops for two seconds while the main thread spins. The third
   one doesn't sleep in the first pair. The entries of each are counted:
   `few` is 20 or fewer.
+- `two waiters of priorities`: two threads wait that enter and leave
+  without a pause. The main thread leaves, and looks how many have been in.
+- `leaves and enters again`: a thread that leaves the section while one of
+  priority 0 waits enters it again at once.
+- `suspended waiter ... resumed, then the main thread enters`: the section
+  is left while its only waiting thread is suspended. The main thread
+  resumes that one and enters right after.
+- `waiter suspended right after the leave`: before it has run.
+- `three waiters`: one or two are suspended at the leave and resumed while
+  the next one holds the section. Three rounds.
+- `threads that come back`: three threads enter again and again. Each
+  entry looks for another thread that has come before and still waits.
+- `another process`: a program suspends and resumes the main thread of
+  another one, which waits for that one's own section.
 
 It writes `C:\PRB\PRB.TXT`. `build.sh` builds `CRITSEC.EXE` with MinGW's
 compiler, without a C runtime.
@@ -36,23 +50,47 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
 
 ## Results
 
-- The threads get in in the order they came, whatever their priorities
-  and the order they were made in: 50 of 50 times.
+- Threads that wait get in in the order they came, whatever their
+  priorities and the order they were made in: 50 of 50 times.
 - A thread of a higher priority than the one that leaves is in before
   LeaveCriticalSection returns, 20 of 20 times each for priorities 1, 2
   and 15 above a main thread of 0. One of the same or a lower priority
-  never is.
+  isn't.
+- With two such threads waiting, both are through before
+  LeaveCriticalSection returns, 20 of 20 times for each pair of
+  priorities.
+- A higher priority of a thread further back doesn't count: behind a first
+  one of priority 0 or -1, threads of 1, 2 and 15 didn't make it run
+  before LeaveCriticalSection returned, but for 1 of 100 times.
 - A suspended thread doesn't get the section: the next one that waits, or
-  a thread that comes to it later, gets in. The suspended one gets in once
-  it is resumed and the section is free. One that was suspended and resumed
-  before the section was left keeps its place.
+  a thread that comes to it later, gets in. Once it is resumed, the
+  suspended one comes to the section again: it gets in if that is free, and
+  is behind the threads that wait otherwise. The main thread, entering
+  right after ResumeThread, was in before it 20 of 20 times, and with a
+  resumed thread of a higher priority, which runs at once, never. The same
+  goes for one that another process resumes.
+- Only the leave counts for that. A thread that was suspended and resumed
+  before the leave, or that is suspended behind the one that gets in, keeps
+  its place.
+- A thread that got the section at the leave has it, even if it is
+  suspended before it runs: no other thread got in.
 - Leaving a section that the thread is in twice lets nobody in. The second
   leave does.
-- No thread is kept out in any of the four crowds.
+- No thread is kept out in any of the crowds.
+- A thread that leaves the section and enters it again can get it back
+  before those that wait. One of priority 2 that had been asleep did, 50 of
+  50 times, and one of priority -1, 0 or 1 didn't. In the crowds of threads
+  that come back, a waiting thread was passed over in 6,550 of 7,074
+  entries at equal priorities.
 
-The built-in Windows' log, `results-rust-dos.txt`, is the same but for the
-numbers of entries. Those depend on the machine's speed, and on what a
-thread does that enters again right after it left: here the waiting thread
-always gets the section, while on Windows 98 SE the one that left can take
-it back (#5012). The third thread of the last crowd got in 3,406 times
-here and 3,126,015 times there.
+In 2 of the 15 rounds of `three waiters`, the count of the threads that
+got in is 4 or 5, and their order is missing. Why isn't known. The other
+rounds of the same cases agree with each other.
+
+## The built-in Windows
+
+`results-rust-dos.txt` is its log. It differs from Windows 98 SE's in one
+thing: a thread that leaves the section and enters it again never gets it
+back before one that waits (#5012). So the case with priority 2 gives 50,
+no thread that waits is passed over, and the numbers of entries are
+smaller, by far where a thread enters without a pause.

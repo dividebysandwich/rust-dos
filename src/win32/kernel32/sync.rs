@@ -8,7 +8,7 @@ use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::call::{self, Call};
 use crate::win32::object::{self, Kind};
-use crate::win32::thread::{self, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
+use crate::win32::thread::{self, Thread, WAIT_IO_COMPLETION, WAIT_TIMEOUT, Wait};
 use crate::win32::{TRAP, Win32, process, with_process};
 
 const INFINITE: u32 = 0xFFFF_FFFF;
@@ -734,10 +734,12 @@ fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '
 /// back again and again: the one that reads NHL 2000's title film from the
 /// disc (#5183).
 ///
-/// A suspended thread is passed over. With no other waiting, or none
-/// waiting yet because one was switched out between its count and its
-/// trap, the hand-over is kept for the first to reach its trap
-/// (`critical_section_wait`) or to be resumed (`section_for_resumed`).
+/// A suspended thread that came before it loses its place: once it is
+/// resumed, it comes to the section again, behind the threads that wait
+/// then, or gets in if the section is free. With no other thread waiting,
+/// or none waiting yet because one was switched out between its count and
+/// its trap, the hand-over is kept for the first to reach its trap
+/// (`critical_section_wait`).
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -746,80 +748,49 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     }
     let win32 = &mut cpu.bus.win32;
     let p = win32.running;
-    let threads = &win32.processes[p].threads;
-    let next = waiters(win32, object)
-        .filter(|&(t, _)| threads[t].suspended == 0)
-        .min_by_key(|&(_, place)| place);
-    let Some((t, _)) = next else {
-        cpu.bus
-            .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
+    while let Some((t, _)) = waiters(win32, object).min_by_key(|&(_, place)| place) {
+        let threads = &mut win32.processes[p].threads;
+        leave_line(threads, object, t);
+        if threads[t].suspended > 0 {
+            thread::call_again(win32, (p, t));
+            continue;
+        }
+        let tib = threads[t].tib;
+        thread::end_wait(win32, (p, t), 0);
+        cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
+        cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
+        cpu.set_eax(0);
+        if thread::give_way_to_higher(cpu) {
+            return None;
+        }
         return Some(0);
-    };
-    hand_over(cpu, object, (p, t));
-    cpu.set_eax(0);
-    if thread::give_way_to_higher(cpu) {
-        return None;
     }
+    cpu.bus
+        .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
     Some(0)
 }
 
-/// End the wait of the thread `at` for the section `object`, which it owns
-/// now. The object is in its process's memory, which isn't the running
-/// one's when ResumeThread was called from another process.
-fn hand_over(cpu: &mut Cpu, object: u32, at: (usize, usize)) {
-    let win32 = &mut cpu.bus.win32;
-    let threads = &mut win32.processes[at.0].threads;
-    let place = threads[at.1].wait.as_ref().map_or(0, |w| *w.place);
-    // Those behind it move up, so the places stay small and repeat where
-    // the threads' waits do, which an idle proof compares
-    // (`thread::Rotation`). The waits of a state from before `place` all
-    // have place 0: until the last of those has got in, nobody moves up,
-    // so that no thread that came later gets among them.
-    let shared = threads.iter().enumerate().any(|(t, thread)| {
-        let wait = thread.wait.as_ref().filter(|w| w.section == object);
-        t != at.1 && wait.is_some_and(|w| *w.place == place)
-    });
-    for thread in threads.iter_mut().filter(|_| !shared) {
-        if let Some(wait) = thread.wait.as_mut().filter(|w| w.section == object)
-            && *wait.place > place
-        {
-            *wait.place -= 1;
-        }
+/// The thread `t` leaves the line for the section `object`, and those
+/// behind it move up, so the places stay small and repeat where the
+/// threads' waits do, which an idle proof compares (`thread::Rotation`).
+/// The waits of a state from before `place` all have place 0: until the
+/// last of those has got in, nobody moves up, so that no thread that came
+/// later gets among them.
+fn leave_line(threads: &mut [Thread], object: u32, t: usize) {
+    let mut places: Vec<(usize, &mut u32)> = (threads.iter_mut().enumerate())
+        .filter_map(|(u, thread)| {
+            let wait = thread.wait.as_mut().filter(|w| w.section == object)?;
+            Some((u, &mut *wait.place))
+        })
+        .collect();
+    let Some(place) = places.iter().find(|(u, _)| *u == t).map(|(_, place)| **place) else {
+        return;
+    };
+    if places.iter().any(|(u, other)| *u != t && **other == place) {
+        return;
     }
-    let tib = threads[at.1].tib;
-    thread::end_wait(win32, at, 0);
-    write_section(cpu, at.0, object, OWNER, tib);
-    write_section(cpu, at.0, object, RECURSION, 1);
-}
-
-/// Write a field of the section object `object` of the process `p`, which
-/// may not be the running one, without a page fault.
-fn write_section(cpu: &mut Cpu, p: usize, object: u32, field: u32, value: u32) {
-    let memory = std::mem::take(&mut cpu.bus.win32.processes[p].memory);
-    memory.write_32(&mut cpu.bus, object.wrapping_add(field), value);
-    cpu.bus.win32.processes[p].memory = memory;
-}
-
-/// ResumeThread made the thread `at` run again: if it waits for a section
-/// that was left while it was suspended and that no other thread took, it
-/// gets it (`critical_section_wake`). The thread can be another process's,
-/// so this reads that one's memory, and without a page fault, since the
-/// thread's count is already lowered.
-pub(super) fn section_for_resumed(cpu: &mut Cpu, at: (usize, usize)) {
-    let wait = cpu.bus.win32.processes[at.0].threads[at.1].wait.as_ref();
-    let Some(object) = wait.map(|w| w.section).filter(|&section| section != 0) else {
-        return;
-    };
-    let memory = &cpu.bus.win32.processes[at.0].memory;
-    let kind = memory.read_32(&cpu.bus, object);
-    let handovers = memory.read_32(&cpu.bus, object.wrapping_add(HANDOVERS));
-    let (Some(kind), Some(handovers)) = (kind, handovers) else {
-        return;
-    };
-    // The sections of old states have no such object (below).
-    if kind as u8 == SECTION_TYPE && handovers != 0 {
-        write_section(cpu, at.0, object, HANDOVERS, handovers - 1);
-        hand_over(cpu, object, at);
+    for (_, other) in places.iter_mut().filter(|(_, other)| **other > place) {
+        **other -= 1;
     }
 }
 

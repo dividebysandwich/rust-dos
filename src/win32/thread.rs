@@ -667,8 +667,7 @@ fn next_where(win32: &Win32, after: Option<At>, pick: impl Fn(At) -> bool) -> Op
 pub fn reschedule(cpu: &mut Cpu) {
     let ctx = Context::of(cpu);
     save(cpu, ctx);
-    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
-        run(cpu, at, used);
+    if resume_preempted(cpu) {
         return;
     }
     let win32 = &cpu.bus.win32;
@@ -751,8 +750,7 @@ pub fn yield_turn(cpu: &mut Cpu) -> bool {
 /// Run the first thread that can run, or else the idle loop, with nothing
 /// running to save (its process ended).
 pub fn run_next(cpu: &mut Cpu) {
-    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
-        run(cpu, at, used);
+    if resume_preempted(cpu) {
         return;
     }
     match next_ready(&cpu.bus.win32, None) {
@@ -792,6 +790,30 @@ fn take_preempted(win32: &mut Win32, pick: impl Fn(&Win32, At) -> bool) -> Optio
         }
     }
     None
+}
+
+/// The running thread stopped: the thread it or an earlier one took the
+/// processor from goes on (`take_preempted`), and true. A ready thread of
+/// a higher priority than that one runs before it, as on Windows 98 SE: of
+/// two that wait for a critical section, both of a higher priority than
+/// the thread that leaves it, the first lets the second in, and both are
+/// done before the third goes on
+/// (`fixtures/probe-critical-section-waiters`).
+fn resume_preempted(cpu: &mut Cpu) -> bool {
+    let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) else {
+        return false;
+    };
+    let win32 = &mut cpu.bus.win32;
+    let thread = &win32.processes[at.0].threads[at.1];
+    let (id, priority) = (thread.id, thread.priority);
+    match higher(win32, priority).filter(|&next| Some(next) != current(win32)) {
+        Some(next) => {
+            win32.preempted.push((id, used));
+            enter(cpu, next);
+        }
+        None => run(cpu, at, used),
+    }
+    true
 }
 
 /// Run the idle loop, in the running process: no thread runs.
@@ -1287,6 +1309,16 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
     thread.ctx.gpr[EAX] = result;
     for id in wait.objects {
         win32.objects.release(id);
+    }
+}
+
+/// End the wait of the thread `at` so that it makes the call that waits
+/// again when it goes on: its trap runs once more.
+pub fn call_again(win32: &mut Win32, (p, t): At) {
+    let thread = &mut win32.processes[p].threads[t];
+    if thread.wait.is_some() {
+        thread.ctx.eip = thread.ctx.eip.wrapping_sub(super::TRAP_LEN);
+        end_wait(win32, (p, t), 0);
     }
 }
 
