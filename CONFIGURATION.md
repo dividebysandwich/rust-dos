@@ -4266,6 +4266,26 @@ them back afterwards. An install on a disk image appears only while
 that image is C:. A deterministic run (`--deterministic`) neither opens
 the window after a setup nor remembers the install.
 
+#### Installing from a file
+
+*+ Install a game from an installer file* on the Games page installs a
+game that comes with no CD, from a `.EXE`, `.COM` or `.BAT` file on your
+computer. It asks for the game's name and an empty folder to install
+into, makes the profile and that folder, and runs the installer. Once
+that has ended, it asks which of the programs installed starts the game.
+The profile has:
+
+- the folder to install into as C:, without `overlay=true`, so the game
+  and its saves are in that folder, and **R** on the Games page leaves
+  them there;
+- the installer's folder as D:, with what is written there kept in
+  `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
+  doesn't start when that folder is gone: remove the `D=` line and
+  `[launch]`'s `installer=` before you delete it;
+- for a Windows installer, a Voodoo3, a Pentium II with 128 MB and the
+  built-in Windows 98 SE. A DOS game keeps the settings of your
+  configuration.
+
 #### Unpacking the installer
 
 An `[install]` section unpacks the game from its installer's archives
@@ -6691,6 +6711,15 @@ Right pick another installer among the programs on the first disc that
 may be one (the one `AUTORUN.INF` opens, `SETUP.EXE`, `INSTALL.EXE` and
 the like), as `--installer` does, and where the almanac has several
 games of the name, the window lists them to pick one, as `--slug` does.
+
+A profile that only runs the installer, as the game's program isn't
+known, is finished in the settings window. When the installer has ended
+and the game's settings are taken back, the window lists the programs on
+the game's C:, those its Start Menu shortcuts start or, without any, its
+program files, and puts the one picked in a `[launch]` in place of the
+installer's commands. It doesn't open by itself with
+[`open_games_after_setup`](#emulator) off. Enter on the game on the
+Games page shows the list again, where **I** runs the installer.
 
 **Collections in the eXo layout.** The `exo-layout` profile (`exo` is
 another name for it) works on a popular folder layout for game

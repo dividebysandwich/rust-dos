@@ -721,6 +721,18 @@ const FROM_ALMANAC: &str =
 /// mistake, stays, and so do commands that start the game in a way of
 /// their own.
 pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
+    put_launch(text, launch, true)
+}
+
+/// The profile `text`, which only runs the installer (`installer_only`),
+/// with `launch`, the program the player picked after the install, as
+/// `with_launch` puts it there. The section is the player's: no fetch
+/// from the almanac replaces it.
+pub fn finish_install(text: &str, launch: &Launch) -> LaunchFit {
+    put_launch(text, launch, false)
+}
+
+fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
     let mut launch = launch.clone();
     let fetched = without_fetched_launch(text);
     let text = match &fetched {
@@ -771,7 +783,10 @@ pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
     }
     let section = launch.to_section();
     let (header, rest) = section.split_once('\n').unwrap_or((&section, ""));
-    out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest));
+    match from_almanac {
+        true => out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest)),
+        false => out.push_str(&section),
+    }
     LaunchFit::Added(out)
 }
 
@@ -1607,6 +1622,18 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
     let text = crate::games::with_uuid(&text(game, &game_section(game, own), &drives));
     let text = crate::config::output_text(path.parent().unwrap_or(Path::new(".")), text);
     File { path, text }
+}
+
+/// The text of a profile that installs from a file (installer_game.rs):
+/// C: is `folder`, D: the installer's folder `beside`, whose changes go to
+/// `changes`. C: has no overlay: the player chose where the game goes.
+pub fn installer_file_text(game: &Game, folder: &Path, beside: &Path, changes: &Path) -> String {
+    let path = |p: &Path| crate::mount::quote(&p.display().to_string());
+    let drives = [
+        ("C".to_string(), path(folder)),
+        ("D".to_string(), format!("{} -overlay {}", path(beside), path(changes))),
+    ];
+    text(game, &game_section(game, about(game)), &drives)
 }
 
 /// The file of the `package` profile: `rust-dos.conf` in `game_dir`,

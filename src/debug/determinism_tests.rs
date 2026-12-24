@@ -1584,7 +1584,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("IDE", "the IDE channels are a booted system's"),
     ("FDC", "the floppy disk controller is a booted system's"),
     ("SHRD", "shared disks are a booted system's"),
-    ("SBHS", "the SB 2.0's and SB Pro's high-speed mode: the machine's AWE32 has none"),
+    ("SBHS", "a high-speed command's transfer (90h, 91h, 98h, 99h), which the program doesn't start"),
     ("PNP", "the ISA Plug and Play card is a ViBRA16C: the machine's card is an AWE32"),
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),

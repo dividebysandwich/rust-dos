@@ -72,6 +72,7 @@ pub mod ide;
 pub mod idle;
 pub mod import;
 pub mod install;
+pub mod installer_game;
 pub mod launch;
 pub mod make_config;
 pub use rust_dos_gus as gus;

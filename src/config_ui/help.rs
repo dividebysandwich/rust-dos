@@ -509,6 +509,7 @@ impl Pick {
             Pick::Sc55Roms => "sc55-roms",
             Pick::ImportGame => "import",
             Pick::DiscFolder => "disc-game",
+            Pick::InstallerFile | Pick::InstallFolder => "installer-game",
             Pick::ImagePath => "new-image",
             Pick::AchievementsArchive => "achievements-archive",
             Pick::Manual => "manuals",
