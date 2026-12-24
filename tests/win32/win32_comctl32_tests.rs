@@ -4123,7 +4123,7 @@ fn a_focused_button_of_a_sheets_page_is_a_default_one() {
         call("GetFocus", &[]),
         send(3, WM_GETDLGCODE, I(0), I(0)),
         send(4, WM_GETDLGCODE, I(0), I(0)),
-        send(1, DM_GETDEFID, I(0), I(0)),
+        send(2, DM_GETDEFID, I(0), I(0)),
         send(1, PSM_SETCURSEL, I(1), I(0)),
         send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
         call("GetDlgItem", &[Res(10), I(EDIT)]),

@@ -2026,6 +2026,12 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     if i.flags & DF_END != 0 {
                         return Next::Done(0);
                     }
+                    // A property sheet's page answers with the sheet's
+                    // (fixtures/probe-dialog-default-button, sheet.c).
+                    let parent = parent_of(user(cpu), hwnd);
+                    if crate::win32::comctl32::propsheet::is_sheet(cpu, parent) {
+                        return send(cpu, parent, DM_GETDEFID, 0, 0, 399);
+                    }
                     if i.result != 0 {
                         return Next::Done(make_long(i.result as i32, DC_HASDEFID as i32));
                     }
