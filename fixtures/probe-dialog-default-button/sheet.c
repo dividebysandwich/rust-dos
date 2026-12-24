@@ -1,7 +1,8 @@
 /* What Enter does on a page of a wizard and of a property sheet on Windows
  * 98 SE, for each kind of control that has the focus, and which button has
  * the default one's look when the page opens. PackageForTheWeb's setups
- * have a wizard page with a read-only rich edit control. */
+ * have a wizard page with a read-only rich edit control. Then the same
+ * after the focus moves to another control or another page. */
 #include <windows.h>
 #include <commctrl.h>
 #include <string.h>
@@ -55,12 +56,17 @@ static BOOL CALLBACK each(HWND w, LPARAM lp)
 
 static void look(HWND page, const char *when)
 {
-    char b[300];
+    char b[300], c[40];
     DWORD d = SendMessageA(page, DM_GETDEFID, 0, 0);
     DWORD s = SendMessageA(GetParent(page), DM_GETDEFID, 0, 0);
     wsprintfA(b, "  %s: focus %04X, DM_GETDEFID page %04X:%04X, sheet %04X:%04X, default look", when,
               GetFocus() ? GetDlgCtrlID(GetFocus()) : 0, HIWORD(d), LOWORD(d), HIWORD(s), LOWORD(s));
     EnumChildWindows(GetParent(page), each, (LPARAM)b);
+    GetClassNameA(GetFocus(), c, sizeof c);
+    if (!lstrcmpiA(c, "Edit")) {
+        d = SendMessageA(GetFocus(), EM_GETSEL, 0, 0);
+        wsprintfA(b + lstrlenA(b), ", selected %d to %d", LOWORD(d), HIWORD(d));
+    }
     say("%s", b);
 }
 
@@ -98,6 +104,103 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             KillTimer(w, 1);
             look(w, "after Enter");
             PostMessageA(GetParent(w), PSM_PRESSBUTTON, PSBTN_CANCEL, 0);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* Sheets with two pages, or two controls on one: the kinds of the controls
+ * (-1 for none), and what happens before Enter: 2 and 1 show that page,
+ * C clicks the second page's tab, F gives the tabs the focus, R presses
+ * Right, O gives OK the focus, T presses Tab, E Enter. */
+static const struct {
+    int wizard, page1[2], page2[2];
+    const char *keys;
+} moves[] = {
+    {0, {0, -1}, {3, -1}, "2E1E"},  {0, {0, -1}, {3, -1}, "CE"},
+    {0, {0, -1}, {0, -1}, "2E1E"},  {0, {0, -1}, {1, -1}, "2E1E"},
+    {0, {1, -1}, {3, -1}, "2E1E"},  {0, {3, -1}, {0, -1}, "2E1E"},
+    {0, {3, -1}, {1, -1}, "2E1E"},  {0, {3, -1}, {0, -1}, "CTE"},
+    {0, {0, -1}, {11, -1}, "2E"},   {0, {3, -1}, {11, -1}, "2E"},
+    {0, {0, 3}, {-1, -1}, "TETE"},  {0, {1, 3}, {-1, -1}, "TETE"},
+    {0, {3, 0}, {-1, -1}, "TETE"},  {0, {3, 1}, {-1, -1}, "TETE"},
+    {0, {0, 0}, {-1, -1}, "TETE"},  {0, {0, 3}, {3, -1}, "T2E1E"},
+    {0, {0, -1}, {3, -1}, "FRE"},   {0, {3, -1}, {0, -1}, "FRE"},
+    {0, {0, -1}, {0, -1}, "FRTE"},  {0, {3, -1}, {1, -1}, "FRTE"},
+    {0, {0, -1}, {3, -1}, "FCE"},   {0, {3, -1}, {0, -1}, "FCE"},
+    {0, {0, -1}, {3, -1}, "O2E"},   {0, {3, -1}, {0, -1}, "O2E"},
+    {0, {0, -1}, {3, -1}, "F2E"},   {0, {3, -1}, {0, -1}, "OCE"},
+    {1, {0, -1}, {3, -1}, "2E1E"},  {1, {3, -1}, {0, -1}, "2E1E"},
+    {1, {3, 0}, {-1, -1}, "TETE"},  {1, {1, 3}, {-1, -1}, "TETE"},
+};
+static int move, pages;
+
+static void press(BYTE key)
+{
+    keybd_event(key, 0, 0, 0);
+    keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+}
+
+static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    HWND sheet = GetParent(w), tab;
+    int page = GetWindowLongA(w, DWL_USER);
+    char key[2] = {0, 0};
+    RECT r;
+    switch (m) {
+    case WM_INITDIALOG:
+        page = ((PROPSHEETPAGEA *)lp)->lParam;
+        SetWindowLongA(w, DWL_USER, page);
+        if (page == 1) {
+            step = 0;
+            SetTimer(w, 1, 400, NULL);
+        }
+        return TRUE;
+    case WM_COMMAND:
+        if (HIWORD(wp) < 2)
+            say("  page %d gets WM_COMMAND %04X, %d", page, LOWORD(wp), HIWORD(wp));
+        return TRUE;
+    case WM_NOTIFY:
+        switch (((NMHDR *)lp)->code) {
+        case PSN_WIZFINISH: say("  PSN_WIZFINISH to %d", page); break;
+        case PSN_WIZNEXT: say("  PSN_WIZNEXT to %d", page); break;
+        case PSN_WIZBACK: say("  PSN_WIZBACK to %d", page); break;
+        case PSN_APPLY: say("  PSN_APPLY to %d", page); break;
+        case PSN_SETACTIVE:
+            if (moves[move].wizard)
+                PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_FINISH);
+            return FALSE;
+        default: return FALSE;
+        }
+        SetWindowLongA(w, DWL_MSGRESULT, moves[move].keys[step] ? -1 : 0);
+        return TRUE;
+    case WM_TIMER:
+        if (step == 0)
+            strcpy(key, " ");
+        else
+            key[0] = moves[move].keys[step - 1];
+        look((HWND)SendMessageA(sheet, PSM_GETCURRENTPAGEHWND, 0, 0), step ? key : "open");
+        key[0] = moves[move].keys[step];
+        if (key[0])
+            step++;
+        switch (key[0]) {
+        case 'E': press(VK_RETURN); break;
+        case 'T': press(VK_TAB); break;
+        case 'R': press(VK_RIGHT); break;
+        case 'F': SetFocus((HWND)SendMessageA(sheet, PSM_GETTABCONTROL, 0, 0)); break;
+        case 'O': SetFocus(GetDlgItem(sheet, IDOK)); break;
+        case '1':
+        case '2': PostMessageA(sheet, PSM_SETCURSEL, key[0] - '1', 0); break;
+        case 'C':
+            tab = (HWND)SendMessageA(sheet, PSM_GETTABCONTROL, 0, 0);
+            SendMessageA(tab, TCM_GETITEMRECT, 1, (LPARAM)&r);
+            PostMessageA(tab, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(r.left + 5, r.top + 5));
+            PostMessageA(tab, WM_LBUTTONUP, 0, MAKELPARAM(r.left + 5, r.top + 5));
+            break;
+        default:
+            KillTimer(w, 1);
+            PostMessageA(sheet, PSM_PRESSBUTTON, PSBTN_CANCEL, 0);
         }
         return TRUE;
     }
@@ -154,6 +257,71 @@ static void run(void)
     PropertySheetA(&head);
 }
 
+/* The template of a page with the controls of the kinds in `k`. */
+static DLGTEMPLATE *template(DWORD *mem, const int *k, int id)
+{
+    DLGTEMPLATE *t = (DLGTEMPLATE *)mem;
+    WORD *p = (WORD *)(t + 1);
+    int i;
+    t->style = WS_CHILD | WS_DISABLED | WS_CAPTION;
+    t->cx = 180;
+    t->cy = 100;
+    *p++ = 0;
+    *p++ = 0;
+    p = text(p, "page");
+    for (i = 0; i < 2 && k[i] >= 0; i++) {
+        DLGITEMTEMPLATE *c = (DLGITEMTEMPLATE *)(((DWORD)p + 3) & ~3);
+        c->style = kinds[k[i]].style;
+        c->x = 10;
+        c->y = 10 + 45 * i;
+        c->cx = 100;
+        c->cy = 40;
+        c->id = id + i;
+        p = text((WORD *)(c + 1), kinds[k[i]].cls);
+        p = text(p, "x");
+        *p++ = 0;
+        t->cdit++;
+    }
+    return t;
+}
+
+static void run_move(void)
+{
+    static DWORD mem[2][256];
+    PROPSHEETPAGEA page[2];
+    PROPSHEETHEADERA head;
+    const int *k[2];
+    char b[200];
+    int i, j;
+    k[0] = moves[move].page1;
+    k[1] = moves[move].page2;
+    memset(mem, 0, sizeof mem);
+    memset(page, 0, sizeof page);
+    strcpy(b, moves[move].wizard ? "wizard" : "property sheet");
+    for (pages = i = 0; i < 2 && k[i][0] >= 0; i++, pages++) {
+        page[i].dwSize = sizeof page[i];
+        page[i].dwFlags = PSP_DLGINDIRECT;
+        page[i].hInstance = GetModuleHandleA(NULL);
+        page[i].pResource = template(mem[i], k[i], 0x55 + 16 * i);
+        page[i].pfnDlgProc = (DLGPROC)move_proc;
+        page[i].lParam = i + 1;
+        strcat(b, i ? "; page 2:" : "; page 1:");
+        for (j = 0; j < 2 && k[i][j] >= 0; j++) {
+            strcat(b, j ? " and " : " ");
+            strcat(b, kinds[k[i][j]].name);
+        }
+    }
+    memset(&head, 0, sizeof head);
+    head.dwSize = 40;
+    head.dwFlags = PSH_PROPSHEETPAGE | (moves[move].wizard ? PSH_WIZARD : 0);
+    head.hInstance = page[0].hInstance;
+    head.pszCaption = "sheet";
+    head.nPages = pages;
+    head.ppsp = page;
+    say("%s; %s", b, moves[move].keys);
+    PropertySheetA(&head);
+}
+
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
 {
     (void)a, (void)b, (void)c, (void)d;
@@ -168,6 +336,8 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
     for (wizard = 1; wizard >= 0; wizard--)
         for (kind = 0; kind < (int)(sizeof kinds / sizeof *kinds); kind++)
             run();
+    for (move = 0; move < (int)(sizeof moves / sizeof *moves); move++)
+        run_move();
     say("done");
     CloseHandle(out);
     return 0;

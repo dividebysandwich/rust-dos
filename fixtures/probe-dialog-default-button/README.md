@@ -9,47 +9,61 @@ DM_GETDEFID, then presses a key and logs the WM_COMMAND it makes. The cases
 vary the buttons, what WM_INITDIALOG returns and does with the focus, and
 the control that has the focus, and put a dialog with buttons into another
 one. `sheet.c` does the same with one page of a wizard and of a property
-sheet. `def16.c` has the main cases of `defbtn.c` in a 16-bit program.
+sheet, then with two pages or two controls, moving the focus before Enter.
+`def16.c` has the main cases of `defbtn.c` in a 16-bit program.
 
 ## Results
 
 The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
 built, which expect Windows 4.0 and 3.0, and with the version in the header
-changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
+changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. `sheet`'s log is the
+same with 3.10.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
   focus. If it is a push button, it is the default one from then on, also
   when the template has another default button: every control loses the
-  look, the focused button gets it, and Enter presses it. DM_GETDEFID still
-  gives the template's button, or IDOK.
+  look, the focused button gets it, and Enter presses it. A button in a
+  child dialog without DS_CONTROL keeps the look. DM_GETDEFID still gives
+  the template's button, or IDOK.
 - With the focus on any other control, the template's default button keeps
   the look, and Enter presses it. A check box and an owner-drawn button
   count as other controls.
-- A button that already has the look as it gets the focus loses it, and
-  DM_GETDEFID's button gets it: WM_INITDIALOG gave it the look or sent
-  WM_NEXTDLGCTL, or the button is a default one in a child dialog.
+- In a program that expects Windows 4.0, a button that already has the look
+  as it gets the focus loses it, and DM_GETDEFID's button gets it:
+  WM_INITDIALOG gave it the look or sent WM_NEXTDLGCTL, or the button is a
+  default one in a child dialog.
 - If the button's WM_SETFOCUS moves the focus on, the button gets the look
-  all the same, and Enter presses what DM_GETDEFID names.
+  all the same, and in a program that expects Windows 4.0 Enter presses
+  what DM_GETDEFID names.
 - If WM_INITDIALOG returns FALSE, no look changes, whatever it did with
   SetFocus. WM_NEXTDLGCTL moves the look by itself.
-- A dialog with DS_CONTROL, child or not, doesn't move the focus or a look
-  as it opens, whatever its WM_INITDIALOG returns. A child dialog without
-  DS_CONTROL takes the focus and follows the rules above for its own
-  buttons.
+- In a dialog with DS_CONTROL, child or not, WM_INITDIALOG's TRUE moves no
+  focus and no look. One that isn't a child still gives its first control
+  the focus as it is activated. A child dialog without DS_CONTROL takes the
+  focus and follows the rules above for its own buttons.
 - In a program whose header expects Windows 3.x, 16-bit or 32-bit, a push
   button that gets the focus gets the look and Enter presses it too, but
   the template's default button keeps its look beside it. If the button is
-  in a child dialog, the other buttons lose it as above.
+  in a child dialog with DS_CONTROL, the other buttons lose it as above.
 - In an ordinary dialog, an edit or rich edit control with several lines
   and no ES_WANTRETURN passes Enter on, read-only ones too: the default
   button gets the focus and is pressed. On a page of a wizard or a property
   sheet, Enter in one does nothing.
-- On a page of a property sheet, a push button that has the focus is the
-  sheet's default button. If the template makes it a default push button,
-  it and the sheet's OK both have the look, the sheet's DM_GETDEFID gives
-  OK, and Enter presses the page's button. A wizard gives its own default
-  button the focus when the page has only a push button or a static
-  control.
+- A property sheet gives the page's first control with a tab stop the focus
+  as it opens, as another page is shown and as a page refuses PSN_APPLY, or
+  the tabs if the page has none. An edit control's text is selected. If the
+  control is a plain push button, it becomes the sheet's default button,
+  otherwise OK does. When the default button changes, all others lose its
+  look, those on hidden pages too. So a button that the page's template
+  makes a default one has the look beside OK's, and Enter presses it, until
+  the default button changes once.
+- While the tabs have the focus, a change of the page changes neither the
+  focus nor the default button. Enter then still presses the first page's
+  button, and the page that is shown gets the WM_COMMAND.
+- Tab from the page's default push button to an edit control leaves the
+  button the look, and Enter presses it.
+- A wizard gives its own default button the focus when a page's first
+  control is a push button or the page has only a static control.
 
 The logs named `-rust-dos.txt` are rust-dos's. @RUST@

@@ -4092,40 +4092,76 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
 
 /// The page's push button that gets the focus as a property sheet opens
 /// is a default one. OK keeps its look beside one that the template made a
-/// default button, and loses it to a plain one
+/// default button, and loses it to a plain one, which is the sheet's
+/// default button until another page is shown. Then the focus goes to that
+/// page's edit control and Enter presses OK again
 /// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
 #[test]
 fn a_focused_button_of_a_sheets_page_is_a_default_one() {
     use Arg::*;
-    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PAGES: u32 = PSH_HEADER + 0x100;
+    const TEMPLATES: [u32; 2] = [PSH_HEADER + 0x180, PSH_HEADER + 0x200];
     const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETCURSEL: u32 = 0x0465;
     const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const DM_GETDEFID: u32 = 0x0400;
     const WM_GETDLGCODE: u32 = 0x0087;
     const PUSH: u32 = 0x2020;
     const DEFAULT: u32 = 0x2010;
     const BUTTON: u32 = 0x55;
+    const EDIT: u32 = 0x65;
     const WS_TABSTOP: u32 = 0x0001_0000;
     let calls = [
         call("InitCommonControls", &[]),
         call("PropertySheetA", &[At(PSH_HEADER)]),
         send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
         call("GetDlgItem", &[Res(2), I(BUTTON)]),
-        send(3, WM_GETDLGCODE, I(0), I(0)),
         call("GetDlgItem", &[Res(1), I(1)]),
-        send(5, WM_GETDLGCODE, I(0), I(0)),
+        call("GetFocus", &[]),
+        send(3, WM_GETDLGCODE, I(0), I(0)),
+        send(4, WM_GETDLGCODE, I(0), I(0)),
+        send(1, DM_GETDEFID, I(0), I(0)),
+        send(1, PSM_SETCURSEL, I(1), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("GetDlgItem", &[Res(10), I(EDIT)]),
+        call("GetFocus", &[]),
+        send(3, WM_GETDLGCODE, I(0), I(0)),
+        send(4, WM_GETDLGCODE, I(0), I(0)),
+        send(1, DM_GETDEFID, I(0), I(0)),
     ];
-    for (style, ok) in [(0, PUSH), (1, DEFAULT)] {
+    let base = data_address(&calls);
+    // The style, and on the first page and the second: the codes of the
+    // button and OK, and the default button's id.
+    let cases = [
+        (0, [DEFAULT, PUSH, BUTTON], [PUSH, DEFAULT, 1]),
+        (1, [DEFAULT, DEFAULT, 1], [DEFAULT, DEFAULT, 1]),
+    ];
+    for (style, first, second) in cases {
         let mut d = sheet_data(&calls, PSH_MODELESS);
-        put(&mut d, TEMPLATE + 8, &[1, 0]);
-        let style_bits = WS_CHILD | WS_VISIBLE | WS_TABSTOP | style;
-        put32(&mut d, TEMPLATE + 28, style_bits);
-        put(&mut d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, BUTTON as u8, 0]);
-        put(&mut d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
+        put32(&mut d, PSH_HEADER + 24, 2);
+        put32(&mut d, PSH_HEADER + 32, base + PAGES);
+        let controls = [(BUTTON, 0x80, style), (EDIT, 0x81, 0)];
+        for (i, (id, class, style)) in controls.into_iter().enumerate() {
+            let page = PAGES + 40 * i as u32;
+            for (at, word) in [(0, 40), (4, 1), (12, base + TEMPLATES[i])] {
+                put32(&mut d, page + at, word);
+            }
+            let t = TEMPLATES[i];
+            put32(&mut d, t, WS_CHILD);
+            put(&mut d, t + 8, &[1, 0, 0, 0, 0, 0, 100, 0, 50, 0]);
+            put(&mut d, t + 22, &[b'P', 0, b'g', 0, 0, 0]);
+            put32(&mut d, t + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP | style);
+            put(&mut d, t + 36, &[5, 0, 5, 0, 60, 0, 14, 0, id as u8, 0]);
+            put(&mut d, t + 46, &[0xFF, 0xFF, class, 0, 0, 0, 0, 0]);
+        }
         let (cpu, at) = run(&format!("propsheet_button_{style}"), &d, &calls);
         let r = results(&cpu, at, calls.len());
-        assert_ne!(r[3], 0, "{style}: the page has the button");
-        assert_eq!(r[4], DEFAULT, "{style}: the page's button");
-        assert_eq!(r[6], ok, "{style}: OK");
+        assert_ne!(r[3], 0, "{style}: the first page has the button");
+        assert_eq!(r[5], r[3], "{style}: the button has the focus");
+        assert_eq!([r[6], r[7], r[8] & 0xFFFF], first, "{style}: first page");
+        assert_ne!(r[11], 0, "{style}: the second page has the edit control");
+        assert_eq!(r[12], r[11], "{style}: the edit control has the focus");
+        assert_eq!([r[13], r[14], r[15] & 0xFFFF], second, "{style}: second");
     }
 }
 

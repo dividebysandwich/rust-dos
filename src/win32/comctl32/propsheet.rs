@@ -164,6 +164,8 @@ const DM_SETDEFID: u32 = 0x0401;
 const BM_SETSTYLE: u32 = 0x00F4;
 const DLGC_DEFPUSHBUTTON: u32 = 0x0010;
 const DLGC_UNDEFPUSHBUTTON: u32 = 0x0020;
+const DLGC_HASSETSEL: u32 = 0x0008;
+const EM_SETSEL: u32 = 0x00B1;
 const DWL_MSGRESULT: u32 = 0;
 const DLGC_WANTMESSAGE: u32 = 0x0004;
 const TCM_INSERTITEMA: u32 = 0x1307;
@@ -242,8 +244,9 @@ const T_ISDLG: u16 = 35;
 const T_ISDLG_K: u16 = 36;
 const T_RESULT_LAST: u16 = 37;
 const T_HELP: u16 = 38;
-const T_INIT_FOCUS: u16 = 39;
-const T_INIT_FOCUS_K: u16 = 40;
+const T_PAGE_FOCUS: u16 = 39;
+const T_PAGE_FOCUS_K: u16 = 40;
+const T_LOSE_LOOK: u16 = 41;
 
 /// A page of a sheet.
 #[derive(Clone, Debug, Default)]
@@ -625,6 +628,7 @@ struct Control {
 const BUTTON: Result<u16, &str> = Ok(0x0080);
 const STATIC: Result<u16, &str> = Ok(0x0082);
 const TAB: Result<u16, &str> = Err("SysTabControl32");
+const BS_PUSHBUTTON: u32 = 0x0000;
 const BS_DEFPUSHBUTTON: u32 = 0x0001;
 const SS_SUNKEN: u32 = 0x1000;
 const WS_GROUP: u32 = 0x0002_0000;
@@ -1385,6 +1389,7 @@ fn sc_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
         return sc_step(cpu, &sheet, id, index, skipdir, n + 1);
     }
     let mut ops = show_page(id, index);
+    ops.push(then_op(T_PAGE_FOCUS, &[id]));
     let help = item(cpu, sheet.hwnd, IDHELP);
     let has_help = sheet.pages.get(index as usize).is_some_and(|p| p.has_help);
     ops.push(user(cpu, "EnableWindow", &[help, has_help as u32]));
@@ -1734,9 +1739,8 @@ fn init(cpu: &mut Cpu, hwnd: u32, id: u32) -> Option<u32> {
     }
     s.ops.push(then_op(T_INIT_TABS, &[id]));
     s.ops.push(then_op(T_INIT_LAYOUT, &[id]));
-    s.ops.push(then_op(T_INIT_FOCUS, &[id]));
-    // Wizards set their focus themselves.
-    s.result = (!wizard(&sheet)) as u32;
+    // The sheet sets the focus itself (page_focus, and wizards in show).
+    s.result = 0;
     put(cpu, id, sheet);
     script::run(cpu, PROPSHEET, s)
 }
@@ -1818,45 +1822,70 @@ fn init_end(cpu: &mut Cpu, id: u32) -> Vec<Op> {
     ops
 }
 
-/// The control that a property sheet opens with the focus on, asked
-/// whether it is a push button.
-fn init_focus(cpu: &mut Cpu, id: u32) -> Vec<Op> {
+/// The page's first control with a tab stop, or the tabs, about to get
+/// the focus from a property sheet that shows the page. A sheet does this
+/// as it opens, at each change of the page and when a page refuses
+/// PSN_APPLY, but not while the tabs have the focus
+/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+/// Wizards set their focus themselves.
+fn page_focus(cpu: &mut Cpu, id: u32) -> Vec<Op> {
     let Some(sheet) = get(cpu, id).filter(|sheet| !wizard(sheet)) else {
         return Vec::new();
     };
-    let control = dialog::first_tab_stop(cpu, sheet.hwnd);
-    if control == 0 {
+    let page = page_hwnd(&sheet, sheet.active);
+    let tabs = item(cpu, sheet.hwnd, IDC_TABCONTROL);
+    if page == 0 || user32::input::focus(cpu) == tabs {
         return Vec::new();
     }
+    let control = match dialog::first_tab_stop(cpu, page) {
+        0 => tabs,
+        control => control,
+    };
     vec![
         send(cpu, control, WM_GETDLGCODE, 0, Arg::V(0)),
-        then_op(T_INIT_FOCUS_K, &[id, control]),
+        then_op(T_PAGE_FOCUS_K, &[id, control]),
     ]
 }
 
-/// A push button gets the focus from the sheet, whose WM_INITDIALOG then
-/// returns FALSE: a plain one becomes the default button in OK's place,
-/// and one that the page's template made a default button keeps its look
-/// beside OK's. In a dialog of the program's own, the button would lose
-/// it to OK (fixtures/probe-dialog-default-button, sheet.c and defbtn.c,
-/// on Windows 98 SE). Another control gets the focus from the dialog
-/// manager.
-fn init_focus_button(cpu: &mut Cpu, id: u32, c: &mut Ctx) -> Vec<Op> {
+/// The control gets the focus, and the sheet its default button: a plain
+/// push button that has the focus, or OK. If that is another one than
+/// before, every button loses the default one's look to it. So a button
+/// that the page's template made a default one keeps the look beside OK's
+/// until the default changes.
+fn page_focus_set(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     let (code, control) = (c.last, c.word(1));
     let Some(sheet) = get(cpu, id) else {
         return Vec::new();
     };
-    if code & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) == 0 {
-        return Vec::new();
-    }
-    c.result = 0;
     let mut ops = vec![user(cpu, "SetFocus", &[control])];
-    if code & DLGC_UNDEFPUSHBUTTON != 0 {
-        let button = user32::user(cpu).window(control).map_or(0, |w| w.id);
-        ops.push(send(cpu, sheet.hwnd, DM_SETDEFID, button, Arg::V(0)));
+    if code & DLGC_HASSETSEL != 0 {
+        ops.push(send(cpu, control, EM_SETSEL, 0, Arg::V(u32::MAX)));
+    }
+    let plain = code & DLGC_UNDEFPUSHBUTTON != 0;
+    let def = match user32::user(cpu).window(control) {
+        Some(w) if plain => w.id,
+        _ => IDOK,
+    };
+    if dialog::default_id(cpu, sheet.hwnd) == def {
+        return ops;
+    }
+    for button in dialog::controls(cpu, sheet.hwnd) {
+        ops.push(send(cpu, button, WM_GETDLGCODE, 0, Arg::V(0)));
+        ops.push(then_op(T_LOSE_LOOK, &[button]));
+    }
+    ops.push(send(cpu, sheet.hwnd, DM_SETDEFID, def, Arg::V(0)));
+    if plain {
         ops.push(send(cpu, control, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
     }
     ops
+}
+
+/// A button that has the default one's look loses it.
+fn lose_look(cpu: &mut Cpu, c: &Ctx) -> Vec<Op> {
+    if c.last & DLGC_DEFPUSHBUTTON == 0 {
+        return Vec::new();
+    }
+    vec![send(cpu, c.word(0), BM_SETSTYLE, BS_PUSHBUTTON, Arg::V(1))]
 }
 
 /// PROPSHEET_Changed: the page marked dirty, Apply enabled.
@@ -2042,6 +2071,7 @@ fn apply_page_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     match c.last {
         PSNRET_INVALID => {
             let mut ops = show_page(id, i as i32);
+            ops.push(then_op(T_PAGE_FOCUS, &[id]));
             ops.push(then_op(T_APPLY_TAIL, &[id, tail, 0]));
             ops
         }
@@ -2277,8 +2307,9 @@ pub fn then(cpu: &mut Cpu, t: u16, c: &mut Ctx) -> Vec<Op> {
         T_INIT_TABS => init_tabs(cpu, id, c),
         T_INIT_LAYOUT => init_layout(cpu, id),
         T_INIT_END => init_end(cpu, id),
-        T_INIT_FOCUS => init_focus(cpu, id),
-        T_INIT_FOCUS_K => init_focus_button(cpu, id, c),
+        T_PAGE_FOCUS => page_focus(cpu, id),
+        T_PAGE_FOCUS_K => page_focus_set(cpu, id, c),
+        T_LOSE_LOOK => lose_look(cpu, c),
         T_SC_BEGIN => sc_begin(cpu, id, c),
         T_SC_PLACE => sc_place(cpu, id, c),
         T_SC_RESULT => sc_result(cpu, id, c),

@@ -619,10 +619,10 @@ fn two_buttons() -> Vec<u8> {
     t
 }
 
-/// Shows the dialog twice and presses Enter on its first button. Its
-/// WM_INITDIALOG returns TRUE, then FALSE, and it ends with the id of the
-/// WM_COMMAND. The exit code has the first id in the high four bits and
-/// the second in the low ones.
+/// Shows the dialog three times and presses Enter on its first button. Its
+/// WM_INITDIALOG returns TRUE, then FALSE, then TRUE in a dialog with
+/// DS_CONTROL, and it ends with the id of the WM_COMMAND. The exit code
+/// has four bits for each id, the first one highest.
 fn first_button_program() -> Vec<u8> {
     const WM_INITDIALOG: i32 = 0x110;
     const VK_RETURN: i32 = 0xD;
@@ -640,10 +640,16 @@ fn first_button_program() -> Vec<u8> {
         ])
         .concat();
     let [exit, dialog_box, end, item, post] = [0, 1, 2, 3, 4].map(|i| dword_ptr(iat[i] as u64));
+    // The template, and the same with DS_CONTROL.
+    let mut data = two_buttons();
+    data.resize(data.len().next_multiple_of(4), 0);
+    let control = data.len() as u32;
+    data.extend(two_buttons());
+    data[control as usize + 1] |= 0x04;
     let template = BASE
         + b.section(
             ".data",
-            &two_buttons(),
+            &data,
             pe::SCN_INITIALIZED_DATA | pe::SCN_READ,
         );
 
@@ -679,11 +685,11 @@ fn first_button_program() -> Vec<u8> {
     a.set_label(&mut made).unwrap();
     a.pop(esi).unwrap();
     a.xor(ebx, ebx).unwrap();
-    for init in [1, 0] {
+    for (init, at) in [(1, 0), (0, 0), (1, control)] {
         a.push(init).unwrap();
         a.push(esi).unwrap();
         a.push(0).unwrap();
-        a.push(template as i32).unwrap();
+        a.push((template + at) as i32).unwrap();
         a.push(BASE as i32).unwrap();
         a.call(dialog_box).unwrap();
         a.shl(ebx, 4).unwrap();
@@ -705,11 +711,12 @@ fn first_button_program() -> Vec<u8> {
 
 /// Enter presses the push button that has the focus as a dialog opens,
 /// also when the template has no default button, if WM_INITDIALOG returned
-/// TRUE (fixtures/probe-dialog-default-button). The uninstaller of
-/// Emergency: Fighters for Life left the game's folder there, since it got
-/// IDOK in place of its Yes button's id.
+/// TRUE and the dialog has no DS_CONTROL
+/// (fixtures/probe-dialog-default-button). The uninstaller of Emergency:
+/// Fighters for Life left the game's folder there, since it got IDOK in
+/// place of its Yes button's id.
 #[test]
 fn enter_presses_the_first_push_button_of_a_new_dialog() {
     let code = run("dialog_first_button", first_button_program());
-    assert_eq!(code, 0x61, "{code:02x}");
+    assert_eq!(code, 0x611, "{code:03x}");
 }

@@ -1652,8 +1652,9 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // DEFDLG_SetFocus gives it, so an edit control's text
                 // starts selected, as on Windows 98. A SetFocus of the
                 // dialog procedure's own, which returns FALSE, selects
-                // nothing. A DS_CONTROL dialog takes no focus as it opens,
-                // visible or not (fixtures/probe-dialog-default-button).
+                // nothing. In a DS_CONTROL dialog TRUE moves no focus; one
+                // that isn't a child gets it as it is activated
+                // (fixtures/probe-dialog-default-button).
                 let focus = next_tab(state, hwnd, 0, false);
                 update_info(state, hwnd, |i| i.focus = focus);
                 if focus != 0 {
@@ -2615,7 +2616,8 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         520 => {
             if value >> 16 == DC_HASDEFID {
-                let def = dlg_item(user(cpu), dlg, value & 0xFFFF);
+                // It can be on a property sheet's page.
+                let def = id_to_hwnd(user(cpu), dlg, value & 0xFFFF);
                 if def != 0 {
                     t.set(I_NEXT, def);
                     return send(cpu, def, WM_GETDLGCODE, 0, 0, 521);
@@ -3157,6 +3159,18 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// expects. A wizard on Windows 98 SE hasn't been probed for this case.
 pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
     next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
+}
+
+/// The id of the default button that DM_SETDEFID gave `dlg`, or 0.
+pub fn default_id(cpu: &mut Cpu, dlg: u32) -> u32 {
+    info(user(cpu), dlg).map_or(0, |i| i.result)
+}
+
+/// `dialog_controls`, for the property sheet.
+pub fn controls(cpu: &mut Cpu, dlg: u32) -> Vec<u32> {
+    let mut list = Vec::new();
+    dialog_controls(user(cpu), dlg, &mut list);
+    list
 }
 
 /// GetNextDlgGroupItem(hwnd, control, previous).
