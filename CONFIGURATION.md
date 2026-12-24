@@ -5487,35 +5487,39 @@ state through a journal of what the system wrote over (the last 256 MB of
 it), and a state file keeps each disk beside it, which loading it puts
 back:
 
-- A disk with a delta file keeps only its changes: a copy of its delta
-  file as it was at the state (`slot1.C.rdelta` for `slot1.state`, or
-  `slot1.2.rdelta` for the disk mounted as 2), a few MB to a few hundred
-  for a Windows session. Its header names the image, with the image's
-  size, modification time and a hash of its first MB and last 64 KB. The
-  changes go back only over that image, with its changes in a delta file
-  again: the delta file of the drive as the loading machine has it, or,
-  with no image in that drive (a folder as C:, or nothing), the drive
-  mounted as the state had it. A load over an image that is gone, has
-  changed (a `COMMIT` since changes it), or is mounted with `-inplace` or
-  read-only (`-ro`) is refused, and the message names the drive and the
-  image.
+- A disk with a delta file keeps only its changes: a copy of its delta file
+  as it was at the state (`slot1.C.rdelta` for `slot1.state`, or
+  `slot1.2.rdelta` for the disk mounted as 2), a few MB to a few hundred for
+  a Windows session. Its header names the image, with the image's size,
+  modification time and a hash of its first MB and last 64 KB. The changes
+  go back only over that image, with its changes in a delta file again. With
+  no image in that drive (a folder as C:, or nothing), the drive is mounted
+  as the state had it. A load over an image that is gone, has changed (a
+  `COMMIT` since changes it), or is mounted with `-inplace` or read-only
+  (`-ro`) is refused, and the message names the drive and the image.
 - Any other disk (`-inplace`, a floppy) is copied whole (`slot1.C.img`,
   which takes no room where the filesystem shares data between files), and
-  for an image of 64 MB or more the log says how big the copy is. The copy
-  goes only into the image the state was saved with, by its path, or into
-  another file that has the same contents: those of the state's copy, or for
-  a floppy those that the image had when it was mounted for the run that
-  saved the state. So a game that you moved to another folder still loads
-  its states if its floppies weren't written to since. With any other image
-  in the drive, or none, the load is refused before anything is written, and
-  the message names both images. To load a state into a scratch copy of the
-  image, mount the copy without `-inplace` (a floppy with `-overlay` and a
-  new folder): with no changes in its delta file yet, it takes any state's
-  disk of its size. If the system wrote to the right image after the state
-  was saved, a load takes these changes back, since the state's memory
-  belongs to the disk as it was. Over an image with a delta file, the copy's
-  differences from the disk go into the delta file, and the image stays as
-  it is.
+  for an image of 64 MB or more the log says how big the copy is.
+
+What the state has of a disk goes back only into the file that its system
+wrote to: the image, or the delta file, by its path. So a state of one game
+never replaces the changes of another over the same Windows image, or
+another floppy. If the drive writes to another file, the load is refused
+before anything is written, and the message names both files. A few others
+are taken, since nothing is lost by it:
+
+- a delta file without changes: to load a state into a copy of its image,
+  mount the copy with `-overlay` and a new folder;
+- a hard disk image that was moved together with its delta file, as when you
+  move the folder with your games;
+- an image with the same contents as the state's copy, and a floppy with
+  those that the image had when it was mounted for the run that saved the
+  state, if that image isn't at its old place any more. So a game that you
+  moved still loads its states if its floppies weren't written to since.
+
+If the system wrote to the right file after the state was saved, a load
+takes these changes back, since the state's memory belongs to the disk as it
+was.
 
 The browser's slots can't hold disks and refuse a booted system's state.
 

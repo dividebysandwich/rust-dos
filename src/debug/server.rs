@@ -3242,8 +3242,8 @@ SAVE STATES
                    drives. Breakpoints and watchpoints stay. The speed
                    stays this machine's (--cycles, or the last
                    /api/speed), except with --deterministic. A booted
-                   system's disk copy goes only into the image the state
-                   names or a copy of it (else the load fails).
+                   system's disk goes only into the file that the saving
+                   run wrote to (else the load fails).
                    "differences" lists the hardware settings, memory
                    size, drives, folders, images, files and deterministic
                    start time that differed from this machine's, if any.
