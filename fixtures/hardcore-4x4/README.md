@@ -130,6 +130,26 @@ last picture, at 480 s, is the main menu
 (`f94d9907465035862d0cc61f570ba0d4`). Each of its seven quits with
 ECX 0 would have stopped the game on main.
 
+The plan changed after those runs: it presses Down once more to reach 3DFX
+ACCELERATOR (#5201), since main lists one more screen mode on the Voodoo3
+(1280x1024 with 8 bits, #3466). One run of the new plan on a88a36a69
+(XXH3-128 of the program `08d58a3910b58f48eb6ad5bdec08a9dc`), which has the
+fix, is complete, with the truck driving in every race and the main menu 6
+s after every quit. Four of its ten quits have ECX 0:
+
+| Quit | Breakpoint (ns) | ECX |
+|---|---|---|
+| 1 | 107800558406 | 0 |
+| 2 | 143901272293 | 4 |
+| 3 | 182837993600 | 4 |
+| 4 | 220273299363 | 0 |
+| 5 | 256991261920 | 0 |
+| 6 | 295527605913 | 4 |
+| 7 | 332562533526 | 4 |
+| 8 | 371983045233 | 4 |
+| 9 | 408400724180 | 0 |
+| 10 | 446520008580 | 4 |
+
 ## Scene: race
 
 The race's plan sets the game's screen mode to 3DFX ACCELERATOR in its
