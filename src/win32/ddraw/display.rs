@@ -135,11 +135,57 @@ impl Polls {
     }
 }
 
-/// When the last flip of the primary surface shows, by the clock's
-/// nanoseconds, while it is still to show.
+/// Until when the last flip of the primary surface is still to show, by
+/// the clock's nanoseconds, while it is. On an S3 that is for as long as it
+/// holds its buffer.
 pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
+    if flips_as_s3(cpu) {
+        return leaving(cpu).map(|(_, until)| until);
+    }
     let at = state(cpu).display.flip_at;
     (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
+}
+
+/// Until when a call that waits for the last flip waits, where that is to
+/// show until `until`. S3's drivers find a flip done a frame after it was
+/// made, or as a retrace ends that they have seen (`flip_refused`), which a
+/// call that waits from before the retrace does. With none pending the wait
+/// is for another card's swap or for the display (`picture_pending`).
+pub fn flip_awaited(cpu: &mut Cpu, until: u64) -> u64 {
+    if !flips_as_s3(cpu) {
+        return until;
+    }
+    let Some((offset, end)) = leaving(cpu) else {
+        return until;
+    };
+    let (timing, now) = timing(cpu);
+    let next = timing.next_display(now);
+    if timing.next_retrace(now) >= next {
+        return until;
+    }
+    *state(cpu).display.leaving = (offset, end.min(next));
+    until.min(next + crate::timer::PICTURE_TAKEN_NS)
+}
+
+/// A call was refused for the last flip. S3's drivers let a program that
+/// asks over and over through as the retrace ends, and one that asks before
+/// the retrace and next after it only a whole frame after the flip
+/// (`fixtures/probe-flip-pending`, parts 11 and 12). So a call in the
+/// retrace is what lets the flip be done as that ends. A program that asks
+/// for the first time in it goes on sooner here than on the cards.
+pub fn flip_refused(cpu: &mut Cpu) {
+    if !flips_as_s3(cpu) {
+        return;
+    }
+    let (timing, now) = timing(cpu);
+    let (retrace, end) = (timing.next_retrace(now), timing.next_display(now));
+    if retrace >= end
+        && let Some((offset, until)) = leaving(cpu)
+        // Not a flip made in this retrace: that is held for a whole frame.
+        && until < retrace
+    {
+        *state(cpu).display.leaving = (offset, until.min(end));
+    }
 }
 
 /// When the display has taken its picture of the last flip of the primary
@@ -159,14 +205,19 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 /// the one after it on the Voodoo3, a whole frame later
 /// (`fixtures/probe-flip-pending`). The ToadForce lets go of the buffer as
 /// this retrace ends: no card like it was probed, and the longer wait
-/// would cost a game a frame.
-pub fn flipped(cpu: &mut Cpu, offset: u32) {
+/// would cost a game a frame. On an S3 it is a frame at most
+/// (`flip_awaited`), and a flip that `copies` a buffer in system memory to
+/// the screen is done when it returns.
+pub fn flipped(cpu: &mut Cpu, offset: u32, copies: bool) {
     let (timing, now) = timing(cpu);
     let at = timing.next_display(now);
-    let mut until = timing.next_retrace(now);
-    if !flips_hold_video_memory(cpu) {
-        until = until.min(at);
-    }
+    let until = if flips_as_s3(cpu) {
+        if copies { 0 } else { now + timing.frame_ns() }
+    } else if flips_hold_video_memory(cpu) {
+        timing.next_retrace(now)
+    } else {
+        timing.next_retrace(now).min(at)
+    };
     let display = &mut state(cpu).display;
     display.flip_at = at;
     *display.leaving = (offset, until);
@@ -201,6 +252,16 @@ pub fn leaving(cpu: &mut Cpu) -> Option<(u32, u64)> {
 /// as the Voodoo3 is the nearest card that was.
 pub fn flips_always_wait(cpu: &Cpu) -> bool {
     screen::is_card(cpu) || screen::is_toadforce(cpu)
+}
+
+/// Whether flips go as S3's drivers have them. They hold the buffer that is
+/// still on the screen from everything that writes to it, for a frame, and
+/// make a flip with DDFLIP_NOVSYNC as any other. The Trio64's and the
+/// ViRGE's were probed (`fixtures/probe-flip-pending`). On the other cards
+/// that refuse a second flip, none of which was, nothing else waits.
+pub fn flips_as_s3(cpu: &Cpu) -> bool {
+    use crate::video::adapter::Adapter;
+    matches!(*cpu.bus.vga.adapter, Adapter::S3 | Adapter::S3Virge)
 }
 
 /// Whether Lock and GetDC of any surface in video memory wait for the
