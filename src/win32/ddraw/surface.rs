@@ -2211,7 +2211,7 @@ fn on_display(cpu: &mut Cpu, id: u32) -> bool {
 /// Whether a call that has to wait does so, through the interface
 /// `vtable` with `flags`: through IDirectDrawSurface7 unless the flags
 /// have `dont`, through the older interfaces only with `wait`.
-fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
+pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
     if vtable == V_SURFACE7 {
         flags & dont == 0
     } else {
@@ -2225,17 +2225,17 @@ fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// memory (`fixtures/probe-flip-pending`). The ToadForce, whose card wasn't
 /// probed, holds the buffer that is still on the screen and the front one,
 /// which the flip has yet to show. A surface in system memory is the
-/// program's own. The ViRGE's driver holds the buffer on the screen, from
-/// blits too, but an S3 here holds none: with Lock alone held, a program
-/// draws half of its next frame there and then waits, in full view (the
-/// menu of Warhammer: Dark Omen).
+/// program's own. The ViRGE's driver holds the buffer that is still on the
+/// screen, from blits to it and 3D drawing too (`drawing_held`), and so
+/// does an S3 here.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
-    if !display::flips_always_wait(cpu) {
-        return None;
-    }
     let (memory, bits) = state(cpu).surface(id).map(|s| (s.memory, s.bits))?;
     if memory != MEM_VIDEO {
         return None;
+    }
+    if !display::flips_always_wait(cpu) {
+        let (leaving, _) = display::leaving(cpu)?;
+        return display::flip_pending(cpu).filter(|_| bits == leaving);
     }
     let (leaving, until) = display::leaving(cpu)?;
     if display::flips_hold_video_memory(cpu) {
@@ -2249,16 +2249,29 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     (front == id || bits == leaving).then_some(until)
 }
 
-/// A call of Flip, GetFlipStatus, Lock or GetDC that finds the last flip
-/// still to show until `until`, by the clock's nanoseconds. Without `wait`
-/// it fails with DDERR_WASSTILLDRAWING, unless the thread does nothing but
-/// call again (`display::Polls`); then, as with `wait`, the thread waits
-/// until `until` and the call runs again, standing for the polls until
-/// then. No flip of another thread fails on the real cards while a Lock
-/// waits (`fixtures/probe-flip-pending`), so a Lock here takes the surface
-/// only after its wait. It waits again if there is a new flip by then,
-/// which takes a thread of a higher priority that flips before this one
-/// runs.
+/// What a blit to surface `id`, or 3D drawing on it, comes to while a flip
+/// of the primary surface holds it, with `wait` for one that waits. None if
+/// it can go ahead. The Voodoo3's driver takes them at once, and the
+/// ToadForce does here. On the other cards they are held as Lock is
+/// (`held_by_flip`).
+pub fn drawing_held(cpu: &mut Cpu, id: u32, wait: bool) -> Option<Option<u32>> {
+    if display::flips_always_wait(cpu) {
+        return None;
+    }
+    let until = held_by_flip(cpu, id)?;
+    Some(still_to_show(cpu, until, wait))
+}
+
+/// A call of Flip, GetFlipStatus, Lock or GetDC, or one that draws, that
+/// finds the last flip still to show until `until`, by the clock's
+/// nanoseconds. Without `wait` it fails with DDERR_WASSTILLDRAWING, unless
+/// the thread does nothing but call again (`display::Polls`); then, as with
+/// `wait`, the thread waits until `until` and the call runs again, standing
+/// for the polls until then. No flip of another thread fails on the real
+/// cards while a Lock waits (`fixtures/probe-flip-pending`), so a Lock here
+/// takes the surface only after its wait. It waits again if there is a new
+/// flip by then, which takes a thread of a higher priority that flips
+/// before this one runs.
 fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);
@@ -2659,10 +2672,14 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
     // others it does so only if the last is still to show, and fails or
     // waits as its flags say.
     let primary = s.is_primary();
+    // The ViRGE's driver flips at the retrace with DDFLIP_NOVSYNC too
+    // (`fixtures/probe-flip-pending`).
+    let vsync = flags & DDFLIP_NOVSYNC == 0 || !display::flips_always_wait(cpu);
+    let pending = display::flip_pending(cpu);
     if primary
-        && flags & DDFLIP_NOVSYNC == 0
-        && (always_waits || display::flip_pending(cpu).is_some())
-        && let Some(taken) = display::picture_pending(cpu)
+        && vsync
+        && (always_waits || pending.is_some())
+        && let Some(taken) = display::picture_pending(cpu).max(pending)
     {
         // Flip runs again when the display has that picture: the call that
         // ends the wait stands for the polls until then, the last of which
@@ -2674,7 +2691,6 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
     // from the next frame of the display, one without it at once.
     if primary {
         let (timing, now) = display::timing(cpu);
-        let vsync = flags & DDFLIP_NOVSYNC == 0;
         let at = if vsync { timing.next_display(now) } else { now };
         let at = match crate::win32::pace::check(cpu, at, vsync.then(|| timing.frame_ns())) {
             Ok(at) => at,

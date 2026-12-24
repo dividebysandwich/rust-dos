@@ -135,11 +135,25 @@ impl Polls {
     }
 }
 
-/// When the last flip of the primary surface shows, by the clock's
-/// nanoseconds, while it is still to show.
+/// Until when the last flip of the primary surface is still to show, by
+/// the clock's nanoseconds, while it is. On the cards that refuse a second
+/// flip that is as the ViRGE's driver has it. It finds a flip done a frame
+/// after it was made, but one asked for before the retrace, over and over,
+/// as that retrace's blanking ends. A program that asks only after a wait
+/// for the retrace gets the whole frame (`fixtures/probe-flip-pending`).
 pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
-    let at = state(cpu).display.flip_at;
-    (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
+    let (timing, now) = timing(cpu);
+    if flips_always_wait(cpu) {
+        let at = state(cpu).display.flip_at;
+        return (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at);
+    }
+    let (offset, mut until) = leaving(cpu)?;
+    let next = timing.next_display(now);
+    if timing.next_retrace(now) < next && next < until {
+        until = next;
+        *state(cpu).display.leaving = (offset, until);
+    }
+    Some(until)
 }
 
 /// When the display has taken its picture of the last flip of the primary
@@ -159,14 +173,18 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 /// the one after it on the Voodoo3, a whole frame later
 /// (`fixtures/probe-flip-pending`). The ToadForce lets go of the buffer as
 /// this retrace ends: no card like it was probed, and the longer wait
-/// would cost a game a frame.
+/// would cost a game a frame. On an S3 it is a frame at most
+/// (`flip_pending`).
 pub fn flipped(cpu: &mut Cpu, offset: u32) {
     let (timing, now) = timing(cpu);
     let at = timing.next_display(now);
-    let mut until = timing.next_retrace(now);
-    if !flips_hold_video_memory(cpu) {
-        until = until.min(at);
-    }
+    let until = if !flips_always_wait(cpu) {
+        now + timing.frame_ns()
+    } else if flips_hold_video_memory(cpu) {
+        timing.next_retrace(now)
+    } else {
+        timing.next_retrace(now).min(at)
+    };
     let display = &mut state(cpu).display;
     display.flip_at = at;
     *display.leaving = (offset, until);

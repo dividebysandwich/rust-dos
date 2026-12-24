@@ -3846,6 +3846,55 @@ fn flip_status_on_a_voodoo2_follows_the_swap() {
     assert_eq!(peek(&cpu, data + POLLS), 16, "calls of GetFlipStatus");
 }
 
+/// With an S3, whose Direct3D devices are software, a flip and then a scene
+/// and a Clear on the back buffer: each waits until the display has left
+/// that buffer, as the ViRGE's driver has it
+/// (`fixtures/probe-flip-pending`). Drawn at once, the frame would build up
+/// in full view.
+#[test]
+fn a_scene_and_a_clear_wait_for_the_flip_on_an_s3() {
+    let mut d = data();
+    let d4 = [0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56];
+    guid(&mut d, IID_HAL, RGB, 0x2673, 0x11CF, d4);
+    put32(&mut d, DESC, 124);
+    put32(&mut d, DESC + 0x04, DDSD_CAPS | DDSD_BACKBUFFERCOUNT);
+    put32(&mut d, DESC + 0x14, 1);
+    let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_3DDEVICE;
+    put32(&mut d, DESC + 0x68, caps);
+    put32(&mut d, BACK_CAPS, DDSCAPS_BACKBUFFER);
+    let clear = [0, 0, D3DCLEAR_TARGET, 0, 0, 0].map(Arg::I);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, true, false)?;
+        let args = [Arg::At(IID_D3D7), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(BACK_CAPS), Arg::At(TARGET)];
+        c.com(a, l, FRONT, SURF_GET_ATTACHED_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D7_CREATE_DEVICE, &args)?;
+        let status = [Arg::I(DDGFS_ISFLIPDONE)];
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_END_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_without_3d("flip_and_scene", exe);
+    run_until_done(&mut cpu, data);
+    let got = results(&cpu, data, 16);
+    let pending = DDERR_WASSTILLDRAWING;
+    assert_eq!(
+        got[1..],
+        [0, 0, 0, 0, 0, 0, 0, 0, pending, 0, 0, 0, 0, 0, 0]
+    );
+}
+
 const SURF_GET_DC: u32 = 17;
 const SURF_RELEASE_DC: u32 = 26;
 /// Where the GDI program keeps the primary surface's DC.

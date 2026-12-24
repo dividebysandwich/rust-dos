@@ -50,6 +50,9 @@ pub(super) fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(view) = viewport::view_of(cpu, at) else {
         return Some(BAD_VALUE);
     };
+    if let Some(held) = d3d::held(cpu, view.device) {
+        return held;
+    }
     let camera = viewport::camera_of(cpu, at);
     let top = frame::top(cpu, camera);
     let color = scene::with(cpu, top, |f| f.background);
@@ -102,8 +105,11 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(top) => top,
         Err(error) => return Some(error),
     };
-    if viewport::view_of(cpu, at).is_none() {
+    let Some(view) = viewport::view_of(cpu, at) else {
         return Some(BAD_VALUE);
+    };
+    if let Some(held) = d3d::held(cpu, view.device) {
+        return held;
     }
     // Render brings every place in the scene up to date.
     let root = frame::top(cpu, top);

@@ -1,0 +1,61 @@
+Windows 4.10 build 2222 platform 1
+counter 1193180 Hz
+DirectDrawCreateEx = 00000000
+card S3 ViRGE PCI (325), driver S3V.dll 4.10.0.1681
+SetCooperativeLevel(813) = 00000000
+SetDisplayMode(800, 600, 16) = 00000000
+GetMonitorFrequency: 0
+CreateSurface with 1 back buffers = 00000000
+a plain surface = 00000000
+a texture = 00000000
+a surface in system memory = 00000000
+blits after a flip
+  after 1 Flip(20):
+    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 16 to 10090 us, mean 437
+  after 1 Flip(20):
+    Blt(WAIT) from the back buffer to a plain surface: 00000000 x24, 16 to 18 us, mean 17
+  after 1 Flip(20):
+    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 16 to 17 us, mean 16
+  after 1 Flip(20):
+    Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 16 to 17 us, mean 16
+  after 1 Flip(20):
+    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 26 to 8979 us, mean 399
+  after 1 Flip(20):
+    Blt(DONOTWAIT) from the front to a plain surface: 00000000 x24, 16 to 18 us, mean 17
+  after 1 Flip(20):
+    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 791 to 15500 us, mean 9306
+  after 1 Flip(20):
+    BltFast(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 12 to 14 us, mean 12
+  after 1 Flip(20):
+    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 12 to 14 us, mean 13
+  after 1 Flip(20):
+    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 801 to 15510 us, mean 8898
+  after 1 Flip(20):
+    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 808 to 15517 us, mean 9532
+  after 1 Flip(20):
+    IDirectDrawSurface BltFast(0) from system memory to the back buffer: 00000000 x24, 806 to 15518 us, mean 8906
+QueryInterface(IDirect3D7) = 00000000
+Direct3D device: RGB Emulation
+Direct3D device: Direct3D HAL
+CreateDevice(RGB) = 00000000
+SetViewport = 00000000
+render states set
+a scene = 00000000
+a scene
+  after 0 Flip(20), 4 calls
+    BeginScene: 00000000 x24, 6 to 7 us, mean 6
+    DrawPrimitive: 00000000 x24, 9 to 13 us, mean 10
+    DrawPrimitive: 00000000 x24, 8 to 11 us, mean 8
+    EndScene: 00000000 x24, 179322 to 179456 us, mean 179392
+  after 0 Flip(20), 2 calls
+    Clear: 00000000 x24, 15 to 16 us, mean 15
+    Clear: 00000000 x24, 15 to 16 us, mean 15
+  after 1 Flip(20), 4 calls
+    BeginScene: 00000000 x24, 6 to 8 us, mean 6
+    DrawPrimitive: 00000000 x24, 10 to 11 us, mean 10
+    DrawPrimitive: 00000000 x24, 8 to 10 us, mean 8
+    EndScene: 00000000 x24, 179579 to 195616 us, mean 188411
+  after 1 Flip(20), 2 calls
+    Clear: 00000000 x24, 1504 to 16208 us, mean 8232
+    Clear: 00000000 x24, 15 to 16 us, mean 15
+done

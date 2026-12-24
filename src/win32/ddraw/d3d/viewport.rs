@@ -423,6 +423,9 @@ fn clear_with(
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
     }
+    if let Some(held) = super::device::held(cpu, v.device) {
+        return held;
+    }
     // The device is lent, not copied: neither `missing_buffer`, the
     // material's lookup nor a HAL's clear looks it up by its id.
     let hr = super::device::lend(cpu, v.device, |cpu, d| {

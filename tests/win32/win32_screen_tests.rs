@@ -698,24 +698,29 @@ fn a_flip_on_the_card_counts_as_a_frame() {
 #[test]
 fn two_flips_before_one_retrace_count_as_two_frames() {
     let (program, data) = flipping_program(2);
-    assert_eq!(frames_of_two_flips(machine("two_flips", program), data), 2);
+    assert_eq!(
+        frames_of_two_flips(machine("two_flips", program), data),
+        (2, true)
+    );
     let (program, data) = flipping_program(2);
     let cpu = vesa_machine("two_flips_toadforce", Adapter::ToadForce, program);
-    assert_eq!(frames_of_two_flips(cpu, data), 2);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, true));
 }
 
-/// An S3 goes over to a flip's surface at the retrace: the first of two
-/// before it never shows.
+/// An S3 goes over to a flip's surface at the retrace. A flip made as one
+/// has begun shows from the next, and a second flip waits for it, so that
+/// both show.
 #[test]
-fn two_flips_before_one_retrace_count_as_one_frame_on_an_s3() {
+fn a_flip_waits_for_one_made_in_the_retrace_to_show_on_an_s3() {
     let (program, data) = flipping_program(2);
     let cpu = vesa_machine("two_flips_s3", Adapter::S3, program);
-    assert_eq!(frames_of_two_flips(cpu, data), 1);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
 }
 
-/// The frames counted for the last two flips of `flipping_program(2)`,
-/// made between one retrace and the next.
-fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
+/// The frames counted for the last two flips of `flipping_program(2)`, the
+/// first made as a retrace begins, and whether the second was made before
+/// the next one.
+fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> (u64, bool) {
     run_until(&mut cpu, data, 1);
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
@@ -733,10 +738,17 @@ fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
     let next = next_retrace_ns(&cpu);
     let before = cpu.bus.frames_drawn;
     go_on(&mut cpu, data);
-    run_until(&mut cpu, data, 3);
-    assert!(cpu.bus.clock.now_ns() < next, "both flips in one refresh");
+    // In short batches, for the display to see the retrace in between, as
+    // it does in play (`Pacer::retrace_batch_end`).
+    while peek(&cpu, data + DONE) < 3 {
+        assert!(cpu.bus.clock.now_ns() < next + (next - at), "the flips");
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        cpu.bus.sync_display();
+    }
+    let one_refresh = cpu.bus.clock.now_ns() < next;
     frames_over_retraces(&mut cpu);
-    cpu.bus.frames_drawn - before
+    (cpu.bus.frames_drawn - before, one_refresh)
 }
 
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same

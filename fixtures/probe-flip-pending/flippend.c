@@ -117,6 +117,17 @@ static HRESULT bltfast(DWORD flags)
     return IDirectDrawSurface7_BltFast(back, 0, 0, plain, NULL, DDBLTFAST_NOCOLORKEY | flags);
 }
 
+/* 64x64 pixels from one surface to another, or filled if `from` is NULL. */
+static HRESULT blt_of(IDirectDrawSurface7 *to, IDirectDrawSurface7 *from, DWORD flags)
+{
+    DDBLTFX fx;
+    RECT r = { 0, 0, 64, 64 };
+    zero(&fx, sizeof fx);
+    fx.dwSize = sizeof fx;
+    return IDirectDrawSurface7_Blt(to, &r, from, from ? &r : NULL,
+                                   (from ? 0 : DDBLT_COLORFILL) | flags, &fx);
+}
+
 /* GetDC has no flags. */
 static HRESULT getdc(IDirectDrawSurface7 *on)
 {
@@ -130,13 +141,10 @@ static HRESULT getdc(IDirectDrawSurface7 *on)
 }
 
 /* A black quad over the screen, as the game's loading screen draws it. */
-static HRESULT scene(void)
+static HRESULT quad(void)
 {
     static D3DTLVERTEX v[4];
-    HRESULT r, e;
     int i;
-    if (!dev)
-        return 1;
     for (i = 0; i < 4; i++) {
         v[i].sx = i & 1 ? (float)W : 0.0f;
         v[i].sy = i & 2 ? (float)H : 0.0f;
@@ -144,10 +152,18 @@ static HRESULT scene(void)
         v[i].rhw = 1.0f;
         v[i].color = 0xFF000000;
     }
+    return IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_TLVERTEX, v, 4, 0);
+}
+
+static HRESULT scene(void)
+{
+    HRESULT r, e;
+    if (!dev)
+        return 1;
     r = IDirect3DDevice7_BeginScene(dev);
     if (r)
         return r;
-    r = IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLESTRIP, D3DFVF_TLVERTEX, v, 4, 0);
+    r = quad();
     e = IDirect3DDevice7_EndScene(dev);
     return r ? r : e;
 }
@@ -156,7 +172,10 @@ enum { NOTHING, CAN_FLIP, FLIP_DONE, LOCK_NOW, LOCK_WAIT, LOCK_PLAIN, BLT_NOW, B
        BLT_PLAIN, FAST_NOW, FAST_WAIT, FAST_PLAIN, GET_DC,
        FRONT_NOW, FRONT_LOCK, OTHER_NOW, OTHER_LOCK, OTHER_DC,
        TEXTURE_NOW, TEXTURE_LOCK, MEMORY_NOW, MEMORY_LOCK, MEMORY_DC, CLEAR, SCENE, OPS, LAST_NOW,
-       FRONT_DC, TEXTURE_DC, DEPTH_NOW, DEPTH_LOCK, TO_GDI };
+       FRONT_DC, TEXTURE_DC, DEPTH_NOW, DEPTH_LOCK, TO_GDI, FROM_NOW, FROM_WAIT,
+       FILL_FRONT, FILL_OTHER, FILL_MEMORY, FROM_FRONT, FROM_MEMORY, FAST_FROM, FAST_FRONT,
+       FAST_MEMORY, OLD_BLT_MEMORY, OLD_FAST_MEMORY,
+       BEGIN_SCENE, DRAW, END_SCENE };
 static const char *const op_name[] = {
     "nothing", "GetFlipStatus(CANFLIP)", "GetFlipStatus(ISFLIPDONE)", "Lock(DONOTWAIT)",
     "Lock(WAIT)", "Lock(0)", "Blt(DONOTWAIT)", "Blt(WAIT)", "Blt(0)",
@@ -166,7 +185,19 @@ static const char *const op_name[] = {
     "Lock(DONOTWAIT) of a texture", "Lock(0) of a texture", "Lock(DONOTWAIT) in system memory",
     "Lock(0) in system memory", "GetDC in system memory", "Clear", "scene", "",
     "Lock(DONOTWAIT) of the last back buffer", "GetDC of the front", "GetDC of a texture",
-    "Lock(DONOTWAIT) of a Z buffer", "Lock(0) of a Z buffer", "FlipToGDISurface" };
+    "Lock(DONOTWAIT) of a Z buffer", "Lock(0) of a Z buffer", "FlipToGDISurface",
+    "Blt(DONOTWAIT) from the back buffer to a plain surface",
+    "Blt(WAIT) from the back buffer to a plain surface",
+    "Blt(DONOTWAIT), a fill of the front", "Blt(DONOTWAIT), a fill of a plain surface",
+    "Blt(DONOTWAIT), a fill in system memory", "Blt(DONOTWAIT) from the front to a plain surface",
+    "Blt(DONOTWAIT) from system memory to the back buffer",
+    "BltFast(DONOTWAIT) from the back buffer to a plain surface",
+    "BltFast(DONOTWAIT) from a plain surface to the front",
+    "BltFast(DONOTWAIT) from system memory to the back buffer",
+    "IDirectDrawSurface Blt(0) from system memory to the back buffer",
+    "IDirectDrawSurface BltFast(0) from system memory to the back buffer",
+    "BeginScene", "DrawPrimitive",
+    "EndScene" };
 
 static HRESULT op(int which)
 {
@@ -202,6 +233,38 @@ static HRESULT op(int which)
     case DEPTH_NOW: return lock_of(depth, DDLOCK_DONOTWAIT);
     case DEPTH_LOCK: return lock_of(depth, 0);
     case TO_GDI: return IDirectDraw7_FlipToGDISurface(dd);
+    case FROM_NOW: return blt_of(plain, back, DDBLT_DONOTWAIT);
+    case FROM_WAIT: return blt_of(plain, back, DDBLT_WAIT);
+    case FILL_FRONT: return blt_of(front, NULL, DDBLT_DONOTWAIT);
+    case FILL_OTHER: return blt_of(plain, NULL, DDBLT_DONOTWAIT);
+    case FILL_MEMORY: return blt_of(memory, NULL, DDBLT_DONOTWAIT);
+    case FROM_FRONT: return blt_of(plain, front, DDBLT_DONOTWAIT);
+    case FROM_MEMORY: return blt_of(back, memory, DDBLT_DONOTWAIT);
+    case FAST_FROM: {
+        RECT r = { 0, 0, 64, 64 };
+        return IDirectDrawSurface7_BltFast(plain, 0, 0, back, &r, DDBLTFAST_DONOTWAIT);
+    }
+    case FAST_FRONT:
+        return IDirectDrawSurface7_BltFast(front, 0, 0, plain, NULL, DDBLTFAST_DONOTWAIT);
+    case FAST_MEMORY:
+        return IDirectDrawSurface7_BltFast(back, 0, 0, memory, NULL, DDBLTFAST_DONOTWAIT);
+    case OLD_BLT_MEMORY:
+    case OLD_FAST_MEMORY: {
+        RECT to = { 0, 0, 64, 64 };
+        IDirectDrawSurface *b, *m;
+        HRESULT r = IDirectDrawSurface7_QueryInterface(back, &IID_IDirectDrawSurface, (void **)&b);
+        if (r)
+            return r;
+        IDirectDrawSurface7_QueryInterface(memory, &IID_IDirectDrawSurface, (void **)&m);
+        r = which == OLD_BLT_MEMORY ? IDirectDrawSurface_Blt(b, &to, m, NULL, 0, NULL)
+                                    : IDirectDrawSurface_BltFast(b, 0, 0, m, NULL, 0);
+        IDirectDrawSurface_Release(m);
+        IDirectDrawSurface_Release(b);
+        return r;
+    }
+    case BEGIN_SCENE: return IDirect3DDevice7_BeginScene(dev);
+    case DRAW: return quad();
+    case END_SCENE: return IDirect3DDevice7_EndScene(dev);
     }
     return 0;
 }
@@ -1004,6 +1067,48 @@ static BOOL make_device(void)
     return TRUE;
 }
 
+/* `flips` flips, then `n` calls: the time of each. */
+static void steps(int flips, const int *calls, int n)
+{
+    struct sum s[4];
+    DWORD t;
+    HRESULT r;
+    int i, k;
+    zero(s, sizeof s);
+    for (i = 0; i < ROUNDS; i++) {
+        pump(60 + i);
+        if (flips)
+            flip(DDFLIP_DONOTWAIT);
+        for (k = 0; k < n; k++) {
+            t = now();
+            r = op(calls[k]);
+            add(&s[k], r, now() - t);
+        }
+    }
+    say("  after %d Flip(20), %d calls", flips, n);
+    for (k = 0; k < n; k++)
+        show(op_name[calls[k]], &s[k]);
+}
+
+/* Part 11: blits that take the held buffer or another surface, and which
+ * call of a scene waits. */
+static void draws(void)
+{
+    static const int in_scene[] = { BEGIN_SCENE, DRAW, DRAW, END_SCENE };
+    static const int after_clear[] = { CLEAR, CLEAR };
+    int i;
+    say("blits after a flip");
+    for (i = FROM_NOW; i <= OLD_FAST_MEMORY; i++)
+        drain(1, DDFLIP_DONOTWAIT, i);
+    if (!make_device())
+        return;
+    say("a scene");
+    for (i = 0; i < 2; i++) {
+        steps(i, in_scene, 4);
+        steps(i, after_clear, 2);
+    }
+}
+
 static void run(void)
 {
     WNDCLASSA c;
@@ -1080,6 +1185,11 @@ static void run(void)
     }
     if (wants("more")) {
         more();
+        say("done");
+        return;
+    }
+    if (wants("draw")) {
+        draws();
         say("done");
         return;
     }

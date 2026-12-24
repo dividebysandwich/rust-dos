@@ -44,10 +44,17 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
     the buffer for 30 ms once its `Lock` has it, with a flip made while it
     waited. `FlipToGDISurface` and a mode change with a flip pending.
 
+11. Only with `draw`: a flip, then each blit that part 1 leaves out: from
+    the back buffer, to the front one, to a plain surface, and from system
+    memory. Then a scene and two calls of `Clear`, each call timed on its
+    own, without a flip before them and after one.
+
 A fault ends the log with its address. `flippend rgb` takes the software
-Direct3D device, `flippend sync` runs only parts 8 and 9, and `flippend
-more` only part 10. The `run=` line of WIN.INI passes no arguments, so the
-program also goes by its own name: `SYNC.EXE` or `MORE.EXE`.
+Direct3D device, `flippend sync` runs only parts 8 and 9, `flippend more`
+only part 10 and `flippend draw` only part 11. The `run=` line of WIN.INI
+passes no arguments, so the program also goes by its own name: `SYNC.EXE`,
+`MORE.EXE`, `DRAW.EXE`, or `DRAWRGB.EXE` for part 11 with the software
+device.
 
 ## Results
 
@@ -135,15 +142,33 @@ part 10:
   flip pending on the Voodoo3. On the ViRGE the chain's first call takes
   0.34 s, and the first flip is refused.
 
-The same probe on rust-dos's built-in Windows 98 SE, with
-`--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
-the change that came with it, and `results-CARD-rust-dos.txt` after, with
-parts 8 and 9 in `results-CARD-rust-dos-sync.txt` and part 10 in
-`results-CARD-rust-dos-more.txt`. The Voodoo3 (`svga_voodoo3`) and the
-ToadForce (`svga_toadforce`) refuse no flip there. No GeForce was probed:
-the ToadForce waits as the Voodoo3 does, but `Lock` and `GetDC` only for
-the buffer on the screen and the front one. What the built-in Windows still
-does otherwise:
+`results-virge-86box-draw.txt` and `results-virge-86box-draw-rgb.txt` have
+part 11, for the ViRGE only, with its Direct3D device and with the software
+one:
+
+- **Only writes to the buffer still on the screen wait.** Blits from it, to
+  the front buffer and to a plain surface go through at once.
+- **A blit from system memory to that buffer waits whatever its flags,**
+  9 ms on average, with `DDBLT_DONOTWAIT` and through the first interface
+  with a flag of 0 too. (I take it that Windows makes that copy itself and
+  not the driver. The probe doesn't show it.)
+- **A scene waits in `EndScene`,** 8 ms on average, with both devices.
+  `BeginScene` and `DrawPrimitive` return at once. The software device takes
+  179 ms for this scene without a flip, and 188 ms after one.
+- **`Clear` waits** 8 ms on average, and a second one right after it takes
+  15 us.
+
+The same probe on rust-dos's built-in Windows 98 SE, with `--deterministic
+--cycles 150000`: `results-CARD-rust-dos-main.txt` before the change that
+came with it, and `results-CARD-rust-dos.txt` after, with parts 8 and 9 in
+`results-CARD-rust-dos-sync.txt` and part 10 in
+`results-CARD-rust-dos-more.txt`. The S3's are from a later change, which
+made it hold the buffer still on the screen, and
+`results-s3-rust-dos-draw.txt` has its part 11. The Voodoo3 (`svga_voodoo3`)
+and the ToadForce (`svga_toadforce`) refuse no flip there. No GeForce was
+probed: the ToadForce waits as the Voodoo3 does, but `Lock` and `GetDC` only
+for the buffer on the screen and the front one. What the built-in Windows
+still does otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never
@@ -160,13 +185,14 @@ does otherwise:
   retrace before it has shown.
 - After a flip and `FlipToGDISurface` the ToadForce doesn't hold the back
   buffer, which both real cards do.
-- With the S3 (`svga_s3`, a Trio64, set beside the ViRGE), `Lock`, `GetDC`,
-  blits, 3D drawing, `FlipToGDISurface` and flips with `DDFLIP_NOVSYNC`
-  don't wait for a pending flip and aren't refused. After
-  `WaitForVerticalBlank` a flip counts as shown from the next frame's start,
-  not after a whole frame. The first flip after a mode change is made at
-  once. The second flip is refused beside another thread's `Lock` too, and
-  the first after a scene or in the retrace isn't.
+- The S3 (`svga_s3`) is a Trio64, set beside the ViRGE, and its Direct3D
+  devices are software. A scene waits in `BeginScene`, not `EndScene`: it is
+  drawn call by call, and must not start on the picture still shown.
+  `FlipToGDISurface` doesn't wait for a pending flip, and no buffer is held
+  after it. The first flip after a mode change is made at once. The second
+  flip is refused beside another thread's `Lock` too. With none pending, a
+  flip is made in the retrace and right after a blit, a `Clear` or a scene,
+  where the ViRGE's driver refuses most.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait 4 to 12 ms after
@@ -187,7 +213,7 @@ rust-dos-lock shared --name guest-probe-flippend -- \
     --timeout 1700 --out fixtures/probe-flip-pending/results-virge-86box.txt
 ```
 
-It takes about 15 minutes, and about 3 for the `sync` parts and for the
-`more` part, with `SYNC.EXE` or `MORE.EXE` in place of the guest's
-`FLIPPEND.EXE`. For the Voodoo3 add
+It takes about 15 minutes, and about 3 for each of the `sync`, `more` and
+`draw` parts, with `SYNC.EXE`, `MORE.EXE`, `DRAW.EXE` or `DRAWRGB.EXE` in
+place of the guest's `FLIPPEND.EXE`. For the Voodoo3 add
 `--set Video.gfxcard=voodoo3_3k_pci` and an image with the driver installed.
