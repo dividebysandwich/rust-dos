@@ -321,9 +321,21 @@ impl Ttf {
         self.draw_chars(m, (0..=255u8).map(chars).collect())
     }
 
+    /// `draw` for a size narrower across than upward, whose glyphs keep
+    /// their stems: they are hinted at the size upward and then narrowed,
+    /// and a stem that falls between two columns lights the one that it
+    /// covers more of.
+    pub fn draw_condensed(&self, m: &Metrics, chars: impl Fn(u8) -> Option<u32>) -> Vec<Drawn> {
+        self.draw_with(m, (0..=255u8).map(chars).collect(), true)
+    }
+
     /// The glyphs of the characters `chars` (None for one the font draws
     /// with its missing glyph) at the size `m`.
     pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
+        self.draw_with(m, chars, false)
+    }
+
+    fn draw_with(&self, m: &Metrics, chars: Vec<Option<u32>>, condensed: bool) -> Vec<Drawn> {
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
             return chars
                 .iter()
@@ -340,7 +352,7 @@ impl Ttf {
         let size = Size::new(ppem as f32);
         let outlines = font.outline_glyphs();
         let charmap = font.charmap();
-        let hinting = (x_ppem == ppem && outlines.prefer_interpreter())
+        let hinting = ((x_ppem == ppem || condensed) && outlines.prefer_interpreter())
             .then(|| {
                 let options = HintingOptions {
                     engine: Engine::Interpreter,
@@ -374,12 +386,15 @@ impl Ttf {
                     .or_else(|| {
                         adjusted
                             .and_then(|a| a.advance_width)
+                            .map(|w| if condensed { w * stretch } else { w })
                             .map(|w| w.round() as i32)
                     })
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
                     });
-                let (mut rows, stride, offset, clipped) = pen.fill(stretch, m.ascent, m.height);
+                let thin = condensed && x_ppem != ppem;
+                let (mut rows, stride, offset, clipped) =
+                    pen.fill(stretch, m.ascent, m.height, thin);
                 if bold {
                     // Each lit pixel lights the one right of it too, the
                     // last column of a word the first of the next.
@@ -579,8 +594,15 @@ impl Path {
     /// the pixel. A row is the return's second number of words, with a
     /// column to spare right of the glyph for a bold font's smear. A
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
-    /// return's fourth tells.
-    fn fill(&self, stretch: f32, ascent: i32, height: i32) -> (Vec<u64>, usize, i32, bool) {
+    /// return's fourth tells. With `thin`, a part of a row that covers no
+    /// pixel by half but one by a third lights the most covered one.
+    fn fill(
+        &self,
+        stretch: f32,
+        ascent: i32,
+        height: i32,
+        thin: bool,
+    ) -> (Vec<u64>, usize, i32, bool) {
         let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
         let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
@@ -621,7 +643,23 @@ impl Path {
             }
         }
         let top = top as i32;
+        // The most covered pixel of the run of covered ones that the
+        // rasterizer is in, and where it is: a stem's.
+        let mut run: Option<(f32, u32, u32)> = None;
+        let mut stems = Vec::new();
         r.for_each_pixel_2d(|x, y, coverage| {
+            if thin {
+                let goes_on = coverage > 0.05 && x > 0;
+                if (!goes_on || run.is_some_and(|r| r.2 != y))
+                    && let Some((most, x, y)) = run.take()
+                    && (1.0 / 3.0..0.5).contains(&most)
+                {
+                    stems.push((x, y));
+                }
+                if goes_on && run.is_none_or(|r| r.0 < coverage) {
+                    run = Some((coverage, x, y));
+                }
+            }
             let row = top + y as i32;
             if coverage >= 0.5
                 && let Some(x) = x.checked_sub(1)
@@ -633,6 +671,17 @@ impl Path {
                 rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
+        if let Some((most, x, y)) = run
+            && (1.0 / 3.0..0.5).contains(&most)
+        {
+            stems.push((x, y));
+        }
+        for (x, y) in stems {
+            let (x, row) = (x as usize - 1, top + y as i32);
+            if x < MOST_WIDTH as usize && (0..height as i32).contains(&row) {
+                rows[row as usize * stride + x / 64] |= 1 << (x % 64);
+            }
+        }
         (rows, stride, left as i32, full > MOST_WIDTH)
     }
 }
@@ -982,7 +1031,7 @@ pub(super) mod tests {
             p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
         }
         p.close();
-        let (rows, stride, offset, _) = p.fill(1.0, 14, 18);
+        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, false);
         assert_eq!(stride, 1);
         let drawn: Vec<String> = rows[4..14]
             .iter()
@@ -1016,7 +1065,7 @@ pub(super) mod tests {
             p.line_to(x, 10.0);
             p.close();
         }
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14);
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, false);
         assert_eq!((stride, offset, clipped), (2, 0, false));
         let row = |r: usize| &rows[r * stride..][..stride];
         assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
@@ -1035,7 +1084,7 @@ pub(super) mod tests {
         p.line_to(1500.0, 10.0);
         p.line_to(0.0, 10.0);
         p.close();
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14);
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, false);
         assert_eq!((offset, clipped), (0, false));
         let lit: Vec<u32> = rows
             .chunks(stride)

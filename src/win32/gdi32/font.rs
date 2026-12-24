@@ -197,6 +197,9 @@ impl System {
     fn sets(&self, fi: usize) -> Vec<u8> {
         match FACES[fi].charset {
             Sets::System if self.western_raster(fi) => vec![ANSI_CHARSET],
+            Sets::System if self.japanese() && fi == SMALL_FACE => {
+                vec![ANSI_CHARSET, nls::SHIFTJIS_CHARSET]
+            }
             Sets::System => vec![self.charset],
             Sets::Oem => vec![OEM_CHARSET],
             Sets::Japanese(_) if self.japanese() => vec![nls::SHIFTJIS_CHARSET],
@@ -220,6 +223,9 @@ impl System {
     fn has(&self, fi: usize, charset: u8) -> bool {
         match FACES[fi].charset {
             Sets::System if self.western_raster(fi) => charset == ANSI_CHARSET,
+            Sets::System if fi == SMALL_FACE && charset == ANSI_CHARSET => {
+                self.japanese() || self.charset == ANSI_CHARSET
+            }
             Sets::System => charset == self.charset,
             Sets::Oem => charset == OEM_CHARSET,
             Sets::Wgl4 => charset == self.charset && !self.japanese() || WGL4.contains(&charset),
@@ -228,10 +234,17 @@ impl System {
     }
 
     /// Whether `fi` is one of the raster faces that the Japanese Windows
-    /// 98 SE has in ANSI_CHARSET (fixtures/probe-japanese-faces): all but
-    /// System, Fixedsys and Terminal.
+    /// 98 SE has in ANSI_CHARSET alone (fixtures/probe-japanese-faces).
+    /// Small Fonts has SHIFTJIS_CHARSET there too, and System, Fixedsys
+    /// and Terminal have only that.
     fn western_raster(&self, fi: usize) -> bool {
-        self.japanese() && (SANS_FACE..=SMALL_FACE).contains(&fi)
+        self.japanese() && (SANS_FACE..=COURIER_FACE).contains(&fi)
+    }
+
+    /// Whether this Windows has the face `fi` at all: another than the
+    /// Japanese one doesn't know the Japanese faces.
+    fn knows(&self, fi: usize) -> bool {
+        self.japanese() || !matches!(FACES[fi].charset, Sets::Japanese(_))
     }
 
     /// Whether it is the Japanese Windows, which has the faces of
@@ -359,6 +372,7 @@ const SANS_FACE: usize = 3;
 const SERIF_FACE: usize = 4;
 const COURIER_FACE: usize = 5;
 const SMALL_FACE: usize = 6;
+const ARIAL_FACE: usize = 7;
 /// lfOutPrecision's OUT_TT_PRECIS: a TrueType font where there is one.
 const OUT_TT_PRECIS: u8 = 4;
 /// The first of `japanese`'s faces.
@@ -1197,6 +1211,24 @@ fn face_named(name: &str) -> Option<(usize, Option<u8>)> {
     })
 }
 
+/// Whether `name` is a Western face that Windows 98 has and rust-dos
+/// doesn't, or a name that Windows gives one for.
+fn missing_western(name: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "Tahoma",
+        "Verdana",
+        "Arial Black",
+        "Comic Sans MS",
+        "Impact",
+        "Lucida Console",
+        "Helv",
+        "Helvetica",
+        "Tms Rmn",
+        "Times",
+    ];
+    NAMES.iter().any(|n| n.eq_ignore_ascii_case(name))
+}
+
 /// The face a logical font of no face GDI has gets, by its pitch and
 /// family.
 fn face_by_family(log: &Log) -> usize {
@@ -1225,13 +1257,11 @@ fn face_by_family(log: &Log) -> usize {
 /// On Japanese Windows 98 SE a font asked for in SHIFTJIS_CHARSET gets one
 /// of `japanese`'s faces unless its own has the character set, and so does
 /// one of no face there is in DEFAULT_CHARSET with OUT_TT_PRECIS
-/// (fixtures/probe-japanese-faces). Its MS Sans Serif, MS Serif, Small
-/// Fonts and Courier have ANSI_CHARSET alone, so Japanese text in them is
-/// unreadable there. Here DEFAULT_CHARSET keeps the text readable in them.
+/// (fixtures/probe-japanese-faces). The other faces are in ANSI_CHARSET
+/// there in DEFAULT_CHARSET. Japanese text in them is unreadable on
+/// Windows, and stays readable here (`dbcs_page`).
 fn choose(log: &Log, sys: &System) -> (usize, u8) {
-    // Another Windows doesn't know the Japanese faces.
-    let known = |&(i, _): &(usize, _)| !sys.sets(i).is_empty();
-    let named = face_named(&log.face).filter(known);
+    let named = face_named(&log.face).filter(|&(i, _)| sys.knows(i));
     let asked = named.and_then(|(_, c)| c).unwrap_or(log.charset);
     let face = named.map_or_else(|| face_by_family(log), |(i, _)| i);
     let has = |fi: usize, c: u8| sys.has(fi, c);
@@ -1244,14 +1274,27 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
         if face == TERMINAL_FACE {
             return (face, OEM_CHARSET);
         }
-        let own = matches!(FACES[face].charset, Sets::Japanese(_))
-            || [SYSTEM_FACE, FIXEDSYS_FACE].contains(&face);
-        let truetype =
-            asked != DEFAULT_CHARSET || named.is_none() && log.out_precision == OUT_TT_PRECIS;
-        if truetype && !own {
-            return (JAPANESE_FACE + japanese::by_family(log.pitch_family), want);
+        let swiss = log.pitch_family & FF_FAMILY == FF_SWISS;
+        if asked == DEFAULT_CHARSET {
+            // Of no face there is, but not one of Windows' own that is
+            // missing here.
+            let unknown = named.is_none() && !missing_western(&log.face);
+            if !unknown || log.out_precision != OUT_TT_PRECIS {
+                return match FACES[face].charset {
+                    Sets::System if face <= FIXEDSYS_FACE => (face, want),
+                    Sets::Japanese(_) => (face, want),
+                    _ => (face, ANSI_CHARSET),
+                };
+            }
+            if swiss && log.pitch_family & 3 != FIXED_PITCH {
+                return (ARIAL_FACE, ANSI_CHARSET);
+            }
+        } else if has(face, want) {
+            return (face, want);
+        } else if log.pitch_family == FF_SWISS {
+            return (SYSTEM_FACE, want);
         }
-        return (face, want);
+        return (JAPANESE_FACE + japanese::by_family(log.pitch_family), want);
     }
     if has(face, want) {
         return (face, want);
@@ -1260,7 +1303,11 @@ fn choose(log: &Log, sys: &System) -> (usize, u8) {
     if asked == DEFAULT_CHARSET || candidates.is_empty() {
         return (face, sys.sets(face)[0]);
     }
-    let pf = FACES[face].pitch_family;
+    // A Japanese face in a Western character set gets MS Serif.
+    let pf = match FACES[face].charset {
+        Sets::Japanese(_) => FF_ROMAN | VARIABLE_PITCH,
+        _ => FACES[face].pitch_family,
+    };
     let pick = candidates
         .iter()
         .copied()
@@ -1795,7 +1842,7 @@ fn japanese_glyphs(key: Key, face: usize, s: &japanese::Size, outline: Option<&T
         average: 0,
         max: 0,
     };
-    let drawn = outline.filter(|_| s.height >= 4).map(|t| t.draw(&m, char));
+    let drawn = outline.filter(|_| s.height >= 4).map(|t| t.draw_condensed(&m, char));
     if let Some(drawn) = drawn.filter(|d| !d.iter().any(|d| d.clipped)) {
         let glyphs = (0..=255u8)
             .zip(drawn)
@@ -2794,7 +2841,10 @@ fn dbcs_page(f: &Realized, sys_ansi: CodePage) -> Option<CodePage> {
 /// system locale, a double-byte character is one character, drawn at its
 /// first byte, as are the single bytes above 7Fh that have a glyph there;
 /// the font's own glyph of its lead byte draws a double-byte character that
-/// has none, as its default character.
+/// has none, as its default character. In a Japanese face that one, and a
+/// pair of bytes that is no character, are an em wide, and a lead byte
+/// without a trail byte is as wide as a byte without a character
+/// (fixtures/probe-japanese-faces).
 fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
     let Some(page) = dbcs_page(f, nls::ansi(cpu)) else {
         return vec![Cell::Own; text.len()];
@@ -2828,6 +2878,15 @@ fn cells_with(f: &Realized, page: CodePage, text: &[u8], outline: Option<&Outlin
             i += 1;
             continue;
         };
+        let c = match (f.japanese, page.dbcs()) {
+            (Some(_), Some(d)) if n == 1 && d.is_lead(text[i]) => {
+                out.push(Cell::Own);
+                i += 1;
+                continue;
+            }
+            (Some(_), Some(d)) if n == 2 && d.pair(text[i], text[i + 1]).is_none() => UNDEFINED,
+            _ => c,
+        };
         out.push(cjk_glyph(f, c, n == 2, outline).map_or(Cell::Own, Cell::Cjk));
         if n == 2 {
             out.push(Cell::Trail);
@@ -2836,6 +2895,13 @@ fn cells_with(f: &Realized, page: CodePage, text: &[u8], outline: Option<&Outlin
     }
     out
 }
+
+/// Stands for a pair of bytes that is no character in a Japanese face,
+/// which draws it as its default character, an em wide.
+const UNDEFINED: u16 = 0xFFFF;
+
+/// The katakana middle dot, code page 932's default character.
+const MIDDLE_DOT: u16 = 0x30FB;
 
 /// The glyphs `cjk_glyph` made, by their font (0 for Unifont), size,
 /// character and whether they fill a double-byte character's cell.
@@ -2853,9 +2919,9 @@ struct CjkSize {
     height: i32,
     ascent: i32,
     bold: bool,
-    /// The Japanese face whose advances the glyph takes, and its pixels to
-    /// the em across.
-    japanese: Option<(usize, i32)>,
+    /// The Japanese face whose advances the glyph takes, and the pixels to
+    /// the em across of the glyph and of the advances.
+    japanese: Option<(usize, i32, i32)>,
 }
 
 /// The glyph of the character `c` of an East Asian code page in the font
@@ -2864,32 +2930,46 @@ struct CjkSize {
 /// (`outlines::east_asian`), else from Unifont (`cjk`), scaled to the
 /// font's em and set on its baseline. A glyph of a double-byte
 /// character (`full`) that is narrower than the em is centred in a cell
-/// the em wide, as the East Asian fonts set their full-width forms.
+/// the em wide, as the East Asian fonts set their full-width forms. A
+/// Japanese face has the box of a missing glyph for a character that
+/// neither has.
 fn cjk_glyph(f: &Realized, c: u16, full: bool, outline: Option<&Outline>) -> Option<Rc<Glyph>> {
     // A TrueType font's em is its height less its internal leading; a
     // raster font's characters fill the cell, as the East Asian
     // Windows' system fonts do.
-    let em = if f.em != 0 {
+    let own_em = if f.em != 0 {
         f.height - f.internal_leading
     } else {
         f.height
     }
-    .clamp(1, 64);
+    .max(1);
+    let em = own_em.min(64);
     let size = CjkSize {
         em,
         height: f.height,
         ascent: f.ascent,
         bold: f.weight >= 600,
-        japanese: f.japanese,
+        japanese: f.japanese.map(|(i, x)| (i, (x * em / own_em).max(1), x)),
     };
     let id = outline.map_or(0, |o| o.id);
     if let Some(g) = CJK.with(|m| m.borrow().get(&(id, size, c, full)).cloned()) {
         return g;
     }
+    let drawn = if c == UNDEFINED { MIDDLE_DOT } else { c };
     let g = match outline {
-        Some(o) => outline_cjk(&o.ttf, size, c),
-        None => unifont_cjk(size, c),
+        Some(o) => outline_cjk(&o.ttf, size, drawn),
+        None => unifont_cjk(size, drawn),
     }
+    .or_else(|| {
+        f.japanese?;
+        let own = f.glyph(MISSING);
+        Some(Glyph {
+            rows: own.rows.clone(),
+            stride: own.stride,
+            advance: own.advance,
+            offset: own.offset,
+        })
+    })
     .map(|mut g| {
         if let Some((face, x_ppem)) = f.japanese {
             let advance = japanese::advance(face, c, x_ppem) + size.bold as i32;
@@ -2903,6 +2983,10 @@ fn cjk_glyph(f: &Realized, c: u16, full: bool, outline: Option<&Outline>) -> Opt
     CJK.with(|m| m.borrow_mut().insert((id, size, c, full), g.clone()));
     g
 }
+
+/// A lead byte of code page 932, whose glyph in a Japanese face is that of
+/// a character it doesn't have.
+const MISSING: u8 = 0x81;
 
 /// Give the glyph `g` the advance `advance`, its ink keeping the shares of
 /// the free room it has on its left and right: a comma stays at the left
@@ -2925,7 +3009,7 @@ fn fit_across(g: &mut Glyph, advance: i32) {
 fn unifont_cjk(size: CjkSize, c: u16) -> Option<Glyph> {
     let b = cjk::bitmap(c)?;
     let (width, scaled) = match size.japanese {
-        Some((_, x_ppem)) => {
+        Some((_, x_ppem, _)) => {
             let width = ((x_ppem * b.width + 8) / 16).clamp(1, 64);
             (width, cjk::scaled_to(&b, width, size.em))
         }
@@ -2954,7 +3038,7 @@ fn outline_cjk(t: &Ttf, size: CjkSize, c: u16) -> Option<Glyph> {
         return None;
     }
     let mut m = t.metrics(-size.em, 0, size.bold && t.weight < 600);
-    if let Some((_, x_ppem)) = size.japanese {
+    if let Some((_, x_ppem, _)) = size.japanese {
         m.key.x_ppem = x_ppem.clamp(1, ttf::MOST_PPEM);
     }
     let d = t.draw_chars(&m, vec![Some(c as u32)]).pop()?;
@@ -3001,6 +3085,43 @@ fn advances(dc: &Dc, f: &Realized, text: &[u8], cells: &[Cell]) -> Vec<i32> {
             a
         })
         .collect()
+}
+
+/// The widths of `font_of`'s font that USER keeps of an edit's font: how
+/// far each byte moves on, and of a double-byte code page each lead byte
+/// with the first trail byte that makes a character with it.
+///
+/// `text_extent` of these would count a Japanese face's overhang for each
+/// character, where a text has it once.
+pub fn byte_advance(cpu: &mut Cpu, hdc: u32, bytes: &[u8]) -> i32 {
+    match (device_advances(cpu, hdc, bytes), gdi(cpu).dc(hdc)) {
+        (Some((a, _)), Some(dc)) => to_logical_width(dc, a.iter().sum()),
+        _ => 0,
+    }
+}
+
+/// The Japanese face the DC's font is, its pixels to the em across and the
+/// column that making it bold adds: what `japanese_width` takes. None for
+/// another font, and for a face of fixed pitch.
+pub fn japanese_of(cpu: &mut Cpu, hdc: u32) -> Option<[i32; 3]> {
+    let (_, f) = font_of(cpu, hdc)?;
+    let (i, x_ppem) = f.japanese?;
+    let bold = (f.weight >= 600) as i32;
+    japanese::FACES[i]
+        .proportional()
+        .then_some([i as i32, x_ppem, bold])
+}
+
+/// How far the double-byte character `pair` moves on in the font that
+/// `japanese_of` gave `font` for.
+pub fn japanese_width(font: &[i32], pair: [u8; 2]) -> Option<i32> {
+    let &[i, x_ppem, bold] = font else {
+        return None;
+    };
+    let i = usize::try_from(i).ok().filter(|&i| i < japanese::FACES.len())?;
+    let d = CodePage::by_number(932)?.dbcs()?;
+    let c = d.pair(pair[0], pair[1]).unwrap_or(UNDEFINED);
+    Some(japanese::advance(i, c, x_ppem) + bold)
 }
 
 /// The size of `text` on the DC `hdc`, in its logical units.
@@ -3966,11 +4087,15 @@ fn glyph_bitmap(f: &Realized, b: u8) -> GlyphBitmap {
 /// the glyph of the default character.
 fn char_bitmap(cpu: &mut Cpu, f: &Realized, ch: u32) -> GlyphBitmap {
     let ch = ch as u16;
-    let bytes = match u8::try_from(ch) {
+    let mut bytes = match u8::try_from(ch) {
         Ok(b) => vec![b],
         Err(_) => ch.to_be_bytes().to_vec(),
     };
-    let known = bytes.len() == 1 || f.page.is_lead(bytes[0]);
+    let mut known = bytes.len() == 1 || f.page.is_lead(bytes[0]);
+    if !known && f.japanese.is_some() {
+        // As any two bytes that are no character.
+        (bytes, known) = (vec![0xFC, 0xFC], true);
+    }
     match cells(cpu, f, &bytes).first() {
         Some(Cell::Cjk(g)) if known => plotted(f, g),
         _ if bytes.len() == 1 => glyph_bitmap(f, bytes[0]),
@@ -5200,8 +5325,7 @@ mod tests {
     }
 
     /// The faces Japanese Windows 98 SE takes for a font 16 pixels to the
-    /// em (fixtures/probe-japanese-faces). DEFAULT_CHARSET keeps
-    /// SHIFTJIS_CHARSET in the Western raster faces here (`choose`).
+    /// em (fixtures/probe-japanese-faces).
     #[test]
     fn japanese_windows_maps_fonts_to_its_own_faces() {
         let pick = |name: &str, charset: u8, precision: u8, pitch: u8| {
@@ -5222,6 +5346,23 @@ mod tests {
             let picked = pick("No Such Font", DEFAULT_CHARSET, OUT_TT_PRECIS, pitch);
             assert_eq!(picked, (face.into(), sjis));
         }
+        for pitch in [0x20, 0x22] {
+            let picked = pick("No Such Font", DEFAULT_CHARSET, OUT_TT_PRECIS, pitch);
+            assert_eq!(picked, ("Arial".into(), ANSI_CHARSET));
+        }
+        let swiss = pick("No Such Font", sjis, 0, 0x20);
+        assert_eq!(swiss, ("System".into(), sjis));
+        // The character set that a font reports finds the same font again.
+        for name in ["Arial", "Times New Roman", "MS Sans Serif", "Courier"] {
+            for charset in [DEFAULT_CHARSET, ANSI_CHARSET] {
+                let picked = pick(name, charset, 0, 0);
+                assert_eq!(picked, (name.into(), ANSI_CHARSET));
+            }
+        }
+        let small = pick("Small Fonts", sjis, 0, 0);
+        assert_eq!(small, ("Small Fonts".into(), sjis));
+        let western = pick(gothic, ANSI_CHARSET, 0, 0);
+        assert_eq!(western, ("MS Serif".into(), ANSI_CHARSET));
         for face in [gothic, ui_gothic] {
             for charset in [DEFAULT_CHARSET, sjis] {
                 assert_eq!(pick(face, charset, 0, 0x10), (face.into(), sjis));
@@ -5309,9 +5450,12 @@ mod tests {
             assert_eq!(got, advance, "{ch:X}");
             assert!(ink > 4, "{ch:X}");
         }
-        // A space of two bytes has no ink, and A082h no character.
+        // A space of two bytes has no ink. A082h and FCFCh are no
+        // characters, and 81h is a lead byte alone.
         assert_eq!(widths(0x8140), (11, 1));
-        assert_eq!(widths(0xA082).0, widths(0x1F).0);
+        assert_eq!(widths(0xA082).0, 16);
+        assert_eq!(widths(0xFCFC).0, 16);
+        assert_eq!(widths(0x81).0, 7);
     }
 
     /// A program gets a Japanese face's name back in Shift-JIS.
@@ -5368,6 +5512,41 @@ mod tests {
         assert_eq!(extent(1), [26, 37, 26, 17]);
         assert_eq!(extent(2), [25, 37, 26, 17]);
         assert_eq!(extent(4), [26, 41, 25, 17]);
+    }
+
+    /// Latin letters keep their stems, though they are narrower than the
+    /// font they are drawn from: every row of "I", "T", "l" and "1" has
+    /// ink, down to 9 pixels to the em.
+    #[test]
+    fn latin_letters_of_the_japanese_faces_keep_their_stems() {
+        for (i, face) in japanese::FACES.iter().enumerate() {
+            for h in 9..=20 {
+                let log = logfont(-h, 0, 400, DEFAULT_CHARSET, 0, face.name);
+                let f = super::realize(&Log::of(&log), &japanese(), -h, 0);
+                for b in *b"ITl1" {
+                    let g = plotted(&f, f.glyph(b));
+                    let row = g.width.div_ceil(8) as usize;
+                    let inked = g.bits.chunks(row).all(|r| r.iter().any(|&b| b != 0));
+                    assert!(inked, "{i} {h} {}", b as char);
+                    assert!(g.height as i32 >= h / 2, "{i} {h} {}", b as char);
+                }
+            }
+        }
+    }
+
+    /// The widths that an edit keeps give each double-byte character of a
+    /// proportional face its own, and those of MS Gothic aren't asked for.
+    #[test]
+    fn double_byte_characters_have_widths_of_their_own_in_edits() {
+        // MS UI Gothic at 12: U+3042, the full-width 0, U+56FD, and two
+        // bytes that are no character; then U+3042 bold.
+        let width = |bold, pair| japanese_width(&[2, 12, bold], pair);
+        assert_eq!(width(0, [0x82, 0xA0]), Some(10));
+        assert_eq!(width(0, [0x82, 0x4F]), Some(8));
+        assert_eq!(width(0, [0x8D, 0x91]), Some(12));
+        assert_eq!(width(0, [0xFC, 0xFC]), Some(12));
+        assert_eq!(width(1, [0x82, 0xA0]), Some(11));
+        assert_eq!(japanese_width(&[], [0x82, 0xA0]), None);
     }
 
     /// In a font of Shift-JIS, a double-byte character is one glyph at

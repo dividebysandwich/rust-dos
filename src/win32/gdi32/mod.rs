@@ -680,12 +680,12 @@ pub fn init(cpu: &mut Cpu) {
     // The stock fonts are in the system locale's character set, Terminal
     // in its OEM one.
     let sys = crate::win32::nls::current(cpu).charset;
-    // The Japanese Windows' raster fonts are drawn in Japanese by
-    // DEFAULT_CHARSET alone (`font::choose`), and its DEFAULT_GUI_FONT is
-    // MS UI Gothic (fixtures/probe-japanese-faces).
+    // The Japanese Windows' Courier and MS Sans Serif are in ANSI_CHARSET,
+    // its DEFAULT_GUI_FONT is MS UI Gothic, and its DEVICE_DEFAULT_FONT has
+    // a fixed pitch (fixtures/probe-japanese-faces).
     let japanese = sys == crate::win32::nls::SHIFTJIS_CHARSET;
     let raster = match japanese {
-        true => crate::win32::nls::DEFAULT_CHARSET,
+        true => crate::win32::nls::ANSI_CHARSET,
         false => sys,
     };
     let gui = match japanese {
@@ -747,7 +747,7 @@ pub fn init(cpu: &mut Cpu) {
         Some(font(12, 9, 400, raster, 0x31, "Courier")),
         Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
-        Some(font(16, 0, 400, sys, 0x00, "")),
+        Some(font(16, 0, 400, sys, japanese as u8, "")),
         None,
         Some(font(16, 8, 400, sys, 0x31, "Fixedsys")),
         Some(font(gui.0, 0, 400, sys, 0x00, gui.1)),

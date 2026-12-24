@@ -202,6 +202,7 @@ pub fn size(i: usize, device_height: i32, device_width: i32) -> Size {
     let ppem = match device_height {
         0 => 16,
         h if h < 0 => h.saturating_neg(),
+        1025.. => 1024,
         // A cell is as high as its em or a pixel higher.
         h if h > 1 && cell(h) > h => h - 1,
         h => h,
@@ -318,11 +319,8 @@ pub fn tables(i: usize) -> [Vec<u8>; 4] {
 
 /// The face whose name a program gives in code page 932 as `name`. One
 /// after a "@", which asks for its characters turned for vertical text, is
-/// the face itself here, and "Standard Gothic" is MS Gothic.
+/// the face itself here.
 pub fn named(name: &[u8]) -> Option<usize> {
-    if name == b"\x95\x57\x8F\x80\x83\x53\x83\x56\x83\x62\x83\x4E" {
-        return Some(0);
-    }
     let name = name.strip_prefix(b"@").unwrap_or(name);
     FACES
         .iter()

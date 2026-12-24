@@ -560,8 +560,10 @@ pub(super) fn default_brush(cpu: &mut Cpu, hdc: u32, brush: u32, background: u32
 /// the system font). In a font of a double-byte code page a lead byte's
 /// width is that of a whole character, and 256 more entries follow, 1
 /// for each lead byte, which `Edit::extent` steps over a character
-/// with. (A font of a single-byte code page has 256 entries, as a save
-/// state made before them has.)
+/// with. A proportional Japanese font has three more, those of
+/// `font::japanese_of`, which give each character its own width
+/// (`pair_width`). (A font of a single-byte code page has 256 entries, as
+/// a save state made before them has.)
 pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
     let hdc = dc::create_compatible_dc(cpu, &[0]).unwrap_or(0);
     if hdc == 0 {
@@ -575,7 +577,7 @@ pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
     dc::select_object(cpu, &[hdc, f]);
     let page = font::page_of(cpu, hdc);
     let mut widths: Vec<i32> = (0..=255u8)
-        .map(|b| font::text_extent(cpu, hdc, &[b]).map_or(0, |s| s.0))
+        .map(|b| font::byte_advance(cpu, hdc, &[b]))
         .collect();
     if let Some(d) = page.dbcs() {
         let mut lead = vec![0; 256];
@@ -583,14 +585,22 @@ pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
             lead[b as usize] = 1;
             // The width of the first character this lead byte starts.
             if let Some(t) = (0x40..=0xFEu8).find(|&t| d.pair(b, t).is_some()) {
-                widths[b as usize] = font::text_extent(cpu, hdc, &[b, t]).map_or(0, |s| s.0);
+                widths[b as usize] = font::byte_advance(cpu, hdc, &[b, t]);
             }
         }
         widths.extend(lead);
+        widths.extend(font::japanese_of(cpu, hdc).into_iter().flatten());
     }
     let m = font::metrics(cpu, hdc).unwrap_or_default();
     dc::delete_dc(cpu, &[hdc]);
     (widths, m.height.max(1), m.average_width.max(1))
+}
+
+/// The width of the double-byte character `pair` in the font whose
+/// `measure` gave `widths`, if it isn't that of every character that its
+/// lead byte starts.
+fn pair_width(widths: &[i32], pair: [u8; 2]) -> Option<i32> {
+    font::japanese_width(widths.get(512..)?, pair)
 }
 
 /// Select `font` (0: the system font) on `hdc`.
@@ -822,10 +832,13 @@ impl Edit {
                 at_from = x;
             }
             let b = shown[i];
-            let (width, lead) = match self.step_run(&mut run, i) {
-                Some(f) => (f.width_of(b), f.is_lead(b)),
-                None => (self.width_of(b), self.is_lead(b)),
+            let (mut width, lead, widths) = match self.step_run(&mut run, i) {
+                Some(f) => (f.width_of(b), f.is_lead(b), &f.widths),
+                None => (self.width_of(b), self.is_lead(b), &self.widths),
             };
+            if lead && let Some(&trail) = shown.get(i + 1) {
+                width = pair_width(widths, [b, trail]).unwrap_or(width);
+            }
             if b == b'\t' && ml {
                 x += self.tab(x);
                 i += 1;

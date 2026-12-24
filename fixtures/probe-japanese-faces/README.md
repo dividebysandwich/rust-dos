@@ -55,14 +55,16 @@ names in them are in code page 932.
   rounded, but for 168 characters at 9 to 20 pixels.
 - MS Gothic, MS P Gothic, MS Mincho and MS P Mincho are known by their
   Japanese names alone. "MS Gothic" in ASCII is a name no font has. A name
-  after "@" is the same face for vertical text, and "Standard Gothic", in
-  Japanese, is MS Gothic.
+  after "@" is the same face for vertical text. "Standard Gothic", in
+  Japanese, is a raster font that calls itself MS Gothic.
 - One font serves for bold and italic. Bold makes each character a pixel
   wider and has an overhang of 1, which the extent of a text has once more.
 - `GetCharABCWidths` takes the two bytes of a character as its code, the
-  lead byte in the high one.
-- The system's raster fonts but System, Fixedsys and Terminal have
-  `ANSI_CHARSET` alone there. `DEFAULT_GUI_FONT` is MS UI Gothic.
+  lead byte in the high one. Two bytes that are no character are an em
+  wide, and a lead byte alone is as wide as a byte without a character.
+- MS Sans Serif, MS Serif and Courier have `ANSI_CHARSET` alone there,
+  System, Fixedsys and Terminal `SHIFTJIS_CHARSET`, and Small Fonts both.
+  `DEFAULT_GUI_FONT` is MS UI Gothic.
 
 ## What rust-dos does differently
 
@@ -73,9 +75,14 @@ names in them are in code page 932.
 - Its glyphs for the Japanese faces are its own: Latin letters from
   Liberation, the others from the font in `C:\WINDOWS\FONTS` or Unifont, set
   into these widths. The 168 characters have the scaled width, a pixel off
-  for most. Text after "@" stays upright.
-- A Japanese system draws Japanese text in MS Sans Serif, MS Serif, Small
-  Fonts and Courier in `DEFAULT_CHARSET`, where Windows gives the fonts in
-  `ANSI_CHARSET` and the text comes out as accented letters.
+  for most. A face asked for after "@" is the one without it: its text
+  stays upright, and `GetTextFace` leaves the "@" out.
+- "Standard Gothic" is a name no font has.
+- A Japanese system draws Japanese text in the faces that have
+  `ANSI_CHARSET` too, such as MS Sans Serif and Arial, where Windows gives
+  accented letters.
+- Small Fonts is in `ANSI_CHARSET` at every size in `DEFAULT_CHARSET`, where
+  Windows has some sizes in `SHIFTJIS_CHARSET`, and has the Western sizes
+  in both.
 - Bold text in the raster fonts has no overhang, so its extent is a pixel
   shorter than here.
