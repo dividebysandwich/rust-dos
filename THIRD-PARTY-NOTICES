@@ -409,14 +409,16 @@ Wine (https://www.winehq.org/): much of the built-in Windows is ported
 from, or follows, Wine's code, most of it Wine 1.2.3's. In src/win16:
 krnl386's global.c, ne_module.c and ne_segment.c, lzexpand, user.exe16's
 message.c, ole2 and ole2disp. In src/win32: comctl32, comdlg32, ddraw's
-Direct3D, d3d8, gdi32's fonts, kernel32's lzexpand, msvcrt, ole32,
-oleaut32, olepro32, opengl32, shell32, user32's dialogs, list boxes,
-combo boxes, scroll bars and winhlp32, version, avifil32, msvfw32,
-quartz and winmm's mmio. comctl32's standard toolbar bitmaps
-(src/win32/comctl32/res) are Wine's. Copyright the Wine project
-authors, listed in Wine's AUTHORS file. The glyphs of the System font
-(src/win32/gdi32/system16.rs) are those of Wine's fonts/system.sfd,
-Copyright (C) 2004 Huw D M Davies, Dmitry Timoshkov.
+Direct3D, d3d8, d3d9, d3drm's math functions, dxdiagn, gdi32's fonts,
+kernel32's lzexpand, msacm32's PCM converter, msvcrt, ole32, oleaut32,
+olepro32, opengl32, shell32, user32's dialogs, buttons, edit and static
+controls, list boxes, combo boxes, scroll bars, MDI windows and
+winhlp32, version, avifil32, msvfw32, quartz and winmm's mmio.
+comctl32's standard toolbar bitmaps (src/win32/comctl32/res) are Wine's.
+Copyright the Wine project authors, listed in Wine's AUTHORS file. The
+glyphs of the System font (src/win32/gdi32/system16.rs) are those of
+Wine's fonts/system.sfd, Copyright (C) 2004 Huw D M Davies, Dmitry
+Timoshkov.
 
 FFmpeg (https://ffmpeg.org/): the Indeo Video 4 decoder
 (src/win32/vfw/indeo4) follows libavcodec's indeo4.c, ivi.c, ivi_dsp.c
@@ -446,9 +448,12 @@ DOSBox Staging's int10_memory.cpp, whose 8x8 and 8x16 tables are the
 same as rust-dos's), and the disk drive noises (assets/disknoise).
 
 DOSBox-X (https://dosbox-x.com/), copyright The DOSBox Team and the
-DOSBox-X contributors: the IDE controller (src/ide), the S3 Trio and
-ViRGE engines (src/video/s3), and the frame of the Voodoo emulation
-(src/voodoo).
+DOSBox-X contributors: the IDE controller (src/ide) and the floppy disk
+controller (src/fdc.rs), both by Jonathan Campbell, the S3 Trio and
+ViRGE engines (src/video/s3), the ET4000's registers
+(src/video/et4000.rs), the printer (src/printer), the Plug and Play
+devices (src/pnpbios.rs, src/isapnp.rs), and the frame of the Voodoo
+emulation (src/voodoo).
 
 86Box (https://86box.net/), with code of PCem by Sarah Walker, copyright
 Sarah Walker and the 86Box contributors: the Voodoo Banshee and Voodoo3

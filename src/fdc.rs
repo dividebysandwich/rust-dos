@@ -22,6 +22,8 @@
 //! VERIFY and the SCAN commands, deleted data marks (images have none, so
 //! WRITE DELETED DATA writes normal sectors) and sectors of other sizes
 //! than 512 bytes.
+//!
+//! DOSBox-X's floppy.cpp: (C) 2012 Jonathan Campbell.
 
 use crate::diskimage::{DiskImage, SECTOR_SIZE, STATUS_CRC_ERROR};
 use crate::dma::Dma;

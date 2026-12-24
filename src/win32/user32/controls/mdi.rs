@@ -7,6 +7,9 @@
 //! run as a list of operations in a task: an operation is a call, or a
 //! step of the MDI code here, which looks at the state as it is when it
 //! runs and puts the operations it calls for in front of the rest.
+//!
+//! Wine's mdi.c is under the LGPL 2.1 or later: Copyright 1994, Bob
+//! Amstadt.
 
 use super::button::parent_of;
 use super::scrollbar::{SB_BOTH, SB_HORZ, SB_VERT};

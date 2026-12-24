@@ -15,6 +15,10 @@
 //!
 //! C:\WINDOWS\WINHELP.EXE and WINHLP32.EXE open a help file in the same
 //! viewer, for a command line or a shortcut that names one (`program`).
+//!
+//! Wine's winhelp.c is under the LGPL 2.1 or later: Copyright 1996 Ulrich
+//! Schmid, 2002 Sylvain Petreolle, 2002, 2008 Eric Pouech, 2004 Ken
+//! Belleau, 2008 Kirill K. Smirnov.
 
 pub mod hlpfile;
 pub mod layout;
