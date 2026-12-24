@@ -572,11 +572,15 @@ pub fn files_of(path: &Path, kind: DriveKind) -> Vec<PathBuf> {
     // What is in an archive came with it.
     let archive = |path: &Path| crate::archive::split(path).map(|(archive, _)| archive);
     let own = archive(path).unwrap_or(path.to_path_buf());
-    // A `.dosz` is a game's, and a `.dosc` has the name of the archive that
-    // it is for, unless one is a link to another file.
+    // A `.dosz` beside it is a game's, and a `.dosc` has the name of the
+    // archive that it is for. A link leads to another folder.
+    let folder = |path: &Path| crate::config::resolved(path)?.parent().map(Path::to_path_buf);
+    let home = folder(&own);
     let is_games = |file: &Path| {
         let ext = file.extension().map(|ext| ext.to_ascii_lowercase());
-        ext.is_some_and(|ext| ext == "dosz" || ext == "dosc") && !hostfs::is_link(file)
+        ext.is_some_and(|ext| ext == "dosz" || ext == "dosc")
+            && home.is_some()
+            && folder(file) == home
     };
     files.retain(|file| {
         !hostfs::is_layer(file) && !is_games(file) && archive(file).is_none_or(|a| a != own)

@@ -749,10 +749,9 @@ impl<'a> LookedAt<'a> {
 /// The profile `text`, which was looked at before, without the lines that
 /// use what wasn't there then (`LookedAt::new`).
 fn without_new<'a>(text: &'a str, dir: &Path, home: Option<&Path>) -> LookedAt<'a> {
-    let off = hostfs::keep_off_shares(&[dir]);
+    // Its drives, on other computers too, are those that the player allowed
+    // as the game was imported.
     let own = config::parse(text, dir, home);
-    drop(off);
-    // The player allowed those as the game was imported.
     let mut near = own.game_parents.clone();
     near.push(dir.to_path_buf());
     let _off = off_other_shares(&own.drives, &near);
@@ -774,8 +773,8 @@ fn without_new<'a>(text: &'a str, dir: &Path, home: Option<&Path>) -> LookedAt<'
     let new_in = |line: &str| {
         if config::is_boot(line) {
             let specs = crate::boot_command::images_named([line], &own.drives);
-            let images = images_of(&specs).chain(specs.iter().flat_map(far_files));
-            return images.clone().find(is_new);
+            let mut images = images_of(&specs).chain(specs.iter().flat_map(far_files));
+            return images.find(is_new);
         }
         let drive = config::drive_of_line(line)?;
         let (_, file) = drives.iter().find(|(d, _)| *d == drive)?;

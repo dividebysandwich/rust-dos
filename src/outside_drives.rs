@@ -75,9 +75,9 @@ impl OutsideDrive {
 /// The drives left out of the profile `text`, the game `id` in the games
 /// folder `dir`.
 pub fn find(id: &str, text: &str, dir: &Path, home: Option<&Path>) -> Option<OutsideDrives> {
+    let games::LookedAt { text, new, .. } = games::look_at(text, dir, home);
     // Only told of, not looked at.
     let _off = hostfs::keep_off_shares(&[dir]);
-    let games::LookedAt { text, new, .. } = games::look_at(text, dir, home);
     let new_of = |line: &str| {
         let file = new.iter().find(|(new, _)| new == line);
         file.map(|(_, file)| file.as_path())
