@@ -1,0 +1,174 @@
+/* What Enter does on a page of a wizard and of a property sheet on Windows
+ * 98 SE, for each kind of control that has the focus, and which button has
+ * the default one's look when the page opens. PackageForTheWeb's setups
+ * have a wizard page with a read-only rich edit control. */
+#include <windows.h>
+#include <commctrl.h>
+#include <string.h>
+
+#define C (WS_CHILD | WS_VISIBLE | WS_TABSTOP)
+#define MULTI (C | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL)
+
+static const struct {
+    const char *name, *cls;
+    DWORD style;
+} kinds[] = {
+    {"push button", "BUTTON", C | BS_PUSHBUTTON},
+    {"default push button", "BUTTON", C | BS_DEFPUSHBUTTON},
+    {"check box", "BUTTON", C | BS_AUTOCHECKBOX},
+    {"edit, one line", "EDIT", C | WS_BORDER},
+    {"edit, lines", "EDIT", MULTI},
+    {"edit, lines, read-only", "EDIT", MULTI | ES_READONLY},
+    {"rich edit 1, one line", "RICHEDIT", C | WS_BORDER},
+    {"rich edit 1, lines", "RICHEDIT", MULTI},
+    {"rich edit 1, lines, read-only", "RICHEDIT", MULTI | ES_READONLY},
+    {"rich edit 1, lines, read-only, ES_WANTRETURN", "RICHEDIT", MULTI | ES_READONLY | ES_WANTRETURN},
+    {"rich edit 2, lines, read-only", "RichEdit20A", MULTI | ES_READONLY},
+    {"static", "STATIC", WS_CHILD | WS_VISIBLE},
+};
+
+static HANDLE out;
+static int kind, wizard, step, skip;
+
+static void say(const char *fmt, ...)
+{
+    char b[400];
+    DWORD n;
+    va_list a;
+    va_start(a, fmt);
+    wvsprintfA(b, fmt, a);
+    va_end(a);
+    lstrcatA(b, "\r\n");
+    if (!skip)
+        WriteFile(out, b, lstrlenA(b), &n, NULL);
+}
+
+static BOOL CALLBACK each(HWND w, LPARAM lp)
+{
+    char c[40], *b = (char *)lp;
+    DWORD s = GetWindowLongA(w, GWL_STYLE);
+    GetClassNameA(w, c, sizeof c);
+    if (!lstrcmpiA(c, "Button") && (s & WS_VISIBLE) && (s & 15) == BS_DEFPUSHBUTTON)
+        wsprintfA(b + lstrlenA(b), " %04X", GetDlgCtrlID(w));
+    return TRUE;
+}
+
+static void look(HWND page, const char *when)
+{
+    char b[300];
+    DWORD d = SendMessageA(page, DM_GETDEFID, 0, 0);
+    DWORD s = SendMessageA(GetParent(page), DM_GETDEFID, 0, 0);
+    wsprintfA(b, "  %s: focus %04X, DM_GETDEFID page %04X:%04X, sheet %04X:%04X, default look", when,
+              GetFocus() ? GetDlgCtrlID(GetFocus()) : 0, HIWORD(d), LOWORD(d), HIWORD(s), LOWORD(s));
+    EnumChildWindows(GetParent(page), each, (LPARAM)b);
+    say("%s", b);
+}
+
+static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    switch (m) {
+    case WM_INITDIALOG:
+        step = 0;
+        SetTimer(w, 1, 500, NULL);
+        return TRUE;
+    case WM_COMMAND:
+        if (HIWORD(wp) < 2)
+            say("  page gets WM_COMMAND %04X, %d", LOWORD(wp), HIWORD(wp));
+        return TRUE;
+    case WM_NOTIFY:
+        switch (((NMHDR *)lp)->code) {
+        case PSN_WIZFINISH: say("  PSN_WIZFINISH"); break;
+        case PSN_WIZNEXT: say("  PSN_WIZNEXT"); break;
+        case PSN_WIZBACK: say("  PSN_WIZBACK"); break;
+        case PSN_APPLY: say("  PSN_APPLY"); break;
+        case PSN_SETACTIVE:
+            if (wizard)
+                PostMessageA(GetParent(w), PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_FINISH);
+            return FALSE;
+        default: return FALSE;
+        }
+        SetWindowLongA(w, DWL_MSGRESULT, step == 1 ? 1 : 0);
+        return TRUE;
+    case WM_TIMER:
+        if (++step == 1) {
+            look(w, "open");
+            keybd_event(VK_RETURN, 0, 0, 0);
+            keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, 0);
+        } else {
+            KillTimer(w, 1);
+            look(w, "after Enter");
+            PostMessageA(GetParent(w), PSM_PRESSBUTTON, PSBTN_CANCEL, 0);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static WORD *text(WORD *p, const char *s)
+{
+    while ((*p++ = (BYTE)*s++) != 0)
+        ;
+    return p;
+}
+
+static void run(void)
+{
+    static DWORD mem[256];
+    DLGTEMPLATE *t = (DLGTEMPLATE *)mem;
+    DLGITEMTEMPLATE *c;
+    WORD *p = (WORD *)(t + 1);
+    PROPSHEETPAGEA page;
+    PROPSHEETHEADERA head;
+    memset(mem, 0, sizeof mem);
+    t->style = WS_CHILD | WS_DISABLED | WS_CAPTION;
+    t->cx = 180;
+    t->cy = 100;
+    t->cdit = 1;
+    *p++ = 0;
+    *p++ = 0;
+    p = text(p, "page");
+    p = (WORD *)(((DWORD)p + 3) & ~3);
+    c = (DLGITEMTEMPLATE *)p;
+    c->style = kinds[kind].style;
+    c->x = c->y = 10;
+    c->cx = 100;
+    c->cy = 40;
+    c->id = 0x55;
+    p = text((WORD *)(c + 1), kinds[kind].cls);
+    p = text(p, "x");
+    *p++ = 0;
+    memset(&page, 0, sizeof page);
+    page.dwSize = sizeof page;
+    page.dwFlags = PSP_DLGINDIRECT;
+    page.hInstance = GetModuleHandleA(NULL);
+    page.pResource = t;
+    page.pfnDlgProc = (DLGPROC)proc;
+    memset(&head, 0, sizeof head);
+    head.dwSize = 40; /* the first version of the structure */
+    head.dwFlags = PSH_PROPSHEETPAGE | (wizard ? PSH_WIZARD : 0);
+    head.hInstance = page.hInstance;
+    head.pszCaption = "sheet";
+    head.nPages = 1;
+    head.ppsp = &page;
+    say("%s, %s", wizard ? "wizard" : "property sheet", kinds[kind].name);
+    PropertySheetA(&head);
+}
+
+int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
+{
+    (void)a, (void)b, (void)c, (void)d;
+    out = CreateFileA("C:\\SHEET.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+    InitCommonControls();
+    LoadLibraryA("RICHED32.DLL");
+    LoadLibraryA("RICHED20.DLL");
+    Sleep(1500);
+    skip = 1;
+    run();
+    skip = 0;
+    for (wizard = 1; wizard >= 0; wizard--)
+        for (kind = 0; kind < (int)(sizeof kinds / sizeof *kinds); kind++)
+            run();
+    say("done");
+    CloseHandle(out);
+    return 0;
+}

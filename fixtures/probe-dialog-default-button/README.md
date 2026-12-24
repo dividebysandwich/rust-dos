@@ -1,0 +1,41 @@
+# The default button of a dialog that opens
+
+The uninstaller of Emergency: Fighters for Life asks whether to remove the
+game's folder, in a dialog whose template has no default button. Its Yes
+button has the focus, and Enter has to press it. `defbtn.c` makes dialogs
+from templates in memory, logs the WM_GETDLGCODE and BM_SETSTYLE that the
+controls get while each opens, the look of the push buttons, the focus and
+DM_GETDEFID, then presses a key and logs the WM_COMMAND it makes. The cases
+vary the buttons, what WM_INITDIALOG returns and does with the focus, and
+the control that has the focus. `sheet.c` does the same with one page of a
+wizard and of a property sheet.
+
+## Results
+
+`defbtn-win98se-86box.txt` and `sheet-win98se-86box.txt` are from Windows
+98 SE in 86Box, on the standard machine of `docs/guest-probes.md`.
+
+- If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
+  focus. If it is a push button, it is the default one from then on, also
+  when the template has another default button: every control loses the
+  look, the focused button gets it, and Enter presses it. DM_GETDEFID still
+  gives the template's button, or IDOK.
+- With the focus on any other control, the template's default button keeps
+  the look, and Enter presses it. A check box and an owner-drawn button
+  count as other controls.
+- If WM_INITDIALOG returns FALSE, no look changes, whatever it did with
+  SetFocus. WM_NEXTDLGCTL moves the look by itself.
+- An edit or rich edit control with several lines keeps Enter for itself,
+  read-only ones too, so Enter does nothing on a wizard page that opens
+  with the focus in one.
+- On a page of a property sheet, a push button that has the focus is the
+  sheet's default button. A wizard gives its own default button the focus
+  when the page has only a push button.
+
+`sheet-rust-dos.txt` is rust-dos's log. It differs in the last point: Enter
+presses the sheet's OK or Finish button there. In `defbtn.c`, rust-dos
+sends the same WM_COMMANDs as Windows, and its log differs in three ways
+that change none of them: a rich edit control's WM_GETDLGCODE lacks
+DLGC_WANTTAB (2), and fewer WM_GETDLGCODEs and BM_SETSTYLEs are sent when a
+key moves the focus from an edit control, and when WM_INITDIALOG sends
+WM_NEXTDLGCTL.

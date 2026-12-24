@@ -1150,6 +1150,7 @@ const SUB_RESTORE_FOCUS: u16 = 610;
 const SUB_FIND_DEF: u16 = 620;
 const SUB_SET_DEF_BUTTON: u16 = 630;
 const SUB_SET_DEF_ID: u16 = 640;
+const SUB_FOLLOW_FOCUS: u16 = 650;
 
 /// Creation's scratch space: a MSG, a class name, a title.
 const MSG_AT: u32 = 0;
@@ -1656,10 +1657,17 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 update_info(state, hwnd, |i| i.focus = focus);
                 if focus != 0 {
                     t.set(S_CTRL, focus);
-                    return gosub(t, SUB_SET_FOCUS, 114);
+                    return gosub(t, SUB_SET_FOCUS, 113);
                 }
             }
             goto(114)
+        }
+        // A push button that TRUE gives the focus is the default one from
+        // then on, whatever the template says, and Enter presses it
+        // (fixtures/probe-dialog-default-button).
+        113 => {
+            t.set(S_NEW, t.var(S_CTRL));
+            gosub(t, SUB_FOLLOW_FOCUS, 114)
         }
         114 => {
             let hwnd = t.var(V_HWND);
@@ -2292,6 +2300,63 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(633)
         }
+        // The default look goes to S_NEW, which has the focus, if it is a
+        // push button: every control loses the look first. With another
+        // control, or a button that had the look already, the dialog's
+        // default button has it. The messages are Windows 98 SE's.
+        650 => send(cpu, t.var(S_NEW), WM_GETDLGCODE, 0, 0, 651),
+        651 => {
+            t.set(S_CODE, value);
+            if value & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) == 0 {
+                return goto(655);
+            }
+            let mut list = Vec::new();
+            dialog_controls(user(cpu), hwnd, &mut list);
+            // From the focused control around to it.
+            let new = t.var(S_NEW);
+            let at = list.iter().position(|&w| w == new).unwrap_or(0);
+            list.rotate_left(at);
+            set_list(t, &list);
+            t.set(S_I, 0);
+            goto(652)
+        }
+        652 => match list_at(t, t.var(S_I)) {
+            Some(c) => send(cpu, c, WM_GETDLGCODE, 0, 0, 653),
+            None => goto(654),
+        },
+        653 => {
+            let c = t.var(LIST + t.var(S_I) as usize);
+            t.set(S_I, t.var(S_I) + 1);
+            if value & DLGC_DEFPUSHBUTTON != 0 {
+                return send(cpu, c, BM_SETSTYLE, BS_PUSHBUTTON, TRUE, 652);
+            }
+            goto(652)
+        }
+        654 => {
+            if t.var(S_CODE) & DLGC_UNDEFPUSHBUTTON != 0 {
+                return send(cpu, t.var(S_NEW), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 658);
+            }
+            goto(655)
+        }
+        655 => send(cpu, hwnd, DM_GETDEFID, 0, 0, 656),
+        656 => {
+            if value >> 16 == DC_HASDEFID {
+                let def = dlg_item(user(cpu), hwnd, value & 0xFFFF);
+                if def != 0 {
+                    t.set(S_NEW, def);
+                    return send(cpu, def, WM_GETDLGCODE, 0, 0, 657);
+                }
+            }
+            goto(658)
+        }
+        657 => {
+            const PUSH: u32 = DLGC_BUTTON | DLGC_UNDEFPUSHBUTTON;
+            if value & PUSH == PUSH {
+                return send(cpu, t.var(S_NEW), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 658);
+            }
+            goto(658)
+        }
+        658 => ret(t),
         _ => ret(t),
     }
 }

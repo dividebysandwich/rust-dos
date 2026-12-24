@@ -1,0 +1,84 @@
+wizard, push button
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, default push button
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:3025, default look 0055 3025
+  page gets WM_COMMAND 0055, 0
+  after Enter: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:3025, default look 0055 3025
+wizard, check box
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, edit, one line
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, edit, lines
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, edit, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, rich edit 1, one line
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, rich edit 1, lines
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, rich edit 1, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, rich edit 1, lines, read-only, ES_WANTRETURN
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, rich edit 2, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+wizard, static
+  open: focus 0000, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+  after Enter: focus 0000, DM_GETDEFID page 534B:0001, sheet 534B:3025, default look 3025
+property sheet, push button
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, default push button
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0001, default look 0055 0001
+  page gets WM_COMMAND 0055, 0
+  after Enter: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0001, default look 0055 0001
+property sheet, check box
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, edit, one line
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, edit, lines
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, edit, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, one line
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, lines
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, lines, read-only, ES_WANTRETURN
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 2, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, static
+  open: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+done
