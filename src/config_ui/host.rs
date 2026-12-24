@@ -19,6 +19,10 @@ pub trait Host {
     /// settings to the profile of the game playing, whose lines for
     /// `inherit` go: the configuration's values hold for them again.
     fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
+    /// The player set the settings `keys` in the window. While a program
+    /// plays with the almanac's settings, saving leaves those out, but for
+    /// what the player chose (`almanac::Run`).
+    fn settings_chosen(&mut self, _keys: &[SettingKey]) {}
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {

@@ -811,8 +811,10 @@ from Almanac* still works then.
 
 A game on the Games page keeps the settings you accept in its profile. A
 program from the prompt plays with them, and your own come back once it has
-ended. You are asked about a game again only when one of these settings has
-changed.
+ended. **F2** meanwhile saves your own, with what you changed since the
+program started. To keep the almanac's, pick the game in *Fetch settings
+from Almanac*, then press **F2**. You are asked about a game again only when
+one of these settings has changed.
 
 The start waits three seconds at most, and **Esc** or a click ends the
 wait. Without a connection the game starts with your settings.

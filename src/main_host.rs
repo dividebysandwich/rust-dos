@@ -967,6 +967,12 @@ impl Host for MainHost<'_, '_> {
         *self.almanac_said = Some(answer);
     }
 
+    fn settings_chosen(&mut self, keys: &[config::SettingKey]) {
+        if let Some(run) = &mut self.saved.almanac {
+            run.choose(keys);
+        }
+    }
+
     fn glide_answer(
         &mut self,
         file: rust_dos::voodoo::overlay::GlideFile,

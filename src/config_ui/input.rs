@@ -579,6 +579,7 @@ impl ConfigUi {
             self.settings.mouse_menu_hold = true;
             return self.error("Nothing else opens this window: give settings_window a key first");
         }
+        host.settings_chosen(&keys);
         let result = host.apply(&self.settings);
         self.status = None;
         let memory_mb = self.settings.memory_mb();

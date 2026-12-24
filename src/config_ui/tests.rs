@@ -49,6 +49,8 @@ struct FakeHost {
     /// the game playing.
     inherited: Vec<Vec<crate::config::SettingKey>>,
     layer: Option<crate::games::ProfileLayer>,
+    /// The settings the player set (`settings_chosen`).
+    chosen: Vec<crate::config::SettingKey>,
     /// The drives `choose_image` was asked for.
     images: Vec<Option<u8>>,
     /// Whether CRT shaders are refused, as without OpenGL 3.
@@ -144,6 +146,7 @@ impl FakeHost {
             saved: vec![],
             inherited: vec![],
             layer: None,
+            chosen: vec![],
             images: vec![],
             no_shaders: false,
             games: vec![],
@@ -350,6 +353,10 @@ impl Host for FakeHost {
         self.saved.push(settings.clone());
         self.inherited.push(inherit.to_vec());
         Ok(())
+    }
+
+    fn settings_chosen(&mut self, keys: &[crate::config::SettingKey]) {
+        self.chosen.extend_from_slice(keys);
     }
 
     fn profile_layer(&self) -> Option<crate::games::ProfileLayer> {
@@ -4014,6 +4021,7 @@ fn the_modem_phonebook_lists_the_boards_and_copies_a_dial_command() {
         ui.key(UiKey::Char('y'), &mut host);
         assert!(!ui.is_open());
         assert_eq!(host.applied.last().map(|s| s.cpu), Some(changed));
+        assert_eq!(host.chosen, [("emulator", "cpu")]);
         assert_eq!(host.resets, 1);
     }
 
@@ -4142,6 +4150,9 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(host.launches, std::slice::from_ref(&expected));
     assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
+    // Saving leaves out the almanac's settings a program started with, but
+    // not those the player fetched to keep.
+    assert_eq!(host.chosen, [("emulator", "memsize")]);
     let (text, error) = status(&ui);
     assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
 
@@ -5108,6 +5119,23 @@ fn each_row_names_the_settings_it_changes() {
     }
     wrong.dedup();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A row changed tells the host each of its settings, the ones whose value
+/// stayed too: a Voodoo Graphics with more memory is a Voodoo Graphics
+/// still, whatever card the player's own settings have.
+#[test]
+fn a_changed_row_names_all_its_settings_to_the_host() {
+    use crate::voodoo::Board;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.settings.voodoo.enabled = true;
+    ui.settings.voodoo.board = Board::Standard;
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|&i| i == Item::VoodooMemory).unwrap();
+    ui.key(UiKey::Right, &mut host);
+    assert_eq!(ui.settings.voodoo.board, Board::Max);
+    assert_eq!(host.chosen, Item::VoodooMemory.keys());
 }
 
 /// The layers of a game whose profile has `text`, over a configuration

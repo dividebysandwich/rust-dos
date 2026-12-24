@@ -198,6 +198,14 @@ impl AutoApply {
         {
             return Some(notice);
         }
+        // The settings window keeps the settings it was opened with, so the
+        // almanac's for a program from the prompt wait until it closes: a
+        // change there would put the user's back over them, and a save take
+        // them for the user's next.
+        let game = |a: &Asking| matches!(a.waiting, Waiting::Game(_));
+        if window_open && !asks && !self.asking.as_ref().is_some_and(game) {
+            return None;
+        }
         let program = almanac::waiting(host.cpu).map(str::to_string);
         if let Some(program) = &program
             && host.cpu.almanac.answer.is_none()
@@ -439,10 +447,7 @@ impl AutoApply {
             Err(e) => config_warning(host.cpu, &e),
         }
         self.applied = Some(host.cpu.programs_loaded);
-        host.saved.almanac = Some(almanac::Run {
-            own: asking.own,
-            with: host.settings.clone(),
-        });
+        host.saved.almanac = Some(almanac::Run::new(asking.own, host.settings.clone()));
         host.cpu.almanac.answer = Some(format!("with {}", about));
         Some(format!("With {}", about))
     }
