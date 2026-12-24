@@ -28,9 +28,16 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
    surfaces beside the chain.
 7. Most of it again with two back buffers. Then `Lock` of the last one
    after a flip, and of each buffer after a flip that names the last.
+8. Only with `sync`: a flip, `WaitForVerticalBlank` until a retrace begins
+   or ends, a call and a second flip.
+9. Only with `sync`: a flip, then a second thread that locks the back
+   buffer and waits for it, and a flip in the first thread 1 ms after the
+   second one started.
 
 A fault ends the log with its address. `flippend rgb` takes the software
-Direct3D device.
+Direct3D device, and `flippend sync` runs only parts 8 and 9. The `run=`
+line of WIN.INI passes no arguments, so the program also goes by its own
+name: `SYNC.EXE`.
 
 ## Results
 
@@ -69,7 +76,25 @@ the standard machine of `tools/guest_probe.py`:
   that names it. `Lock` of the first and of the front buffer go through at
   once. The Voodoo3's driver refuses all of them.
 - **In Grom's order** the ViRGE refused 38, 46 and 48 of the loading
-  screen's 48 flips after 0, 1 and 7 frames, and the Voodoo3 none.
+  screen's 48 flips after 0, 1 and 7 frames, and the Voodoo3 none. A second
+  run on the ViRGE refused all 48 each time.
+
+`results-virge-86box-sync.txt` and `results-voodoo3-86box-sync.txt` have
+parts 8 and 9:
+
+- **The Voodoo3's driver counts a flip as shown once the retrace has
+  begun.** After `DDWAITVB_BLOCKBEGIN`, `Lock` with `DDLOCK_DONOTWAIT` goes
+  through each time. After `DDWAITVB_BLOCKEND` it does in 20 of 24 rounds.
+  The other 4 may be flips made during the retrace that the wait then saw
+  end, which the probe doesn't time.
+- **The ViRGE's driver doesn't,** after either wait: it refuses `Lock`,
+  `Blt`, `GetFlipStatus` and the second flip. `Lock` that waits goes
+  through about a frame after the flip (the two waits add up to 16.5 ms on
+  average).
+- **With two threads** the second flip is made at once on both cards, while
+  the second thread's `Lock` takes 6 to 8 ms on average. So that `Lock`
+  doesn't make the flip fail. The times don't say whether it had returned
+  by then.
 
 The same probe on rust-dos's built-in Windows 98 SE, with
 `--deterministic --cycles 150000`: `results-CARD-rust-dos-main.txt` before
@@ -81,11 +106,15 @@ the built-in Windows still does otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never
-  show the first of two flips in one frame. A wait ends 5 us after the
-  frame's start, when the emulator's display has its picture of it
+  show the first of two flips in one frame. A flip's wait ends 5 us after
+  the frame's start, when the emulator's display has its picture of it
   (`PICTURE_TAKEN_NS`). The probe can't show when a real monitor does.
+- A flip made during the retrace shows from the frame after that retrace,
+  and `Lock` goes through from then.
 - With the S3 (`svga_s3`), `Lock`, `GetDC`, blits, 3D drawing and flips
   with `DDFLIP_NOVSYNC` don't wait for a pending flip and aren't refused.
+  A flip counts as shown from the next frame's start, not after a whole
+  frame.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait after seven with
@@ -106,5 +135,6 @@ rust-dos-lock shared --name guest-probe-flippend -- \
     --timeout 1700 --out fixtures/probe-flip-pending/results-virge-86box.txt
 ```
 
-It takes about 15 minutes. For the Voodoo3 add
+It takes about 15 minutes, and about 3 for the `sync` parts, with
+`SYNC.EXE` in place of the guest's `FLIPPEND.EXE`. For the Voodoo3 add
 `--set Video.gfxcard=voodoo3_3k_pci` and an image with the driver installed.

@@ -388,12 +388,20 @@ static LONG WINAPI fault(EXCEPTION_POINTERS *e)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-/* With "rgb" on the command line, the software device. */
-static BOOL wants_rgb(void)
+/* Whether the command line has `word`: "rgb" takes the software device,
+ * "sync" runs only `sync`. WIN.INI's run= line passes no arguments, so
+ * the program's own name counts: SYNC.EXE. */
+static BOOL wants(const char *word)
 {
     const char *c = GetCommandLineA();
-    int n = lstrlenA(c);
-    return n > 3 && !lstrcmpiA(c + n - 3, "rgb");
+    int i;
+    for (; *c; c++) {
+        for (i = 0; word[i] && (c[i] | 0x20) == word[i]; i++)
+            ;
+        if (!word[i])
+            return TRUE;
+    }
+    return FALSE;
 }
 
 /* BURST flips in a row, from none pending: the time of each, and what
@@ -544,6 +552,116 @@ static void queue(void)
     drain(2, DDFLIP_DONOTWAIT, GET_DC);
 }
 
+/* A flip, WaitForVerticalBlank until a retrace begins or ends, then
+ * `which` and a second flip: whether the first has shown by then. */
+static void synced(DWORD until, int which)
+{
+    struct sum w, o, b;
+    DWORD t0, t1, t2, t3;
+    HRESULT rw, ro, rb;
+    int i;
+    zero(&w, sizeof w);
+    zero(&o, sizeof o);
+    zero(&b, sizeof b);
+    say("  Flip(20), WaitForVerticalBlank(%s), %s, Flip(20)",
+        until == DDWAITVB_BLOCKBEGIN ? "BLOCKBEGIN" : "BLOCKEND", op_name[which]);
+    for (i = 0; i < ROUNDS; i++) {
+        pump(60);
+        t0 = now();
+        while (now() - t0 < (DWORD)i * 700)
+            ;
+        flip(DDFLIP_DONOTWAIT);
+        t0 = now();
+        rw = IDirectDraw7_WaitForVerticalBlank(dd, until, NULL);
+        t1 = now();
+        ro = op(which);
+        t2 = now();
+        rb = flip(DDFLIP_DONOTWAIT);
+        t3 = now();
+        add(&w, rw, t1 - t0);
+        add(&o, ro, t2 - t1);
+        add(&b, rb, t3 - t2);
+    }
+    show("WaitForVerticalBlank", &w);
+    if (which != NOTHING)
+        show(op_name[which], &o);
+    show("second Flip", &b);
+}
+
+/* A second thread locks the back buffer after a flip and waits for it.
+ * 1 ms later the first one flips again. */
+static HANDLE go, gone;
+static volatile LONG calling;
+static HRESULT other_result;
+static DWORD other_time;
+
+static DWORD WINAPI other(void *any)
+{
+    while (!WaitForSingleObject(go, INFINITE)) {
+        DWORD t = now();
+        calling = 1;
+        other_result = lock(DDLOCK_WAIT);
+        other_time = now() - t;
+        SetEvent(gone);
+    }
+    return 0;
+}
+
+static void threads(DWORD flags)
+{
+    struct sum o, b;
+    DWORD t, id;
+    HANDLE thread;
+    HRESULT r;
+    int i;
+    zero(&o, sizeof o);
+    zero(&b, sizeof b);
+    go = CreateEventA(NULL, FALSE, FALSE, NULL);
+    gone = CreateEventA(NULL, FALSE, FALSE, NULL);
+    thread = CreateThread(NULL, 0, other, NULL, 0, &id);
+    say("  Flip(20), Lock(WAIT) in a second thread, Flip(%02lX) in the first 1 ms later", flags);
+    for (i = 0; i < ROUNDS; i++) {
+        pump(60);
+        t = now();
+        while (now() - t < (DWORD)i * 700)
+            ;
+        calling = 0;
+        flip(DDFLIP_DONOTWAIT);
+        SetEvent(go);
+        while (!calling)
+            Sleep(0);
+        t = now();
+        while (now() - t < 1000)
+            ;
+        t = now();
+        r = flip(flags);
+        t = now() - t;
+        WaitForSingleObject(gone, INFINITE);
+        add(&o, other_result, other_time);
+        add(&b, r, t);
+    }
+    TerminateThread(thread, 0);
+    CloseHandle(thread);
+    CloseHandle(go);
+    CloseHandle(gone);
+    show("Lock(WAIT) in the second thread", &o);
+    show("second Flip", &b);
+}
+
+static void sync(void)
+{
+    static const int calls[] = { NOTHING, FLIP_DONE, LOCK_NOW, LOCK_WAIT, BLT_NOW };
+    int i;
+    say("after a wait for the retrace");
+    for (i = 0; i < 5; i++)
+        synced(DDWAITVB_BLOCKBEGIN, calls[i]);
+    for (i = 0; i < 5; i++)
+        synced(DDWAITVB_BLOCKEND, calls[i]);
+    say("two threads");
+    threads(DDFLIP_DONOTWAIT);
+    threads(DDFLIP_WAIT);
+}
+
 static BOOL make_device(void)
 {
     D3DVIEWPORT7 view;
@@ -553,7 +671,7 @@ static BOOL make_device(void)
         return FALSE;
     IDirect3D7_EnumDevices(d3d, found, NULL);
     r = E_FAIL;
-    if (!wants_rgb()) {
+    if (!wants("rgb")) {
         r = IDirect3D7_CreateDevice(d3d, &IID_IDirect3DHALDevice, back, &dev);
         say("CreateDevice(HAL) = %08lX", r);
     }
@@ -650,6 +768,11 @@ static void run(void)
         return;
     pump(500);
 
+    if (wants("sync")) {
+        sync();
+        say("done");
+        return;
+    }
     /* First without a 3D device, as a 2D game has it. */
     say("no 3D device");
     refresh();
