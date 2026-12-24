@@ -794,7 +794,7 @@ pub fn video_memory_to_change(cpu: &mut Cpu) {
 /// the old mode's picture, and hold no surface of the new one
 /// (`held_by_flip`).
 pub fn video_memory_lost(cpu: &mut Cpu) {
-    state(cpu).display.flip_at = 0;
+    display::forget_flip(cpu);
     let mut changed = false;
     for id in state(cpu).ids(|o| o.surface.as_ref().is_some_and(|s| s.memory == MEM_VIDEO)) {
         if let Some(s) = surface(cpu, id) {
@@ -2066,15 +2066,12 @@ pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if s.locked || s.dc != 0 {
         return Some(DDERR_SURFACEBUSY);
     }
-    let held = held_by_flip(cpu, id);
-    if let Some(until) = held {
+    if let Some(until) = held_by_flip(cpu, id) {
         // The Voodoo3's driver makes Lock of a texture wait whatever its
         // flags (`fixtures/probe-flip-pending`).
         let wait = s.caps[0] & DDSCAPS_TEXTURE != 0 && display::flips_hold_video_memory(cpu)
             || waits(vtable, flags, DDLOCK_WAIT, DDLOCK_DONOTWAIT);
-        if !wait {
-            return still_to_show(cpu, until, false);
-        }
+        return still_to_show(cpu, until, wait);
     }
     // A surface in video memory is settled by `address`. One in system
     // memory isn't: a ToadForce's queued commands read and draw card
@@ -2098,7 +2095,7 @@ pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(s) = surface(cpu, id) {
         s.locked = true;
     }
-    once_shown(cpu, held)
+    Some(DD_OK)
 }
 
 /// Unlock(this, rect): IDirectDrawSurface's takes the pointer instead.
@@ -2209,9 +2206,9 @@ fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 }
 
 /// Until when Lock or GetDC of surface `id` has to wait for the primary
-/// surface's flips, or fail if it isn't to wait. While one is still to
-/// show, the Voodoo3's driver holds every surface in video memory
-/// (`fixtures/probe-flip-pending`). The ToadForce, whose card wasn't
+/// surface's flips, or fail if it isn't to wait. Until the retrace that
+/// shows one begins, the Voodoo3's driver holds every surface in video
+/// memory (`fixtures/probe-flip-pending`). The ToadForce, whose card wasn't
 /// probed, holds the buffer that is still on the screen and the front one,
 /// which the flip has yet to show. A surface in system memory is the
 /// program's own. The ViRGE's driver holds the buffer on the screen, from
@@ -2226,36 +2223,25 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     if memory != MEM_VIDEO {
         return None;
     }
-    let last = display::flip_pending(cpu)?;
+    let (leaving, until) = display::leaving(cpu)?;
     if display::flips_hold_video_memory(cpu) {
-        return Some(last);
+        return Some(until);
     }
     let st = &*state(cpu);
     let front = links::front_of(st, id)?;
     if !st.surface(front).is_some_and(Surface::is_primary) {
         return None;
     }
-    (front == id || display::leaves(cpu, bits)).then_some(last)
+    (front == id || bits == leaving).then_some(until)
 }
 
-/// What Lock or GetDC returns once it has the surface: the thread waits
-/// until `held`, when the flips it waits for have shown. The call doesn't
-/// run again after the wait, as one through `still_to_show` does: where
-/// another thread goes on flipping, there are flips to wait for each time,
-/// and the wait would never end.
-fn once_shown(cpu: &mut Cpu, held: Option<u64>) -> Option<u32> {
-    match held {
-        Some(until) => super::directdraw::wait_until(cpu, until, DD_OK),
-        None => Some(DD_OK),
-    }
-}
-
-/// A call of Flip, GetFlipStatus or Lock that finds the last flip still to
-/// show until `until`, by the clock's nanoseconds. Without `wait` it
-/// fails with DDERR_WASSTILLDRAWING, unless the thread does nothing but
+/// A call of Flip, GetFlipStatus, Lock or GetDC that finds the last flip
+/// still to show until `until`, by the clock's nanoseconds. Without `wait`
+/// it fails with DDERR_WASSTILLDRAWING, unless the thread does nothing but
 /// call again (`display::Polls`); then, as with `wait`, the thread waits
 /// until `until` and the call runs again, standing for the polls until
-/// then.
+/// then. A Lock that waits hasn't taken the surface yet, so another
+/// thread's flip doesn't fail for it (`fixtures/probe-flip-pending`).
 fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);
@@ -2651,17 +2637,20 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
         }
         return Some(DD_OK);
     }
-    // A flip shown at a frame waits for the frame of the last, whatever
-    // its flags on a card that refuses none.
+    // A flip shown at a frame waits until the display has the picture of
+    // the last, whatever its flags on a card that refuses none. On the
+    // others it does so only if the last is still to show, and fails or
+    // waits as its flags say.
     let primary = s.is_primary();
     if primary
         && flags & DDFLIP_NOVSYNC == 0
-        && let Some(pending) = display::flip_pending(cpu)
+        && (always_waits || display::flip_pending(cpu).is_some())
+        && let Some(taken) = display::picture_pending(cpu)
     {
-        // Flip runs again when the display has that frame: the call that
+        // Flip runs again when the display has that picture: the call that
         // ends the wait stands for the polls until then, the last of which
         // flips.
-        return still_to_show(cpu, pending, wait || always_waits);
+        return still_to_show(cpu, taken, wait || always_waits);
     }
     // A flip of the primary surface is a frame, which the frame rate cap
     // may hold back (`frame_held`): one waiting for the retrace shows
@@ -2675,7 +2664,7 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
             Err(until) => return frame_held(cpu, until),
         };
         if vsync {
-            display::flipped(cpu, s.bits, timing.next_display(now));
+            display::flipped(cpu, s.bits);
         }
         crate::win32::pace::shown(cpu, at);
         cpu.bus.vga.page_flips += 1;
@@ -3090,17 +3079,17 @@ fn gdi_colors(cpu: &mut Cpu, s: &Surface) -> Vec<u32> {
     screen::colors(cpu)
 }
 
-/// GetDC(this, out): `get_dc`, which returns once the flips that hold the
-/// surface have shown (`held_by_flip`). It waits for them through every
-/// interface.
+/// GetDC(this, out): `get_dc`, once no flip holds the surface any more
+/// (`held_by_flip`). It waits for that through every interface.
 pub fn get_dc_waiting(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let result = get_dc(cpu, args);
-    if result != Some(DD_OK) {
-        return result;
-    }
     let (_, id) = hr!(usable(cpu, args[0]));
-    let held = held_by_flip(cpu, id);
-    once_shown(cpu, held)
+    let taken = |s: &Surface| s.locked || s.dc != 0;
+    if !state(cpu).surface(id).is_some_and(taken)
+        && let Some(until) = held_by_flip(cpu, id)
+    {
+        return still_to_show(cpu, until, true);
+    }
+    get_dc(cpu, args)
 }
 
 /// GetDC(this, out): a memory DC with a DIB section on the pixels.

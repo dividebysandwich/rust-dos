@@ -70,12 +70,13 @@ pub struct Display {
     pub blocks: Vec<(u32, u32)>,
     /// The processes' views of video memory: process id and address.
     pub views: Vec<(u32, u32)>,
-    /// When the display has taken the picture of the last flip of the
-    /// primary surface, by the clock's nanoseconds.
+    /// When the last flip of the primary surface shows, by the clock's
+    /// nanoseconds.
     pub flip_at: u64,
     /// The buffer that flip takes off the screen: its offset in video
-    /// memory.
-    leaving: crate::savestate::Since<{ LEAVING_SAVED }, u32>,
+    /// memory, and until when the flip holds surfaces, by the clock's
+    /// nanoseconds.
+    leaving: crate::savestate::Since<{ LEAVING_SAVED }, (u32, u64)>,
     /// The polls of that flip, or of the 3D-only card's pending swap,
     /// that found it still to show: calls of Flip, GetFlipStatus or Lock.
     pub flip_polls: Polls,
@@ -141,22 +142,43 @@ pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
     (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
 }
 
-/// The primary surface flipped at the retrace: that shows from the frame
-/// that starts at `at`, and takes the buffer at `offset` of video memory
-/// off the screen. It is still to show until the display has taken its
-/// picture of that frame, a few microseconds later: the next flip changes
-/// the screen at once, and would take this one's picture away before that.
-pub fn flipped(cpu: &mut Cpu, offset: u32, at: u64) {
+/// When the display has taken its picture of the last flip of the primary
+/// surface, by the clock's nanoseconds, while it hasn't: a few
+/// microseconds after the flip shows. A flip that waits for the last one
+/// waits until then, since it changes the screen at once and would take
+/// the last one's picture away. No call fails for it: to the program, the
+/// flip has shown.
+pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
+    let taken = state(cpu).display.flip_at + crate::timer::PICTURE_TAKEN_NS;
+    (taken.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(taken)
+}
+
+/// The primary surface flipped at the retrace: that shows from the next
+/// frame, and takes the buffer at `offset` of video memory off the screen
+/// when the retrace before that frame begins.
+pub fn flipped(cpu: &mut Cpu, offset: u32) {
+    let (timing, now) = timing(cpu);
+    let at = timing.next_display(now);
     let display = &mut state(cpu).display;
-    display.flip_at = at + crate::timer::PICTURE_TAKEN_NS;
-    *display.leaving = offset;
+    display.flip_at = at;
+    *display.leaving = (offset, timing.next_retrace(now).min(at));
     display.flip_polls = Default::default();
 }
 
-/// Whether the last flip, still to show, takes the buffer at `offset` of
-/// video memory off the screen.
-pub fn leaves(cpu: &mut Cpu, offset: u32) -> bool {
-    *state(cpu).display.leaving == offset
+/// No flip is still to show: its picture is gone.
+pub fn forget_flip(cpu: &mut Cpu) {
+    let display = &mut state(cpu).display;
+    display.flip_at = 0;
+    *display.leaving = (0, 0);
+}
+
+/// The buffer that the last flip of the primary surface takes off the
+/// screen, by its offset in video memory, and until when, by the clock's
+/// nanoseconds, while it hasn't. On the Voodoo3, Lock goes through again
+/// once the retrace has begun (`fixtures/probe-flip-pending`).
+pub fn leaving(cpu: &mut Cpu) -> Option<(u32, u64)> {
+    let (offset, until) = *state(cpu).display.leaving;
+    (until.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some((offset, until))
 }
 
 /// Whether the display card's driver never refuses a flip at the retrace
