@@ -11,11 +11,13 @@
 use super::{
     CharDevice, DRIVE_C, DRIVE_SLOTS, DiskController, Drive, LASTDRIVE, MountOptions, OpenData, OpenFile, drive_name,
 };
-use super::FileId;
+use super::{FileData, FileId, Storage};
 use crate::diskimage::SavedDisk;
 use crate::mount::{MountSpec, mount_spec_value, parse_mount_spec, tokenize};
 use crate::savestate::{Reader, Result, State, StateError, Writer};
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 crate::state_enum!(CharDevice {
     CharDevice::Nul, CharDevice::Con, CharDevice::Emm, CharDevice::Com1, CharDevice::Com2, CharDevice::Com3,
@@ -40,6 +42,25 @@ struct SavedFile {
 }
 
 crate::state_fields!(SavedFile { sft, refs, fcb, drive, owner, key, path, mode, device, position });
+
+/// Files open on CD images, which hold their discs (`files_on_discs`).
+#[derive(Default)]
+pub(crate) struct FilesOnDiscs(Vec<(FileId, FileData)>);
+
+/// The disc of an open file on a CD image that isn't the one in the file's
+/// drive (`DiskController::close_drive_files`).
+#[derive(Clone, Default)]
+pub(crate) struct SavedDisc {
+    sft: u16,
+    /// The file's full path in DOS names (`FileId::Disc`).
+    name: String,
+    /// The image among those of the drive, if it is one of them, and its
+    /// host path, or its path in an archive.
+    index: Option<u32>,
+    image: String,
+}
+
+crate::state_fields!(SavedDisc { sft, name, index, image });
 
 /// Set in `SavedFile::refs` for a file a create call left to empty on its
 /// first use, which hasn't come: older states load with it clear.
@@ -68,6 +89,8 @@ impl DiskController {
             // In a section of their own, before this one (bus/state.rs).
             host_aliases: _,
             aliases_from_state: _,
+            discs_from_state: _,
+            held_discs: _,
             // Told as the drive was mounted.
             notes: _,
             // Told after the call that couldn't list a folder.
@@ -143,6 +166,95 @@ impl DiskController {
         self.host_aliases.saved(&self.host_roots(), |dir| Self::host_names(dir).unwrap_or_default())
     }
 
+    /// The discs of the open files whose disc isn't in their drive, which a
+    /// save state keeps in a section of their own.
+    pub(crate) fn saved_discs(&self) -> Vec<SavedDisc> {
+        let mut discs: Vec<SavedDisc> = self
+            .open_files
+            .iter()
+            .filter_map(|(&sft, open)| {
+                let FileId::Disc(image, name) = &open.id else {
+                    return None;
+                };
+                if !self.disc_out(sft) {
+                    return None;
+                }
+                let index = self.drive(open.drive).and_then(|d| {
+                    d.images.iter().position(|i| d.shown(i.clone()) == *image)
+                });
+                Some(SavedDisc {
+                    sft,
+                    name: name.clone(),
+                    index: index.map(|i| i as u32),
+                    image: image.to_string_lossy().into_owned(),
+                })
+            })
+            .collect();
+        discs.sort_unstable_by_key(|disc| disc.sft);
+        discs
+    }
+
+    /// The open files on CD images and what they read. A load takes the
+    /// discs of its files from here, and `savestate::load` hands them back
+    /// in `held_discs` to the load that goes back to the machine from
+    /// before.
+    pub(crate) fn files_on_discs(&self) -> FilesOnDiscs {
+        let of_file = |open: &OpenFile| {
+            let data = match &open.data {
+                OpenData::Image(image, extent, _) => FileData::Image(image.clone(), *extent),
+                OpenData::Memory(data, _) => FileData::Memory(data.clone()),
+                _ => return None,
+            };
+            matches!(open.id, FileId::Disc(..)).then(|| (open.id.clone(), data))
+        };
+        FilesOnDiscs(self.open_files.values().filter_map(of_file).collect())
+    }
+
+    /// Open `file` of a state again on its disc, which isn't in the drive.
+    /// `before` has the files that the machine had open on CD images: one
+    /// of them that is the same file gives its disc. A libretro frontend
+    /// may load a state every frame, and an image held in memory has no
+    /// path to read it from. `read` keeps the discs read so far, for the
+    /// other files on them.
+    fn reopen_on_disc(
+        &mut self,
+        file: &SavedFile,
+        disc: &SavedDisc,
+        before: &FilesOnDiscs,
+        read: &mut Vec<(PathBuf, Storage)>,
+    ) -> Option<OpenFile> {
+        let of_drive = disc.index.and_then(|i| {
+            let drive = self.drive(file.drive)?;
+            Some(drive.shown(drive.images.get(i as usize)?.clone()))
+        });
+        let path = of_drive.unwrap_or_else(|| PathBuf::from(&disc.image));
+        let id = FileId::Disc(path.clone(), disc.name.clone());
+        let data = match before.0.iter().find(|(kept, _)| *kept == id) {
+            Some((_, data)) => data.clone(),
+            None => {
+                if !read.iter().any(|(p, _)| *p == path) {
+                    let mount = self.drive(file.drive).and_then(|d| d.mount.as_ref());
+                    let opts = mount.map(|m| m.opts.clone()).unwrap_or_default();
+                    let storage = Self::cd_out_of_drive(&path, &opts, self.cd_pregap).ok()?;
+                    read.push((path.clone(), storage));
+                }
+                let storage = &read.iter().find(|(p, _)| *p == path)?.1;
+                let Storage::Tree { files, image, .. } = storage else {
+                    return None;
+                };
+                FileData::of(files.file(disc.name.get(3..)?)?, image.as_ref())?
+            }
+        };
+        let data = match data {
+            FileData::Image(image, extent) => {
+                OpenData::Image(image, extent, Rc::new(Cell::new(0)))
+            }
+            FileData::Memory(data) => OpenData::Memory(data, Rc::new(Cell::new(0))),
+            _ => return None,
+        };
+        Some(self.opened(data, file.drive, file.owner, id, &file.path, file.mode))
+    }
+
     /// The host drives, by number, and their roots.
     fn host_roots(&self) -> Vec<(u8, PathBuf)> {
         (0..DRIVE_SLOTS)
@@ -180,6 +292,9 @@ impl DiskController {
         self.reverts.clear();
         self.load_checkpoints(0..LASTDRIVE, r)?;
 
+        // The machine's own files on CD images stay for `reopen_on_disc`.
+        let mut before = std::mem::take(&mut self.held_discs);
+        before.0.extend(self.files_on_discs().0);
         self.open_files.clear();
         // The state's, if it has any, come in a later section.
         self.locks.clear();
@@ -191,11 +306,15 @@ impl DiskController {
         }
 
         // Each open again, in its entry.
+        let discs = self.discs_from_state.take().unwrap_or_default();
+        let mut read = Vec::new();
         let mut lost = Vec::new();
         let mut empty_on_use = Vec::new();
         for file in files {
-            let reopened = match file.device {
-                Some(device) => {
+            let disc = discs.iter().find(|disc| disc.sft == file.sft);
+            let reopened = match (file.device, disc) {
+                (None, Some(disc)) => self.reopen_on_disc(&file, disc, &before, &mut read),
+                (Some(device), _) => {
                     let data = OpenData::Device(device);
                     let (drive, owner) = (file.drive, file.owner);
                     Some(self.opened(data, drive, owner, FileId::Device, &file.path, file.mode))
@@ -203,7 +322,7 @@ impl DiskController {
                 // Opened in any free entry, then moved to its own: as a
                 // Win32 open, so that a file past DOS's FILES= still finds
                 // one once the table's entries are open again.
-                None => {
+                (None, None) => {
                     let (path, mode, owner) = (&file.path, file.mode, file.owner);
                     self.win32_open_call(|disk| disk.open_or_create(path, mode, owner, false))
                         .ok()

@@ -2330,7 +2330,13 @@ pub fn lacks_a_track_file(path: &Path) -> bool {
 /// made on Windows rarely match the case).
 fn find_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let parts: Vec<&str> = name.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
-    let file = parts.last().copied().unwrap_or(name);
+    // On Windows `D:name` is a path on D:, which joined to the folder would
+    // replace it. Elsewhere a name can have a `:` in it.
+    let file = parts.last().copied().unwrap_or("");
+    let file = match cfg!(windows) {
+        true => file.rsplit(':').next().unwrap_or(""),
+        false => file,
+    };
     // An absolute path is whoever made the sheet's: only its file name
     // counts. So does a path that climbs out of the sheet's folder with `..`.
     let relative = !name.starts_with(['\\', '/']) && !name.contains(':') && !parts.contains(&"..");
@@ -2567,6 +2573,22 @@ mod tests {
         assert_eq!((t.pregap_start, t.start, t.end), (0, 150, 162));
         image.read_data(150, &mut data).unwrap();
         assert!(data.iter().all(|&b| b == 9));
+    }
+
+    /// Outside Windows a track's file can have a `:` in its name, which is
+    /// no drive's there.
+    #[cfg(unix)]
+    #[test]
+    fn a_track_file_can_have_a_colon_in_its_name() {
+        let dir = scratch("colon");
+        fs::write(dir.join("Game: Two.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        fs::write(
+            dir.join("game.cue"),
+            "FILE \"Game: Two.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        assert!(!lacks_a_track_file(&dir.join("game.cue")));
+        assert!(CdImage::open(&dir.join("game.cue")).is_ok());
     }
 
     #[test]

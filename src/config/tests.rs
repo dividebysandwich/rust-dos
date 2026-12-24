@@ -825,6 +825,17 @@ fn locate_priority() {
         ))
     );
 
+    // Started in the folder of one of the user's own files, it is that.
+    assert_eq!(
+        locate(None, &exe, Some(&exe), Some(default.clone())),
+        Ok(Located::Found(exe.join(FILE_NAME), ConfigSource::ExeDir))
+    );
+    let home = default.parent().unwrap();
+    assert_eq!(
+        locate(None, home, None, Some(default.clone())),
+        Ok(Located::Found(default.clone(), ConfigSource::UserDefault))
+    );
+
     // Relative --config paths are taken from the working directory
     assert_eq!(
         locate(
@@ -2959,4 +2970,77 @@ fn files_are_written_under_the_current_names() {
     );
     replace_file(&path, b"[emulator]\nwin32_locale=ru-RU\n").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "[emulator]\nwindows_locale=ru-RU\n");
+}
+
+/// A `rust-dos.conf` found in the current folder may be a game's: its
+/// drives keep to the folder, unless the player names it with --config or
+/// it is the program's own.
+#[test]
+fn a_configuration_in_the_current_folder_keeps_to_it() {
+    let base = crate::test_dir::path("config").join("foreign");
+    let _ = fs::remove_dir_all(&base);
+    let game = base.join("game");
+    fs::create_dir_all(game.join("CD")).unwrap();
+    fs::create_dir_all(base.join("other")).unwrap();
+    let text = "[drives]\nD=CD\nE=../other\n[printer]\nopen_with=x\ndocpath=../other\n\
+                [network]\nhostaccess=true\n";
+    let told = |config: &Config| {
+        let of_access = |w: &&String| w.contains("hostaccess is read only from");
+        config.warnings.iter().filter(of_access).count()
+    };
+    fs::write(game.join(FILE_NAME), text).unwrap();
+    let default = Some(base.join("home/rust-dos.conf"));
+
+    let found = load(None, &game, None, default.clone(), None).unwrap();
+    assert_eq!(found.drives.len(), 1, "{:?}", found.drives);
+    assert_eq!(found.printer.docpath, PathBuf::new());
+    assert_eq!(found.left_out.len(), 3, "{:?}", found.left_out);
+    let drive = found.left_out.iter().find(|note| note.contains("drive E")).unwrap();
+    assert!(drive.contains("--config rust-dos.conf"), "{drive}");
+    assert_eq!(told(&found), 1, "{:?}", found.warnings);
+
+    let cli = Some(Path::new(FILE_NAME));
+    let named = load(cli, &game, None, default.clone(), None).unwrap();
+    assert_eq!(named.drives.len(), 2);
+    assert_eq!(named.left_out.len(), 1, "{:?}", named.left_out);
+    assert_eq!(told(&named), 1, "{:?}", named.warnings);
+
+    let own = load(None, &game, Some(&game), default, None).unwrap();
+    assert_eq!(own.drives.len(), 2);
+    assert!(own.left_out.is_empty(), "{:?}", own.left_out);
+    assert_eq!(told(&own), 0, "{:?}", own.warnings);
+}
+
+/// The host's whole drive as C:, which some players mount: from their own
+/// files and one named with --config as any folder, and not from a file
+/// that happens to be in the current folder.
+#[test]
+fn a_whole_host_drive_is_mounted_from_the_players_files() {
+    let base = crate::test_dir::path("config").join("whole-drive");
+    let _ = fs::remove_dir_all(&base);
+    let (cwd, exe, home) = (base.join("cwd"), base.join("bin"), base.join("home"));
+    for dir in [&cwd, &exe, &home] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let root = std::path::absolute(&base).unwrap().ancestors().last().unwrap().to_path_buf();
+    let text = format!("[drives]\nC={}\n[autoexec]\nMOUNT -u C\n", root.display());
+    let default = home.join(FILE_NAME);
+    let load = |cli: Option<&Path>| load(cli, &cwd, Some(&exe), Some(default.clone()), None);
+    let whole = |config: &Config| {
+        let [c] = &config.drives[..] else { panic!("{:?}", config.drives) };
+        assert_eq!((c.drive, &c.path, c.opts.read_only), (2, &root, false));
+        assert!(config.left_out.is_empty() && config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.autoexec, ["MOUNT -u C"]);
+    };
+    fs::write(&default, &text).unwrap();
+    whole(&load(None).unwrap());
+    fs::write(exe.join(FILE_NAME), &text).unwrap();
+    fs::write(&default, "").unwrap();
+    whole(&load(None).unwrap());
+
+    fs::write(cwd.join(FILE_NAME), &text).unwrap();
+    let foreign = load(None).unwrap();
+    assert!(foreign.drives.is_empty(), "{:?}", foreign.drives);
+    assert!(foreign.left_out[0].contains("--config rust-dos.conf"), "{:?}", foreign.left_out);
+    whole(&load(Some(Path::new(FILE_NAME))).unwrap());
 }

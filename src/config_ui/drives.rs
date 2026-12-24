@@ -408,6 +408,9 @@ impl ConfigUi {
                                 self.row = i;
                             }
                             self.info(message);
+                            if let Some(asked) = host.outside_drives(&id) {
+                                self.show_outside_drives(asked, false);
+                            }
                         }
                         Err(e) => self.error(e),
                     },

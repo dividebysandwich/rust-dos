@@ -713,7 +713,7 @@ impl Path {
             let place = |(x, y): (f32, f32)| (x * stretch - left, ascent as f32 - y);
             let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
             for (y, row) in rows.chunks_mut(stride).enumerate() {
-                for (from, to) in spans(&lines, y as f32 + 0.5, &place) {
+                for (from, to) in spans(&lines, y as f32 + 0.5, place) {
                     let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
                     let last = 64 * stride as i32 - 1;
                     let (first, end) = (from.floor() as i32, to.floor() as i32);

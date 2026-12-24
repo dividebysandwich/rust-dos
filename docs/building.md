@@ -75,6 +75,53 @@ asks about them on every run, `cargo test-local` skips those few (with
 nextest, add `--features skip-host-network-tests`).
 `cargo bench` runs the benchmarks ([benchmarks.md](benchmarks.md)).
 
+## For a Linux distribution
+
+A distribution's package is built with the `distro` feature alone:
+
+```sh
+cargo build --release --no-default-features --features distro
+```
+
+That leaves out:
+
+- The settings window's downloads of files that aren't free software
+  (`downloads`): the AWE32's ROM, the Sound Canvas's ROMs and 3dfx's
+  `GLIDE2X.OVL`. Rust-DOS works without them, and users can still put
+  their own copies in place, where
+  [CONFIGURATION.md](../CONFIGURATION.md) says. That's meant for
+  archives such as Debian's *main*, whose packages may not need anything
+  that isn't free.
+- The features that need crates Debian doesn't have, or has only in an
+  older version: VR headsets (`vr`), PDF and JPEG manuals (`manuals`), CHD
+  images (`chd`) and 7z archives (`sevenz`). Each can be added to
+  `--features` where its crates are packaged.
+
+The check for a newer version at startup is off by default in this build,
+as the distribution brings its users the new versions.
+
+CI builds this only for a change to the manifests, the downloads or its
+own workflow, so other changes can break it unnoticed: try the build
+before you package a version.
+
+Debian builds packages without the network, and from its own packages of
+the crates where it has them. `python3 tools/debian_crates.py`, run on
+Linux, lists the ones it lacks or has in another version. The source
+package can carry those itself, in a tarball of its own beside
+Rust-DOS's, as Debian's
+[lightning-matrix](https://sources.debian.org/src/lightning-matrix/)
+does. They don't belong in this repository. To keep them few, Rust-DOS
+takes a range of versions of some crates, with the older ones that
+Debian has. `vendor/oxideav-indeo` is a changed copy that no package can
+replace yet ([vendor/README.md](../vendor/README.md)).
+
+Cargo resolves all that the manifests name before it compiles anything,
+whatever features are on. So a build from Debian's crates alone stops
+with `no matching package named ... found` for a crate that only a feature
+left out, another system, or the tests and benchmarks need. The tool lists
+those that Debian lacks last. The package's patches can take them out of
+the manifests.
+
 ## The browser version
 
 `web/` builds Rust-DOS for the browser as a WebAssembly module and a page

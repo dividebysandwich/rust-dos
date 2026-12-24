@@ -78,14 +78,13 @@ pub fn apply_config(cpu: &mut Cpu, sound: &SoundConfig, old: Option<&SoundConfig
 
     let midi = |s: &SoundConfig| {
         format!(
-            "{:?} {:?} {} {} {:?} {:?} {:?} {:?} {} {}",
+            "{:?} {:?} {} {} {:?} {:?} {:?} {} {}",
             s.midisynth,
             s.soundfont,
             s.gus.builtin(),
             s.gus.ultradir(),
             s.mt32roms,
             s.mt32model,
-            s.mt32lib,
             s.sc55roms,
             s.sc55model,
             s.midiport
@@ -169,8 +168,11 @@ fn load_awe32_rom(sound: &SoundConfig) -> Result<(std::sync::Arc<[i16]>, std::pa
 /// plays.
 #[cfg(not(target_arch = "wasm32"))]
 fn start_mt32(cpu: &mut Cpu, sound: &SoundConfig) -> Result<String, String> {
-    let synth =
-        crate::mt32::Mt32::open(sound.mt32roms.as_deref(), sound.mt32model, sound.mt32lib.as_deref(), crate::opl::RATE)?;
+    // The library is the one the user's own configuration names.
+    let library = crate::config::host_code().mt32lib;
+    let roms = sound.mt32roms.as_deref();
+    let (model, rate) = (sound.mt32model, crate::opl::RATE);
+    let synth = crate::mt32::Mt32::open(roms, model, library.as_deref(), rate)?;
     Ok(cpu.bus.mpu.load_mt32(synth))
 }
 

@@ -5,6 +5,7 @@
 //! negotiation answered and taken out (`Telnet`).
 
 use crate::net::hub::Command;
+use crate::net::outgoing;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -18,6 +19,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug)]
 pub enum TcpEvent {
     Connected { id: u64 },
+    /// The reason is empty when the player is told in another way.
     Failed { id: u64, reason: String },
     Data { id: u64, data: Vec<u8> },
     Closed { id: u64 },
@@ -31,14 +33,26 @@ fn tell(events: &WeakUnboundedSender<Command>, event: TcpEvent) {
     }
 }
 
-/// Call `address` (`host:port`); what to send comes through the channel
-/// returned, and the call ends when it goes.
-pub fn dial(id: u64, address: String, events: WeakUnboundedSender<Command>) -> UnboundedSender<Vec<u8>> {
+/// Call `address` (`host:port`), one of this computer's own too with
+/// `own` (the number is in the user's phonebook); what to send comes
+/// through the channel returned, and the call ends when it goes.
+pub fn dial(id: u64, address: String, own: bool, events: WeakUnboundedSender<Command>) -> UnboundedSender<Vec<u8>> {
     let (tx, rx) = unbounded_channel();
     tokio::spawn(async move {
-        let stream = match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(address.as_str())).await {
+        let call = async {
+            let addresses = tokio::net::lookup_host(address.as_str()).await?;
+            outgoing::connect(addresses, own || outgoing::host_access()).await
+        };
+        let stream = match tokio::time::timeout(CONNECT_TIMEOUT, call).await {
             Ok(Ok(stream)) => stream,
-            Ok(Err(e)) => return tell(&events, TcpEvent::Failed { id, reason: e.to_string() }),
+            Ok(Err(e)) => {
+                let mut reason = e.to_string();
+                if let (Some(refused), Some(tx)) = (outgoing::refusal(&e), events.upgrade()) {
+                    let _ = tx.send(Command::Refused(refused));
+                    reason.clear();
+                }
+                return tell(&events, TcpEvent::Failed { id, reason });
+            }
             Err(_) => return tell(&events, TcpEvent::Failed { id, reason: "no answer".into() }),
         };
         tell(&events, TcpEvent::Connected { id });
