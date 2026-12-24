@@ -1355,14 +1355,16 @@ fn the_s3_holds_blits_to_the_buffer_still_on_the_screen() {
     let no = DDERR_WASSTILLDRAWING;
     let s3 = [0, 0, 0, no, 0, no, no, 0, 0, 0, 0, 0, 0, no, 0];
     let frames = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 4];
-    // The second flip shows at once, and the third is refused for the first,
-    // on the Voodoo3 too, as the chain isn't a 3D one.
+    // The second flip shows at once, and the third is refused for the first.
+    // On the Voodoo3 the second is refused too, as the chain isn't a 3D one
+    // (`fixtures/probe-flip-chains`).
     let svga = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, no, 0, 0, 0, 0];
+    let voodoo3 = [0, 0, 0, 0, 0, 0, 0, 0, no, 0, no, 0, 0, 0, 0];
     let cards = [
         (FlipCard::S3, s3, Some(frames)),
         (FlipCard::Virge, s3, Some(frames)),
         (FlipCard::Svga, svga, Some([0; 14])),
-        (FlipCard::Voodoo3, svga, None),
+        (FlipCard::Voodoo3, voodoo3, None),
         (FlipCard::ToadForce, [0; 15], None),
     ];
     for (card, answers, frames) in cards {

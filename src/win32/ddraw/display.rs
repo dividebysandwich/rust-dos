@@ -190,8 +190,8 @@ pub fn flip_refused(cpu: &mut Cpu) {
 
 /// The Voodoo3's driver refused a flip to the buffer at `offset` of video
 /// memory, with one still to show: from then on it holds that buffer, and
-/// no longer the one that is still on the screen
-/// (`fixtures/probe-flip-chains`).
+/// no longer the one that is still on the screen, unless that has
+/// DDSCAPS_3DDEVICE (`fixtures/probe-flip-chains`).
 pub fn flip_refused_to(cpu: &mut Cpu, offset: u32) {
     if let Some((_, until)) = leaving(cpu) {
         *state(cpu).display.leaving = (offset, until);

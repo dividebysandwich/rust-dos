@@ -2758,7 +2758,7 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], presents: bool) -> Option<u32> 
         // ends the wait stands for the polls until then, the last of which
         // flips.
         let waits = wait || always_waits;
-        if refuses && !waits {
+        if refuses && !waits && !presents {
             let to = order.get(1).and_then(|&m| state(cpu).surface(m));
             if let Some(to) = to.map(|s| s.bits) {
                 display::flip_refused_to(cpu, to);

@@ -74,10 +74,12 @@ With one flip still to show:
   `DDSCAPS_3DDEVICE` made without back buffers and released leaves the queue
   on for the chains after it, whatever their caps. It goes off as a chain
   made whole is released (`results-chains-order-86box.txt`), and a change
-  of the mode leaves it on.
+  of the mode leaves it on. So the first chain made whole in
+  `results-chains-rest-86box.txt` has queued flips without the cap.
 - **A refused flip moves the hold.** From then on `Lock` and `GetDC` wait for
   the buffer that the refused flip was to show, the next one or the one it
-  names, and the buffer still on the screen is free. `Blt` goes ahead.
+  names, and the buffer still on the screen is free, unless it has
+  `DDSCAPS_3DDEVICE`. `Blt` goes ahead.
 - **`Lock` of a texture** waits with `DDLOCK_DONOTWAIT` too. Of the other
   surfaces it is refused then.
 - **A flip made as a retrace begins** is still to show for a whole frame, for
