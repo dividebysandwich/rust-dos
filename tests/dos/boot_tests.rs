@@ -254,9 +254,10 @@ fn a_booted_systems_state_takes_its_disk_back() {
     disks::delete_copies(&file);
 }
 
-/// The copy of a booted system's disk beside a state file goes into the
-/// image the loading machine has in the drive (a scratch disk), not into
-/// the image the state was saved with, which that machine doesn't mount.
+/// The copy of a booted system's disk beside a state file goes neither
+/// into the image the state was saved with, when the loading machine
+/// doesn't mount that, nor into another that this machine writes to. A
+/// scratch disk whose changes go to a new delta file takes it.
 #[test]
 fn a_booted_systems_state_writes_only_the_image_this_machine_mounts() {
     use rust_dos::disk::DriveKind;
@@ -293,18 +294,32 @@ fn a_booted_systems_state_writes_only_the_image_this_machine_mounts() {
     changed[SECTOR_SIZE..2 * SECTOR_SIZE].fill(0x77);
     std::fs::write(&original, &changed).unwrap();
 
-    // Another run with the scratch disk as C:, written since: the load
-    // puts the copy into it, keeps it as C: and leaves the original alone.
+    // Another run with the scratch disk as C:, written since: the load is
+    // refused, and both images stay as they are.
     let mut cpu = machine("state_scratch");
     cpu.bus.mount_drive(2, &scratch, hard_disk(), true).unwrap();
     cpu.bus.disk.bios_image(2).unwrap().write(1, &[0xEE; SECTOR_SIZE]).unwrap();
+    let written = std::fs::read(&scratch).unwrap();
+    disks::offer_copies(&mut cpu, &file);
+    let loaded = states::load(&mut cpu, &state);
+    disks::withdraw(&mut cpu);
+    let error = loaded.unwrap_err().to_string();
+    assert!(error.contains("scratch.img") && error.contains("original.img"), "{}", error);
+    assert_eq!(std::fs::read(&scratch).unwrap(), written, "the scratch disk as it was");
+    assert_eq!(std::fs::read(&original).unwrap(), changed, "the original as it was");
+
+    // Without -inplace the copy goes into its delta file.
+    cpu.bus.mount_drive(2, &scratch, MountOptions::default(), true).unwrap();
     disks::offer_copies(&mut cpu, &file);
     let loaded = states::load(&mut cpu, &state);
     disks::withdraw(&mut cpu);
     loaded.unwrap();
     assert!(cpu.bus.boot.is_some());
     assert_eq!(cpu.bus.disk.bios_image(2).unwrap().path(), scratch.as_path());
-    assert_eq!(sector_of(&scratch, 1), pattern, "the scratch disk has the state's");
+    let mut sector = vec![0u8; SECTOR_SIZE];
+    cpu.bus.disk.bios_image(2).unwrap().read(1, &mut sector).unwrap();
+    assert_eq!(sector, pattern, "the scratch disk has the state's");
+    assert_eq!(std::fs::read(&scratch).unwrap(), written, "its image as it was");
     assert_eq!(std::fs::read(&original).unwrap(), changed, "the original as it was");
     drop(cpu);
 

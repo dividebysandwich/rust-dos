@@ -275,7 +275,7 @@ static APIS: &[Api] = &[
     method("Surface_GetCaps", 2, surface::get_caps),
     method("Surface_GetClipper", 2, surface::get_clipper),
     method("Surface_GetColorKey", 3, surface::get_color_key),
-    method("Surface_GetDC", 2, surface::get_dc),
+    method("Surface_GetDC", 2, surface::get_dc_waiting),
     method("Surface_GetFlipStatus", 2, surface::get_flip_status),
     method("Surface_GetOverlayPosition", 3, surface::not_overlay),
     method("Surface_GetPalette", 2, surface::get_palette),

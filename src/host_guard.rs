@@ -90,6 +90,13 @@ impl Given {
     }
 }
 
+/// What the machine was given at one moment, for `HostGuard::put_back`.
+#[derive(Debug)]
+pub struct Rights {
+    mounted: BTreeMap<u8, Vec<Root>>,
+    before: Vec<Root>,
+}
+
 /// What the machine was given, shared by its drives.
 #[derive(Clone, Debug, Default)]
 pub struct HostGuard(Rc<RefCell<Given>>);
@@ -229,6 +236,22 @@ impl HostGuard {
         if let Some(roots) = given.mounted.remove(&drive) {
             given.keep(roots);
         }
+    }
+
+    /// What the machine has now, before something that can fail.
+    pub fn rights(&self) -> Rights {
+        let given = self.0.borrow();
+        Rights {
+            mounted: given.mounted.clone(),
+            before: given.before.clone(),
+        }
+    }
+
+    /// The machine has what it had as `rights` was taken.
+    pub fn put_back(&self, rights: Rights) {
+        let mut given = self.0.borrow_mut();
+        given.mounted = rights.mounted;
+        given.before = rights.before;
     }
 
     /// The machine has only what is mounted, and no longer what was: DOS

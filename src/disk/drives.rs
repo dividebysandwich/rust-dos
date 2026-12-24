@@ -270,6 +270,10 @@ impl DiskController {
             if d.shared.is_none() {
                 let root = d.host_root().expect("a host directory").to_path_buf();
                 d.shared = Some(crate::shared_disk::SharedDisk::empty(&root, self.guard.clone())?);
+                // For a load that fails.
+                if let Some(replaced) = &mut self.replaced {
+                    replaced.push(super::state::Replaced::Shared(drive));
+                }
             }
             d.shared.as_mut().expect("a shared disk").manifest = manifest;
         }

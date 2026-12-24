@@ -80,6 +80,7 @@ mod win32_iostream_tests;
 mod win32_journal_tests;
 mod win32_keyboard_tests;
 mod win32_library_fix_tests;
+mod win32_listbox_partial_row_tests;
 mod win32_loaded_file_tests;
 mod win32_local_atom_tests;
 mod win32_locale_tests;

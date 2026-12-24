@@ -36,6 +36,7 @@ pub mod fnt;
 pub mod font;
 mod fot;
 mod gamma;
+mod japanese;
 pub mod metafile;
 pub mod outlines;
 pub mod palette;
@@ -679,6 +680,18 @@ pub fn init(cpu: &mut Cpu) {
     // The stock fonts are in the system locale's character set, Terminal
     // in its OEM one.
     let sys = crate::win32::nls::current(cpu).charset;
+    // The Japanese Windows' Courier and MS Sans Serif are in ANSI_CHARSET,
+    // its DEFAULT_GUI_FONT is MS UI Gothic, and its DEVICE_DEFAULT_FONT has
+    // a fixed pitch (fixtures/probe-japanese-faces).
+    let japanese = sys == crate::win32::nls::SHIFTJIS_CHARSET;
+    let raster = match japanese {
+        true => crate::win32::nls::ANSI_CHARSET,
+        false => sys,
+    };
+    let gui = match japanese {
+        true => (-12, "MS UI Gothic"),
+        false => (-11, "MS Sans Serif"),
+    };
     let state = gdi(cpu);
     if !state.objects.is_empty() {
         return;
@@ -731,13 +744,18 @@ pub fn init(cpu: &mut Cpu) {
         }),
         None,
         Some(font(12, 8, 400, 255, 0x31, "Terminal")),
-        Some(font(12, 9, 400, sys, 0x31, "Courier")),
-        Some(font(12, 9, 400, sys, 0x22, "MS Sans Serif")),
+        Some(font(12, 9, 400, raster, 0x31, "Courier")),
+        Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
-        Some(font(16, 0, 400, sys, 0x00, "")),
+        // DEVICE_DEFAULT_FONT (fixtures/probe-japanese-faces).
+        Some(if japanese {
+            font(16, 0, 400, sys, 1, "")
+        } else {
+            font(0, 0, 0, sys, 1, "Courier New")
+        }),
         None,
         Some(font(16, 8, 400, sys, 0x31, "Fixedsys")),
-        Some(font(-11, 0, 400, sys, 0x00, "MS Sans Serif")),
+        Some(font(gui.0, 0, 400, sys, 0x00, gui.1)),
         None,
         None,
         Some(Kind::Bitmap {

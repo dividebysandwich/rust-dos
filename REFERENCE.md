@@ -284,15 +284,16 @@ shows over it until it is done, and then the result.
   files gives the game the changed files. A file the game had open is
   opened again at the place it had got to: one changed since reads as it
   is now, and one deleted since stays closed.
-* A system [booted from a disk
-  image](CONFIGURATION.md#booting-a-disk-image) is the exception: its
-  disks go back with its state. A hard disk image's changes are kept
-  beside the slot (`slot1.C.rdelta`), a few MB to a few hundred, and
-  load only over the same image: after a `COMMIT`, or after the image
-  is replaced, the slots of the system from before no longer load. A
-  floppy, or a disk mounted with `-inplace`, is copied whole
-  (`slot1.A.img`, `slot1.C.img`). Copy or delete a slot's `.rdelta` and
-  `.img` files along with its `.state`.
+* A system [booted from a disk image](CONFIGURATION.md#booting-a-disk-image)
+  is the exception: its disks go back with its state. A hard disk image's
+  changes are kept beside the slot (`slot1.C.rdelta`), a few MB to a few
+  hundred, and load only over the same image: after a `COMMIT`, or after the
+  image is replaced, the slots of the system from before no longer load. A
+  floppy, or a disk mounted with `-inplace`, is copied whole (`slot1.A.img`,
+  `slot1.C.img`). They go back only into the file that the system wrote to:
+  with another game's changes or another floppy in the drive, the load is
+  refused. Copy or delete a slot's `.rdelta` and `.img` files along with its
+  `.state`.
 * The FM chip and MIDI synthesizers are told their registers and
   instruments again, so notes that were playing start again.
 
