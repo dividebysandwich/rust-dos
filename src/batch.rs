@@ -331,7 +331,11 @@ impl Batch {
 
     /// Whether C:\AUTOEXEC.BAT runs, or a batch file that it started.
     pub fn runs_autoexec_bat(&self) -> bool {
-        let named = |f: &Frame| f.params.first().is_some_and(|p| p.eq_ignore_ascii_case(AUTOEXEC_BAT));
+        let named = |f: &Frame| {
+            f.params
+                .first()
+                .is_some_and(|p| p.eq_ignore_ascii_case(AUTOEXEC_BAT))
+        };
         self.frames.iter().any(named)
     }
 
@@ -1101,7 +1105,11 @@ PROBE.COM
         let mut batch = Batch::default();
         batch.append_lines(["first", "last"], Actor::Host);
         assert_eq!(batch.next_line(&env()).unwrap().text, "first");
-        batch.push_pipe(vec!["SORT <A".into(), "MORE <B".into()], vec!["A".into(), "B".into()], Actor::Guest);
+        batch.push_pipe(
+            vec!["SORT <A".into(), "MORE <B".into()],
+            vec!["A".into(), "B".into()],
+            Actor::Guest,
+        );
         let line = batch.next_line(&env()).unwrap();
         assert_eq!((line.text.as_str(), line.echo), ("SORT <A", false));
         // A batch file the pipe runs comes back to it.

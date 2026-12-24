@@ -9,8 +9,8 @@
 //! are any, so states of machines without them load as they did.
 
 use super::{
-    CharDevice, DRIVE_C, DRIVE_SLOTS, DiskController, Drive, LASTDRIVE, MountOptions, OpenData, OpenFile, Overlaid,
-    drive_name,
+    CharDevice, DRIVE_C, DRIVE_SLOTS, DiskController, Drive, LASTDRIVE, MountOptions, OpenData,
+    OpenFile, Overlaid, drive_name,
 };
 use super::{DriveKind, FileData, FileId, Storage};
 use crate::beside::Opening;
@@ -512,8 +512,13 @@ impl DiskController {
         // Whether this session mounted it so, and for whom.
         let said = self.owners_from_state.as_ref();
         let said = said.and_then(|owners| {
-            let same = |(d, text, _): &&(u8, String, bool)| *d == drive && mount.as_ref() == Some(text);
-            owners.mounts.iter().find(same).map(|(.., by_guest)| (owners.ours, *by_guest))
+            let same =
+                |(d, text, _): &&(u8, String, bool)| *d == drive && mount.as_ref() == Some(text);
+            owners
+                .mounts
+                .iter()
+                .find(same)
+                .map(|(.., by_guest)| (owners.ours, *by_guest))
         });
         let mut no_view = None;
         if let Some(text) = mount.as_ref().filter(|text| text.contains("layer")) {

@@ -426,7 +426,17 @@ pub fn parse_mount_spec(
     if args.overlay_of_drive {
         return Err("-t overlay is for MOUNT; a drive here takes -overlay DIR".to_string());
     }
-    mount_spec(drive, args, &PathContext { base, config_dir: None, home, locate: &|_| None, guard: None })
+    mount_spec(
+        drive,
+        args,
+        &PathContext {
+            base,
+            config_dir: None,
+            home,
+            locate: &|_| None,
+            guard: None,
+        },
+    )
 }
 
 /// Parse the arguments of a `MOUNT` (or `IMGMOUNT`) command.
@@ -838,7 +848,16 @@ mod tests {
     /// Parse a MOUNT line, with relative paths from `cwd` and nothing on
     /// the DOS drives.
     fn mount(line: &str, cwd: &Path) -> Result<MountCmd, String> {
-        parse_mount_command(line, &PathContext { base: cwd, config_dir: None, home: None, locate: &|_| None, guard: None })
+        parse_mount_command(
+            line,
+            &PathContext {
+                base: cwd,
+                config_dir: None,
+                home: None,
+                locate: &|_| None,
+                guard: None,
+            },
+        )
     }
 
     fn mounted(result: Result<MountCmd, String>) -> MountSpec {
@@ -948,7 +967,13 @@ mod tests {
         assert_eq!((spec.path, spec.opts.ide), (cwd.join("hdd.img"), None));
         assert!(mount("d x.iso -freesize", cwd).is_err());
         // -pr: from the configuration file's folder.
-        let paths = PathContext { base: cwd, config_dir: Some(Path::new("/cfg")), home: None, locate: &|_| None, guard: None };
+        let paths = PathContext {
+            base: cwd,
+            config_dir: Some(Path::new("/cfg")),
+            home: None,
+            locate: &|_| None,
+            guard: None,
+        };
         assert_eq!(mounted(parse_mount_command("c games -pr", &paths)).path, Path::new("/cfg/games"));
         assert_eq!(mounted(parse_mount_command("c games", &paths)).path, Path::new("/w/games"));
     }
@@ -965,7 +990,13 @@ mod tests {
             let rest = p.strip_prefix("C:").unwrap_or(p).trim_start_matches('\\').replace('\\', "/");
             Some(if rest == "DOTT/CD/DAYOFT~2.CUE" { c.join("DOTT/CD/Day Of The Tentacle.cue") } else { c.join(rest) })
         };
-        let paths = PathContext { base: &host, config_dir: None, home: None, locate: &locate, guard: None };
+        let paths = PathContext {
+            base: &host,
+            config_dir: None,
+            home: None,
+            locate: &locate,
+            guard: None,
+        };
         let parse = |line: &str| mounted(parse_mount_command(line, &paths));
         // As a DOSBox batch file names it, in 8.3 names.
         let spec = parse(r"d C:\DOTT\CD\DAYOFT~2.CUE -t cdrom");
@@ -985,7 +1016,13 @@ mod tests {
             "wildcards",
             &["disk10.img", "Disk2.IMG", "disk1.img", "disk1.txt", "cd/b.cue", "cd/a.cue", "sub/x.img", "sub/y.img/z"],
         );
-        let paths = PathContext { base: &dir, config_dir: None, home: None, locate: &|_| None, guard: None };
+        let paths = PathContext {
+            base: &dir,
+            config_dir: None,
+            home: None,
+            locate: &|_| None,
+            guard: None,
+        };
         let spec = mounted(parse_mount_command("a disk*.img -t floppy", &paths));
         assert_eq!(spec.path, dir.join("disk1.img"));
         assert_eq!(spec.opts.more_images, [dir.join("Disk2.IMG"), dir.join("disk10.img")]);
@@ -999,7 +1036,13 @@ mod tests {
         // In a folder on a DOS drive.
         let cd = dir.join("cd");
         let locate = |p: &str| p.strip_prefix(r"C:\CD\").map(|rest| cd.join(rest));
-        let paths = PathContext { base: Path::new("/nowhere"), config_dir: None, home: None, locate: &locate, guard: None };
+        let paths = PathContext {
+            base: Path::new("/nowhere"),
+            config_dir: None,
+            home: None,
+            locate: &locate,
+            guard: None,
+        };
         assert_eq!(mounted(parse_mount_command(r"d C:\CD\*.CUE", &paths)).path, dir.join("cd/a.cue"));
     }
 

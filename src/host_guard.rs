@@ -294,7 +294,13 @@ impl HostGuard {
     /// What the machine could mount without having it now, for a state:
     /// the path, the access and whether changes are kept there.
     pub fn unmounted_roots(&self) -> Vec<(String, u8, bool)> {
-        let of = |root: &Root| Some((root.path.to_str()?.to_string(), root.access as u8, root.overlay));
+        let of = |root: &Root| {
+            Some((
+                root.path.to_str()?.to_string(),
+                root.access as u8,
+                root.overlay,
+            ))
+        };
         self.0.borrow().unmounted().filter_map(of).collect()
     }
 
@@ -532,7 +538,9 @@ impl HostGuard {
 fn share_behind(path: &Path) -> Option<PathBuf> {
     let mut at = path.to_path_buf();
     for _ in 0..40 {
-        let mut links = at.ancestors().filter_map(|part| Some((part, std::fs::read_link(part).ok()?)));
+        let mut links = at
+            .ancestors()
+            .filter_map(|part| Some((part, std::fs::read_link(part).ok()?)));
         let (part, to) = links.next()?;
         let rest = at.strip_prefix(part).ok()?.to_path_buf();
         at = part.parent().unwrap_or(part).join(to).join(rest);

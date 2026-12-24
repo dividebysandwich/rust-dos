@@ -892,7 +892,11 @@ fn a_cue_sheet_in_an_archive_mounts_its_disc() {
     fs::create_dir_all(base.join("c")).unwrap();
     fs::create_dir_all(base.join("disc")).unwrap();
     fs::write(base.join("disc/DATA.DAT"), b"on the disc").unwrap();
-    let folder = CdImage::from_folder(crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default()).unwrap(), &base.join("disc")).unwrap();
+    let folder = CdImage::from_folder(
+        crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default()).unwrap(),
+        &base.join("disc"),
+    )
+    .unwrap();
     let mut iso = Vec::new();
     for lba in 0..folder.leadout() {
         let mut sector = [0u8; crate::cdrom::DATA_SECTOR];

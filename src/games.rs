@@ -2453,7 +2453,10 @@ mod tests {
         let drives = config::parse("[drives]\nC=home/Game\n", &dir, None).drives;
         assert_eq!(mount_profile_drives(&mut cpu, &drives, None), Vec::<String>::new());
         assert!(has(&cpu, "home/Game/CD") && !has(&cpu, "home/letters"));
-        assert!(cpu.bus.disk.guard.access(&dir.join("home/Game")) > Some(crate::host_guard::Access::Read));
+        assert!(
+            cpu.bus.disk.guard.access(&dir.join("home/Game"))
+                > Some(crate::host_guard::Access::Read)
+        );
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(has(&cpu, "home/letters"));
     }

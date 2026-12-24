@@ -956,7 +956,11 @@ mod tests {
     }
 
     fn layer(dir: &Path) -> hostfs::Layer {
-        let overlay = Overlay::new(Box::new(Folder::new(dir.join("lower"), HostGuard::default())), Some(dir.join("upper"))).unwrap();
+        let overlay = Overlay::new(
+            Box::new(Folder::new(dir.join("lower"), HostGuard::default())),
+            Some(dir.join("upper")),
+        )
+        .unwrap();
         hostfs::add_layer(Arc::new(overlay))
     }
 
@@ -1308,7 +1312,11 @@ mod tests {
     #[test]
     fn without_an_upper_folder_nothing_is_written() {
         let dir = scratch("readonly");
-        let overlay = Overlay::new(Box::new(Folder::new(dir.join("lower"), HostGuard::default())), None).unwrap();
+        let overlay = Overlay::new(
+            Box::new(Folder::new(dir.join("lower"), HostGuard::default())),
+            None,
+        )
+        .unwrap();
         let layer = hostfs::add_layer(Arc::new(overlay));
         assert_eq!(hostfs::read(layer.root().join("GAME.EXE")).unwrap(), b"game");
         assert!(hostfs::write(layer.root().join("NEW.TXT"), b"x").is_err());

@@ -3684,7 +3684,8 @@ mod tests {
         fs::write(dir.join("lower/game.bin"), data_sectors(0, 5, 4)).unwrap();
         fs::write(dir.join("lower/game.cue"), "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n")
             .unwrap();
-        let overlay = Overlay::new(Box::new(Folder::new(dir.join("lower"), Default::default())), Some(dir.join("upper"))).unwrap();
+        let lower = Box::new(Folder::new(dir.join("lower"), Default::default()));
+        let overlay = Overlay::new(lower, Some(dir.join("upper"))).unwrap();
         let layer = hostfs::add_layer(std::sync::Arc::new(overlay));
         let image = CdImage::open(&layer.root().join("game.cue")).unwrap();
         assert_eq!(image.leadout(), 5);

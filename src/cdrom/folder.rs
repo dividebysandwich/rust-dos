@@ -678,7 +678,8 @@ mod tests {
         fs::write(root.join("a.txt"), b"1").unwrap();
         let at = chrono::NaiveDate::from_ymd_opt(1995, 4, 11).unwrap().and_hms_opt(12, 34, 56).unwrap();
         crate::hosttime::fix(Some(at));
-        let image = CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
         crate::hosttime::fix(None);
         let mut pvd = [0u8; DATA_SECTOR];
         image.read_data(PVD, &mut pvd).unwrap();
@@ -699,7 +700,9 @@ mod tests {
         let long = format!("{}.document", "x".repeat(80));
         fs::write(root.join(&long), b"3").unwrap();
         fs::create_dir(root.join("Saved Games")).unwrap();
-        let image = CdImage::from_folder(build(&root, "Stuff", &HostGuard::default()).unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "Stuff", &HostGuard::default()).unwrap(), &root)
+                .unwrap();
         let names = joliet_listing(&image);
         assert!(names.contains(&"Übersicht der Dateien.txt".to_string()), "{:?}", names);
         assert!(names.contains(&"a_b.txt".to_string()), "{:?}", names);
@@ -720,7 +723,8 @@ mod tests {
         fs::write(root.join(".256"), b"1").unwrap();
         fs::write(root.join(".DS_Store"), b"2").unwrap();
         fs::write(root.join("._a.txt"), b"3").unwrap();
-        let image = CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
         assert_eq!(joliet_listing(&image), [".256"]);
     }
 
@@ -729,7 +733,8 @@ mod tests {
         let root = scratch("shrink");
         fs::write(root.join("a.bin"), vec![1u8; 4096]).unwrap();
         fs::write(root.join("b.bin"), vec![2u8; 100]).unwrap();
-        let image = CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
         fs::write(root.join("a.bin"), vec![9u8; 10]).unwrap();
         let volume = iso9660::read_volume(&image).unwrap();
         let a = file_contents(&image, &volume.files, "A.BIN");

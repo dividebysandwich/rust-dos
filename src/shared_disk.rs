@@ -307,7 +307,12 @@ impl SharedDisk {
         let bytes = GEOMETRY.total() * crate::diskimage::SECTOR_SIZE as u64;
         let data = crate::diskimage::MemoryImage::new(bytes);
         let disk = DiskImage::from_memory(&root.display().to_string(), data, false, Some(GEOMETRY), false)?;
-        Ok(SharedDisk { root: root.to_path_buf(), disk: Rc::new(disk), manifest: Manifest::default(), guard })
+        Ok(SharedDisk {
+            root: root.to_path_buf(),
+            disk: Rc::new(disk),
+            manifest: Manifest::default(),
+            guard,
+        })
     }
 
     /// Whether the system may change the host's `path`: one of rust-dos's
@@ -626,9 +631,16 @@ mod tests {
     fn under_an_overlay_the_changes_go_to_its_folder() {
         let lower = folder("overlay");
         let upper = scratch("overlay-upper");
-        let overlay = crate::overlay::Overlay::new(Box::new(crate::overlay::Folder::new(lower.clone(), HostGuard::default())), Some(upper.clone()));
+        let overlay = crate::overlay::Overlay::new(
+            Box::new(crate::overlay::Folder::new(
+                lower.clone(),
+                HostGuard::default(),
+            )),
+            Some(upper.clone()),
+        );
         let layer = crate::hostfs::add_layer(std::sync::Arc::new(overlay.unwrap()));
-        let (mut shared, _) = SharedDisk::build_named(layer.root(), &lower, HostGuard::default()).unwrap();
+        let (mut shared, _) =
+            SharedDisk::build_named(layer.root(), &lower, HostGuard::default()).unwrap();
         let volume = open_volume(&shared.disk).unwrap();
         assert_eq!(volume.label().as_deref(), Some("OVERLAY"));
         let notes = volume.find(&["NOTES.TXT"]).unwrap();

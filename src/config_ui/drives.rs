@@ -221,7 +221,14 @@ impl ConfigUi {
                                 DRIVE_C => format!(
                                     "Drive C: is mounted; F2 keeps it for the next start: {kind} {shown}{boot}{note}"
                                 ),
-                                _ => format!("{} is mounted as {} {}{}{}", dialog::drive_title(drive), kind, shown, boot, note),
+                                _ => format!(
+                                    "{} is mounted as {} {}{}{}",
+                                    dialog::drive_title(drive),
+                                    kind,
+                                    shown,
+                                    boot,
+                                    note
+                                ),
                             }
                         }
                         Err(e) => return self.error(e),
