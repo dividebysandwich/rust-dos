@@ -4738,6 +4738,7 @@ fn files_open_on_a_cd_image_outlive_a_change_of_the_disc() {
     assert_eq!(disk.read_file(other, 8).unwrap(), [44; 7]);
     assert_ne!(disk.handle_key(kept), disk.handle_key(other));
     assert!(disk.disc_out(kept) && !disk.disc_out(other));
+    assert_eq!(disk.handle_attributes(kept), Some(1));
     disk.close_file(other);
 
     let mut loaded = DiskController::new(base.clone());

@@ -464,11 +464,51 @@ impl DiskController {
         now.as_ref() != Some(disc)
     }
 
-    /// Whether the open file `sft` is on a CD image. Windows 98 SE doesn't
-    /// check the sharing of a CD's files: one that is open for its program
-    /// alone opens again (fixtures/probe-cd-change, cdmore.c).
-    pub fn on_cd_image(&self, sft: u16) -> bool {
-        self.open_files.get(&sft).is_some_and(|open| matches!(open.id, FileId::Disc(..)))
+    /// Whether the open file `sft` is on a CD, also one that is out of the
+    /// drive. Windows 98 SE doesn't check the sharing of a CD's files: one
+    /// that is open for its program alone opens again
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn on_cd(&self, sft: u16) -> bool {
+        self.open_files.get(&sft).is_some_and(|open| {
+            matches!(open.id, FileId::Disc(..))
+                || self.drive_kind(open.drive) == Some(DriveKind::CdRom)
+        })
+    }
+
+    /// The attributes of the open file `sft`, as Windows tells them by its
+    /// handle: a file on a CD keeps its own while its disc is out of the
+    /// drive (fixtures/probe-cd-change, cdmore.c).
+    pub fn handle_attributes(&self, sft: u16) -> Option<u32> {
+        let open = self.open_files.get(&sft)?;
+        if self.disc_out(sft) {
+            let hidden = matches!(&open.data, OpenData::Image(_, extent, _) if extent.hidden);
+            return Some(if hidden { 0x03 } else { 0x01 });
+        }
+        self.windows_attributes(&open.path).ok()
+    }
+
+    /// The attributes of the file or folder at the DOS path `path`, as
+    /// Windows tells them (`windows_attributes_on`).
+    pub fn windows_attributes(&self, path: &str) -> Result<u32, u8> {
+        let attributes = u32::from(self.get_file_attribute(path)?);
+        Ok(match self.drive_of(path) {
+            Some(drive) => self.windows_attributes_on(drive, attributes),
+            None => attributes,
+        })
+    }
+
+    /// The DOS attributes `attributes` of a file or folder on `drive`, as
+    /// Windows tells them. On a CD its files don't have the archive
+    /// attribute, and its folders aren't read-only either
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn windows_attributes_on(&self, drive: u8, attributes: u32) -> u32 {
+        if self.drive_kind(drive) != Some(DriveKind::CdRom) {
+            attributes
+        } else if attributes & 0x10 != 0 {
+            attributes & !0x21
+        } else {
+            attributes & !0x20
+        }
     }
 
     /// Which drive a DOS path is on.

@@ -245,7 +245,7 @@ pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 
 /// Whether the file `name` is open with access or sharing that opening it
 /// with `access` and `share` conflicts with: each handle's access must be
 /// what the others share. Windows 95 takes no access as reading. Files on
-/// a CD aren't checked (`DiskController::on_cd_image`). The file of a
+/// a CD aren't checked (`DiskController::on_cd`). The file of a
 /// program or DLL a process has loaded can't be opened for writing
 /// (`loaded_module`).
 pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u32) -> bool {
@@ -276,7 +276,7 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
                 share: their_share,
                 ..
             } if disk.handle_device(sft).is_none()
-                && !disk.on_cd_image(sft)
+                && !disk.on_cd(sft)
                 && disk.handle_key(sft) == Some(key) =>
             {
                 conflicts(reading(theirs), share) || conflicts(access, their_share)
@@ -859,19 +859,7 @@ pub(super) fn get_file_information_by_handle(cpu: &mut Cpu, args: &[u32]) -> Opt
         set_error(cpu, ERROR_INVALID_FUNCTION);
         return Some(FALSE);
     };
-    let by_name = || {
-        let attributes = disk.get_file_attribute(&disk.open_path(open.sft)?);
-        attributes.ok().map(u32::from)
-    };
-    // A file on a CD is read-only and has no archive bit, also while its
-    // disc is out of the drive (fixtures/probe-cd-change, cdmore.c).
-    let attributes = if disk.disc_out(open.sft) {
-        0x01
-    } else if disk.on_cd_image(open.sft) {
-        by_name().map_or(0x01, |a| a & !0x20)
-    } else {
-        by_name().unwrap_or(0x20)
-    };
+    let attributes = disk.handle_attributes(open.sft).unwrap_or(0x20);
     let serial = disk
         .volume_serial(entry.drive)
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + entry.drive as u32);

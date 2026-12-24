@@ -1,5 +1,6 @@
-"""Write the probe's discs into a folder: a.iso, b.iso, and a2.iso, which
-has a.iso's volume descriptor and names, and other bytes in its files.
+"""Write the probe's discs into a folder: a.iso, b.iso, a2.iso, which has
+a.iso's volume descriptor and names, and other bytes in its files, and
+c.iso, which has a hidden file, an INI file and an empty folder too.
 
     python make_discs.py FOLDER
 """
@@ -20,10 +21,10 @@ def both32(n):
     return struct.pack("<I", n) + struct.pack(">I", n)
 
 
-def record(name, sector, size, folder):
+def record(name, sector, size, folder, hidden=False):
     when = bytes([98, 6, 1, 12, 0, 0, 0])
     body = (
-        both32(sector) + both32(size) + when + bytes([2 if folder else 0, 0, 0])
+        both32(sector) + both32(size) + when + bytes([2 * folder + hidden, 0, 0])
         + both16(1) + bytes([len(name)]) + name
     )
     pad = b"" if (len(body) + 2) % 2 == 0 else b"\0"
@@ -35,14 +36,19 @@ def contents(tag):
     return b"".join(b"%-7s%07X\r\n" % (tag, at) for at in range(0, SIZE, 16))
 
 
-def disc(label, files):
+def disc(label, files, folder=None):
     sectors = 21
     root = record(b"\0", 20, SECTOR, True) + record(b"\1", 20, SECTOR, True)
     body = b""
     for name, data in sorted(files.items()):
-        root += record(name + b";1", sectors, len(data), False)
-        body += data
-        sectors += len(data) // SECTOR
+        root += record(name + b";1", sectors, len(data), False, name.startswith(b"HID"))
+        body += data.ljust(-len(data) // SECTOR * -SECTOR, b"\0")
+        sectors += -(-len(data) // SECTOR)
+    if folder:
+        inside = record(b"\0", sectors, SECTOR, True) + record(b"\1", 20, SECTOR, True)
+        root += record(folder, sectors, SECTOR, True)
+        body += inside.ljust(SECTOR, b"\0")
+        sectors += 1
     table = bytes([1, 0]) + struct.pack("<I", 20) + struct.pack("<H", 1) + b"\0\0"
     table_be = bytes([1, 0]) + struct.pack(">I", 20) + struct.pack(">H", 1) + b"\0\0"
     stamp = b"1998060112000000" + b"\0"
@@ -67,6 +73,9 @@ def main():
     a2 = {b"BOTH.DAT": contents(b"Z-BOTH"), b"ONE.DAT": contents(b"Z-ONE")}
     for name, label, files in (("a", b"DISC_A", a), ("b", b"DISC_B", b), ("a2", b"DISC_A", a2)):
         (folder / f"{name}.iso").write_bytes(disc(label, files))
+    c = {b"BOTH.DAT": contents(b"C-BOTH"), b"HID.DAT": contents(b"C-HID"), b"ONE.DAT": contents(b"C-ONE")}
+    c[b"SET.INI"] = b"[Disc]\r\nName=C\r\n"
+    (folder / "c.iso").write_bytes(disc(b"DISC_C", c, b"SUB"))
 
 
 main()
