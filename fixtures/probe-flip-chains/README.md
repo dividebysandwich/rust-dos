@@ -104,7 +104,6 @@ otherwise than the Voodoo3's driver:
 - After a flip with `DDFLIP_NOVSYNC` nothing is held or refused.
 - A flip after one that copied from system memory waits until the display
   has shown that copy.
-
 - A primary surface that was released doesn't count for later chains.
 
 The Banshee does as the Voodoo3, which is a judgement, as is that a texture
@@ -134,4 +133,5 @@ rust-dos-lock shared --name guest-probe-chains -- \
 ```
 
 It takes about 14 minutes, as does the program under the name `MORE.EXE`,
-and 2 as `ORDER.EXE`. `pace.exe` writes `C:\PRB\PACE.TXT` and takes about 4 minutes.
+and 2 as `ORDER.EXE`. `pace.exe` writes `C:\PRB\PACE.TXT` and takes about 4
+minutes.
