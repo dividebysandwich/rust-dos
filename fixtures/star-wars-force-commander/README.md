@@ -47,13 +47,16 @@ patch for this release is known.
   in its overlay, before the game's first start. The run writes to an
   overlay of its own.
 - **What it runs:** the launcher from disc 1. The plan clicks Start Game
-  at 20 s and skips the films with Escape at 45 and 50 s. In the main
-  menu it clicks Single Player, puts disc 2 in when the game wants it,
-  and clicks again. It makes a player named `player`, picks Campaign,
-  skips the film and the loading screen's briefing, and closes the
-  objectives at 133 s. The first mission, Desert Training, then plays its
-  opening with the shuttle and the captain. At 180 s the plan holds E
-  for 3 s, as the tutorial asks, to move the camera forward.
+  at 20 s and skips the films with Escape at 45 and 50 s. Its click on
+  Single Player at 60 s comes while the main menu is still sliding in,
+  and opens nothing. It puts disc 2 in at 65 s, before the game looks for
+  that disc, and clicks Single Player again. It makes a player named
+  `player`, picks Campaign, skips the film and the loading screen's
+  briefing, and closes the objectives at 133 s. The first mission, Desert
+  Training, then plays its opening with the shuttle and the captain. At
+  180 s the plan holds E for 3 s, which turns the camera to the right:
+  the `forward-` pictures show the view after that turn. The tutorial
+  asks for W, to move forward, so it stays at that step.
 - **Setups:** 150000 cycles, from 2000-04-01 12:00:00, on a Voodoo3 with
   the built-in Windows 98 SE, a Pentium II and 128 MB. `voodoo3` draws
   in software, the same on every host. `voodoo3-opengl` draws on the
