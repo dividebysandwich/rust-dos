@@ -73,6 +73,41 @@ static HPALETTE make(int channel)
     return CreatePalette((LOGPALETTE *)&p);
 }
 
+/* One colour that no other palette here has, which AnimatePalette can
+ * change. */
+static HPALETTE make_one(void)
+{
+    LOGPALETTE p;
+    p.palVersion = 0x300;
+    p.palNumEntries = 1;
+    p.palPalEntry[0].peRed = 77;
+    p.palPalEntry[0].peGreen = 33;
+    p.palPalEntry[0].peBlue = 99;
+    p.palPalEntry[0].peFlags = PC_RESERVED;
+    return CreatePalette(&p);
+}
+
+/* How many entries of the DAC have the colours of the DirectDraw palette
+ * `red`, and the first and last that don't. */
+static void count_red(const char *step)
+{
+    char buf[128];
+    int i, n = 0, first = -1, last = -1;
+    __outbyte(0x3C7, 0);
+    for (i = 0; i < 256; ++i) {
+        int r = __inbyte(0x3C9), g = __inbyte(0x3C9), b = __inbyte(0x3C9);
+        if (r == i >> 2 && !g && !b) {
+            ++n;
+        } else {
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+    }
+    wsprintfA(buf, "%s: %d of DirectDraw's entries, others from %d to %d", step, n, first, last);
+    line(buf);
+}
+
 static UINT realize(HWND w, HPALETTE pal)
 {
     HDC dc = GetDC(w);
@@ -214,8 +249,28 @@ static void game(void)
     }
     hr = IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
     show("SetEntries", hr);
+    {
+        HPALETTE one = make_one();
+        PALETTEENTRY e = { 11, 222, 133, PC_RESERVED };
+        HDC dc = GetDC(w);
+        HPALETTE old = SelectPalette(dc, one, FALSE);
+        count_red("before one entry");
+        i = RealizePalette(dc);
+        show("one entry realized", i);
+        count_red("one entry realized");
+        hr = IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+        count_red("SetEntries");
+        i = AnimatePalette(one, 0, 1, &e);
+        show("AnimatePalette", i);
+        count_red("AnimatePalette");
+        SelectPalette(dc, old, FALSE);
+        ReleaseDC(w, dc);
+        hr = IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+        show("SetEntries", hr);
+    }
     away(w, launcher, primary);
     show("game realizes", realize(w, blue));
+    count_red("game realizes");
     hr = IDirectDrawSurface_SetPalette(primary, pal);
     show("SetPalette", hr);
     hr = IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
@@ -338,7 +393,7 @@ void start(void)
     ChangeDisplaySettingsA(NULL, 0);
     pump(1000);
     dm.dmBitsPerPel = 16;
-    show("ChangeDisplaySettings", ChangeDisplaySettingsA(&dm, 0));
+    show("ChangeDisplaySettings", ChangeDisplaySettingsA(&dm, CDS_UPDATEREGISTRY));
     pump(1500);
     launch("== a desktop of 16 bits a pixel");
     ChangeDisplaySettingsA(NULL, 0);
