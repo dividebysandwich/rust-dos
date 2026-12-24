@@ -10,9 +10,8 @@ thread's window and `dlg` the second's. The program writes
 `C:\PRB\ACT.TXT`.
 
 Disney's Simba's Pride Active Play opens its print dialog in a second
-thread, owned by its main window. On main the dialog's activation reached
-the main window only after the dialog had closed, and the game then
-ignored every click.
+thread, owned by its main window. No program is known to go wrong when
+the owner hears of the activation later than on Windows.
 
 It is built with MinGW-w64: `i686-w64-mingw32-gcc-win32 -O1 -mwindows -o
 act.exe activation.c`. `tools/guest_probe.py` ran it on an English

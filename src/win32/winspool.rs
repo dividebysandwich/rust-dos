@@ -544,8 +544,8 @@ fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// another printer. It leaves the last error alone and doesn't look at the
 /// port (fixtures/probe-device-capabilities). The answers are those of the
 /// built-in printer, which has the one paper and resolution of
-/// `[printer]`: Simba's Pride Active Play asks for the resolutions before
-/// it prints.
+/// `[printer]`. Simba's Pride Active Play has code that asks for the
+/// resolutions, which no play of it has reached.
 fn device_capabilities_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::printer::Paper;
     const DC_FIELDS: u32 = 1;
@@ -679,9 +679,9 @@ mod tests {
     const ORIENTATION: u32 = 44;
     const QUALITY: u32 = 58;
 
-    /// The resolutions Simba's Pride Active Play asks for, the paper as
-    /// `[printer]` has it, and the answers that Windows 98 SE gives
-    /// whatever the printer is (fixtures/probe-device-capabilities).
+    /// The resolutions, the paper as `[printer]` has it, and the answers that
+    /// Windows 98 SE gives whatever the printer is
+    /// (fixtures/probe-device-capabilities).
     #[test]
     fn device_capabilities_are_the_printers() {
         let (mut cpu, out) = printer_machine("device-capabilities");

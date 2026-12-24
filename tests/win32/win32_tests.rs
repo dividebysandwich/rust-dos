@@ -4323,9 +4323,7 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
 /// main window has handled its WM_ACTIVATE before each of the first three
 /// calls returns, since the threads share an input queue, and learns
 /// about the last when its thread looks for messages, as on Windows 98 SE
-/// (fixtures/probe-thread-activation). Disney's Simba's Pride Active Play
-/// stayed disabled after printing when it heard of the print dialog's
-/// activation too late.
+/// (fixtures/probe-thread-activation).
 #[test]
 fn an_owned_windows_activation_waits_for_its_owners_thread() {
     let names: &[&str] = &[
