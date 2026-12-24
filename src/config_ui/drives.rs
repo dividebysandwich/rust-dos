@@ -301,6 +301,10 @@ impl ConfigUi {
             ),
             Pick::AchievementsArchive => ("Pick the zip or .dosz the game came in", String::new(), false, &["zip", "dosz"][..]),
             Pick::Manual => ("Pick a manual: a PDF or a picture", String::new(), false, &["pdf", "png", "jpg", "jpeg", "gif"][..]),
+            Pick::Disc => {
+                let current = self.insert_disc.as_ref().map(|i| i.current().display().to_string());
+                ("Pick the disc to insert", current.unwrap_or_default(), false, IMAGES)
+            }
             Pick::ImagePath => (
                 "Pick the directory for the new image",
                 self.image_dialog.as_ref().map(|d| d.path.text()).unwrap_or_default(),
@@ -386,6 +390,7 @@ impl ConfigUi {
                         Err(e) => self.error(e.to_string()),
                     },
                     Pick::Manual => self.add_manual(&path, host),
+                    Pick::Disc => self.insert_picked(&path, host),
                     Pick::AchievementsArchive => match host.identify_game(&path) {
                         Ok(message) => {
                             self.info(message);

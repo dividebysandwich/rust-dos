@@ -372,7 +372,7 @@ impl DiskController {
             label: d.shown_label().to_string(),
             read_only: !d.writable(),
             current_dir: d.current_dir.to_ascii_uppercase(),
-            mount: d.mount.clone(),
+            mount: d.asked.clone().or_else(|| d.mount.clone()),
         })
     }
 

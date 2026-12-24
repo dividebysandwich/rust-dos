@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::config::Settings;
 use crate::config_file::{Saved, config_dir, config_warning, drive_changes, games_dir, save_config};
+use rust_dos::bus::NextDisc;
 use crate::config_ui::Host;
 use crate::cpu::Cpu;
 use crate::describe_state;
@@ -57,6 +58,7 @@ pub(crate) struct MainHost<'m, 'd> {
     /// with, which a game's profile can't change until the next start
     /// (`hardware::restart_settings`).
     pub(crate) started: &'m Settings,
+    pub(crate) disc_notices: &'m mut rust_dos::disc_sets::Notices,
 }
 
 impl MainHost<'_, '_> {
@@ -270,9 +272,14 @@ impl MainHost<'_, '_> {
                 mount(self, free(self.cpu), &dir, DriveKind::HardDisk).map(|d| format!("{}: is {}", disk::drive_letter(d), name(&dir)))
             }
             DropAction::Disc(image) => {
-                let drive = self.cpu.bus.disk.drives_of_kind(DriveKind::CdRom).first().copied().or_else(|| free(self.cpu));
+                let cd = self.cpu.bus.disk.drives_of_kind(DriveKind::CdRom).first().copied();
+                if let Some(drive) = self.changes_disc(cd) {
+                    return self.insert_disc(drive, &image).unwrap_or_else(|e| e);
+                }
+                let drive = cd.or_else(|| free(self.cpu));
                 mount(self, drive, &image, DriveKind::CdRom).map(|d| format!("{}: has {}", disk::drive_letter(d), name(&image)))
             }
+            DropAction::Floppy(image) if self.changes_disc(Some(0)).is_some() => self.insert_disc(0, &image),
             DropAction::Floppy(image) => mount(self, Some(0), &image, DriveKind::Floppy).map(|_| format!("A: has {}", name(&image))),
             DropAction::HardDisk(image) => {
                 mount(self, free(self.cpu), &image, DriveKind::HardDisk).map(|d| format!("{}: is {}", disk::drive_letter(d), name(&image)))
@@ -319,6 +326,64 @@ impl MainHost<'_, '_> {
             DropAction::Nothing(e) => Err(e),
         };
         result.unwrap_or_else(|e| e)
+    }
+
+    /// Ctrl+F4: the next disc. Returns what to tell the player, and the
+    /// drive whose disc they have to pick, if one has to be.
+    pub(crate) fn next_disc(&mut self) -> (Vec<String>, Option<u8>) {
+        let within = self.game_folder();
+        let lines = match self.cpu.bus.next_disc(within.as_deref()) {
+            NextDisc::Changed(lines) => lines,
+            NextDisc::Choose(drive) => return (Vec::new(), Some(drive)),
+            NextDisc::Nothing => {
+                return (vec!["No drive has a disc image to change".to_string()], None);
+            }
+        };
+        for line in &lines {
+            eprintln!("[DISK] {}", line);
+            self.cpu.bus.log_string(&format!("[DISK] {}", line));
+        }
+        let changed = self.cpu.bus.disks_in;
+        let mut messages: Vec<String> = self
+            .cpu
+            .bus
+            .disc_drives()
+            .into_iter()
+            .filter(|d| changed & 1 << d != 0)
+            .map(|d| self.disc_changed(d))
+            .collect();
+        // What couldn't be changed, or a booted system's disc of a folder.
+        if messages.is_empty() {
+            messages = lines;
+        }
+        (messages, None)
+    }
+
+    /// What to tell the player who changed the disc in `drive`.
+    fn disc_changed(&mut self, drive: u8) -> String {
+        let key = self.swap_key();
+        let within = self.game_folder();
+        self.disc_notices.changed(&mut self.cpu.bus, drive, key.as_deref(), within.as_deref())
+    }
+
+    /// What to tell of the discs that went in at a game's start or by a
+    /// command (`Notices::went_in`).
+    pub(crate) fn discs_went_in(&mut self) -> Vec<String> {
+        if self.cpu.bus.disks_in == 0 {
+            return Vec::new();
+        }
+        let key = self.swap_key();
+        self.disc_notices.went_in(&mut self.cpu.bus, key.as_deref())
+    }
+
+    fn swap_key(&self) -> Option<String> {
+        self.settings.hotkeys.table().key_text(rust_dos::hotkeys::Action::SwapDisk)
+    }
+
+    /// The drive that a disc or floppy dropped on the window while a
+    /// program runs goes into in place of the one in it, if there is one.
+    fn changes_disc(&self, drive: Option<u8>) -> Option<u8> {
+        drive.filter(|d| self.program_running() && self.cpu.bus.disc_drives().contains(d))
     }
 
     /// A game has ended: the settings and drives from before it.
@@ -798,7 +863,40 @@ impl Host for MainHost<'_, '_> {
             disk::drive_name(spec.drive),
             spec.path.display()
         ));
-        self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace)
+        // The discs a running program had in the drive stay to go back to.
+        let one = spec.opts.more_images.is_empty()
+            && matches!(spec.opts.kind, DriveKind::CdRom | DriveKind::Floppy);
+        let before = match self.cpu.bus.disk.images(spec.drive) {
+            Some((images, _)) if replace && one && self.program_running() => images.to_vec(),
+            _ => Vec::new(),
+        };
+        let mounted = self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace)?;
+        if !before.is_empty() {
+            self.cpu.bus.keep_discs(spec.drive, &before);
+        }
+        Ok(mounted)
+    }
+
+    fn insert_disc(&mut self, drive: u8, path: &std::path::Path) -> Result<String, String> {
+        let done = self.cpu.bus.insert_disc(drive, path);
+        let line = done.clone().unwrap_or_else(|e| e);
+        self.cpu.bus.log_string(&format!("[DISK] {}", line));
+        done.map(|_| self.disc_changed(drive))
+    }
+
+    fn game_folder(&self) -> Option<PathBuf> {
+        self.game.as_ref()?;
+        // Its drives' paths have it in common.
+        let drives = self.cpu.bus.disk.mounted_drives();
+        let mut paths = drives
+            .iter()
+            .filter_map(|d| d.root.as_deref().or(d.image.as_deref()))
+            .map(rust_dos::hostfs::without_verbatim);
+        let first = paths.next()?;
+        let common = |a: PathBuf, b: PathBuf| {
+            a.components().zip(b.components()).take_while(|(a, b)| a == b).map(|(a, _)| a).collect()
+        };
+        Some(paths.fold(first, common))
     }
 
     fn unmount(&mut self, drive: u8) -> Result<(), String> {

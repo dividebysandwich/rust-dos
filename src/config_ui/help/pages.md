@@ -25,8 +25,9 @@ goes into its CD-ROM drive as a disc (marked *CD*), at any time; **R**
 puts it in again with what the folder holds now.
 
 Mounts made here last until Rust-DOS quits; **F2** saves them for the
-next start. **Ctrl+F4** puts in the next disk of a drive mounted with
-several images.
+next start. **Ctrl+F4** changes the CD or floppy without this window: to
+the next of its set (`Game (Disc 1).cue`, `Game (Disc 2).cue`) or of a
+list, or to one you pick.
 
 > You can also drop a game's folder, a CD image or a zip file onto the
 > window.

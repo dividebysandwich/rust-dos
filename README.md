@@ -182,7 +182,7 @@ installer archives.
 | Alt+Enter | Fullscreen, and back |
 | Ctrl+F10 | Capture the mouse for the game, and let it go |
 | Ctrl+F1, Ctrl+F2 | Save the machine to a save state, and load it |
-| Ctrl+F4 | The next disc or floppy, in a drive mounted from a list of images |
+| Ctrl+F4 | The next disc or floppy: of a list or a set of images, or one you pick |
 | Ctrl+F11, Ctrl+Shift+F11 | Slow the machine down, and speed it up |
 | Ctrl+F5 | A screenshot |
 

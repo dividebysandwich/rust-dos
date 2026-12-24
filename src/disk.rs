@@ -644,11 +644,15 @@ struct Drive {
     /// again. A state keeps it in a section of its own (LABL).
     set_label: Option<String>,
     read_only: bool,
-    /// The mount as it was asked for.
+    /// The mount as it was asked for, with every image in `images`, as a
+    /// save state keeps it.
     mount: Option<MountSpec>,
     /// The images of a drive mounted from images, and which one is in.
     images: Vec<PathBuf>,
     image: usize,
+    /// The mount as it was before `DiskController::set_images` gave the
+    /// drive other images, which is what the configuration keeps.
+    asked: Option<MountSpec>,
     /// Another disk went in since INT 13h last looked (AH=16h).
     media_changed: bool,
     /// For a host folder mounted as a CD, the disc made from it that a
@@ -1339,6 +1343,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            asked: None,
             boot_cd: None,
             shared: None,
             overlay: None,
@@ -1472,6 +1477,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            asked: None,
             boot_cd: None,
             shared: None,
             overlay: None,

@@ -34,6 +34,7 @@ pub mod config_ui;
 pub mod cpu;
 pub mod d86f;
 pub mod deterministic;
+pub mod disc_sets;
 pub mod disk;
 pub mod diskdelta;
 pub mod diskimage;

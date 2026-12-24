@@ -2,6 +2,18 @@
 //! of the drive set.
 
 use super::*;
+use crate::disc_sets;
+
+/// What `Bus::next_disc` did or needs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NextDisc {
+    /// Drives have other disks now, or couldn't take them: a line for each.
+    Changed(Vec<String>),
+    /// The player has to pick the disc for this drive.
+    Choose(u8),
+    /// No drive has a disc that could be changed.
+    Nothing,
+}
 
 impl Bus {
     /// Mount a host directory as a DOS drive and refresh the BIOS view of
@@ -93,6 +105,7 @@ impl Bus {
             self.cdaudio.stop_drive(drive);
             self.mscdex.disc_changed(drive);
             self.booted_media_changed(drive);
+            self.disk_went_in(drive);
         }
         self.sync_drive_bda();
         result
@@ -141,7 +154,11 @@ impl Bus {
     /// disk.
     pub fn drive_activity(&mut self, drive: u8, bytes: u32, access: crate::disknoise::Access) {
         self.drives_active |= 1 << drive;
-        match self.disk.drive_kind(drive).and_then(crate::diskio::DiskClass::of) {
+        let kind = self.disk.drive_kind(drive);
+        if matches!(kind, Some(DriveKind::Floppy | DriveKind::CdRom)) {
+            self.last_disc_drive = Some(drive);
+        }
+        match kind.and_then(crate::diskio::DiskClass::of) {
             Some(class) => self.disk_activity(class, bytes, access),
             None => self.activity.io_bytes += bytes as u64,
         }
@@ -366,6 +383,156 @@ impl Bus {
         self.cdaudio.stop_drive(drive);
         self.mscdex.disc_changed(drive);
         self.booted_media_changed(drive);
+        self.disk_went_in(drive);
+    }
+
+    fn disk_went_in(&mut self, drive: u8) {
+        self.disks_in |= 1 << drive;
+        if matches!(self.disk.drive_kind(drive), Some(DriveKind::Floppy | DriveKind::CdRom)) {
+            self.last_disc_drive = Some(drive);
+        }
+    }
+
+    /// The drives whose disc the player can change to another image: CD
+    /// and floppy drives mounted from one.
+    pub fn disc_drives(&self) -> Vec<u8> {
+        (0..crate::disk::LASTDRIVE)
+            .filter(|&d| {
+                matches!(self.disk.drive_kind(d), Some(DriveKind::Floppy | DriveKind::CdRom))
+                    && self.disk.images(d).is_some()
+            })
+            .collect()
+    }
+
+    /// What Ctrl+F4 does: the next disk of every drive that the player
+    /// mounted with a list, as `swap_images`. Without one, the drive read
+    /// or changed last gets the next disc of its set (`disc_sets`), or of
+    /// those that were in it, if there are no others to pick from.
+    /// `within` is a running game's folder (`disc_sets::choices`).
+    pub fn next_disc(&mut self, within: Option<&std::path::Path>) -> NextDisc {
+        let folder_cd = self
+            .booted_cd_drive()
+            .filter(|&d| self.boot.is_some() && self.disk.is_folder_cd(d));
+        let lists: Vec<u8> = (0..DRIVE_SLOTS).filter(|&d| self.disk.is_list(d)).collect();
+        if folder_cd.is_some() || !lists.is_empty() {
+            let drives = folder_cd.into_iter().chain(lists);
+            return NextDisc::Changed(drives.flat_map(|d| self.swap_images_in(Some(d))).collect());
+        }
+        let drives = self.disc_drives();
+        let last = self.last_disc_drive.filter(|d| drives.contains(d));
+        let is_cd = |&d: &u8| self.disk.drive_kind(d) == Some(DriveKind::CdRom);
+        let first = || drives.iter().copied().find(is_cd).or(drives.first().copied());
+        let Some(drive) = last.or_else(first) else {
+            return NextDisc::Nothing;
+        };
+        let Some((image, kind)) = self.disc_in(drive) else {
+            return NextDisc::Nothing;
+        };
+        let set = disc_sets::set_beside(&image, kind);
+        if !set.is_empty() {
+            self.join_discs(drive, &set);
+        }
+        if self.disc_is_chosen(drive, within) {
+            return NextDisc::Choose(drive);
+        }
+        NextDisc::Changed(self.swap_images_in(Some(drive)))
+    }
+
+    /// Whether `next_disc` has the player pick the disc for `drive`: it has
+    /// no list and no set, and either no other disc was in it or there are
+    /// some that weren't.
+    pub fn disc_is_chosen(&self, drive: u8, within: Option<&std::path::Path>) -> bool {
+        let Some((image, kind)) = self.disc_in(drive) else {
+            return false;
+        };
+        if self.disk.is_list(drive) || !disc_sets::set_beside(&image, kind).is_empty() {
+            return false;
+        }
+        let (listed, _) = self.disk.images(drive).unwrap_or_default();
+        listed.len() < 2
+            || disc_sets::choices(&image, kind, within).iter().any(|c| !listed.contains(c))
+    }
+
+    /// The image in `drive`, and the drive's kind.
+    fn disc_in(&self, drive: u8) -> Option<(std::path::PathBuf, DriveKind)> {
+        let (images, at) = self.disk.images(drive)?;
+        Some((images[at].clone(), self.disk.drive_kind(drive)?))
+    }
+
+    /// Add the images of `set`, in its order, to those `drive` changes
+    /// between.
+    fn join_discs(&mut self, drive: u8, set: &[std::path::PathBuf]) {
+        let Some((images, _)) = self.disk.images(drive) else {
+            return;
+        };
+        let mut list = set.to_vec();
+        list.extend(images.iter().filter(|image| !set.contains(image)).cloned());
+        if let Err(e) = self.disk.set_images(drive, &list) {
+            self.log_string(&format!("[DISK] {}", e));
+        }
+    }
+
+    /// Put the image at `path`, which the player picked, in `drive` in
+    /// place of the one in it, which stays among the drive's images for
+    /// `next_disc`. Returns the message of `disc_text`.
+    pub fn insert_disc(&mut self, drive: u8, path: &std::path::Path) -> Result<String, String> {
+        let (before, _) =
+            self.disk.images(drive).ok_or("The drive isn't mounted from a disk image")?;
+        let before = before.to_vec();
+        let shown = |e: String| format!("{}: {}", path.display(), e);
+        let picked = crate::hostfs::canonicalize(path).map_err(|e| shown(e.to_string()))?;
+        if !before.contains(&picked) {
+            let mut list = before.clone();
+            list.push(picked.clone());
+            self.disk.set_images(drive, &list)?;
+        }
+        let at = self.disk.images(drive).and_then(|(i, _)| i.iter().position(|i| *i == picked));
+        let Some(at) = at else {
+            return Err(shown("it is in another drive".to_string()));
+        };
+        if let Err(e) = self.select_image(drive, at) {
+            let _ = self.disk.set_images(drive, &before);
+            return Err(e);
+        }
+        Ok(self.disc_text(drive).0)
+    }
+
+    /// Keep the images `before`, which were in `drive` until the player
+    /// mounted another there, among those it changes between.
+    pub fn keep_discs(&mut self, drive: u8, before: &[std::path::PathBuf]) {
+        let Some((image, _)) = self.disc_in(drive) else {
+            return;
+        };
+        let mut list = before.to_vec();
+        if !list.contains(&image) {
+            list.push(image);
+        }
+        let _ = self.disk.set_images(drive, &list);
+    }
+
+    /// Which disc is in `drive`, for the player ("D: disc 1 of 2, NAME"),
+    /// and whether it has others to change to, counting those of its set
+    /// that `next_disc` would add.
+    pub fn disc_text(&self, drive: u8) -> (String, bool) {
+        let letter = crate::disk::drive_name(drive);
+        let Some((image, kind)) = self.disc_in(drive) else {
+            return (letter, false);
+        };
+        let (images, at) = self.disk.images(drive).unwrap_or_default();
+        let set = match images.len() {
+            1 => disc_sets::set_beside(&image, kind),
+            _ => Vec::new(),
+        };
+        let (at, count) = match set.iter().position(|i| *i == image) {
+            Some(at) => (at, set.len()),
+            None => (at, images.len()),
+        };
+        let name = image.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let disc = if kind == DriveKind::CdRom { "disc" } else { "disk" };
+        match count {
+            1 => (format!("{} {}", letter, name), false),
+            _ => (format!("{} {} {} of {}, {}", letter, disc, at + 1, count, name), true),
+        }
     }
 
     /// Tell a booted system's CD-ROM drive and floppy disk controller that

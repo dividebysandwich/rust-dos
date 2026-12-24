@@ -567,6 +567,8 @@ fn save_drive(index: u8, drive: &Option<Drive>, w: &mut Writer) {
         set_label: _,
         read_only: _,
         mount,
+        // Discs that joined are in the mount, and come back as its own.
+        asked: _,
         images: _,
         image,
         media_changed,

@@ -3585,7 +3585,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `record_sound` | Start and stop recording the sound | Ctrl+F6 |
 | `record_video` | Start and stop recording video | Ctrl+F7 |
 | `record_animation` | Start and stop recording a GIF | PrintScreen, with any modifiers |
-| `swap_disk` | Put the next disk in drives with lists of images | Ctrl+F4 |
+| `swap_disk` | Put the next disc or floppy in, or pick one ([more](#changing-discs)) | Ctrl+F4 |
 | `copy_text` | Copy the selected text or the text screen | Ctrl+Shift+C |
 | `paste_text` | Type the clipboard's text | Ctrl+Shift+V |
 | `printer_eject` | Eject the printer's page | Ctrl+Shift+F5 |
@@ -4094,10 +4094,10 @@ the setup as well as the game. The games whose setups are known to run
 are in
 [docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows),
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
-says how an install differs from one on Windows 98. For a game on more
-than one CD, list every image on the drive's `[drives]` line; when the
-setup asks for the next disc, Ctrl+F4 puts it in. `game=` names the
-program in the folder the setup offers, by its long names.
+says how an install differs from one on Windows 98. When the setup of a
+game on more than one CD asks for the next disc, Ctrl+F4 puts it in
+([Changing discs](#changing-discs)). `game=` names the program in the
+folder the setup offers, by its long names.
 
 InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
 When you start it and `_INST32I.EX_` is beside it, the built-in Windows
@@ -5199,14 +5199,38 @@ that check for their original disk with these find what's on the image.
 Drives from host directories have no sectors; INT 13h reports success for
 them without reading anything, which passes simple presence checks.
 
-A list of images (`MOUNT A disk1.img disk2.img disk3.img`, `MOUNT A
-disk*.img`, or the same in `[drives]`) puts the first disk in the drive.
-**Ctrl+F4** changes every drive with a list to its next disk, as in DOSBox;
-files a program has open keep reading the disk they were opened on, and
-INT 13h's disk change line tells the program another disk went in. CD image
-lists work the same way. A CD image that you change in the settings window
-or with `MOUNT`, or unmount, keeps its open files too, so an installer that
-asks for disc 2 and then for disc 1 again goes on where it was.
+### Changing discs
+
+**Ctrl+F4** changes the CD or floppy in a drive while a program runs. A
+message says which one is in ("D: disc 2 of 3"). Which disc it puts in
+depends on the drive:
+
+- **The disc is one of a set.** Images in one folder whose names differ
+  only in the disc's number, such as `Game (Disc 1).cue` and
+  `Game (Disc 2).cue` or `disk1.img` to `disk5.img`, are one. Mount any of
+  them, and Ctrl+F4 goes through all of them in order.
+- **The disc isn't.** A small window lists the other images of its folder,
+  and those of the same game in the folders beside it. **Enter** puts the
+  selected one in, *Pick another file...* finds one elsewhere, and
+  **Left** and **Right** go to the other drives. Once every disc of the
+  folder was in, Ctrl+F4 changes them without asking.
+- **You mounted a list of images** (`MOUNT A disk1.img disk2.img
+  disk3.img`, `MOUNT A disk*.img`, or the same in `[drives]`). Ctrl+F4
+  changes every drive with a list to its next disk, as in DOSBox, and
+  leaves the other drives alone.
+
+A drive without a list is changed by itself: the one that was read or
+changed last. You can also drop an image on the window while a program
+runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
+was in it stays among those Ctrl+F4 changes, as after a change on the
+settings window's Drives page. Saving with **F2** keeps the drive as you
+mounted it.
+
+Files a program has open keep reading the disk they were opened on, and
+INT 13h's disk change line tells the program another disk went in. A CD
+image that you change in the settings window or with `MOUNT`, or unmount,
+keeps its open files too, so an installer that asks for disc 2 and then
+for disc 1 again goes on where it was.
 
 ### New disk images
 

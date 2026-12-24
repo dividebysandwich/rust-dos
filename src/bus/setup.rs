@@ -160,6 +160,8 @@ impl Bus {
             power_ons: 0,
             setup_requested: false,
             drives_active: 0,
+            disks_in: 0,
+            last_disc_drive: None,
             mscdex: Default::default(),
             audio_out: VecDeque::new(),
             audio_feed: crate::audio::Feed::default(),

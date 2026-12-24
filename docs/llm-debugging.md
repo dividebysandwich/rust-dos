@@ -469,7 +469,7 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
 | Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
-| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive |
+| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive; `{"type":"next_disc"}` for a player's Ctrl+F4 |
 
 - **A click or a press that moves the pointer** (`x` and `y`, or `dx`
   and `dy`, with `"action":"click"` or `"down"`) leaves it there for
@@ -1412,7 +1412,7 @@ A path to a disk or CD image (`.img`, `.ima`, `.vfd`, `.flp`, `.dsk`, `.cue`,
 what it holds unless `"type"` says; `GET /api/drive` then shows
 `"image":true` and the image's path. `"images":["/abs/disk2.img"]` adds
 more images to the drive, and `POST /api/drive/swap` puts the next one in
-every drive with a list, as Ctrl+F4 does (`images` and `image_index` in
+every drive with a list, as Ctrl+F4 does for lists (`images` and `image_index` in
 `GET /api/drive` show which). A: and B: are always floppies, whatever
 `"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
 them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
@@ -1428,6 +1428,12 @@ the swap's `messages` and its `drive` (null for every drive), whose
 `cause` is the batch's request. A drive with no list changes nothing,
 and a `drive` that isn't a drive letter or number refuses the whole
 batch with 400.
+
+A `swap` changes only drives mounted from a list. `{"type":"next_disc"}`
+does what a player's Ctrl+F4 does ("Changing discs" in CONFIGURATION.md):
+it finds the other discs of a set, or opens the window that asks for one,
+which then takes keys and clicks as the settings window does. The front
+end does it at its next look, so it isn't for deterministic runs.
 
 ### Save states
 

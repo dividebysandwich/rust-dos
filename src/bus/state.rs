@@ -461,6 +461,8 @@ impl Bus {
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             // The printer is the host's: loading a state takes back no
             // paper.
@@ -915,6 +917,8 @@ impl Bus {
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             printer: _,
             spool: _,

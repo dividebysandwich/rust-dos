@@ -128,6 +128,7 @@ impl DiskController {
                 images,
                 image: 0,
                 media_changed: true,
+                asked: None,
                 boot_cd: None,
                 shared: None,
                 overlay: overlaid,
@@ -169,6 +170,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: floppy_drive,
+            asked: None,
             boot_cd: None,
             shared: None,
             overlay: overlaid,
@@ -540,6 +542,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: true,
+            asked: None,
             boot_cd: None,
             shared: None,
             overlay: None,
@@ -590,7 +593,15 @@ impl DiskController {
             return Ok(None);
         }
         let path = d.images[index].clone();
-        let opts = d.mount.as_ref().map(|m| m.opts.clone()).unwrap_or_default();
+        let mut opts = d.mount.as_ref().map(|m| m.opts.clone()).unwrap_or_default();
+        // The label a mount names is its own images', and not that of a
+        // disc that joined them.
+        if let Some(asked) = &d.asked {
+            let mut own = std::iter::once(&asked.path).chain(&asked.opts.more_images);
+            if !own.any(|own| hostfs::canonicalize(own).is_ok_and(|own| own == path)) {
+                opts.label = None;
+            }
+        }
         let (kind, storage, volume_label, writable) =
             Self::open_image(drive, &path, &opts, self.cd_pregap)?;
         let d = self.drives[drive as usize].as_mut().unwrap();
@@ -638,6 +649,47 @@ impl DiskController {
             mount.opts.more_images.push(canonical.clone());
         }
         d.images.push(canonical);
+        Ok(())
+    }
+
+    /// Whether the player mounted `drive` with a list of images, or added
+    /// some to it (`add_image`), rather than `set_images`.
+    pub fn is_list(&self, drive: u8) -> bool {
+        self.drive(drive).is_some_and(|d| d.images.len() > 1 && d.asked.is_none())
+    }
+
+    /// Give a drive mounted from an image `images` to change between, the
+    /// one in among them: those that are there and in no other drive. The
+    /// configuration keeps the drive as it was mounted.
+    pub fn set_images(&mut self, drive: u8, images: &[PathBuf]) -> Result<(), String> {
+        let not_mounted = || format!("Drive {} isn't mounted from disk images", drive_name(drive));
+        let (now, at) = self.images(drive).ok_or_else(not_mounted)?;
+        let now = now[at].clone();
+        let mut list: Vec<PathBuf> = Vec::new();
+        for image in images {
+            let Ok(image) = hostfs::canonicalize(image) else {
+                continue;
+            };
+            let elsewhere = (0..DRIVE_SLOTS)
+                .any(|d| d != drive && self.drive(d).is_some_and(|other| other.images.contains(&image)));
+            if !elsewhere && hostfs::is_file(&image) && !list.contains(&image) {
+                list.push(image);
+            }
+        }
+        let Some(at) = list.iter().position(|image| *image == now) else {
+            return Err(format!("{} is in drive {}", now.display(), drive_name(drive)));
+        };
+        let d = self.drives[drive as usize].as_mut().ok_or_else(not_mounted)?;
+        if d.images == list {
+            return Ok(());
+        }
+        if let Some(mount) = d.mount.as_mut() {
+            d.asked.get_or_insert_with(|| mount.clone());
+            mount.path = list[0].clone();
+            mount.opts.more_images = list[1..].to_vec();
+        }
+        d.image = at;
+        d.images = list;
         Ok(())
     }
 

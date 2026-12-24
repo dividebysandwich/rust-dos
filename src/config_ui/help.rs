@@ -500,7 +500,7 @@ impl Pick {
     /// The help topic on what the file browser picks.
     pub(super) fn help(self) -> &'static str {
         match self {
-            Pick::MountPath => "mount",
+            Pick::MountPath | Pick::Disc => "mount",
             Pick::SoundFont => "soundfont",
             Pick::VrScene => "vr-scene",
             Pick::Mt32Roms => "mt32-roms",

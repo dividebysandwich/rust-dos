@@ -561,6 +561,7 @@ fn main() -> Result<ExitCode, String> {
     let mut almanac_auto = main_almanac::AutoApply::default();
     // A game whose ways to start are to be offered (launch.rs).
     let mut choose: Option<String> = None;
+    let mut disc_notices = rust_dos::disc_sets::Notices::default();
     // A game requested outside the settings window while DOS is busy.
     let mut confirm_launch: Option<String> = None;
     // The keys the game's profile presses as it starts, and whether they
@@ -730,6 +731,7 @@ fn main() -> Result<ExitCode, String> {
                 args: &args,
                 clipboard: &host_clipboard,
                 started: &started,
+                disc_notices: &mut disc_notices,
             }
         };
     }
@@ -747,6 +749,25 @@ fn main() -> Result<ExitCode, String> {
                 ui.open(&current, file, &host!());
                 // The Start Menu is read when the Games page shows.
                 ui.read_installed(&mut host!());
+            }
+        };
+    }
+    // Ctrl+F4: the next disk in the drives mounted from lists of images, as
+    // in DOSBox, or have the player pick one (`Bus::next_disc`).
+    macro_rules! next_disc {
+        () => {
+            let (messages, choose) = host!().next_disc();
+            if let Some(drive) = choose {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                if !ui.show_insert_disc(drive, &host!()) {
+                    ui.close();
+                }
+            } else if ui.is_open() {
+                ui.drives_changed(&host!(), &messages.join("; "));
+            } else {
+                osd.show(messages.join("; "));
             }
         };
     }
@@ -1373,18 +1394,9 @@ fn main() -> Result<ExitCode, String> {
                         }
                         continue;
                     }
-                    // Put the next disk in the drives mounted from lists of
-                    // images, as Ctrl+F4 does in DOSBox.
                     if action == Some(Action::SwapDisk) {
                         if !repeat {
-                            let messages = cpu.bus.swap_images();
-                            for message in &messages {
-                                eprintln!("[DISK] {}", message);
-                                cpu.bus.log_string(&format!("[DISK] {}", message));
-                            }
-                            if ui.is_open() && !messages.is_empty() {
-                                ui.drives_changed(&host!(), &messages.join("; "));
-                            }
+                            next_disc!();
                         }
                         continue;
                     }
@@ -2110,6 +2122,9 @@ fn main() -> Result<ExitCode, String> {
         }
         if dbg.take_hotkey() {
             toggle_ui!();
+        }
+        if dbg.take_next_disc() {
+            next_disc!();
         }
         if dbg.take_sound_viz_key() {
             let message = ui.sound_viz_key(&mut cpu.bus);
@@ -2942,6 +2957,9 @@ fn main() -> Result<ExitCode, String> {
         }
         if let Some(notice) = ui.take_notice() {
             osd.show(notice);
+        }
+        for message in host!().discs_went_in() {
+            osd.show_next(message);
         }
         // What happened on the LAN.
         for notice in cpu.bus.net.take_notices() {

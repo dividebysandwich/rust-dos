@@ -74,6 +74,8 @@ impl ConfigUi {
             self.draw_chooser(&mut g, content.clone());
         } else if self.browser.is_some() {
             self.draw_browser(&mut g, content.clone());
+        } else if self.insert_disc.is_some() {
+            self.draw_insert_disc(&mut g, content.clone());
         } else if self.manual.is_some() {
             self.draw_manual_list(&mut g, content.clone());
         } else if self.dialog.is_some() {
@@ -866,6 +868,13 @@ impl ConfigUi {
         } else if let Some((browser, _)) = &self.browser {
             let mut hints = vec![("Enter", "Open", Enter), ("Bksp", "Up", Backspace)];
             if !browser.drives.is_empty() {
+                hints.push(("\u{2190}\u{2192}", "Drive", Right));
+            }
+            hints.push(("Esc", "Cancel", Esc));
+            hints
+        } else if let Some(insert) = &self.insert_disc {
+            let mut hints = vec![("Enter", "Insert", Enter)];
+            if insert.has_drives() {
                 hints.push(("\u{2190}\u{2192}", "Drive", Right));
             }
             hints.push(("Esc", "Cancel", Esc));

@@ -65,6 +65,17 @@ pub trait Host {
         let _ = drive;
         Err("No system has this drive as a CD".to_string())
     }
+    /// Put the image at `path` in `drive`, in place of the one in it, which
+    /// stays among the drive's discs. Returns what to tell the user.
+    fn insert_disc(&mut self, drive: u8, path: &Path) -> Result<String, String> {
+        let _ = (drive, path);
+        Err("Discs can't be changed here".to_string())
+    }
+    /// The folder of the game playing, out of which no discs are offered
+    /// for its drives.
+    fn game_folder(&self) -> Option<PathBuf> {
+        None
+    }
     /// Have `drive` boot when Rust-DOS starts, or not; the drives' saving
     /// keeps it.
     fn set_boot(&mut self, drive: u8, boot: bool) -> Result<(), String> {
