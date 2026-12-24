@@ -2,9 +2,9 @@
 """Play the release plans on two builds and compare what they show.
 
     python fixtures/release_plans.py --old EXE --new EXE --args FILE --work DIR
-                                     [--jobs N] [--only PLAN]...
+                                     [--jobs N] [--core] [--only PLAN]...
     python fixtures/release_plans.py --kept DIR --new EXE --args FILE --work DIR
-                                     [--jobs N] [--only PLAN]...
+                                     [--jobs N] [--core] [--only PLAN]...
 
 The plans are the ones in release-plans.json, beside this script, with the
 setup, the host's time and what each covers. EXE is an emulator. With
@@ -25,8 +25,9 @@ DIR of --work is a folder outside the checkout. A run in it is DIR/old or
 DIR/new, then the plan and the setup with "-" for "/". The script doesn't
 overwrite one: give a new folder. Of each run it leaves the pictures, the
 answers and the logs, without the copies of drives. --jobs is how many
-emulators play at once (1 by default). --only plays just the plans it
-names.
+emulators play at once (1 by default). --core plays just the plans
+that the list marks so, which take one build about 20 minutes, and --only
+just the ones it names.
 
 A plan fails when a run doesn't end, when the runs have different stops,
 or when a stop's picture is all one color on one side alone. A plan with
@@ -266,6 +267,7 @@ def main(argv=None):
     parser.add_argument("--args", type=pathlib.Path, required=True)
     parser.add_argument("--work", type=pathlib.Path, required=True)
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--core", action="store_true")
     parser.add_argument("--only", action="append", default=[], metavar="PLAN")
     parser.add_argument("--list", type=pathlib.Path, default=HERE / "release-plans.json")
     options = parser.parse_args(argv)
@@ -275,6 +277,8 @@ def main(argv=None):
         for name in options.only:
             need(name in names, f"--only {name} isn't in {options.list.name}")
         entries = [e for e in entries if not options.only or e["plan"] in options.only]
+        entries = [e for e in entries if not options.core or e.get("core")]
+        need(entries, "no plan is left to play")
         args = read_json(options.args)
         for exe in filter(None, (options.old, options.new)):
             need(exe.is_file(), f"{exe} isn't a file")

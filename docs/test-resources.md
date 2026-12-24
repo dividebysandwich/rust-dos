@@ -490,8 +490,9 @@ A plan fails when a run doesn't reach its end, or when a picture is all of
 one color on one side alone. Every other difference goes on a page of
 pairs, `DIR/report.html`, for somebody to look at. With `--kept DIR` in
 place of `--old`, it plays the new build alone and compares it with the
-runs that the last such run kept there. `--help` has the rest, and the
-form of FILE, which has this computer's paths.
+runs that the last such run kept there. `--core` plays only the plans
+that the list marks so, about 20 minutes for one build. `--help` has the
+rest, and the form of FILE, which has this computer's paths.
 
 A plan on the list is there for what it covers, which its line says: a
 graphics card, a kind of film or sound, an installer. Add one when a

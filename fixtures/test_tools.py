@@ -2942,7 +2942,7 @@ class ReleasePlans(unittest.TestCase):
     DRAWN = png(2, 1, bytes([0, *BLACK, *GRAY]))
     OTHER = png(2, 1, bytes([0, *RED, *GRAY]))
 
-    def go(self, *against, old=None, new=None, why=None):
+    def go(self, *against, old=None, new=None, why=None, extra=()):
         """Run the tool. `old` and `new` are the pictures of each build's
         run, by name, and `why` why the new one's doesn't count."""
         pictures = {"old.exe": old, "new.exe": new}
@@ -2965,7 +2965,7 @@ class ReleasePlans(unittest.TestCase):
         args += ["--args", str(self.root / "args.json"), "--work", str(self.work)]
         out = io.StringIO()
         with mock.patch.object(self.tool, "play", fake_play), contextlib.redirect_stdout(out):
-            code = self.tool.main(args)
+            code = self.tool.main([*args, *extra])
         return code, out.getvalue()
 
     def two_builds(self, old, new, **keys):
@@ -3007,6 +3007,16 @@ class ReleasePlans(unittest.TestCase):
         code, text = self.two_builds({}, {"a.png": self.BLANK})
         self.assertEqual(code, 1, text)
         self.assertIn("every picture is of one color", text)
+
+    def test_core_leaves_the_other_plans_out(self):
+        shots = {"a.png": self.DRAWN}
+        with contextlib.redirect_stderr(io.StringIO()) as out:
+            code, _ = self.two_builds(shots, shots, extra=["--core"])
+        self.assertEqual(code, 20)
+        self.assertIn("no plan is left", out.getvalue())
+        self.entry["core"] = True
+        code, text = self.two_builds(shots, shots, extra=["--core"])
+        self.assertEqual(code, 0, text)
 
     def test_kept_runs_are_compared_and_replaced(self):
         kept = ["--kept", str(self.root / "kept")]
