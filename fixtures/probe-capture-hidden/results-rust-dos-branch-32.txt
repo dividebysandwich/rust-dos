@@ -60,10 +60,10 @@ ShowWindow(SW_HIDE) of the sibling
  | before:child active:frame | after:child active:frame | settled:child move:child | end:child capturechanged:child
 button held,
 DestroyWindow
- down:child | before:child active:frame | after:none active:frame | settled:none move:frame up:frame | end:none
+ down:child | before:child active:frame | after:none active:frame move:frame | settled:none move:frame up:frame | end:none
 no button,
 DestroyWindow
- | before:child active:frame | after:none active:frame | settled:none move:frame | end:none
+ | before:child active:frame | after:none active:frame move:frame | settled:none move:frame | end:none
 button held,
 a top-level window, ShowWindow(SW_HIDE)
  down:top | before:top active:top | after:top active:frame move:top | settled:top move:top up:top | end:top capturechanged:top
@@ -96,8 +96,8 @@ SetActiveWindow of another top-level window
  | before:child active:frame | after:child active:top | settled:child move:child | end:child capturechanged:child
 button held,
 ShowWindow(SW_HIDE), then DestroyWindow
- down:child | before:child active:frame | after:none active:frame | settled:none move:frame up:frame | end:none
+ down:child | before:child active:frame | after:none active:frame move:frame | settled:none move:frame up:frame | end:none
 no button,
 ShowWindow(SW_HIDE), then DestroyWindow
- | before:child active:frame | after:none active:frame | settled:none move:frame | end:none
+ | before:child active:frame | after:none active:frame move:frame | settled:none move:frame | end:none
 done
