@@ -1,7 +1,8 @@
 # 08h in a menu item's text
 
 `\a` in a resource script's MENUITEM leaves the byte 08h in the item's
-text. The game menu of Activision's Atari 2600 Action Pack (#5253) has it
+text: the resource compiler of Visual Studio 2019 makes "Pause", 08h, "F3"
+of `"Pause\aF3"`. (It drops one at the start of a text.) The game menu of Activision's Atari 2600 Action Pack (#5253) has it
 before the names of the keys. This probe records what Windows 98 SE makes
 of it, in popup menus and on a menu bar.
 
@@ -15,9 +16,9 @@ GetMenuState say, with 08h as `^` and a tab as `>`. It writes to
 `C:\PRB\MENUTEXT.TXT`, the Win32 one to `C:\PRB\MENUTX32.TXT`. A timer
 measures the popup while it is open, and Escape closes it.
 
-The last three bars are made by LoadMenuIndirect from a template like a
-resource's. The Win16 program makes them only when it gets an argument,
-since rust-dos has no 16-bit LoadMenuIndirect (#5295).
+The last four bars are made by LoadMenuIndirect from a template like a
+resource's. The Win16 program makes them only when there is a file
+`C:\PRB\TEMPLATE`, since rust-dos has no 16-bit LoadMenuIndirect (#5295).
 
 `build.sh` builds the Win16 program with Open Watcom 2.0 beta (the build
 of 2026-10-01), and `build.cmd` the Win32 one with the Visual Studio 2019
@@ -28,8 +29,8 @@ Build Tools.
 The Win32 program's results have `-32` in their names.
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
-  `tools/guest_probe.py`: `results-win98se-86box.txt`, run with an
-  argument, and `results-win98se-86box-32.txt`.
+  `tools/guest_probe.py`: `results-win98se-86box.txt`, run with that
+  file, and `results-win98se-86box-32.txt`.
 - **rust-dos**, main and this pull request's branch, through the same
   script: `results-rust-dos-main.txt`, `results-rust-dos-branch.txt` and
   their `-32` ones.
@@ -42,10 +43,12 @@ A Win16 and a Win32 program get the same.
   would end, 2 pixels more to the right. The text after tabs starts 6
   pixels after that. The item's width counts its whole text, the 08h
   included.
-- A popup item that starts with 08h shows nothing.
+- A popup item that starts with 08h shows nothing of its text, only what
+  follows a tab.
 - On a menu bar, an 08h at the start of an item's text isn't shown and
-  doesn't move the item to the right end. MF_HELP does. A bar from a
-  template is the same.
+  doesn't move the item to the right end, whether the item is a command or
+  opens a submenu, and whether AppendMenu, InsertMenu or a template made
+  it. MF_HELP does move it.
 - With `Edit^x` on a bar, nothing shows after "Edit". The text left of it
   runs on to column 27 instead of 21, so the "x" seems to end just left of
   the item. "Help" comes 8 pixels later than after a plain "Edit".

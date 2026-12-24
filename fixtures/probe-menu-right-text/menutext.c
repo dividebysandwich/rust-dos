@@ -141,6 +141,19 @@ static void bar(LPCSTR name, LPCSTR a, LPCSTR b, LPCSTR c, UINT flags) {
     show_bar(name, menu);
 }
 
+/* The last item opens a menu, as a Help menu does. */
+static void submenu_bar(LPCSTR name, BOOL insert) {
+    HMENU menu = CreateMenu(), help = CreatePopupMenu();
+    AppendMenu(help, MF_STRING, 301, "About");
+    if (insert) InsertMenu(menu, 0, MF_BYPOSITION | MF_POPUP, (UINT)help, RIGHT "Help");
+    else AppendMenu(menu, MF_STRING, 201, "File");
+    if (insert) InsertMenu(menu, 0, MF_BYPOSITION | MF_STRING, 202, "Edit");
+    else AppendMenu(menu, MF_STRING, 202, "Edit");
+    if (insert) InsertMenu(menu, 0, MF_BYPOSITION | MF_STRING, 201, "File");
+    else AppendMenu(menu, MF_POPUP, (UINT)help, RIGHT "Help");
+    show_bar(name, menu);
+}
+
 /* A bar of LoadMenuIndirect, as a resource's menu is made. Its strings are
    of 16-bit characters in a 32-bit template. */
 static void word(BYTE **at, WORD value) {
@@ -171,10 +184,40 @@ static void template_bar(LPCSTR name, const char *b, const char *c) {
     show_bar(name, LoadMenuIndirect((const void FAR *)buffer));
 }
 
+static BOOL templates(void) {
+#ifndef _WIN32
+    HFILE f = _lopen(DIRECTORY "TEMPLATE", 0);
+    if (f == HFILE_ERROR) return FALSE;
+    _lclose(f);
+#endif
+    return TRUE;
+}
+
+static void template_submenu(LPCSTR name) {
+    static WORD buffer[100];
+    BYTE *at = (BYTE *)buffer;
+    const char *c = RIGHT "Help";
+    word(&at, 0);
+    word(&at, 0);
+    template_item(&at, 0, 201, "File");
+    template_item(&at, 0, 202, "Edit");
+    /* A popup's entry has no id; its items follow. */
+    word(&at, MF_POPUP | MF_END);
+    do {
+#ifdef _WIN32
+        word(&at, *c);
+#else
+        *at++ = *c;
+#endif
+    } while (*c++);
+    template_item(&at, MF_END, 301, "About");
+    show_bar(name, LoadMenuIndirect((const void FAR *)buffer));
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     static WNDCLASS wc;
     char text[60];
-    (void)prev; (void)show;
+    (void)prev; (void)line; (void)show;
     out = _lcreat(DIRECTORY LOG, 0);
     wc.lpfnWndProc = frame_proc;
     wc.hInstance = inst;
@@ -197,6 +240,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     popup("a tab and 08h", "Pause" TAB "Ctrl+Shift+F3", "New Game" RIGHT "F2", "Exit");
     popup("a tab and 08h in one item", "Pause" TAB "F3" RIGHT "x", "New Game" RIGHT "F2" TAB "y", "Exit");
     popup("08h first", RIGHT "F3", "New Game, a longer text", TAB "F3");
+    popup("08h first and a tab", RIGHT "X" TAB "F3", "New Game", "Exit");
     bar("bar without", "File", "Edit", "Help", 0);
     bar("bar, 08h first in the last", "File", "Edit", RIGHT "Help", 0);
     bar("bar, 08h first in the second", "File", RIGHT "Edit", "Help", 0);
@@ -204,11 +248,15 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
     bar("bar, a tab inside", "File", "Edit" TAB "x", "Help", 0);
     /* MF_HELP, 4000h, which Windows 95 calls MFT_RIGHTJUSTIFY. */
     bar("bar, MF_HELP on the last", "File", "Edit", "Help", 0x4000);
-    /* With an argument: rust-dos has no 16-bit LoadMenuIndirect. */
-    if (*line) {
+    submenu_bar("bar, 08h first in the last, a submenu", FALSE);
+    submenu_bar("bar of InsertMenu, 08h first in the last, a submenu", TRUE);
+    /* rust-dos has no 16-bit LoadMenuIndirect: the 16-bit program makes
+       these bars only if it finds the file. */
+    if (templates()) {
         template_bar("a template's bar", "Edit", "Help");
         template_bar("a template's bar, 08h first in the last", "Edit", RIGHT "Help");
         template_bar("a template's bar, 08h first in the second", RIGHT "Edit", "Help");
+        template_submenu("a template's bar, 08h first in the last, a submenu");
     }
     put("done");
     _lclose(out);
@@ -217,6 +265,6 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show) {
 
 #ifdef _WIN32
 void start(void) {
-    ExitProcess(WinMain(GetModuleHandle(NULL), NULL, "t", 0));
+    ExitProcess(WinMain(GetModuleHandle(NULL), NULL, NULL, 0));
 }
 #endif

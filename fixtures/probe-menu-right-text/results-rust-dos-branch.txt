@@ -47,6 +47,12 @@ a tab and 08h in one item
   item 1: 25-140
   item 2: 150-160
   item 101: 3 characters, '^F3', state 0000
+08h first and a tab
+  window 119 by 57
+  item 0: 86-96
+  item 1: 25-76
+  item 2: 25-40
+  item 101: 5 characters, '^X>F3', state 0000
 bar without
   bar: 6-20 34-50 64-84
   item 202: 4 characters, 'Edit', state 0000
@@ -71,4 +77,12 @@ bar, MF_HELP on the last
   bar: 6-20 34-50 464-484
   item 202: 4 characters, 'Edit', state 0000
   item 203: 4 characters, 'Help', state 4000
+bar, 08h first in the last, a submenu
+  bar: 6-20 34-50 64-84
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 0 characters, '', state FFFF
+bar of InsertMenu, 08h first in the last, a submenu
+  bar: 6-20 34-50 64-84
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 0 characters, '', state FFFF
 done
