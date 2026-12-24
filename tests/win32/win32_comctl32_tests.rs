@@ -2195,12 +2195,7 @@ fn enum_printers_lists_the_printer() {
     assert_eq!(text(info5, 1), "LPT1:");
     assert_eq!(field(info5, 2), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
     assert_eq!((field(info5, 3), field(info5, 4)), (15_000, 45_000));
-    let empty = [
-        ("pServerName", 0),
-        ("pShareName", 2),
-        ("pComment", 5),
-        ("pLocation", 6),
-    ];
+    let empty = [("pServerName", 0), ("pShareName", 2), ("pComment", 5), ("pLocation", 6)];
     for (name, i) in empty {
         assert_eq!(field(info2, i), 0, "{name}");
     }
@@ -5760,4 +5755,68 @@ fn ctl3d32_gives_an_edit_control_a_sunken_frame() {
     assert_ne!(r[11], 0);
     assert_eq!(r[13], 0);
     assert_eq!((r[14], r[15], r[16]), (1, 1, 0));
+}
+
+/// The frame of a control without a border goes along when the control
+/// moves, and Ctl3dUnsubclassCtl ends it (fixtures/probe-ctl3d).
+#[test]
+fn ctl3d32s_frame_moves_with_its_control() {
+    use Arg::*;
+    const LISTBOX_TYPE: u32 = 1;
+    const BUTTON_TYPE: u32 = 0;
+    const WM_NCPAINT: u32 = 0x85;
+    const SWP_NOSIZE_NOZORDER: u32 = 5;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let mut imports = IMPORTS.to_vec();
+    imports.push((
+        "CTL3D32.DLL",
+        &[
+            "Ctl3dRegister",
+            "Ctl3dSubclassCtlEx",
+            "Ctl3dUnsubclassCtl",
+            "Ctl3dAutoSubclassEx",
+            "Ctl3dUnAutoSubclass",
+            "Ctl3dIsAutoSubclass",
+        ],
+    ));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"ListBox\0");
+    let place = [Res(2), I(0), I(10), I(60), I(0), I(0), I(SWP_NOSIZE_NOZORDER)];
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(NAME, 0, 90, 30, 0, 1),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassCtlEx", &[Res(2), I(BUTTON_TYPE)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassCtlEx", &[Res(2), I(LISTBOX_TYPE)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("SendMessageA", &[Res(2), I(WM_NCPAINT), I(1), I(0)]),
+        call("GetDC", &[Res(0)]),
+        call("GetPixel", &[Res(9), I(9), I(9)]),
+        call("SetWindowPos", &place),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetPixel", &[Res(9), I(9), I(9)]),
+        call("GetPixel", &[Res(9), I(9), I(59)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("Ctl3dAutoSubclassEx", &[I(0), I(0xFFFF)]),
+        call("Ctl3dIsAutoSubclass", &[]),
+        call("Ctl3dUnAutoSubclass", &[]),
+        call("Ctl3dIsAutoSubclass", &[]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3d32m", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[4], r[5]), (1, r[3]), "a button keeps its look");
+    assert_eq!(r[6], 1);
+    assert_ne!(r[7], r[3]);
+    assert_eq!(r[10], 0x80_8080, "the frame's top left corner");
+    assert_ne!(r[13], 0x80_8080, "where the frame was");
+    assert_eq!(r[14], 0x80_8080, "where it is");
+    assert_eq!((r[15], r[16], r[17]), (1, r[3], 1));
+    assert_eq!(r[18..=21], [1, 1, 1, 0]);
 }

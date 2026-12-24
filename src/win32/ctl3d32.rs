@@ -9,7 +9,8 @@
 //! frames' lines are, is what `fixtures/probe-ctl3d` logged on Windows 98
 //! SE. The drawing and the code here are this project's own.
 //!
-//! Only the functions the probe called are here. Most programs bring a
+//! The functions the probe called are here. The window procedures the DLL
+//! exports, Ctl3dDlgProc and Ctl3dSetStyle aren't. Most programs bring a
 //! copy of the DLL, which is loaded in this one's place
 //! (`loader::supplied_wins`). Windows 95 has no such file, so the DLL is
 //! there only under Windows 98 (`loader::from_windows_98`).
@@ -18,12 +19,12 @@ use super::comctl32::gfx::{self, COLOR_BTNFACE, COLOR_BTNTEXT};
 use super::gdi32::Rect;
 use super::stubs::{self, Api, Conv, Dll};
 use super::task::{self, Next, Task};
-use super::user32::controls::edit;
 use super::user32::{self, class, defwnd, message, paint, window};
+use crate::bus::Bus;
 use crate::cpu::Cpu;
 
 /// The W32 section's version that keeps `State`.
-pub const SAVED: u16 = 233;
+pub const SAVED: u16 = 234;
 
 pub static DLL: Dll = Dll {
     name: "CTL3D32.DLL",
@@ -31,7 +32,7 @@ pub static DLL: Dll = Dll {
     apis: APIS,
     vars: &[],
     init: None,
-    term: None,
+    term: Some(term),
     vtables: &[],
     resources: None,
 };
@@ -52,7 +53,7 @@ const CONTROL_PROC: &str = "Ctl3dControlProc";
 const DIALOG_PROC: &str = "Ctl3dDialogProc";
 
 /// The functions, with Windows 98 SE's ordinals. Append only (see
-/// `stubs`). The last two have none: they are this project's own.
+/// `stubs`). The two of ordinal 0 are this project's own.
 static APIS: &[Api] = &[
     stdcall("Ctl3dGetVer", 1, 0, get_ver),
     stdcall("Ctl3dSubclassDlg", 2, 2, subclass_dlg),
@@ -68,6 +69,12 @@ static APIS: &[Api] = &[
     stdcall("Ctl3dIsAutoSubclass", 23, 0, is_auto_subclass),
     stdcall(CONTROL_PROC, 0, 4, control_proc),
     stdcall(DIALOG_PROC, 0, 4, dialog_proc),
+    stdcall("Ctl3dCtlColor", 4, 2, ctl_color),
+    stdcall("Ctl3dWinIniChange", 22, 0, enabled),
+    stdcall("Ctl3dUnAutoSubclass", 24, 0, un_auto_subclass),
+    stdcall("Ctl3dSubclassCtlEx", 25, 2, subclass_ctl_ex),
+    stdcall("Ctl3dUnsubclassCtl", 26, 1, unsubclass_ctl),
+    stdcall("Ctl3dAutoSubclassEx", 27, 2, auto_subclass_ex),
 ];
 
 fn address_of(name: &str) -> u32 {
@@ -81,11 +88,17 @@ fn address_of(name: &str) -> u32 {
 pub struct State {
     /// Ctl3dRegister's calls less Ctl3dUnregister's.
     clients: i32,
-    /// Ctl3dAutoSubclass was called.
-    auto: bool,
+    /// The flags of the controls that Ctl3dAutoSubclass or
+    /// Ctl3dAutoSubclassEx gives the look by itself, or 0.
+    auto: u32,
 }
 
 crate::state_fields!(State { clients, auto });
+
+/// The last FreeLibrary: loaded again, the DLL starts anew.
+fn term(_: &mut Bus, process: &mut super::Process) {
+    process.ctl3d.0 = State::default();
+}
 
 fn state(cpu: &mut Cpu) -> &mut State {
     let win32 = &mut cpu.bus.win32;
@@ -110,27 +123,40 @@ fn unregister(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let state = state(cpu);
     state.clients -= 1;
     if state.clients <= 0 {
-        state.auto = false;
+        state.auto = 0;
     }
     Some(1)
 }
 
-/// Ctl3dEnabled(), and Ctl3dColorChange(), which has nothing to renew as
-/// the colors are looked up at each drawing.
+/// Ctl3dEnabled(), and Ctl3dColorChange() and Ctl3dWinIniChange(), which
+/// have nothing to renew as the colors are looked up at each drawing.
 fn enabled(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(u32::from(state(cpu).clients > 0))
 }
 
 /// Ctl3dAutoSubclass(instance): the dialogs of the process get the 3D look
 /// by themselves from now on (`dialog_made`).
-fn auto_subclass(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+fn auto_subclass(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    auto_subclass_ex(cpu, &[args[0], ALL])
+}
+
+/// Ctl3dAutoSubclassEx(instance, flags).
+fn auto_subclass_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let state = state(cpu);
-    state.auto = state.clients > 0;
-    is_auto_subclass(cpu, &[])
+    if state.clients > 0 {
+        state.auto = args[1] & ALL;
+    }
+    Some(u32::from(state.clients > 0))
+}
+
+/// Ctl3dUnAutoSubclass(): TRUE, also a second time.
+fn un_auto_subclass(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    state(cpu).auto = 0;
+    Some(1)
 }
 
 fn is_auto_subclass(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(u32::from(state(cpu).auto))
+    Some(u32::from(state(cpu).auto != 0))
 }
 
 /// Ctl3dSubclassDlg's and Ctl3dSubclassDlgEx's flags: the kinds of
@@ -199,6 +225,43 @@ fn subclass_ctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(u32::from(takes))
 }
 
+/// Ctl3dSubclassCtlEx(control, type): TRUE. The types are the control's
+/// kind in the order button, list box, edit control, combo box, static
+/// control; buttons and combo boxes keep their look.
+fn subclass_ctl_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let on = state(cpu).clients > 0;
+    if on && matches!(args[1], 1 | 2 | 4) {
+        subclass(cpu, args[0], CONTROL_PROC);
+    }
+    Some(u32::from(on))
+}
+
+/// Ctl3dUnsubclassCtl(control): TRUE, also for a control without the look.
+fn unsubclass_ctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    restore(cpu, args[0]);
+    Some(1)
+}
+
+/// Give `hwnd` the procedure back that it had, unless it has another one
+/// than this DLL's by now.
+fn restore(cpu: &mut Cpu, hwnd: u32) {
+    let old = old_proc(cpu, hwnd);
+    let mine = [address_of(CONTROL_PROC), address_of(DIALOG_PROC)];
+    if old != 0
+        && let Some(w) = user32::user(cpu).window_mut(hwnd)
+        && mine.contains(&w.proc)
+    {
+        w.proc = old;
+        w.props.retain(|p| p.0 != PROC);
+    }
+}
+
+/// Ctl3dCtlColor(dc, lParam), for the WM_CTLCOLOR of 16-bit Windows: 0, and
+/// the DC stays as it is.
+fn ctl_color(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(0)
+}
+
 fn subclass_children(cpu: &mut Cpu, dialog: u32, flags: u32) {
     let window = user32::user(cpu).window(dialog);
     for child in window.map_or(Vec::new(), |w| w.children.clone()) {
@@ -231,51 +294,54 @@ fn subclass_dlg_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// DS_3DLOOK, with which Windows gives a dialog the look itself.
 const DS_3DLOOK: u32 = 0x04;
 
-/// Whether the running process's dialogs get the look by themselves. Those
-/// of a program for Windows 95, whose dialogs have it from Windows, don't.
-fn automatic(cpu: &mut Cpu) -> bool {
-    state(cpu).auto && for_windows_3(cpu)
-}
-
-/// Whether the running program is for a Windows before 95.
-fn for_windows_3(cpu: &Cpu) -> bool {
-    let win32 = &cpu.bus.win32;
-    let process = win32.processes.get(win32.running);
-    process.is_some_and(|p| p.subsystem_version < 4 << 16)
+/// The controls that get the look by themselves in the dialog `hwnd`, as
+/// flags. A program for Windows 95 has none: its dialogs have the look
+/// from Windows.
+fn automatic(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    match state(cpu).auto {
+        0 => 0,
+        flags if window::thread_expects_win3(cpu, hwnd) => flags,
+        _ => 0,
+    }
 }
 
 /// The dialog `hwnd` and its controls are made, and it is about to get
 /// WM_INITDIALOG.
 pub fn dialog_made(cpu: &mut Cpu, hwnd: u32) {
-    if !automatic(cpu) {
-        return;
-    }
+    let flags = automatic(cpu, hwnd);
     let window = user32::user(cpu).window(hwnd);
-    if window.is_some_and(|w| w.style & DS_3DLOOK == 0) {
-        subclass_dlg_ex(cpu, &[hwnd, ALL]);
+    if flags != 0 && window.is_some_and(|w| w.style & DS_3DLOOK == 0) {
+        subclass_dlg_ex(cpu, &[hwnd, flags]);
     }
 }
 
 /// The window `hwnd` is made: a control in a dialog that got the look by
 /// itself gets it too.
 pub fn window_made(cpu: &mut Cpu, hwnd: u32) {
-    if !automatic(cpu) {
+    let flags = automatic(cpu, hwnd);
+    if flags == 0 {
         return;
     }
+    // The dialog's procedure can be the program's own by now.
     let parent = user32::user(cpu).window(hwnd).map_or(0, |w| w.parent);
-    let proc = user32::user(cpu).window(parent).map_or(0, |w| w.proc);
-    if proc == address_of(DIALOG_PROC) && kind(cpu, hwnd) != 0 {
+    let dialog = old_proc(cpu, parent) != 0 && kind(cpu, parent) == 0;
+    if dialog && kind(cpu, hwnd) & flags != 0 {
         subclass(cpu, hwnd, CONTROL_PROC);
     }
 }
 
+const WM_DESTROY: u32 = 0x0002;
 const WM_SETTEXT: u32 = 0x000C;
 const WM_PAINT: u32 = 0x000F;
 const WM_SHOWWINDOW: u32 = 0x0018;
+const WM_WINDOWPOSCHANGING: u32 = 0x0046;
+const WM_WINDOWPOSCHANGED: u32 = 0x0047;
 const WM_NCDESTROY: u32 = 0x0082;
 const WM_NCPAINT: u32 = 0x0085;
 const WM_NCACTIVATE: u32 = 0x0086;
 const WM_CTLCOLORMSGBOX: u32 = 0x0132;
+const WM_CTLCOLOREDIT: u32 = 0x0133;
+const WM_CTLCOLORLISTBOX: u32 = 0x0134;
 const WM_CTLCOLORBTN: u32 = 0x0135;
 const WM_CTLCOLORDLG: u32 = 0x0136;
 const WM_CTLCOLORSTATIC: u32 = 0x0138;
@@ -307,11 +373,11 @@ fn ctl_color_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Ctl3dDlgFramePaint(dialog, message, wParam, lParam): what DefWindowProc
 /// does, then the 3D frame over the one it drew.
 fn dlg_frame_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let result = defwnd::def_window_proc(cpu, args);
-    if state(cpu).clients > 0 && matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT) {
-        draw_dialog_frame(cpu, args[0]);
+    if state(cpu).clients <= 0 || !matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT) {
+        return defwnd::def_window_proc(cpu, args);
     }
-    result
+    let vars = [&[FRAME], args].concat();
+    task::start(cpu, task::CTL3D32, vars, 0)
 }
 
 /// A dialog's outer line in the shadow's color, at its top and left too,
@@ -328,7 +394,7 @@ fn draw_dialog_frame(cpu: &mut Cpu, hwnd: u32) {
     };
     let outer = Rect::new(0, 0, w.rect.width() - 1, w.rect.height() - 1);
     let bar = defwnd::caption_rect(state, hwnd);
-    let old = for_windows_3(cpu);
+    let old = window::thread_expects_win3(cpu, hwnd);
     let dc = paint::get_window_dc(cpu, &[hwnd]).unwrap_or(0);
     let brush = gfx::sys_brush(cpu, SHADOW);
     gfx::frame(cpu, dc, outer, brush);
@@ -357,10 +423,12 @@ const T_WP: usize = 3;
 const T_LP: usize = 4;
 const CONTROL: u32 = 0;
 const DIALOG: u32 = 1;
+const FRAME: u32 = 2;
 
 /// The window procedure of a dialog that Ctl3dSubclassDlgEx got.
 fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    procedure(cpu, DIALOG, args, FACES.contains(&args[1]))
+    let colors = matches!(args[1], WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX);
+    procedure(cpu, DIALOG, args, colors || FACES.contains(&args[1]))
 }
 
 /// The window procedure of a control with the look.
@@ -369,15 +437,36 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mine = match kind {
         STATIC_FRAMES => args[1] == WM_PAINT,
         EDITS | LISTBOXES => {
-            if args[1] == WM_SHOWWINDOW && args[2] == 0 {
+            let goes = match args[1] {
+                WM_SHOWWINDOW => args[2] == 0,
+                WM_WINDOWPOSCHANGING => moves(cpu, args[3]),
+                WM_DESTROY => true,
+                _ => false,
+            };
+            if goes {
                 erase_outside(cpu, args[0]);
             }
-            // An edit control draws its border itself, in WM_PAINT.
-            args[1] == WM_NCPAINT || kind == EDITS && args[1] == WM_PAINT
+            match args[1] {
+                WM_NCPAINT => true,
+                // An edit control draws its border itself.
+                WM_PAINT => kind == EDITS,
+                WM_WINDOWPOSCHANGED => moves(cpu, args[3]),
+                _ => false,
+            }
         }
         _ => false,
     };
     procedure(cpu, CONTROL, args, mine)
+}
+
+/// Whether the WINDOWPOS at `at` moves, sizes or hides its window.
+fn moves(cpu: &mut Cpu, at: u32) -> bool {
+    const FLAGS: u32 = 24;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_HIDEWINDOW: u32 = 0x0080;
+    let flags = cpu.bus.guest_read_32(at + FLAGS);
+    flags & SWP_HIDEWINDOW != 0 || flags & (SWP_NOSIZE | SWP_NOMOVE) != SWP_NOSIZE | SWP_NOMOVE
 }
 
 /// The message goes to the procedure the window had, or for one that is
@@ -390,11 +479,8 @@ fn procedure(cpu: &mut Cpu, which: u32, args: &[u32], mine: bool) -> Option<u32>
     if old == 0 {
         return defwnd::def_window_proc(cpu, args);
     }
-    if msg == WM_NCDESTROY
-        && let Some(w) = user32::user(cpu).window_mut(hwnd)
-    {
-        w.proc = old;
-        w.props.retain(|p| p.0 != PROC);
+    if msg == WM_NCDESTROY {
+        restore(cpu, hwnd);
     }
     if mine {
         return task::start(cpu, task::CTL3D32, vec![which, hwnd, msg, wp, lp], 0);
@@ -415,8 +501,16 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Some(own) if own != 0 => Next::call(own, &args, 1),
             _ => Next::Done(ctl_color_ex(cpu, &args[1..]).unwrap_or(0)),
         },
-        (DIALOG, _) if value != 0 => Next::Done(value),
+        (DIALOG, 1) if value != 0 => Next::Done(value),
+        // The dialog's procedure gets these twice, as on Windows 98 SE.
+        (DIALOG, 1) if !FACES.contains(&msg) && old != 0 => Next::call(old, &args, 2),
+        (DIALOG, 2) => Next::Done(value),
         (DIALOG, _) => Next::Done(ctl_color_ex(cpu, &args[1..]).unwrap_or(0)),
+        (FRAME, 0) => Next::call(user32::address_of(cpu, "DefWindowProcA"), &args, 1),
+        (FRAME, _) => {
+            draw_dialog_frame(cpu, hwnd);
+            Next::Done(value)
+        }
         (_, 0) if msg == WM_PAINT && kind(cpu, hwnd) == STATIC_FRAMES => {
             draw_static(cpu, hwnd);
             Next::Done(0)
@@ -429,7 +523,6 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-const WS_BORDER: u32 = 0x0080_0000;
 const BDR_SUNKENOUTER: u32 = 2;
 const BDR_RAISEDINNER: u32 = 4;
 const EDGE_SUNKEN: u32 = 0xA;
@@ -439,12 +532,11 @@ const SHADOW: u32 = gfx::COLOR_BTNSHADOW;
 const HIGHLIGHT: u32 = gfx::COLOR_BTNHIGHLIGHT;
 
 /// The control's rectangle in its parent's client area, a pixel wider on
-/// each side, and the parent. None without a border.
+/// each side, and the parent. It has the frame with or without a border.
 fn around(cpu: &mut Cpu, hwnd: u32) -> Option<(u32, Rect)> {
-    let own = edit::draws_border(cpu, hwnd);
     let state = user32::user(cpu);
     let w = state.window(hwnd)?;
-    if w.style & WS_BORDER == 0 && !own || !window::is_child_style(w.style) {
+    if !window::is_child_style(w.style) || !state.is_visible(hwnd) {
         return None;
     }
     let parent = w.parent;
@@ -467,7 +559,7 @@ fn draw_sunken(cpu: &mut Cpu, hwnd: u32) {
     };
     // The parent's own DC would leave out what its children cover.
     let dc = paint::get_dc(cpu, &[parent]).unwrap_or(0);
-    paint::edge(cpu, dc, r, EDGE_SUNKEN, BF_RECT);
+    paint::edge(cpu, dc, r, BDR_SUNKENOUTER, BF_RECT);
     paint::release_dc(cpu, &[parent, dc]);
     let dc = paint::get_window_dc(cpu, &[hwnd]).unwrap_or(0);
     let own = Rect::new(-1, -1, r.right - r.left - 1, r.bottom - r.top - 1);
@@ -483,8 +575,7 @@ fn erase_outside(cpu: &mut Cpu, hwnd: u32) {
 }
 
 /// A static control's frame or rectangle: sunken, raised for a white one,
-/// and etched for a gray one. The gray frame and the white rectangle, which
-/// weren't probed, are taken to look like the other of their color.
+/// and etched for a gray one. What is inside stays as it was.
 fn draw_static(cpu: &mut Cpu, hwnd: u32) {
     let Some(w) = user32::user(cpu).window(hwnd) else {
         return;

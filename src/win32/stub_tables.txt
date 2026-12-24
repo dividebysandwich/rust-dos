@@ -7585,6 +7585,12 @@ Ctl3dSubclassDlgEx
 Ctl3dIsAutoSubclass
 Ctl3dControlProc
 Ctl3dDialogProc
+Ctl3dCtlColor
+Ctl3dWinIniChange
+Ctl3dUnAutoSubclass
+Ctl3dSubclassCtlEx
+Ctl3dUnsubclassCtl
+Ctl3dAutoSubclassEx
 
 MODULE KERNEL
 CallReturn16
