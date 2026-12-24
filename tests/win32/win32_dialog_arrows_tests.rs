@@ -620,9 +620,9 @@ fn two_buttons() -> Vec<u8> {
 }
 
 /// Shows the dialog three times and presses Enter on its first button. Its
-/// WM_INITDIALOG returns TRUE, then FALSE, then TRUE in a dialog with
+/// WM_INITDIALOG returns FALSE, then TRUE, then TRUE in a dialog with
 /// DS_CONTROL, and it ends with the id of the WM_COMMAND. The exit code
-/// has four bits for each id, the first one highest.
+/// has three bits for each id, the first one highest.
 fn first_button_program() -> Vec<u8> {
     const WM_INITDIALOG: i32 = 0x110;
     const VK_RETURN: i32 = 0xD;
@@ -685,14 +685,14 @@ fn first_button_program() -> Vec<u8> {
     a.set_label(&mut made).unwrap();
     a.pop(esi).unwrap();
     a.xor(ebx, ebx).unwrap();
-    for (init, at) in [(1, 0), (0, 0), (1, control)] {
+    for (init, at) in [(0, 0), (1, 0), (1, control)] {
         a.push(init).unwrap();
         a.push(esi).unwrap();
         a.push(0).unwrap();
         a.push((template + at) as i32).unwrap();
         a.push(BASE as i32).unwrap();
         a.call(dialog_box).unwrap();
-        a.shl(ebx, 4).unwrap();
+        a.shl(ebx, 3).unwrap();
         a.or(ebx, eax).unwrap();
     }
     a.push(ebx).unwrap();
@@ -718,5 +718,5 @@ fn first_button_program() -> Vec<u8> {
 #[test]
 fn enter_presses_the_first_push_button_of_a_new_dialog() {
     let code = run("dialog_first_button", first_button_program());
-    assert_eq!(code, 0x611, "{code:03x}");
+    assert_eq!(code, 0o161, "{code:03o}");
 }
