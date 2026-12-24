@@ -4203,7 +4203,9 @@ The profile has:
 - the installer's folder as D:, with what is written there kept in
   `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
   doesn't start when that folder is gone: remove the `D=` line and
-  `[launch]`'s `installer=` before you delete it;
+  `[launch]`'s `installer=` before you delete it. The folder that the
+  window offers to install into is inside it, so check that the game
+  isn't there first;
 - for a Windows installer, a Voodoo3, a Pentium II with 128 MB and the
   built-in Windows 98 SE. A DOS game keeps the settings of your
   configuration.
