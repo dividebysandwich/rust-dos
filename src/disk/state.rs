@@ -62,6 +62,11 @@ pub(crate) struct SavedDisc {
 
 crate::state_fields!(SavedDisc { sft, name, index, image });
 
+/// What a state keeps of an image that a booted system writes to: its
+/// drive, its path as people know it, and for a floppy the hash of what it
+/// held when it was mounted (`DiskImage::as_mounted`).
+pub(crate) type SavedImage = (u8, PathBuf, Option<Vec<u8>>);
+
 /// A disk image as it was open in a drive (`DiskController::held_disks`).
 pub(crate) struct HeldDisk {
     drive: u8,
@@ -93,8 +98,9 @@ impl DiskController {
             folders_from_state: _,
             overlays_from_state: _,
             // In a section of their own, before this one (bus/state.rs).
-            floppies_from_state: _,
+            images_from_state: _,
             other_images: _,
+            replaced: _,
             held_disks: _,
             shared_from_state: _,
             // In a section of their own, before this one (bus/state.rs).
@@ -506,7 +512,7 @@ impl DiskController {
             )),
             _ => StateError::Media(format!(
                 "drive {} has no disk image here for the state's copy of its disk to go into: \
-                 mount one of the same size (a scratch copy) as {} and load again",
+                 mount the image the state was saved with as {} and load again",
                 name, name
             )),
         };
@@ -517,22 +523,31 @@ impl DiskController {
         };
         // This machine may have the state's image at another place of its
         // list.
-        let named = mount.as_deref().map(spec_of).transpose()?;
-        let named = named.as_ref().and_then(|spec| image_of(spec, image));
-        let is_named = |disk: &Self, at: usize| {
-            let here = disk.drive(drive).and_then(|d| image_of(d.mount.as_ref()?, at));
-            here.zip(named.clone()).is_some_and(|(here, named)| same_file(&here, &named))
-        };
-        let at = match into_mounted {
-            true => (0..images).find(|&at| is_named(self, at)).unwrap_or(image),
-            false => image,
-        };
+        let mut at = image;
+        if saved.is_some() && (into_mounted || mount.is_none()) {
+            let kept = self.images_from_state.iter().find(|(d, ..)| *d == drive);
+            let kept = kept.map(|(_, path, _)| path.clone());
+            let of_mount = match &mount {
+                Some(text) if kept.is_none() => image_of(&spec_of(text)?, image),
+                _ => None,
+            };
+            let is_named = |at: usize| match (&kept, &of_mount) {
+                (Some(kept), _) => {
+                    self.known_path(drive, at).is_some_and(|here| same_file(&here, kept))
+                }
+                (None, Some(named)) => self
+                    .drive(drive)
+                    .and_then(|d| image_of(d.mount.as_ref()?, at))
+                    .is_some_and(|here| same_file(&here, named)),
+                (None, None) => false,
+            };
+            match (0..images).find(|&at| is_named(at)) {
+                Some(found) => at = found,
+                None => self.other_images.push((drive, kept.or(of_mount))),
+            }
+        }
         if at < images {
             self.select_image(drive, at).map_err(StateError::Mismatch)?;
-        }
-        let now = self.drive(drive).map_or(0, |d| d.image);
-        if saved.is_some() && (into_mounted || mount.is_none()) && !is_named(self, now) {
-            self.other_images.push((drive, named));
         }
         // The saved disk goes into the disk now in the drive once the state
         // is in (`revert_disks`), if the journal doesn't reach back to the
@@ -578,33 +593,44 @@ impl DiskController {
         }
     }
 
-    /// The hashes of the floppy images that a booted system writes to, as
-    /// they were mounted (`DiskImage::as_mounted`), which a save state
-    /// keeps in a section of their own.
-    pub(crate) fn saved_floppies(&self) -> Vec<(u8, Vec<u8>)> {
+    /// The images that a booted system writes to, by which their copies
+    /// beside a state file are known, which a save state keeps in a section
+    /// of their own.
+    pub(crate) fn saved_images(&self) -> Vec<SavedImage> {
         (0..DRIVE_SLOTS)
             .filter_map(|drive| {
                 let disk = self.bios_image(drive)?;
-                let kept = disk.journaling() && disk.writable();
-                Some((drive, disk.as_mounted().filter(|_| kept)?))
+                let whole = disk.journaling() && disk.writable() && disk.is_whole_file();
+                let path = self.known_path(drive, self.drive(drive)?.image)?;
+                whole.then(|| (drive, path, disk.as_mounted()))
             })
             .collect()
     }
 
+    /// The path of image `at` of `drive` as people know it. An image on
+    /// another drive with an overlay (`BOOT GAME.IMG` on such a C:) has a
+    /// path of this run's only, and gets that of the folder or archive
+    /// below.
+    fn known_path(&self, drive: u8, at: usize) -> Option<PathBuf> {
+        let d = self.drive(drive)?;
+        let image = d.images.get(at)?;
+        let mut drives = std::iter::once(d).chain(self.drives.iter().flatten());
+        let shown = drives.find_map(|d| d.overlay.as_ref()?.shown(image));
+        Some(shown.unwrap_or_else(|| image.clone()))
+    }
+
     /// Whether the state's copy `saved` of the disk in `drive` may go into
     /// the disk that is there now: into the image that the state names, or
-    /// a copy of it. A disk whose changes go to a delta file that had none
+    /// a copy of it. A disk whose changes go to a delta file that has none
     /// yet takes any: it is how a scratch copy is loaded into.
     fn check_image(&self, drive: u8, disk: &DiskImage, saved: &SavedDisk) -> Result<()> {
         let other = self.other_images.iter().find(|(d, _)| *d == drive);
         let (Some((_, named)), SavedDisk::Whole(copy)) = (other, saved) else {
             return Ok(());
         };
-        let hashes = self.floppies_from_state.iter().find(|(d, _)| *d == drive);
-        if disk.in_memory()
-            || disk.has_new_delta()
-            || disk.is_copy_of(copy, hashes.map(|(_, hash)| &hash[..]))
-        {
+        let kept = self.images_from_state.iter().find(|(d, ..)| *d == drive);
+        let mounted = kept.and_then(|(_, _, hash)| hash.as_deref());
+        if disk.in_memory() || disk.is_copy_of(copy, mounted) {
             return Ok(());
         }
         let name = drive_name(drive);
@@ -620,9 +646,29 @@ impl DiskController {
             named,
             match disk.is_floppy() {
                 true => "with -overlay and a new folder",
-                false => "without -inplace",
+                false => "without -inplace that has no changes yet",
             }
         )))
+    }
+
+    /// Keep the drives that a load replaces, for `put_drives_back`.
+    pub(crate) fn keep_replaced(&mut self) {
+        self.replaced = Some(Vec::new());
+    }
+
+    /// Let go of the drives that a load replaced.
+    pub(crate) fn drop_replaced(&mut self) {
+        self.replaced = None;
+    }
+
+    /// Put the drives that a failed load replaced back as they were, with
+    /// the disks, the folders made disks and the overlays they had: mounted
+    /// anew, a booted system's would lack the journals of their writes, and
+    /// one whose image is gone since or in another drive couldn't be.
+    pub(crate) fn put_drives_back(&mut self) {
+        for (drive, old) in self.replaced.take().unwrap_or_default().into_iter().rev() {
+            self.drives[drive as usize] = old;
+        }
     }
 
     /// The checkpoints of the disks of `drives`, which they go back to once
@@ -673,8 +719,12 @@ fn image_of(spec: &MountSpec, at: usize) -> Option<PathBuf> {
 }
 
 /// Whether two paths are of one file on the host. Those of images in
-/// archives, which the host doesn't have, are compared as they are.
+/// archives, which the host doesn't have, are compared as they are, and one
+/// in an overlay of some run (`layer3:/`) is no other's.
 fn same_file(a: &Path, b: &Path) -> bool {
+    if crate::hostfs::is_layer(a) || crate::hostfs::is_layer(b) {
+        return false;
+    }
     let on_host = |path: &Path| crate::hostfs::canonicalize(path).ok();
     a == b || on_host(a).zip(on_host(b)).is_some_and(|(a, b)| a == b)
 }

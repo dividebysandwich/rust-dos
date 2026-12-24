@@ -68,8 +68,12 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     let before = save(cpu);
     let disks = cpu.bus.disk.disks_in_drives();
     let discs = cpu.bus.disk.files_on_discs();
+    cpu.bus.disk.keep_replaced();
     let loaded = load_sections(cpu, data);
-    if loaded.is_err() {
+    if loaded.is_ok() {
+        cpu.bus.disk.drop_replaced();
+    } else {
+        cpu.bus.disk.put_drives_back();
         // Folders a debugger load asked for are the failed state's, not
         // the machine's from before: a load that failed ahead of the DOS
         // section didn't take them.
@@ -425,6 +429,54 @@ mod tests {
         load_with_disks(&mut over, &state, &file).unwrap_err();
         assert_eq!(sector(&over), 0xD1);
         drop(over);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A load that is refused after it changed other drives puts them back
+    /// as they were: a folder that the system has as a disk, with what was
+    /// written to it, and an image that the state has in another drive.
+    #[test]
+    fn a_refused_load_puts_the_drives_back() {
+        use crate::disk::{DriveKind, MountOptions};
+        let dir = crate::test_dir::path("refused-load");
+        std::fs::create_dir_all(dir.join("shared")).unwrap();
+        std::fs::write(dir.join("shared/README.TXT"), b"shared").unwrap();
+        let file = dir.join("slot.state");
+        let [one, two, disc] = ["disk1.img", "disk2.img", "game.img"].map(|name| dir.join(name));
+        std::fs::write(&one, booter(1)).unwrap();
+        std::fs::write(&two, booter(2)).unwrap();
+        crate::diskimage::DiskImage::blank_hard_disk("game.img", 8 << 20, None)
+            .unwrap()
+            .copy_to(&disc)
+            .unwrap();
+        let hard_disk = || MountOptions { kind: DriveKind::HardDisk, ..Default::default() };
+
+        // The state has the image in F:, and no E:.
+        let mut first = booted_from(&[&two], Default::default());
+        first.bus.mount_drive(5, &disc, hard_disk(), false).unwrap();
+        write_sector(&first, 0xA2);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(1000);
+        cpu.load_shell();
+        cpu.bus.mount_drive(3, &dir.join("shared"), hard_disk(), false).unwrap();
+        cpu.bus.mount_drive(4, &disc, hard_disk(), false).unwrap();
+        cpu.bus.mount_drive(UNIT_0, &one, Default::default(), false).unwrap();
+        crate::exec::run_command_line(&mut cpu, "BOOT -l A");
+        assert!(cpu.bus.boot.is_some(), "the image booted");
+        let shared = cpu.bus.disk.bios_image(3).expect("the folder is a disk");
+        shared.write(200, &[0xE1; 512]).unwrap();
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        let now = cpu.bus.disk.bios_image(3).unwrap();
+        assert!(std::rc::Rc::ptr_eq(&shared, &now));
+        let mut sector = [0u8; 512];
+        now.read(200, &mut sector).unwrap();
+        assert_eq!(sector, [0xE1; 512]);
+        assert!(cpu.bus.disk.images(4).is_some() && cpu.bus.disk.images(5).is_none());
+        drop((shared, now, cpu));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

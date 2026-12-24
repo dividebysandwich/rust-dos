@@ -67,8 +67,6 @@ pub struct Delta {
     map: RefCell<Vec<u32>>,
     /// The blocks in the file.
     blocks: Cell<u32>,
-    /// Whether the delta held no changes when it was opened.
-    was_empty: bool,
 }
 
 thread_local! {
@@ -151,7 +149,6 @@ impl Delta {
             writable: !read_only,
             map: RefCell::new(vec![0; blocks_in_image]),
             blocks: Cell::new(0),
-            was_empty: true,
         };
         if hostfs::is_file(path) {
             let file = match read_only {
@@ -164,16 +161,14 @@ impl Delta {
             })
             .map_err(|e| other(error(path, e)))?;
             delta.load(&file)?;
-            delta.was_empty = delta.blocks.get() == 0;
             *delta.file.borrow_mut() = Some(file);
         }
         Ok(delta)
     }
 
-    /// Whether the delta held no changes when it was opened: those in it
-    /// are of this run.
-    pub fn was_empty(&self) -> bool {
-        self.was_empty
+    /// Whether the delta holds no changes.
+    pub fn is_empty(&self) -> bool {
+        self.blocks.get() == 0
     }
 
     /// Whether the delta file `file`, at `path`, is of this image, and if

@@ -117,7 +117,7 @@ impl DiskController {
                 Self::open_image(drive, &images[0], &opts, self.cd_pregap)?;
             self.close_drive_files(drive);
             let shown = overlaid.as_ref().and_then(|o| o.shown(&images[0])).unwrap_or_else(|| images[0].clone());
-            self.drives[drive as usize] = Some(Drive {
+            let new = Drive {
                 kind,
                 storage,
                 current_dir: String::new(),
@@ -131,7 +131,8 @@ impl DiskController {
                 boot_cd: None,
                 shared: None,
                 overlay: overlaid,
-            });
+            };
+            self.set_drive(drive, Some(new));
             return Ok(shown);
         }
         if !opts.more_images.is_empty() {
@@ -158,7 +159,7 @@ impl DiskController {
         let unwritable = overlaid.as_ref().is_some_and(|o| o.upper.is_none());
 
         self.close_drive_files(drive);
-        self.drives[drive as usize] = Some(Drive {
+        let new = Drive {
             kind,
             storage: Storage::Host(root),
             current_dir: String::new(),
@@ -172,7 +173,8 @@ impl DiskController {
             boot_cd: None,
             shared: None,
             overlay: overlaid,
-        });
+        };
+        self.set_drive(drive, Some(new));
         Ok(canonical)
     }
 
@@ -529,7 +531,7 @@ impl DiskController {
         opts: &MountOptions,
     ) {
         self.close_drive_files(drive);
-        self.drives[drive as usize] = Some(Drive {
+        let new = Drive {
             kind,
             storage,
             current_dir: String::new(),
@@ -543,7 +545,8 @@ impl DiskController {
             boot_cd: None,
             shared: None,
             overlay: None,
-        });
+        };
+        self.set_drive(drive, Some(new));
     }
 
     /// Take `cd_pregap`: CD drives mounted from here on without `-pregap`
@@ -672,14 +675,23 @@ impl DiskController {
         if self.is_mounted(drive) {
             return Err(format!("Drive {}: is already mounted", drive_letter(drive)));
         }
-        self.drives[drive as usize] = Some(Self::memory_drive(files, label));
+        self.set_drive(drive, Some(Self::memory_drive(files, label)));
         Ok(())
     }
 
     /// Leave C: empty and read-only. DOS always has a C: drive.
     pub fn empty_drive_c(&mut self) {
         self.release_drive_files(DRIVE_C);
-        self.drives[DRIVE_C as usize] = Some(Self::memory_drive(MemFs::new(), ""));
+        self.set_drive(DRIVE_C, Some(Self::memory_drive(MemFs::new(), "")));
+    }
+
+    /// Put `new` in place of what `drive` is. While a state loads, the drive
+    /// from before stays whole (`replaced`), for a load that fails.
+    fn set_drive(&mut self, drive: u8, new: Option<Drive>) {
+        let old = std::mem::replace(&mut self.drives[drive as usize], new);
+        if let Some(replaced) = &mut self.replaced {
+            replaced.push((drive, old));
+        }
     }
 
     /// Unmount `drive`, closing its open files, except those on a CD image
@@ -696,7 +708,7 @@ impl DiskController {
             ));
         }
         self.release_drive_files(drive);
-        self.drives[drive as usize] = None;
+        self.set_drive(drive, None);
         if self.current_drive == drive {
             self.current_drive = DRIVE_C;
         }

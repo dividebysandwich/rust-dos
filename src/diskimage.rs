@@ -969,11 +969,10 @@ impl DiskImage {
         matches!(self.backing, Backing::Memory { .. })
     }
 
-    /// Whether what is written goes to a delta file that held no changes
-    /// when the disk was mounted: the image stays as it is, and nothing
-    /// from before this run is lost.
-    pub fn has_new_delta(&self) -> bool {
-        matches!(&self.backing, Backing::Delta(delta) if delta.was_empty())
+    /// Whether the disk is written to the image itself, so that a state
+    /// keeps a copy of all of it (`save`).
+    pub fn is_whole_file(&self) -> bool {
+        matches!(self.backing, Backing::File(_))
     }
 
     /// A hash of all of the disk as it was mounted, which a state keeps of
@@ -1006,7 +1005,8 @@ impl DiskImage {
     /// it has the same contents already, or those that the state's image
     /// was mounted with (`as_mounted`). The disks of one set have the same
     /// size, and often the same label and serial number, so these don't
-    /// count.
+    /// count. A delta file without changes takes any disk: nothing is lost
+    /// by that, and the image stays as it is.
     pub fn is_copy_of(&self, saved: &Path, mounted: Option<&[u8]>) -> bool {
         let as_saved = || -> std::io::Result<bool> {
             let mut source = File::open(saved)?;
@@ -1027,10 +1027,19 @@ impl DiskImage {
                 at += n as u64;
             }
         };
-        as_saved().unwrap_or(false)
-            || mounted.is_some_and(|hash| {
-                self.sectors <= HASHED_SECTORS && self.hash().is_ok_and(|now| now == hash)
-            })
+        if as_saved().unwrap_or(false) {
+            return true;
+        }
+        // The others are written to.
+        if let Backing::Delta(delta) = &self.backing
+            && delta.writable()
+            && delta.is_empty()
+        {
+            return true;
+        }
+        let small = self.sectors <= HASHED_SECTORS;
+        let as_mounted = |hash| self.hash().is_ok_and(|now| now == hash);
+        self.writable && small && mounted.is_some_and(as_mounted)
     }
 
     /// Whether `saved` can go back into this disk (`revert_to`), and if it
