@@ -2776,10 +2776,8 @@ fn iconic(state: &State, hwnd: u32) -> u32 {
 /// (AttachThreadInput, or an owned or child window: `join_owner`) it is
 /// sent, as Windows 98 SE does (fixtures/probe-thread-activation): its
 /// window has handled the message before the activation goes on. Queued,
-/// the messages came after it and could be overtaken by the next:
-/// Disney's Simba's Pride Active Play left its window disabled for good
-/// when it heard of its print dialog's activation after the dialog had
-/// closed. Windows 3.1 sends a task's window its WM_NCACTIVATE, WM_ACTIVATE and
+/// the messages came after it and could be overtaken by the next.
+/// Windows 3.1 sends a task's window its WM_NCACTIVATE, WM_ACTIVATE and
 /// WM_ACTIVATEAPP too, and a task that waits for a message or a reply
 /// takes a message sent to it meanwhile: the Metal Marines CD's launcher
 /// handled the WM_ACTIVATE of its own activation after the Video for

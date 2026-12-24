@@ -114,6 +114,7 @@ pub(crate) mod thread;
 pub use thread::times as thread_times;
 pub mod trace;
 pub mod trace3d;
+mod urlmon;
 pub mod user32;
 pub mod version;
 mod verdll;
