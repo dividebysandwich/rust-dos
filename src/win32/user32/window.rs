@@ -3119,7 +3119,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         }
                         continue;
                     }
-                    let erase = super::paint::RDW_ERASENOW;
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
                 // A top-level window whose frame changed and which stayed
@@ -3244,7 +3244,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // 7), and its children too if it has WS_CLIPCHILDREN.
                 t.step = 5;
                 if user(cpu).is_visible(hwnd) {
-                    let erase = super::paint::RDW_ERASENOW;
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
             }

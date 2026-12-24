@@ -49,6 +49,9 @@ pub const RDW_UPDATENOW: u32 = 0x0100;
 pub const RDW_ERASENOW: u32 = 0x0200;
 pub const RDW_FRAME: u32 = 0x0400;
 pub const RDW_NOFRAME: u32 = 0x0800;
+/// Not Windows': RDW_ERASENOW goes down only from windows that have
+/// WS_CLIPCHILDREN, as in a window that is shown (`clips_children`).
+pub const RDW_CLIPPED_CHILDREN: u32 = 0x8000_0000;
 
 /// What a window's update needs besides WM_PAINT (`Window::paint`):
 /// WM_ERASEBKGND, WM_NCPAINT, a WM_PAINT without an update region
@@ -1916,7 +1919,21 @@ fn redraw(cpu: &mut Cpu, hwnd: u32, area: &Region, flags: u32) -> Option<u32> {
     let list = if flags & RDW_NOCHILDREN != 0 {
         vec![hwnd]
     } else {
-        super::window::pre_order(state, hwnd)
+        let mut list = super::window::pre_order(state, hwnd);
+        if flags & RDW_CLIPPED_CHILDREN != 0 {
+            let clipped = |&h: &u32| {
+                let mut at = h;
+                while at != hwnd {
+                    at = state.parent(at);
+                    if !clips_children(state, at) {
+                        return false;
+                    }
+                }
+                true
+            };
+            list.retain(clipped);
+        }
+        list
     };
     let mut vars = vec![K_REDRAW, hwnd, flags, 0, 0, 0, 0, 0];
     vars.extend(list);
