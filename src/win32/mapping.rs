@@ -22,6 +22,7 @@
 //! contents.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
@@ -563,12 +564,13 @@ fn save_written(bus: &mut Bus, s: usize, i: usize) -> bool {
     }
 }
 
-/// Write the pages of the section at `index` in the pool to its file, if
-/// it maps one it may write: those a view wrote, whose entries have the
-/// dirty bit, and those that 16-bit code may write through a window of
-/// its own (`flat::windowed`). The bits are cleared once the pages are
-/// written, which leaves the TLB stale (`Win32::tlb_stale`).
-pub(crate) fn write_back(bus: &mut Bus, index: usize) {
+/// Write the pages of the section at `index` that are in the pool and
+/// start in `range` of its file to that file, if it maps one it may
+/// write: those a view wrote, whose entries have the dirty bit, and those
+/// that 16-bit code may write through a window of its own
+/// (`flat::windowed`). The bits are cleared once the pages are written,
+/// which leaves the TLB stale (`Win32::tlb_stale`).
+pub(crate) fn write_back(bus: &mut Bus, index: usize, range: Range<u32>) {
     /// How much goes in one call: DOS's count of the bytes it wrote has
     /// 16 bits.
     const RUN: usize = 0x8000;
@@ -590,10 +592,10 @@ pub(crate) fn write_back(bus: &mut Bus, index: usize) {
     // contents and the entries that say they were written.
     let mut runs: Vec<(u32, Vec<u8>, Vec<usize>)> = Vec::new();
     for (i, &phys) in section.pages.iter().enumerate() {
-        if phys == 0 {
+        let offset = i as u32 * PAGE;
+        if phys == 0 || !range.contains(&offset) {
             continue;
         }
-        let offset = i as u32 * PAGE;
         let lin = section.base + offset;
         let dirty: Vec<usize> = viewers
             .iter()

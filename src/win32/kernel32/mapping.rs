@@ -21,6 +21,7 @@ use crate::win32::memory::{
 };
 use crate::win32::object::{self, Kind};
 use crate::win32::process;
+use std::ops::Range;
 
 /// CreateFileMapping's section attributes.
 const SEC_RESERVE: u32 = 0x0400_0000;
@@ -50,8 +51,8 @@ fn sft_of_handle(cpu: &mut Cpu, dos: u16) -> Option<u16> {
 
 /// Write a file mapping's pages back to its file, if it may write it:
 /// those a view wrote since they were read or last written back.
-fn write_back(cpu: &mut Cpu, index: usize) {
-    crate::win32::mapping::write_back(&mut cpu.bus, index);
+fn write_back(cpu: &mut Cpu, index: usize, range: Range<u32>) {
+    crate::win32::mapping::write_back(&mut cpu.bus, index, range);
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
         cpu.tlb.flush();
     }
@@ -63,7 +64,7 @@ pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
     for index in 0..cpu.bus.win32.sections.len() {
         let section = &cpu.bus.win32.sections[index];
         if section.as_ref().is_some_and(|s| s.viewed_by(pid)) {
-            write_back(cpu, index);
+            write_back(cpu, index, 0..u32::MAX);
         }
     }
 }
@@ -592,7 +593,7 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let id = process(cpu).id;
-    write_back(cpu, index);
+    write_back(cpu, index, 0..u32::MAX);
     let section = cpu.bus.win32.sections[index].as_mut().expect("found");
     let i = section
         .views
@@ -617,8 +618,8 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// FlushViewOfFile(address, size): write the mapping's written pages to
-/// its file.
+/// FlushViewOfFile(address, size): write the pages of that range that a
+/// view wrote to the mapping's file.
 pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let id = process(cpu).id;
@@ -630,7 +631,16 @@ pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     match found {
         Some(index) => {
-            write_back(cpu, index);
+            // The pages the range touches, to the view's end with a size of
+            // 0 (`fixtures/probe-view-write-back`).
+            let section = cpu.bus.win32.sections[index].as_ref();
+            let base = section.map_or(0, |s| s.base);
+            let first = at - base;
+            let end = match args[1] {
+                0 => u32::MAX,
+                len => first.saturating_add(len),
+            };
+            write_back(cpu, index, first & !(PAGE - 1)..end);
             Some(TRUE)
         }
         None => {

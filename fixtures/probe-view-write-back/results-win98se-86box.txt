@@ -1,0 +1,19 @@
+-- unmap
+  the view has b at 1010, f at 5020, g at 6020
+  before: 1010=W 5020=W 6020=W
+  after UnmapViewOfFile: 1010=W 3010=V 5010=V 6010=V 7010=V
+  after CloseHandle: 1010=W 3010=V 5010=V 6010=V 7010=V
+-- flush
+  the view has b at 1010, f at 5020, g at 6020
+  FlushViewOfFile: 1
+  after it: 1010=W 3010=V 5010=V 6010=V 7010=V
+  with W at 3020, V at 7020, unmapped: 1010=W 3010=V 3020=W 5010=V 6010=V 7010=V 7020=V
+-- flush of a range
+  2000h to 3000h: 2010=V 4020=W
+  unmapped: 1010=V 2010=V 4010=V
+-- the end of the process
+  the view has b at 1010, f at 5020, g at 6020
+  after ExitProcess: 1010=W 3010=V 5010=V 6010=V 7010=V
+  the view has b at 1010, f at 5020, g at 6020
+  after TerminateProcess: 1010=W 3010=V 5010=V 6010=V 7010=V
+done
