@@ -2998,13 +2998,23 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   installer leaves them. The drive exists only if GUS is enabled.
 * `ultradir` is the DOS directory of the Ultrasound software and patches.
   It defaults to `\ULTRASND` on `gusdrive` (`X:\ULTRASND`), or to
-  `C:\ULTRASND` with `gusdrive=none`. To use patches of your own, set
-  `gusdrive=none` and put them in `ultradir`.
+  `C:\ULTRASND` with `gusdrive=none`. To use patches of your own, copy
+  them with their `ULTRASND.INI`, as the Gravis installer leaves them, to
+  the folder `ultrasnd` beside the configuration file's default location
+  (`~/.config/rust-dos/ultrasnd` on Linux): they take the built-in ones'
+  place on `gusdrive`. Or set `gusdrive=none` and put them in `ultradir`.
+  A Linux distribution's package may come without the built-in patches.
+  There is no drive then until yours are there, and rust-dos says so when
+  a game looks for them.
 * `midisynth` picks what plays the MPU-401's MIDI: `auto` (the default:
   the SoundFont if `soundfont` is set, else the Ultrasound patches listed
   in `ULTRASND.INI` in `ultradir`), `soundfont`, `gus`, `mt32`, `sc55`,
   `host`, or `none`. The built-in patches play even without the Ultrasound
-  (`gus=false`) unless `gusdrive` is `none`.
+  (`gus=false`) unless `gusdrive` is `none`. When the SoundFont can't be
+  loaded, the patches play instead, and with `gus`, a SoundFont that is set
+  plays where there are no patches. A build without the built-in patches
+  falls back to the system's General MIDI SoundFont, such as those of
+  Debian's packages `timgm6mb-soundfont` and `fluid-soundfont-gm`.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch

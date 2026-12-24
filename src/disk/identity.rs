@@ -130,15 +130,33 @@ impl DiskController {
     pub(super) fn host_files_moved(from: &Path, to: &Path) -> impl Fn(&FileId) -> Option<FileId> {
         let (from, to) = (from.to_path_buf(), to.to_path_buf());
         move |id| match id {
-            FileId::Host(path) => {
-                let below = path.strip_prefix(&from).ok()?;
-                Some(FileId::Host(if below.as_os_str().is_empty() {
-                    to.clone()
-                } else {
-                    to.join(below)
-                }))
-            }
+            FileId::Host(path) => moved_path(path, &from, &to).map(FileId::Host),
             _ => None,
         }
     }
+
+    /// Give the files open for writing at or under the host path `from`,
+    /// which a rename moved to `to`, their paths there: a write after it
+    /// changes the file by its new name (`HostDirCache::touched`,
+    /// `written_times`).
+    pub(super) fn written_files_moved(&mut self, from: &Path, to: &Path) {
+        for open in self.open_files.values_mut() {
+            if let OpenData::Host(_, Some(path)) = &mut open.data
+                && let Some(moved) = moved_path(path, from, to)
+            {
+                *path = moved;
+            }
+        }
+    }
+}
+
+/// Where a rename of the host path `from` to `to` moves `path`: None for
+/// one that isn't `from` or under it.
+fn moved_path(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let below = path.strip_prefix(from).ok()?;
+    Some(if below.as_os_str().is_empty() {
+        to.to_path_buf()
+    } else {
+        to.join(below)
+    })
 }

@@ -684,8 +684,9 @@ impl DiskController {
             let entry = listed.into_iter().nth(search_index).ok_or(0x12)?;
             return Ok((entry, search_index + 1));
         };
-        let slots = self.host_dirs.search(key, search_index, || {
-            self.list_directory(search_spec, search_attr)
+        let slots = self.host_dirs.search(key, search_index, |stats| {
+            let listed = self.list_drive_directory(search_spec, search_attr, None, Some(stats));
+            self.with_system_entries(search_spec, search_attr, listed)
         })?;
         slots
             .iter()
@@ -833,7 +834,7 @@ impl DiskController {
         search_spec: &str,
         search_attr: u16,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, None);
+        let listed = self.list_drive_directory(search_spec, search_attr, None, None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
@@ -917,17 +918,19 @@ impl DiskController {
         search_attr: u16,
         wanted: &NameFilter,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted));
+        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted), None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
     /// The entries of the drive's own matching a search spec, on a host
-    /// drive only those `wanted` takes.
+    /// drive only those `wanted` takes, and as `stats` has them for a
+    /// search that goes on (`HostStats`).
     fn list_drive_directory(
         &self,
         search_spec: &str,
         search_attr: u16,
         wanted: Option<&NameFilter>,
+        mut stats: Option<&mut HostStats>,
     ) -> Result<Vec<DosDirEntry>, u8> {
         let normalized = search_spec.replace('/', "\\");
         let (drive_num, rest) = self.split_drive(&normalized).ok_or(0x03)?;
@@ -1090,60 +1093,82 @@ impl DiskController {
             if !Self::matches_pattern(final_name, pattern) || !keep(original_name, final_name) {
                 continue;
             }
-            // An entry the host won't stat (gone since the folder was
-            // read, or its access denied) isn't listed.
-            let host_path = host_dir.join(original_name);
-            let metadata = match hostfs::metadata(&host_path) {
-                Ok(metadata) => metadata,
-                Err(e) => {
-                    if e.kind() != std::io::ErrorKind::NotFound {
-                        self.note_listing(format!(
-                            "[DISK] Warning: {} in the host folder {} can't be read, \
-                             and isn't listed: {}",
-                            original_name,
-                            crate::mount::display_host_path(&host_dir),
-                            e
-                        ));
-                    }
-                    continue;
-                }
+            let ask =
+                || self.stat_host_entry(&host_dir, original_name, final_name, media_ro, &written);
+            let entry = match stats.as_deref_mut() {
+                Some(stats) => stats.entry(original_name, final_name, ask),
+                None => ask(),
             };
-
-            let is_dir = metadata.is_dir;
-            let is_readonly = media_ro || metadata.readonly;
-            let mut file_attr: u8 = if is_dir { 0x10 } else { 0x20 };
-            if is_readonly {
-                file_attr |= 0x01;
-            }
-
-            if (file_attr as u16 & restricted_bits) & !search_attr != 0 {
+            let Some(entry) = entry else {
+                continue;
+            };
+            if (entry.attr as u16 & restricted_bits) & !search_attr != 0 {
                 continue;
             }
-
-            let modified = written
-                .iter()
-                .filter(|(path, _)| *path == host_path)
-                .map(|&(_, at)| at)
-                .max()
-                .or(metadata.modified);
-            // The time now, as `hosttime` has it, where the host gives no
-            // time: `SystemTime::now` panics in the browser, where the
-            // server directories' drives are listed here too.
-            let modified = modified.unwrap_or_else(|| crate::hosttime::now().into());
-            let (dos_time, dos_date) = system_time_to_dos(modified);
-
-            valid_entries.push(DosDirEntry {
-                filename: final_name.clone(),
-                size: metadata.len as u32,
-                is_dir,
-                is_readonly,
-                dos_time,
-                dos_date,
-                attr: file_attr,
-            });
+            valid_entries.push(entry);
         }
 
         Ok(valid_entries)
+    }
+
+    /// The entry `name` of the host folder `dir` as the host has it now,
+    /// listed by the DOS name `dos`, on a drive that is read-only
+    /// (`media_ro`) or not, with the times of the files being written
+    /// (`written_times`). None for one the host won't stat (gone since the
+    /// folder was read, or its access denied), which isn't listed.
+    fn stat_host_entry(
+        &self,
+        dir: &Path,
+        name: &str,
+        dos: &str,
+        media_ro: bool,
+        written: &[(PathBuf, std::time::SystemTime)],
+    ) -> Option<DosDirEntry> {
+        let host_path = dir.join(name);
+        let metadata = match hostfs::metadata(&host_path) {
+            Ok(metadata) => metadata,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.note_listing(format!(
+                        "[DISK] Warning: {} in the host folder {} can't be read, \
+                         and isn't listed: {}",
+                        name,
+                        crate::mount::display_host_path(dir),
+                        e
+                    ));
+                }
+                return None;
+            }
+        };
+
+        let is_dir = metadata.is_dir;
+        let is_readonly = media_ro || metadata.readonly;
+        let mut attr: u8 = if is_dir { 0x10 } else { 0x20 };
+        if is_readonly {
+            attr |= 0x01;
+        }
+
+        let modified = written
+            .iter()
+            .filter(|(path, _)| *path == host_path)
+            .map(|&(_, at)| at)
+            .max()
+            .or(metadata.modified);
+        // The time now, as `hosttime` has it, where the host gives no
+        // time: `SystemTime::now` panics in the browser, where the server
+        // directories' drives are listed here too.
+        let modified = modified.unwrap_or_else(|| crate::hosttime::now().into());
+        let (dos_time, dos_date) = system_time_to_dos(modified);
+
+        Some(DosDirEntry {
+            filename: dos.to_string(),
+            size: metadata.len as u32,
+            is_dir,
+            is_readonly,
+            dos_time,
+            dos_date,
+            attr,
+        })
     }
 }
 
