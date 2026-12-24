@@ -113,7 +113,16 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
 /* Sheets with two pages, or two controls on one: the kinds of the controls
  * (-1 for none), and what happens before Enter: 2 and 1 show that page,
  * C clicks the second page's tab, F gives the tabs the focus, R presses
- * Right, O gives OK the focus, T presses Tab, E Enter. */
+ * Right, O gives OK the focus, T presses Tab, E Enter. Those for the
+ * wizard's own buttons: 0, B, N, X and D send PSM_SETWIZBUTTONS with no
+ * flags, Back, Back and Next, Back and Finish, and Back and a disabled
+ * Finish, b gives Back the focus, n presses Next, G disables Next's window.
+ * A and a have the next PSN_APPLY answered with 2 and 5.
+ * `wizard` is 1 for a wizard whose pages each post PSM_SETWIZBUTTONS for
+ * Back and Finish as they are shown, 2 for one whose pages don't, 3 for one
+ * whose page 2 disables Next's window as it is shown, 5 for one whose pages
+ * each send PSM_SETWIZBUTTONS for Back and Next, and 4 for a property sheet
+ * whose page 2 shows page 1 as its edit control gets the focus. */
 static const struct {
     int wizard, page1[2], page2[2];
     const char *keys;
@@ -133,8 +142,26 @@ static const struct {
     {0, {0, -1}, {3, -1}, "F2E"},   {0, {3, -1}, {0, -1}, "OCE"},
     {1, {0, -1}, {3, -1}, "2E1E"},  {1, {3, -1}, {0, -1}, "2E1E"},
     {1, {3, 0}, {-1, -1}, "TETE"},  {1, {1, 3}, {-1, -1}, "TETE"},
+    {2, {11, -1}, {11, -1}, "0N"},  {2, {11, -1}, {11, -1}, "BN"},
+    {2, {11, -1}, {11, -1}, "XBX0"}, {2, {11, -1}, {11, -1}, "DN"},
+    {2, {11, -1}, {11, -1}, "bNXB0"}, {2, {3, -1}, {11, -1}, "0N"},
+    {2, {11, -1}, {11, -1}, "GN"},  {2, {11, -1}, {0, -1}, "G2"},
+    {2, {11, -1}, {0, -1}, "n0N"},  {3, {11, -1}, {0, -1}, "n"},
+    {3, {11, -1}, {3, -1}, "n"},    {3, {11, -1}, {11, -1}, "n"},
+    {0, {3, -1}, {0, -1}, "AE"},    {0, {3, -1}, {0, -1}, "aE"},
+    {0, {0, -1}, {0, -1}, "AE"},    {0, {0, -1}, {0, -1}, "aE"},
+    {4, {0, -1}, {3, -1}, "2E"},
+    {2, {0, -1}, {3, -1}, "21"},    {2, {0, -1}, {11, -1}, "21"},
+    {2, {1, -1}, {3, -1}, "0N"},    {2, {0, 3}, {3, -1}, "T0N"},
+    {5, {0, -1}, {3, -1}, "21"},    {5, {3, -1}, {0, -1}, "21"},
+    {5, {11, -1}, {0, -1}, "2"},
 };
-static int move, pages;
+static int move, pages, answer = -1;
+
+static BOOL is_wizard(void)
+{
+    return moves[move].wizard && moves[move].wizard != 4;
+}
 
 static void press(BYTE key)
 {
@@ -160,6 +187,8 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         if (HIWORD(wp) < 2)
             say("  page %d gets WM_COMMAND %04X, %d", page, LOWORD(wp), HIWORD(wp));
+        if (moves[move].wizard == 4 && page == 2 && HIWORD(wp) == EN_SETFOCUS)
+            SendMessageA(sheet, PSM_SETCURSEL, 0, 0);
         return TRUE;
     case WM_NOTIFY:
         switch (((NMHDR *)lp)->code) {
@@ -168,12 +197,19 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         case PSN_WIZBACK: say("  PSN_WIZBACK to %d", page); break;
         case PSN_APPLY: say("  PSN_APPLY to %d", page); break;
         case PSN_SETACTIVE:
-            if (moves[move].wizard)
+            if (moves[move].wizard == 1)
                 PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_FINISH);
+            if (moves[move].wizard == 5)
+                SendMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_NEXT);
+            if (moves[move].wizard == 3 && page == 2)
+                EnableWindow(GetDlgItem(sheet, 0x3024), FALSE);
             return FALSE;
         default: return FALSE;
         }
-        SetWindowLongA(w, DWL_MSGRESULT, moves[move].keys[step] ? -1 : 0);
+        SetWindowLongA(w, DWL_MSGRESULT, moves[move].keys[step] || answer != -1 ? answer : 0);
+        if (moves[move].wizard > 1 && ((NMHDR *)lp)->code == PSN_WIZNEXT)
+            SetWindowLongA(w, DWL_MSGRESULT, 0);
+        answer = -1;
         return TRUE;
     case WM_TIMER:
         if (step == 0)
@@ -190,6 +226,16 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         case 'R': press(VK_RIGHT); break;
         case 'F': SetFocus((HWND)SendMessageA(sheet, PSM_GETTABCONTROL, 0, 0)); break;
         case 'O': SetFocus(GetDlgItem(sheet, IDOK)); break;
+        case '0': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, 0); break;
+        case 'B': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK); break;
+        case 'N': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_NEXT); break;
+        case 'X': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_FINISH); break;
+        case 'D': PostMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | 8); break;
+        case 'b': SetFocus(GetDlgItem(sheet, 0x3023)); break;
+        case 'n': PostMessageA(sheet, PSM_PRESSBUTTON, PSBTN_NEXT, 0); break;
+        case 'G': EnableWindow(GetDlgItem(sheet, 0x3024), FALSE); break;
+        case 'A': answer = 2; break;
+        case 'a': answer = 5; break;
         case '1':
         case '2': PostMessageA(sheet, PSM_SETCURSEL, key[0] - '1', 0); break;
         case 'C':
@@ -297,7 +343,7 @@ static void run_move(void)
     k[1] = moves[move].page2;
     memset(mem, 0, sizeof mem);
     memset(page, 0, sizeof page);
-    strcpy(b, moves[move].wizard ? "wizard" : "property sheet");
+    strcpy(b, is_wizard() ? "wizard" : "property sheet");
     for (pages = i = 0; i < 2 && k[i][0] >= 0; i++, pages++) {
         page[i].dwSize = sizeof page[i];
         page[i].dwFlags = PSP_DLGINDIRECT;
@@ -313,11 +359,17 @@ static void run_move(void)
     }
     memset(&head, 0, sizeof head);
     head.dwSize = 40;
-    head.dwFlags = PSH_PROPSHEETPAGE | (moves[move].wizard ? PSH_WIZARD : 0);
+    head.dwFlags = PSH_PROPSHEETPAGE | (is_wizard() ? PSH_WIZARD : 0);
     head.hInstance = page[0].hInstance;
     head.pszCaption = "sheet";
     head.nPages = pages;
     head.ppsp = page;
+    answer = -1;
+    switch (moves[move].wizard) {
+    case 3: strcat(b, "; page 2 disables Next"); break;
+    case 4: strcat(b, "; page 2 shows page 1"); break;
+    case 5: strcat(b, "; the buttons are set by a sent message"); break;
+    }
     say("%s; %s", b, moves[move].keys);
     PropertySheetA(&head);
 }

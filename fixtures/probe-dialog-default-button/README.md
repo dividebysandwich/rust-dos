@@ -17,8 +17,9 @@ sheet, then with two pages or two controls, moving the focus before Enter.
 The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
 built, which expect Windows 4.0 and 3.0, and with the version in the header
-changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. `sheet`'s log is the
-same with 3.10.
+changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. `sheet` was run with 3.10
+too, before its last 25 cases were added, and gave the same log, which
+isn't kept.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
   focus. If it is a push button, it is the default one from then on, also
@@ -57,24 +58,32 @@ same with 3.10.
   otherwise OK does. When the default button changes, all others lose its
   look, those on hidden pages too. So a button that the page's template
   makes a default one has the look beside OK's, and Enter presses it, until
-  the default button changes once.
+  the default button changes or Tab leaves the button.
 - While the tabs have the focus, a change of the page changes neither the
   focus nor the default button. Enter then still presses the first page's
   button, and the page that is shown gets the WM_COMMAND.
-- Tab from the page's default push button to an edit control leaves the
-  button the look, and Enter presses it.
+- Tab from a plain push button that is the sheet's default one to an edit
+  control leaves the button the look, and Enter presses it.
 - A click on another tab leaves the tabs without the focus, unless they had
   it.
-- Any answer to PSN_APPLY but 0 and PSNRET_INVALID_NOCHANGEPAGE refuses it
-  and shows the page.
-- A wizard gives its own default button the focus when a page's first
-  control is a push button or the page has only a static control. If Next
-  has the focus as PSM_SETWIZBUTTONS puts Finish in its place, Finish gets
-  it.
+- An answer to PSN_APPLY of 1, 2, 5 or -1 refuses it, and the sheet stays
+  open.
+- A wizard's page gets the focus in the same way. If the control isn't a
+  plain push button, the wizard's own default button is the default one
+  again, and it gets the focus itself on a page with only a static control.
+- PSM_SETWIZBUTTONS makes Finish, Next, Back or, if none of them can be
+  pressed, Cancel the wizard's default button. If a push button has the
+  focus, the page's, Cancel or another of the wizard's own, or nothing has
+  it, the default button gets it. An edit control or a check box keeps it.
+  So an installer's page that turns the buttons off while it copies files
+  has the focus on Cancel, and Next gets it once it can be pressed again.
+- A program that disables the focused Next with EnableWindow leaves nothing
+  with the focus.
 
 The logs named `-rust-dos.txt` are rust-dos's. The focus, the looks,
-DM_GETDEFID and what Enter does are the same in every case. `def16`'s logs
-are the same line for line. In `defbtn`'s, these messages differ:
+DM_GETDEFID and what Enter does are the same in every case. Those of
+`sheet` and `def16` equal Windows 98 SE's line for line and aren't kept. In
+`defbtn`'s, these messages differ:
 
 - A rich edit control's answer to WM_GETDLGCODE lacks DLGC_WANTTAB (2).
 - When an edit control with several lines passes on Enter, and when Tab

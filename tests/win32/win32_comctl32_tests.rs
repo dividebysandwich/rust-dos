@@ -4175,29 +4175,38 @@ fn a_focused_button_of_a_sheets_page_is_a_default_one() {
     }
 }
 
-/// A wizard's default button has the focus in place of a push button of
-/// the page, and Finish gets it from Next as it takes its place. Enter on
-/// a page that starts with a Browse button goes on then
-/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+/// A wizard's page gives its first control the focus, a push button too.
+/// PSM_SETWIZBUTTONS then gives it to the button it makes the default one:
+/// Finish, then Cancel while no button can be pressed, and Next once it
+/// can again, as Windows 98 SE does (fixtures/probe-dialog-default-button,
+/// sheet.c). An installer's page that copies files does that.
 #[test]
-fn a_wizards_default_button_has_the_focus_before_the_pages() {
+fn a_wizards_buttons_take_the_focus_from_a_push_button() {
     use Arg::*;
     const TEMPLATE: u32 = PSH_HEADER + 0x80;
     const PSH_WIZARD: u32 = 0x0020;
     const PSH_MODELESS: u32 = 0x0400;
     const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSWIZB_NEXT: u32 = 2;
     const PSWIZB_FINISH: u32 = 4;
+    const CANCEL: u32 = 2;
     const NEXT: u32 = 0x3024;
     const FINISH: u32 = 0x3025;
     const WS_TABSTOP: u32 = 0x0001_0000;
     let calls = [
         call("InitCommonControls", &[]),
         call("PropertySheetA", &[At(PSH_HEADER)]),
-        call("GetDlgItem", &[Res(1), I(NEXT)]),
         call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(2)]),
         send(1, PSM_SETWIZBUTTONS, I(0), I(PSWIZB_FINISH)),
-        call("GetDlgItem", &[Res(1), I(FINISH)]),
         call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(5)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(0)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(8)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(PSWIZB_NEXT)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(11)]),
     ];
     let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
     put(&mut d, TEMPLATE + 8, &[1, 0]);
@@ -4206,10 +4215,7 @@ fn a_wizards_default_button_has_the_focus_before_the_pages() {
     put(&mut d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
     let (cpu, at) = run("wizard_default_focus", &d, &calls);
     let r = results(&cpu, at, calls.len());
-    assert_ne!(r[2], 0, "the wizard has a Next button");
-    assert_eq!(r[3], r[2], "Next has the focus");
-    assert_ne!(r[5], 0);
-    assert_eq!(r[6], r[5], "Finish has the focus");
+    assert_eq!([r[3], r[6], r[9], r[12]], [0x55, FINISH, CANCEL, NEXT]);
 }
 
 /// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
