@@ -538,7 +538,7 @@ impl Item {
             SaveShellHistory => "Save shell history",
             PortableMode => "Portable mode",
             VersionCheck => "Check for updates",
-            Almanac => "Look games up in the Almanac",
+            Almanac => "Look games up in Almanac",
             GameFixes => "Game fixes",
             KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
