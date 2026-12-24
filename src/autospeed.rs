@@ -402,7 +402,9 @@ const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// measurements in a row (Carmageddon II 3, Alice 2, The Sims 2 1), and
 /// Alice's frames were back at 17 ms 1.5 s after a state load.
 const RETEST: u32 = JUDGED;
-/// Falling behind once at less than the host estimate over this is a stall.
+/// Falling behind once at less than the host estimate over this is a stall,
+/// if the host kept up before and no limit stands, or if the program draws
+/// no frames, with a limit or without.
 const STALLED: f64 = 2.0;
 /// Measurements after a `reset` (a state loaded or rewound to, or the
 /// machine entered or left protected mode) whose lag sets no limits
@@ -535,7 +537,8 @@ const MAX_LAG_NS: u64 = crate::timer::MAX_LAG.as_nanos() as u64;
 /// speed or less, within this many measurements before, is no stall: the
 /// host keeps up there only between heavier moments. Omikron's dialogue at
 /// 29,800 falls behind for one measurement in eight, each with a frame of
-/// 80 ms, while the smoothed pace stays above `KEPT_UP`.
+/// 80 ms, while the smoothed pace stays above `KEPT_UP`. Measurements
+/// without frames neither count as such a fall nor are judged by one.
 const AGAIN_WINDOWS: u32 = HOLD_WINDOWS;
 /// How many steps of `FINE_STEP` above the record's speed are tried for its
 /// frame rate (see `Record`).
@@ -2183,21 +2186,22 @@ pub struct AutoSpeed {
     sparse_from: Option<u32>,
     /// The measurements in a row since `lagged` and `fell_at` were last set
     /// that kept up while the host's estimate read `FIRST_STEP` times the
-    /// cap or more, and where measurements set them, `STALLED` times
-    /// `slow_host` or more too. The limits end after `JUDGED` of them: the
-    /// host that fell behind was slow for a while, and is no more. A step
-    /// up's watch goes by a few frames in a row, which the emulator's own
-    /// start makes too: Grom's first seconds had three frames of 27 to 62
-    /// ms at 38,500, where a minute later the host runs 250,000, and the
-    /// limits held its loading and its menu at 37,000 for minutes, under
-    /// the Pentium II's least speed (#783). Seconds of host stalls while
-    /// Grom loads set them from its measurements, with the estimate down
-    /// to 200,000, and held it at 42,000 where the host ran 500,000 once
-    /// they ended. Omikron's dialogue falls behind at a speed the host
-    /// keeps up with only just, with its estimate under twice the cap (see
-    /// `decide`), and keeps them, and so does a program whose frames fall
-    /// behind where the estimate reads far more all along: the host isn't
-    /// any faster than when they fell behind.
+    /// cap or more (`STALLED` times without frames), and where measurements
+    /// set them, `STALLED` times `slow_host` or more too. The limits end
+    /// after `JUDGED` of them: the host that fell behind was slow for a
+    /// while, and is no more. A step up's watch goes by a few frames in a
+    /// row, which the emulator's own start makes too: Grom's first seconds
+    /// had three frames of 27 to 62 ms at 38,500, where a minute later the
+    /// host runs 250,000, and the limits held its loading and its menu at
+    /// 37,000 for minutes, under the Pentium II's least speed (#783).
+    /// Seconds of host stalls while Grom loads set them from its
+    /// measurements, with the estimate down to 200,000, and held it at
+    /// 42,000 where the host ran 500,000 once they ended. Omikron's
+    /// dialogue falls behind at a speed the host keeps up with only just,
+    /// with its estimate under twice the cap (see `decide`), and keeps
+    /// them, and so does a program whose frames fall behind where the
+    /// estimate reads far more all along: the host isn't any faster than
+    /// when they fell behind.
     far_more: u32,
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
@@ -3437,8 +3441,11 @@ impl AutoSpeed {
         let kept_up = self.pace >= KEPT_UP;
         let pace_before = self.pace;
         self.pace = self.pace * 0.75 + m.pace * 0.25;
-        // Behind again where it was a while ago (`AGAIN_WINDOWS`).
-        let again_here = self.slipped.is_some_and(|(speed, _)| current >= speed);
+        // Behind again where it was a while ago (`AGAIN_WINDOWS`). Only
+        // with frames: a program that loads runs at all the host has, where
+        // any hitch of the host's falls behind, and two of those in 30
+        // measurements say nothing of its limit.
+        let again_here = m.fps.is_some() && self.slipped.is_some_and(|(speed, _)| current >= speed);
         let lagged = m.pace < KEPT_UP && (self.pace < KEPT_UP || again_here);
         if m.pace >= KEPT_UP && self.fell_at.is_some_and(|at| c > at as f64 * 1.01) {
             self.fell_at = None;
@@ -3448,7 +3455,7 @@ impl AutoSpeed {
         self.since_reset = self.since_reset.saturating_add(1);
         self.slipped = match self.slipped {
             _ if lagged => None,
-            _ if m.pace < KEPT_UP && !fresh => Some((current, AGAIN_WINDOWS)),
+            _ if m.pace < KEPT_UP && !fresh && m.fps.is_some() => Some((current, AGAIN_WINDOWS)),
             Some((speed, left)) if left > 1 => Some((speed, left - 1)),
             _ => None,
         };
@@ -3459,7 +3466,15 @@ impl AutoSpeed {
         // starting. Behind every other measurement, the smoothed pace stays
         // low, and that is no stall. A cap at the least speed holds nothing
         // but such work back either.
-        let stalled = kept_up && self.lagged.is_none() && c * STALLED < top as f64;
+        //
+        // Without frames that goes for a limit that stands too, unless the
+        // measurement before was behind as well. The estimate has no
+        // drawing to misjudge there, and a frame of 50 ms on a busy host
+        // puts a measurement behind at any speed: Impossible Creatures'
+        // mission load went down a step for each of them, to 41,000 where
+        // the estimate read 160,000 (#5083).
+        let lone = m.fps.is_none() && !again;
+        let stalled = (lone || (kept_up && self.lagged.is_none())) && c * STALLED < top as f64;
         // Right after a `reset` (a state loaded, or the machine entered or
         // left protected mode), the host is busy with what the start does
         // once (files opened, code compiled for the first time), and a
@@ -3558,8 +3573,11 @@ impl AutoSpeed {
         }
         // The limits end once the host has shown far more (`far_more`),
         // before a trial would: that ends them with `fell_at`.
+        // Without frames, `STALLED` times the limit is far more: under
+        // that, one measurement behind sets none (`stalled`).
         if let Some(Limit { most, .. }) = self.lagged {
-            let far = host_max as f64 >= most as f64 * FIRST_STEP
+            let times = m.fps.map_or(STALLED, |_| FIRST_STEP);
+            let far = host_max as f64 >= most as f64 * times
                 && self
                     .slow_host
                     .is_none_or(|h| host_max as f64 >= h as f64 * STALLED);
@@ -4285,6 +4303,30 @@ impl AutoSpeed {
                     };
                     return clamp(to);
                 }
+                // Under the least speed, where a limit that has risen or
+                // ended since left it: up a step at a time, each of them
+                // watched, while the estimate reads `STALLED` times the
+                // next. Held there for the whole of `HOLD_WINDOWS`,
+                // Impossible Creatures drew 7 to 15 frames a second at
+                // 77,000 to 102,000 for the first half a minute of a
+                // mission, with the estimate at 250,000 (#5083). Not to the
+                // least speed at once: Omikron's estimate reads 1.7 times
+                // what the host runs (`fell_at`).
+                let next = (c * FINE_STEP).min(clamp(c) as f64);
+                let climbs = next > c
+                    && seen >= JUDGED
+                    && !lagged
+                    && m.pace >= KEPT_UP
+                    && !waits
+                    && fps < m.refresh * AT_REFRESH
+                    && next * STALLED <= host_max as f64;
+                if climbs {
+                    // The hold's end takes it to the least speed, so that
+                    // comes no later for the climb.
+                    let next = next.round() as u32;
+                    let left = left.saturating_sub(1).max(1);
+                    return hold_drawing(self, f64::NAN, next, left, more);
+                }
                 if left > 1 {
                     self.step = Step::Hold {
                         fps: held,
@@ -4988,6 +5030,161 @@ mod tests {
         assert!(auto.lagged.is_some());
     }
 
+    /// A mission load of Impossible Creatures: no frames, files read.
+    fn mission_load(pace: f64) -> Measurement {
+        Measurement {
+            pace,
+            output: 1_500_000.0,
+            io: 1_500_000.0,
+            ..STILL
+        }
+    }
+
+    #[test]
+    fn hitches_far_apart_in_a_load_set_no_limit() {
+        // Two measurements behind within `AGAIN_WINDOWS`, at all the host
+        // has, neither of which takes the smoothed pace under `KEPT_UP`.
+        // On main the second set a limit (#5083).
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let mut speed = 260_000;
+        for i in 0..40 {
+            let pace = if i % 12 == 5 { 0.93 } else { 1.0 };
+            speed = auto.decide(speed, &mission_load(pace), true, 260_000);
+            assert_eq!((auto.lagged, auto.slipped), (None, None), "{i}");
+        }
+        // Two in a row are a host that falls behind.
+        for pace in [0.85, 0.85] {
+            speed = auto.decide(speed, &mission_load(pace), true, 260_000);
+        }
+        assert!(auto.lagged.is_some());
+        assert!(speed < 260_000);
+    }
+
+    #[test]
+    fn a_limit_in_a_load_does_not_go_down_for_hitches_under_half_the_estimate() {
+        // A busy host: a frame of 50 ms puts one measurement in four
+        // behind at any speed, with the estimate at 160,000. On main each
+        // of them could take the limit down a step, to under 40,000
+        // (#5083).
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.lagged = limit(70_000, RETEST);
+        auto.fell_at = Some(80_000);
+        let (mut speed, mut speeds) = (70_000, Vec::new());
+        for i in 0..100 {
+            let pace = if i % 4 == 1 { 0.87 } else { 1.0 };
+            speed = auto.decide(speed, &mission_load(pace), true, 160_000);
+            speeds.push(speed);
+        }
+        assert!(speeds.iter().all(|&s| s >= 69_000), "{speeds:?}");
+        assert!(speeds[20..].iter().all(|&s| s >= 79_000), "{speeds:?}");
+    }
+
+    #[test]
+    fn a_limit_in_a_load_ends_once_the_host_has_twice_that() {
+        // Impossible Creatures' load after the host had a slow second: a
+        // limit at 114,000, set with the estimate at 189,000, which then
+        // read 460,000 and more. On main it took four times the limit, and
+        // most of the load ran at 114,000 to 181,000.
+        let ends = |m: &Measurement| {
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.lagged = limit(114_000, LAGGED_WINDOWS);
+            auto.lag_wait = LAGGED_WINDOWS;
+            auto.slow_host = Some(189_000);
+            for _ in 0..JUDGED {
+                auto.decide(114_000, m, true, 450_000);
+            }
+            auto.lagged.is_none()
+        };
+        assert!(ends(&mission_load(1.0)));
+        // With frames, their drawing can make the estimate read high.
+        assert!(!ends(&Measurement {
+            fps: Some(20.0),
+            ..mission_load(1.0)
+        }));
+    }
+
+    #[test]
+    fn a_load_the_host_keeps_falling_behind_in_is_limited_under_half_the_estimate() {
+        // The estimate reads 200,000 where the host runs 60,000.
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let (mut speed, mut paces) = (90_000, Vec::new());
+        for _ in 0..200 {
+            let pace = (60_000.0 / speed as f64).min(1.0);
+            paces.push(pace);
+            speed = auto.decide(speed, &mission_load(pace), true, 200_000);
+        }
+        let late = paces[20..].iter().filter(|&&p| p < KEPT_UP).count();
+        assert!(late <= 45, "{late}: {paces:?}");
+        assert!(auto.lagged.is_some());
+    }
+
+    #[test]
+    fn a_hold_under_the_least_speed_climbs_where_the_host_has_twice_that() {
+        // Impossible Creatures' play after a load, held at 77,194 by a
+        // frame of 611 ms, with the estimate at 260,000. On main it took
+        // the hold's 30 measurements a step.
+        let play = |speed: u32| Measurement {
+            fps: Some(speed as f64 / 10_000.0),
+            refresh: 60.0,
+            ..STILL
+        };
+        let held = |host: u32| {
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.set_protected_least(150_000);
+            auto.step = Step::Hold {
+                fps: f64::NAN,
+                left: HOLD_WINDOWS,
+                more: false,
+                recent: f64::NAN,
+                seen: 0,
+                dipped: 0,
+            };
+            let (mut speed, mut speeds) = (77_194, Vec::new());
+            for _ in 0..HOLD_WINDOWS - 1 {
+                let next = auto.decide(speed, &play(speed), true, host);
+                assert!(next as f64 <= speed as f64 * FINE_STEP + 1.0);
+                speed = next;
+                speeds.push(speed);
+            }
+            speeds
+        };
+        let speeds = held(260_000);
+        assert!(speeds[12] >= 117_000, "{speeds:?}");
+        // Omikron's estimate, at 1.7 times what the host runs, is no reason
+        // to climb.
+        let speeds = held(130_000);
+        assert!(speeds.iter().all(|&s| s == 77_194), "{speeds:?}");
+    }
+
+    #[test]
+    fn a_climb_under_the_least_speed_ends_where_the_host_falls_behind() {
+        // The estimate reads 260,000 all along, and the host runs 95,000.
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(150_000);
+        auto.lagged = limit(77_194, RETEST);
+        auto.fell_at = Some(88_773);
+        let (mut speed, mut paces, mut speeds) = (77_194, Vec::new(), Vec::new());
+        for _ in 0..300 {
+            let pace = (95_000.0 / speed as f64).min(1.0);
+            let m = Measurement {
+                fps: Some(speed as f64 / 10_000.0),
+                refresh: 60.0,
+                pace,
+                ..STILL
+            };
+            speed = auto.decide(speed, &m, true, 260_000);
+            paces.push(pace);
+            speeds.push(speed);
+        }
+        assert!(paces.iter().any(|&p| p < KEPT_UP), "it never climbed");
+        assert!(auto.lagged.is_some(), "{speeds:?}");
+        // The trials come less and less often, and end at once.
+        let later = &paces[100..];
+        let late = later.iter().filter(|&&p| p < KEPT_UP).count();
+        assert!(late <= later.len() / 10, "{late}: {speeds:?}");
+        assert!(speeds.iter().all(|&s| s < 130_000), "{speeds:?}");
+    }
+
     #[test]
     fn a_host_that_cannot_run_a_speed_meets_it_less_and_less_often() {
         // A game that draws its 30 frames a second from 120,000 up, on a
@@ -5075,8 +5272,9 @@ mod tests {
     #[test]
     fn calm_windows_forget_a_failed_trial() {
         // After a trial failed, each `AGAIN_WINDOWS` without a limit halves
-        // the wait again, down to `RETEST`; a limit held counts none.
-        const HOST: u32 = 150_000;
+        // the wait again, down to `RETEST`; a limit held counts none. The
+        // estimate is under `STALLED` times the limit, which would end it.
+        const HOST: u32 = 90_000;
         let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.lag_wait = LAGGED_WINDOWS;
         auto.lagged = limit(50_000, 1000);
