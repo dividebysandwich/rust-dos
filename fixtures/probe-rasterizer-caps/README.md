@@ -77,3 +77,9 @@ What rust-dos does differently:
 - The English Windows' 32-bit lists give a tmMaxCharWidth 12 larger than
   its 16-bit ones and than the Japanese Windows' (98 and 86 for Arial).
   rust-dos gives the smaller one in all of them.
+- The character sets of a font that a program adds come in another order.
+  Windows lists Tahoma, which is installed there, with 00h, B1h, B2h,
+  A1h, A2h, BAh, EEh, CCh and DEh.
+- A symbol font that a program adds has 1Fh and 20h as its default and
+  break characters in the lists. Windows' own TrueType Symbol has 20h and
+  21h.
