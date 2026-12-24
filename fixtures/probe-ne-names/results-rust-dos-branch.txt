@@ -1,0 +1,7 @@
+whole table: loads; NONRES found, gives 7; JUNK not found
+no empty name, a zero after the table: loads; NONRES found, gives 7; JUNK not found
+no empty name, another name after the table: loads; NONRES found, gives 7; JUNK not found
+cut in the last ordinal: loads; NONRES found, gives 7; JUNK not found
+cut in the last name: loads; NONRES not found, gives 0; JUNK not found
+no empty name, at the end of the file: loads; NONRES found, gives 7; JUNK not found
+done

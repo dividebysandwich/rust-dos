@@ -1,0 +1,7 @@
+whole table: loads; NONRES found, gives 7; JUNK not found
+no empty name, a zero after the table: LoadLibrary fails with 11
+no empty name, another name after the table: LoadLibrary fails with 11
+cut in the last ordinal: LoadLibrary fails with 11
+cut in the last name: LoadLibrary fails with 11
+no empty name, at the end of the file: LoadLibrary fails with 11
+done
