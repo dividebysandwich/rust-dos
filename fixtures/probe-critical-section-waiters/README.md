@@ -115,8 +115,8 @@ its logs. The threads that wait get in in the order they came there too, one
 of a higher priority than the leaving one is in before LeaveCriticalSection
 returns, and no thread is kept out. It differs in this (#5012):
 
-- With two threads of a higher priority waiting, only the first is in
-  before LeaveCriticalSection returns.
+- With two threads of a higher priority waiting, the second is in before
+  LeaveCriticalSection returns only if it is higher than the first.
 - A suspended thread gets the section like any other, and nobody else is
   in until it is resumed.
 - A thread that leaves the section and enters it again never gets it back

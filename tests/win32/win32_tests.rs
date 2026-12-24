@@ -5557,7 +5557,8 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
     ];
     // The section is at 0, the order they got in at 20h, two bits each,
     // the shift for the next one at 24h, their handles at 28h, the shift
-    // when the first leave returned at 34h: 2 for each thread in by then.
+    // when the first leave returned at 34h: 2 for each thread in by then,
+    // which is above the order in the exit code.
     let order = |test: &str, priorities: [i32; 3]| {
         let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
             let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
@@ -5609,7 +5610,7 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
             a.push(3)?;
             a.call(f("WaitForMultipleObjects"))?;
             a.mov(eax, dword_ptr(l.at(0x34)))?;
-            a.shl(eax, 8)?;
+            a.shl(eax, 6)?;
             a.or(eax, dword_ptr(l.at(0x20)))?;
             a.ret()
         });
@@ -5617,13 +5618,13 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
     };
     assert_eq!(order("section_order", [0, 0, 0]), 0b01_00_10);
     // Thread 2 comes first, and is higher than the one that leaves.
-    assert_eq!(order("section_order_up", [0, 1, 2]), 0x200 | 0b01_00_10);
+    assert_eq!(order("section_order_up", [0, 1, 2]), 0b10_01_00_10);
     // It isn't, and the higher ones wait behind it.
     assert_eq!(order("section_order_down", [2, 1, 0]), 0b01_00_10);
 }
 
 /// Four threads leave a critical section and enter it again without a
-/// pause, for a second. By the threads' order, the first two hand it to
+/// pause, for 200 ms. By the threads' order, the first two hand it to
 /// each other and the others never get in.
 #[test]
 fn a_critical_section_keeps_no_thread_out() {
@@ -5692,7 +5693,7 @@ fn a_critical_section_keeps_no_thread_out() {
                 a.push(dword_ptr(l.at(0x30 + 4 * number)))?;
                 a.call(f("ResumeThread"))?;
             }
-            a.push(1000)?;
+            a.push(200)?;
             a.call(f("Sleep"))?;
             a.xor(esi, esi)?;
             for number in 0..4 {

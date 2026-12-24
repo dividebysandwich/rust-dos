@@ -742,7 +742,8 @@ fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '
 /// Windows 98 SE differs in more, which the probe shows too (#5012): a
 /// suspended thread is passed over, the leaving thread can get the section
 /// back before one that waits, and with two higher threads waiting the
-/// second is in before the call returns as well.
+/// second is in before the call returns too (here only if it is higher
+/// than the first).
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));

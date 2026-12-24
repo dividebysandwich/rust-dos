@@ -6,31 +6,31 @@ order: priorities 0 1 2, told to come 0 1 2: got in as they came 10 of 10 times
 order: priorities 2 1 0, told to come 2 0 1: got in as they came 10 of 10 times
 at once: a waiter of priority -1 was in before LeaveCriticalSection returned 0 of 20 times
 at once: a waiter of priority 0 was in before LeaveCriticalSection returned 0 of 20 times
-at once: a waiter of priority 1 was in before LeaveCriticalSection returned 0 of 20 times
-at once: a waiter of priority 2 was in before LeaveCriticalSection returned 0 of 20 times
-at once: a waiter of priority 15 was in before LeaveCriticalSection returned 0 of 20 times
+at once: a waiter of priority 1 was in before LeaveCriticalSection returned 20 of 20 times
+at once: a waiter of priority 2 was in before LeaveCriticalSection returned 20 of 20 times
+at once: a waiter of priority 15 was in before LeaveCriticalSection returned 20 of 20 times
 suspended first waiter, priorities 0: in at the leave 0, 300 ms later 0, after ResumeThread 0, at the end 2, order 0 1
 suspended first waiter, priorities 1: in at the leave 0, 300 ms later 0, after ResumeThread 1, at the end 2, order 0 1
 only waiter suspended: another thread got in 0, the suspended one 0; after ResumeThread 1 1
 first waiter suspended and resumed before the leave: order 0 1
 nested, a waiter of priority 0: in after the first leave 0, 100 ms later 0, after the second 0, at the end 1
-nested, a waiter of priority 1: in after the first leave 0, 100 ms later 0, after the second 0, at the end 1
+nested, a waiter of priority 1: in after the first leave 0, 100 ms later 0, after the second 1, at the end 1
 with Sleep(1), priorities 2 15 1, 2 s: entries many many many
-  counts 35 68 3373, over after 2001 ms
+  counts 130 963 2513496, over after 2035 ms
 with Sleep(1), priorities 0 0 0, 2 s: entries many many many
   counts 52 51 3406, over after 2000 ms
 without a pause, priorities 0 0 0, 2 s: entries many many many
-  counts 117 99 99, over after 2000 ms
+  counts 117 99 99, over after 2001 ms
 without a pause, priorities 1 1 0, 2 s: entries many many many
-  counts 172 99 99, over after 2059 ms
+  counts 172 99 66, over after 2059 ms
 two waiters of priorities 0 then 1: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
 two waiters of priorities 0 then 2: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
 two waiters of priorities 0 then 15: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
 two waiters of priorities -1 then 1: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
 two waiters of priorities -1 then 15: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
-two waiters of priorities 1 then 1: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
-two waiters of priorities 1 then 2: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
-two waiters of priorities 2 then 1: when LeaveCriticalSection returned, one had been in 0 and both 0 of 20 times; the second was first 0 times
+two waiters of priorities 1 then 1: when LeaveCriticalSection returned, one had been in 20 and both 0 of 20 times; the second was first 0 times
+two waiters of priorities 1 then 2: when LeaveCriticalSection returned, one had been in 0 and both 20 of 20 times; the second was first 0 times
+two waiters of priorities 2 then 1: when LeaveCriticalSection returned, one had been in 20 and both 0 of 20 times; the second was first 0 times
 leaves and enters again, priority 0, had been running: the waiter was in first 50 of 50 times
 leaves and enters again, priority 0, had been asleep: the waiter was in first 50 of 50 times
 leaves and enters again, priority 1, had been running: the waiter was in first 50 of 50 times
@@ -58,10 +58,10 @@ threads that come back, priorities 0 0 0
   counts 117 99 99, passed over an earlier one 0, over after 2000 ms
   waits over 5 ms 97 98 98, the longest 20 20 21 ms
 threads that come back, priorities 1 1 0
-  counts 172 99 99, passed over an earlier one 0, over after 2059 ms
-  waits over 5 ms 97 98 98, the longest 20 20 21 ms
+  counts 172 99 66, passed over an earlier one 0, over after 2059 ms
+  waits over 5 ms 65 99 66, the longest 37 21 38 ms
 threads that come back, priorities 1 2 15
-  counts 116 101 101, passed over an earlier one 0, over after 2017 ms
-  waits over 5 ms 99 100 100, the longest 20 20 20 ms
+  counts 114 100 213, passed over an earlier one 0, over after 2017 ms
+  waits over 5 ms 97 99 98, the longest 40 21 41 ms
 waiter suspended and resumed by another process: wait 0, got in 1, another thread before it 0
 done
