@@ -506,9 +506,16 @@ pub fn type_info_raw_name(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(cpu.ecx().wrapping_add(TI_RAW))
 }
 
-/// The comparison of two type_infos' decorated names.
+/// The comparison of two type_infos' decorated names, past the '.', up to
+/// the first character that differs (`fixtures/probe-msvcrt-cast-names`).
+/// A page before it that can't be read faults, as the names read whole
+/// do.
 fn compare(cpu: &mut Cpu, other: u32) -> Option<std::cmp::Ordering> {
     let this = cpu.ecx();
+    let name = |at: u32| at.wrapping_add(TI_RAW + 1);
+    if let Some(order) = Reader::new(cpu).compare_names(name(this), name(other)) {
+        return Some(order);
+    }
     let a = raw_name(cpu, this)?;
     let b = raw_name(cpu, other)?;
     Some(a.cmp(&b))
@@ -614,13 +621,13 @@ impl<'a> Reader<'a> {
         (self.readable(at) && self.readable(last)).then(|| self.cpu.bus.guest_read_32(at))
     }
 
-    /// Whether the 0-ended names at `a` and `b` are the same. They are read
-    /// side by side, as the real function's strcmp does, up to the first
-    /// character that differs or the end: a page past that isn't touched,
-    /// so it doesn't matter whether the program may read it
+    /// The order of the 0-ended names at `a` and `b`. They are read side by
+    /// side, as the real functions' strcmp does, up to the first character
+    /// that differs or the end: a page past that isn't touched, so it
+    /// doesn't matter whether the program may read it
     /// (`fixtures/probe-msvcrt-cast-names`). They come in runs that end
     /// with the page of either at the latest.
-    fn same_name(&mut self, mut a: u32, mut b: u32) -> Option<bool> {
+    fn compare_names(&mut self, mut a: u32, mut b: u32) -> Option<std::cmp::Ordering> {
         let left = |at: u32| 0x1000 - (at & 0xFFF) as usize;
         loop {
             if !self.readable(a) || !self.readable(b) {
@@ -632,7 +639,7 @@ impl<'a> Reader<'a> {
             self.cpu.bus.guest_read_bytes(a, x);
             self.cpu.bus.guest_read_bytes(b, y);
             if let Some(i) = (0..len).find(|&i| x[i] != y[i] || x[i] == 0) {
-                return Some(x[i] == y[i]);
+                return Some(x[i].cmp(&y[i]));
             }
             a = a.wrapping_add(len as u32);
             b = b.wrapping_add(len as u32);
@@ -646,7 +653,8 @@ impl<'a> Reader<'a> {
         if a == b {
             return Some(true);
         }
-        self.same_name(a.wrapping_add(8), b.wrapping_add(8))
+        let order = self.compare_names(a.wrapping_add(8), b.wrapping_add(8))?;
+        Some(order.is_eq())
     }
 }
 
@@ -1083,7 +1091,7 @@ mod tests {
         }
     }
 
-    /// Type names of any length are compared, as Visual C++ 6's
+    /// Type names of any length are compared, as Windows 98 SE's
     /// MSVCRT.DLL compares them (`fixtures/probe-msvcrt-cast-names`):
     /// ones of 5,000 characters, which cross pages at different places.
     #[test]

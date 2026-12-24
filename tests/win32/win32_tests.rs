@@ -16859,13 +16859,14 @@ fn msvcrt_has_rtti_and_the_exception_class() {
     );
 }
 
-/// __RTDynamicCast reads the decorated names it compares only up to the
-/// first character that differs, wherever they lie, as Visual C++ 6's
-/// MSVCRT.DLL does on Windows 98 SE (`fixtures/probe-msvcrt-cast-names`).
-/// Names that are the same up to a page the program can't read are the
-/// access violation the runtime throws as a __non_rtti_object. Ones that
-/// differ before it are two types, and one that ends with its page or
-/// goes on in the next is compared whole.
+/// __RTDynamicCast and type_info::before read the decorated names they
+/// compare only up to the first character that differs, wherever they
+/// lie, as Windows 98 SE's MSVCRT.DLL does
+/// (`fixtures/probe-msvcrt-cast-names`). Names that are the same up to a
+/// page the program can't read are an access violation, which a cast
+/// throws as a __non_rtti_object. Ones that differ before it are two
+/// types, and one that ends with its page or goes on in the next is
+/// compared whole.
 #[test]
 fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
     const PAGES: u32 = 0x6000_0000;
@@ -16874,6 +16875,8 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
     const PAGE_NOACCESS: u32 = 1;
     const PAGE_READWRITE: u32 = 4;
     const CXX_EXCEPTION: u32 = 0xE06D_7363;
+    const ACCESS_VIOLATION: u32 = 0xC000_0005;
+    const BEFORE: &str = "?before@type_info@@QBEHABV1@@Z";
     // A D that derives from B, laid out as in the test above. D's name
     // is longer than the runs the names are read in.
     const TD_D: u32 = 0x00;
@@ -16888,6 +16891,7 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
     const OLD: u32 = 0x138;
     const FRAME: u32 = 0x13C;
     const RESULTS: u32 = 0x140;
+    const BEFORE_RESULTS: u32 = 0x160;
     const NAMES: u32 = 0x180;
     let equal = [b".?AV".as_slice(), &[b'D'; 90], b"@@\0"].concat();
     let len = equal.len();
@@ -16912,7 +16916,7 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
     let names: &[&str] = &["VirtualAlloc", "VirtualProtect"];
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.DLL", names),
-        ("MSVCRT.DLL", &["__RTDynamicCast", "memcpy"]),
+        ("MSVCRT.DLL", &["__RTDynamicCast", "memcpy", BEFORE]),
     ];
     let mut data = vec![0; NAMES as usize + 0x80 * cases.len()];
     put(&mut data, TD_D as usize + 8, &equal);
@@ -16941,16 +16945,20 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
         let (alloc, protect, cast, memcpy) = (l.import(0), l.import(1), l.import(2), l.import(3));
         let mut start = a.create_label();
         let mut attempt = a.create_label();
+        let mut before = a.create_label();
         let mut handler = a.create_label();
         let mut resume = a.create_label();
         a.jmp(start)?;
-        // The cast to the type at ESI: its result, or the code of the
-        // exception it throws.
+        // The cast to the type at ESI, or with EDI set whether D's name
+        // sorts before that type's: the result, or the code of the
+        // exception.
         a.set_label(&mut attempt)?;
         push_label(a, handler)?;
         a.push(dword_ptr(0).fs())?;
         a.mov(dword_ptr(0).fs(), esp)?;
         a.mov(dword_ptr(l.at(FRAME)), esp)?;
+        a.test(edi, edi)?;
+        a.jnz(before)?;
         call_with(a, cast, &[at(OBJECT), I(0), at(TD_B), Esi, I(0)])?;
         a.add(esp, 20)?;
         a.set_label(&mut resume)?;
@@ -16961,6 +16969,10 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
         a.mov(eax, dword_ptr(esp + 4))?;
         a.mov(eax, dword_ptr(eax))?;
         a.mov(esp, dword_ptr(l.at(FRAME)))?;
+        a.jmp(resume)?;
+        a.set_label(&mut before)?;
+        a.mov(ecx, l.at(TD_D) as i32)?;
+        call_with(a, l.import(4), &[Esi])?;
         a.jmp(resume)?;
         a.set_label(&mut start)?;
         for &(offset, to) in pointers {
@@ -16986,8 +16998,11 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
                 guard(a, PAGE_NOACCESS)?;
             }
             a.mov(esi, to - 8)?;
-            a.call(attempt)?;
-            a.mov(dword_ptr(l.at(RESULTS + 4 * i as u32)), eax)?;
+            for (call, results) in [RESULTS, BEFORE_RESULTS].into_iter().enumerate() {
+                a.mov(edi, call as i32)?;
+                a.call(attempt)?;
+                a.mov(dword_ptr(l.at(results + 4 * i as u32)), eax)?;
+            }
         }
         a.xor(ebx, ebx)?;
         for (i, case) in cases.iter().enumerate() {
@@ -16995,7 +17010,16 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
                 FOUND => l.at(OBJECT) as u32,
                 want => want,
             };
-            a.cmp(dword_ptr(l.at(RESULTS + 4 * i as u32)), want as i32)?;
+            let want_before = match case.3 {
+                CXX_EXCEPTION => ACCESS_VIOLATION,
+                // The other name has an 'X' where D's has a 'D' or '@'.
+                want => (want == 0) as u32,
+            };
+            a.mov(eax, dword_ptr(l.at(RESULTS + 4 * i as u32)))?;
+            a.xor(eax, want as i32)?;
+            a.mov(edx, dword_ptr(l.at(BEFORE_RESULTS + 4 * i as u32)))?;
+            a.xor(edx, want_before as i32)?;
+            a.or(eax, edx)?;
             check(a, false, i as u32)?;
         }
         a.mov(eax, ebx)?;
@@ -17005,7 +17029,7 @@ fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
     assert_eq!(
         code,
         0x7F,
-        "the casts that went wrong: {:07b}, {text}",
+        "the names whose cast or before() went wrong: {:07b}, {text}",
         !code & 0x7F
     );
 }
