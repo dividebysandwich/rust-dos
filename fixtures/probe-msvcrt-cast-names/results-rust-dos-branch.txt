@@ -13,6 +13,7 @@ it differs at 80, in the next page: single 0, multiple 0, virtual 0
 it differs at 0 only: single 0, multiple 0, virtual 0
 D's name runs into the page, the target's is the same: single E06D7363 "Access violation - no RTTI data!", multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
 D's name runs into the page, the target's differs at 10: single 0, multiple 0, virtual 0
+D's name runs into the page, the target's differs at 69: single 0, multiple 0, virtual 0
 the target is D's own descriptor, its name can't be read: single found, multiple found, virtual E06D7363 "Access violation - no RTTI data!"
 both names have 5,000 characters: single found, multiple found, virtual found
 both have 5,000 and differ in the last: single 0, multiple 0, virtual 0
@@ -24,6 +25,11 @@ a type that isn't a base to cast from: single found, multiple found, virtual fou
 the name cast from is B's and runs into the page: single found, multiple E06D7363 "Access violation - no RTTI data!", virtual E06D7363 "Access violation - no RTTI data!"
 the name cast from differs at 4 and runs into the page: single found, multiple found, virtual found
 the same to a reference: single found, multiple found, virtual found
+D ambiguous, another descriptor of B to cast from: single found, multiple found, virtual found
+D ambiguous, a type that isn't a base: single found, multiple 0, virtual 0
+D ambiguous, the name cast from differs at 4 and runs into the page: single found, multiple 0, virtual 0
+D ambiguous, B's name and the one cast from have 5,000 characters: single found, multiple found, virtual found
+D ambiguous, they differ in the last: single found, multiple 0, virtual 0
 to a reference, the target's name is D's: single found, multiple found, virtual found
 to a reference, it differs at 10, in readable memory: single E06D7363 "Bad dynamic_cast!", multiple E06D7363 "Bad dynamic_cast!", virtual E06D7363 "Bad dynamic_cast!"
 to a reference, it differs at 10, the next page can't be read: single E06D7363 "Bad dynamic_cast!", multiple E06D7363 "Bad dynamic_cast!", virtual E06D7363 "Bad dynamic_cast!"
@@ -36,6 +42,7 @@ type_info, the other's has 0xE9 at 10: == 0, != 1, before 1
 type_info, the other's is greater at 10, the next page can't be read: == 0, != 1, before 1
 type_info, this one's is greater at 10, the next page can't be read: == 0, != 1, before 0
 type_info, the other's is greater at 69, the page's last byte: == 0, != 1, before 1
+type_info, this one's is greater at 69, the page's last byte: == 0, != 1, before 0
 type_info, the same name, the next page can't be read: == C0000005 at 0, != C0000005 at 0, before C0000005 at 0
 type_info, one descriptor, its name can't be read: == C0000005 at 1, != C0000005 at 1, before C0000005 at 1
 type_info, both have 5,000 characters and differ in the last: == 0, != 1, before 1

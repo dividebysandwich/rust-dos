@@ -68,9 +68,12 @@ side.
   read to tell it from B's.
 - The type cast from is compared in the same way, with multiple and
   virtual inheritance only. A name that is B's up to the page throws,
-  and one that differs before it isn't B: the cast still finds D.
-- Names of 5,000 characters are compared whole: two are the same, and
-  differ when only the last one does.
+  and one that differs before it isn't B. The cases with D marked as an
+  ambiguous base show it: the cast then finds D only when the type cast
+  from is B, and otherwise gives 0.
+- Names of 5,000 characters are compared whole, for the type cast to and
+  the type cast from: two are the same, and differ when only the last
+  one does.
 - `type_info`'s `==`, `!=` and `before()` compare from the name's second
   character on, also as `strcmp` does with unsigned characters. They
   give a result when the names differ before the page that can't be

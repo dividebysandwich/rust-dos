@@ -155,6 +155,12 @@ static void fill(char *to, const char *from, DWORD n)
         *p++ = *from++;
 }
 
+/* The attributes of D among the bases of its class: 2 makes it ambiguous,
+   so that multiple and virtual inheritance find it only as the class that
+   contains the source. And B's descriptor, if it isn't the usual one. */
+static DWORD d_attributes;
+static Type *b_type;
+
 /* A cast of a D, whose descriptor is `d`, to the type `to`, with each kind
    of hierarchy. It is from the type `from`, or from the hierarchy's own
    descriptor of B if that is NULL. */
@@ -163,7 +169,7 @@ static void run_from(const char *name, Type *d, Type *from, Type *to, int refere
     static DWORD b_words[4];
     static const char *kinds[3] = {"single", "multiple", "virtual"};
     static const DWORD attributes[3] = {0, 1, 3};
-    Type *b = (Type *)b_words;
+    Type *b = b_type ? b_type : (Type *)b_words;
     Base bases[2];
     Base *array[2];
     Hierarchy hierarchy;
@@ -172,13 +178,13 @@ static void run_from(const char *name, Type *d, Type *from, Type *to, int refere
     void *object[2];
     int i;
 
-    fill(b->name, ".?AVB@@", 8);
+    fill(((Type *)b_words)->name, ".?AVB@@", 8);
     for (i = 0; i < 2; i++) {
         bases[i].type = i ? b : d;
         bases[i].contained = !i;
         bases[i].mdisp = bases[i].vdisp = 0;
         bases[i].pdisp = -1;
-        bases[i].attributes = 0;
+        bases[i].attributes = i ? 0 : d_attributes;
         array[i] = &bases[i];
     }
     hierarchy.signature = 0;
@@ -323,6 +329,9 @@ void start(void)
         fill(d->name, OTHER(10, 'X'), LEN);
         run("D's name runs into the page, the target's differs at 10",
             place(equal, LEN, 70, FALSE), d);
+        fill(d->name, OTHER(69, 'X'), LEN);
+        run("D's name runs into the page, the target's differs at 69",
+            place(equal, LEN, 70, FALSE), d);
         /* One descriptor for both, whose name can't be read. */
         {
             Type *same = place(equal, LEN, 0, FALSE);
@@ -363,6 +372,27 @@ void start(void)
         run_from("the name cast from differs at 4 and runs into the page", d,
                  place(".?AVX@@", 8, 5, FALSE), d, 0);
         run_from("the same to a reference", d, place(".?AVX@@", 8, 5, FALSE), d, 1);
+        /* The same with D ambiguous, so that the cast finds it only if the
+           type cast from is taken as B. */
+        d_attributes = 2;
+        {
+            Type *from = (Type *)from_words;
+            Type *a = (Type *)long_words[0], *b = (Type *)long_words[1];
+            fill(from->name, ".?AVB@@", 8);
+            run_from("D ambiguous, another descriptor of B to cast from", d, from, d, 0);
+            fill(from->name, ".?AVX@@", 8);
+            run_from("D ambiguous, a type that isn't a base", d, from, d, 0);
+            run_from("D ambiguous, the name cast from differs at 4 and runs into the page",
+                     d, place(".?AVX@@", 8, 5, FALSE), d, 0);
+            b_type = a;
+            b->name[4999] = 'L';
+            run_from("D ambiguous, B's name and the one cast from have 5,000 characters",
+                     d, b, d, 0);
+            b->name[4999] = 'X';
+            run_from("D ambiguous, they differ in the last", d, b, d, 0);
+            b_type = NULL;
+        }
+        d_attributes = 0;
         /* Casts to a reference. */
         run_from("to a reference, the target's name is D's", d, NULL,
                  place(equal, LEN, LEN, FALSE), 1);
@@ -389,6 +419,8 @@ void start(void)
                 place(OTHER(10, 'X'), LEN, 70, FALSE), d);
         compare("the other's is greater at 69, the page's last byte", d,
                 place(OTHER(69, 'X'), LEN, 70, FALSE));
+        compare("this one's is greater at 69, the page's last byte",
+                place(OTHER(69, 'X'), LEN, 70, FALSE), d);
         compare("the same name, the next page can't be read", d,
                 place(equal, LEN, 70, FALSE));
         {
