@@ -426,7 +426,7 @@ impl SoundBlaster {
 
     /// Start command E2h's sequence over, as after a power-on. A reset of
     /// the DSP does this (fixtures/probe-dsp-identification): Creative's
-    /// CT_VOICE.DRV resets it at each load before its two calls, and their
+    /// CT_VOICE.DRV resets it at each start before its two calls, and their
     /// answers complete its function table, so every program that loads
     /// the driver needs the answers the first one got. Without that,
     /// Whale's Voyage crashed at the first sample on a planet. A loaded
