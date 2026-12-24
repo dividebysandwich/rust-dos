@@ -53,6 +53,13 @@ lost: 887601C2 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bp
 released in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
 released in its own mode after a high-colour one: 256 of the greys
 primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+restored in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+restored in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+lost in its own mode after another 8-bit one: 887601C2 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+released there: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+released there: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
 RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 236 bpp 16
 its own mode after RestoreDisplayMode: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 236 bpp 8
 lost: 887601C2 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
@@ -60,6 +67,7 @@ primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100
 DDSCL_NORMAL: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
 the same mode in DDSCL_NORMAL: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
 the same mode in DDSCL_NORMAL: 256 of the greys
+lost: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
 another in DDSCL_NORMAL: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 236 bpp 16
 another in DDSCL_NORMAL: 9 of the greys
 a high-colour mode in DDSCL_NORMAL: 887600E1 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 0 bpp 16

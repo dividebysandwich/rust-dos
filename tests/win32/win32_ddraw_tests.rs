@@ -4758,9 +4758,9 @@ enum Primary {
     Lost,
     /// Sets another 8-bit mode and releases the lost surface.
     LostAndReleased,
-    /// Sets the mode it has again and releases the surface, which
-    /// Windows 98 SE doesn't lose there.
-    SameAndReleased,
+    /// Sets another 8-bit mode and the first one again, and releases the
+    /// lost surface, whose size is the mode's.
+    BackAndReleased,
     /// Sets a mode of 16 bits a pixel, and the 8-bit one again.
     Deep,
     /// SetPalette(NULL).
@@ -4796,7 +4796,8 @@ fn primary_palette_program(then: Primary) -> (Vec<u8>, u32) {
                 c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
                 c.com(a, l, FRONT, S_RELEASE, &[])?;
             }
-            Primary::SameAndReleased => {
+            Primary::BackAndReleased => {
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
                 c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
                 c.com(a, l, FRONT, S_RELEASE, &[])?;
             }
@@ -4823,7 +4824,7 @@ fn the_dac_has_the_primarys_palette_while_it_has_one() {
     for (then, dac_5, dac_249) in [
         (Primary::Lost, own(5), own(249)),
         (Primary::LostAndReleased, own(5), own(249)),
-        (Primary::SameAndReleased, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::BackAndReleased, own(5), own(249)),
         (Primary::Deep, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Bare, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Released, [0x80, 0, 0x80], [0xFF, 0, 0]),
@@ -4837,6 +4838,30 @@ fn the_dac_has_the_primarys_palette_while_it_has_one() {
             assert_eq!(dac, want, "{then:?}, entry {i}");
         }
     }
+}
+
+/// A program without a window sets an 8-bit mode on a desktop of 256
+/// colours that isn't on the screen yet: the DAC gets the system palette,
+/// and doesn't keep the text screen's colours. Windows has no such case,
+/// as its desktop is there before any program.
+#[test]
+fn the_dac_doesnt_keep_the_text_screens_colors_in_an_8_bit_mode() {
+    let (program, data) = program(&[USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("mode_from_text_screen", program);
+    cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    // Marks the text screen's colors.
+    cpu.bus.vga.palette[5 * 3..6 * 3].copy_from_slice(&[1, 2, 3]);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 2), [0; 2]);
+    let (dac, purple) = dac_entry(&cpu, 5, [0x80, 0, 0x80]);
+    assert_eq!(dac, purple);
 }
 
 const DD_QUERY_INTERFACE: u32 = 0;

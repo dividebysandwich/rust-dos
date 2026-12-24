@@ -375,8 +375,8 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
     }
 }
 
-/// The primary surface `id` has no palette any more: SetPalette took it
-/// away, or the surface goes without being lost. In exclusive mode the
+/// The primary surface `id`, which isn't lost, has no palette any more:
+/// SetPalette took it away, or the surface goes. In exclusive mode the
 /// DAC has the system palette's colors again at once, on Windows 98 SE
 /// with an S3 ViRGE's driver. Out of it, or for a lost surface, the DAC
 /// stays as it is (fixtures/probe-ddraw-exclusive-palette).

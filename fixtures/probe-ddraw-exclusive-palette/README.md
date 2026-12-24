@@ -20,8 +20,9 @@ already, each with the red palette written into the DAC through port 3C9h
 before it, in exclusive mode and after DDSCL_NORMAL. Another ("m") sets
 modes and releases the primary surface with greys in the DAC that neither
 DirectDraw nor GDI wrote, so that a driver that writes the last colours
-again shows ("N of the greys"). It sets modes after RestoreDisplayMode and
-after DDSCL_NORMAL too.
+again shows ("N of the greys"). It restores and releases surfaces that
+another mode lost once their own mode is back, and sets modes after
+RestoreDisplayMode and after DDSCL_NORMAL too.
 
 The second game ("g") runs on the desktop as it is, on one with 256 colours
 and on one with 16 bits a pixel, each of 640x480, and the third ("h") does
@@ -51,7 +52,9 @@ left, runs the first game and "m" alone. So its log says what a game finds
 when no program has realized a palette since Windows started.
 
 All of it is from one display driver, the one Windows 98 SE has for the
-S3 ViRGE. No other card's was probed.
+S3 ViRGE. No other card's was probed. The desktop is there before any
+program runs, so the probe can't ask what an 8-bit mode set from a text
+screen finds in the DAC.
 
 What Windows 98 SE shows:
 
@@ -74,7 +77,8 @@ What Windows 98 SE shows:
   highest, the one between them that it doesn't change too, and no others.
 - In exclusive mode, SetPalette(NULL) on the primary surface, and releasing
   the surface, put the system palette in the DAC at once. Releasing a lost
-  surface doesn't, and neither call does after DDSCL_NORMAL.
+  surface doesn't, also once its own mode is back, and neither call does
+  after DDSCL_NORMAL. Restore writes nothing to the DAC.
 - Setting the mode the display has writes nothing to the DAC and doesn't
   lose the primary surface, in exclusive mode or not.
 - Another 8-bit mode writes the colours again that Windows wrote last,
@@ -106,14 +110,13 @@ differs:
   that sets its mode again then has its palette in the DAC.
 - GetSystemPaletteEntries on a high-colour desktop gives other colours,
   and a realization in the background returns 0 (#5303).
-- Setting the mode the display has loses the primary surface (#5306). Its
-  release puts the system palette in the DAC all the same, and so does that
-  of any lost one of the display's mode, such as after a high-colour mode.
+- Setting the mode the display has loses the primary surface (#5306), so
+  its release then leaves the DAC alone.
 - An 8-bit mode set after RestoreDisplayMode in exclusive mode on a
   high-colour desktop puts the palette of the lost primary surface in the
-  DAC, as if the game had come back from being minimized.
+  DAC, as if the game had come back from being minimized (#5324).
 - Colours that the program wrote into the DAC through its ports stay in
-  another 8-bit mode.
+  another 8-bit mode (#5324).
 - SetPalette on the primary surface after DDSCL_NORMAL goes through GDI's
   system palette and changes the DAC ("SetPalette after GDI's", #5315).
 - After DDSCL_NORMAL, SetDisplayMode of another depth works. On Windows 98

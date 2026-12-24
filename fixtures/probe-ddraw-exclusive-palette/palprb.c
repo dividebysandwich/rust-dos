@@ -781,6 +781,19 @@ static void modes(void)
     IDirectDrawSurface_Release(primary);
     show_grey("released in its own mode after a high-colour one", 0);
     primary = primary_with(dd, pal);
+    IDirectDraw_SetDisplayMode(dd, 640, 480, 16);
+    IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    grey_dac();
+    show_grey("restored in its own mode after a high-colour one", IDirectDrawSurface_Restore(primary));
+    IDirectDrawSurface_Release(primary);
+    primary = primary_with(dd, pal);
+    IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("lost in its own mode after another 8-bit one", IDirectDrawSurface_IsLost(primary));
+    grey_dac();
+    IDirectDrawSurface_Release(primary);
+    show_grey("released there", 0);
+    primary = primary_with(dd, pal);
     hr = IDirectDraw_RestoreDisplayMode(dd);
     show("RestoreDisplayMode", hr);
     hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
@@ -791,6 +804,7 @@ static void modes(void)
     show("DDSCL_NORMAL", IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL));
     grey_dac();
     show_grey("the same mode in DDSCL_NORMAL", IDirectDraw_SetDisplayMode(dd, 640, 480, 8));
+    show("lost", IDirectDrawSurface_IsLost(primary));
     grey_dac();
     show_grey("another in DDSCL_NORMAL", IDirectDraw_SetDisplayMode(dd, 800, 600, 8));
     show("a high-colour mode in DDSCL_NORMAL", IDirectDraw_SetDisplayMode(dd, 640, 480, 16));

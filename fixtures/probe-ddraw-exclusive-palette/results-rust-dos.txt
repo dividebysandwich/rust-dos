@@ -38,8 +38,8 @@ primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400
 the same mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
 the same mode: 256 of the greys
 lost: 887601C2 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
-released after the same mode: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
-released after the same mode: 0 of the greys
+released after the same mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released after the same mode: 256 of the greys
 primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
 another 8-bit mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
 another 8-bit mode: 256 of the greys
@@ -50,8 +50,15 @@ primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400
 its own mode after a high-colour one: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
 its own mode after a high-colour one: 0 of the greys
 lost: 887601C2 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
-released in its own mode after a high-colour one: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
-released in its own mode after a high-colour one: 0 of the greys
+released in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+restored in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+restored in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+lost in its own mode after another 8-bit one: 887601C2 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+released there: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released there: 256 of the greys
 primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
 RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 32
 its own mode after RestoreDisplayMode: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
@@ -60,6 +67,7 @@ primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400
 DDSCL_NORMAL: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
 the same mode in DDSCL_NORMAL: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
 the same mode in DDSCL_NORMAL: 256 of the greys
+lost: 887601C2 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
 another in DDSCL_NORMAL: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
 another in DDSCL_NORMAL: 256 of the greys
 a high-colour mode in DDSCL_NORMAL: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 16

@@ -378,7 +378,7 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 /// as there (`resume_exclusive`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     let from_glide = glide_has_display(cpu);
-    let from_desktop = !owns_display(cpu);
+    let from_another = screen_mode(cpu).is_none();
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
         return DDERR_INVALIDMODE;
     }
@@ -390,10 +390,12 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     // surface in the DAC before it calls anything
     // (fixtures/probe-ddraw-exclusive-palette). Here, as with 3dfx's
     // driver, it finds the desktop's mode (#4204) and has to set its
-    // own, so the palette goes there now: Restore doesn't show it. After
-    // RestoreDisplayMode it does too, where Windows 98 SE has the
-    // system palette until the game sets its own.
-    if from_desktop && bpp == 8 && state(cpu).display.exclusive == owner {
+    // own, so the palette goes there now: Restore doesn't show it. Two
+    // more cases take this path. After RestoreDisplayMode on a
+    // high-colour desktop Windows 98 SE has the system palette until the
+    // game sets its own. After Glide or a raw VGA mode it hasn't been
+    // probed, and the DAC gets what `give_back` shows then.
+    if from_another && bpp == 8 && state(cpu).display.exclusive == owner {
         super::directdraw::show_primary_palette(cpu, owner);
     }
     DD_OK
@@ -420,11 +422,12 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
-    // From one mode of 256 colours to another, the DAC keeps the colours
-    // that DirectDraw or GDI put there last. From a mode of more colours
-    // it gets the system palette, even if the primary surface has a
-    // palette still. So it is on Windows 98 SE with an S3 ViRGE's driver
-    // (fixtures/probe-ddraw-exclusive-palette).
+    // From one mode of 256 colours to another, the DAC keeps its colours.
+    // Windows writes those that DirectDraw or GDI put there last again,
+    // so it replaces any that the program wrote through the ports. From a
+    // mode of more colours the DAC gets the system palette, even if the
+    // primary surface has a palette still. So it is on Windows 98 SE with
+    // an S3 ViRGE's driver (fixtures/probe-ddraw-exclusive-palette).
     if let Some(colors) = colors {
         screen::set_colors(cpu, 0, &colors);
     } else if owner != GLIDE {
