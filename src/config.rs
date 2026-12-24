@@ -493,7 +493,9 @@ pub struct Config {
     /// (`[game]`'s `checked`). One made from a package by an older version
     /// is without it, and is looked at each time it starts
     /// (`games::prepare`). A package can't give it for its profile, as it
-    /// can't know its own fingerprint.
+    /// can't know its own fingerprint. One made from a DOSBox
+    /// configuration or another profile, which has no `source`, has
+    /// `checked=true`.
     pub game_checked: Option<String>,
     /// The images in other folders that the drives' images were over then
     /// (`[game]`'s `parents`): a drive over any other is left out

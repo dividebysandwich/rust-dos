@@ -528,7 +528,8 @@ pub fn prepare_with_launcher(
     let mut warnings = own.warnings_over(&layered, &below);
     warnings.extend(left_out);
     let boot_images = boots_of(&own);
-    let came_with = own.game_source.is_some() || kept_profiles(dir).is_some();
+    let imported = own.game_source.is_some() || own.game_checked.is_some();
+    let came_with = imported || kept_profiles(dir).is_some();
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -830,7 +831,12 @@ pub(crate) fn look_at<'a>(text: &'a str, dir: &Path, home: Option<&Path>) -> Loo
     // a package brought after it.
     let sources = config::game_values(text, "source");
     let Some(&source) = sources.first() else {
-        return LookedAt::of(text.into(), Vec::new());
+        // One made from a configuration alone has only the mark, and one
+        // that the player wrote is used as it is.
+        return match config::game_values(text, "checked").is_empty() {
+            true => LookedAt::of(text.into(), Vec::new()),
+            false => without_new(text, dir, home),
+        };
     };
     if sources.len() == 1 && config::game_values(text, "checked") == sources {
         return without_new(text, dir, home);
@@ -856,7 +862,7 @@ pub(crate) fn mark_checked(text: &str, dir: &Path, home: Option<&Path>) -> Strin
     let source = config::game_values(text, "source").first().copied();
     let text = config::without_game_keys(text, &IMPORT_MARKS);
     let text = set_game_value(&text, "source", source);
-    let text = set_game_value(&text, "checked", source);
+    let text = set_game_value(&text, "checked", source.or(Some("true")));
     let own = config::parse(&text, dir, home);
     let boots = boots_of(&own);
     let mut far: Vec<PathBuf> = own.drives.iter().chain(&boots).flat_map(far_files).collect();

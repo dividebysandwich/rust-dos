@@ -820,6 +820,7 @@ fn a_batch_files_floppy_comes_back_writable() {
     }
     let mut cpu = machine(&base, MountOptions::default());
     guest(&mut cpu, "MAKEIMG DISK.IMG -d -t fd_1440kb");
+    crate::makeimg_command::answer(&mut cpu, "DISK.IMG -d -t fd_1440kb", b'y');
     guest(&mut cpu, "IMGMOUNT A C:\\DISK.IMG -t floppy");
     assert!(makes(&mut cpu, "A:\\ONE.TXT"));
     for ours in [true, false] {
