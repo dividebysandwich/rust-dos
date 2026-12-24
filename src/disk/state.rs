@@ -122,7 +122,9 @@ impl SavedDrive {
 }
 
 /// What a load replaced (`DiskController::replaced`): a drive, or the disk
-/// in one that changes between images.
+/// in one that changes between images. A load keeps few of them, and for
+/// its own time only.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Replaced {
     Drive(u8, Option<Drive>),
     Disk {
