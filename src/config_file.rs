@@ -420,6 +420,42 @@ mod tests {
         assert_eq!(unused_library(&old, &new), None);
     }
 
+    /// What AUTOEXEC.BAT couldn't mount isn't there at the next start: a
+    /// drive the player mounts in its place is one to save.
+    #[test]
+    fn a_line_that_couldnt_mount_mounts_nothing_at_the_next_start() {
+        let dir = std::path::absolute(crate::test_dir::path("startup-refused")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c/GAME", "outside"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let outside = dir.join("outside").display().to_string();
+        let lines = format!("MOUNT E \"{outside}\"\r\nMOUNT F C:\\GAME\r\n");
+        std::fs::write(dir.join("c/AUTOEXEC.BAT"), lines).unwrap();
+        let mut cpu = Cpu::new(dir.join("c"));
+        let saved = Saved {
+            file: None,
+            launcher: None,
+            own_title: None,
+            title: None,
+            known_good: None,
+            autoexec: Vec::new(),
+            foreign: false,
+            settings: Settings::default(),
+            drives: BTreeMap::new(),
+        };
+        assert_eq!(startup_mount_drives(&cpu, &saved), [4, 5]);
+        cpu.start_dos();
+        cpu.queue_batch_file("C:\\AUTOEXEC.BAT");
+        for _ in 0..400 {
+            let end = cpu.bus.clock.icount + 1000;
+            cpu.bus.start_batch(end);
+            rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+        }
+        assert_eq!(startup_mount_drives(&cpu, &saved), [5]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A long folder leaves the drive's letter in the box's one line.
     #[test]
     fn the_box_names_the_drive_before_its_shortened_folder() {

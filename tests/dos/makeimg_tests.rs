@@ -172,3 +172,39 @@ fn new_disks_boot_to_their_non_system_message() {
     assert!(text.contains("No active partition"), "{}", text);
 }
 
+/// COMMIT after a program has run writes the changes into the player's
+/// own image, and not into a system in an `os` folder, which other games
+/// use too. A system that is a folder is mounted read-only then.
+#[test]
+fn commit_leaves_a_system_that_games_share() {
+    let dir = scratch("commit");
+    for folder in ["c", "os/files", "own"] {
+        fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    rust_dos::os_images::add_search_dir(dir.join("os"));
+    let spec = ImageSpec { preset: makeimg::preset("hd_20mb"), ..Default::default() };
+    let plan = makeimg::plan(&spec).unwrap();
+    let mut cpu = machine(&dir.join("c"));
+    for (drive, name) in [(3, "os/system.img"), (4, "own/disk.img")] {
+        makeimg::write(&dir.join(name), &plan, false).unwrap();
+        cpu.bus.mount_drive(drive, &dir.join(name), MountOptions::default(), false).unwrap();
+    }
+    command(&mut cpu, "MD D:\\NEW");
+    command(&mut cpu, "MD E:\\NEW");
+    cpu.guest_ran = true;
+    let typed = |cpu: &mut Cpu, line: &str| {
+        cpu.pending_command = Some(line.to_string());
+        run(cpu, 200);
+        screen(cpu)
+    };
+    let before = fs::read(dir.join("os/system.img")).unwrap();
+    let text = typed(&mut cpu, "COMMIT D:");
+    assert!(text.contains("a system that other games can use"), "{text}");
+    assert!(fs::read(dir.join("os/system.img")).unwrap() == before);
+    let text = typed(&mut cpu, "COMMIT E:");
+    assert!(text.contains("blocks of changes written"), "{text}");
+
+    typed(&mut cpu, "MOUNT F FILES");
+    let system = cpu.bus.disk.drive_info(5);
+    assert!(system.is_none_or(|info| info.read_only), "{}", screen(&cpu));
+}

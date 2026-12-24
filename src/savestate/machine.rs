@@ -289,6 +289,32 @@ mod tests {
             .expect("the machines ran");
     }
 
+    /// A front end's state that can't be mounted leaves the machine as it
+    /// was, though the machine has a drive that a state couldn't mount.
+    #[test]
+    fn a_refused_state_leaves_the_machine_its_own_drives() {
+        let dir = crate::test_dir::path("refused-state");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c", "mine", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let machine = |folder: &str| {
+            let mut cpu = Cpu::new(dir.join("c"));
+            let options = crate::disk::MountOptions::default();
+            cpu.bus.mount_drive(4, &dir.join(folder), options, false).unwrap();
+            cpu
+        };
+        let (state, _) = save_parts(&machine("other"));
+        let mut cpu = machine("mine");
+        // Mounted, but not the machine's to mount again.
+        cpu.bus.disk.guard = Default::default();
+        cpu.bus.disk.foreign_state = true;
+        assert!(load(&mut cpu, &state).is_err());
+        let drive = cpu.bus.disk.drive_info(4).unwrap().mount.unwrap();
+        assert!(drive.path.ends_with("mine"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_state_without_rc_has_none_to_come_back() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));

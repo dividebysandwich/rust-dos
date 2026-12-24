@@ -812,6 +812,30 @@ mod tests {
         assert!(!found.3);
     }
 
+    /// The list shows what a link on C: leads to when the game mounts that
+    /// folder too, as the machine will, and nothing of another folder.
+    #[test]
+    fn a_link_shows_what_the_games_drives_have() {
+        let dir = crate::test_dir::path("installed-links");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c", "data"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::write(dir.join("data/A.TXT"), "a").unwrap();
+        if !crate::hostfs::tests::link_folder(&dir.join("data"), &dir.join("c/DATA")) {
+            return;
+        }
+        let spec = |drive, folder| crate::mount::MountSpec {
+            drive,
+            path: dir.join(folder),
+            opts: Default::default(),
+        };
+        let c = spec(2, "c");
+        let shown = |drives: &[_]| Tree::new(&c, drives).unwrap().find("DATA\\A.TXT").is_some();
+        assert!(!shown(&[]));
+        assert!(shown(&[spec(3, "data")]));
+    }
+
     /// A program at a path a `[launch]` can't take (no drive, or a name
     /// DOS can't hold) isn't one the prompt starts, and says why.
     #[test]

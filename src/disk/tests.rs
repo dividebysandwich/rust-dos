@@ -1,4 +1,5 @@
 use super::*;
+use crate::hostfs::tests::link_folder;
 use std::fs;
 
 /// PSP that owns the files the tests open.
@@ -4769,19 +4770,6 @@ fn programs_cannot_change_rust_doss_own_files() {
     assert_eq!(fs::read(app.join("MUNT.DLL")).unwrap(), b"library");
     assert_eq!(fs::read(app.join("STATES/dos/slot1.state")).unwrap(), b"state");
     assert!(!app.join("NEW.DLL").exists() && !app.join("rust-dos.conf").exists());
-}
-
-/// Make `name` a link to the folder `to`. False where the host won't.
-fn link_folder(to: &Path, name: &Path) -> bool {
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(to, name).is_ok();
-    // A junction needs no rights.
-    #[cfg(windows)]
-    return std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .args([name, to])
-        .output()
-        .is_ok_and(|done| done.status.success());
 }
 
 /// While a link isn't followed, a program still makes files with a `~` in

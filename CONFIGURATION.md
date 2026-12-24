@@ -153,7 +153,9 @@ them.
 
 A game can write to its own disk images. If one of them starts to take its
 data from an image in another folder after you imported the game, that
-drive isn't used until the game's profile has `parents=true` in `[game]`.
+drive isn't used, and a game whose C: it is doesn't start. The message
+names the image. To allow it, add its path to `parents=` in `[game]` of
+the game's profile, with `|` between several.
 
 A message over the picture and the log name each line that isn't used. If
 you trust the file, allow it:
@@ -218,11 +220,15 @@ If your own `C:\AUTOEXEC.BAT` mounts folders outside C:, put them in your
 configuration instead. The message that names the folder also gives the
 line for `[drives]` and the file it goes in.
 
-This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. A drive you
-mounted read-only stays so, however it is mounted again. The systems in
-your `os` folder are found by name, and their images aren't changed, only
-the files that hold the changes. With your whole C: as the emulated C:,
-all of it can be mounted.
+This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
+read-only stays so, however it is mounted again. With your whole C: as
+the emulated C:, all of it can be mounted.
+
+The systems in your `os` folder are found by name. A game's changes to an
+image go to a file beside it, and a system that is a folder is read-only
+without `-overlay`. After a program has run, `COMMIT` doesn't write
+changes into these images, since your other games use them too: start
+Rust-DOS again and type `COMMIT` first.
 
 To use another folder while a program or batch file has the prompt, open
 the settings window with **Ctrl+F12** and choose **Drives**, then **+
@@ -230,7 +236,8 @@ Mount a drive**. Or put `guest_mounts=anywhere` in `[emulator]` of your
 own configuration: it lifts these rules and the one for links below.
 
 A symbolic link or a junction in a mounted folder is followed only if it
-leads to a folder that is mounted too, or was. Programs don't see the
+leads to a folder that you mounted too, and not from a folder that
+programs can write to one you mounted read-only. Programs don't see the
 others, and the log names each. To use one, mount the folder it leads to.
 
 `CONFIG -SET` in a batch file can't change settings that name files or
@@ -3282,7 +3289,10 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   260, 280, 2A0, 2C0, 320, 340 or 360), `nicirq` its IRQ (default 10;
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
-  `02:00:5E:12:34:56`. See [Network card](#network-card).
+  `02:00:5E:12:34:56`. A game's own configuration can turn the card on,
+  and so can a save state loaded in RetroArch. `hostaccess` keeps your
+  computer out of its reach all the same. See [Network
+  card](#network-card).
 * `hostaccess` lets programs in the machine reach this computer itself,
   by the network card and by the modem: `false` (the default) or `true`.
   See [What programs can reach](#what-programs-can-reach). It is read at

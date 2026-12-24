@@ -925,6 +925,19 @@ pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 pub mod tests {
     use super::*;
 
+    /// Make `name` a link to the folder `to`. False where the host won't.
+    pub(crate) fn link_folder(to: &Path, name: &Path) -> bool {
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(to, name).is_ok();
+        // A junction needs no rights.
+        #[cfg(windows)]
+        return std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([name, to])
+            .output()
+            .is_ok_and(|done| done.status.success());
+    }
+
     /// A disk that Windows mounts in a folder is this computer's.
     #[cfg(windows)]
     #[test]

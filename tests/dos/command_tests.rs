@@ -1187,6 +1187,7 @@ fn a_programs_mounts_stay_in_the_given_folders() {
     assert!(cpu.guest_ran);
     typed(&mut cpu, &format!("MOUNT E {}", path("other")));
     typed(&mut cpu, &format!("MAKEIMG {} -t fd_360kb", path("other/x.img")));
+    assert!(screen(&cpu).contains("the settings window"), "{}", screen(&cpu));
     typed(&mut cpu, "Y");
     typed(&mut cpu, &format!("MOUNT D {} -t overlay", path("other")));
     assert!(!there(&cpu, 4) && fs::read_dir(base.join("other")).unwrap().next().is_none());
@@ -1243,4 +1244,29 @@ fn a_whole_drive_as_c_keeps_all_of_it_mountable() {
         let windows = std::path::Path::new("C:\\Windows");
         assert!(guard.check_mount(4, windows, MountOptions::default()).is_ok(), "{form}");
     }
+}
+
+/// The folder that is C: until the configuration's drives are mounted
+/// isn't the machine's afterwards, and once a game starts, what is typed
+/// can be its profile's keys.
+#[test]
+fn only_what_is_mounted_is_the_machines_once_dos_starts() {
+    let base = scratch("guest_start", &["start", "c", "other"]);
+    let mut cpu = Cpu::new(base.join("start"));
+    let options = MountOptions::default();
+    cpu.bus.mount_drive(2, &base.join("c"), options, true).unwrap();
+    let guard = cpu.bus.disk.guard.clone();
+    assert!(guard.access(&base.join("start")).is_some());
+    cpu.start_dos();
+    assert_eq!(guard.access(&base.join("start")), None);
+    assert!(guard.access(&base.join("c")).is_some());
+
+    assert!(rust_dos::games::start(&mut cpu, &[], None).is_empty());
+    cpu.pending_command = Some(format!("MOUNT E \"{}\"", base.join("other").display()));
+    for _ in 0..400 {
+        let end = cpu.bus.clock.icount + 1000;
+        cpu.bus.start_batch(end);
+        rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+    }
+    assert!(cpu.pending_command.is_none() && !cpu.bus.disk.is_mounted(4));
 }
