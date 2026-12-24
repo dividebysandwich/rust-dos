@@ -38,23 +38,23 @@ after a wait for the retrace
     second Flip: 00000000 x24, 2 to 5 us, mean 3
   Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(DONOTWAIT), Flip(20)
     WaitForVerticalBlank: 00000000 x24, 341 to 16313 us, mean 8313
-    Lock(DONOTWAIT): 00000000 x23 8876021C x1, 14 to 16 us, mean 14
-    second Flip: 00000000 x24, 2 to 4 us, mean 2
+    Lock(DONOTWAIT): 00000000 x24, 14 to 16 us, mean 14
+    second Flip: 00000000 x24, 1 to 4 us, mean 2
   Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(WAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 341 to 16615 us, mean 7702
-    Lock(WAIT): 00000000 x24, 14 to 15678 us, mean 1320
+    WaitForVerticalBlank: 00000000 x24, 341 to 16312 us, mean 8313
+    Lock(WAIT): 00000000 x24, 14 to 16 us, mean 14
     second Flip: 00000000 x24, 1 to 4 us, mean 2
   Flip(20), WaitForVerticalBlank(BLOCKEND), Blt(DONOTWAIT), Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 333 to 16301 us, mean 8305
-    Blt(DONOTWAIT): 00000000 x24, 22 to 25 us, mean 23
-    second Flip: 00000000 x24, 1 to 4 us, mean 2
+    WaitForVerticalBlank: 00000000 x24, 334 to 16302 us, mean 8305
+    Blt(DONOTWAIT): 00000000 x24, 23 to 25 us, mean 23
+    second Flip: 00000000 x24, 1 to 3 us, mean 2
 two threads
   Flip(20), Lock(WAIT) in a second thread, Flip(20) in the first
-    Lock(WAIT) in the second thread: 00000000 x96, 15 to 16555 us, mean 7798
-    second Flip while the Lock waits: 00000000 x87, 2 to 15503 us, mean 7997
-    second Flip after the Lock: 00000000 x9, 6 to 936 us, mean 450
+    Lock(WAIT) in the second thread: 00000000 x96, 63 to 15506 us, mean 7611
+    second Flip while the Lock waits: 00000000 x86, 1108 to 15503 us, mean 8438
+    second Flip after the Lock: 00000000 x10, 2 to 935 us, mean 299
   Flip(20), Lock(WAIT) in a second thread, Flip(01) in the first
-    Lock(WAIT) in the second thread: 00000000 x96, 14 to 16556 us, mean 7798
-    second Flip while the Lock waits: 00000000 x87, 2 to 15503 us, mean 7997
-    second Flip after the Lock: 00000000 x9, 7 to 935 us, mean 449
+    Lock(WAIT) in the second thread: 00000000 x96, 62 to 15504 us, mean 7611
+    second Flip while the Lock waits: 00000000 x86, 1109 to 15502 us, mean 8438
+    second Flip after the Lock: 00000000 x10, 2 to 937 us, mean 299
 done

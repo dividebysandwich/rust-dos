@@ -14,13 +14,13 @@ one flip
   after 1 Flip(20):
     Lock(DONOTWAIT) of the front: 8876021C x24, 14 to 15 us, mean 14
   after 1 Flip(20):
-    GetDC of the front: 00000000 x24, 13625 to 16663 us, mean 16535
+    GetDC of the front: 00000000 x24, 984 to 15670 us, mean 8242
   after 1 Flip(20):
-    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 16 us, mean 14
   after 1 Flip(20):
-    Lock(0) outside the chain: 00000000 x24, 14 to 15 us, mean 14
+    Lock(0) outside the chain: 00000000 x24, 13 to 15 us, mean 14
   after 1 Flip(20):
-    GetDC outside the chain: 00000000 x24, 12 to 15 us, mean 13
+    GetDC outside the chain: 00000000 x24, 13 to 15 us, mean 13
   after 1 Flip(20):
     Lock(DONOTWAIT) of a texture: 00000000 x24, 14 to 15 us, mean 14
   after 1 Flip(20):
@@ -28,28 +28,28 @@ one flip
   after 1 Flip(20):
     GetDC of a texture: 00000000 x24, 12 to 15 us, mean 13
   after 1 Flip(20):
-    Lock(DONOTWAIT) of a Z buffer: 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT) of a Z buffer: 00000000 x24, 14 to 15 us, mean 14
   after 1 Flip(20):
-    Lock(0) of a Z buffer: 00000000 x24, 14 to 15 us, mean 14
+    Lock(0) of a Z buffer: 00000000 x24, 13 to 15 us, mean 14
 GetDC after a wait for the retrace
   Flip(20), WaitForVerticalBlank(BLOCKBEGIN), GetDC, Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 60 to 16190 us, mean 7967
-    GetDC: 00000000 x24, 134 to 137 us, mean 136
-    second Flip: 00000000 x24, 3 to 865 us, mean 791
+    WaitForVerticalBlank: 00000000 x24, 60 to 16190 us, mean 7926
+    GetDC: 00000000 x24, 135 to 137 us, mean 135
+    second Flip: 00000000 x24, 3 to 864 us, mean 791
   Flip(20), WaitForVerticalBlank(BLOCKEND), GetDC, Flip(20)
-    WaitForVerticalBlank: 00000000 x24, 921 to 16191 us, mean 8239
-    GetDC: 00000000 x24, 135 to 15808 us, mean 788
-    second Flip: 00000000 x24, 2 to 4 us, mean 3
+    WaitForVerticalBlank: 00000000 x24, 219 to 16190 us, mean 8198
+    GetDC: 00000000 x24, 134 to 137 us, mean 135
+    second Flip: 00000000 x24, 2 to 5 us, mean 3
 a flip made in the retrace
   WaitForVerticalBlank(BLOCKBEGIN), Flip(20), Lock(DONOTWAIT)
-    Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    Lock(DONOTWAIT): 8876021C x24, 13 to 16 us, mean 14
+    Flip(20): 00000000 x24, 2 to 4 us, mean 3
+    Lock(DONOTWAIT): 8876021C x24, 13 to 15 us, mean 14
   WaitForVerticalBlank(BLOCKBEGIN), Flip(20), Lock(WAIT)
     Flip(20): 00000000 x24, 2 to 4 us, mean 3
-    Lock(WAIT): 00000000 x24, 16665 to 16668 us, mean 16666
+    Lock(WAIT): 00000000 x24, 989 to 992 us, mean 990
   WaitForVerticalBlank(BLOCKBEGIN), Flip(20), GetDC
     Flip(20): 00000000 x24, 2 to 5 us, mean 3
-    GetDC: 00000000 x24, 16796 to 16800 us, mean 16798
+    GetDC: 00000000 x24, 1120 to 1124 us, mean 1121
 flips without the retrace
   after 1 Flip(28):
     Lock(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
@@ -58,13 +58,13 @@ flips without the retrace
   after 1 Flip(28):
     GetDC: 00000000 x24, 134 to 136 us, mean 134
   after 1 Flip(28):
-    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 16 us, mean 14
+    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
   after 4 Flip(28):
     Lock(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
   after 4 Flip(28):
     Lock(WAIT): 00000000 x24, 14 to 16 us, mean 14
   after 4 Flip(28):
-    GetDC: 00000000 x24, 134 to 135 us, mean 134
+    GetDC: 00000000 x24, 135 to 135 us, mean 135
   after 4 Flip(28):
     Lock(DONOTWAIT) outside the chain: 00000000 x24, 14 to 15 us, mean 14
   Flip(20), Flip(28), Lock(DONOTWAIT)
@@ -72,16 +72,16 @@ flips without the retrace
   Flip(20), Flip(28), Lock(WAIT)
     Lock(WAIT): 00000000 x24, 13 to 15 us, mean 14
   Flip(20), Flip(28), GetDC
-    GetDC: 00000000 x24, 134 to 136 us, mean 135
+    GetDC: 00000000 x24, 134 to 136 us, mean 134
   Flip(20), Flip(28), Lock(DONOTWAIT) outside the chain
-    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 16 us, mean 14
+    Lock(DONOTWAIT) outside the chain: 00000000 x24, 13 to 15 us, mean 14
 GetFlipStatus(CANFLIP)
   after 1 Flip(20):
-    GetFlipStatus(CANFLIP): 00000000 x24, 2 to 4 us, mean 3
+    GetFlipStatus(CANFLIP): 00000000 x24, 3 to 4 us, mean 3
   after 2 Flip(20):
     GetFlipStatus(CANFLIP): 00000000 x24, 1 to 4 us, mean 2
   after 3 Flip(20):
-    GetFlipStatus(CANFLIP): 00000000 x24, 2 to 4 us, mean 2
+    GetFlipStatus(CANFLIP): 00000000 x24, 1 to 4 us, mean 2
   after 4 Flip(20):
     GetFlipStatus(CANFLIP): 00000000 x24, 1 to 4 us, mean 2
   after 5 Flip(20):
@@ -90,85 +90,85 @@ GetFlipStatus(CANFLIP)
     GetFlipStatus(CANFLIP): 00000000 x24, 1 to 4 us, mean 2
 the older interfaces
   interface 1, Lock(0) of the back buffer
-    Lock: 8876021C x8, 1 to 3 us, mean 2
-  interface 1, Lock(WAIT) of the back buffer
-    Lock: 00000000 x8, 6650 to 8829 us, mean 6924
-  interface 1, Lock(0) of the front
     Lock: 8876021C x8, 2 to 4 us, mean 2
+  interface 1, Lock(WAIT) of the back buffer
+    Lock: 00000000 x8, 6651 to 8827 us, mean 6924
+  interface 1, Lock(0) of the front
+    Lock: 8876021C x8, 2 to 3 us, mean 2
   interface 1, Lock(WAIT) of the front
-    Lock: 00000000 x8, 6651 to 9832 us, mean 7049
+    Lock: 00000000 x8, 6650 to 9832 us, mean 7049
   interface 1, Lock(0) of a plain surface
-    Lock: 00000000 x8, 2 to 3 us, mean 2
+    Lock: 00000000 x8, 2 to 4 us, mean 2
   interface 1, Lock(WAIT) of a plain surface
     Lock: 00000000 x8, 2 to 3 us, mean 2
   interface 1, Lock(0) of a texture
-    Lock: 00000000 x8, 2 to 3 us, mean 2
+    Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 1, Lock(WAIT) of a texture
     Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 1, Lock(0) of a Z buffer
-    Lock: 00000000 x8, 1 to 3 us, mean 2
+    Lock: 00000000 x8, 2 to 3 us, mean 2
   interface 1, Lock(WAIT) of a Z buffer
     Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 2, Lock(0) of the back buffer
-    Lock: 8876021C x8, 2 to 3 us, mean 2
+    Lock: 8876021C x8, 2 to 4 us, mean 2
   interface 2, Lock(WAIT) of the back buffer
-    Lock: 00000000 x8, 6650 to 12261 us, mean 7353
+    Lock: 00000000 x8, 6651 to 12268 us, mean 7354
   interface 2, Lock(0) of the front
     Lock: 8876021C x8, 1 to 3 us, mean 2
   interface 2, Lock(WAIT) of the front
-    Lock: 00000000 x8, 6652 to 9832 us, mean 7050
+    Lock: 00000000 x8, 6650 to 9830 us, mean 7049
   interface 2, Lock(0) of a plain surface
-    Lock: 00000000 x8, 1 to 4 us, mean 2
-  interface 2, Lock(WAIT) of a plain surface
     Lock: 00000000 x8, 1 to 3 us, mean 2
+  interface 2, Lock(WAIT) of a plain surface
+    Lock: 00000000 x8, 2 to 3 us, mean 2
   interface 2, Lock(0) of a texture
     Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 2, Lock(WAIT) of a texture
-    Lock: 00000000 x8, 1 to 3 us, mean 2
+    Lock: 00000000 x8, 2 to 4 us, mean 3
   interface 2, Lock(0) of a Z buffer
-    Lock: 00000000 x8, 2 to 3 us, mean 2
+    Lock: 00000000 x8, 2 to 4 us, mean 2
   interface 2, Lock(WAIT) of a Z buffer
     Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 3, Lock(0) of the back buffer
-    Lock: 8876021C x8, 2 to 4 us, mean 2
-  interface 3, Lock(WAIT) of the back buffer
-    Lock: 00000000 x8, 6651 to 12269 us, mean 7354
-  interface 3, Lock(0) of the front
-    Lock: 8876021C x8, 2 to 3 us, mean 2
-  interface 3, Lock(WAIT) of the front
-    Lock: 00000000 x8, 6652 to 9829 us, mean 7049
-  interface 3, Lock(0) of a plain surface
-    Lock: 00000000 x8, 1 to 3 us, mean 2
-  interface 3, Lock(WAIT) of a plain surface
-    Lock: 00000000 x8, 2 to 3 us, mean 2
-  interface 3, Lock(0) of a texture
-    Lock: 00000000 x8, 1 to 3 us, mean 2
-  interface 3, Lock(WAIT) of a texture
-    Lock: 00000000 x8, 2 to 4 us, mean 3
-  interface 3, Lock(0) of a Z buffer
-    Lock: 00000000 x8, 2 to 4 us, mean 2
-  interface 3, Lock(WAIT) of a Z buffer
-    Lock: 00000000 x8, 2 to 3 us, mean 2
-  interface 4, Lock(0) of the back buffer
     Lock: 8876021C x8, 1 to 3 us, mean 2
-  interface 4, Lock(WAIT) of the back buffer
-    Lock: 00000000 x8, 6652 to 12261 us, mean 7353
-  interface 4, Lock(0) of the front
+  interface 3, Lock(WAIT) of the back buffer
+    Lock: 00000000 x8, 6652 to 12263 us, mean 7353
+  interface 3, Lock(0) of the front
     Lock: 8876021C x8, 2 to 4 us, mean 2
+  interface 3, Lock(WAIT) of the front
+    Lock: 00000000 x8, 6651 to 9830 us, mean 7049
+  interface 3, Lock(0) of a plain surface
+    Lock: 00000000 x8, 2 to 3 us, mean 2
+  interface 3, Lock(WAIT) of a plain surface
+    Lock: 00000000 x8, 2 to 4 us, mean 2
+  interface 3, Lock(0) of a texture
+    Lock: 00000000 x8, 2 to 3 us, mean 2
+  interface 3, Lock(WAIT) of a texture
+    Lock: 00000000 x8, 2 to 4 us, mean 2
+  interface 3, Lock(0) of a Z buffer
+    Lock: 00000000 x8, 2 to 3 us, mean 2
+  interface 3, Lock(WAIT) of a Z buffer
+    Lock: 00000000 x8, 1 to 3 us, mean 2
+  interface 4, Lock(0) of the back buffer
+    Lock: 8876021C x8, 2 to 3 us, mean 2
+  interface 4, Lock(WAIT) of the back buffer
+    Lock: 00000000 x8, 6652 to 12264 us, mean 7353
+  interface 4, Lock(0) of the front
+    Lock: 8876021C x8, 2 to 3 us, mean 2
   interface 4, Lock(WAIT) of the front
-    Lock: 00000000 x8, 6651 to 9828 us, mean 7049
+    Lock: 00000000 x8, 6652 to 9828 us, mean 7049
   interface 4, Lock(0) of a plain surface
-    Lock: 00000000 x8, 1 to 4 us, mean 2
+    Lock: 00000000 x8, 2 to 4 us, mean 2
   interface 4, Lock(WAIT) of a plain surface
     Lock: 00000000 x8, 2 to 4 us, mean 2
   interface 4, Lock(0) of a texture
-    Lock: 00000000 x8, 2 to 4 us, mean 3
+    Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 4, Lock(WAIT) of a texture
     Lock: 00000000 x8, 2 to 3 us, mean 2
   interface 4, Lock(0) of a Z buffer
     Lock: 00000000 x8, 1 to 3 us, mean 2
   interface 4, Lock(WAIT) of a Z buffer
-    Lock: 00000000 x8, 1 to 3 us, mean 2
+    Lock: 00000000 x8, 2 to 3 us, mean 2
 what Lock leaves in the DDSURFACEDESC2
   Lock(DONOTWAIT) with a flip to show = 8876021C, lpSurface 0
   Lock(DONOTWAIT) with none = 00000000, lpSurface set
@@ -205,22 +205,20 @@ what Lock leaves in the DDSURFACEDESC2
   Lock(DONOTWAIT) of a bad rectangle with a flip to show = 80070057, lpSurface 0
 two threads
   Flip(20) while a Lock waits that then keeps the buffer for 30 ms
-    returned before Lock did: 00000000 x3, 3 to 3 us, mean 3
-    returned while the buffer was locked: 887601AE x42, 1237 to 15456 us, mean 8182
+    returned while the buffer was locked: 887601AE x43, 1239 to 15165 us, mean 8320
   Flip(01) while a Lock waits that then keeps the buffer for 30 ms
-    returned before Lock did: 00000000 x3, 2 to 3 us, mean 2
-    returned while the buffer was locked: 887601AE x42, 1235 to 15460 us, mean 8362
+    returned while the buffer was locked: 887601AE x43, 1236 to 15164 us, mean 8498
 FlipToGDISurface
   FlipToGDISurface, then Flip(20)
-    first Flip(20): 00000000 x24, 1 to 4 us, mean 2
-    FlipToGDISurface: 00000000 x24, 2 to 4 us, mean 3
+    first Flip(20): 00000000 x24, 1 to 5 us, mean 3
+    FlipToGDISurface: 00000000 x24, 1 to 4 us, mean 2
     second Flip: 00000000 x24, 353 to 16323 us, mean 8506
   after 1 Flip(20):
-    FlipToGDISurface: 00000000 x24, 2 to 4 us, mean 3
+    FlipToGDISurface: 00000000 x24, 2 to 5 us, mean 3
   Flip(20), FlipToGDISurface, Lock(DONOTWAIT)
     Lock(DONOTWAIT): 00000000 x24, 13 to 15 us, mean 14
   Flip(20), FlipToGDISurface, GetFlipStatus(ISFLIPDONE)
-    GetFlipStatus(ISFLIPDONE): 00000000 x24, 2 to 5 us, mean 3
+    GetFlipStatus(ISFLIPDONE): 00000000 x24, 3 to 4 us, mean 3
 a mode change
 CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
@@ -231,7 +229,7 @@ CreateSurface with 1 back buffers = 00000000
   Flip(20), SetDisplayMode, a new chain, Lock(DONOTWAIT), Flip(20)
     SetDisplayMode: 00000000 x6, 3 to 5 us, mean 4
     Lock(DONOTWAIT): 00000000 x6, 13 to 15 us, mean 14
-    Flip(20): 00000000 x6, 1 to 4 us, mean 2
+    Flip(20): 00000000 x6, 2 to 3 us, mean 2
 CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
