@@ -1511,11 +1511,13 @@ fn wiz_buttons(cpu: &mut Cpu, sheet: &Sheet, flags: u32) -> Vec<Op> {
         user(cpu, "EnableWindow", &[finish, 0]),
     ];
     let disabled_finish = flags & PSWIZB_DISABLEDFINISH != 0;
-    let wants_finish = flags & PSWIZB_FINISH != 0 || sheet.has_finish;
-    let def = if wants_finish && !disabled_finish && finish != 0 {
+    let can_finish = !disabled_finish && finish != 0;
+    let def = if flags & PSWIZB_FINISH != 0 && can_finish {
         IDC_FINISH_BUTTON
     } else if flags & PSWIZB_NEXT != 0 && next != 0 {
         IDC_NEXT_BUTTON
+    } else if sheet.has_finish && can_finish {
+        IDC_FINISH_BUTTON
     } else if flags & PSWIZB_BACK != 0 && back != 0 {
         IDC_BACK_BUTTON
     } else {
@@ -1544,7 +1546,8 @@ fn wiz_buttons(cpu: &mut Cpu, sheet: &Sheet, flags: u32) -> Vec<Op> {
     }
     let to = item(cpu, hwnd, def);
     let buttons = [back, next, finish, item(cpu, hwnd, IDCANCEL)];
-    if buttons.contains(&focus) || focus == 0 && user32::input::active(cpu) == hwnd {
+    let own = focus != 0 && buttons.contains(&focus);
+    if own || focus == 0 && user32::input::active(cpu) == hwnd {
         ops.push(user(cpu, "SetFocus", &[to]));
     } else if dialog::controls(cpu, hwnd).contains(&focus) {
         ops.push(send(cpu, focus, WM_GETDLGCODE, 0, Arg::V(0)));
@@ -1882,9 +1885,8 @@ fn page_focus_set(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
         _ if wizard(&sheet) => wizard_default(cpu, &sheet),
         _ => IDOK,
     };
-    let changes = dialog::default_id(cpu, sheet.hwnd) != def;
     ops.extend(set_default(cpu, &sheet, def));
-    if plain && changes {
+    if plain {
         ops.push(send(cpu, control, BM_SETSTYLE, BS_DEFPUSHBUTTON, Arg::V(1)));
     }
     ops
@@ -2021,7 +2023,12 @@ fn wiz_step_result(cpu: &mut Cpu, id: u32, c: &Ctx, back: bool) -> Vec<Op> {
         0 => sheet.active + 1,
         res => find_by_res_id(cpu, &sheet, res),
     };
-    if index < 0 || index as usize >= sheet.pages.len() {
+    // Next on the last page gives the page's first control the focus again,
+    // and Back on the first leaves it.
+    if index as i64 >= sheet.pages.len() as i64 {
+        return vec![then_op(T_PAGE_FOCUS, &[id])];
+    }
+    if index < 0 {
         return Vec::new();
     }
     let next = if back { T_BACK_K } else { T_NEXT_K };
@@ -2041,10 +2048,8 @@ fn wiz_step_go(cpu: &mut Cpu, id: u32, c: &Ctx, back: bool) -> Vec<Op> {
         IDC_NEXT_BUTTON
     };
     let control = item(cpu, sheet.hwnd, button);
-    let mut ops = vec![
-        user(cpu, "SetFocus", &[control]),
-        send(cpu, sheet.hwnd, DM_SETDEFID, button, Arg::V(0)),
-    ];
+    let mut ops = vec![user(cpu, "SetFocus", &[control])];
+    ops.extend(set_default(cpu, &sheet, button));
     let skipdir = if back { -1 } else { 1 };
     ops.extend(set_cur_sel(id, c.word(1) as i32, skipdir, 0));
     ops
@@ -2676,9 +2681,14 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             s.ops = set_text(cpu, finish, &text.unwrap_or_default());
             s.ops.push(user(cpu, "ShowWindow", &[finish, SW_SHOW]));
             s.ops.push(user(cpu, "EnableWindow", &[finish, 1]));
-            s.ops
-                .push(send(cpu, hwnd, DM_SETDEFID, IDC_FINISH_BUTTON, Arg::V(0)));
+            s.ops.extend(set_default(cpu, &sheet, IDC_FINISH_BUTTON));
             let back = item(cpu, hwnd, IDC_BACK_BUTTON);
+            // Next and Back, which go, leave it the focus.
+            let next = item(cpu, hwnd, IDC_NEXT_BUTTON);
+            let focus = user32::input::focus(cpu);
+            if focus != 0 && [back, next].contains(&focus) {
+                s.ops.push(user(cpu, "SetFocus", &[finish]));
+            }
             s.ops.push(user(cpu, "ShowWindow", &[back, SW_HIDE]));
             if !sheet.has_finish {
                 let next = item(cpu, hwnd, IDC_NEXT_BUTTON);

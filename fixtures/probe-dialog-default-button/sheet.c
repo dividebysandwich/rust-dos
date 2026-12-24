@@ -54,6 +54,8 @@ static BOOL CALLBACK each(HWND w, LPARAM lp)
     return TRUE;
 }
 
+static void more(char *b);
+
 static void look(HWND page, const char *when)
 {
     char b[300], c[40];
@@ -67,6 +69,7 @@ static void look(HWND page, const char *when)
         d = SendMessageA(GetFocus(), EM_GETSEL, 0, 0);
         wsprintfA(b + lstrlenA(b), ", selected %d to %d", LOWORD(d), HIWORD(d));
     }
+    more(b);
     say("%s", b);
 }
 
@@ -123,10 +126,21 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
  * Back and Finish as they are shown, 2 for one whose pages don't, 3 for one
  * whose page 2 disables Next's window as it is shown, 5 for one whose pages
  * each send PSM_SETWIZBUTTONS for Back and Next, and 4 for a property sheet
- * whose page 2 shows page 1 as its edit control gets the focus. */
+ * whose page 2 shows page 1 as its edit control gets the focus.
+ * k presses Back, i makes another window the active one, and p opens a
+ * dialog of the page with an edit control and presses Enter in it. e and s
+ * select characters 200 to 210, and all. `how` has the flags below. */
+#define SAME_ID 1       /* the controls of page 2 have page 1's ids */
+#define LONG_TEXT 2     /* the controls have 40 lines of text */
+#define FOCUS_INIT 4    /* WM_INITDIALOG gives control 2 the focus, and returns FALSE */
+#define FOCUS_ACTIVE 8  /* PSN_SETACTIVE gives control 2 the focus */
+#define KEEP_PAGE 16    /* PSN_KILLACTIVE is refused */
+#define NO_TAB_STOP 32  /* the controls have no WS_TABSTOP */
+#define HAS_FINISH 64   /* PSH_WIZARDHASFINISH */
 static const struct {
     int wizard, page1[2], page2[2];
     const char *keys;
+    int how;
 } moves[] = {
     {0, {0, -1}, {3, -1}, "2E1E"},  {0, {0, -1}, {3, -1}, "CE"},
     {0, {0, -1}, {0, -1}, "2E1E"},  {0, {0, -1}, {1, -1}, "2E1E"},
@@ -161,8 +175,93 @@ static const struct {
     {2, {3, 0}, {-1, -1}, "Tf"},    {2, {3, -1}, {-1, -1}, "f"},
     {0, {3, 0}, {3, -1}, "T2E"},    {0, {0, -1}, {-1, -1}, "NE"},
     {0, {3, -1}, {-1, -1}, "ONE"},  {0, {3, -1}, {-1, -1}, "NE"},
+    {0, {0, -1}, {0, -1}, "2", SAME_ID}, {2, {0, -1}, {0, -1}, "2", SAME_ID},
+    {2, {1, -1}, {-1, -1}, "f"},    {2, {1, -1}, {3, -1}, "n"},
+    {2, {11, -1}, {-1, -1}, "f"},   {2, {11, -1}, {-1, -1}, "bf"},
+    {2, {3, 0}, {-1, -1}, "Tk"},    {2, {11, -1}, {11, -1}, "nk"},
+    {2, {11, -1}, {11, -1}, "X2"},  {2, {11, -1}, {11, -1}, "B2"},
+    {2, {11, -1}, {11, -1}, "02"},  {2, {11, -1}, {0, -1}, "X2N"},
+    {0, {3, -1}, {0, -1}, "i2"},    {0, {0, -1}, {-1, -1}, "iN"},
+    {2, {11, -1}, {-1, -1}, "iN"},  {2, {0, -1}, {-1, -1}, "iN"},
+    {0, {4, -1}, {-1, -1}, "", LONG_TEXT}, {0, {5, -1}, {-1, -1}, "", LONG_TEXT},
+    {0, {7, -1}, {-1, -1}, "", LONG_TEXT}, {0, {8, -1}, {-1, -1}, "", LONG_TEXT},
+    {2, {5, -1}, {-1, -1}, "", LONG_TEXT}, {2, {8, -1}, {-1, -1}, "", LONG_TEXT},
+    {0, {4, -1}, {-1, -1}, "es", LONG_TEXT}, {0, {7, -1}, {-1, -1}, "es", LONG_TEXT},
+    {0, {3, -1}, {0, -1}, "AOE"},   {0, {3, -1}, {0, -1}, "aOE"},
+    {0, {3, -1}, {0, -1}, "AFE"},   {0, {3, -1}, {0, -1}, "aFE"},
+    {0, {0, -1}, {-1, -1}, "aOE"},
+    {0, {3, 3}, {3, 3}, "2", FOCUS_INIT}, {0, {3, 3}, {3, 3}, "2", FOCUS_ACTIVE},
+    {2, {3, 3}, {3, 3}, "2", FOCUS_INIT}, {2, {3, 3}, {3, 3}, "2", FOCUS_ACTIVE},
+    {0, {3, 0}, {3, 0}, "2", FOCUS_ACTIVE}, {2, {3, 0}, {3, 0}, "2", FOCUS_ACTIVE},
+    {0, {3, -1}, {3, -1}, "C", KEEP_PAGE}, {0, {3, -1}, {3, -1}, "OC", KEEP_PAGE},
+    {0, {3, -1}, {3, -1}, "FC", KEEP_PAGE}, {0, {0, -1}, {0, -1}, "2", KEEP_PAGE},
+    {2, {11, -1}, {11, -1}, "n", KEEP_PAGE}, {2, {3, 0}, {11, -1}, "Tn", KEEP_PAGE},
+    {0, {3, -1}, {-1, -1}, "", NO_TAB_STOP}, {0, {0, -1}, {-1, -1}, "", NO_TAB_STOP},
+    {2, {3, -1}, {-1, -1}, "", NO_TAB_STOP}, {2, {0, -1}, {-1, -1}, "", NO_TAB_STOP},
+    {0, {0, 5}, {-1, -1}, "TE"},    {0, {1, 5}, {-1, -1}, "TE"},
+    {2, {11, -1}, {-1, -1}, "NB", HAS_FINISH}, {2, {3, -1}, {-1, -1}, "N", HAS_FINISH},
+    {2, {0, -1}, {-1, -1}, "N", HAS_FINISH},
+    {0, {3, -1}, {-1, -1}, "p"},    {2, {0, -1}, {-1, -1}, "p"},
 };
 static int move, pages, answer = -1;
+static HWND other;
+static BOOL closing;
+
+static BOOL CALLBACK popup_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
+{
+    DWORD d;
+    (void)lp;
+    switch (m) {
+    case WM_INITDIALOG: SetTimer(w, 2, 400, NULL); return TRUE;
+    case WM_TIMER:
+        KillTimer(w, wp);
+        if (wp == 3) {
+            say("  the page's dialog stays open");
+            EndDialog(w, 0);
+            return TRUE;
+        }
+        d = SendMessageA(w, DM_GETDEFID, 0, 0);
+        say("  the page's dialog: focus %04X, DM_GETDEFID %04X:%04X", GetDlgCtrlID(GetFocus()), HIWORD(d), LOWORD(d));
+        SetTimer(w, 3, 400, NULL);
+        keybd_event(VK_RETURN, 0, 0, 0);
+        keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, 0);
+        return TRUE;
+    case WM_COMMAND:
+        if (HIWORD(wp) == 0 && LOWORD(wp) != 0x71) {
+            say("  the page's dialog gets WM_COMMAND %04X", LOWORD(wp));
+            EndDialog(w, 0);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+static DLGTEMPLATE *template(DWORD *mem, const int *k, int id);
+
+/* A popup dialog with an edit control and a default push button. */
+static void popup(HWND page)
+{
+    static const int both[2] = {3, 1};
+    static DWORD mem[256];
+    DLGTEMPLATE *t;
+    memset(mem, 0, sizeof mem);
+    t = template(mem, both, 0x71);
+    t->style = WS_POPUP | WS_VISIBLE | WS_CAPTION;
+    DialogBoxIndirectParamA(GetModuleHandleA(NULL), t, page, (DLGPROC)popup_proc, 0);
+}
+
+/* What only the cases with `how` or i log. */
+static void more(char *b)
+{
+    HWND f = GetFocus();
+    DWORD d;
+    if (other && GetActiveWindow() == other)
+        strcat(b, ", the other window is active");
+    if (moves[move].how & LONG_TEXT) {
+        d = SendMessageA(f, EM_GETSEL, 0, 0);
+        wsprintfA(b + lstrlenA(b), ", selection %d to %d, first line %d", LOWORD(d), HIWORD(d),
+                  (int)SendMessageA(f, EM_GETFIRSTVISIBLELINE, 0, 0));
+    }
+}
 
 static BOOL is_wizard(void)
 {
@@ -189,6 +288,16 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             step = 0;
             SetTimer(w, 1, 400, NULL);
         }
+        if (moves[move].how & LONG_TEXT) {
+            static char lines[400];
+            for (lines[0] = 0, page = 0; page < 40; page++)
+                strcat(lines, "line\r\n");
+            SetDlgItemTextA(w, 0x55, lines);
+        }
+        if (moves[move].how & FOCUS_INIT) {
+            SetFocus(GetWindow(GetWindow(w, GW_CHILD), GW_HWNDNEXT));
+            return FALSE;
+        }
         return TRUE;
     case WM_COMMAND:
         if (HIWORD(wp) < 2)
@@ -209,7 +318,14 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
                 SendMessageA(sheet, PSM_SETWIZBUTTONS, 0, PSWIZB_BACK | PSWIZB_NEXT);
             if (moves[move].wizard == 3 && page == 2)
                 EnableWindow(GetDlgItem(sheet, 0x3024), FALSE);
+            if (moves[move].how & FOCUS_ACTIVE)
+                SetFocus(GetWindow(GetWindow(w, GW_CHILD), GW_HWNDNEXT));
             return FALSE;
+        case PSN_KILLACTIVE:
+            if (!(moves[move].how & KEEP_PAGE) || closing)
+                return FALSE;
+            SetWindowLongA(w, DWL_MSGRESULT, TRUE);
+            return TRUE;
         default: return FALSE;
         }
         SetWindowLongA(w, DWL_MSGRESULT, moves[move].keys[step] || answer != -1 ? answer : 0);
@@ -240,6 +356,19 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         case 'f': PostMessageA(sheet, PSM_SETFINISHTEXTA, 0, (LPARAM)"Done"); break;
         case 'b': SetFocus(GetDlgItem(sheet, 0x3023)); break;
         case 'n': PostMessageA(sheet, PSM_PRESSBUTTON, PSBTN_NEXT, 0); break;
+        case 'e': SendMessageA(GetFocus(), EM_SETSEL, 200, 210); break;
+        case 's': SendMessageA(GetFocus(), EM_SETSEL, 0, -1); break;
+        case 'k': PostMessageA(sheet, PSM_PRESSBUTTON, PSBTN_BACK, 0); break;
+        case 'i':
+            other = CreateWindowExA(0, "STATIC", "other", WS_POPUP | WS_VISIBLE, 0, 0, 90, 30, NULL, NULL, NULL, NULL);
+            SetForegroundWindow(other);
+            SetFocus(other);
+            break;
+        case 'p':
+            KillTimer(w, 1);
+            popup(w);
+            SetTimer(w, 1, 400, NULL);
+            break;
         case 'G': EnableWindow(GetDlgItem(sheet, 0x3024), FALSE); break;
         case 'A': answer = 2; break;
         case 'a': answer = 5; break;
@@ -253,6 +382,10 @@ static BOOL CALLBACK move_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             break;
         default:
             KillTimer(w, 1);
+            if (other)
+                DestroyWindow(other);
+            other = NULL;
+            closing = TRUE;
             PostMessageA(sheet, PSM_PRESSBUTTON, PSBTN_CANCEL, 0);
         }
         return TRUE;
@@ -325,6 +458,8 @@ static DLGTEMPLATE *template(DWORD *mem, const int *k, int id)
     for (i = 0; i < 2 && k[i] >= 0; i++) {
         DLGITEMTEMPLATE *c = (DLGITEMTEMPLATE *)(((DWORD)p + 3) & ~3);
         c->style = kinds[k[i]].style;
+        if (id != 0x71 && moves[move].how & NO_TAB_STOP)
+            c->style &= ~WS_TABSTOP;
         c->x = 10;
         c->y = 10 + 45 * i;
         c->cx = 100;
@@ -355,7 +490,7 @@ static void run_move(void)
         page[i].dwSize = sizeof page[i];
         page[i].dwFlags = PSP_DLGINDIRECT;
         page[i].hInstance = GetModuleHandleA(NULL);
-        page[i].pResource = template(mem[i], k[i], 0x55 + 16 * i);
+        page[i].pResource = template(mem[i], k[i], 0x55 + (moves[move].how & SAME_ID ? 0 : 16 * i));
         page[i].pfnDlgProc = (DLGPROC)move_proc;
         page[i].lParam = i + 1;
         strcat(b, i ? "; page 2:" : "; page 1:");
@@ -366,17 +501,25 @@ static void run_move(void)
     }
     memset(&head, 0, sizeof head);
     head.dwSize = 40;
-    head.dwFlags = PSH_PROPSHEETPAGE | (is_wizard() ? PSH_WIZARD : 0);
+    head.dwFlags = PSH_PROPSHEETPAGE | (is_wizard() ? PSH_WIZARD : 0) | (moves[move].how & HAS_FINISH ? PSH_WIZARDHASFINISH : 0);
     head.hInstance = page[0].hInstance;
     head.pszCaption = "sheet";
     head.nPages = pages;
     head.ppsp = page;
     answer = -1;
+    closing = FALSE;
     switch (moves[move].wizard) {
     case 3: strcat(b, "; page 2 disables Next"); break;
     case 4: strcat(b, "; page 2 shows page 1"); break;
     case 5: strcat(b, "; the buttons are set by a sent message"); break;
     }
+    if (moves[move].how & SAME_ID) strcat(b, "; the same ids");
+    if (moves[move].how & LONG_TEXT) strcat(b, "; 40 lines of text");
+    if (moves[move].how & FOCUS_INIT) strcat(b, "; WM_INITDIALOG sets the focus");
+    if (moves[move].how & FOCUS_ACTIVE) strcat(b, "; PSN_SETACTIVE sets the focus");
+    if (moves[move].how & KEEP_PAGE) strcat(b, "; PSN_KILLACTIVE is refused");
+    if (moves[move].how & NO_TAB_STOP) strcat(b, "; no tab stops");
+    if (moves[move].how & HAS_FINISH) strcat(b, "; PSH_WIZARDHASFINISH");
     say("%s; %s", b, moves[move].keys);
     PropertySheetA(&head);
 }

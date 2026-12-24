@@ -2043,7 +2043,9 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     // A property sheet's page answers with the sheet's
                     // (fixtures/probe-dialog-default-button, sheet.c).
-                    let parent = parent_of(user(cpu), hwnd);
+                    let page = user(cpu).window(hwnd);
+                    let page = page.filter(|w| window::is_child_style(w.style));
+                    let parent = page.map_or(0, |w| w.parent);
                     if crate::win32::comctl32::propsheet::is_sheet(cpu, parent) {
                         return send(cpu, parent, DM_GETDEFID, 0, 0, 399);
                     }
@@ -2638,7 +2640,11 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         520 => {
             if value >> 16 == DC_HASDEFID {
                 // It can be on a property sheet's page.
-                let def = id_to_hwnd(user(cpu), dlg, value & 0xFFFF);
+                let id = value & 0xFFFF;
+                let def = match crate::win32::comctl32::propsheet::is_sheet(cpu, dlg) {
+                    true => id_to_hwnd(user(cpu), dlg, id),
+                    false => dlg_item(user(cpu), dlg, id),
+                };
                 if def != 0 {
                     t.set(I_NEXT, def);
                     return send(cpu, def, WM_GETDLGCODE, 0, 0, 521);

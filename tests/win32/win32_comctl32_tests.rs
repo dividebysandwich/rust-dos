@@ -4179,10 +4179,18 @@ fn a_focused_button_of_a_sheets_page_is_a_default_one() {
 /// PSM_SETWIZBUTTONS then gives it to the button it makes the default one:
 /// Finish, then Cancel while no button can be pressed, and Next once it
 /// can again, as Windows 98 SE does (fixtures/probe-dialog-default-button,
-/// sheet.c). An installer's page that copies files does that.
+/// sheet.c). An installer's page that copies files does that. Next on the
+/// last page gives the page's button the focus once more, and a dialog
+/// that the page owns has a default button of its own.
 #[test]
 fn a_wizards_buttons_take_the_focus_from_a_push_button() {
     use Arg::*;
+    const DIALOG: u32 = PSH_HEADER + 0x100;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const DM_GETDEFID: u32 = 0x0400;
+    const PSM_PRESSBUTTON: u32 = 0x0471;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const PSBTN_NEXT: u32 = 1;
     const TEMPLATE: u32 = PSH_HEADER + 0x80;
     const PSH_WIZARD: u32 = 0x0020;
     const PSH_MODELESS: u32 = 0x0400;
@@ -4207,8 +4215,20 @@ fn a_wizards_buttons_take_the_focus_from_a_push_button() {
         send(1, PSM_SETWIZBUTTONS, I(0), I(PSWIZB_NEXT)),
         call("GetFocus", &[]),
         call("GetDlgCtrlID", &[Res(11)]),
+        send(1, PSM_PRESSBUTTON, I(PSBTN_NEXT), I(0)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(14)]),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call(
+            "CreateDialogIndirectParamA",
+            &[I(0), At(DIALOG), Res(16), I(0), I(0)],
+        ),
+        send(17, DM_GETDEFID, I(0), I(0)),
+        send(16, DM_GETDEFID, I(0), I(0)),
     ];
     let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    put32(&mut d, DIALOG, WS_POPUP);
+    put(&mut d, DIALOG + 8, &[0, 0, 0, 0, 0, 0, 100, 0, 50, 0]);
     put(&mut d, TEMPLATE + 8, &[1, 0]);
     put32(&mut d, TEMPLATE + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP);
     put(&mut d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, 0x55, 0]);
@@ -4216,6 +4236,9 @@ fn a_wizards_buttons_take_the_focus_from_a_push_button() {
     let (cpu, at) = run("wizard_default_focus", &d, &calls);
     let r = results(&cpu, at, calls.len());
     assert_eq!([r[3], r[6], r[9], r[12]], [0x55, FINISH, CANCEL, NEXT]);
+    assert_eq!(r[15], 0x55, "Next on the last page");
+    assert_ne!(r[17], 0, "the page's dialog is made");
+    assert_eq!([r[18] & 0xFFFF, r[19] & 0xFFFF], [1, 0x55]);
 }
 
 /// On a sheet with tabs, PSM_SETWIZBUTTONS makes Cancel the default button

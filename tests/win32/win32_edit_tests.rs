@@ -475,6 +475,20 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
     r
 }
 
+/// EM_SETSEL leaves the view of an edit with several lines as it is, so a
+/// text that is selected as a property sheet opens shows its beginning
+/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+#[test]
+fn em_setsel_leaves_the_view() {
+    let (d, mut calls) = edit_program(141);
+    let mut checks = Checks::new();
+    calls.push(send(EM_SETSEL, at(99, 0), at(99, 0)));
+    check(&mut calls, &mut checks, "EM_SETSEL", 0, at(99, 0));
+    calls.push(send(EM_SCROLLCARET, 0, 0));
+    check(&mut calls, &mut checks, "EM_SCROLLCARET", 91, at(99, 0));
+    run_checks("setsel_view", &d, &calls, 9, checks);
+}
+
 /// Page Down and Page Up in a multi-line edit, and EM_SCROLL's and
 /// WM_VSCROLL's pages. Windows 98 SE scrolls a page of one line less
 /// than the edit shows, and puts the caret where a click at its old

@@ -17,9 +17,7 @@ sheet, then with two pages or two controls, moving the focus before Enter.
 The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
 built, which expect Windows 4.0 and 3.0, and with the version in the header
-changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. `sheet` was run with 3.10
-too, before its last 35 cases were added, and gave the same log, which
-isn't kept.
+changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
   focus. If it is a push button, it is the default one from then on, also
@@ -50,15 +48,24 @@ isn't kept.
 - In an ordinary dialog, an edit or rich edit control with several lines
   and no ES_WANTRETURN passes Enter on, read-only ones too: the default
   button gets the focus and is pressed. On a page of a wizard or a property
-  sheet, Enter in one does nothing.
+  sheet, Enter in one presses the sheet's default button if that is a push
+  button of the same page. Otherwise it does nothing.
 - A property sheet gives the page's first control with a tab stop the focus
   as it opens, as another page is shown and as a page refuses PSN_APPLY, or
-  the tabs if the page has none. An edit control's text is selected. If the
-  control is a plain push button, it becomes the sheet's default button,
-  otherwise OK does. When the default button changes, all others lose its
-  look, those on hidden pages too. So a button that the page's template
-  makes a default one has the look beside OK's, and Enter presses it, until
-  the default button changes or Tab leaves the button.
+  the tabs if the page has none, where Windows 98 SE makes the page's push
+  button the default one all the same. An edit control's text is selected.
+  If the control is a plain push button, it becomes the sheet's default
+  button, otherwise OK does. When the default button changes, all others
+  lose its look, those on hidden pages too. So a button that the page's
+  template makes a default one has the look beside OK's, and Enter presses
+  it, until the default button changes or Tab leaves the button.
+- All of a control's text is selected, 40 lines too. An edit control still
+  shows its first line then, and a rich edit control its last ones.
+  EM_SETSEL from the program leaves an edit control's view as it is too,
+  and scrolls a rich edit control's to the selection.
+- A page that gives another control the focus in WM_INITDIALOG or
+  PSN_SETACTIVE loses it to the first one. A page change on a sheet that
+  isn't active activates it.
 - While the tabs have the focus, a change of the page changes neither the
   focus nor the default button. Enter then still presses the first page's
   button, and the page that is shown gets the WM_COMMAND.
@@ -71,27 +78,42 @@ isn't kept.
 - A wizard's page gets the focus in the same way. If the control isn't a
   plain push button, the wizard's own default button is the default one
   again, and it gets the focus itself on a page with only a static control.
-- PSM_SETWIZBUTTONS makes Finish, Next, Back or, if none of them can be
-  pressed, Cancel the wizard's default button. If a push button has the
-  focus, the page's, Cancel or another of the wizard's own, or nothing has
-  it, the default button gets it. An edit control or a check box keeps it.
-  So an installer's page that turns the buttons off while it copies files
-  has the focus on Cancel, and Next gets it once it can be pressed again.
+- PSM_SETWIZBUTTONS makes a button the wizard's default one: Finish with
+  PSWIZB_FINISH, else Next with PSWIZB_NEXT, else Finish in a wizard with
+  PSH_WIZARDHASFINISH, else Back, and Cancel without any. If a push button
+  has the focus, the page's, Cancel or another of the wizard's own, or
+  nothing in the active wizard has it, the default button gets it. An edit
+  control or a check box keeps it, and so does another window that is
+  active. So an installer's page that turns the buttons off while it copies
+  files has the focus on Cancel, and Next gets it once it can be pressed
+  again.
+- The next page has the default button that was set last. Next on the last
+  page gives the page's first control the focus again, and Back on the
+  first page changes nothing.
+- A page that refuses PSN_KILLACTIVE stays, and so does the focus.
 - If PSM_SETWIZBUTTONS or a change of the page leaves the default button's
   id as it is, that button gets the look back, which Tab may have moved. The
   sheet's other buttons lose it, and a page's button keeps it.
-- PSM_SETFINISHTEXT makes Finish the default button and leaves the focus
-  where it is.
+- PSM_SETFINISHTEXT makes Finish the default button. It gives it the focus
+  from Next and Back, which it hides, and from nothing else.
 - On a property sheet with tabs, which has no Back, Next or Finish,
-  PSM_SETWIZBUTTONS with any flags makes Cancel the default button, and it
-  gets the focus from a push button.
+  PSM_SETWIZBUTTONS for Back and Next makes Cancel the default button, and
+  it gets the focus from a push button.
+- A dialog that a page opens has its own default button.
 - A program that disables the focused Next with EnableWindow leaves nothing
   with the focus.
 
 The logs named `-rust-dos.txt` are rust-dos's. The focus, the looks,
-DM_GETDEFID and what Enter does are the same in every case. Those of
-`sheet` and `def16` equal Windows 98 SE's line for line and aren't kept. In
-`defbtn`'s, these messages differ:
+DM_GETDEFID and what Enter does are the same in every case of `defbtn` and
+`def16`. That of `def16` equals Windows 98 SE's line for line, and those of
+it and of `sheet` aren't kept. In `sheet`'s, these differ:
+
+- The default button keeps its look while another window is active.
+- A page without a tab stop never makes its push button the default one.
+- The first line in view of a rich edit control whose text is selected can
+  be another one.
+
+In `defbtn`'s, these messages differ:
 
 - A rich edit control's answer to WM_GETDLGCODE lacks DLGC_WANTTAB (2).
 - When an edit control with several lines passes on Enter, and when Tab
