@@ -12,8 +12,8 @@
 //! The functions the probe called are here. The window procedures the DLL
 //! exports, Ctl3dDlgProc and Ctl3dSetStyle aren't. Most programs bring a
 //! copy of the DLL, which is loaded in this one's place
-//! (`loader::supplied_wins`). Windows 95 has no such file, so the DLL is
-//! there only under Windows 98 (`loader::from_windows_98`).
+//! (`loader::supplied_wins`). It was seen on Windows 98 SE alone, so the DLL
+//! is there only under Windows 98 (`loader::from_windows_98`).
 
 use super::comctl32::gfx::{self, COLOR_BTNFACE, COLOR_BTNTEXT};
 use super::gdi32::Rect;
@@ -293,6 +293,8 @@ fn subclass_dlg_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// DS_3DLOOK, with which Windows gives a dialog the look itself.
 const DS_3DLOOK: u32 = 0x04;
+/// DS_MODALFRAME, the dialogs whose frame Ctl3dDlgFramePaint draws.
+const DS_MODALFRAME: u32 = 0x80;
 
 /// The controls that get the look by themselves in the dialog `hwnd`, as
 /// flags. A program for Windows 95 has none: its dialogs have the look
@@ -372,9 +374,14 @@ fn ctl_color_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Ctl3dDlgFramePaint(dialog, message, wParam, lParam): what DefWindowProc
-/// does, then the 3D frame over the one it drew.
+/// does, then the 3D frame over the one it drew. The other frames that the
+/// probe tried stay as they are.
 fn dlg_frame_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if state(cpu).clients <= 0 || !matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT) {
+    let modal = user32::user(cpu)
+        .window(args[0])
+        .is_some_and(|w| w.style & DS_MODALFRAME != 0);
+    let frames = matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT);
+    if state(cpu).clients <= 0 || !modal || !frames {
         return defwnd::def_window_proc(cpu, args);
     }
     let vars = [&[FRAME][..], args].concat();
@@ -448,9 +455,9 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 erase_outside(cpu, args[0]);
             }
             match args[1] {
-                WM_NCPAINT => true,
-                // An edit control draws its border itself.
-                WM_PAINT => kind == EDITS,
+                // Without a border the frame's inner lines are on the
+                // client area.
+                WM_NCPAINT | WM_PAINT => true,
                 WM_WINDOWPOSCHANGED => moves(cpu, args[3]),
                 _ => false,
             }
@@ -510,7 +517,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (FRAME, 0) => Next::call(user32::address_of(cpu, "DefWindowProcA"), &args, 1),
         (FRAME, _) => {
             draw_dialog_frame(cpu, hwnd);
-            Next::Done(value)
+            // Windows 98 SE's DefWindowProc gives 0 for it.
+            Next::Done(if msg == WM_SETTEXT { 0 } else { value })
         }
         (_, 0) if msg == WM_PAINT && kind(cpu, hwnd) == STATIC_FRAMES => {
             draw_static(cpu, hwnd);

@@ -21,28 +21,28 @@ both on an English Windows 98 SE in 86Box 6.0, and
   `Ctl3dColorChange` give 1 while registered.
 - `Ctl3dSubclassDlg` and `Ctl3dSubclassDlgEx` change the procedures of the
   static, edit and list box controls that the flags name, and not those of
-  buttons and combo boxes. The second changes the dialog's too, and its
-  face gets the button color. `Ctl3dSubclassCtl` gives 0 for a button and a
-  combo box.
+  buttons and combo boxes. The second changes the dialog's too, and its face
+  gets the button color. `Ctl3dSubclassCtl` gives 0 for a button and a combo
+  box.
 - An edit control and a list box get a sunken frame, with a border or
   without: the outer lines a pixel outside the control, the inner ones on
   its first pixel. The frame goes along when the control moves, and goes
-  when it hides or is destroyed. A black frame or rectangle and a black-filled one are sunken
-  frames, a white frame a raised one, and a gray rectangle an etched one. What is
-  inside them isn't painted.
-- `Ctl3dCtlColorEx` gives a brush in the button color for a dialog, a
-  static control and a button, and 0 for an edit control and a list box.
+  when it hides or is destroyed. A black frame or rectangle and a
+  black-filled one are sunken frames, a white frame a raised one, and a gray
+  rectangle an etched one. What is inside them isn't painted.
+- `Ctl3dCtlColorEx` gives a brush in the button color for a dialog, a static
+  control and a button, and 0 for an edit control and a list box.
 - After `Ctl3dAutoSubclass`, a dialog of a program for 3.10 without
-  DS_3DLOOK gets all of that by itself, for controls made in
-  WM_INITDIALOG too. One with DS_3DLOOK, and a program for 4.0, get
-  nothing.
+  DS_3DLOOK gets all of that by itself, for controls made in WM_INITDIALOG
+  too. One with DS_3DLOOK, and a program for 4.0, get nothing.
 - A dialog's own frame doesn't change, unless the dialog passes its
-  WM_NCPAINT, WM_NCACTIVATE and WM_SETTEXT to `Ctl3dDlgFramePaint`. That
-  returns what DefWindowProc does, 0 or 1, and draws a line in the shadow's
-  color at the frame's top and left, and a sunken frame around the
-  caption, active or not. In a program for 3.10 its top line is above the
-  caption. In one for 4.0 the frame is a pixel smaller, inside the caption,
-  with a line in the button color on each side of it.
+  WM_NCPAINT, WM_NCACTIVATE and WM_SETTEXT to `Ctl3dDlgFramePaint` and has
+  DS_MODALFRAME. That returns what DefWindowProc does, 1 for WM_NCACTIVATE
+  and 0 for the others, and draws a line in the shadow's color at the
+  frame's top and left, and a sunken frame around the caption, active or
+  not. In a program for 3.10 its top line is above the caption. In one for
+  4.0 the frame is a pixel smaller, inside the caption, with a line in the
+  button color on each side of it.
 
 `more.c` (`results-more-win98se-86box.txt`, built in the same way, with
 `more310.exe` as its copy for 3.10) calls the others and tries more cases:
@@ -60,6 +60,27 @@ both on an English Windows 98 SE in 86Box 6.0, and
 - `Ctl3dCtlColor` returns 0 for every control and leaves the DC alone.
   `Ctl3dWinIniChange` returns nothing useful.
 - FreeLibrary forgets what was registered.
+
+`flags.c` (`results-flags-win98se-86box.txt`, built with `more.c` beside it,
+and `flag310.exe` as its copy for 3.10) looks at the flags and the rest:
+
+- `Ctl3dSubclassDlg` and `Ctl3dSubclassDlgEx` give 1 for any flags. 02h is
+  for list boxes, 04h for edit controls, 10h for static texts and 20h for
+  static frames and rectangles. No other bit of the low 16, nor 10000h,
+  changes a control's procedure, and `Ctl3dSubclassDlgEx` changes the
+  dialog's with all of them, 10000h and 0 too.
+- `Ctl3dDlgFramePaint` leaves the corners of windows without DS_MODALFRAME
+  as DefWindowProc draws them, with any border.
+- A list box and an edit control without a border get the frame too, and
+  keep it when they are painted again. In a program for 3.10 a list box
+  is a pixel larger on each side than it was asked to be.
+- A brush that the dialog procedure returns for a WM_CTLCOLOR message is
+  the one that is used.
+- A message box has DS_3DLOOK and looks the same with and without
+  `Ctl3dAutoSubclass`.
+- While nothing is registered, every function gives 0 but
+  `Ctl3dUnAutoSubclass`, which gives 1, and `Ctl3dDlgFramePaint`, which
+  goes on as DefWindowProc.
 
 The built-in one has the functions that the two programs call. It lacks
 the window procedures that the DLL exports (`BtnWndProc3d` and the like),

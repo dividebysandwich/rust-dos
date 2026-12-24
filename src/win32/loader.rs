@@ -1754,7 +1754,7 @@ pub(super) fn supplied_wins(file: &str) -> bool {
 /// (#4854). So is STREAMCI.DLL, Windows 98's streaming class installer
 /// (streamci.rs); whether Windows 95 has it wasn't probed either.
 /// URLMON.DLL comes with Internet Explorer, as WININET.DLL does, and
-/// CTL3D32.DLL with programs.
+/// whether Windows 95 has CTL3D32.DLL wasn't probed.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
