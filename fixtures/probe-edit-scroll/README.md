@@ -24,3 +24,12 @@ writes to `C:\SCROLL.TXT`.
   scrolls either.
 - ES_READONLY stops typing but not EM_REPLACESEL.
 - The focus makes no difference.
+
+rust-dos's log has the same for a control with several lines and either of
+the two vertical styles, apart from the EN_VSCROLLs of WM_SETTEXT. These
+differ (#5220):
+
+- A control without the style that lets it scroll does scroll to the caret.
+- WM_SETTEXT sends the parent two EN_VSCROLLs.
+- With one line and ES_AUTOHSCROLL, EM_SETSEL can stop 2 characters further
+  on.

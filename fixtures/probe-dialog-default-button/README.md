@@ -112,7 +112,7 @@ it and of `sheet` aren't kept. In `sheet`'s, these differ:
 - The default button keeps its look while another window is active.
 - A page without a tab stop never makes its push button the default one.
 - The first line in view of a rich edit control whose text is selected can
-  be another one.
+  be another one. EM_SETSEL for all of it ends 2 characters earlier.
 
 In `defbtn`'s, these messages differ:
 
