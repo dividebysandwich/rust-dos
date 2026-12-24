@@ -402,7 +402,7 @@ impl SoundBlaster {
         self.sb16_rate = None;
         self.pending_left = None;
         self.dac = (0, 0);
-        self.e2_pending = None;
+        self.restart_dma_identification();
     }
 
     /// Write the answer of command E2h to memory once the 8-bit DMA
@@ -424,10 +424,15 @@ impl SoundBlaster {
         written
     }
 
-    /// Start command E2h's sequence over, as after a power-on. A loaded
-    /// state does this: the sequence isn't saved, and keeping the running
-    /// machine's would make the answers depend on what ran before the
-    /// load.
+    /// Start command E2h's sequence over, as after a power-on. A reset of
+    /// the DSP does this (fixtures/probe-dsp-identification): Creative's
+    /// CT_VOICE.DRV resets it at each load before its two calls, and their
+    /// answers complete its function table, so every program that loads
+    /// the driver needs the answers the first one got. Without that,
+    /// Whale's Voyage crashed at the first sample on a planet. A loaded
+    /// state does it too: the sequence isn't saved, and keeping the
+    /// running machine's would make the answers depend on what ran before
+    /// the load.
     pub fn restart_dma_identification(&mut self) {
         self.e2_value = 0xAA;
         self.e2_count = 0;
