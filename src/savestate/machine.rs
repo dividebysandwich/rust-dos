@@ -552,16 +552,7 @@ mod tests {
         let state = save(&first);
         crate::savestate::disks::save_copies(&first, &file).unwrap();
         drop(first);
-        // It comes back where the disk is as it was.
-        let mut cpu = boot(true);
-        load_with_disks(&mut cpu, &state, &file).unwrap();
-        assert_eq!(sector(&cpu), 0xD2);
-        drop(cpu);
         write_sector(&boot(false), 0xD3);
-        let mut cpu = boot(true);
-        load_with_disks(&mut cpu, &state, &file).unwrap_err();
-        assert_eq!(sector(&cpu), 0xD3);
-        drop(cpu);
         let mut cpu = boot(false);
         load_with_disks(&mut cpu, &state, &file).unwrap_err();
         assert_eq!(sector(&cpu), 0xD3);

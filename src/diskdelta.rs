@@ -487,32 +487,12 @@ impl Delta {
             .map_err(Mismatch::into_message)
     }
 
-    /// Whether the disk has the contents already that it had at `snapshot`.
-    pub fn has_contents_of(&self, snapshot: &Path) -> bool {
-        let Ok(then) = Self::open_as_is(&self.base_path, snapshot, true) else {
-            return false;
-        };
-        let (now_map, then_map) = (self.map.borrow(), then.map.borrow());
-        let changed = now_map.iter().zip(then_map.iter()).map(|(a, b)| (*a, *b) != (0, 0));
-        let (mut ours, mut theirs) = (vec![0u8; BLOCK], vec![0u8; BLOCK]);
-        changed.enumerate().filter(|(_, changed)| *changed).all(|(index, _)| {
-            let at = (index * BLOCK) as u64;
-            let n = BLOCK.min((self.len - at) as usize);
-            self.read_at(at, &mut ours[..n]).is_ok()
-                && then.read_at(at, &mut theirs[..n]).is_ok()
-                && ours[..n] == theirs[..n]
-        })
-    }
-
     /// Make the disk's changes those of the delta file at `snapshot`, one
     /// `snapshot_to` wrote over this image: a copy of it goes in place of
     /// the delta file, which stays as it was if the copy can't be made.
     pub fn restore(&self, snapshot: &Path) -> Result<(), String> {
         self.check_snapshot(snapshot)?;
         if !self.writable {
-            if self.has_contents_of(snapshot) {
-                return Ok(());
-            }
             return Err(format!("{} can't be written", self.path.display()));
         }
         let partial = with_suffix(&self.path, ".partial");

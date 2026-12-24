@@ -1021,14 +1021,11 @@ impl DiskImage {
         }
     }
 
-    /// Whether the disk has the contents already that a state has of it.
+    /// Whether the disk has the contents of a state's whole copy already.
+    /// Changes aren't compared.
     pub fn is_as_saved(&self, saved: &SavedDisk) -> bool {
-        let copy = match (saved, &self.backing) {
-            (SavedDisk::Whole(copy), _) => copy,
-            (SavedDisk::Changes(changes), Backing::Delta(delta)) => {
-                return delta.has_contents_of(changes);
-            }
-            (SavedDisk::Changes(_), _) => return false,
+        let SavedDisk::Whole(copy) = saved else {
+            return false;
         };
         let same = || -> std::io::Result<bool> {
             let mut source = File::open(copy)?;
@@ -1055,7 +1052,7 @@ impl DiskImage {
     /// Whether `saved` can go back into this disk (`revert_to`), and if it
     /// can't, why: a whole copy must be the disk's size, and changes must
     /// be over this disk's image, which must have its changes in a delta
-    /// file too, one that can be written or has the same.
+    /// file too, one that can be written.
     pub fn check_saved(&self, saved: &SavedDisk) -> Result<(), String> {
         match (saved, &self.backing) {
             (SavedDisk::Whole(copy), _) => {
@@ -1073,7 +1070,7 @@ impl DiskImage {
             }
             (SavedDisk::Changes(changes), Backing::Delta(delta)) => {
                 delta.check_snapshot(changes)?;
-                match delta.writable() || delta.has_contents_of(changes) {
+                match delta.writable() {
                     true => Ok(()),
                     false => Err(format!(
                         "the state's changes of the disk ({}) can't go into {}, which can't be \
