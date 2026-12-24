@@ -4238,7 +4238,7 @@ setup's script does. To find out:
 
 1. List the set's file groups, and each file with the groups that hold
    it, with
-   [`rust-dos unpack --list`](#unpacking-installshield-installers).
+   [`rust-dos unpack --list`](#unpacking-installer-archives).
 2. In an installation of the game, find a few files of each group. The
    folder under the install folder they are in is that group's
    `FOLDER`.
