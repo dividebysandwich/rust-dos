@@ -1,0 +1,305 @@
+{
+ "cycles": 300000,
+ "start_time": "2000-04-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "cabffab937090a994b3648c5",
+     "label": "settings",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "settings",
+    "ms": 1000,
+    "limit_ms": 45000
+   },
+   "shot": "setup",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 496,
+     "y": 478
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "films",
+     "timeout_ms": 40000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "films",
+    "ms": 10000,
+    "limit_ms": 99000
+   },
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00481DD6",
+     "code": "8B D8 83 FB FF 75 23 8B",
+     "label": "title",
+     "timeout_ms": 60000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "title",
+    "ms": 7000,
+    "limit_ms": 170000
+   },
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "down"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00481DD6",
+     "code": "8B D8 83 FB FF 75 23 8B",
+     "label": "level",
+     "timeout_ms": 60000
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 15000,
+    "limit_ms": 250000
+   },
+   "shot": "flyby"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 45000,
+    "limit_ms": 280000
+   },
+   "shot": "level",
+   "input": [
+    {
+     "type": "key",
+     "key": "f5"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 52000,
+    "limit_ms": 287000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 350
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 1200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 57000,
+    "limit_ms": 292000
+   },
+   "shot": "sign",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 650
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 700
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 250
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "ctrl",
+     "action": "down"
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "alt",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 66000,
+    "limit_ms": 301000
+   },
+   "shot": "climb"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 71000,
+    "limit_ms": 306000
+   },
+   "shot": "wall",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    },
+    {
+     "type": "key",
+     "key": "ctrl",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 75000,
+    "limit_ms": 310000
+   },
+   "shot": "yard",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 78000,
+    "limit_ms": 313000
+   },
+   "shot": "inventory"
+  }
+ ]
+}

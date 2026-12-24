@@ -160,7 +160,7 @@ mod counted {
     // A slice (20,000 guest instructions) of a Win32 program that draws
     // a small Gouraud-shaded, depth-tested triangle through the built-in
     // Glide over and over, on a Voodoo3 drawing on this thread: each
-    // triangle's trap, its register writes and the card's setup and
+    // triangle's trap, handing it to the card, and the card's setup and
     // rasterizing of it. `recorded` has the card record its drawing for
     // an OpenGL renderer that takes every triangle: the setup, the
     // recording and what the card keeps for the renderer, and no
@@ -344,7 +344,20 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit);
+    // 400 `dynamic_cast`s to the eighth of a class's twelve bases, as
+    // Star Wars: Force Commander casts its material at nearly every draw
+    // (`msvcrt::cxx::rt_dynamic_cast`).
+    #[library_benchmark]
+    #[bench::bases_12(rust_dos::win32::cast_bench(scratch("icount_dynamic_cast")))]
+    fn dynamic_cast(mut b: rust_dos::win32::CastBench) -> rust_dos::win32::CastBench {
+        assert_eq!(
+            black_box(rust_dos::win32::cast_bench_run(&mut b)),
+            400
+        );
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
 }
 
 #[cfg(target_os = "linux")]

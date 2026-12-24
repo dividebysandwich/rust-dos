@@ -10,9 +10,13 @@
 //! linear frame buffer has rows of 2048 pixels. The Voodoo2's command
 //! FIFO, video, init and 2D blitter registers aren't there (`absent`).
 //!
-//! From 86Box's vid_voodoo_reg.c, vid_voodoo_render.c, vid_voodoo_fb.c
-//! and vid_voodoo_banshee.c (Sarah Walker, GPLv2) and sections 5 and 8
-//! of 3dfx's Voodoo3 specification.
+//! From 86Box's vid_voodoo_reg.c, vid_voodoo_render.c, vid_voodoo_fb.c and
+//! vid_voodoo_banshee.c and sections 5 and 8 of 3dfx's Voodoo3
+//! specification.
+//!
+//! 86Box's vid_voodoo_reg.c, vid_voodoo_render.c, vid_voodoo_fb.c and
+//! vid_voodoo_banshee.c (86Box is under the GPL 2.0 or later): Copyright
+//! 2008-2020 Sarah Walker.
 
 use super::super::mirror::{BufferKey, COLOR_BUFFERS, LayoutKey};
 use super::super::raster::Stride;

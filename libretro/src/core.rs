@@ -182,6 +182,9 @@ impl Core {
         // folder of either.
         rust_dos::sc55::rom::add_search_dir(dirs.sys.clone());
         rust_dos::sc55::rom::add_search_dir(dirs.system.clone());
+        // The user's own Ultrasound software, in an ultrasnd folder.
+        rust_dos::ultrasnd::add_search_dir(dirs.sys.clone());
+        rust_dos::ultrasnd::add_search_dir(dirs.system.clone());
         if let Err(e) = fs::create_dir_all(dirs.drive_c()) {
             cb.log(RETRO_LOG_WARN, &format!("{}: {}", dirs.drive_c().display(), e));
         }
@@ -480,7 +483,7 @@ impl Core {
         }
         // The machine's notices, such as the built-in Windows starting on
         // demand, as the program's OSD shows them.
-        let machine = std::mem::take(&mut m.cpu.bus.notices);
+        let machine = rust_dos::sound::take_notices(&mut m.cpu, &m.settings.sound);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
         // A program lacks memory: once for each time the hint shows.
         // Or it uses more than there is, which is told once a session.

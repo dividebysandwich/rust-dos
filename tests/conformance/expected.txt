@@ -315,7 +315,7 @@ kernel32/path: skipped path.c:1398
 kernel32/path: skipped path.c:1550
 kernel32/path: skipped path.c:1602
 kernel32/path: skipped path.c:1661
-kernel32/profile: profile: 200 tests executed (0 marked as todo, 0 failures), 3 skipped.
+kernel32/profile: profile: 202 tests executed (0 marked as todo, 0 failures), 3 skipped.
 kernel32/profile: skipped profile.c:317
 kernel32/profile: skipped profile.c:549
 kernel32/profile: skipped profile.c:909

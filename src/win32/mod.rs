@@ -125,7 +125,10 @@ mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
-pub(crate) use wing32::stretch_blt as wing_stretch_blt;
+pub(crate) use wing32::{
+    create_halftone_palette16 as wing_create_halftone_palette, dib_section_bits,
+    info_header as wing_info_header, stretch_blt as wing_stretch_blt,
+};
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
@@ -141,6 +144,8 @@ pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
 pub use heap::churn_bench_run as heap_churn_bench_run;
 #[doc(hidden)]
 pub use gdi32::draw::{SpriteBlitBench, sprite_blit_bench, sprite_blit_bench_run};
+#[doc(hidden)]
+pub use msvcrt::cxx::{CastBench, cast_bench, cast_bench_run};
 pub use memory::{
     Kept, PageFileStatus, PagedRange, PagingCounts, page_file_status, paging_counts,
 };
@@ -789,6 +794,8 @@ pub struct Win32 {
     /// The exit code of the program DOS started, which DOS gets when the
     /// last program ends.
     exit_code: u32,
+    /// Why this session's programs ended.
+    last_words: LastWords,
     /// When the running thread's turn started, by the clock's
     /// microseconds.
     pub slice_start: u64,
@@ -808,6 +815,10 @@ pub struct Win32 {
     /// over then rather than at the BIOS's next interrupt. Worked out
     /// again after a load.
     pub(crate) turn_due: Option<u64>,
+    /// What programs wrote to DR0 to DR3 with a MOV, which Windows 98
+    /// keeps beside the threads' debug registers (`seh::pass_over`). A
+    /// state doesn't keep them: they are 0 after a load.
+    pub(crate) written_dr: [u32; 4],
     /// The emulated time and the instructions each thread has had, by its
     /// id (0 for the idle loop), and where the running one's share began
     /// (`thread::charge`). Not kept in a save state.
@@ -953,6 +964,7 @@ impl Win32 {
     /// is looked up again when it is next needed. The WebBrowser
     /// controls' frames of an older state get the keys they have now.
     pub fn after_load(&mut self) {
+        self.last_words = LastWords::default();
         self.d3d8.after_load();
         self.win16.thhook_table = 0;
         for process in &mut self.processes {
@@ -2741,17 +2753,22 @@ fn end_session(cpu: &mut Cpu) {
 }
 
 /// The session's processes are gone: the desktop, memory, files and
-/// objects go.
+/// objects go. The next session is a new start of Windows, whose keyboard
+/// and mouse are enabled, whatever EnableHardwareInput was given in this
+/// one: a game that ended with them disabled would leave the next program
+/// none.
 fn release_session(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         user32::paint::leave_desktop(cpu);
     }
+    last_words(cpu);
     if let Some(pool) = cpu.bus.win32.pool.take() {
         pool.release(&mut cpu.bus);
     }
     object::close_all_files(&mut cpu.bus);
     cpu.bus.win32.objects = object::Objects::default();
     cpu.bus.win32.sections.clear();
+    cpu.bus.win32.user.input.hardware_input = Default::default();
 }
 
 /// Take the process at `index` away: its threads end with `code`, and
@@ -2795,6 +2812,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     // Its memory is no longer shared with the Win16 process's, and its
     // task there ends (flat thunks).
     let pid = cpu.bus.win32.processes[index].id;
+    // Its views' files are written while they, and the windows 16-bit
+    // code has on them, are there.
+    kernel32::process_ending(cpu, pid);
     crate::win16::flat::process_ending(cpu, pid);
     if pid == cpu.bus.win32.win16.pid {
         crate::win16::dos::free_pdbs(cpu);
@@ -2936,6 +2956,17 @@ pub fn peek_paged(cpu: &Cpu, lin: u32, data: &mut [u8]) -> Option<()> {
 /// `kept_page` first.
 pub fn poke_paged(cpu: &mut Cpu, lin: u32, data: &[u8]) -> Option<()> {
     debugger_tables(cpu)?.write(&mut cpu.bus, lin, data)
+}
+
+/// The debugger wrote the present page at `lin`: if it is a view's, its
+/// file gets the page as when the program writes there.
+pub fn poked(cpu: &mut Cpu, lin: u32) {
+    if let Some(memory) = debugger_tables(cpu) {
+        let bus = &mut cpu.bus;
+        if let Some(phys) = memory.translate(bus, lin) {
+            memory.note_written(bus, lin, phys & !(memory::PAGE - 1));
+        }
+    }
 }
 
 /// Whether the page at `lin` is one of a program's own memory, which goes
@@ -3089,7 +3120,9 @@ fn not_written_here(
 /// is about ends. If it was the last program for the GUI subsystem, a
 /// desktop with no window on it leaves the screen first
 /// (`paint::leave_bare_desktop`), so the message is on the text screen
-/// and stays there at the prompt after the program.
+/// and stays there at the prompt after the program. A return to text mode
+/// from windows or a game's own mode later clears it, and the end of the
+/// session shows it again (`last_words`).
 fn say(cpu: &mut Cpu, message: &str) {
     let win32 = &mut cpu.bus.win32;
     let mut ending = 0;
@@ -3102,9 +3135,42 @@ fn say(cpu: &mut Cpu, message: &str) {
     }
     let mut bytes = crate::dosstr::to_bytes(message);
     bytes.extend_from_slice(b"\r\n");
-    let _ = dos(cpu, |cpu| {
-        crate::interrupts::int21::write_handle(cpu, 2, &bytes)
+    let on_screen = dos(cpu, |cpu| {
+        let on_screen = crate::interrupts::int21::on_screen(cpu, 2);
+        let _ = crate::interrupts::int21::write_handle(cpu, 2, &bytes);
+        on_screen
     });
+    if on_screen {
+        cpu.bus.win32.last_words.shown.push(bytes);
+    }
+}
+
+/// What `say` wrote on the screen in this session, a line each. No state
+/// has it: after a load, only what comes from then on is shown again.
+#[derive(Clone, Debug, Default)]
+struct LastWords {
+    /// What no return to text mode has cleared since.
+    shown: Vec<Vec<u8>>,
+    /// What one has.
+    cleared: Vec<Vec<u8>>,
+}
+
+impl LastWords {
+    /// The text screen was set up again (`screen::set_text_mode`).
+    fn cleared(&mut self) {
+        self.cleared.append(&mut self.shown);
+    }
+}
+
+/// At the session's end, with the text screen back, show again what was
+/// cleared from it. The host's console has it already.
+fn last_words(cpu: &mut Cpu) {
+    let words = std::mem::take(&mut cpu.bus.win32.last_words);
+    let console = cpu.host_console.take();
+    for line in words.cleared {
+        dos(cpu, |cpu| crate::video::print_console(cpu, &line));
+    }
+    cpu.host_console = console;
 }
 
 /// Run DOS's code for the program. DOS's tables are in the first
@@ -3152,6 +3218,12 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
     let win32 = &mut cpu.bus.win32;
     if win32.active() && win32.psp == psp {
         let a20 = win32.a20;
+        // What the processes wrote in views of files goes to the files
+        // while those are open.
+        let ids: Vec<u32> = win32.processes.iter().map(|p| p.id).collect();
+        for id in ids {
+            kernel32::process_ending(cpu, id);
+        }
         // The files of the Win16 tasks still running close, which DOS's
         // end of the process doesn't reach: they are in the tasks' PDBs.
         crate::win16::dos::free_pdbs(cpu);
@@ -3176,6 +3248,7 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         if cpu.bus.win32.user.desktop {
             user32::paint::leave_desktop(cpu);
         }
+        last_words(cpu);
         cpu.bus.win32.user = user32::State::default();
         cpu.bus.win32.gdi = gdi32::State::default();
         cpu.bus.win32.ole = ole32::State::default();
@@ -3398,12 +3471,14 @@ crate::state_fields!(Win32 {
     wait_due,
     turn_due,
     times,
+    written_dr,
     system_clock,
     tlb_stale,
     paging,
     older_images,
     mappings_due,
     call_counts,
+    last_words,
 });
 
 #[cfg(test)]
@@ -3490,5 +3565,18 @@ mod session_tests {
 
         assert!(!cpu.bus.win32.user.desktop);
         assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
+    }
+
+    /// A game that ends with the input disabled, such as one that crashes
+    /// in play, leaves the next program DOS starts its keyboard and mouse.
+    #[test]
+    fn the_next_session_starts_with_the_input_enabled() {
+        use crate::win32::user32::input::enable_hardware_input;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(enable_hardware_input(&mut cpu, 0), 1);
+
+        release_session(&mut cpu);
+
+        assert_eq!(enable_hardware_input(&mut cpu, 1), 1);
     }
 }

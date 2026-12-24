@@ -2179,7 +2179,9 @@ fn japanese_glyphs(key: Key, face: usize, s: &japanese::Size, outline: Option<&T
         average: 0,
         max: 0,
     };
-    let drawn = outline.filter(|_| s.height >= 4).map(|t| t.draw_condensed(&m, char));
+    let drawn = outline
+        .filter(|_| s.height >= 4)
+        .map(|t| t.draw_condensed(&m, char, |b| advance(b) - bold));
     if let Some(drawn) = drawn.filter(|d| !d.iter().any(|d| d.clipped)) {
         let glyphs = (0..=255u8)
             .zip(drawn)
@@ -2187,7 +2189,7 @@ fn japanese_glyphs(key: Key, face: usize, s: &japanese::Size, outline: Option<&T
                 rows: d.rows,
                 stride: d.stride,
                 advance: advance(b),
-                offset: d.offset + (advance(b) - d.advance).div_euclid(2),
+                offset: d.offset,
             })
             .collect();
         return Glyphs {
@@ -2508,7 +2510,7 @@ fn realize_with(
         return realize_truetype(log, sys, f, device_height, device_width, outline);
     }
     if let Sets::Japanese(i) = face.charset {
-        return realize_japanese(log, sys, i, (device_height, device_width), outline);
+        return realize_japanese(log, sys, i, (device_height, device_width));
     }
     let (cell, internal) = match device_height {
         0 => (face.cell, (face.cell + 3) / 6),
@@ -2758,14 +2760,15 @@ fn realize_japanese(
     sys: &System,
     i: usize,
     (height, width): (i32, i32),
-    outline: &mut OutlineOf,
 ) -> Realized {
     let face = &japanese::FACES[i];
     let s = japanese::size(i, height, width);
     let weight = if log.weight == 0 { 400 } else { log.weight };
     let bold = weight >= 600;
     let page = sys.code_page(nls::SHIFTJIS_CHARSET);
-    let latin = outline(face.latin);
+    // Liberation's on every machine: the thin strokes of a real Courier New
+    // don't bear the narrowing, and the "0" lost its corners there.
+    let latin = outlines::liberation(face.latin);
     let id = latin.as_ref().map_or(0, |o| o.id);
     let key = Key {
         page: page.number() as u16,
@@ -6198,6 +6201,70 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A "0" of the narrowed Japanese faces has the same corners left and
+    /// right. One whose left side fell between two columns looked like a
+    /// "D", as in The Tower's money. Letters and digits leave the last
+    /// column of their advance free, so they don't touch the next one, and
+    /// "_" and the overline (7Eh) fill theirs, so a row of them is a line.
+    #[test]
+    fn a_zero_of_the_japanese_faces_is_round_on_both_sides() {
+        // MS P Mincho's Latin letters aren't narrowed.
+        for (i, face) in japanese::FACES.iter().enumerate().take(4) {
+            for h in 10..=20 {
+                let log = logfont(-h, 0, 400, DEFAULT_CHARSET, 0, face.name);
+                let f = super::realize(&Log::of(&log), &japanese(), -h, 0);
+                let lit: Vec<(i32, i32)> = f.glyph(b'0').lit().collect();
+                let columns = lit.iter().map(|p| p.0);
+                let (left, right) = (columns.clone().min().unwrap(), columns.max().unwrap());
+                let top = lit.iter().map(|p| p.1).min().unwrap();
+                let first = lit.iter().filter(|p| p.1 == top).map(|p| p.0);
+                let cut = (first.clone().min().unwrap() - left, right - first.max().unwrap());
+                assert!(cut.0 > 0 && cut.0 == cut.1, "{i} {h} {cut:?} {lit:?}");
+                for b in (b'0'..=b'9').chain(b'A'..=b'Z').chain(b'a'..=b'z') {
+                    let g = f.glyph(b);
+                    let within = |(x, _): (i32, i32)| (0..g.advance - 1).contains(&(g.offset + x));
+                    assert!(g.lit().all(within), "{i} {h} {}", b as char);
+                }
+                for b in [b'_', b'~'] {
+                    let g = f.glyph(b);
+                    let whole = (0..g.advance).all(|x| g.lit().any(|p| g.offset + p.0 == x));
+                    assert!(whole, "{i} {h} {}", b as char);
+                }
+            }
+        }
+    }
+
+    /// The Latin letters of the Japanese faces are the bundled fonts' on a
+    /// computer with Windows' own Courier New, Arial and Times New Roman
+    /// too: narrowed, that Courier New gave the "0" of The Tower's money a
+    /// corner. Here the computer's fonts are another design, from which
+    /// Arial itself is drawn.
+    #[test]
+    fn the_computers_own_fonts_leave_the_japanese_faces_as_they_are() {
+        let asked = std::cell::Cell::new(0);
+        let mut own = |style: usize| {
+            asked.set(asked.get() + 1);
+            // Times New Roman's in place of each.
+            outlines::liberation(4 + style % 4)
+        };
+        let text = b"17300DBgq_~";
+        for (i, face) in japanese::FACES.iter().enumerate() {
+            for h in [12, 13, 14, 16] {
+                let log = Log::of(&logfont(-h, 0, 400, DEFAULT_CHARSET, 0, face.name));
+                let here = realize_with(&log, &japanese(), -h, 0, &mut own);
+                let bundled = super::realize(&log, &japanese(), -h, 0);
+                for &b in text {
+                    let shape = |f: &Realized| f.glyph(b).lit().collect::<Vec<_>>();
+                    assert_eq!(shape(&here), shape(&bundled), "{i} {h} {}", b as char);
+                }
+            }
+        }
+        assert_eq!(asked.get(), 0);
+        let arial = Log::of(&logfont(-13, 0, 400, 0, 0, "Arial"));
+        realize_with(&arial, &System::WESTERN, -13, 0, &mut own);
+        assert!(asked.get() > 0);
     }
 
     /// The widths that an edit keeps give each double-byte character of a

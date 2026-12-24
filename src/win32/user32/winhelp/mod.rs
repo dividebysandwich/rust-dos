@@ -15,6 +15,10 @@
 //!
 //! C:\WINDOWS\WINHELP.EXE and WINHLP32.EXE open a help file in the same
 //! viewer, for a command line or a shortcut that names one (`program`).
+//!
+//! Wine's winhelp.c is under the LGPL 2.1 or later: Copyright 1996 Ulrich
+//! Schmid, 2002 Sylvain Petreolle, 2002, 2008 Eric Pouech, 2004 Ken
+//! Belleau, 2008 Kirill K. Smirnov.
 
 pub mod hlpfile;
 pub mod layout;
@@ -687,13 +691,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         },
         K_VERSION => match t.step {
             0 => {
-                // Windows 98 SE's Version Information box: its WinHelp's
-                // version and copyright, then the file's title.
+                // The Version Information box, laid out as Windows 98
+                // SE's, with the version its WinHelp gives, a line of our
+                // own in place of the copyright, and the file's title.
                 let (text, caption) = (t.scratch + S_TEXT, t.scratch);
                 write_str(cpu, caption, "Version Information", 32);
                 let about = format!(
-                    "Microsoft Windows Help\n4.10.1998\n\
-                     Copyright \u{A9} 1990-1995 Microsoft Corp.\n\n{}",
+                    "Windows Help\n4.10.1998\n\
+                     Part of rust-dos, free software under the GNU GPL\n\n{}",
                     title(cpu)
                 );
                 write_str(cpu, text, &about, (SCRATCH - S_TEXT) as usize);

@@ -15,6 +15,10 @@
 //! (setting the focus, finding and setting the default button) are
 //! subroutines of it: a step jumps to them with the step to go on with,
 //! which the task keeps on a small stack in its variables.
+//!
+//! Wine's dialog.c, defdlg.c and msgbox.c are under the LGPL 2.1 or later:
+//! Copyright 1993, 1994, 1996 Alexandre Julliard, Copyright 1995 Bernd
+//! Schmidt, Copyright 2004 Ivan Leo Puoti, Juan Lang.
 
 use super::message::{
     WM_ACTIVATE, WM_CHAR, WM_CHARTOITEM, WM_CLOSE, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR,
@@ -1160,6 +1164,7 @@ const SUB_RESTORE_FOCUS: u16 = 610;
 const SUB_FIND_DEF: u16 = 620;
 const SUB_SET_DEF_BUTTON: u16 = 630;
 const SUB_SET_DEF_ID: u16 = 640;
+const SUB_FOLLOW_FOCUS: u16 = 650;
 
 /// Creation's scratch space: a MSG, a class name, a title.
 const MSG_AT: u32 = 0;
@@ -1660,21 +1665,30 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 return goto(114);
             }
-            if value != 0 && (style & DS_CONTROL == 0 || style & WS_VISIBLE != 0) {
+            if value != 0 && style & DS_CONTROL == 0 {
                 // TRUE asks for the first control with WS_TABSTOP, which
                 // WM_INITDIALOG may have changed. It gets the focus as
                 // DEFDLG_SetFocus gives it, so an edit control's text
                 // starts selected, as on Windows 98. A SetFocus of the
                 // dialog procedure's own, which returns FALSE, selects
-                // nothing.
+                // nothing. In a DS_CONTROL dialog TRUE moves no focus; one
+                // that isn't a child gets it as it is activated
+                // (fixtures/probe-dialog-default-button).
                 let focus = next_tab(state, hwnd, 0, false);
                 update_info(state, hwnd, |i| i.focus = focus);
                 if focus != 0 {
                     t.set(S_CTRL, focus);
-                    return gosub(t, SUB_SET_FOCUS, 114);
+                    return gosub(t, SUB_SET_FOCUS, 113);
                 }
             }
             goto(114)
+        }
+        // A push button that TRUE gives the focus is the default one from
+        // then on, whatever the template says, and Enter presses it
+        // (fixtures/probe-dialog-default-button).
+        113 => {
+            t.set(S_NEW, t.var(S_CTRL));
+            gosub(t, SUB_FOLLOW_FOCUS, 114)
         }
         114 => {
             let hwnd = t.var(V_HWND);
@@ -2031,6 +2045,14 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     if i.flags & DF_END != 0 {
                         return Next::Done(0);
                     }
+                    // A property sheet's page answers with the sheet's
+                    // (fixtures/probe-dialog-default-button, sheet.c).
+                    let page = user(cpu).window(hwnd);
+                    let page = page.filter(|w| window::is_child_style(w.style));
+                    let parent = page.map_or(0, |w| w.parent);
+                    if crate::win32::comctl32::propsheet::is_sheet(cpu, parent) {
+                        return send(cpu, parent, DM_GETDEFID, 0, 0, 399);
+                    }
                     if i.result != 0 {
                         return Next::Done(make_long(i.result as i32, DC_HASDEFID as i32));
                     }
@@ -2307,6 +2329,73 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(633)
         }
+        // The default look goes to S_NEW, which has the focus, if it is a
+        // push button: every control loses the look first. With another
+        // control, or a button that had the look already, the dialog's
+        // default button has it. In a Windows 3.x program nothing loses
+        // the look to a button that is the dialog's own. The messages are
+        // Windows 98 SE's.
+        650 => send(cpu, t.var(S_NEW), WM_GETDLGCODE, 0, 0, 651),
+        651 => {
+            t.set(S_CODE, value);
+            let own = parent_of(user(cpu), t.var(S_NEW)) == hwnd;
+            if own && window::thread_expects_win3(cpu, hwnd) {
+                return goto(if value & DLGC_UNDEFPUSHBUTTON != 0 {
+                    654
+                } else {
+                    658
+                });
+            }
+            if value & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) == 0 {
+                return goto(655);
+            }
+            let mut list = Vec::new();
+            dialog_controls(user(cpu), hwnd, &mut list);
+            // From the focused control around to it.
+            let new = t.var(S_NEW);
+            let at = list.iter().position(|&w| w == new).unwrap_or(0);
+            list.rotate_left(at);
+            set_list(t, &list);
+            t.set(S_I, 0);
+            goto(652)
+        }
+        652 => match list_at(t, t.var(S_I)) {
+            Some(c) => send(cpu, c, WM_GETDLGCODE, 0, 0, 653),
+            None => goto(654),
+        },
+        653 => {
+            let c = t.var(LIST + t.var(S_I) as usize);
+            t.set(S_I, t.var(S_I) + 1);
+            if value & DLGC_DEFPUSHBUTTON != 0 {
+                return send(cpu, c, BM_SETSTYLE, BS_PUSHBUTTON, TRUE, 652);
+            }
+            goto(652)
+        }
+        654 => {
+            if t.var(S_CODE) & DLGC_UNDEFPUSHBUTTON != 0 {
+                return send(cpu, t.var(S_NEW), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 658);
+            }
+            goto(655)
+        }
+        655 => send(cpu, hwnd, DM_GETDEFID, 0, 0, 656),
+        656 => {
+            if value >> 16 == DC_HASDEFID {
+                let def = dlg_item(user(cpu), hwnd, value & 0xFFFF);
+                if def != 0 {
+                    t.set(S_NEW, def);
+                    return send(cpu, def, WM_GETDLGCODE, 0, 0, 657);
+                }
+            }
+            goto(658)
+        }
+        657 => {
+            const PUSH: u32 = DLGC_BUTTON | DLGC_UNDEFPUSHBUTTON;
+            if value & PUSH == PUSH {
+                return send(cpu, t.var(S_NEW), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 658);
+            }
+            goto(658)
+        }
+        658 => ret(t),
         _ => ret(t),
     }
 }
@@ -2554,7 +2643,12 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         520 => {
             if value >> 16 == DC_HASDEFID {
-                let def = dlg_item(user(cpu), dlg, value & 0xFFFF);
+                // It can be on a property sheet's page.
+                let id = value & 0xFFFF;
+                let def = match crate::win32::comctl32::propsheet::is_sheet(cpu, dlg) {
+                    true => id_to_hwnd(user(cpu), dlg, id),
+                    false => dlg_item(user(cpu), dlg, id),
+                };
                 if def != 0 {
                     t.set(I_NEXT, def);
                     return send(cpu, def, WM_GETDLGCODE, 0, 0, 521);
@@ -3090,12 +3184,22 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The first control of `dlg` with WS_TABSTOP that can take the focus, or
 /// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
-/// the first control there, as Windows 98 SE does (#3862). The property
-/// sheet takes a wizard page's focus from this, so a page with no tab
-/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
-/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+/// the first control there, as Windows 98 SE does (#3862), where a property
+/// sheet gives another control the focus (`propsheet::page_focus`).
 pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
     next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
+}
+
+/// The id of the default button that DM_SETDEFID gave `dlg`, or 0.
+pub fn default_id(cpu: &mut Cpu, dlg: u32) -> u32 {
+    info(user(cpu), dlg).map_or(0, |i| i.result)
+}
+
+/// `dialog_controls`, for the property sheet.
+pub fn controls(cpu: &mut Cpu, dlg: u32) -> Vec<u32> {
+    let mut list = Vec::new();
+    dialog_controls(user(cpu), dlg, &mut list);
+    list
 }
 
 /// GetNextDlgGroupItem(hwnd, control, previous).

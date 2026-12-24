@@ -260,7 +260,7 @@ impl ConfigUi {
                 &[][..],
             ),
             Pick::SoundFont => (
-                "Pick a SoundFont (.sf2)",
+                "Pick a SoundFont (.sf2, .sf3)",
                 self.settings.sound.soundfont.as_deref().map(|p| p.display().to_string()).unwrap_or_default(),
                 false,
                 SOUNDFONTS,

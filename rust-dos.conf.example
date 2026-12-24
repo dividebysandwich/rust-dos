@@ -432,7 +432,8 @@
 # (as on an SB Pro 2 or SB16), opl2 (AdLib, SB 2.0) or dualopl2 (the first
 # SB Pro's two OPL2s, left and right).
 #opl=auto
-# A General MIDI SoundFont (.sf2) for music sent to the MPU-401 at 330h.
+# A General MIDI SoundFont (.sf2, or compressed .sf3) for music sent to
+# the MPU-401 at 330h.
 #soundfont=~/soundfonts/GeneralUser.sf2
 # The Gravis Ultrasound: true (the default) or false. Programs learn its
 # settings from the ULTRASND and ULTRADIR environment variables, which
@@ -442,9 +443,10 @@
 #gusbase=240
 #gusirq=5
 #gusdma=3
-# The drive (D to Y) with the Gravis MIDI patches built into rust-dos, in
-# \ULTRASND, read-only. It is there when the Ultrasound is. none leaves it
-# out, to use patches of your own in ultradir.
+# The drive (D to Y) with the Gravis MIDI patches in \ULTRASND, read-only:
+# your own in the folder ultrasnd beside this file's default location,
+# else those built into rust-dos. It is there when the Ultrasound is. none
+# leaves it out, to use patches in ultradir.
 #gusdrive=X
 # The DOS directory with the Ultrasound software and its MIDI patches.
 # The default is \ULTRASND on gusdrive, or C:\ULTRASND with gusdrive=none.

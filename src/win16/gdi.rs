@@ -146,7 +146,7 @@ static APIS: &[Api16] = &[
     rust("GetDCOrg", 79, "w", get_dc_org),
     win32("GetDeviceCaps", 80, "ws", G, "GetDeviceCaps", b'w'),
     win32("GetMapMode", 81, "w", G, "GetMapMode", b'w'),
-    rust("GetObject", 82, "wsp", get_object),
+    rust("GetObject", 82, "wsS", get_object),
     win32("GetPixel", 83, "wss", G, "GetPixel", b'w'),
     win32("GetPolyFillMode", 84, "w", G, "GetPolyFillMode", b'w'),
     win32("GetROP2", 85, "w", G, "GetROP2", b'w'),
@@ -426,6 +426,14 @@ static APIS: &[Api16] = &[
     rust("GetCharABCWidths", 307, "wwwp", get_char_abc_widths),
     rust("GetGlyphOutline", 309, "wwwplpp", get_glyph_outline),
     rust("GetKerningPairs", 332, "wwp", get_kerning_pairs),
+    win32(
+        "CreateHalftonePalette",
+        529,
+        "w",
+        G,
+        "CreateHalftonePalette",
+        b'w',
+    ),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -481,7 +489,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32]) -> Option<u32> {
             let y = super::read_32(cpu, d(1) + 4);
             Some(x & 0xFFFF | y << 16)
         }
-        P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3))),
+        P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3), d(4))),
         // GetFontData copied nothing, or failed.
         P_NO_DATA => Some(if value == u32::MAX { value } else { 0 }),
         P_TEXTMETRIC => {
@@ -792,21 +800,41 @@ fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetObject: GDI32's into 128 bytes, then the structure it wrote (told
-/// by its size) as the 16-bit one.
+/// by its size) as the 16-bit one. A bitmap's fills the size the program
+/// gives, so a negative one, or one past the end of the buffer's segment,
+/// ends the program (Windows 98 SE, fixtures/probe-win16-dib-object,
+/// which tries a monochrome bitmap and doesn't show that it is by a
+/// general protection fault, as here). Those sizes aren't measured for
+/// the other objects, which get their structure alone.
 fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let to = super::linear(cpu, args[2]);
+    let room = super::segment_room(cpu, args[2]);
+    let past = (args[1] as i32) < 0 || args[1] > room;
+    if past && to != 0 && crate::win32::gdi32::gdi(cpu).bitmap(args[0]).is_some() {
+        let ctx = crate::dpmi::Context::of(cpu);
+        super::task::fault(cpu, 13, Some(0), ctx);
+        return None;
+    }
+    let max = args[1].min(room);
     let buf = thunk::scratch32(cpu, 128);
     go_at(
         cpu,
         buf,
         "GetObjectA",
         &[args[0], 128, buf],
-        vec![P_OBJECT, buf, args[2], args[1].min(0x1000)],
+        vec![P_OBJECT, buf, to, max, args[0]],
     )
 }
 
-/// GDI32's GetObject wrote `size` bytes at `buf`: as the 16-bit structure
-/// at `to` (null for its size), `max` bytes of it at most. How many.
-fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32) -> u32 {
+/// GDI32's GetObject wrote `size` bytes for the object `handle` at `buf`:
+/// as the 16-bit structure at `to`, `max` bytes of it at most. How many:
+/// 0 without a buffer, and for a bitmap `max` when the structure is
+/// shorter, with zeros after it (Windows 98 SE,
+/// fixtures/probe-win16-dib-object).
+fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) -> u32 {
+    if to == 0 {
+        return 0;
+    }
     let mut b = Vec::new();
     match size {
         // LOGPEN.
@@ -824,29 +852,46 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32) -> u32 {
         }
         // BITMAP: the bits' pointer isn't one 16-bit code can use.
         24 => {
-            for i in 0..4 {
-                b.extend_from_slice(&(r32(cpu, buf + 4 * i) as u16).to_le_bytes());
-            }
-            let planes = super::peek(cpu, buf + 16, 4).unwrap_or(vec![0; 4]);
-            b.extend_from_slice(&[planes[0], planes[2]]);
-            b.extend_from_slice(&0u32.to_le_bytes());
+            b = bitmap16(cpu, buf, 0);
+            b.resize(b.len().max(max as usize), 0);
         }
-        // LOGFONTA.
-        60 => {
-            if to == 0 {
-                return 50;
+        // DIBSECTION, as Windows 98 SE gives it: the 16-bit BITMAP with
+        // the 16:16 pointer to the bits, the BITMAPINFOHEADER, the masks
+        // of a BI_BITFIELDS one, and zeros.
+        84 => {
+            const BI_BITFIELDS: u32 = 3;
+            let bits = super::misc::wing_bits(cpu, handle);
+            b = bitmap16(cpu, buf, bits);
+            b.extend(super::peek(cpu, buf + 24, 40).unwrap_or(vec![0; 40]));
+            if r32(cpu, buf + 24 + 16) == BI_BITFIELDS {
+                b.extend(super::peek(cpu, buf + 64, 12).unwrap_or(vec![0; 12]));
             }
-            return log_font16(cpu, buf, to, max);
+            b.resize(b.len().max(max as usize), 0);
+        }
+        // LOGFONTA, to the end of its face name.
+        60 => {
+            let face = super::peek(cpu, buf + 28, 32).unwrap_or_default();
+            let len = face.iter().position(|&c| c == 0).unwrap_or(31) as u32;
+            return log_font16(cpu, buf, to, max.min(18 + len + 1));
         }
         // A palette's count of entries, and the rest as they are.
         _ => {
             b = super::peek(cpu, buf, size.min(128) as usize).unwrap_or_default();
         }
     }
-    if to == 0 {
-        return b.len() as u32;
-    }
     write_max(cpu, to, &b, max)
+}
+
+/// The 32-bit BITMAP at `buf` as a 16-bit one, with `bits` for its bits.
+fn bitmap16(cpu: &mut Cpu, buf: u32, bits: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    for i in 0..4 {
+        b.extend_from_slice(&(r32(cpu, buf + 4 * i) as u16).to_le_bytes());
+    }
+    let planes = super::peek(cpu, buf + 16, 4).unwrap_or(vec![0; 4]);
+    b.extend_from_slice(&[planes[0], planes[2]]);
+    b.extend_from_slice(&bits.to_le_bytes());
+    b
 }
 
 /// GetBitmapBits's and SetBitmapBits's count as GDI32's take it: a

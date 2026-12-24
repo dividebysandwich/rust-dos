@@ -153,6 +153,13 @@ pub(crate) fn write_handle(cpu: &mut Cpu, handle: u16, data: &[u8]) -> Result<u1
     write_open_file(cpu, handle, sft, data)
 }
 
+/// Whether what goes to `handle` shows on the machine's screen: its file
+/// is CON, and no redirection of the shell's takes the output.
+pub(crate) fn on_screen(cpu: &mut Cpu, handle: u16) -> bool {
+    let device = file_of(cpu, handle).and_then(|sft| cpu.bus.disk.handle_device(sft));
+    device == Some(CharDevice::Con) && cpu.stdout_capture.is_none()
+}
+
 /// Read up to `count` bytes of the open file `sft` (AH=3Fh on a file),
 /// charging the drive for them. Kernel32's ReadFile and the C runtime's
 /// reads go so to the files they opened, so that `cycles=auto` sees a
@@ -1732,6 +1739,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 dos_data::write_cds(&mut cpu.bus, drive);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
             } else {
+                crate::ultrasnd::looked_for(cpu, &path);
                 cpu.set_cpu_flag(CpuFlags::CF, true);
                 cpu.set_ax(0x03); // Path not found
             }
@@ -1792,6 +1800,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         _ => Asked::Write,
                     };
                     file_trouble::failed(cpu, asked, &filename, code as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
             }
@@ -1965,6 +1974,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     Err(code) => {
                         // DOS/4GW looks for a DLL along the PATH so.
                         crate::voodoo::overlay::looked_for(cpu, &filename);
+                        crate::ultrasnd::looked_for(cpu, &filename);
                         cpu.set_ax(code as u16);
                         cpu.set_cpu_flag(CpuFlags::CF, true);
                     }
@@ -2457,6 +2467,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                             "[DOS] FindFirst/Next Failed: Pattern='{search_pattern}' Index={index} Error={code:02X}"
                         )
                     });
+                    if ah == 0x4E {
+                        crate::ultrasnd::looked_for(cpu, &search_pattern);
+                    }
                     cpu.set_reg16(Register::AX, code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
@@ -2954,6 +2967,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         _ => Asked::Write,
                     };
                     file_trouble::failed(cpu, asked, &filename, e as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     set_result(cpu, Err(e));
                 }
             }

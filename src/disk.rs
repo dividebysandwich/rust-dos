@@ -33,7 +33,7 @@ use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
 pub(crate) use state::{FilesOnDiscs, SavedDisc, SavedImage};
-use host_dir::{DirCount, HostDirCache, SearchKey};
+use host_dir::{DirCount, HostDirCache, HostStats, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
@@ -843,8 +843,10 @@ fn empty_created(open: &OpenFile) {
 
 /// What an open handle reads and writes.
 enum OpenData {
-    /// A host file, and its host path when it was opened for writing:
-    /// writes drop the searches of its folder (`HostDirCache::touched`).
+    /// A host file, and its host path when it was opened for writing, by
+    /// which writes tell the searches of its folder that it changed
+    /// (`HostDirCache::touched`). A rename by the guest moves the path
+    /// along (`written_files_moved`).
     Host(HostFile, Option<PathBuf>),
     /// A file held in memory, and the position, which the handles
     /// duplicated from this one share.

@@ -883,6 +883,12 @@ impl Host for MainHost<'_, '_> {
         save_config(self.cpu, self.saved, settings)
     }
 
+    fn settings_chosen(&mut self, keys: &[config::SettingKey]) {
+        if let Some(run) = &mut self.saved.almanac {
+            run.choose(keys);
+        }
+    }
+
     fn glide_answer(
         &mut self,
         file: rust_dos::voodoo::overlay::GlideFile,
@@ -976,6 +982,9 @@ impl Host for MainHost<'_, '_> {
             }
             None => {
                 self.saved.settings = restored.applied_to(&self.saved.settings);
+                if let Some(run) = &mut self.saved.almanac {
+                    run.own = restored.applied_to(&run.own);
+                }
                 restored.applied_to(current)
             }
         };

@@ -300,8 +300,10 @@ impl Osd {
         }
         // A line too long for the picture goes on under itself.
         let mut lines = Vec::new();
-        for (text, color) in [(title, draw::KEY), (detail, draw::TEXT)] {
-            let parts = wrap(text, width / 8 - 4, 3);
+        // The details may name a folder of the host's, and what to do with
+        // it after that: six lines in a picture 320 pixels wide.
+        for (text, color, most) in [(title, draw::KEY, 3), (detail, draw::TEXT, 6)] {
+            let parts = wrap(text, width / 8 - 4, most);
             lines.extend(parts.into_iter().map(|part| (part, color)));
         }
         let rows = lines.len();
@@ -492,6 +494,9 @@ mod tests {
                 .expect("drawn")
         };
         assert_eq!(top("Short") - top(&"word ".repeat(12)), 8);
+        // Five lines: the end of the message about the Ultrasound's
+        // patches, which has a folder's path in the middle, was cut off.
+        assert_eq!(top("Short") - top(&"word ".repeat(35)), 4 * 8);
     }
 
     #[test]

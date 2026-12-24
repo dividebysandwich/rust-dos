@@ -805,10 +805,12 @@ settings players found best for it. The almanac knows the program by
 its file's name, size and checksums, the only things sent. Settings a
 moderator blessed win over those most reports chose. The program then
 starts with them, and once it has ended your own settings come back.
-Programs the almanac doesn't know start with your settings. The wait
-lasts ten seconds at most, and **Esc** ends it at once. A game launched
-from its profile on the Games page keeps the profile's settings.
-**Off** (the default) never asks.
+**F2** meanwhile saves your own, with what you changed since the program
+started. To keep the almanac's, pick the game in *Fetch settings from
+Almanac*, then press **F2**. Programs the almanac doesn't know start with
+your settings. The wait lasts ten seconds at most, and **Esc** ends it at
+once. A game launched from its profile on the Games page keeps the
+profile's settings. **Off** (the default) never asks.
 
 Only the emulated machine's settings come from the almanac: the CPU,
 memory, sound cards and the like, never drives, commands or paths.

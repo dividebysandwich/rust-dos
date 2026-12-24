@@ -33,6 +33,9 @@ pub(crate) struct Saved {
     pub(crate) foreign: bool,
     pub(crate) settings: Settings,
     pub(crate) drives: BTreeMap<u8, MountSpec>,
+    /// While a program plays with the almanac's settings, the user's own,
+    /// which saving writes to.
+    pub(crate) almanac: Option<rust_dos::almanac::Run>,
 }
 
 impl Saved {
@@ -176,9 +179,14 @@ pub(crate) fn save_config(cpu: &mut Cpu, saved: &mut Saved, settings: &Settings)
     };
     let changes = drive_changes(cpu, saved);
     let home = rust_dos::hostdirs::home_dir();
-    config::save(&path, &saved.settings, settings, &changes, home.as_deref(), config::Saving::All)?;
+    let run = saved.almanac.as_ref();
+    let own = run.map_or_else(|| settings.clone(), |r| r.to_save(settings, home.as_deref()));
+    config::save(&path, &saved.settings, &own, &changes, home.as_deref(), config::Saving::All)?;
     cpu.bus.log_string(&format!("[CONFIG] Saved the settings to {}", path.display()));
-    saved.settings = settings.clone();
+    if let Some(run) = &mut saved.almanac {
+        run.saved(settings, home.as_deref());
+    }
+    saved.settings = own;
     saved.drives = mounted_drives(cpu);
     Ok(())
 }
