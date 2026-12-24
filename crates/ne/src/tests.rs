@@ -220,6 +220,31 @@ fn nonresident_names_end_where_the_header_says() {
     assert_eq!(cut(4), shorter, "a part of the last name");
 }
 
+/// As Windows 98 SE loads such a module, without any of the names
+/// (fixtures/probe-ne-names).
+#[test]
+fn nonresident_names_past_the_end_of_the_file_are_not_read() {
+    let file = sample();
+    let ne = ne_offset(&file).unwrap();
+    let at = u32::from_le_bytes(file[ne + 0x2C..ne + 0x30].try_into().unwrap());
+    let to_end = file.len() - at as usize;
+    let names = |at: u32, size: usize| {
+        let mut file = file.clone();
+        file[ne + 0x20..ne + 0x22].copy_from_slice(&(size as u16).to_le_bytes());
+        file[ne + 0x2C..ne + 0x30].copy_from_slice(&at.to_le_bytes());
+        Module::parse(&file).unwrap().nonresident_names
+    };
+    assert!(
+        !names(at, to_end).is_empty(),
+        "a table that ends with the file"
+    );
+    assert!(names(at, to_end + 1).is_empty(), "a byte past the end");
+    assert!(
+        names(file.len() as u32 + 4096, 8).is_empty(),
+        "all past the end"
+    );
+}
+
 #[test]
 fn many_entry_points_split_into_bundles() {
     let mut b = Builder::new("big", LIBMODULE | SINGLEDATA);

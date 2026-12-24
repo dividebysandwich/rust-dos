@@ -476,11 +476,11 @@ impl Module {
         let nonresident_names = if nonres_off == 0 || nonres_len == 0 {
             Vec::new()
         } else {
-            let end = nonres_off + nonres_len;
-            let table = file
-                .get(nonres_off..end)
-                .ok_or(Error::Truncated("non-resident names"))?;
-            nonresident_names(table)
+            // Windows 98 SE loads a module whose table isn't wholly in the
+            // file, and finds none of its names, not even one that is whole
+            // (fixtures/probe-ne-names).
+            file.get(nonres_off..nonres_off + nonres_len)
+                .map_or_else(Vec::new, nonresident_names)
         };
 
         let entry_table = file

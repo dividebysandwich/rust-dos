@@ -7,11 +7,13 @@ probe records what Windows 98 SE does with such modules.
 
 ## The program
 
-`cut.py` makes eight variants of `nresdll.dll`, which has one function,
+`cut.py` makes ten variants of `nresdll.dll`, which has one function,
 NONRES, in the table. Each variant has its table at the end of the file.
 Two tables are whole, and one of these has a second name, JUNK. The
-header's size cuts the other six in different places, and in five of them
-other bytes follow the cut, with JUNK among them in four.
+header's size cuts six in different places, and in five of them other
+bytes follow the cut, with JUNK among them in four. The header puts the
+last two past the end of the file: one with a size 40 bytes too large,
+and one with an offset 4096 bytes past the end.
 
 JUNK has NONRES's ordinal, so GetProcAddress finds it wherever Windows
 reads the name, as the whole table with JUNK shows. Where the size cuts
@@ -31,9 +33,10 @@ and writes the results to `C:\PRB\NRESPRB.TXT`.
   `tools/guest_probe.py`: `results-win98se-86box.txt`.
 - **rust-dos** on the built-in Windows: main at f240a1ec0
   (`results-rust-dos-main.txt`) and the pull request's branch at
-  315e2ae81 (`results-rust-dos-branch.txt`).
+  315e2ae81 (`results-rust-dos-branch.txt`). Both runs are from before
+  the two variants past the end of the file were added.
 
-With a `--put` for each of the eight DLLs, as for `WHOLE.DLL`:
+With a `--put` for each of the ten DLLs, as for `WHOLE.DLL`:
 
 ```
 rust-dos-lock shared --name guest-probe-ne-names -- \
@@ -55,6 +58,8 @@ rust-dos-lock shared --name guest-probe-ne-names -- \
   byte and not the 1 that follows in the file.
 - A last name that is cut, or that has no byte of its ordinal, isn't
   found.
+- Where the table runs past the end of the file, no name is found, not
+  even NONRES in the variant that has it whole in the file.
 
-The branch gives the same results. Main refuses the six variants whose
-table is cut.
+In the first eight variants, the branch gives the same results, and main
+refuses the six whose table is cut.

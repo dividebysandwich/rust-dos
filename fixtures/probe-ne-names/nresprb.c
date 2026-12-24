@@ -38,6 +38,8 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR line, int show)
     look("cut before the last ordinal", "C:\\PRB\\NOORD.DLL");
     look("cut in the last name", "C:\\PRB\\NAME.DLL");
     look("no empty name, at the end of the file", "C:\\PRB\\FILEEND.DLL");
+    look("the size runs past the file", "C:\\PRB\\PASTEND.DLL");
+    look("the table starts past the file", "C:\\PRB\\OFFEND.DLL");
     put("done");
     _lclose(out);
     return 0;

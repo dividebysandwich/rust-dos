@@ -33,9 +33,15 @@ for name, kept, after in [
     ("NOORD", bare[:-2], bare[-2:] + junk),
     ("NAME", bare[:-4], bare[-4:] + junk),
     ("FILEEND", bare, b""),
+    ("PASTEND", bare, b""),
+    ("OFFEND", bare, b""),
 ]:
     file = bytearray(dll)
     struct.pack_into("<H", file, ne + 0x20, len(kept))
     struct.pack_into("<I", file, ne + 0x2C, len(file))
+    if name == "PASTEND":
+        struct.pack_into("<H", file, ne + 0x20, len(kept) + 40)
+    if name == "OFFEND":
+        struct.pack_into("<I", file, ne + 0x2C, len(file) + 4096)
     with open(f"{folder}/{name}.DLL", "wb") as f:
         f.write(file + kept + after)
