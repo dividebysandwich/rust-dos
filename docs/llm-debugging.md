@@ -2430,6 +2430,14 @@ trial after the shortest wait ends the limit and goes back to that
 speed. Otherwise the limit rises halfway to the speed that fell, and
 ends once it reaches the top of the search.
 
+A limit also ends, with no trial, once the estimate of the host's speed
+has read four times the limit for four measurements in a row, and, where a
+measurement set the limit, twice the estimate from then too. In a load,
+twice the limit is enough. A measurement counts as a load's if it drew no
+frames and the program moved 256 KB a second or more on its drives within
+the last 4 s. One of those that falls behind at under half the estimate
+sets or lowers no limit, unless the one before it lagged too.
+
 `/api/stats` → `auto.limits` counts the limits set where none was,
 `auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
 the trials that failed. In the trace, each measurement's line ends with
