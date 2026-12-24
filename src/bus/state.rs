@@ -30,12 +30,13 @@ const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
+const OPEN_DISC_VERSION: u16 = 1;
 const VOODOO_VERSION: u16 = 1;
 const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 232;
+const WIN32_VERSION: u16 = 233;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -149,15 +150,16 @@ const WIN32_VERSION: u16 = 232;
 /// threads turned the input method off is missing through 228
 /// (`user32::ime::IME_SAVED`). A rich edit's character formats are missing
 /// through 229 (`edit::rich::FORMATS_SAVED`). Whether a multimedia thread
-/// is in a timer's function is missing through 230. The order of the
-/// threads that wait for a critical section is missing through 231
-/// (`thread::PLACE_SAVED`).
+/// is in a timer's function is missing through 230. The buffer that a
+/// DirectDraw flip still to show takes off the screen is missing through 231
+/// (`ddraw::display::LEAVING_SAVED`). The order of the threads that wait
+/// for a critical section is missing through 232 (`thread::PLACE_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 93] = [
+const WIN32_LOADS: [u16; 94] = [
     136,
     137,
     138,
@@ -250,6 +252,7 @@ const WIN32_LOADS: [u16; 93] = [
     229,
     230,
     231,
+    232,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -603,6 +606,13 @@ impl Bus {
         let aliases = disk.saved_aliases();
         if !aliases.is_empty() {
             w.section(b"ALIA", ALIAS_VERSION, |w| aliases.save(w));
+        }
+        // The discs of open files that aren't in their drives, only with
+        // any, so other states are as they were. Before the drives, whose
+        // open files need them.
+        let discs = disk.saved_discs();
+        if !discs.is_empty() {
+            w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
         }
         w.section(b"DOS ", DOS_VERSION, |w| {
             save_all!(w; xms, mouse, mscdex, disk_io);
@@ -1117,6 +1127,12 @@ impl Bus {
             let mut aliases = Vec::new();
             aliases.load(&mut r.section(b"ALIA", ALIAS_VERSION)?)?;
             disk.aliases_from_state = Some(aliases);
+        }
+        disk.discs_from_state = None;
+        if r.next_is(b"ODSC") {
+            let mut discs = Vec::new();
+            discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
+            disk.discs_from_state = Some(discs);
         }
         // The drives before the sound: the CD playing is in one.
         let mut section = r.section(b"DOS ", DOS_VERSION)?;
@@ -1677,7 +1693,8 @@ mod tests {
         (229, 0x4694_93B8_040E_9988), // the threads without an input method
         (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
         (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
-        (232, 0xC8A0_BB10_7DC8_6368), // the order of the threads waiting for a critical section
+        (232, 0xA297_0BB8_A398_08A9), // the buffer a flip takes off the screen
+        (233, 0xB3C2_0310_2869_F664), // the order of the threads waiting for a critical section
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

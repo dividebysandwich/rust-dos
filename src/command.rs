@@ -1706,6 +1706,37 @@ mod tests {
         assert!(z_program(&cpu, "win", " hellcab").is_some());
     }
 
+    /// The host's whole drive as C:, as some players type it before they
+    /// start anything, or have it in their configuration's `[autoexec]`.
+    /// Nothing is written there.
+    #[test]
+    fn mount_makes_a_whole_host_drive_c() {
+        let dir = crate::test_dir::path("mount-whole-drive");
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::path::absolute(&dir).unwrap().ancestors().last().unwrap().to_path_buf();
+        let lines = ["MOUNT -u C".to_string(), format!("MOUNT C {}", root.display())];
+        let whole = |cpu: &Cpu| {
+            let drives = cpu.bus.disk.mounted_drives();
+            let c = drives.iter().find(|d| d.drive == DRIVE_C).unwrap();
+            let there = c.root.as_deref().unwrap();
+            assert!(!c.read_only && there.parent().is_none(), "{there:?}");
+            assert!(crate::config::is_inside(there, &dir), "{there:?}");
+        };
+        let mut typed = Cpu::new(dir.clone());
+        for line in &lines {
+            crate::exec::run_command_line(&mut typed, line);
+        }
+        whole(&typed);
+
+        let config = format!("[autoexec]\n{}\n", lines.join("\n"));
+        let mut own = Cpu::new(dir.clone());
+        own.queue_batch_lines(crate::config::parse(&config, &dir, None).autoexec);
+        while let Some(line) = own.batch.next_line(&[]) {
+            crate::exec::run_command_line(&mut own, &line.text);
+        }
+        whole(&own);
+    }
+
     #[test]
     fn win_runs_the_program_it_names() {
         assert_eq!(win_program(""), None);

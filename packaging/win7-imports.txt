@@ -215,6 +215,7 @@ kernel32.dll!RtlVirtualUnwind
 kernel32.dll!SetConsoleCtrlHandler
 kernel32.dll!SetConsoleMode
 kernel32.dll!SetConsoleTextAttribute
+kernel32.dll!SetDllDirectoryW
 kernel32.dll!SetEndOfFile
 kernel32.dll!SetEnvironmentVariableA
 kernel32.dll!SetEnvironmentVariableW

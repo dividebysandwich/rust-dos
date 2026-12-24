@@ -157,38 +157,74 @@ impl Api {
     }
 }
 
-/// The names the library goes by, in the order they are tried.
-fn library_names() -> &'static [&'static str] {
+/// Where the library is looked for without an `mt32lib` setting, in this
+/// order. By its name alone, Windows and macOS would look in the current
+/// folder too, which can be a game's, and a file there would run in
+/// rust-dos: there they are full paths. Linux looks for a name in its
+/// library folders only.
+fn libraries() -> Vec<PathBuf> {
+    // The program's own folder, or the frontend's.
+    let program = rust_dos_hostdirs::exe_dir();
     if cfg!(target_os = "windows") {
         // munt's own build names it after its major version, as the Windows
         // packages of rust-dos ship it.
-        &["mt32emu-2.dll", "mt32emu.dll", "libmt32emu-2.dll", "libmt32emu.dll"]
+        let names = ["mt32emu-2.dll", "mt32emu.dll", "libmt32emu-2.dll", "libmt32emu.dll"];
+        let system = std::env::var_os("SystemRoot").map(|dir| Path::new(&dir).join("System32"));
+        let dirs: Vec<PathBuf> = program.into_iter().chain(system).collect();
+        names.iter().flat_map(|name| dirs.iter().map(move |dir| dir.join(name))).collect()
     } else if cfg!(target_os = "macos") {
-        &[
-            "libmt32emu.dylib",
-            "libmt32emu.2.dylib",
-            "/opt/homebrew/lib/libmt32emu.dylib",
-            "/usr/local/lib/libmt32emu.dylib",
-        ]
+        // Beside the program, in its bundle, and where Homebrew (on Apple
+        // silicon and on Intel) and MacPorts put it.
+        let names = ["libmt32emu.dylib", "libmt32emu.2.dylib"];
+        let bundle = program.as_ref().and_then(|dir| Some(dir.parent()?.join("Frameworks")));
+        let package = ["/opt/homebrew/lib", "/usr/local/lib", "/opt/local/lib"];
+        let package = package.iter().map(PathBuf::from);
+        let dirs: Vec<PathBuf> = program.into_iter().chain(bundle).chain(package).collect();
+        names.iter().flat_map(|name| dirs.iter().map(move |dir| dir.join(name))).collect()
     } else {
-        &["libmt32emu.so.2", "libmt32emu.so"]
+        vec!["libmt32emu.so.2".into(), "libmt32emu.so".into()]
     }
 }
 
-/// Load libmt32emu: from `path` (`mt32lib`), or wherever the system finds
-/// it under its usual names.
-fn open_library(path: Option<&Path>) -> Result<Library, String> {
+/// Load the library at `path`. On Windows the libraries it needs come
+/// from its own folder first.
+fn load_library(path: &Path) -> Result<Library, String> {
     // SAFETY: loading runs the library's initializers, which munt's are
     // fine with.
+    #[cfg(windows)]
+    let loaded = unsafe {
+        use libloading::os::windows;
+        windows::Library::load_with_flags(path, windows::LOAD_WITH_ALTERED_SEARCH_PATH)
+    }
+    .map(Library::from);
+    // SAFETY: as above.
+    #[cfg(not(windows))]
+    let loaded = unsafe { Library::new(path) };
+    loaded.map_err(load_error)
+}
+
+/// Load libmt32emu: from `path` (`mt32lib`), or from where it is
+/// installed (`libraries`).
+fn open_library(path: Option<&Path>) -> Result<Library, String> {
     if let Some(path) = path {
-        return unsafe { Library::new(path) }.map_err(|e| format!("{}: {}", path.display(), load_error(e)));
+        return load_library(path).map_err(|e| format!("{}: {}", path.display(), e));
     }
     let mut last = String::new();
-    for name in library_names() {
-        match unsafe { Library::new(*name) } {
+    // One that is there but can't be loaded is the one to tell of, if no
+    // other loads: Homebrew's for the Mac's other processor, say.
+    let mut broken = None;
+    for library in libraries() {
+        let there = library.is_absolute() && library.exists();
+        match load_library(&library) {
             Ok(lib) => return Ok(lib),
-            Err(e) => last = load_error(e),
+            Err(e) if there => {
+                broken.get_or_insert_with(|| format!("{}: {}", library.display(), e));
+            }
+            Err(e) => last = e,
         }
+    }
+    if let Some(broken) = broken {
+        return Err(broken);
     }
     Err(format!("munt's libmt32emu isn't installed ({})", last))
 }

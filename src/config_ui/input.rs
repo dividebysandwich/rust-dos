@@ -39,6 +39,9 @@ impl ConfigUi {
         if self.glide_box.is_some() {
             return self.glide_box_key(key, host);
         }
+        if self.outside_box.is_some() {
+            return self.outside_box_key(key, host);
+        }
         if key == UiKey::Overlay {
             self.overlay_key();
         } else if key == UiKey::Help {
@@ -130,6 +133,9 @@ impl ConfigUi {
         let Some((target, into)) = hit else { return };
         if self.glide_box.is_some() {
             return self.glide_box_clicked(target, host);
+        }
+        if self.outside_box.is_some() {
+            return self.outside_box_clicked(target, host);
         }
         // The offer to add what a setup installed takes its keys only: a
         // tab clicked under it would change the page its Enter selects

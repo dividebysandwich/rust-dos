@@ -446,6 +446,11 @@ fn exo_collection_launchers(collection: &str) -> Option<&'static str> {
         .map(|&(_, launchers)| launchers)
 }
 
+/// Whether `name` is one of [`EXO_COLLECTIONS`].
+pub(crate) fn is_exo_collection(name: &str) -> bool {
+    exo_collection_launchers(name).is_some()
+}
+
 /// The name of the folder or file `path`.
 fn file_name_of(path: &Path) -> Option<String> {
     Some(path.file_name()?.to_string_lossy().to_string())

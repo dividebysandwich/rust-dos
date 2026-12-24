@@ -34,7 +34,7 @@
     {
      "type": "wait_frame",
      "label": "opened",
-     "hash": "e0c6bc8b4ecf79bab19adc0f",
+     "hash": "d0d38332ef06b6da7e90a659",
      "timeout_ms": 20000
     }
    ]
@@ -51,7 +51,7 @@
     {
      "type": "wait_frame",
      "label": "chosen",
-     "hash": "bcba6f3292cb1e1fd3cf0868",
+     "hash": "bb03d95e77780c63d5771a8b",
      "timeout_ms": 20000
     }
    ],
