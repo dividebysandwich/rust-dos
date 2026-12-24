@@ -2005,7 +2005,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
 /// task ends, the others go on. CLI, STI and others that fault at level 3
 /// with IOPL 0 are the exception (`passes_over`).
 pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
-    if vector == 13 && error == Some(0) && passes_over(cpu, &mut ctx) {
+    if (vector == 6 || vector == 13 && error == Some(0)) && passes_over(cpu, &mut ctx) {
         crate::win32::system::load_context(cpu, &ctx);
         return;
     }
@@ -2051,13 +2051,16 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
 /// programs too. The VMM keeps a virtual interrupt flag for the
 /// protected-mode code of the system VM. There is none here: the hardware
 /// interrupts go on to the real-mode handlers between a task's CLI and
-/// STI, where Windows would hold them back.
+/// STI, where Windows would hold them back. The code can be a 32-bit DLL's
+/// that the task calls (thunk.rs).
 fn passes_over(cpu: &mut Cpu, ctx: &mut Context) -> bool {
     use crate::win32::seh::{LONGEST, pass_over};
-    let Some((base, _, attr)) = super::task_code(cpu, ctx) else {
-        return false;
+    let flat = ctx.seg[Seg::CS as usize] == crate::win32::system::CODE3;
+    let (base, big) = match super::task_code(cpu, ctx) {
+        Some((base, _, attr)) => (base, attr & crate::cpu::ATTR_DB != 0),
+        None if flat => (0, true),
+        None => return false,
     };
-    let big = attr & crate::cpu::ATTR_DB != 0;
     let eip = if big { ctx.eip } else { ctx.eip & 0xFFFF };
     let at = base.wrapping_add(eip);
     let here = LONGEST.min(0x1000 - (at as usize & 0xFFF));

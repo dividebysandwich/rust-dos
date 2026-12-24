@@ -34,15 +34,16 @@ Windows 98 SE's logs in 86Box, on a Pentium II.
 
 ## Results
 
-The program goes on after each of these, with no exception, whatever
-prefixes it has:
+The program goes on after each of these, with no exception. A segment, an
+operand size or a REP before some of them doesn't change that:
 
 - **Moves from CR0 to CR7** leave the program's register as it was. It
   doesn't get the control register's value.
-- **Moves to CR0, CR2, CR3 and CR4** change nothing. After writes to CR0
+- **Moves to CR0, CR3 and CR4** change nothing. After writes to CR0
   that turn EM and MP on, or paging and protection off, SMSW gives what it
   gave before. After one to CR4 that turns TSD on, RDTSC still runs. After
-  0 is written to CR3, the program and the system go on.
+  0 is written to CR3, the program and the system go on. So they do after
+  one to CR2, which nothing here reads back.
 - **CLTS** clears CR0's TS, which SMSW shows, and the system sets again
   soon after.
 - **Moves from DR0 to DR3** give 0 at first, and then what the program
@@ -62,5 +63,6 @@ from the VGA's port 3DAh reads it.
 A Windows 3.1 program gets the same for those that `privi16.c` runs. WBINVD
 ends it.
 
-rust-dos keeps what is written to DR0 to DR3 in the thread's debug
-registers, so GetThreadContext shows it there.
+Not tried: whether a program sees what another wrote to DR0 to DR3, or a
+breakpoint that SetThreadContext put there. rust-dos has one set of these
+values for all programs, beside the threads' debug registers.

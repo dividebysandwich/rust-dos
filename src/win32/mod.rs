@@ -808,6 +808,10 @@ pub struct Win32 {
     /// over then rather than at the BIOS's next interrupt. Worked out
     /// again after a load.
     pub(crate) turn_due: Option<u64>,
+    /// What programs wrote to DR0 to DR3 with a MOV, which Windows 98
+    /// keeps beside the threads' debug registers (`seh::pass_over`). A
+    /// state doesn't keep them.
+    pub(crate) written_dr: [u32; 4],
     /// The emulated time and the instructions each thread has had, by its
     /// id (0 for the idle loop), and where the running one's share began
     /// (`thread::charge`). Not kept in a save state.
@@ -3397,6 +3401,7 @@ crate::state_fields!(Win32 {
     wait_due,
     turn_due,
     times,
+    written_dr,
     system_clock,
     tlb_stale,
     paging,

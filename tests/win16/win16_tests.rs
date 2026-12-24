@@ -236,7 +236,8 @@ fn cli_and_sti_go_on_in_a_task() {
 
 /// A task goes on after the instructions only the system may run that
 /// Windows 98 passes over (fixtures/probe-ring3-privileged), and reads
-/// none of the system's registers: AL stays 7.
+/// none of the system's registers: AL stays 7, which it also gets back
+/// from DR1.
 #[test]
 fn a_task_goes_on_after_the_instructions_windows_98_passes_over() {
     let mut code = Code::new();
@@ -249,6 +250,9 @@ fn a_task_goes_on_after_the_instructions_windows_98_passes_over() {
         0x0F, 0x08, // invd
         0xF4, // hlt
         0x0F, 0x21, 0xF8, // mov eax,dr7
+        0x0F, 0x23, 0xC8, // mov dr1,eax
+        0xB0, 0x00, // mov al,0
+        0x0F, 0x21, 0xC8, // mov eax,dr1
     ])
     .exit_al();
     let (exit, log) = run("passed_over", program(&code, CODE));

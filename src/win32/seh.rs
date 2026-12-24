@@ -452,16 +452,17 @@ fn is_debugger_int(cpu: &Cpu, eip: u32) -> bool {
 ///   a write the control register. Tomb Raider: The Lost Artifact sets a
 ///   bit of CR4 so.
 /// - CLTS, which clears CR0's TS. That isn't set here.
-/// - Moves to and from the debug registers. DR0 to DR3 hold what is
-///   written to them, here for the thread; the others leave both
-///   registers as they were.
+/// - Moves to and from the debug registers. DR0 to DR3 give what was
+///   written to them (`Win32::written_dr`), and no thread's context has
+///   it: no breakpoint moves. The others leave both registers as they
+///   were.
 ///
 /// The others (WBINVD, INVLPG, RDMSR, WRMSR, RDPMC, LGDT, LIDT, LLDT, LTR,
 /// LMSW) fault there too.
 pub(crate) fn pass_over(cpu: &mut Cpu, code: &[u8], gpr: &mut [u32; 8]) -> Option<u32> {
-    // Operand and address size, segment, LOCK and REP.
+    // Operand and address size, segment and REP.
     let is_prefix = |b: &&u8| {
-        matches!(b, 0x26 | 0x2E | 0x36 | 0x3E | 0x64..=0x67 | 0xF0 | 0xF2 | 0xF3)
+        matches!(b, 0x26 | 0x2E | 0x36 | 0x3E | 0x64..=0x67 | 0xF2 | 0xF3)
     };
     let prefixes = code.iter().take_while(is_prefix).count();
     let len = match code[prefixes..] {
@@ -470,7 +471,7 @@ pub(crate) fn pass_over(cpu: &mut Cpu, code: &[u8], gpr: &mut [u32; 8]) -> Optio
         // The ModRM byte always names registers, whatever its mod says.
         [0x0F, 0x20 | 0x22, _, ..] => 3,
         [0x0F, op @ (0x21 | 0x23), modrm, ..] => {
-            let debug = cpu.dr[..4].get_mut(modrm as usize >> 3 & 7);
+            let debug = cpu.bus.win32.written_dr.get_mut(modrm as usize >> 3 & 7);
             let general = &mut gpr[modrm as usize & 7];
             match debug {
                 Some(debug) if op == 0x21 => *general = *debug,
@@ -487,15 +488,16 @@ pub(crate) fn pass_over(cpu: &mut Cpu, code: &[u8], gpr: &mut [u32; 8]) -> Optio
 /// The longest instruction the processor takes.
 pub(crate) const LONGEST: usize = 15;
 
-/// Go on after the instruction of `ctx` whose #GP, with the error code
-/// `error`, Windows 98's VMM takes without an exception for the program:
-/// INT 68h (`is_debugger_int`) or one that it passes over (`pass_over`).
-/// False for any other.
-fn simulated(cpu: &mut Cpu, error: Option<u32>, ctx: &mut Context) -> bool {
+/// Go on after the instruction of `ctx` whose fault `vector`, with the
+/// error code `error`, Windows 98's VMM takes without an exception for the
+/// program: INT 68h (`is_debugger_int`) or one that it passes over
+/// (`pass_over`), whose fault is #UD (6) if it names a control register
+/// that the processor doesn't have, such as CR1. False for any other.
+fn simulated(cpu: &mut Cpu, vector: u8, error: Option<u32>, ctx: &mut Context) -> bool {
     let eip = ctx.eip;
-    let len = match error {
-        Some(DEBUGGER_INT_ERROR) if is_debugger_int(cpu, eip) => Some(2),
-        Some(0) => {
+    let len = match (vector, error) {
+        (13, Some(DEBUGGER_INT_ERROR)) if is_debugger_int(cpu, eip) => Some(2),
+        (13, Some(0)) | (6, _) => {
             // Up to the end of its page, if the next isn't there.
             let here = LONGEST.min(0x1000 - (eip as usize & 0xFFF));
             let code = code_at(cpu, eip, LONGEST).or_else(|| code_at(cpu, eip, here));
@@ -594,7 +596,7 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
         super::system::enter_user(cpu, &ctx);
         return;
     }
-    if vector == 13 && simulated(cpu, error, &mut ctx) {
+    if simulated(cpu, vector, error, &mut ctx) {
         super::system::enter_user(cpu, &ctx);
         return;
     }
