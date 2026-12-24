@@ -999,11 +999,10 @@ fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
 
 /// After WaitForVerticalBlank(DDWAITVB_BLOCKEND) a flip made before that
 /// retrace has shown here, with no call after it refused or held, though
-/// the display has yet to take its picture
-/// (`display::picture_pending`). The Voodoo3's
-/// driver lets go of the surfaces when the retrace has begun or up to
-/// 0.5 ms later. The ViRGE's still refuses them then, which the S3 doesn't
-/// here (`fixtures/probe-flip-pending`).
+/// the display has yet to take its picture (`display::picture_pending`).
+/// The Voodoo3's driver lets go of the surfaces when the retrace has begun
+/// or up to 0.5 ms later. The ViRGE's still refuses them then, which the
+/// S3 doesn't here (`fixtures/probe-flip-pending`).
 #[test]
 fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
     use FlipCard::{S3, ToadForce, Voodoo3};
