@@ -508,14 +508,15 @@ pub fn type_info_raw_name(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// The comparison of two type_infos' decorated names, past the '.', up to
 /// the first character that differs (`fixtures/probe-msvcrt-cast-names`).
-/// A page before it that can't be read faults, as the names read whole
-/// do.
+/// A page before it that can't be read faults.
 fn compare(cpu: &mut Cpu, other: u32) -> Option<std::cmp::Ordering> {
     let this = cpu.ecx();
     let name = |at: u32| at.wrapping_add(TI_RAW + 1);
-    if let Some(order) = Reader::new(cpu).compare_names(name(this), name(other)) {
-        return Some(order);
-    }
+    match Reader::new(cpu).compare_names(name(this), name(other)) {
+        Ok(order) => return Some(order),
+        // The read there faults.
+        Err(at) => cstr_n(cpu, at, 1)?,
+    };
     let a = raw_name(cpu, this)?;
     let b = raw_name(cpu, other)?;
     Some(a.cmp(&b))
@@ -626,12 +627,16 @@ impl<'a> Reader<'a> {
     /// that differs or the end: a page past that isn't touched, so it
     /// doesn't matter whether the program may read it
     /// (`fixtures/probe-msvcrt-cast-names`). They come in runs that end
-    /// with the page of either at the latest.
-    fn compare_names(&mut self, mut a: u32, mut b: u32) -> Option<std::cmp::Ordering> {
+    /// with the page of either at the latest. The error is the address of
+    /// the first character that the program can't read, `b`'s before
+    /// `a`'s, as the real type_info reads them.
+    fn compare_names(&mut self, mut a: u32, mut b: u32) -> Result<std::cmp::Ordering, u32> {
         let left = |at: u32| 0x1000 - (at & 0xFFF) as usize;
         loop {
-            if !self.readable(a) || !self.readable(b) {
-                return None;
+            for at in [b, a] {
+                if !self.readable(at) {
+                    return Err(at);
+                }
             }
             let mut runs = [[0; 64]; 2];
             let len = runs[0].len().min(left(a)).min(left(b));
@@ -639,7 +644,7 @@ impl<'a> Reader<'a> {
             self.cpu.bus.guest_read_bytes(a, x);
             self.cpu.bus.guest_read_bytes(b, y);
             if let Some(i) = (0..len).find(|&i| x[i] != y[i] || x[i] == 0) {
-                return Some(x[i].cmp(&y[i]));
+                return Ok(x[i].cmp(&y[i]));
             }
             a = a.wrapping_add(len as u32);
             b = b.wrapping_add(len as u32);
@@ -653,8 +658,8 @@ impl<'a> Reader<'a> {
         if a == b {
             return Some(true);
         }
-        let order = self.compare_names(a.wrapping_add(8), b.wrapping_add(8))?;
-        Some(order.is_eq())
+        let order = self.compare_names(a.wrapping_add(8), b.wrapping_add(8));
+        Some(order.ok()?.is_eq())
     }
 }
 

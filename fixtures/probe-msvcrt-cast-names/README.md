@@ -9,20 +9,20 @@ name ran into a page the program can't read, a cast threw
 before that page. A cast threw for names of 4,096 characters and more,
 too.
 
-`castprb.c` loads `MSVCRT.DLL` by name, so the system's copy runs, and
-logs the DLL's version. It lays out the type information of a class D
-that derives from B as Visual C++ does and casts a D from B to a type
-whose descriptor is D's or has a name of its own. It places that name or
-D's own against the end of a page, with the next page readable or not
-(`VirtualProtect` with `PAGE_NOACCESS`), and logs what the cast gives:
-the object ("found"), 0, or the exception's code with its object's
-message. Each case runs with the hierarchy marked as single, multiple
-and virtual inheritance. Other cases give the type cast from a
-descriptor of its own, or cast to a reference. The last ones call the
-three `type_info` functions on names placed in the same way, and log
-the result, or the fault's code and address from the start of the page
-that can't be read. The program writes `CASTPRB.TXT` beside itself and
-quits.
+`castprb.c` loads `MSVCRT.DLL` by name, so the system's copy runs, and logs
+the DLL's version. It lays out the type information of a class D that
+derives from B as Visual C++ does and casts a D from B to a type whose
+descriptor is D's or has a name of its own. It places that name or D's own
+against the end of a page, with the next page readable or not
+(`VirtualProtect` with `PAGE_NOACCESS`), and logs what the cast gives: the
+object ("found"), 0, or the exception's code with its object's message. Each
+case runs with the hierarchy marked as single, multiple and virtual
+inheritance. Other cases give the type cast from a descriptor of its own, or
+cast to a reference. The last ones call the three `type_info` functions on
+names placed in the same way, some of them with a page that can't be read
+for each name, and log the result, or the fault's code and address from the
+start of the first such page (the second one is 8192 bytes on). The program
+writes `CASTPRB.TXT` beside itself and quits.
 
 `build.cmd` builds `CASTPRB.EXE` with Visual Studio 2019's compiler
 (14.29) in an x86 developer command prompt, without the C runtime.
@@ -69,15 +69,17 @@ side.
 - The type cast from is compared in the same way, with multiple and
   virtual inheritance only. A name that is B's up to the page throws,
   and one that differs before it isn't B: the cast still finds D.
-- A name's length has no limit: two of 5,000 characters are the same,
-  and differ when only the last one does.
+- Names of 5,000 characters are compared whole: two are the same, and
+  differ when only the last one does.
 - `type_info`'s `==`, `!=` and `before()` compare from the name's second
   character on, also as `strcmp` does with unsigned characters. They
   give a result when the names differ before the page that can't be
-  read. When they don't, the page faults, also for one descriptor
-  compared with itself.
+  read. When they don't, the page that comes first in the names faults,
+  also for one descriptor compared with itself. Where both names run
+  into such a page at the same character, the argument's faults.
 - Main throws or faults where names differ before the page that can't be
-  read, whichever of the two runs into it, and a cast throws in both
-  cases of 5,000 characters. The branch's log is the same as Windows 98
-  SE's but for the DLL's version, which the built-in one gives as
-  6.0.8168.0.
+  read, whichever of the two runs into it, and a cast throws for all
+  names of 5,000 characters. `type_info` reads its own name whole first
+  there, and faults at that one's page. The branch's log is the same as
+  Windows 98 SE's but for the DLL's version, which the built-in one
+  gives as 6.0.8168.0.

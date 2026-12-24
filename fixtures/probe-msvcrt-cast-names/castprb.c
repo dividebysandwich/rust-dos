@@ -252,9 +252,9 @@ static void version(HMODULE lib)
 
 /* A descriptor whose `len` bytes of name have `first` in the first page
    and the rest in the next, which can be read or not. */
-static Type *place(const char *name, DWORD len, DWORD first, BOOL readable)
+static Type *place_in(char *page, const char *name, DWORD len, DWORD first, BOOL readable)
 {
-    char *next = pages + PAGE;
+    char *next = page + PAGE;
     Type *type = (Type *)(next - first - 8);
     DWORD old;
     VirtualProtect(next, PAGE, PAGE_READWRITE, &old);
@@ -262,6 +262,11 @@ static Type *place(const char *name, DWORD len, DWORD first, BOOL readable)
     if (!readable)
         VirtualProtect(next, PAGE, PAGE_NOACCESS, &old);
     return type;
+}
+
+static Type *place(const char *name, DWORD len, DWORD first, BOOL readable)
+{
+    return place_in(pages, name, len, first, readable);
 }
 
 static DWORD d_words[32], from_words[4], long_words[2][1300];
@@ -288,7 +293,7 @@ void start(void)
         members[1] = (void *)GetProcAddress(lib, "??9type_info@@QBEHABV0@@Z");
         members[2] = (void *)GetProcAddress(lib, "?before@type_info@@QBEHABV1@@Z");
     }
-    pages = VirtualAlloc(NULL, 2 * PAGE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    pages = VirtualAlloc(NULL, 4 * PAGE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     for (i = 0; i < LEN; i++)
         equal[i] = i < 4 ? ".?AV"[i] : i < 94 ? 'D' : i < 96 ? '@' : 0;
     fill(d->name, equal, LEN);
@@ -332,12 +337,17 @@ void start(void)
         ((Type *)long_words[1])->name[4999] = 'X';
         run("both have 5,000 and differ in the last", (Type *)long_words[0],
             (Type *)long_words[1]);
+        ((Type *)long_words[1])->name[4999] = 'L';
+        run_from("to a reference, both have 5,000 characters", (Type *)long_words[0], NULL,
+                 (Type *)long_words[1], 1);
+        ((Type *)long_words[1])->name[4999] = 'X';
         /* D's own descriptor again, with a name that B's differs from
            before the page that can't be read. */
         {
             Type *same = place(equal, LEN, 70, FALSE);
             run("the target is D's own descriptor, its name runs into the page", same,
                 same);
+            run_from("the same to a reference", same, NULL, same, 1);
         }
         /* The type cast from has a descriptor of its own. */
         fill(d->name, equal, LEN);
@@ -352,6 +362,7 @@ void start(void)
                  place(".?AVB@@", 8, 5, FALSE), d, 0);
         run_from("the name cast from differs at 4 and runs into the page", d,
                  place(".?AVX@@", 8, 5, FALSE), d, 0);
+        run_from("the same to a reference", d, place(".?AVX@@", 8, 5, FALSE), d, 1);
         /* Casts to a reference. */
         run_from("to a reference, the target's name is D's", d, NULL,
                  place(equal, LEN, LEN, FALSE), 1);
@@ -387,6 +398,26 @@ void start(void)
         compare("both have 5,000 characters and differ in the last", a, b);
         b->name[4999] = 'L';
         compare("both have the same 5,000 characters", a, b);
+        compare("the other's is the start of this one's", d,
+                place(OTHER(20, 0), 21, 21, FALSE));
+        compare("this one's is the start of the other's",
+                place(OTHER(20, 0), 21, 21, FALSE), d);
+        compare("the same name, this one's runs into the page",
+                place(equal, LEN, 70, FALSE), d);
+        /* The same name twice, each running into a page of its own that
+           can't be read, 0x2000 apart. */
+        {
+            Type *first = place(equal, LEN, 70, FALSE);
+            char *page = pages + 2 * PAGE;
+            compare("both run into a page, this one's first",
+                    place_in(page, equal, LEN, 40, FALSE), first);
+            compare("both run into a page, the other's first", first,
+                    place_in(page, equal, LEN, 40, FALSE));
+            compare("both run into a page at the same character", first,
+                    place_in(page, equal, LEN, 70, FALSE));
+            compare("the same the other way round",
+                    place_in(page, equal, LEN, 70, FALSE), first);
+        }
     }
     say("done\r\n");
     CloseHandle(out);
