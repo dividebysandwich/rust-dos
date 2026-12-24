@@ -925,6 +925,24 @@ pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 pub mod tests {
     use super::*;
 
+    /// A disk that Windows mounts in a folder is this computer's.
+    #[cfg(windows)]
+    #[test]
+    fn a_volume_is_no_share() {
+        let volume = r"\\?\Volume{0f8a1c2e-0000-0000-0000-100000000000}\GAMES";
+        for (path, share) in [
+            (volume, false),
+            (r"C:\GAMES", false),
+            (r"\\?\C:\GAMES", false),
+            (r"\\server\share\a", true),
+            (r"\\?\UNC\server\share\a", true),
+            (r"\\?\GLOBALROOT\Device\Mup\server\share", true),
+            (r"\\.\C:\", true),
+        ] {
+            assert_eq!(is_share(Path::new(path)), share, "{path}");
+        }
+    }
+
     /// A backend over a folder: `mem://a/b` is `<root>/a/b`. It can't
     /// rename, as SAF can't, and has no dates.
     pub struct Mapped(pub PathBuf);

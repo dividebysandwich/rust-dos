@@ -4771,6 +4771,114 @@ fn programs_cannot_change_rust_doss_own_files() {
     assert!(!app.join("NEW.DLL").exists() && !app.join("rust-dos.conf").exists());
 }
 
+/// Make `name` a link to the folder `to`. False where the host won't.
+fn link_folder(to: &Path, name: &Path) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(to, name).is_ok();
+    // A junction needs no rights.
+    #[cfg(windows)]
+    return std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([name, to])
+        .output()
+        .is_ok_and(|done| done.status.success());
+}
+
+/// While a link isn't followed, a program still makes files with a `~` in
+/// their names, as Word does. The log names the link once, for a drive
+/// with an overlay too.
+#[test]
+fn a_hidden_link_hides_nothing_else() {
+    let base = scratch("hidden_link");
+    for folder in ["c/DOCS", "outside"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    if !link_folder(&base.join("outside"), &base.join("c/LINK")) {
+        return;
+    }
+    for overlay in [None, Some(base.join("upper"))] {
+        let mut disk = DiskController::new(base.join("c"));
+        let options = MountOptions { overlay, ..MountOptions::default() };
+        disk.mount(DRIVE_C, &base.join("c"), options.clone(), true).unwrap();
+        assert!(disk.open_file("C:\\LINK\\A.TXT", 0, PSP).is_err());
+        let file = disk.create_file("C:\\DOCS\\~WRL0001.TMP", PSP).unwrap();
+        assert!(disk.close_file(file));
+        let notes = disk.take_listing_notes();
+        let named = notes.iter().filter(|note| note.contains("LINK leads outside")).count();
+        assert_eq!(named, 1, "{options:?}: {notes:?}");
+    }
+}
+
+/// A link in a folder that the machine writes doesn't make one writable
+/// that it only reads, and one in the folder of a drive's changes, which
+/// can come with a game, leads nowhere else either.
+#[test]
+fn a_link_gives_no_more_rights() {
+    let base = scratch("link_rights");
+    for folder in ["c/EMPTY", "c/UP", "music", "docs"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+        fs::write(base.join(folder).join("A.TXT"), folder).unwrap();
+    }
+    let linked = link_folder(&base.join("music"), &base.join("c/MUSIC"))
+        && link_folder(&base.join("docs"), &base.join("c/UP/DOCS"));
+    if !linked {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    let read_only = MountOptions { read_only: true, ..MountOptions::default() };
+    disk.mount(12, &base.join("music"), read_only, false).unwrap();
+    assert!(disk.open_file("M:\\A.TXT", 0, PSP).is_ok());
+    assert!(disk.open_file("C:\\MUSIC\\A.TXT", 0, PSP).is_err());
+    assert!(disk.delete_file("C:\\MUSIC\\A.TXT").is_err());
+
+    let options = MountOptions { overlay: Some(base.join("c/UP")), ..MountOptions::default() };
+    let empty = base.join("c/EMPTY");
+    let options = disk.guard.check_mount(4, &empty, options).unwrap();
+    disk.mount(4, &empty, options, false).unwrap();
+    assert!(disk.open_file("E:\\DOCS\\A.TXT", 0, PSP).is_err());
+    assert!(disk.create_file("E:\\DOCS\\NEW.TXT", PSP).is_err());
+    assert_eq!(fs::read_dir(base.join("docs")).unwrap().count(), 1);
+}
+
+/// The drive's own view of its folder (`layerN:/`), named before the
+/// folder was listed, shows no link that isn't followed.
+#[test]
+fn a_drives_view_is_listed_before_it_is_mounted() {
+    let base = scratch("view_link");
+    fs::create_dir_all(base.join("c/SUB")).unwrap();
+    fs::create_dir_all(base.join("outside")).unwrap();
+    if !link_folder(&base.join("outside"), &base.join("c/SUB/LINK")) {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    let options = MountOptions { overlay: Some(base.join("up")), ..MountOptions::default() };
+    disk.mount(DRIVE_C, &base.join("c"), options, true).unwrap();
+    let view = disk.host_root(DRIVE_C).unwrap().join("SUB").join("LINK");
+    let checked = disk.guard.check_mount(4, &view, MountOptions::default());
+    assert!(checked.is_err() || disk.mount(4, &view, checked.unwrap(), false).is_err());
+}
+
+/// A game's drives aren't the machine's any more once another's are, and
+/// what a link led to goes with them.
+#[test]
+fn a_link_to_a_drive_that_is_forgotten_is_hidden() {
+    let base = scratch("forgotten_link");
+    for folder in ["c", "letters"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    fs::write(base.join("letters/A.TXT"), "a").unwrap();
+    if !link_folder(&base.join("letters"), &base.join("c/LETTERS")) {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    disk.mount(3, &base.join("letters"), MountOptions::default(), false).unwrap();
+    assert!(disk.open_file("C:\\LETTERS\\A.TXT", 0, PSP).is_ok());
+    disk.unmount(3).unwrap();
+    assert!(disk.open_file("C:\\LETTERS\\A.TXT", 0, PSP).is_ok());
+    disk.forget_unmounted();
+    assert!(disk.open_file("C:\\LETTERS\\A.TXT", 0, PSP).is_err());
+}
+
 /// A link in a drive's folder is followed only into what the machine was
 /// given: the others aren't there, by any of their names, and nothing is
 /// made behind them.
@@ -4781,18 +4889,7 @@ fn links_out_of_the_drives_are_not_followed() {
         fs::create_dir_all(base.join(folder)).unwrap();
         fs::write(base.join(folder).join("A.TXT"), folder).unwrap();
     }
-    let link = |to: &str, name: &str| {
-        let (to, name) = (base.join(to), base.join("c").join(name));
-        #[cfg(unix)]
-        return std::os::unix::fs::symlink(to, name).is_ok();
-        // A junction needs no rights.
-        #[cfg(windows)]
-        return std::process::Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
-            .args([&name, &to])
-            .output()
-            .is_ok_and(|done| done.status.success());
-    };
+    let link = |to: &str, name: &str| link_folder(&base.join(to), &base.join("c").join(name));
     if !link("outside", "OUTSIDELINK") || !link("given", "GIVEN") || !link("c/GAME", "INSIDE") {
         return;
     }
@@ -4861,6 +4958,26 @@ fn a_foreign_state_mounts_only_what_the_machine_was_given() {
     assert!(message.contains("mount it in the settings window") && !mounted, "{message}");
     assert_eq!(load(&other, true, Some("other")), Ok(()));
     assert_eq!(load(&other, false, None), Ok(()), "the user's own");
+
+    // One without the `-ro` that the machine has the folder with.
+    let mut disk = DiskController::new(base.join("c"));
+    let read_only = MountOptions { read_only: true, ..MountOptions::default() };
+    disk.mount(4, &base.join("other"), read_only, false).unwrap();
+    disk.foreign_state = true;
+    disk.load_state(&mut crate::savestate::Reader::new(&other)).unwrap();
+    assert!(disk.drive_info(4).unwrap().read_only);
+    assert!(disk.guard.check_write(&base.join("other")).is_err());
+
+    // And one whose drive keeps its changes where the machine's own did.
+    let mut disk = DiskController::new(base.join("c"));
+    let overlay = MountOptions { overlay: Some(base.join("up")), ..MountOptions::default() };
+    disk.mount(4, &base.join("other"), overlay, false).unwrap();
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    disk.unmount(4).unwrap();
+    disk.foreign_state = true;
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert!(disk.is_mounted(4));
 
     // The same for the disc of a file that is open on one that is no longer
     // in the drive: the file is lost.

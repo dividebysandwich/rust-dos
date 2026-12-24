@@ -776,6 +776,7 @@ pub(crate) fn start_dos(
         update,
         commands,
         settings_key,
+        refused: Vec::new(),
         help_key,
     };
     cpu.start_dos();
