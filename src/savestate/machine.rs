@@ -624,6 +624,7 @@ mod tests {
         let opts = crate::disk::MountOptions { overlay, ..Default::default() };
         let mut cpu = booted_from(&[&images[0], &images[1]], opts);
         cpu.bus.disk.select_image(UNIT_0, 1).unwrap();
+        cpu.bus.disk.keep_journals(true);
         write_sector(&cpu, 0xC1);
         let file = dir.join("slot.state");
         let state = save(&cpu);
