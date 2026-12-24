@@ -80,7 +80,9 @@ const CODEC_ACM_VERSION: u32 = 0x0332_0000;
 const CODEC_VERSION: u32 = 0x0400_0000;
 const PCM_VERSION: u32 = 0x0403_0000;
 
-const COPYRIGHT: &str = "Copyright (c) 1992-1998 Microsoft Corporation";
+/// The codecs' copyright line. They are rust-dos's own code, so it isn't
+/// the line that Windows' codecs give.
+const COPYRIGHT: &str = "Part of rust-dos, free software under the GNU GPL";
 
 const PCM: Tag = Tag {
     tag: WAVE_FORMAT_PCM,
@@ -92,8 +94,9 @@ const PCM: Tag = Tag {
 /// The drivers built in, in the order Windows 98 SE lists them. What
 /// each says of itself is what the DriverProcs of MSACM32.DLL's PCM
 /// converter, `imaadp32.acm` and `msadp32.acm` 4.03.1998 write in
-/// `ACMDM_DRIVER_DETAILS`, with the strings of their resources; none has
-/// a licensing text, a filter or an icon.
+/// `ACMDM_DRIVER_DETAILS`, with the names of their resources, which
+/// programs look for, but not their copyright; none has a licensing
+/// text, a filter or an icon.
 pub(super) static BUILTINS: [Builtin; 3] = [
     Builtin {
         id: PCM_ID,
