@@ -8856,6 +8856,97 @@ fn another_threads_calls_wait_while_a_surface_is_locked() {
     assert!(second_waits("again_focus", Held::Again, focus));
 }
 
+/// The call that the main thread of `waits_for_the_display_program` is in,
+/// from 1, or 0.
+const IN: u32 = 0x8A8;
+
+/// The main thread waits in WaitForVerticalBlank, Flip, Lock and GetDC, the
+/// last three for a flip made at a frame's start. Another counts its calls
+/// of DirectDraw in WORKER without end.
+fn waits_for_the_display_program() -> (Vec<u8>, u32) {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            // These flags are none: it fails at once.
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &[Arg::I(3), Arg::I(0)])?;
+            a.inc(dword_ptr(l.at(WORKER)))?;
+            a.jmp(again)
+        })?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        let flip = [Arg::I(0), Arg::I(DDFLIP_WAIT)];
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+        let dc = [Arg::At(SURFACE_DC)];
+        for (i, (object, method, args)) in [
+            (DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame[..]),
+            (FRONT, S_FLIP, &flip[..]),
+            (BACK, S_LOCK, &lock[..]),
+            (BACK, S_GET_DC, &dc[..]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            if i > 0 {
+                c.com(a, l, FRONT, S_FLIP, &flip)?;
+            }
+            a.mov(dword_ptr(l.at(IN)), i as u32 + 1)?;
+            c.com(a, l, object, method, args)?;
+            a.mov(dword_ptr(l.at(IN)), 0)?;
+            match method {
+                S_LOCK => c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?,
+                S_GET_DC => c.com(a, l, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
+                _ => {}
+            }
+        }
+        finish(a, l)
+    })
+}
+
+/// A thread that waits for the display in WaitForVerticalBlank, Flip, Lock
+/// or GetDC holds the system's lock: another's calls of DirectDraw stop for
+/// nearly the whole frame (`flipwait.c` in
+/// fixtures/probe-ddraw-system-lock).
+#[test]
+fn a_wait_for_the_display_holds_the_systems_lock() {
+    let (program, data) = waits_for_the_display_program();
+    let mut cpu = machine_with_card("holds_in_wait", program, FlipCard::Voodoo3);
+    // The longest time without a call of the second thread, in each wait.
+    let mut longest = [0; 5];
+    let (mut seen, mut since) = ((0, 0), 0);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let now = cpu.bus.clock.now_micros();
+        let inside = peek(&cpu, data + IN);
+        let calls = peek(&cpu, data + WORKER);
+        if (inside, calls) != seen {
+            (seen, since) = ((inside, calls), now);
+        }
+        let quiet = &mut longest[inside as usize];
+        *quiet = (*quiet).max(now - since);
+        if peek(&cpu, data + DONE) == 1 {
+            assert!(calls > 0, "the second thread runs");
+            let frame = longest[1..].iter().all(|&us| us > 8_000);
+            assert!(frame, "{longest:?} us");
+            return;
+        }
+    }
+    panic!("the main thread didn't get through: {longest:?} us");
+}
+
 #[test]
 fn another_threads_calls_go_on_without_the_systems_lock() {
     let focus = Second::User("GetFocus");

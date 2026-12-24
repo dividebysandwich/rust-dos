@@ -2041,8 +2041,14 @@ pub fn restore_all_surfaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const DDLOCK_WAIT: u32 = 0x1;
 const DDLOCK_DONOTWAIT: u32 = 0x4000;
 
-/// Lock(this, rect, desc, flags, event).
-pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// Lock(this, rect, desc, flags, event): `lock`, with the system's lock
+/// held while it waits for a flip.
+pub fn lock_call(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let result = lock(cpu, args);
+    system_lock::call_ended(cpu, result)
+}
+
+fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, rect_at, desc_at, flags, _] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
@@ -2088,7 +2094,7 @@ pub fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // A Lock refused for a flip leaves no address
         // (`fixtures/probe-flip-pending`).
         cpu.bus.guest_write_32(desc_at + 0x24, 0);
-        return still_to_show(cpu, until, wait);
+        return still_to_show(cpu, until, Waits::holding(wait));
     }
     // A surface in video memory is settled by `address`. One in system
     // memory isn't: a ToadForce's queued commands read and draw card
@@ -2200,7 +2206,7 @@ pub fn get_flip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         display::flip_pending(cpu).filter(|_| on_display(cpu, id))
     };
     match pending {
-        Some(until) => still_to_show(cpu, until, false),
+        Some(until) => still_to_show(cpu, until, Waits::No),
         None => Some(DD_OK),
     }
 }
@@ -2254,6 +2260,22 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     (front == id || bits == leaving).then_some(until)
 }
 
+/// Whether a call waits for a flip still to show, and with the system's
+/// lock held or not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Waits {
+    No,
+    Freely,
+    Holding,
+}
+
+impl Waits {
+    /// For a method of DirectDraw's.
+    fn holding(wait: bool) -> Self {
+        if wait { Self::Holding } else { Self::No }
+    }
+}
+
 /// A call of Flip, GetFlipStatus, Lock or GetDC that finds the last flip
 /// still to show until `until`, by the clock's nanoseconds. Without `wait`
 /// it fails with DDERR_WASSTILLDRAWING, unless the thread does nothing but
@@ -2264,9 +2286,15 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
 /// only after its wait. It waits again if there is a new flip by then,
 /// which takes a thread of a higher priority that flips before this one
 /// runs.
-fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
-    if !wait && !display::flip_poll_failed(cpu) {
+///
+/// The waiting thread holds the system's lock in DirectDraw's own calls
+/// (`fixtures/probe-ddraw-system-lock`), so another's Flip can't go first.
+fn still_to_show(cpu: &mut Cpu, until: u64, waits: Waits) -> Option<u32> {
+    if waits == Waits::No && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);
+    }
+    if waits == Waits::Holding {
+        system_lock::hold_in_call(cpu);
     }
     cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));
     super::directdraw::wait_until(cpu, until, DD_OK)
@@ -2557,6 +2585,14 @@ pub const DDFLIP_WAIT: u32 = 0x1;
 pub const DDFLIP_NOVSYNC: u32 = 0x8;
 pub const DDFLIP_DONOTWAIT: u32 = 0x20;
 
+/// Flip(this, target, flags): `flip`, with the system's lock held while it
+/// waits for the last one.
+pub fn flip_call(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let always_waits = display::flips_always_wait(cpu);
+    let result = flip_waiting(cpu, args, always_waits, Waits::Holding);
+    system_lock::call_ended(cpu, result)
+}
+
 /// Flip(this, target, flags): the front buffer takes the pixels of the back
 /// buffer (or of `target`), the back buffers the next ones', and the last
 /// the front buffer's. A primary front buffer is shown from the next frame;
@@ -2571,13 +2607,18 @@ pub const DDFLIP_DONOTWAIT: u32 = 0x20;
 /// waits.
 pub fn flip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let always_waits = display::flips_always_wait(cpu);
-    flip_waiting(cpu, args, always_waits)
+    flip_waiting(cpu, args, always_waits, Waits::Freely)
+}
+
+/// `flip` for Direct3D 8's Present, which waits for the last one only if
+/// its flags say so: what it does with flips still to show wasn't probed.
+pub fn flip_for_present(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    flip_waiting(cpu, args, false, Waits::Freely)
 }
 
 /// `flip`, which waits for the last one whatever its flags if
-/// `always_waits`. Direct3D 8's Present doesn't: what it does with flips
-/// still to show wasn't probed.
-pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u32> {
+/// `always_waits`, in the way `how` says.
+fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool, how: Waits) -> Option<u32> {
     let [this, target, flags] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
@@ -2640,7 +2681,7 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
         if !wait
             && let Some(until) = voodoo::swaps_pending_until(cpu)
         {
-            return still_to_show(cpu, until, false);
+            return still_to_show(cpu, until, Waits::No);
         }
         // The swap waits for its turn under the frame rate cap, the
         // thread with it whatever the flags (`frame_held`).
@@ -2672,7 +2713,8 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
         // Flip runs again when the display has that picture: the call that
         // ends the wait stands for the polls until then, the last of which
         // flips.
-        return still_to_show(cpu, taken, wait || always_waits);
+        let how = if wait || always_waits { how } else { Waits::No };
+        return still_to_show(cpu, taken, how);
     }
     // A flip of the primary surface is a frame, which the frame rate cap
     // may hold back (`frame_held`): one waiting for the retrace shows
@@ -3101,16 +3143,23 @@ fn gdi_colors(cpu: &mut Cpu, s: &Surface) -> Vec<u32> {
     screen::colors(cpu)
 }
 
+/// GetDC(this, out): `get_dc_waiting`, with the system's lock held while it
+/// waits for a flip.
+pub fn get_dc_call(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let result = get_dc_waiting(cpu, args);
+    system_lock::call_ended(cpu, result)
+}
+
 /// GetDC(this, out): `get_dc`, once no flip holds the surface any more
 /// (`held_by_flip`). It has no flags, and waits through every interface.
 /// The probe tried the first and IDirectDrawSurface7.
-pub fn get_dc_waiting(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+fn get_dc_waiting(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(usable(cpu, args[0]));
     let taken = |s: &Surface| s.locked || s.dc != 0;
     if !state(cpu).surface(id).is_some_and(taken)
         && let Some(until) = held_by_flip(cpu, id)
     {
-        return still_to_show(cpu, until, true);
+        return still_to_show(cpu, until, Waits::Holding);
     }
     get_dc(cpu, args)
 }

@@ -1,0 +1,28 @@
+mode 00000000
+chain 00000000
+texture 00000000
+== the second thread calls GetCursorPos
+  Lock of the back buffer: 00000000, waited 12908 us on average and 15410 at most; of 40 calls that began in it 0 ended in it, the longest took 12338 us
+  Lock of a texture: 00000000, waited 13333 us on average and 13370 at most; of 40 calls that began in it 0 ended in it, the longest took 12377 us
+  GetDC of the back buffer: 00000000, waited 13352 us on average and 13473 at most; of 40 calls that began in it 0 ended in it, the longest took 12205 us
+  Flip: 00000000, waited 13333 us on average and 13344 at most; of 40 calls that began in it 40 ended in it, the longest took 11805 us
+  WaitForVerticalBlank BLOCKBEGIN: 00000000, waited 2345 us on average and 13374 at most; of 7 calls that began in it 7 ended in it, the longest took 12274 us
+  WaitForVerticalBlank BLOCKEND: 00000000, waited 13328 us on average and 13343 at most; of 40 calls that began in it 40 ended in it, the longest took 12316 us
+  Sleep(10): 00000000, waited 10512 us on average and 10984 at most; of 399 calls that began in it 399 ended in it, the longest took 7 us
+== the second thread calls AddRef and Release
+  Lock of the back buffer: 00000000, waited 13333 us on average and 13338 at most; of 40 calls that began in it 0 ended in it, the longest took 12179 us
+  Lock of a texture: 00000000, waited 13332 us on average and 13335 at most; of 40 calls that began in it 0 ended in it, the longest took 12271 us
+  GetDC of the back buffer: 00000000, waited 13349 us on average and 13384 at most; of 40 calls that began in it 0 ended in it, the longest took 12380 us
+  Flip: 00000000, waited 13333 us on average and 13370 at most; of 41 calls that began in it 41 ended in it, the longest took 12309 us
+  WaitForVerticalBlank BLOCKBEGIN: 00000000, waited 2007 us on average and 13375 at most; of 6 calls that began in it 6 ended in it, the longest took 12358 us
+  WaitForVerticalBlank BLOCKEND: 00000000, waited 13317 us on average and 13342 at most; of 40 calls that began in it 40 ended in it, the longest took 12155 us
+  Sleep(10): 00000000, waited 10478 us on average and 10857 at most; of 400 calls that began in it 400 ended in it, the longest took 7 us
+== the second thread calls GetTickCount
+  Lock of the back buffer: 00000000, waited 13333 us on average and 13373 at most; of 530 calls that began in it 530 ended in it, the longest took 6 us
+  Lock of a texture: 00000000, waited 13332 us on average and 13351 at most; of 532 calls that began in it 532 ended in it, the longest took 6 us
+  GetDC of the back buffer: 00000000, waited 13347 us on average and 13349 at most; of 532 calls that began in it 532 ended in it, the longest took 6 us
+  Flip: 00000000, waited 13332 us on average and 13334 at most; of 519 calls that began in it 519 ended in it, the longest took 6 us
+  WaitForVerticalBlank BLOCKBEGIN: 00000000, waited 45 us on average and 47 at most; of 0 calls that began in it 0 ended in it, the longest took 0 us
+  WaitForVerticalBlank BLOCKEND: 00000000, waited 13330 us on average and 13332 at most; of 532 calls that began in it 532 ended in it, the longest took 6 us
+  Sleep(10): 00000000, waited 10456 us on average and 10993 at most; of 432 calls that began in it 432 ended in it, the longest took 6 us
+done

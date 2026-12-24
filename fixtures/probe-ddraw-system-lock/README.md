@@ -21,6 +21,10 @@ writes `C:\PRB\SYSCALLS.TXT`.
 other thread a message, or unlocks and locks again at once. It writes
 `C:\PRB\HOLDER.TXT`, and Windows hangs before its last line.
 
+`flipwait.c` has a thread wait in Lock, GetDC and Flip for a flip still to
+show, and in WaitForVerticalBlank, while a second one of a higher priority
+calls a function each millisecond. It writes `C:\PRB\FLIPWAIT.TXT`.
+
 Built with `-DMORE`, `syscalls.c` calls another 60 functions, with some of
 Direct3D's methods, and writes `C:\PRB\MORE.TXT`. Its waveOut calls had no
 open device in the run here.
@@ -47,8 +51,8 @@ Voodoo 3 3000 PCI and 3dfx's driver 4.12.01.0666 (`docs/guest-probes.md`,
   `syscalls-win98se-86box.txt` and `more-win98se-86box.txt` have the list.
   Some wait in one case alone: DefWindowProc and TranslateMessage go on with
   WM_NULL, and SetTextColor with the color that the DC has.
-- WINMM's device counts and capabilities, the volumes, MCI and PlaySound
-  wait. The versions for Unicode, its timers, joyGetPos, midiOutShortMsg,
+- WINMM's device counts and capabilities, waveOutGetVolume, auxGetVolume,
+  MCI and PlaySound wait. The other volume functions weren't called. The versions for Unicode, its timers, joyGetPos, midiOutShortMsg,
   DirectSound's buffers, the heap, files, the registry and Sleep don't.
 - The second thread's Unlock waits too. The first thread's end lets the
   mutex go, with ExitThread too, and the surface stays locked. Releasing a
@@ -57,6 +61,10 @@ Voodoo 3 3000 PCI and 3dfx's driver 4.12.01.0666 (`docs/guest-probes.md`,
   object or calls PeekMessage. When it called GetMessage with a timer of
   400 ms, and the other thread then called GetCursorPos, Windows 98 SE
   hung: `holder-win98se-86box.txt` ends there.
+- A thread that waits for the display in Lock, GetDC, Flip or
+  WaitForVerticalBlank has the mutex meanwhile: the other thread's
+  GetCursorPos, or AddRef of the DirectDraw object, takes 12 of the 13.3 ms.
+  GetTickCount goes on (`flipwait-win98se-86box.txt`).
 - A message that it sends to the other thread, which waits in GetMessage,
   doesn't arrive before the mutex is free.
 - A thread that unlocks and locks again at once, 40 times, lets one of the
@@ -69,13 +77,20 @@ The calls that wait on Windows 98 SE wait in rust-dos too
 (`src/win32/ddraw/system_lock.rs`). It differs in this:
 
 - IsLost answers from a cache in the program's memory and doesn't wait.
-- The functions that weren't measured don't wait, but for USER32's,
-  GDI32's and DirectDraw's.
+- Of the functions that weren't measured, DirectDraw's wait, and USER32's
+  and GDI32's but for 20 that only change the memory they are given (`ALIKE`
+  in the code). Clear, BeginScene, EndScene and GetCaps wait for every
+  version of Direct3D's devices and viewports, where the probe called
+  IDirect3DDevice2's and IDirect3DViewport2's. The rest go on.
+- DefWindowProc and TranslateMessage with WM_NULL, and SetTextColor with the
+  color that the DC has, wait.
 - Nothing hangs where Windows 98 SE does: the thread in GetMessage gets its
   timer and unlocks.
 - A message sent or posted to a thread that waits in GetMessage arrives
   while the mutex is held.
 - A waiting thread of the same priority always gets in.
+- Direct3D 8's Present, SwapBuffers and the frame rate cap wait without the
+  mutex. The probe has none of them.
 - While a surface is locked with DDLOCK_NOSYSLOCK, Flip, GetFlipStatus and
   a fill of another surface work, where Windows gives DDERR_SURFACEBUSY,
   and GetDC of the locked one gives that where Windows gives 88760249h.

@@ -3,7 +3,8 @@
 //! ReleaseDC, so that nothing else draws or changes the mode while the
 //! program writes video memory. Another thread that calls DirectDraw, or
 //! a USER or GDI function that needs the mutex, waits until the surface
-//! is let go.
+//! is let go. The calls that wait for the display, WaitForVerticalBlank,
+//! Flip, Lock and GetDC, hold it while they do.
 //!
 //! Ancient Evil counts on it. Its frame has the back buffer locked while
 //! it is drawn, and a multimedia timer locks the front buffer to move the
@@ -30,8 +31,14 @@ pub const SYSTEM_LOCK_SAVED: u16 = 235;
 /// critical section's address, as those are multiples of 4.
 pub const SECTION: u32 = u32::MAX;
 
-/// A surface that a thread has locked or has the DC of, with the mutex
-/// held for it.
+/// `Hold::surface` of a thread that waits for the display in a call that
+/// ends with the wait, and of one in a call that runs again after it. No
+/// surface has these ids.
+const IN_WAIT: u32 = u32::MAX;
+const IN_CALL: u32 = u32::MAX - 1;
+
+/// What a thread holds the mutex for: a surface that it has locked or has
+/// the DC of, or a wait for the display.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Hold {
     surface: u32,
@@ -91,7 +98,7 @@ const ALIKE: [&str; 20] = [
 ];
 
 /// The functions of other DLLs that the probe saw wait.
-const WAITING: [(&str, &str); 26] = [
+const WAITING: [(&str, &str); 27] = [
     ("KERNEL32.DLL", "CreateThread"),
     ("KERNEL32.DLL", "GetPrivateProfileStringA"),
     ("KERNEL32.DLL", "GetProfileStringA"),
@@ -118,6 +125,7 @@ const WAITING: [(&str, &str); 26] = [
     ("WINMM.DLL", "waveInGetDevCapsA"),
     ("WINMM.DLL", "waveInGetNumDevs"),
     ("WINMM.DLL", "waveOutGetDevCapsA"),
+    ("WINMM.DLL", "waveOutGetNumDevs"),
     ("WINMM.DLL", "waveOutGetVolume"),
 ];
 
@@ -160,6 +168,59 @@ pub fn hold(cpu: &mut Cpu, id: u32, flags: u32) {
     }
 }
 
+/// The running thread is about to wait for the display in a call that ends
+/// with the wait (WaitForVerticalBlank): it holds the mutex until then
+/// (`wait_ended`).
+pub fn hold_in_wait(cpu: &mut Cpu) {
+    hold_for(cpu, IN_WAIT);
+}
+
+/// The running thread waits for a flip in Flip, Lock or GetDC, which runs
+/// again then: it holds the mutex until that returns (`call_ended`).
+pub fn hold_in_call(cpu: &mut Cpu) {
+    hold_for(cpu, IN_CALL);
+}
+
+fn hold_for(cpu: &mut Cpu, surface: u32) {
+    let tid = user32::current_tid(cpu);
+    let hold = Hold { surface, tid };
+    let holds = &mut state(cpu).system_lock;
+    if !holds.contains(&hold) {
+        holds.push(hold);
+    }
+}
+
+/// The wait of the thread `tid` ended, and with it a call that held the
+/// mutex while it waited. A thread that waited for the mutex runs first, if
+/// its priority isn't lower, as after an Unlock (`done`).
+pub fn wait_ended(win32: &mut Win32, tid: u32) {
+    let woken = let_go(win32, |h| h.surface == IN_WAIT && h.tid == tid);
+    if let Some(woken) = woken
+        && priority(win32, woken) >= priority(win32, tid)
+    {
+        thread::runs_next(win32, woken);
+    }
+}
+
+/// Flip, Lock or GetDC gave `result`, or None if it waits and runs again:
+/// once it returns, the mutex that it held in its wait is free, unless the
+/// thread has a surface now.
+pub fn call_ended(cpu: &mut Cpu, result: Option<u32>) -> Option<u32> {
+    let result = result?;
+    let tid = user32::current_tid(cpu);
+    let woken = let_go(&mut cpu.bus.win32, |h| h.surface == IN_CALL && h.tid == tid);
+    if result == DD_OK {
+        done(cpu, woken)
+    } else {
+        Some(result)
+    }
+}
+
+fn priority(win32: &Win32, tid: u32) -> Option<i32> {
+    let mut threads = win32.processes.iter().flat_map(|p| &p.threads);
+    threads.find(|t| t.id == tid).map(|t| t.priority)
+}
+
 /// The thread that waited for the mutex and can go on, if there is one: of
 /// several the first of the highest priority.
 pub type Woken = Option<u32>;
@@ -178,12 +239,9 @@ pub fn release(cpu: &mut Cpu, id: u32) -> Woken {
 /// (`holder.c`).
 pub fn done(cpu: &mut Cpu, woken: Woken) -> Option<u32> {
     let mine = user32::current_tid(cpu);
-    let priority = |tid| {
-        let threads = cpu.bus.win32.processes.iter().flat_map(|p| &p.threads);
-        threads.filter(|t| t.id == tid).map(|t| t.priority).next()
-    };
+    let win32 = &cpu.bus.win32;
     if let Some(tid) = woken
-        && priority(tid) >= priority(mine)
+        && priority(win32, tid) >= priority(win32, mine)
     {
         cpu.set_eax(DD_OK);
         if thread::give_way_to(cpu, tid) {

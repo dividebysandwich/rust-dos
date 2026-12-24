@@ -1274,8 +1274,12 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
         return;
     };
     thread.ctx.gpr[EAX] = result;
+    let tid = thread.id;
     for id in wait.objects {
         win32.objects.release(id);
+    }
+    if !win32.ddraw.system_lock.is_empty() {
+        super::ddraw::system_lock::wait_ended(win32, tid);
     }
 }
 
