@@ -1,9 +1,10 @@
 /* PRFSTR.EXE: what WritePrivateProfileStructA and GetPrivateProfileStructA
    do, and that the W ones aren't there. Vampire: The Masquerade -
    Redemption reads its settings with them. The probe works in C:\PRFSTR
-   and logs to C:\PRFSTR\OUT.TXT, ending with "done". Built without the C
-   library (build.sh). A call that faults has -1 for its result. Each line has the call's result and GetLastError,
-   which is set to 777 before it. */
+   and logs to C:\PRFSTR\OUT.TXT. Built without the C library (build.sh).
+   Each line has the call's result and GetLastError, which is set to 777
+   before it. The last call ends the program with a page fault, so the log
+   has no line that says so. */
 #include <windows.h>
 
 static HANDLE out;
@@ -51,8 +52,7 @@ static void set_file(const char *name, const char *text)
     CloseHandle(f);
 }
 
-/* The calls get copies that can be written: Windows 98's take the spaces
- * off a name in place, and fault on a constant. */
+/* The calls get copies of the names in memory that can be written. */
 static char names[3][64];
 
 static char *copy(int i, const char *s)
@@ -157,7 +157,17 @@ static const char *const values[] = {
     "\"01020306\"", "'01020306'", "0102030G", "01G20306", "01 020306", "0x01020306", "0102G306",
     "01020306;x", "", "00", "01", "0", "-1020306", "FFFFFFFD", "ffffFFfd", "G1020306", "01020306x",
     "010203:6", "0102@306", "01:20306", "0102`306", "/1020306",
+    "1G020306", "1:020306", "1@020306", "1-020306", "\xE1" "1020306", "1\xE1" "020306",
 };
+
+/* A file with this text, which the profile calls haven't seen. */
+static void fresh(const char *text)
+{
+    WritePrivateProfileStringA(NULL, NULL, NULL, copy(2, ini));
+    DeleteFileA(ini);
+    if (text)
+        set_file(ini, text);
+}
 
 void start(void)
 {
@@ -167,13 +177,14 @@ void start(void)
     int count = sizeof values / sizeof values[0];
     BOOL r;
 
+    SetErrorMode(SEM_NOGPFAULTERRORBOX);
     CreateDirectoryA("C:\\PRFSTR", NULL);
     out = CreateFileA("C:\\PRFSTR\\OUT.TXT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     for (i = 0; i < (int)sizeof data; i++)
         data[i] = (BYTE)(i * 7 + 0xA5);
 
     put("-- written\r\n");
-    DeleteFileA(ini);
+    fresh(NULL);
     write("s", "k", data, 4, ini);
     write("s", "k", data, 4, ini);
     write("s", "k", data, 3, ini);
@@ -196,7 +207,7 @@ void start(void)
     write(NULL, NULL, NULL, 0, NULL);
 
     put("-- read back\r\n");
-    DeleteFileA(ini);
+    fresh(NULL);
     write("s", "k", data, 4, ini);
     write("s", "zero", data, 0, ini);
     read("s", "k", got, 4, ini);
@@ -226,7 +237,7 @@ void start(void)
     at = wsprintfA(text, "[s]\r\n");
     for (i = 0; i < count; i++)
         at += wsprintfA(text + at, "k%d=%s\r\n", i, values[i]);
-    set_file(ini, text);
+    fresh(text);
     for (i = 0; i < count; i++) {
         char key[8];
         wsprintfA(key, "k%d", i);
@@ -238,7 +249,7 @@ void start(void)
     }
 
     put("-- sizes\r\n");
-    DeleteFileA(ini);
+    fresh(NULL);
     for (i = 0; i < 7; i++) {
         static const UINT sizes[] = { 100, 127, 128, 200, 255, 256, 1024 };
         SetLastError(777);
@@ -251,6 +262,28 @@ void start(void)
         put(line);
     }
 
+    /* No structure, with a size. */
+    put("-- no structure\r\n");
+    for (i = 0; i < 12; i++) {
+        static const UINT sizes[] = { 4, 4, 4, 1, 2, 3, 16, 100, 300, 4, 4, 4 };
+        fresh(i & 1 ? "[s]\r\nk=00\r\nl=01\r\n" : NULL);
+        if (!(i & 1))
+            WritePrivateProfileStructA(copy(0, "s"), copy(1, "k"), data, 2, copy(2, ini));
+        write("s", "k", NULL, sizes[i], ini);
+        write("s", NULL, NULL, sizes[i], ini);
+    }
+
+    put("-- the rest of the file\r\n");
+    fresh("\r\n; first\r\n\r\n[a]\r\nk=1\r\n\r\n\r\n[b]\r\n; second\r\nk = 2 \r\n\r\nl=3\r\n\r\n");
+    write("b", "k", data, 1, ini);
+    write("a", "m", data, 1, ini);
+    write("b", "m", data, 1, ini);
+    write("c", "m", data, 1, ini);
+    write("a", NULL, NULL, 0, ini);
+    fresh("[a]\r\nk=1\r\n[b]\r\nk=2");
+    write("a", "k", data, 1, ini);
+    write("b", "l", data, 1, ini);
+
     put("-- wide\r\n");
     SetLastError(777);
     r = WritePrivateProfileStructW(wide, wide, data, 4, wide);
@@ -262,7 +295,7 @@ void start(void)
     put(line);
     /* This one ends the program with a page fault. */
     put("-- no buffer\r\n");
-    DeleteFileA(ini);
+    fresh(NULL);
     write("s", "k", data, 4, ini);
     write("s", "zero", data, 0, ini);
     read("s", "gone", NULL, 4, ini);

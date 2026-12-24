@@ -18,37 +18,52 @@ const ERROR_SHARING_VIOLATION: u32 = 32;
 
 /// A line of a section: a key and its value, or a line without '=',
 /// whose value is None.
+#[derive(Default)]
 struct Entry {
     key: Vec<u8>,
     value: Option<Vec<u8>>,
+    /// The empty lines before it, which stay when the file is written.
+    before: usize,
 }
 
 /// A section, or with no name the lines before the first one.
+#[derive(Default)]
 struct Section {
     name: Option<Vec<u8>>,
     entries: Vec<Entry>,
-    /// Whether an empty line goes before it: Windows 98 writes one
-    /// before a section it adds to a file.
-    gap: bool,
+    /// The empty lines at its end. They go with it when it is removed, and
+    /// a new line goes before them (fixtures/probe-profile-struct).
+    after: usize,
 }
 
 fn trim(text: &[u8]) -> &[u8] {
     text.trim_ascii()
 }
 
-/// The sections of the file's text. A line ends at "\r\n", '\n' or
+/// The first line of `text`, and the text after its end: "\r\n", '\n' or
 /// '\r'.
+fn first_line(text: &[u8]) -> (&[u8], &[u8]) {
+    let end = text.iter().position(|&b| b == b'\n' || b == b'\r');
+    let Some(end) = end else {
+        return (text, &[]);
+    };
+    let len = if text[end..].starts_with(b"\r\n") { 2 } else { 1 };
+    (&text[..end], &text[end + len..])
+}
+
+/// The sections of the file's text.
 fn parse(text: &[u8]) -> Vec<Section> {
-    let mut sections = vec![Section {
-        name: None,
-        entries: Vec::new(),
-        gap: false,
-    }];
+    let mut sections = vec![Section::default()];
     // The text ends at a zero, as Windows reads it as a string.
     let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
-    for line in text[..end].split(|&b| b == b'\n' || b == b'\r') {
+    let mut text = &text[..end];
+    while !text.is_empty() {
+        let line;
+        (line, text) = first_line(text);
         let line = trim(line);
+        let last = sections.last_mut().expect("a section");
         if line.is_empty() {
+            last.after += 1;
             continue;
         }
         if line[0] == b'[' {
@@ -58,22 +73,24 @@ fn parse(text: &[u8]) -> Vec<Section> {
             let name = line[1..end.max(1)].to_vec();
             sections.push(Section {
                 name: Some(name),
-                entries: Vec::new(),
-                gap: false,
+                ..Default::default()
             });
             continue;
         }
+        let before = std::mem::take(&mut last.after);
         let entry = match line.iter().position(|&b| b == b'=') {
             Some(at) => Entry {
                 key: trim(&line[..at]).to_vec(),
                 value: Some(trim(&line[at + 1..]).to_vec()),
+                before,
             },
             None => Entry {
                 key: line.to_vec(),
                 value: None,
+                before,
             },
         };
-        sections.last_mut().expect("a section").entries.push(entry);
+        last.entries.push(entry);
     }
     sections
 }
@@ -82,15 +99,13 @@ fn parse(text: &[u8]) -> Vec<Section> {
 fn unparse(sections: &[Section]) -> Vec<u8> {
     let mut out = Vec::new();
     for section in sections {
-        if section.gap {
-            out.extend(b"\r\n");
-        }
         if let Some(name) = &section.name {
             out.push(b'[');
             out.extend(name);
             out.extend(b"]\r\n");
         }
         for entry in &section.entries {
+            out.extend(b"\r\n".repeat(entry.before));
             out.extend(&entry.key);
             if let Some(value) = &entry.value {
                 out.push(b'=');
@@ -98,8 +113,19 @@ fn unparse(sections: &[Section]) -> Vec<u8> {
             }
             out.extend(b"\r\n");
         }
+        out.extend(b"\r\n".repeat(section.after));
     }
     out
+}
+
+/// The text of a file that had `old` with its sections now `sections`: a
+/// last line without an end gets none, as on Windows 98.
+fn rewritten(sections: &[Section], old: &[u8]) -> Vec<u8> {
+    let mut text = unparse(sections);
+    if old.last().is_some_and(|&b| b != b'\n' && b != b'\r') && text.ends_with(b"\r\n") {
+        text.truncate(text.len() - 2);
+    }
+    text
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -208,7 +234,11 @@ fn read(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
             let i = section_index(&mut sections, section.as_bytes());
             let entries = &mut sections[i].entries;
             if !entries.iter().any(|e| same(&e.key, key.as_bytes())) {
-                entries.push(Entry { key: key.into_bytes(), value: Some(value.into_bytes()) });
+                entries.push(Entry {
+                    key: key.into_bytes(),
+                    value: Some(value.into_bytes()),
+                    before: 0,
+                });
             }
         }
     }
@@ -565,7 +595,8 @@ pub(crate) fn update_profile(
     // A file another program made since a read that lacked it is read,
     // and keeps its keys (`look_again`).
     cpu.bus.disk.look_again();
-    let mut sections = parse(&read_file(cpu, &path).unwrap_or_default());
+    let old = read_file(cpu, &path).unwrap_or_default();
+    let mut sections = parse(&old);
     let i = section_index(&mut sections, section);
     let text = |b: &[u8]| crate::dosstr::from_bytes(b);
     let before: Vec<(String, Option<String>)> = sections[i]
@@ -583,9 +614,10 @@ pub(crate) fn update_profile(
         .map(|(key, value)| Entry {
             key: crate::dosstr::to_bytes(&key),
             value: value.map(|v| crate::dosstr::to_bytes(&v)),
+            before: 0,
         })
         .collect();
-    let data = unparse(&sections);
+    let data = rewritten(&sections, &old);
     cpu.bus
         .disk
         .long_name_call(|disk| disk.write_whole_file(&path, &data, None))
@@ -719,12 +751,13 @@ fn store(
         set_error(cpu, ERROR_PATH_NOT_FOUND);
         return Some(FALSE);
     }
-    let mut sections = parse(text.as_deref().unwrap_or_default());
+    let old = text.as_deref().unwrap_or_default();
+    let mut sections = parse(old);
     if !change(&mut sections) && !matches!(text, Err(ERROR_FILE_NOT_FOUND)) {
         return Some(TRUE);
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
-    let data = unparse(&sections);
+    let data = rewritten(&sections, old);
     let written = cpu
         .bus
         .disk
@@ -743,13 +776,16 @@ fn section_index(sections: &mut Vec<Section>, name: &[u8]) -> usize {
     position(sections, name).unwrap_or_else(|| {
         // The name goes into the file without the spaces after it, and
         // with those before it, which a lookup then doesn't find.
-        let gap = sections
-            .iter()
-            .any(|s| s.name.is_some() || !s.entries.is_empty());
+        // An empty line comes before it, and those at the file's end stay
+        // there.
+        let any = |s: &Section| s.name.is_some() || !s.entries.is_empty();
+        let gap = usize::from(sections.iter().any(any));
+        let last = sections.last_mut().expect("the lines before the sections");
+        let after = std::mem::replace(&mut last.after, gap);
         sections.push(Section {
             name: Some(name.trim_ascii_end().to_vec()),
             entries: Vec::new(),
-            gap,
+            after,
         });
         sections.len() - 1
     })
@@ -786,9 +822,19 @@ fn set_string(
         let Some(s) = found.map(|i| &mut sections[i]) else {
             return false;
         };
-        let before = s.entries.len();
-        s.entries.retain(|e| !same(&e.key, name));
-        return s.entries.len() != before;
+        let count = s.entries.len();
+        // The empty lines before it stay.
+        let mut kept = 0;
+        s.entries.retain_mut(|e| {
+            e.before += std::mem::take(&mut kept);
+            let stays = !same(&e.key, name);
+            if !stays {
+                kept = e.before;
+            }
+            stays
+        });
+        s.after += kept;
+        return s.entries.len() != count;
     };
     let i = section_index(sections, section);
     let entries = &mut sections[i].entries;
@@ -802,6 +848,7 @@ fn set_string(
             entries.push(Entry {
                 key: key.trim_ascii_end().to_vec(),
                 value: Some(value.to_vec()),
+                before: 0,
             });
             true
         }
@@ -861,7 +908,8 @@ fn struct_text(data: &[u8]) -> Vec<u8> {
 /// The structure of `size` bytes that the value `text` holds, and
 /// whether its sum is right; None if the value has another length. A
 /// character that is no hexadecimal digit counts as Windows 98 counts it
-/// (fixtures/probe-profile-struct): its code without bit 5, less 0x37.
+/// (fixtures/probe-profile-struct): its code without bit 5, less 0x37, of
+/// which a byte's second digit gives the low four bits.
 fn struct_of(text: &[u8], size: usize) -> Option<(Vec<u8>, bool)> {
     if text.len() != size.checked_mul(2)?.checked_add(2)? {
         return None;
@@ -872,7 +920,7 @@ fn struct_of(text: &[u8], size: usize) -> Option<(Vec<u8>, bool)> {
     };
     let mut bytes: Vec<u8> = text
         .chunks_exact(2)
-        .map(|p| (digit(p[0]) << 4).wrapping_add(digit(p[1])))
+        .map(|p| digit(p[0]) << 4 | digit(p[1]) & 0xF)
         .collect();
     let sum = bytes.pop()?;
     let right = sum == byte_sum(&bytes);
@@ -896,7 +944,9 @@ fn note_missing(cpu: &mut Cpu, file: Option<&[u8]>) {
 }
 
 /// WritePrivateProfileStructA(section, key, structure, size, file). No
-/// structure removes the key, whatever the size.
+/// structure removes the key, whatever the size. (Windows 98 SE fails for
+/// some sizes other than 0, not the same ones in each run:
+/// fixtures/probe-profile-struct.)
 pub(super) fn write_private_profile_struct_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [from, size] = [args[2], args[3]];
     let section = optional(cpu, args[0]).ok()?;
@@ -1104,6 +1154,41 @@ mod tests {
         }
     }
 
+    /// The lines a write doesn't change stay as they are, empty ones and
+    /// comments with them, as in fixtures/probe-profile-struct ("the rest
+    /// of the file"): a new key goes after the section's last line, a new
+    /// section after the last one with an empty line between, before the
+    /// file's empty lines at its end, and a removed section takes the empty
+    /// lines at its own end with it.
+    #[test]
+    fn a_write_keeps_the_other_lines() {
+        let write = |old: &str, section: &[u8], key: Option<&[u8]>| {
+            let mut sections = parse(old.as_bytes());
+            set_string(&mut sections, section, key, key.map(|_| &b"A5A5"[..]));
+            String::from_utf8(rewritten(&sections, old.as_bytes())).unwrap()
+        };
+        let old = "\r\n; first\r\n\r\n[a]\r\nk=1\r\n\r\n\r\n\
+                   [b]\r\n; second\r\nk = 2 \r\n\r\nl=3\r\n\r\n";
+        let b = "[b]\r\n; second\r\nk=A5A5\r\n\r\nl=3\r\n";
+        let text = write(old, b"b", Some(b"k"));
+        let first = "\r\n; first\r\n\r\n";
+        assert_eq!(text, format!("{first}[a]\r\nk=1\r\n\r\n\r\n{b}\r\n"));
+        let text = write(&text, b"a", Some(b"m"));
+        let a = "[a]\r\nk=1\r\nm=A5A5\r\n\r\n\r\n";
+        assert_eq!(text, format!("{first}{a}{b}\r\n"));
+        let text = write(&text, b"b", Some(b"m"));
+        assert_eq!(text, format!("{first}{a}{b}m=A5A5\r\n\r\n"));
+        let text = write(&text, b"c", Some(b"m"));
+        let end = "m=A5A5\r\n\r\n[c]\r\nm=A5A5\r\n\r\n";
+        assert_eq!(text, format!("{first}{a}{b}{end}"));
+        assert_eq!(write(&text, b"a", None), format!("{first}{b}{end}"));
+
+        let text = write("[a]\r\nk=1\r\n[b]\r\nk=2", b"a", Some(b"k"));
+        assert_eq!(text, "[a]\r\nk=A5A5\r\n[b]\r\nk=2");
+        let text = write(&text, b"b", Some(b"l"));
+        assert_eq!(text, "[a]\r\nk=A5A5\r\n[b]\r\nk=2\r\nl=A5A5");
+    }
+
     /// The writes of fixtures/probe-profile-key-spaces, each on its own
     /// copy of the file, and the text Windows 98 SE left.
     #[test]
@@ -1279,6 +1364,9 @@ mod tests {
             ("0102`306", 3, FALSE, [1, 2, 0x93, 0xEE]),
             ("-1020306", 3, FALSE, [0x61, 2, 3, 0xEE]),
             ("/1020306", 3, FALSE, [0x81, 2, 3, 0xEE]),
+            ("1G020306", 3, FALSE, [0x10, 2, 3, 0xEE]),
+            ("1:020306", 3, FALSE, [0x13, 2, 3, 0xEE]),
+            ("1-020306", 3, FALSE, [0x16, 2, 3, 0xEE]),
         ];
         for &(value, size, result, bytes) in reads {
             std::fs::write(&path, format!("[s]\r\nk={value}\r\n")).unwrap();
