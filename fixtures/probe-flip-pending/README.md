@@ -236,12 +236,12 @@ The same probe on rust-dos's built-in Windows 98 SE, with `--deterministic
 came with it, and `results-CARD-rust-dos.txt` after, with parts 8 and 9 in
 `results-CARD-rust-dos-sync.txt` and part 10 in
 `results-CARD-rust-dos-more.txt`. The S3's are from a later change, which
-made it hold the buffer still on the screen, and
-`results-s3-rust-dos-draw.txt` has its part 11. The Voodoo3 (`svga_voodoo3`)
-and the ToadForce (`svga_toadforce`) refuse no flip there. No GeForce was
-probed: the ToadForce waits as the Voodoo3 does, but `Lock` and `GetDC` only
-for the buffer on the screen and the front one. What the built-in Windows
-still does otherwise:
+made it hold the buffer still on the screen, with parts 11 and 12 in
+`results-s3-rust-dos-draw.txt` and `results-s3-rust-dos-rest.txt`. The
+Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`) refuse no flip
+there. No GeForce was probed: the ToadForce waits as the Voodoo3 does, but
+`Lock` and `GetDC` only for the buffer on the screen and the front one. What
+the built-in Windows still does otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never

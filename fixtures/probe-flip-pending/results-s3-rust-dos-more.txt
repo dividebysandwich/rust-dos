@@ -229,7 +229,7 @@ CreateSurface with 1 back buffers = 00000000
   Flip(20), SetDisplayMode, a new chain, Lock(DONOTWAIT), Flip(20)
     SetDisplayMode: 00000000 x6, 3 to 4 us, mean 3
     Lock(DONOTWAIT): 00000000 x6, 13 to 15 us, mean 14
-    Flip(20): 00000000 x6, 1 to 4 us, mean 2
+    Flip(20): 00000000 x6, 1 to 4 us, mean 3
 CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
@@ -237,7 +237,7 @@ CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
 CreateSurface with 1 back buffers = 00000000
   Flip(20), SetDisplayMode, a new chain, GetFlipStatus(ISFLIPDONE), Flip(20)
-    SetDisplayMode: 00000000 x6, 4 to 5 us, mean 4
+    SetDisplayMode: 00000000 x6, 3 to 5 us, mean 4
     GetFlipStatus(ISFLIPDONE): 00000000 x6, 2 to 3 us, mean 2
     Flip(20): 00000000 x6, 2 to 4 us, mean 3
 done
