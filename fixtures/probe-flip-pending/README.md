@@ -46,8 +46,11 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
 
 11. Only with `draw`: a flip, then each blit that part 1 leaves out: from
     the back buffer, to the front one, to a plain surface, and from system
-    memory. Then a scene and two calls of `Clear`, each call timed on its
-    own, without a flip before them and after one.
+    memory. `GetBltStatus` after a flip. After a flip and
+    `FlipToGDISurface`, `Lock` of the front and of the back buffer. A flip
+    that waits, made as a retrace begins, then `Lock`. Then a scene and two
+    calls of `Clear`, each call timed on its own, without a flip before them
+    and after one.
 
 A fault ends the log with its address. `flippend rgb` takes the software
 Direct3D device, `flippend sync` runs only parts 8 and 9, `flippend more`
@@ -136,8 +139,9 @@ part 10:
 - **A `Lock` refused for a flip** leaves 0 in `lpSurface` on both cards and
   changes nothing else, through `IDirectDrawSurface7`.
 - **After a flip and `FlipToGDISurface`** a flip is still pending on both
-  cards. The probe doesn't show whether it is the first or the call's own.
-  On the ViRGE the call waits, 9.5 ms on average.
+  cards. On the ViRGE the call waits, 9.5 ms on average, so it is the call's
+  own (part 11). On the Voodoo3 it can be the first: the probe doesn't show
+  which.
 - **After a mode change,** which takes more than 100 ms, a new chain has no
   flip pending on the Voodoo3. On the ViRGE the chain's first call takes
   0.34 s, and the first flip is refused.
@@ -157,6 +161,14 @@ one:
   179 ms for this scene without a flip, and 188 ms after one.
 - **`Clear` waits** 8 ms on average, and a second one right after it takes
   15 us.
+- **`GetBltStatus(DDGBS_CANBLT)`** of the buffer still on the screen is
+  refused, and of a plain surface it isn't. `DDGBS_ISBLTDONE` never is.
+- **`FlipToGDISurface` is a flip itself:** after it `Lock` of the front
+  buffer goes through at once, and of the back buffer it is refused.
+- **A flip with `DDFLIP_WAIT` made as a retrace begins** returns in 75 us,
+  where one that doesn't wait is refused (part 10). `Lock` then waits 16.5
+  ms, a whole frame, so a program that waits for the retrace, flips and
+  draws shows a frame every second retrace.
 
 The same probe on rust-dos's built-in Windows 98 SE, with `--deterministic
 --cycles 150000`: `results-CARD-rust-dos-main.txt` before the change that
@@ -187,11 +199,10 @@ still does otherwise:
   buffer, which both real cards do.
 - The S3 (`svga_s3`) is a Trio64, set beside the ViRGE, and its Direct3D
   devices are software. A scene waits in `BeginScene`, not `EndScene`: it is
-  drawn call by call, and must not start on the picture still shown.
-  `FlipToGDISurface` doesn't wait for a pending flip, and no buffer is held
-  after it. The first flip after a mode change is made at once. The second
-  flip is refused beside another thread's `Lock` too. With none pending, a
-  flip is made in the retrace and right after a blit, a `Clear` or a scene,
+  drawn call by call, and must not start on the picture still shown. The
+  first flip after a mode change is made at once. The second flip is refused
+  beside another thread's `Lock` too. With none pending, a flip that doesn't
+  wait is made in the retrace and right after a blit, a `Clear` or a scene,
   where the ViRGE's driver refuses most.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.

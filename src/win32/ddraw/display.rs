@@ -167,6 +167,10 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
     (taken.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(taken)
 }
 
+/// No buffer's offset in video memory: `flipped`'s for a flip that takes
+/// none off the screen.
+pub const NO_BUFFER: u32 = u32::MAX;
+
 /// The primary surface flipped at the retrace: that shows from the next
 /// frame, and takes the buffer at `offset` of video memory off the screen
 /// when the next retrace begins. For a flip made during a retrace that is

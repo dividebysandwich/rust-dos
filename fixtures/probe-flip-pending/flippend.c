@@ -175,6 +175,7 @@ enum { NOTHING, CAN_FLIP, FLIP_DONE, LOCK_NOW, LOCK_WAIT, LOCK_PLAIN, BLT_NOW, B
        FRONT_DC, TEXTURE_DC, DEPTH_NOW, DEPTH_LOCK, TO_GDI, FROM_NOW, FROM_WAIT,
        FILL_FRONT, FILL_OTHER, FILL_MEMORY, FROM_FRONT, FROM_MEMORY, FAST_FROM, FAST_FRONT,
        FAST_MEMORY, OLD_BLT_MEMORY, OLD_FAST_MEMORY,
+       CAN_BLT, BLT_DONE, OTHER_CAN_BLT, RETRACE, FLIP_WAIT,
        BEGIN_SCENE, DRAW, END_SCENE };
 static const char *const op_name[] = {
     "nothing", "GetFlipStatus(CANFLIP)", "GetFlipStatus(ISFLIPDONE)", "Lock(DONOTWAIT)",
@@ -196,8 +197,9 @@ static const char *const op_name[] = {
     "BltFast(DONOTWAIT) from system memory to the back buffer",
     "IDirectDrawSurface Blt(0) from system memory to the back buffer",
     "IDirectDrawSurface BltFast(0) from system memory to the back buffer",
-    "BeginScene", "DrawPrimitive",
-    "EndScene" };
+    "GetBltStatus(CANBLT)", "GetBltStatus(ISBLTDONE)", "GetBltStatus(CANBLT) of a plain surface",
+    "WaitForVerticalBlank(BLOCKBEGIN)", "Flip(01)",
+    "BeginScene", "DrawPrimitive", "EndScene" };
 
 static HRESULT op(int which)
 {
@@ -262,6 +264,11 @@ static HRESULT op(int which)
         IDirectDrawSurface_Release(b);
         return r;
     }
+    case CAN_BLT: return IDirectDrawSurface7_GetBltStatus(back, DDGBS_CANBLT);
+    case BLT_DONE: return IDirectDrawSurface7_GetBltStatus(back, DDGBS_ISBLTDONE);
+    case OTHER_CAN_BLT: return IDirectDrawSurface7_GetBltStatus(plain, DDGBS_CANBLT);
+    case RETRACE: return IDirectDraw7_WaitForVerticalBlank(dd, DDWAITVB_BLOCKBEGIN, NULL);
+    case FLIP_WAIT: return flip(DDFLIP_WAIT);
     case BEGIN_SCENE: return IDirect3DDevice7_BeginScene(dev);
     case DRAW: return quad();
     case END_SCENE: return IDirect3DDevice7_EndScene(dev);
@@ -1090,16 +1097,24 @@ static void steps(int flips, const int *calls, int n)
         show(op_name[calls[k]], &s[k]);
 }
 
-/* Part 11: blits that take the held buffer or another surface, and which
- * call of a scene waits. */
+/* Part 11: blits that take the held buffer or another surface, what
+ * GetBltStatus says of them, which buffer is held after FlipToGDISurface,
+ * a flip that waits made in the retrace, and which call of a scene
+ * waits. */
 static void draws(void)
 {
     static const int in_scene[] = { BEGIN_SCENE, DRAW, DRAW, END_SCENE };
     static const int after_clear[] = { CLEAR, CLEAR };
+    static const int gdi[] = { TO_GDI, FRONT_NOW, LOCK_NOW };
+    static const int in_retrace[] = { RETRACE, FLIP_WAIT, LOCK_WAIT, RETRACE };
     int i;
     say("blits after a flip");
-    for (i = FROM_NOW; i <= OLD_FAST_MEMORY; i++)
+    for (i = FROM_NOW; i <= OTHER_CAN_BLT; i++)
         drain(1, DDFLIP_DONOTWAIT, i);
+    say("FlipToGDISurface");
+    steps(1, gdi, 3);
+    say("a flip that waits, made in the retrace");
+    steps(0, in_retrace, 4);
     if (!make_device())
         return;
     say("a scene");

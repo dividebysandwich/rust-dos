@@ -1160,10 +1160,17 @@ fn a_flip_asked_about_before_the_retrace_is_done_after_it_on_the_s3() {
 /// wait is refused and one that does waits for the retrace, and so does a
 /// copy from system memory whatever its flags. A copy out of that buffer
 /// and a fill of the front one go ahead, as every call does on the other
-/// cards. The second flip has DDFLIP_NOVSYNC, which changes nothing there.
+/// cards. GetBltStatus says of that buffer what a blit would. The second
+/// flip has DDFLIP_NOVSYNC, which changes nothing there. FlipToGDISurface
+/// waits for the third and is a flip itself, which holds the back buffer
+/// again.
 #[test]
 fn the_s3_holds_blits_to_the_buffer_still_on_the_screen() {
     const DDBLTFAST_WAIT: u32 = 0x10;
+    const DD_FLIP_TO_GDI_SURFACE: u32 = 10;
+    const S_GET_BLT_STATUS: u32 = 13;
+    const DDGBS_CANBLT: u32 = 1;
+    const DDGBS_ISBLTDONE: u32 = 2;
     let mut d = flip_chain_data();
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
     put32(&mut d, FX, 100);
@@ -1206,12 +1213,17 @@ fn the_s3_holds_blits_to_the_buffer_still_on_the_screen() {
         flip(0),
         copy(BACK, OFFSCREEN, 0),
         fill(FRONT, 0),
+        (BACK, S_GET_BLT_STATUS, vec![Arg::I(DDGBS_CANBLT)]),
+        (BACK, S_GET_BLT_STATUS, vec![Arg::I(DDGBS_ISBLTDONE)]),
         fill(BACK, 0),
         copy(OFFSCREEN, BACK, 0),
         fill(BACK, DDBLT_WAIT),
         flip(DDFLIP_NOVSYNC),
         copy(OFFSCREEN, BACK, DDBLTFAST_WAIT),
         flip(0),
+        (DD, DD_FLIP_TO_GDI_SURFACE, vec![]),
+        fill(FRONT, 0),
+        fill(BACK, 0),
         copy(SOURCE, BACK, 0),
     ];
     let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
@@ -1231,18 +1243,19 @@ fn the_s3_holds_blits_to_the_buffer_still_on_the_screen() {
         }
         finish(a, l)
     });
-    let refused = DDERR_WASSTILLDRAWING;
-    let s3 = [0, 0, 0, refused, refused, 0, 0, 0, 0, 0];
+    let no = DDERR_WASSTILLDRAWING;
+    let s3 = [0, 0, 0, no, 0, no, no, 0, 0, 0, 0, 0, 0, no, 0];
+    let frames = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 4];
     let cards = [
-        (FlipCard::S3, s3, Some([0, 0, 0, 0, 1, 1, 2, 2, 3])),
-        (FlipCard::Voodoo3, [0; 10], None),
-        (FlipCard::ToadForce, [0; 10], None),
+        (FlipCard::S3, s3, Some(frames)),
+        (FlipCard::Voodoo3, [0; 15], None),
+        (FlipCard::ToadForce, [0; 15], None),
     ];
     for (card, answers, frames) in cards {
         let mut cpu = machine_with_card("flip_and_blits", program.clone(), card);
         let mut times = Vec::new();
         run_flip_queue(&mut cpu, data, calls.len(), &mut times);
-        let got = results(&mut cpu, data, 19);
+        let got = results(&mut cpu, data, 24);
         assert_eq!(got[6..9], [0; 3], "{card:?}: the surfaces are made");
         assert_eq!(got[9..], answers, "{card:?}");
         if let Some(frames) = frames {
@@ -2140,7 +2153,8 @@ const SYSTEM_FRAMES: [u32; 3] = [0x4433_2211, 0x8877_6655, 0xCCBB_AA99];
 
 /// Full screen with a flip chain in system memory with one back buffer:
 /// each of SYSTEM_FRAMES drawn in the back buffer and flipped, then the
-/// front buffer locked (described at FRONT_LOCKED) and unlocked.
+/// front buffer locked (described at FRONT_LOCKED), without a wait, and
+/// unlocked.
 fn system_flip_chain_program() -> (Vec<u8>, u32) {
     let d = system_flip_chain_data(1);
     program(&[USER32, DDRAW], &d, |a, l| {
@@ -2162,7 +2176,7 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
             l,
             FRONT,
             S_LOCK,
-            &[Arg::I(0), Arg::At(FRONT_LOCKED), Arg::I(1), Arg::I(0)],
+            &[Arg::I(0), Arg::At(FRONT_LOCKED), Arg::I(0), Arg::I(0)],
         )?;
         c.com(a, l, FRONT, S_UNLOCK, &[Arg::I(0)])?;
         finish(a, l)
@@ -2174,7 +2188,8 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
 /// memory copies the back buffer's pixels to the screen. Every flip
 /// shows the frame just drawn, the screen stays at the start of video
 /// memory, the back buffer in system memory, and the primary surface's
-/// Lock still gives the screen.
+/// Lock still gives the screen, at once, as the flip takes no buffer off
+/// it.
 #[test]
 fn a_flip_chain_in_system_memory_shows_every_frame() {
     let (program, data) = system_flip_chain_program();

@@ -11,7 +11,7 @@ a texture = 00000000
 a surface in system memory = 00000000
 blits after a flip
   after 1 Flip(20):
-    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 16 to 10091 us, mean 437
+    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 17 to 10093 us, mean 438
   after 1 Flip(20):
     Blt(WAIT) from the back buffer to a plain surface: 00000000 x24, 16 to 18 us, mean 17
   after 1 Flip(20):
@@ -19,21 +19,38 @@ blits after a flip
   after 1 Flip(20):
     Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 16 to 17 us, mean 16
   after 1 Flip(20):
-    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 26 to 8964 us, mean 398
+    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 26 to 8967 us, mean 398
   after 1 Flip(20):
     Blt(DONOTWAIT) from the front to a plain surface: 00000000 x24, 16 to 18 us, mean 17
   after 1 Flip(20):
-    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 616 to 15327 us, mean 8922
+    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 642 to 15353 us, mean 8742
   after 1 Flip(20):
     BltFast(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 12 to 14 us, mean 13
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 12 to 14 us, mean 12
+    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 12 to 14 us, mean 13
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 612 to 15913 us, mean 9287
+    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 653 to 16530 us, mean 9317
   after 1 Flip(20):
-    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 633 to 15336 us, mean 8523
+    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 659 to 15367 us, mean 8967
   after 1 Flip(20):
-    IDirectDrawSurface BltFast(0) from system memory to the back buffer: 00000000 x24, 632 to 15337 us, mean 8937
+    IDirectDrawSurface BltFast(0) from system memory to the back buffer: 00000000 x24, 659 to 15374 us, mean 8553
+  after 1 Flip(20):
+    GetBltStatus(CANBLT): 8876021C x24, 12 to 14 us, mean 13
+  after 1 Flip(20):
+    GetBltStatus(ISBLTDONE): 00000000 x24, 7 to 9 us, mean 8
+  after 1 Flip(20):
+    GetBltStatus(CANBLT) of a plain surface: 00000000 x24, 7 to 9 us, mean 8
+FlipToGDISurface
+  after 1 Flip(20), 3 calls
+    FlipToGDISurface: 00000000 x24, 6 to 15482 us, mean 7638
+    Lock(DONOTWAIT) of the front: 00000000 x24, 15 to 16 us, mean 15
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+a flip that waits, made in the retrace
+  after 0 Flip(20), 4 calls
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 710 to 15705 us, mean 8083
+    Flip(01): 00000000 x24, 72 to 78 us, mean 75
+    Lock(WAIT): 00000000 x24, 16458 to 16467 us, mean 16461
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 16383 to 16389 us, mean 16386
 QueryInterface(IDirect3D7) = 00000000
 Direct3D device: RGB Emulation
 Direct3D device: Direct3D HAL
@@ -43,19 +60,19 @@ render states set
 a scene = 00000000
 a scene
   after 0 Flip(20), 4 calls
-    BeginScene: 00000000 x24, 6 to 7 us, mean 6
-    DrawPrimitive: 00000000 x24, 15 to 25 us, mean 17
-    DrawPrimitive: 00000000 x24, 15 to 25 us, mean 16
-    EndScene: 00000000 x24, 26 to 43 us, mean 28
+    BeginScene: 00000000 x24, 5 to 7 us, mean 6
+    DrawPrimitive: 00000000 x24, 16 to 26 us, mean 17
+    DrawPrimitive: 00000000 x24, 15 to 24 us, mean 16
+    EndScene: 00000000 x24, 26 to 46 us, mean 29
   after 0 Flip(20), 2 calls
-    Clear: 00000000 x24, 14 to 17 us, mean 15
+    Clear: 00000000 x24, 15 to 17 us, mean 15
     Clear: 00000000 x24, 15 to 16 us, mean 15
   after 1 Flip(20), 4 calls
     BeginScene: 00000000 x24, 6 to 7 us, mean 6
-    DrawPrimitive: 00000000 x24, 15 to 17 us, mean 16
+    DrawPrimitive: 00000000 x24, 15 to 17 us, mean 15
     DrawPrimitive: 00000000 x24, 15 to 16 us, mean 15
-    EndScene: 00000000 x24, 961 to 15697 us, mean 8008
+    EndScene: 00000000 x24, 446 to 16031 us, mean 8248
   after 1 Flip(20), 2 calls
-    Clear: 00000000 x24, 737 to 15414 us, mean 7375
+    Clear: 00000000 x24, 1071 to 16080 us, mean 8654
     Clear: 00000000 x24, 15 to 16 us, mean 15
 done

@@ -11,29 +11,46 @@ a texture = 00000000
 a surface in system memory = 00000000
 blits after a flip
   after 1 Flip(20):
-    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 22 to 24 us, mean 22
+    Blt(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 21 to 24 us, mean 22
   after 1 Flip(20):
     Blt(WAIT) from the back buffer to a plain surface: 00000000 x24, 21 to 24 us, mean 22
   after 1 Flip(20):
-    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 21 to 24 us, mean 22
+    Blt(DONOTWAIT), a fill of the front: 00000000 x24, 22 to 24 us, mean 22
   after 1 Flip(20):
-    Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 22 to 24 us, mean 22
+    Blt(DONOTWAIT), a fill of a plain surface: 00000000 x24, 21 to 24 us, mean 22
   after 1 Flip(20):
-    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 34 to 35 us, mean 34
+    Blt(DONOTWAIT), a fill in system memory: 00000000 x24, 33 to 35 us, mean 34
   after 1 Flip(20):
-    Blt(DONOTWAIT) from the front to a plain surface: 00000000 x24, 22 to 24 us, mean 22
+    Blt(DONOTWAIT) from the front to a plain surface: 00000000 x24, 22 to 23 us, mean 22
   after 1 Flip(20):
-    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 14478 to 15269 us, mean 15233
+    Blt(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 15000 to 15268 us, mean 15255
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 12 to 14 us, mean 13
+    BltFast(DONOTWAIT) from the back buffer to a plain surface: 00000000 x24, 12 to 15 us, mean 13
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 13 to 15 us, mean 13
+    BltFast(DONOTWAIT) from a plain surface to the front: 00000000 x24, 12 to 14 us, mean 13
   after 1 Flip(20):
-    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 1156 to 15268 us, mean 14678
+    BltFast(DONOTWAIT) from system memory to the back buffer: 00000000 x24, 1156 to 15267 us, mean 14678
   after 1 Flip(20):
-    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 15261 to 15268 us, mean 15266
+    IDirectDrawSurface Blt(0) from system memory to the back buffer: 00000000 x24, 15260 to 15268 us, mean 15266
   after 1 Flip(20):
     IDirectDrawSurface BltFast(0) from system memory to the back buffer: 00000000 x24, 15261 to 15268 us, mean 15266
+  after 1 Flip(20):
+    GetBltStatus(CANBLT): 8876021C x24, 2 to 4 us, mean 3
+  after 1 Flip(20):
+    GetBltStatus(ISBLTDONE): 00000000 x24, 2 to 4 us, mean 3
+  after 1 Flip(20):
+    GetBltStatus(CANBLT) of a plain surface: 00000000 x24, 3 to 5 us, mean 3
+FlipToGDISurface
+  after 1 Flip(20), 3 calls
+    FlipToGDISurface: 00000000 x24, 1278 to 14440 us, mean 7426
+    Lock(DONOTWAIT) of the front: 00000000 x24, 13 to 15 us, mean 14
+    Lock(DONOTWAIT): 8876021C x24, 13 to 15 us, mean 14
+a flip that waits, made in the retrace
+  after 0 Flip(20), 4 calls
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 1313 to 14475 us, mean 7247
+    Flip(01): 00000000 x24, 1 to 4 us, mean 2
+    Lock(WAIT): 00000000 x24, 16579 to 16581 us, mean 16579
+    WaitForVerticalBlank(BLOCKBEGIN): 00000000 x24, 16569 to 16572 us, mean 16570
 QueryInterface(IDirect3D7) = 00000000
 Direct3D device: RGB Emulation
 CreateDevice(HAL) = 8007000E
@@ -43,19 +60,19 @@ render states set
 a scene = 00000000
 a scene
   after 0 Flip(20), 4 calls
-    BeginScene: 00000000 x24, 1 to 4 us, mean 2
-    DrawPrimitive: 00000000 x24, 4 to 5 us, mean 4
+    BeginScene: 00000000 x24, 1 to 3 us, mean 2
+    DrawPrimitive: 00000000 x24, 5 to 6 us, mean 5
     DrawPrimitive: 00000000 x24, 3 to 5 us, mean 4
-    EndScene: 00000000 x24, 2 to 4 us, mean 3
+    EndScene: 00000000 x24, 2 to 5 us, mean 3
   after 0 Flip(20), 2 calls
     Clear: 00000000 x24, 2 to 4 us, mean 3
-    Clear: 00000000 x24, 2 to 5 us, mean 2
+    Clear: 00000000 x24, 1 to 5 us, mean 2
   after 1 Flip(20), 4 calls
-    BeginScene: 00000000 x24, 1292 to 14453 us, mean 7155
-    DrawPrimitive: 00000000 x24, 3 to 5 us, mean 4
-    DrawPrimitive: 00000000 x24, 3 to 5 us, mean 4
-    EndScene: 00000000 x24, 2 to 4 us, mean 3
+    BeginScene: 00000000 x24, 1291 to 14453 us, mean 7192
+    DrawPrimitive: 00000000 x24, 4 to 5 us, mean 4
+    DrawPrimitive: 00000000 x24, 3 to 5 us, mean 3
+    EndScene: 00000000 x24, 3 to 5 us, mean 3
   after 1 Flip(20), 2 calls
-    Clear: 00000000 x24, 1307 to 14468 us, mean 7271
-    Clear: 00000000 x24, 3 to 4 us, mean 3
+    Clear: 00000000 x24, 1307 to 14468 us, mean 7272
+    Clear: 00000000 x24, 3 to 5 us, mean 3
 done
