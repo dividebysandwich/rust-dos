@@ -234,6 +234,27 @@ fn cli_and_sti_go_on_in_a_task() {
     assert_eq!(exit, 7, "{log}");
 }
 
+/// A task goes on after the instructions only the system may run that
+/// Windows 98 passes over (fixtures/probe-ring3-privileged), and reads
+/// none of the system's registers: AL stays 7.
+#[test]
+fn a_task_goes_on_after_the_instructions_windows_98_passes_over() {
+    let mut code = Code::new();
+    code.emit(&[
+        0xB0, 0x07, // mov al,7
+        0x0F, 0x20, 0xE0, // mov eax,cr4
+        0x0F, 0x20, 0xC0, // mov eax,cr0
+        0x0F, 0x22, 0xC0, // mov cr0,eax
+        0x0F, 0x06, // clts
+        0x0F, 0x08, // invd
+        0xF4, // hlt
+        0x0F, 0x21, 0xF8, // mov eax,dr7
+    ])
+    .exit_al();
+    let (exit, log) = run("passed_over", program(&code, CODE));
+    assert_eq!(exit, 7, "{log}");
+}
+
 #[test]
 fn cli_at_offset_28h_goes_on_in_a_task() {
     // The #GP of a task's CLI at offset 28h pushes an error code and an

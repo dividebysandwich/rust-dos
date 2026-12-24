@@ -396,7 +396,7 @@ fn code_at(cpu: &Cpu, eip: u32, len: usize) -> Option<Vec<u8>> {
 }
 
 /// Whether the instruction at `eip`, which faulted, is one only the
-/// system may run and Windows 98 doesn't pass over (`passed_over`): IN,
+/// system may run and Windows 98 doesn't pass over (`pass_over`): IN,
 /// OUT and their string forms.
 fn privileged(cpu: &Cpu, eip: u32) -> bool {
     matches!(
@@ -436,60 +436,77 @@ fn is_debugger_int(cpu: &Cpu, eip: u32) -> bool {
     code_at(cpu, eip, 2).as_deref() == Some(&[0xCD, 0x68])
 }
 
-/// The length of the instruction that `code` starts with, if it is one
-/// that only the system may run and that Windows 98 passes over in a
-/// program (fixtures/probe-ring3-privileged). The program runs at level 3
-/// with IOPL 0, so each is a #GP, which the VMM takes, and the program
-/// goes on after the instruction with no exception:
+/// Pass over the instruction that `code` starts with, if it is one that
+/// only the system may run and that Windows 98 passes over in a program
+/// (fixtures/probe-ring3-privileged): its length, or None for another. The
+/// program runs at level 3 with IOPL 0, so each is a #GP, which the VMM
+/// takes, and the program goes on after the instruction with no exception:
 ///
 /// - CLI and STI, which it simulates on the system VM's virtual interrupt
-///   flag, as it does for Win16 code in the same VM. SafeDisc 2.30's
-///   Windows 9x path (Anachronox) brackets its writes to the IDT with
-///   them, and fails its checks when they raise an exception. The virtual
-///   flag isn't kept here: hardware interrupts reach the program's
-///   process as before.
-/// - Moves to and from the control and debug registers, CLTS, INVD and
-///   HLT. None of them does anything: a read leaves the program's
-///   register as it was, and a write leaves the control register so.
-///   Tomb Raider: The Lost Artifact sets a bit of CR4 with them.
+///   flag. SafeDisc 2.30's Windows 9x path (Anachronox) brackets its
+///   writes to the IDT with them, and fails its checks when they raise an
+///   exception. The virtual flag isn't kept here: hardware interrupts
+///   reach the program's process, or a task, as before.
+/// - Moves to and from the control registers, INVD and HLT. None does
+///   anything: a read leaves the program's register `gpr` as it was, and
+///   a write the control register. Tomb Raider: The Lost Artifact sets a
+///   bit of CR4 so.
+/// - CLTS, which clears CR0's TS. That isn't set here.
+/// - Moves to and from the debug registers. DR0 to DR3 hold what is
+///   written to them, here for the thread; the others leave both
+///   registers as they were.
 ///
-/// The others (WBINVD, INVLPG, RDMSR, WRMSR, LGDT, LIDT, LLDT, LTR, LMSW)
-/// raise an access violation there.
-fn passed_over(code: &[u8]) -> Option<u32> {
+/// The others (WBINVD, INVLPG, RDMSR, WRMSR, RDPMC, LGDT, LIDT, LLDT, LTR,
+/// LMSW) fault there too.
+pub(crate) fn pass_over(cpu: &mut Cpu, code: &[u8], gpr: &mut [u32; 8]) -> Option<u32> {
     // Operand and address size, segment, LOCK and REP.
-    let prefixes = code.iter().take_while(|b| {
+    let is_prefix = |b: &&u8| {
         matches!(b, 0x26 | 0x2E | 0x36 | 0x3E | 0x64..=0x67 | 0xF0 | 0xF2 | 0xF3)
-    });
-    let prefixes = prefixes.count();
+    };
+    let prefixes = code.iter().take_while(is_prefix).count();
     let len = match code[prefixes..] {
-        [0xFA | 0xFB | 0xF4, ..] | [0x0F, 0x06 | 0x08, ..] => {
-            if code[prefixes] == 0x0F { 2 } else { 1 }
-        }
+        [0xFA | 0xFB | 0xF4, ..] => 1,
+        [0x0F, 0x06 | 0x08, ..] => 2,
         // The ModRM byte always names registers, whatever its mod says.
-        [0x0F, 0x20..=0x23, _, ..] => 3,
+        [0x0F, 0x20 | 0x22, _, ..] => 3,
+        [0x0F, op @ (0x21 | 0x23), modrm, ..] => {
+            let debug = cpu.dr[..4].get_mut(modrm as usize >> 3 & 7);
+            let general = &mut gpr[modrm as usize & 7];
+            match debug {
+                Some(debug) if op == 0x21 => *general = *debug,
+                Some(debug) => *debug = *general,
+                None => {}
+            }
+            3
+        }
         _ => return None,
     };
     Some(prefixes as u32 + len)
 }
 
 /// The longest instruction the processor takes.
-const LONGEST: usize = 15;
+pub(crate) const LONGEST: usize = 15;
 
-/// The length of the instruction at `eip` whose #GP, with the error code
-/// `error`, Windows 98's VMM takes without an exception for the program,
-/// which goes on after it: INT 68h (`is_debugger_int`) or one that it
-/// passes over (`passed_over`).
-fn simulated(cpu: &Cpu, error: Option<u32>, eip: u32) -> Option<u32> {
-    match error? {
-        DEBUGGER_INT_ERROR if is_debugger_int(cpu, eip) => Some(2),
-        0 => {
+/// Go on after the instruction of `ctx` whose #GP, with the error code
+/// `error`, Windows 98's VMM takes without an exception for the program:
+/// INT 68h (`is_debugger_int`) or one that it passes over (`pass_over`).
+/// False for any other.
+fn simulated(cpu: &mut Cpu, error: Option<u32>, ctx: &mut Context) -> bool {
+    let eip = ctx.eip;
+    let len = match error {
+        Some(DEBUGGER_INT_ERROR) if is_debugger_int(cpu, eip) => Some(2),
+        Some(0) => {
             // Up to the end of its page, if the next isn't there.
             let here = LONGEST.min(0x1000 - (eip as usize & 0xFFF));
-            let code = code_at(cpu, eip, LONGEST).or_else(|| code_at(cpu, eip, here))?;
-            passed_over(&code)
+            let code = code_at(cpu, eip, LONGEST).or_else(|| code_at(cpu, eip, here));
+            code.and_then(|code| pass_over(cpu, &code, &mut ctx.gpr))
         }
         _ => None,
+    };
+    if let Some(len) = len {
+        ctx.eip = eip.wrapping_add(len);
     }
+    len.is_some()
 }
 
 /// The hash `memory::retry` tells the faults of one instruction apart by:
@@ -577,10 +594,7 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
         super::system::enter_user(cpu, &ctx);
         return;
     }
-    if vector == 13
-        && let Some(len) = simulated(cpu, error, ctx.eip)
-    {
-        ctx.eip = ctx.eip.wrapping_add(len);
+    if vector == 13 && simulated(cpu, error, &mut ctx) {
         super::system::enter_user(cpu, &ctx);
         return;
     }

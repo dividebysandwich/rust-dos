@@ -15951,8 +15951,9 @@ fn int_68h_finds_no_debugger() {
 
 /// The instructions only the system may run that Windows 98 passes over in
 /// a program do nothing there, and the program goes on
-/// (fixtures/probe-ring3-privileged): moves to and from the control and
-/// debug registers, CLTS, INVD, HLT, CLI and STI. Tomb Raider: The Lost
+/// (fixtures/probe-ring3-privileged): moves to and from the control
+/// registers, CLTS, INVD, HLT, CLI and STI. DR0 to DR3 keep what is written
+/// to them, and the other debug registers can't be read. Tomb Raider: The Lost
 /// Artifact sets a bit of CR4, and SafeDisc 2.30 brackets its writes to
 /// the IDT with CLI and STI. The machine keeps its control registers,
 /// paging with them. A handler would end the program with 2.
@@ -15996,6 +15997,18 @@ fn privileged_instructions_windows_98_passes_over_do_nothing() {
             a.jne(fail)?;
         }
         a.cmp(edi, 0x1111_1110)?;
+        a.jne(fail)?;
+        a.db(&[0x0F, 0x21, 0xC1])?; // mov ecx, dr0
+        a.test(ecx, ecx)?;
+        a.jne(fail)?;
+        a.db(&[0x0F, 0x23, 0xC7])?; // mov dr0, edi
+        a.db(&[0x0F, 0x23, 0xFF])?; // mov dr7, edi
+        a.db(&[0x0F, 0x21, 0xC1])?; // mov ecx, dr0
+        a.cmp(ecx, edi)?;
+        a.jne(fail)?;
+        a.xor(ecx, ecx)?;
+        a.db(&[0x0F, 0x21, 0xF9])?; // mov ecx, dr7
+        a.test(ecx, ecx)?;
         a.jne(fail)?;
         // Another turn of the processor with the tables as they are.
         a.push(50)?;
