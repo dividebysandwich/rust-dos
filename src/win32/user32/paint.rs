@@ -1984,6 +1984,17 @@ pub(crate) fn invalidate_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
     }
 }
 
+/// InvalidateRect(hwnd, `rect`, TRUE), for a rectangle that isn't in the
+/// program's memory.
+pub(crate) fn erase_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
+    let state = user(cpu);
+    if !rect.is_empty() && state.is_window(hwnd) {
+        let client = state.screen_client(hwnd);
+        let area = Region::from_rect(rect.offset(client.left, client.top));
+        redraw(cpu, hwnd, &area, RDW_INVALIDATE | RDW_ERASE);
+    }
+}
+
 /// InvalidateRgn(hwnd, region, erase).
 pub fn invalidate_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, rgn, erase) = (args[0], args[1], args[2]);

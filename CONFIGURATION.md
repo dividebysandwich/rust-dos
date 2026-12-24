@@ -2664,6 +2664,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   License 1.1, see THIRD-PARTY-NOTICES). A build without the `cjk-font`
   feature has no Unifont, and shows those characters as the font's
   default character.
+
+  With `ja-JP`, programs also have the Japanese Windows 98's MS Gothic,
+  MS P Gothic, MS UI Gothic, MS Mincho and MS P Mincho. Text in them
+  takes the room it takes there, with characters from the same places:
+  kana and ideographs as above, Latin letters from Liberation.
 * `windows_indeo3_dither` is how the built-in Windows' Indeo 3 codec puts a
   film in 8 bits, for a program that decompresses it through the codec
   (ICDecompress or ICDecompressEx) to 256 colours, such as A Fork in the
@@ -5482,29 +5487,45 @@ state through a journal of what the system wrote over (the last 256 MB of
 it), and a state file keeps each disk beside it, which loading it puts
 back:
 
-- A disk with a delta file keeps only its changes: a copy of its delta
-  file as it was at the state (`slot1.C.rdelta` for `slot1.state`, or
-  `slot1.2.rdelta` for the disk mounted as 2), a few MB to a few hundred
-  for a Windows session. Its header names the image, with the image's
-  size, modification time and a hash of its first MB and last 64 KB. The
-  changes go back only over that image, with its changes in a delta file
-  again: the delta file of the drive as the loading machine has it, or,
-  with no image in that drive (a folder as C:, or nothing), the drive
-  mounted as the state had it. A load over an image that is gone, has
-  changed (a `COMMIT` since changes it), or is mounted with `-inplace` or
-  read-only (`-ro`) is refused, and the message names the drive and the
-  image.
+- A disk with a delta file keeps only its changes: a copy of its delta file
+  as it was at the state (`slot1.C.rdelta` for `slot1.state`, or
+  `slot1.2.rdelta` for the disk mounted as 2), a few MB to a few hundred for
+  a Windows session. Its header names the image, with the image's size,
+  modification time and a hash of its first MB and last 64 KB. The changes
+  go back only over that image, with its changes in a delta file again. With
+  no image in that drive (a folder as C:, or nothing), the drive is mounted
+  as the state had it. A load over an image that is gone, has changed (a
+  `COMMIT` since changes it), or is mounted with `-inplace` or read-only
+  (`-ro`) is refused, and the message names the drive and the image.
 - Any other disk (`-inplace`, a floppy) is copied whole (`slot1.C.img`,
-  which takes no room where the filesystem shares data between files),
-  and for an image of 64 MB or more the log says how big the copy is. The
-  copy goes into the image the loading machine has in that drive, not the
-  one the state was saved with, so a configuration that mounts a scratch
-  copy of the image as C: can load states of the system without touching
-  the original. The image must be the size of the copy, and a machine with
-  no image in the drive refuses the load. States saved so by older
-  versions load as they did. Over an image with a delta file, the copy's
-  differences from the disk go into the delta file, and the image stays
-  as it is.
+  which takes no room where the filesystem shares data between files), and
+  for an image of 64 MB or more the log says how big the copy is.
+
+What the state has of a disk goes back only into the file that its system
+wrote to: the image, or the delta file, by its path. So a state of one game
+doesn't replace the changes of another over the same Windows image, or
+another floppy. If the drive writes to another file, the load is refused
+before anything is written, and the message names both files. A few others
+are taken:
+
+- a delta file without changes: to load a state into a copy of its image, or
+  without touching what you have, mount the image with `-overlay` and a new
+  folder. Once the system has written there, the state needs another new
+  folder;
+- the same delta file at another place, as when you move or rename the
+  folder with your games, if there is none at the old place any more. Each
+  delta file has a number of its own for that, which states of older
+  versions don't have. A copy of the folder has the same number: if you play
+  on in a copy, and rename or delete the first folder, a state of the first
+  replaces what the copy has, as an older state of the same game would;
+- an image with the same contents as the state's copy, and a floppy with
+  those that the image had when it was mounted for the run that saved the
+  state, if that image isn't at its old place any more. So a game that you
+  moved still loads its states if its floppies weren't written to since.
+
+If the system wrote to the right file after the state was saved, a load
+takes these changes back, since the state's memory belongs to the disk as it
+was.
 
 The browser's slots can't hold disks and refuse a booted system's state.
 
