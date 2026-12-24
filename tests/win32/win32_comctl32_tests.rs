@@ -147,7 +147,6 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetModuleHandleA",
             "InterlockedExchange",
             "FindResourceA",
-            "SizeofResource",
             "LoadLibraryA",
             "LoadResource",
             "SizeofResource",

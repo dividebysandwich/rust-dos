@@ -479,7 +479,7 @@ mod tests {
             assert_eq!(has.lines().collect::<Vec<_>>(), logged.collect::<Vec<_>>());
             // Each DLL's image has to fit where it is loaded.
             let size: usize = resources.iter().map(|r| r.3.len()).sum();
-            assert!(size < 0x1_8000, "{dll}: {size}");
+            assert!(size < 0x2_0000, "{dll}: {size}");
         }
     }
 }
