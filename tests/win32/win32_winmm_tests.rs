@@ -1297,6 +1297,71 @@ fn mci_execute_shows_the_error_in_a_box() {
     assert!(text.contains(error), "{text:?}");
 }
 
+/// mciExecute returns TRUE for a play it waited for, as for any command
+/// that works: it gave the 0 that mciSendStringA returns after the wait.
+#[test]
+fn mci_execute_returns_true_after_a_play_it_waits_for() {
+    // A tenth of a second of silence, in IN.WAV's format.
+    let mut wave = riff_in();
+    wave.truncate(40);
+    wave.extend(1102u32.to_le_bytes());
+    wave.resize(44 + 1102, 0x80);
+    put(&mut wave, 4, &(36 + 1102u32).to_le_bytes());
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"play s.wav wait");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        call(a, l.import(1), &[l.at(0) as i32])?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", image), ("S.WAV", wave)];
+    let mut cpu = machine("mci_execute_wait", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 1);
+}
+
+/// mciExecute's box comes up in a program that doesn't import USER32, as
+/// Windows' WINMM imports it: the call of MessageBoxA faulted. Another
+/// thread ends the program with 5 while the box is open; it would end
+/// with 6 if mciExecute returned.
+#[test]
+fn mci_execute_shows_its_box_without_user32() {
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"frobnicate cdaudio");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["CreateThread", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        call(a, l.import(1), &[200])?;
+        call(a, l.import(2), &[5])?;
+        a.int3()?;
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(3), &[l.at(0) as i32])?;
+        call(a, l.import(2), &[6])?;
+        a.int3()
+    });
+    let files = [("T.EXE", image)];
+    let mut cpu = machine("mci_execute_no_user32", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 5);
+}
+
 /// A play from the data track plays from the next audio track, one with
 /// no audio before its end plays nothing and leaves the position at its
 /// end, and a play or a seek from before 00:02:00 is out of range, as

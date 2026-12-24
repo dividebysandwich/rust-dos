@@ -6,6 +6,7 @@
 /* No header declares it: Visual Basic programs look it up, as here. */
 typedef BOOL(WINAPI *MCIEXECUTE)(LPCSTR);
 typedef BOOL(WINAPI *ERRORSTRING)(DWORD, LPSTR, UINT);
+typedef UINT(WINAPI *ERRORTEXT)(UINT, LPSTR, UINT);
 
 /* Both programs write the log, and each line closes it. */
 static void put(LPCSTR line) {
@@ -49,6 +50,24 @@ static void texts(LPCSTR library, LPCSTR name) {
     put(line);
     r = (unsigned)error_string(9999, text, sizeof text);
     wsprintf(line, "9999: %u \"%s\"", r, (LPSTR)text);
+    put(line);
+}
+
+/* What waveOutGetErrorText and the three like it give. */
+static void device_texts(LPCSTR library, LPCSTR name) {
+    static char text[300], line[400];
+    ERRORTEXT error_text = (ERRORTEXT)GetProcAddress(LoadLibrary(library), name);
+    unsigned e, r;
+    put(name);
+    for (e = 0; e < 200; e++) {
+        lstrcpy(text, "untouched");
+        r = error_text(e, text, sizeof text);
+        if (r && !text[0]) continue;
+        wsprintf(line, "%u: %u \"%s\"", e, r, (LPSTR)text);
+        put(line);
+    }
+    r = error_text(9999, text, sizeof text);
+    wsprintf(line, "9999: %u", r);
     put(line);
 }
 

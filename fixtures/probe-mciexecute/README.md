@@ -16,7 +16,9 @@ MMSYSTEM.DLL. Both write to `C:\PRB\MCIEXEC.TXT`, through `common.h`:
   the 32-bit program looks for the box and closes it, since the box
   doesn't handle the caller's messages;
 - mciGetErrorString's text for each error from 0 to 513, but for those
-  that have none, and what a buffer of 12 bytes and one of 0 get.
+  that have none, and what a buffer of 12 bytes and one of 0 get;
+- the texts of waveOutGetErrorText, waveInGetErrorText,
+  midiOutGetErrorText and midiInGetErrorText for the errors below 200.
 
 `build.cmd` builds the first with the Visual Studio 2019 Build Tools,
 `build.sh` the second with Open Watcom. Run `mciexe32.exe`.
@@ -39,8 +41,14 @@ MMSYSTEM.DLL. Both write to `C:\PRB\MCIEXEC.TXT`, through `common.h`:
   Errors from 512 on give 278's text.
 - mciGetErrorString returns 1 for a buffer of 0 bytes and leaves it alone.
 
+Not measured: a play that works. mciExecute of `play` with a wave file
+never returned on this machine in 86Box. That a play with `wait` returns 1
+once it has ended follows from the other commands that work.
+
 ## What rust-dos does differently
 
+- The texts of the wave and MIDI functions are others, without the
+  number (#5317).
 - The command parser finds other errors in some wrong commands: 259 for
   `status waveaudio nothing` (290 on Windows), 275 for a missing file
   whose quoted name has a space (263), 294 for a quote that isn't closed

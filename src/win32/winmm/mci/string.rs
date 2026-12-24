@@ -789,13 +789,16 @@ pub fn mci_send_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // makes a char of each byte, whose UTF-8 is longer when the byte is
     // above 7Fh.
     let command = Some((at, text.chars().count() as u32 + 1));
-    with_calls(cpu, |cpu| send_string(cpu, &text, command, ret, size, hwnd))
+    with_calls(cpu, |cpu| {
+        send_string(cpu, &text, command, ret, size, hwnd, 0)
+    })
 }
 
 /// mciSendStringA's work, for the command `text`, read from `command`
 /// (its address and length with the NUL; mciExecute, whose status
 /// returns nothing a loop could poll, gives none): None when the thread
-/// waits for a play, or a page isn't there.
+/// waits for a play, or a page isn't there. The function that sent it
+/// returns `waited` once that play has ended.
 fn send_string(
     cpu: &mut Cpu,
     text: &str,
@@ -803,6 +806,7 @@ fn send_string(
     ret: u32,
     size: u32,
     hwnd: u32,
+    waited: u32,
 ) -> Option<u32> {
     if ret != 0 && size != 0 {
         if !cpu.bus.guest_probe(ret, 1, true) {
@@ -979,7 +983,7 @@ fn send_string(
         }
         write_text(cpu, ret, size, &text)?;
     }
-    if wait_for_play(cpu, id, msg, flags) {
+    if wait_for_play(cpu, id, msg, flags, waited) {
         return None;
     }
     // A status of an open device that the device read without changing
@@ -1038,10 +1042,16 @@ const MCIERR_DEVICE_TYPE_REQUIRED: u32 = 287;
 /// and is named after the command's device (fixtures/probe-mciexecute).
 pub fn mci_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = read_string(cpu, args[0], 1024)?;
-    match with_calls(cpu, |cpu| send_string(cpu, &text, None, 0, 0, 0))? {
-        0 => Some(TRUE),
-        error => task::start(cpu, task::MCI_EXECUTE, vec![args[0], error], BOX_SCRATCH),
+    let error = with_calls(cpu, |cpu| send_string(cpu, &text, None, 0, 0, 0, TRUE))?;
+    if error == 0 {
+        return Some(TRUE);
     }
+    // Windows' WINMM imports USER32, whose box this is: map it in a
+    // program that doesn't import it.
+    if crate::win32::loader::map_builtin_named(cpu, "USER32.DLL").is_none() {
+        return Some(FALSE);
+    }
+    task::start(cpu, task::MCI_EXECUTE, vec![args[0], error], BOX_SCRATCH)
 }
 
 /// The room for `mci_execute`'s two strings, of `BOX_TEXT` bytes each.

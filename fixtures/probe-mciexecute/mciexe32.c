@@ -50,6 +50,10 @@ void start(void) {
     DestroyWindow(frame);
     frame = NULL;
     texts("WINMM.DLL", "mciGetErrorStringA");
+    device_texts("WINMM.DLL", "waveOutGetErrorTextA");
+    device_texts("WINMM.DLL", "waveInGetErrorTextA");
+    device_texts("WINMM.DLL", "midiOutGetErrorTextA");
+    device_texts("WINMM.DLL", "midiInGetErrorTextA");
     WinExec("C:\\PRB\\MCIEXE16.EXE", SW_SHOWNORMAL);
     end = GetTickCount() + 60000;
     while ((LONG)(end - GetTickCount()) > 0) {
