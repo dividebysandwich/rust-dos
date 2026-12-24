@@ -2254,6 +2254,7 @@ impl Cpu {
 
     /// A program starts in this machine (`guest_ran`).
     pub fn guest_runs(&mut self) {
+        crate::savestate::owners::guest_runs();
         self.guest_ran = true;
         self.actor = crate::host_guard::Actor::Guest;
     }

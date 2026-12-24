@@ -745,23 +745,36 @@ fn a_state_names_a_view_in_quotes_no_better() {
     assert!(!other.bus.disk.is_mounted(5));
 }
 
-/// While the player is at the prompt, a state counts as this session's
-/// only as it was saved: a line that waits in it runs as the player's.
+/// While the player is at the prompt, a state file counts as this
+/// session's only as it was saved: a line that waits in it runs as the
+/// player's.
 #[test]
 fn a_state_changed_at_the_prompt_is_no_longer_ours() {
     let base = scratch("changed_state");
     fs::create_dir_all(base.join("c")).unwrap();
     let mut cpu = machine(&base, MountOptions::default());
     cpu.pending_command = Some("MOUNT E first".to_string());
-    let state = save(&cpu);
+    let changed = |state: &[u8]| replace(state, "MOUNT E first", "MOUNT E other");
+    let is_players = |cpu: &Cpu| !cpu.guest_ran && cpu.actor == Actor::Host;
+    // What a libretro front end keeps, which says nothing of a file.
+    let frame = save(&cpu);
+    let state = crate::savestate::machine::save_to_file(&cpu);
+    cpu.bus.disk.foreign_state = true;
+    load(&mut cpu, &frame).unwrap();
+    assert!(is_players(&cpu), "no program has run yet");
+    load(&mut cpu, &changed(&state)).unwrap();
+    assert!(!is_players(&cpu));
     load(&mut cpu, &state).unwrap();
-    assert!(!cpu.guest_ran && cpu.actor == Actor::Host);
-    load(&mut cpu, &replace(&state, "MOUNT E first", "MOUNT E other")).unwrap();
-    assert!(cpu.guest_ran && cpu.actor == Actor::Guest);
-    // Once a program ran, only the list of rights has to be as it was.
-    let later = save(&cpu);
-    let changed = replace(&later, "MOUNT E other", "MOUNT E third");
-    assert!(crate::savestate::owners::find(&changed).unwrap().ours);
+    assert!(is_players(&cpu), "as it was saved");
+    cpu.guest_runs();
+    load(&mut cpu, &changed(&frame)).unwrap();
+    assert!(!is_players(&cpu));
+    // The list is still this session's.
+    assert!(crate::savestate::owners::find(&frame).unwrap().ours);
+    // And rewind goes back to the prompt.
+    cpu.bus.disk.foreign_state = false;
+    load(&mut cpu, &frame).unwrap();
+    assert!(is_players(&cpu));
 }
 
 /// A floppy that a batch file mounted from C: is written after a load too,

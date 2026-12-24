@@ -355,7 +355,7 @@ impl MainHost<'_, '_> {
         }
         let mut header = slots::header(self.cpu, &hardware, game);
         header.deterministic = self.deterministic.map(|start| start.format("%Y-%m-%d %H:%M:%S").to_string());
-        (header, picture, savestate::machine::save(self.cpu))
+        (header, picture, savestate::machine::save_to_file(self.cpu))
     }
 
     /// Save the machine to slot `slot`. Its state is taken now; a thread

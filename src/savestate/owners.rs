@@ -3,10 +3,16 @@
 //!
 //! A state file goes from hand to hand, so that list counts only in the
 //! session that wrote it, which knows it by a code over it with a number
-//! that no other has and that is written nowhere. While the player is at
-//! the prompt, the code is over the whole state, as the line that waits
-//! there runs as the player's. Any other state gets the rights of the
-//! drives that it mounts, and none for what it only names.
+//! that no other has and that is written nowhere. Any other state gets
+//! the rights of the drives that it mounts, and none for what it only
+//! names.
+//!
+//! While the player is at the prompt, the line that waits there runs as
+//! the player's. So the code of a state that goes into a file is over all
+//! of it then. A libretro front end takes a state each frame, for rewind
+//! and run-ahead, and doesn't say which ones it writes: for those, the
+//! code is over the list alone, and once a program has run, which could
+//! have changed the file, the prompt of an earlier state is the program's.
 
 use super::{Reader, Result, State, Writer};
 use crate::cpu::Cpu;
@@ -31,15 +37,23 @@ pub struct Owners {
     /// Whether a program had run, and whose the line was that ran last.
     pub guest_ran: bool,
     pub guest_acts: bool,
+    /// Whether the code is over the whole state.
+    pub whole: bool,
     /// Whether this session wrote the state. Not saved.
     pub ours: bool,
 }
 
-crate::state_fields!(Owners { mounts, views, roots, guest_ran, guest_acts } skip { ours });
+crate::state_fields!(Owners { mounts, views, roots, guest_ran, guest_acts, whole } skip { ours });
 
 thread_local! {
     /// For the tests: another number is another session.
     static SESSION: Cell<u8> = const { Cell::new(0) };
+    /// Whether a program ran in this session, in any machine.
+    static GUEST_RAN: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn guest_runs() {
+    GUEST_RAN.set(true);
 }
 
 #[cfg(test)]
@@ -57,10 +71,17 @@ impl Owners {
         self.guest_ran && self.guest_acts
     }
 
+    /// Whether the prompt is as this session saved it. `foreign`: a
+    /// libretro front end gave the state.
+    pub fn has_our_prompt(&self, foreign: bool) -> bool {
+        let unchanged = self.is_guests() || self.whole || !foreign || !GUEST_RAN.get();
+        self.ours && unchanged
+    }
+
     /// The code of this session for the list as it is saved, `list`, in the
     /// state that has `before` in front of it.
     fn code(&self, list: &[u8], before: &[u8]) -> Option<[u8; 32]> {
-        code(if self.is_guests() { &[] } else { before }, list)
+        code(if self.whole { before } else { &[] }, list)
     }
 }
 
@@ -86,12 +107,14 @@ fn code(state: &[u8], list: &[u8]) -> Option<[u8; 32]> {
     Some(part(0x5C, &[&inner]))
 }
 
-pub(super) fn save(cpu: &Cpu, w: &mut Writer) {
+/// The last section. `to_file`: the state goes into one.
+pub(super) fn save(cpu: &Cpu, w: &mut Writer, to_file: bool) {
     let mut owners = Owners {
         guest_ran: cpu.guest_ran,
         guest_acts: cpu.actor == Actor::Guest,
         ..Owners::default()
     };
+    owners.whole = to_file && !owners.is_guests();
     cpu.bus.disk.save_owners(&mut owners);
     let mut data = Writer::new();
     owners.save(&mut data);

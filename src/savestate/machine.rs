@@ -27,11 +27,18 @@ pub fn save(cpu: &Cpu) -> Vec<u8> {
     save_into(cpu, Vec::new())
 }
 
-/// The same, written into `buf`'s memory (`Writer::reusing`): rewind
+/// The same, for a file (owners.rs).
+pub fn save_to_file(cpu: &Cpu) -> Vec<u8> {
+    let mut w = Writer::reusing(Vec::new());
+    write(cpu, &mut w, true);
+    w.buf
+}
+
+/// `save`, written into `buf`'s memory (`Writer::reusing`): rewind
 /// gives it the memory of a state it is done with.
 pub fn save_into(cpu: &Cpu, buf: Vec<u8>) -> Vec<u8> {
     let mut w = Writer::reusing(buf);
-    write(cpu, &mut w);
+    write(cpu, &mut w, false);
     w.buf
 }
 
@@ -41,12 +48,12 @@ pub fn save_into(cpu: &Cpu, buf: Vec<u8>) -> Vec<u8> {
 /// differ in.
 pub fn save_parts(cpu: &Cpu) -> (Vec<u8>, Vec<(String, std::ops::Range<usize>)>) {
     let mut w = Writer::labelled();
-    write(cpu, &mut w);
+    write(cpu, &mut w, false);
     let parts = w.parts();
     (w.buf, parts)
 }
 
-fn write(cpu: &Cpu, w: &mut Writer) {
+fn write(cpu: &Cpu, w: &mut Writer, to_file: bool) {
     cpu.bus.save_state(w);
     w.section(b"CPU ", CPU_VERSION, |w| cpu.save(w));
     w.section(b"ENV ", ENV_VERSION, |w| cpu.env_injector.save(w));
@@ -57,7 +64,7 @@ fn write(cpu: &Cpu, w: &mut Writer) {
     w.section(b"RC  ", RC_VERSION, |w| cpu.rc_resume.save(w));
     w.section(b"CRLF", CRLF_VERSION, |w| cpu.batch.crlf.save(w));
     w.section(b"ANSI", ANSI_VERSION, |w| cpu.ansi.save(w));
-    owners::save(cpu, w);
+    owners::save(cpu, w, to_file);
 }
 
 /// Load a state `save` wrote into the machine, between batches. A state
@@ -199,7 +206,8 @@ fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
     }
     // In a state of this session the player is still at the prompt, and in
     // any other a program may have run.
-    match owners.filter(|owners| owners.ours) {
+    let foreign = cpu.bus.disk.foreign_state;
+    match owners.filter(|owners| owners.has_our_prompt(foreign)) {
         Some(owners) => {
             cpu.guest_ran = owners.guest_ran;
             cpu.actor = match owners.guest_acts {
