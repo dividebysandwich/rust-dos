@@ -113,6 +113,23 @@ pub fn changes(own: &Settings, with: &Settings) -> Vec<Change> {
         .collect()
 }
 
+/// The settings that the almanac's `settings` name, as `with` has them,
+/// which is played with.
+pub fn set_by(settings: &[&almanac::Setting], with: &Settings) -> Values {
+    let with = values(with);
+    settings
+        .iter()
+        .map(|s| format!("{}.{}", s.section.to_ascii_lowercase(), config::renamed(&s.section, &s.key.to_ascii_lowercase())))
+        .filter_map(|key| Some((with.get(&key)?.clone(), key)))
+        .map(|(value, key)| (key, value))
+        .collect()
+}
+
+/// The hash of the settings the almanac knows, for a package's profile.
+pub fn hash(settings: &Settings) -> String {
+    crate::known_good::hash(&values(settings).into_iter().collect::<Vec<_>>())
+}
+
 /// The entry of the almanac that settings came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
@@ -276,6 +293,38 @@ impl Note {
     pub fn own_holds(&self, own: &Settings) -> bool {
         let own = values(own);
         self.entry.is_some() && self.own.iter().all(|(key, value)| own.get(key) == Some(value))
+    }
+
+    /// The player plays with the almanac's settings `set` from now on, with
+    /// the settings `own` besides.
+    pub fn accept(&mut self, entry: Entry, set: Values, own: &Settings) {
+        let own = values(own);
+        self.own = set
+            .keys()
+            .map(|key| (key.clone(), own.get(key).cloned().unwrap_or_default()))
+            .collect();
+        self.entry = Some(entry);
+        self.set = set;
+        self.unknown_until = None;
+        self.package = None;
+    }
+
+    /// The settings `own` with those that the almanac set.
+    pub fn over(&self, own: &Settings) -> Settings {
+        let settings: Vec<almanac::Setting> = self
+            .set
+            .iter()
+            .filter_map(|(key, value)| {
+                let (section, key) = key.split_once('.')?;
+                Some(almanac::Setting {
+                    section: section.to_string(),
+                    key: key.to_string(),
+                    value: value.clone(),
+                })
+            })
+            .collect();
+        let settings: Vec<&almanac::Setting> = settings.iter().collect();
+        almanac::layer(own, &settings, crate::hostdirs::home_dir().as_deref())
     }
 
     /// Whether a start on the day `today` leaves the almanac alone,

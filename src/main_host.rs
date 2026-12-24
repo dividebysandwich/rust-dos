@@ -11,6 +11,7 @@ use crate::describe_state;
 use crate::disk::{DriveInfo, DriveKind, LASTDRIVE};
 use crate::display::Display;
 use crate::input::apply_keyboard_layout;
+use crate::main_almanac::{self, Launch};
 use crate::mount::MountSpec;
 use crate::timer::{self, CpuSpeed};
 use crate::{capture, config, config_ui, disk, games, keyboard, video};
@@ -35,6 +36,10 @@ pub(crate) struct MainHost<'m, 'd> {
     pub(crate) confirm_launch: &'m mut Option<String>,
     /// A game to ask about its drives before it starts (outside_box.rs).
     pub(crate) outside: &'m mut Option<String>,
+    /// A game that starts once the almanac has answered, and the player's
+    /// answer about its settings (main_almanac.rs).
+    pub(crate) look_up: &'m mut Option<Launch>,
+    pub(crate) almanac_said: &'m mut Option<config_ui::AlmanacAnswer>,
     pub(crate) autoinput: &'m mut Option<rust_dos::autoinput::AutoInput>,
     pub(crate) autoinput_fast: &'m mut bool,
     pub(crate) padmap: &'m mut Option<rust_dos::padmap::PadMapper>,
@@ -88,6 +93,90 @@ impl MainHost<'_, '_> {
             Some(game) => games_dir(Some(file)).ok_or("No games folder")?.join(format!("{}.conf", game.id)),
             None => file.to_path_buf(),
         })
+    }
+
+    /// `start_game`, after the almanac was asked where it is to be.
+    pub(crate) fn look_up_and_start(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
+        let launch = Launch { id: id.to_string(), text: text.to_string(), dir: dir.to_path_buf() };
+        if main_almanac::looks_up(self, &launch).is_none() {
+            return self.start_game(id, text, dir);
+        }
+        let name = games::entry(id, text).name;
+        *self.look_up = Some(launch);
+        Ok(format!("Starting {}", name))
+    }
+
+    /// Start the game that waited: what to tell the user.
+    pub(crate) fn start_looked_up(&mut self, launch: &Launch) -> String {
+        self.start_game(&launch.id, &launch.text, &launch.dir).unwrap_or_else(|e| {
+            config_warning(self.cpu, &e);
+            e
+        })
+    }
+
+    /// The settings and the drives that `launch` starts with, and the
+    /// program that its `[launch]` names.
+    pub(crate) fn prepared(&self, launch: &Launch) -> Option<(Settings, Vec<MountSpec>, Option<String>)> {
+        let Launch { id, text, dir } = launch;
+        let mut prepared = crate::startup::prepare_game(self.args, id, &self.saved.settings, text, dir).ok()?;
+        games::set_saves_overlays(&mut prepared, id, &games::saves_dir(dir));
+        let _off = rust_dos::hostfs::keep_off_shares(&[dir]);
+        let launch = config::parse(text, dir, rust_dos::hostdirs::home_dir().as_deref()).launch;
+        Some((prepared.settings, prepared.drives, launch.map(|l| l.game)))
+    }
+
+    /// Whether the game's settings are the ones somebody validated.
+    pub(crate) fn has_known_good(&self, launch: &Launch) -> bool {
+        let conf = launch.dir.join(format!("{}.conf", launch.id));
+        let check = rust_dos::known_good::check_file(&conf);
+        check.is_some_and(|(meta, check)| {
+            meta.known_good && check == rust_dos::known_good::Check::Matches
+        })
+    }
+
+    /// Write what `with` changes over `own`, and the note of the almanac,
+    /// into the profile of the game that is about to start.
+    pub(crate) fn keep_in_profile(
+        &self,
+        launch: &mut Launch,
+        own: &Settings,
+        with: &Settings,
+        note: &rust_dos::almanac_note::Note,
+    ) -> Result<(), String> {
+        let home = rust_dos::hostdirs::home_dir();
+        let text = config::update_profile(&launch.text, own, with, &[], home.as_deref());
+        let text = note.into_profile(&text);
+        let path = launch.dir.join(format!("{}.conf", launch.id));
+        config::replace_file(&path, text.as_bytes())?;
+        launch.text = text;
+        Ok(())
+    }
+
+    /// Keep the program that the game `id` ran, if its profile doesn't name
+    /// one.
+    pub(crate) fn name_program(&self, id: &str, program: &str) -> Result<(), String> {
+        let (text, dir) = self.game_profile(id)?;
+        let mut note = rust_dos::almanac_note::Note::of_profile(&text);
+        let _off = rust_dos::hostfs::keep_off_shares(&[&dir]);
+        let named = config::parse(&text, &dir, None).launch.is_some();
+        if named || note.never || note.entry.is_some() || note.program.as_deref() == Some(program) {
+            return Ok(());
+        }
+        note.program = Some(program.to_string());
+        let path = dir.join(format!("{}.conf", id));
+        config::replace_file(&path, note.into_profile(&text).as_bytes())
+    }
+
+    /// The player wants no game looked up any more: `almanac=off`, kept in
+    /// the configuration file.
+    pub(crate) fn turn_almanac_off(&mut self) -> Result<(), String> {
+        let off = |s: &mut Settings| s.almanac = rust_dos::almanac_note::Setting::Off;
+        off(self.settings);
+        let before = self.saved.settings.clone();
+        off(&mut self.saved.settings);
+        let Some(path) = self.saved.file.clone() else { return Ok(()) };
+        let home = rust_dos::hostdirs::home_dir();
+        config::save(&path, &before, &self.saved.settings, &[], home.as_deref(), config::Saving::Changes)
     }
 
     /// Launch the game `id` from its profile `text` in the folder `dir`:
@@ -147,6 +236,7 @@ impl MainHost<'_, '_> {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, problem));
         }
         let programs_before = self.cpu.programs_loaded;
+        self.cpu.almanac.last_program = None;
         let replaced = games::drives_before(self.cpu);
         let failed = games::mount_profile_drives(self.cpu, &prepared.drives);
         if !failed.is_empty() {
@@ -873,6 +963,10 @@ impl Host for MainHost<'_, '_> {
         save_config(self.cpu, self.saved, settings)
     }
 
+    fn almanac_answer(&mut self, answer: config_ui::AlmanacAnswer) {
+        *self.almanac_said = Some(answer);
+    }
+
     fn glide_answer(
         &mut self,
         file: rust_dos::voodoo::overlay::GlideFile,
@@ -1016,7 +1110,7 @@ impl Host for MainHost<'_, '_> {
             *self.choose = Some(id.to_string());
             return Ok(format!("Choose how to start {}", choices.name));
         }
-        self.start_game(id, &text, &dir)
+        self.look_up_and_start(id, &text, &dir)
     }
 
     fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {

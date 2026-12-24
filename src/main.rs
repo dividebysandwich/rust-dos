@@ -558,8 +558,10 @@ fn main() -> Result<ExitCode, String> {
     }
     // The game launched from its profile and not ended yet.
     let mut game: Option<ActiveGame> = None;
-    // Programs started with the almanac's settings (`almanac_auto`).
-    let mut almanac_auto = main_almanac::AutoApply::default();
+    // Games looked up in the almanac as they start (`almanac`).
+    let mut almanac_auto = main_almanac::AutoApply::new();
+    let mut look_up: Option<main_almanac::Launch> = None;
+    let mut almanac_said: Option<config_ui::AlmanacAnswer> = None;
     // A game whose ways to start are to be offered (launch.rs).
     let mut choose: Option<String> = None;
     // A game requested outside the settings window while DOS is busy.
@@ -718,6 +720,8 @@ fn main() -> Result<ExitCode, String> {
                 choose: &mut choose,
                 confirm_launch: &mut confirm_launch,
                 outside: &mut outside,
+                look_up: &mut look_up,
+                almanac_said: &mut almanac_said,
                 autoinput: &mut autoinput,
                 autoinput_fast: &mut autoinput_fast,
                 padmap: &mut padmap,
@@ -812,7 +816,7 @@ fn main() -> Result<ExitCode, String> {
         if games::launch_choices(dir, text).is_some() {
             choose = Some(entry.id.clone());
         } else {
-            match host!().start_game(&entry.id, text, dir) {
+            match host!().look_up_and_start(&entry.id, text, dir) {
                 Ok(message) => osd.show(message),
                 // On the screen too, as a launch from the Games page has
                 // it: started without a console, the player would see
@@ -2878,11 +2882,18 @@ fn main() -> Result<ExitCode, String> {
                 }
             }
         }
-        // A program from the prompt waiting for the almanac's settings, and
-        // one that played with them and has ended.
-        let window_open = ui.is_open();
-        if let Some(notice) = almanac_auto.step(&mut host!(), window_open) {
+        // A program or a game waiting for the almanac's settings, and a
+        // program that played with them and has ended.
+        let (window_open, asks) = (ui.is_open(), ui.asks_almanac_settings());
+        if let Some(notice) = almanac_auto.step(&mut host!(), window_open, asks) {
             osd.show(notice);
+        }
+        if let Some(question) = almanac_auto.question() {
+            if ui.is_open() {
+                toggle_ui!();
+            }
+            toggle_ui!();
+            ui.show_almanac_question(question);
         }
         // A launched game that has ended: the settings and drives before it
         // come back.

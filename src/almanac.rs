@@ -790,6 +790,11 @@ pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
     /// sets it, with `almanac_auto` on and no game profile playing.
     pub auto: bool,
+    /// The game that starts from its profile is being looked up: Esc skips
+    /// it, as it does for a program that the prompt waits with.
+    pub looking_up: bool,
+    /// Esc or a click ended the wait.
+    pub skipped: bool,
     /// The program that waited, which runs without asking again.
     pub cleared: Option<String>,
     /// What the frontend made of the answer, which ends the wait.
@@ -815,15 +820,6 @@ pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {
     {
         return false;
     }
-    let name = path
-        .rsplit(['\\', ':'])
-        .next()
-        .unwrap_or(&path)
-        .to_ascii_uppercase();
-    crate::video::print_string(
-        cpu,
-        &format!("Asking {} about {} (Esc skips)...\r\n", SITE, name),
-    );
     let until = cpu.bus.clock.now_ticks() + WAIT_TICKS;
     cpu.almanac.answer = None;
     let wait = crate::shell::ShellWait::Almanac {
@@ -852,7 +848,7 @@ pub fn tick(cpu: &mut Cpu) -> bool {
     let text = match cpu.almanac.answer.take() {
         Some(text) => text,
         None if cpu.bus.clock.now_ticks() >= *until => {
-            format!("No answer from {}: your own settings", SITE)
+            "no answer".to_string()
         }
         None => return true,
     };
@@ -864,18 +860,20 @@ pub fn tick(cpu: &mut Cpu) -> bool {
 /// with the settings as they are. Whether the wait is over.
 pub fn key(cpu: &mut Cpu, key: u8) -> bool {
     if key == 0x1B {
-        finish(cpu, "Skipped: your own settings");
+        cpu.almanac.skipped = true;
+        finish(cpu, "skipped");
         return true;
     }
     false
 }
 
-/// The wait is over: say how, and run the command line.
+/// The wait is over: run the command line. The log alone says how, as a
+/// player whose computer is offline has nothing to do about it.
 fn finish(cpu: &mut Cpu, text: &str) {
     let Some(crate::shell::ShellWait::Almanac { line, program, .. }) = cpu.shell_wait.take() else {
         return;
     };
-    crate::video::print_string(cpu, &format!("{}\r\n", text));
+    cpu.bus.log_string(&format!("[ALMANAC] {}: {}", program, text));
     cpu.almanac.cleared = Some(program);
     cpu.pending_command = Some(line);
 }

@@ -16,6 +16,8 @@ mod badge;
 mod disc_game;
 pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
 use disc_game::{DiscRow, DiscView};
+mod almanac_box;
+pub use almanac_box::{AlmanacAnswer, AlmanacQuestion};
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -521,6 +523,8 @@ pub struct ConfigUi {
     glide_box: Option<glide_box::GlideBox>,
     /// The question about a game's drives (outside_box.rs).
     outside_box: Option<outside_box::OutsideBox>,
+    /// The question about the almanac's settings (almanac_box.rs).
+    almanac_box: Option<almanac_box::AlmanacBox>,
     /// The known-good settings' revision and how the configuration in
     /// use compares with them (`Host::known_good`), and the question
     /// before they are restored.
@@ -773,6 +777,7 @@ impl ConfigUi {
             confirm_glide: None,
             glide_box: None,
             outside_box: None,
+            almanac_box: None,
             known_good: None,
             confirm_known_good: false,
             glide_download: None,
@@ -795,7 +800,7 @@ impl ConfigUi {
         let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
         let over = over || self.outside_box.is_some();
         // The program waits for the box's answer whatever the setting.
-        if self.open && self.glide_box.is_some() {
+        if self.open && (self.glide_box.is_some() || self.almanac_box.is_some()) {
             return true;
         }
         self.open
@@ -831,6 +836,7 @@ impl ConfigUi {
             && self.confirm_launch.is_none()
             && self.glide_box.is_none()
             && self.outside_box.is_none()
+            && self.almanac_box.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
@@ -1022,6 +1028,7 @@ impl ConfigUi {
         self.confirm_launch = None;
         self.glide_box = None;
         self.outside_box = None;
+        self.almanac_box = None;
         self.suggest = None;
         self.layer = None;
     }

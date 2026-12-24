@@ -39,6 +39,10 @@ impl ConfigUi {
             self.layer = None;
             return self.draw_outside_box(frame);
         }
+        if self.almanac_box.is_some() {
+            self.layer = None;
+            return self.draw_almanac_box(frame);
+        }
         if self.manual_page_shown() {
             return self.draw_manual_page(frame);
         }
