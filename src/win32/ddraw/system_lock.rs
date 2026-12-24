@@ -72,8 +72,10 @@ const FREE: [&str; 18] = [
     "GetStockObject",
 ];
 
-/// USER32's functions that weren't measured but do the same kind of work
-/// as one in `FREE`: they only change the memory they are given.
+/// USER32's functions that do the same kind of work as one in `FREE`: they
+/// only change the memory they are given. CharLower, IsCharAlpha, OemToChar
+/// and CopyRect were measured too (`more-win98se-86box.txt`), the others
+/// weren't.
 const ALIKE: [&str; 20] = [
     "CharLower",
     "CharLowerBuff",
@@ -217,6 +219,13 @@ pub fn call_ended(cpu: &mut Cpu, result: Option<u32>) -> Option<u32> {
     } else {
         Some(result)
     }
+}
+
+/// A call that waited for a flip waits for the frame rate cap now, which no
+/// real machine has: it doesn't hold the mutex for that.
+pub fn let_go_in_call(cpu: &mut Cpu) {
+    let tid = user32::current_tid(cpu);
+    let_go(&mut cpu.bus.win32, |h| h.surface == IN_CALL && h.tid == tid);
 }
 
 fn priority(win32: &Win32, tid: u32) -> Option<i32> {

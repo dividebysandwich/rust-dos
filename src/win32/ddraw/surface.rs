@@ -2308,6 +2308,7 @@ fn still_to_show(cpu: &mut Cpu, until: u64, waits: Waits) -> Option<u32> {
 /// flip again or draw its frame again, the work the cap is there to
 /// spare.
 fn frame_held(cpu: &mut Cpu, until: u64) -> Option<u32> {
+    system_lock::let_go_in_call(cpu);
     crate::win32::pace::wait(cpu, until, DD_OK)
 }
 

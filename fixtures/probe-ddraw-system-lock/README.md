@@ -52,7 +52,8 @@ Voodoo 3 3000 PCI and 3dfx's driver 4.12.01.0666 (`docs/guest-probes.md`,
   Some wait in one case alone: DefWindowProc and TranslateMessage go on with
   WM_NULL, and SetTextColor with the color that the DC has.
 - WINMM's device counts and capabilities, waveOutGetVolume, auxGetVolume,
-  MCI and PlaySound wait. The other volume functions weren't called. The versions for Unicode, its timers, joyGetPos, midiOutShortMsg,
+  MCI and PlaySound wait. The other volume functions weren't called. The
+  versions for Unicode, its timers, joyGetPos, midiOutShortMsg,
   DirectSound's buffers, the heap, files, the registry and Sleep don't.
 - The second thread's Unlock waits too. The first thread's end lets the
   mutex go, with ExitThread too, and the surface stays locked. Releasing a
@@ -78,10 +79,16 @@ The calls that wait on Windows 98 SE wait in rust-dos too
 
 - IsLost answers from a cache in the program's memory and doesn't wait.
 - Of the functions that weren't measured, DirectDraw's wait, and USER32's
-  and GDI32's but for 20 that only change the memory they are given (`ALIKE`
-  in the code). Clear, BeginScene, EndScene and GetCaps wait for every
-  version of Direct3D's devices and viewports, where the probe called
-  IDirect3DDevice2's and IDirect3DViewport2's. The rest go on.
+  and GDI32's but for 16 that only change the memory they are given (`ALIKE`
+  in the code has them and four that were). Clear, BeginScene, EndScene and
+  GetCaps wait for the devices and viewports of Direct3D up to version 7,
+  where the probe called IDirect3DDevice2's and IDirect3DViewport2's. Those
+  of Direct3D 8 and 9 go on, as the rest do.
+- The probe didn't look at what DrawPrimitive returned, and drew one
+  triangle to the locked surface. It can have failed at once, or have left
+  the triangle for later.
+- Lock with DDLOCK_NOSYSLOCK holds the mutex while it waits for a flip, as
+  without it. The probe has no such wait.
 - DefWindowProc and TranslateMessage with WM_NULL, and SetTextColor with the
   color that the DC has, wait.
 - Nothing hangs where Windows 98 SE does: the thread in GetMessage gets its

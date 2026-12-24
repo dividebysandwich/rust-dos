@@ -8857,12 +8857,15 @@ fn another_threads_calls_wait_while_a_surface_is_locked() {
 }
 
 /// The call that the main thread of `waits_for_the_display_program` is in,
-/// from 1, or 0.
+/// from 1, or 0. 5 is the loop of WaitForVerticalBlank at its end.
 const IN: u32 = 0x8A8;
+/// How often that loop still waits.
+const LEFT: u32 = 0x8AC;
 
 /// The main thread waits in WaitForVerticalBlank, Flip, Lock and GetDC, the
-/// last three for a flip made at a frame's start. Another counts its calls
-/// of DirectDraw in WORKER without end.
+/// last three for a flip made at a frame's start, and at last in 20 calls
+/// of WaitForVerticalBlank with nothing between. Another counts its calls of
+/// DirectDraw in WORKER without end.
 fn waits_for_the_display_program() -> (Vec<u8>, u32) {
     const CREATE_THREAD: usize = 3;
     let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
@@ -8908,6 +8911,13 @@ fn waits_for_the_display_program() -> (Vec<u8>, u32) {
                 _ => {}
             }
         }
+        a.mov(dword_ptr(l.at(LEFT)), 20)?;
+        a.mov(dword_ptr(l.at(IN)), 5)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(again)?;
         finish(a, l)
     })
 }
@@ -8915,13 +8925,15 @@ fn waits_for_the_display_program() -> (Vec<u8>, u32) {
 /// A thread that waits for the display in WaitForVerticalBlank, Flip, Lock
 /// or GetDC holds the system's lock: another's calls of DirectDraw stop for
 /// nearly the whole frame (`flipwait.c` in
-/// fixtures/probe-ddraw-system-lock).
+/// fixtures/probe-ddraw-system-lock). It gets one in between two such waits,
+/// as after an Unlock.
 #[test]
 fn a_wait_for_the_display_holds_the_systems_lock() {
     let (program, data) = waits_for_the_display_program();
     let mut cpu = machine_with_card("holds_in_wait", program, FlipCard::Voodoo3);
     // The longest time without a call of the second thread, in each wait.
-    let mut longest = [0; 5];
+    let mut longest = [0; 6];
+    let mut before_loop = None;
     let (mut seen, mut since) = ((0, 0), 0);
     for _ in 0..400_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 200);
@@ -8932,6 +8944,9 @@ fn a_wait_for_the_display_holds_the_systems_lock() {
         let now = cpu.bus.clock.now_micros();
         let inside = peek(&cpu, data + IN);
         let calls = peek(&cpu, data + WORKER);
+        if inside == 5 {
+            before_loop.get_or_insert(calls);
+        }
         if (inside, calls) != seen {
             (seen, since) = ((inside, calls), now);
         }
@@ -8939,7 +8954,9 @@ fn a_wait_for_the_display_holds_the_systems_lock() {
         *quiet = (*quiet).max(now - since);
         if peek(&cpu, data + DONE) == 1 {
             assert!(calls > 0, "the second thread runs");
-            let frame = longest[1..].iter().all(|&us| us > 8_000);
+            let between = calls - before_loop.expect("the loop ran");
+            assert!(between >= 15, "{between} calls between 20 waits");
+            let frame = longest[1..5].iter().all(|&us| us > 8_000);
             assert!(frame, "{longest:?} us");
             return;
         }

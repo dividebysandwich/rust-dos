@@ -812,6 +812,12 @@ fn idle(cpu: &mut Cpu) {
 /// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
+    // A thread that DirectDraw's mutex was handed to goes first
+    // (`runs_next`).
+    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
+        run(cpu, at, used);
+        return;
+    }
     match next_ready(&cpu.bus.win32, None) {
         Some(at) => enter(cpu, at),
         None if super::dosvm::resume_idle(cpu) => {}
@@ -835,9 +841,12 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     match current(win32) {
-        None => match next_ready(win32, None) {
-            Some(at) => enter(cpu, at),
-            None => super::system::enter_user(cpu, &ctx),
+        None => match take_preempted(win32, |_, _| true) {
+            Some((at, used)) => run(cpu, at, used),
+            None => match next_ready(&cpu.bus.win32, None) {
+                Some(at) => enter(cpu, at),
+                None => super::system::enter_user(cpu, &ctx),
+            },
         },
         Some(running) => {
             // The turn ended while the thread ran the system's code or
@@ -862,8 +871,10 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
 /// that is ready and of a higher priority than the running one, as the
 /// multimedia thread is, or one whose wait timed out and of the running
 /// one's priority or higher, runs at once instead of at the end of its
-/// turn.
+/// turn. A thread that such a wait's end hands DirectDraw's mutex to
+/// (`runs_next`) goes before it.
 pub fn preempt(cpu: &mut Cpu) {
+    let queued = cpu.bus.win32.preempted.len();
     let timed_out = wake(cpu);
     let win32 = &cpu.bus.win32;
     let Some((p, t)) = current(win32) else {
@@ -878,8 +889,26 @@ pub fn preempt(cpu: &mut Cpu) {
             th.ready() && th.priority >= mine && crate::win16::task::may_run(win32, q, u)
         })
     };
-    if let Some(next) = higher(win32, mine).or_else(boosted).filter(|&n| n != (p, t)) {
-        take_over(cpu, (p, t), next);
+    let next = higher(win32, mine).or_else(boosted).filter(|&n| n != (p, t));
+    let Some(next) = next else {
+        return;
+    };
+    let priority = |(p, t): At| win32.processes[p].threads[t].priority;
+    let handed = if win32.preempted.len() > queued {
+        let new = win32.preempted.iter().filter(|&&(_, used)| used == 0);
+        new.filter_map(|&(tid, _)| find(win32, tid))
+            .filter(|&at| at != (p, t) && can_run(win32, at) && priority(at) >= priority(next))
+            .max_by_key(|&at| priority(at))
+    } else {
+        None
+    };
+    match handed {
+        Some(first) if first != next => {
+            let after = win32.processes[next.0].threads[next.1].id;
+            take_over(cpu, (p, t), first);
+            runs_next(&mut cpu.bus.win32, after);
+        }
+        _ => take_over(cpu, (p, t), next),
     }
 }
 
