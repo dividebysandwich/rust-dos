@@ -1,0 +1,13 @@
+{
+ "args": {
+  "installed": {
+   "Emergency/emergy.exe": "1dae1ab196121517cc039dd22ce7b651",
+   "Emergency/cms32_95.dll": "36088a06400b8aa40afdc7799a95d371",
+   "REGISTRY.REG": "f87a322d1eb0894489e554ec995b2d4c"
+  },
+  "disc": {
+   ".": "84d7b230addb778f6f3bd068d38bc5b1",
+   "Emergency.bin": "f31ae3928ea095cf3093ce48d3f69e01"
+  }
+ }
+}

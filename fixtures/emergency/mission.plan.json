@@ -1,0 +1,602 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "logo"
+  },
+  {
+   "ms": 30000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "ms": 30250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 30400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 410,
+     "y": 275
+    }
+   ]
+  },
+  {
+   "ms": 38250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 38400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "order",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "ms": 45250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 45400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "mission-film",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "ms": 52250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 52400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "map",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 440
+    }
+   ]
+  },
+  {
+   "ms": 60250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 60400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 242,
+     "y": 375
+    }
+   ]
+  },
+  {
+   "ms": 65250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 65400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 71000,
+   "shot": "mission-info",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "ms": 71250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 71400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 75000,
+   "shot": "scene",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "ms": 75250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 75400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "ms": 80250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 80400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 83000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 718,
+     "y": 381
+    }
+   ]
+  },
+  {
+   "ms": 83250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 83400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 88000,
+   "shot": "options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 145,
+     "y": 406
+    }
+   ]
+  },
+  {
+   "ms": 88250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 88400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 93000,
+   "shot": "load",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 60
+    }
+   ]
+  },
+  {
+   "ms": 93250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 93400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 96000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 300,
+     "y": 350
+    }
+   ]
+  },
+  {
+   "ms": 96250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 96400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 99000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 446,
+     "y": 460
+    }
+   ]
+  },
+  {
+   "ms": 99250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 99400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "shot": "back",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 300,
+     "y": 350
+    }
+   ]
+  },
+  {
+   "ms": 102250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 102400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 104000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 2,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "ms": 108000,
+   "shot": "scrolled",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 440
+    }
+   ]
+  },
+  {
+   "ms": 110250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 110400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 113000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 716,
+     "y": 160
+    }
+   ]
+  },
+  {
+   "ms": 113250,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 113400,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 118000,
+   "shot": "map-again"
+  }
+ ]
+}
