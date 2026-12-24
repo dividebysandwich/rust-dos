@@ -102,8 +102,8 @@ What plays the music of games set up for *General MIDI*, *Roland* or
 
 - **auto**: the *SoundFont* if you picked one, else the Ultrasound
   instruments, or your system's SoundFont where there are none.
-- **SoundFont**: a SoundFont file (`.sf2`) of your choice: the best
-  General MIDI sound.
+- **SoundFont**: a SoundFont file (`.sf2` or `.sf3`) of your choice: the
+  best General MIDI sound.
 - **MT-32 (munt)**: an emulated Roland MT-32, for Sierra, LucasArts and
   Origin games of 1988-1992, which sound best on one. Needs the MT-32 ROMs.
 - **Sound Canvas**: an emulated Roland SC-55, the General MIDI module
@@ -120,9 +120,10 @@ Canvas) at port **330**.
 
 # SoundFont {#soundfont}
 
-A General MIDI SoundFont file (`.sf2`), used for MIDI music. Free ones
-such as *GeneralUser GS* or *FluidR3_GM* sound great with DOS games.
-Enter picks the file, Del goes back to none.
+A General MIDI SoundFont file (`.sf2`, or compressed `.sf3`), used for
+MIDI music. Free ones such as *GeneralUser GS* or *FluidR3_GM* sound
+great with DOS games. A large `.sf3` makes Rust-DOS start some seconds
+later. Enter picks the file, Del goes back to none.
 
 # MT-32 ROMs {#mt32-roms}
 

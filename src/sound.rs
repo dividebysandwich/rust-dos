@@ -273,6 +273,8 @@ fn system_soundfont(cpu: &mut Cpu) -> Option<String> {
 /// Where Linux distributions put a General MIDI SoundFont for every
 /// program: Debian's alternative that its SoundFont packages provide and
 /// two of those packages' own files, then Fedora's and Arch's folder.
+/// Not Debian's compressed ones (`/usr/share/sounds/sf3`), which would add
+/// seconds to each start.
 const SYSTEM_SOUNDFONTS: [&str; 5] = [
     "/usr/share/sounds/sf2/default-GM.sf2",
     "/usr/share/sounds/sf2/FluidR3_GM.sf2",

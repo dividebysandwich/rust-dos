@@ -1,15 +1,16 @@
 //! The Roland MPU-401 MIDI interface at 330h/331h, in UART mode: MIDI bytes
-//! a program writes go to a synthesizer. That is `rustysynth` playing a
-//! SoundFont (with the `midi` feature), the Gravis Ultrasound patch set
-//! played by `gus::synth`, a Roland MT-32 played by munt (`mt32`), a Roland
-//! Sound Canvas (`sc55`), or a MIDI port of the host (`midiout`, with the
-//! `hostmidi` feature). Without one
-//! the interface is still there, so programs that detect it work, but it
-//! plays nothing.
+//! a program writes go to a synthesizer. That is OxiSynth playing a
+//! SoundFont (`soundfont`, with the `midi` feature), the Gravis Ultrasound
+//! patch set played by `gus::synth`, a Roland MT-32 played by munt
+//! (`mt32`), a Roland Sound Canvas (`sc55`), or a MIDI port of the host
+//! (`midiout`, with the `hostmidi` feature). Without one the interface is
+//! still there, so programs that detect it work, but it plays nothing.
 
 pub mod midi_shadow;
 #[cfg(all(feature = "hostmidi", not(target_arch = "wasm32")))]
 pub mod midiout;
+#[cfg(feature = "midi")]
+mod soundfont;
 
 use std::collections::VecDeque;
 
@@ -19,9 +20,6 @@ use rust_dos_gus::synth::GusSynth;
 
 /// Acknowledge byte for commands.
 const ACK: u8 = 0xFE;
-/// Frames the synthesizer renders at a time.
-#[cfg(feature = "midi")]
-const BLOCK: usize = 64;
 /// Longest System Exclusive message kept for the synthesizer: more than
 /// the MT-32's largest (a bank of timbres goes in messages of up to 256
 /// bytes of data).
@@ -30,14 +28,7 @@ const SYSEX_MAX: usize = 8192;
 enum Synth {
     None,
     #[cfg(feature = "midi")]
-    SoundFont {
-        synth: Box<rustysynth::Synthesizer>,
-        /// A block of rendered frames and how many were used.
-        block: (Vec<f32>, Vec<f32>, usize),
-        /// Whether it has had a note since it was silenced: until then
-        /// all it renders is zeros.
-        played: bool,
-    },
+    SoundFont(Box<soundfont::SoundFontSynth>),
     Gus(Box<GusSynth>),
     #[cfg(not(target_arch = "wasm32"))]
     Mt32(Box<rust_dos_mt32::Mt32>),
@@ -53,15 +44,7 @@ impl Synth {
         match self {
             Synth::None => {}
             #[cfg(feature = "midi")]
-            Synth::SoundFont {
-                synth,
-                block,
-                played,
-            } => {
-                synth.reset();
-                block.2 = BLOCK;
-                *played = false;
-            }
+            Synth::SoundFont(synth) => synth.reset(),
             Synth::Gus(synth) => synth.reset(),
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(synth) => synth.notes_off(),
@@ -75,10 +58,7 @@ impl Synth {
         match self {
             Synth::None => {}
             #[cfg(feature = "midi")]
-            Synth::SoundFont { synth, played, .. } => {
-                *played |= status & 0xF0 == 0x90 && d2 > 0;
-                synth.process_midi_message((status & 0x0F) as i32, (status & 0xF0) as i32, d1 as i32, d2 as i32)
-            }
+            Synth::SoundFont(synth) => synth.message(status, d1, d2),
             Synth::Gus(synth) => synth.message(status, d1, d2),
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(synth) => synth.message(status, d1, d2),
@@ -185,7 +165,7 @@ impl Mpu401 {
         match self.synth {
             Synth::None => "none",
             #[cfg(feature = "midi")]
-            Synth::SoundFont { .. } => "soundfont",
+            Synth::SoundFont(_) => "soundfont",
             Synth::Gus(_) => "gus",
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(_) => "mt32",
@@ -240,16 +220,8 @@ impl Mpu401 {
     /// Load a SoundFont for the synthesizer.
     #[cfg(feature = "midi")]
     pub fn load_soundfont(&mut self, path: &std::path::Path) -> Result<(), String> {
-        let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        let font = rustysynth::SoundFont::new(&mut file).map_err(|e| format!("{}: {:?}", path.display(), e))?;
-        let settings = rustysynth::SynthesizerSettings::new(rust_dos_audio_core::RATE as i32);
-        let synth = rustysynth::Synthesizer::new(&std::sync::Arc::new(font), &settings)
-            .map_err(|e| format!("{:?}", e))?;
-        self.synth = Synth::SoundFont {
-            synth: Box::new(synth),
-            block: (vec![0.0; BLOCK], vec![0.0; BLOCK], BLOCK),
-            played: false,
-        };
+        let synth = soundfont::SoundFontSynth::new(path)?;
+        self.synth = Synth::SoundFont(Box::new(synth));
         Ok(())
     }
 
@@ -408,7 +380,7 @@ impl Mpu401 {
             Synth::None => true,
             Synth::Gus(synth) => synth.active_voices() == 0,
             #[cfg(feature = "midi")]
-            Synth::SoundFont { played, .. } => !played,
+            Synth::SoundFont(synth) => synth.is_idle(),
             #[allow(unreachable_patterns)]
             _ => false,
         }
@@ -419,15 +391,7 @@ impl Mpu401 {
         match &mut self.synth {
             Synth::None => (0.0, 0.0),
             #[cfg(feature = "midi")]
-            Synth::SoundFont { synth, block: (left, right, at), .. } => {
-                if *at == BLOCK {
-                    synth.render(left, right);
-                    *at = 0;
-                }
-                let frame = (left[*at] * 32767.0, right[*at] * 32767.0);
-                *at += 1;
-                frame
-            }
+            Synth::SoundFont(synth) => synth.render(),
             Synth::Gus(synth) => synth.render(),
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(synth) => synth.render(),
