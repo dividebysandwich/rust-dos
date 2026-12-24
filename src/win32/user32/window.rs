@@ -1735,7 +1735,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // one of another queue. A child window's thread shares
                 // the queue until the window is gone.
                 if t.var(D_CHILD) == 0 {
-                    super::input::part_owner(user(cpu), hwnd);
+                    super::input::part_gone(user(cpu), hwnd);
                 }
                 let state = user(cpu);
                 let Some(w) = state.window(hwnd) else {
@@ -3667,9 +3667,7 @@ pub(super) fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next 
                     w.owner = 0;
                 }
             }
-            let child = state
-                .window(hwnd)
-                .is_some_and(|w| is_child_style(w.style));
+            let child = state.window(hwnd).is_some_and(|w| is_child_style(w.style));
             link(state, hwnd, HWND_TOP);
             super::paint::tree_changed(cpu);
             if child {
