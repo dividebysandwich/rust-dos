@@ -111,7 +111,10 @@ def play(entry, exe, side, args):
     if done.returncode == 0:
         return None
     lines = (done.stderr.strip() or done.stdout.strip()).splitlines()
-    return lines[-1] if lines else f"run.py ended with {done.returncode}"
+    if not lines:
+        return f"run.py ended with {done.returncode}"
+    # The run has moved since run.py named its folder.
+    return lines[-1].replace(str(work / "played"), str(side / folder_name(entry)))
 
 
 def one_color(picture):
