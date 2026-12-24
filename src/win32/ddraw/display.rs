@@ -375,7 +375,9 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 /// Set the mode `w` x `h` x `bpp` for the DirectDraw object `owner`.
 /// The surfaces in video memory are lost. A mode set while Glide has the
 /// display ends Glide's, as `give_back` does, and exclusive mode resumes
-/// as there (`resume_exclusive`).
+/// as there (`resume_exclusive`). In an 8-bit mode the DAC has the
+/// palette of the object's primary surface, if it still has one from
+/// before, or else the system palette (`set`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     let from_glide = glide_has_display(cpu);
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
@@ -383,6 +385,14 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     }
     if from_glide {
         resume_exclusive(cpu);
+    }
+    // A primary surface from before the mode set is lost, but keeps its
+    // palette. In exclusive mode the DAC has that one again in place of
+    // the system palette's colors `set` put there, before Restore: on
+    // Windows 98 SE it is there when a minimized game has its mode back
+    // (fixtures/probe-ddraw-exclusive-palette).
+    if bpp == 8 && state(cpu).display.exclusive == owner {
+        super::directdraw::show_primary_palette(cpu, owner);
     }
     DD_OK
 }

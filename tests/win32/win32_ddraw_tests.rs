@@ -4638,21 +4638,24 @@ fn a_palette_selected_on_a_deep_desktop_realizes_in_the_background_in_an_8_bit_m
     assert_eq!(vram[19 * 640 + 19], 10);
 }
 
-/// Full screen at 640x480x8. With `palettes`, a palette of G_COLOR
+/// Full screen at 640x480x8. With `second`, a palette of G_COLOR
 /// realized in the window's DC, a DirectDraw palette on the primary
-/// surface, and then a palette of D_COLOR realized: in the foreground
-/// in the window's DC, or with `background` in a memory DC, where it
-/// finds no free entry, as a launcher behind the game does.
-fn palettes_in_mode_program(palettes: bool, background: bool) -> (Vec<u8>, u32) {
+/// surface, and then another palette, of the color `second`, realized in
+/// the foreground in the window's DC, or with `background` in a memory
+/// DC, where a palette of G_COLOR shares the entry that has that color.
+fn palettes_in_mode_program(second: Option<[u8; 3]>, background: bool) -> (Vec<u8>, u32) {
     let mut d = screen_data();
     desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
     for i in 0..256u32 {
         put(&mut d, ENTRIES + 4 * i, &[i as u8, 0x40, 255 - i as u8, 0]);
     }
-    // LOGPALETTEs: version 0x300, one entry, PC_NOCOLLAPSE.
-    for (at, c) in [(G_LOGPAL, G_COLOR), (D_LOGPAL, D_COLOR)] {
+    // LOGPALETTEs: version 0x300, one entry, PC_NOCOLLAPSE but for the
+    // background's.
+    let flags = if background { 0 } else { 4 };
+    let color = second.unwrap_or(G_COLOR);
+    for (at, c, flags) in [(G_LOGPAL, G_COLOR, 4), (D_LOGPAL, color, flags)] {
         put32(&mut d, at, 0x0001_0300);
-        put(&mut d, at + 4, &[c[0], c[1], c[2], 4]);
+        put(&mut d, at + 4, &[c[0], c[1], c[2], flags]);
     }
     let dlls = [
         GDI_USER32,
@@ -4671,7 +4674,7 @@ fn palettes_in_mode_program(palettes: bool, background: bool) -> (Vec<u8>, u32) 
         c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
         let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
         c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
-        if !palettes {
+        if second.is_none() {
             return finish(a, l);
         }
         c.api(a, l, G_GET_DC, &[Arg::Val(HWND)])?;
@@ -4704,32 +4707,101 @@ fn palettes_in_mode_program(palettes: bool, background: bool) -> (Vec<u8>, u32) 
 #[test]
 fn the_dac_has_gdis_colors_once_the_system_palette_changes() {
     const PURPLE: [u8; 3] = [0x80, 0, 0x80];
-    let run = |palettes, background| {
-        let (program, data) = palettes_in_mode_program(palettes, background);
+    let run = |second, background| {
+        let (program, data) = palettes_in_mode_program(second, background);
         let mut cpu = machine("palettes_in_mode", program);
         run_until_done(&mut cpu, data);
         cpu
     };
     // The mode set: the system palette, with its static purple, and not
     // the VGA's colors.
-    let cpu = run(false, false);
+    let cpu = run(None, false);
     let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
     assert_eq!(dac, purple, "after SetDisplayMode");
     // A palette in the background that changes no color of the system
     // palette leaves DirectDraw's colors. It is Montezuma's Return's
     // launcher, which paints behind the game.
-    let cpu = run(true, true);
+    let cpu = run(Some(G_COLOR), true);
     for i in [5, 10, 100] {
         let own = [i as u8, 0x40, 255 - i as u8];
         let (dac, own) = dac_entry(&cpu, i, own);
         assert_eq!(dac, own, "entry {i} after the background's");
     }
-    // One that changes a color puts all of the system palette there.
-    let cpu = run(true, false);
-    let (dac, color) = dac_entry(&cpu, 10, D_COLOR);
-    assert_eq!(dac, color, "the game's own color");
-    let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
-    assert_eq!(dac, purple, "an entry that kept its color");
+    // One that changes a color puts all of the system palette there, and
+    // so does a new one in the foreground of the color there was.
+    for second in [D_COLOR, G_COLOR] {
+        let cpu = run(Some(second), false);
+        let (dac, color) = dac_entry(&cpu, 10, second);
+        assert_eq!(dac, color, "the game's own color");
+        let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
+        assert_eq!(dac, purple, "an entry that kept its color");
+    }
+}
+
+/// What a program does to its primary surface that has a palette.
+#[derive(Clone, Copy, Debug)]
+enum Primary {
+    /// Sets another 8-bit mode, so the surface is lost, with its palette
+    /// still set.
+    Lost,
+    /// SetPalette(NULL).
+    Bare,
+    Released,
+}
+
+/// Full screen at 640x480x8 with a DirectDraw palette on the primary
+/// surface, and then what `then` says.
+fn primary_palette_program(then: Primary) -> (Vec<u8>, u32) {
+    let mut d = data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    for i in 0..256u32 {
+        put(&mut d, ENTRIES + 4 * i, &[i as u8, 0x40, 255 - i as u8, 0]);
+    }
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 640, 480))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+        let palette = [caps, Arg::At(ENTRIES), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_PALETTE, &palette)?;
+        c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::Val(PALETTE)])?;
+        let another = [Arg::I(800), Arg::I(600), Arg::I(8)];
+        match then {
+            Primary::Lost => c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?,
+            Primary::Bare => c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::I(0)])?,
+            Primary::Released => c.com(a, l, FRONT, S_RELEASE, &[])?,
+        }
+        finish(a, l)
+    })
+}
+
+/// The DAC has the palette of the primary surface as long as the surface
+/// has it, through another mode set too, and then the system palette's
+/// colors, on Windows 98 SE (fixtures/probe-ddraw-exclusive-palette).
+/// Restore doesn't show the palette, so a game that sets its mode again
+/// would stay in GDI's colors.
+#[test]
+fn the_dac_has_the_primarys_palette_while_it_has_one() {
+    let own = |i: usize| [i as u8, 0x40, 255 - i as u8];
+    for (then, dac_5, dac_249) in [
+        (Primary::Lost, own(5), own(249)),
+        (Primary::Bare, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Released, [0x80, 0, 0x80], [0xFF, 0, 0]),
+    ] {
+        let (program, data) = primary_palette_program(then);
+        let mut cpu = machine("primary_palette", program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 8)[1..], [0; 7], "{then:?}");
+        for (i, color) in [(5, dac_5), (249, dac_249)] {
+            let (dac, want) = dac_entry(&cpu, i, color);
+            assert_eq!(dac, want, "{then:?}, entry {i}");
+        }
+    }
 }
 
 const DD_QUERY_INTERFACE: u32 = 0;

@@ -51,6 +51,21 @@ static void show(const char *step, long result)
         GetSystemPaletteEntries(dc, at[i], 1, &e);
         n += wsprintfA(buf + n, " %02X%02X%02X", e.peRed, e.peGreen, e.peBlue);
     }
+    {
+        /* How many entries of the system palette changed since the last
+         * line of this process. */
+        static PALETTEENTRY before[256];
+        PALETTEENTRY now[256];
+        int changed = 0;
+        GetSystemPaletteEntries(dc, 0, 256, now);
+        for (i = 0; i < 256; ++i) {
+            if (now[i].peRed != before[i].peRed || now[i].peGreen != before[i].peGreen
+                || now[i].peBlue != before[i].peBlue)
+                ++changed;
+            before[i] = now[i];
+        }
+        n += wsprintfA(buf + n, " changed %d", changed);
+    }
     wsprintfA(buf + n, " bpp %d", GetDeviceCaps(dc, BITSPIXEL));
     ReleaseDC(NULL, dc);
     line(buf);
@@ -135,8 +150,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         ++changed;
     if (msg == WM_QUERYNEWPALETTE)
         ++query;
-    if (msg == WM_APP)
+    if (msg == WM_APP) {
+        if (!green)
+            green = make(1);
         return realize(w, green);
+    }
     if (msg == WM_APP + 3)
         return realize(w, yellow);
     if (msg == WM_APP + 1) {
@@ -285,6 +303,121 @@ static void game(void)
     DestroyWindow(w);
 }
 
+/* Three colours that no other palette here has: the first and the last can
+ * be animated, the one between them can't. */
+static HPALETTE make_three(void)
+{
+    struct { WORD version, count; PALETTEENTRY e[3]; } p;
+    int i;
+    p.version = 0x300;
+    p.count = 3;
+    for (i = 0; i < 3; ++i) {
+        p.e[i].peRed = (BYTE)(77 + i);
+        p.e[i].peGreen = 200;
+        p.e[i].peBlue = 99;
+        p.e[i].peFlags = i == 1 ? PC_NOCOLLAPSE : PC_RESERVED;
+    }
+    return CreatePalette((LOGPALETTE *)&p);
+}
+
+/* A game that starts before the launcher has realized a palette, so the
+ * system palette still has free entries, and that then takes its palette
+ * and its primary surface away and sets its mode again. */
+static void first_game(void)
+{
+    static PALETTEENTRY red[256];
+    HWND launcher = FindWindowA("PalProbe", "launcher");
+    HWND w = CreateWindowExA(0, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
+        0, 0, 320, 200, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    Create create = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
+    IDirectDraw *dd = NULL;
+    IDirectDrawSurface *primary = NULL;
+    IDirectDrawPalette *pal = NULL;
+    DDSURFACEDESC d;
+    HPALETTE blue = make(2);
+    HRESULT hr;
+    int i;
+    pump(500);
+    create(NULL, &dd, NULL);
+    IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    hr = IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    show("first game, mode", hr);
+    for (i = 0; i < 256; ++i)
+        red[i].peRed = (BYTE)i;
+    d.dwSize = sizeof(d);
+    d.dwFlags = DDSD_CAPS;
+    d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE;
+    IDirectDraw_CreateSurface(dd, &d, &primary, NULL);
+    IDirectDraw_CreatePalette(dd, DDPCAPS_8BIT | DDPCAPS_ALLOW256, red, &pal, NULL);
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette", hr);
+    show("launcher realizes with entries free", ask(launcher, WM_APP));
+    count_red("launcher realizes with entries free");
+    IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    show("launcher realizes again", ask(launcher, WM_APP));
+    count_red("launcher realizes again");
+    IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    show("game realizes", realize(w, blue));
+    IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    show("game realizes a new palette of the same colours", realize(w, make(2)));
+    count_red("game realizes a new palette of the same colours");
+    IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    show("game realizes the first again", realize(w, blue));
+    count_red("game realizes the first again");
+    IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    show("game realizes it once more", realize(w, blue));
+    count_red("game realizes it once more");
+    IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+    hr = IDirectDrawSurface_SetPalette(primary, NULL);
+    show("SetPalette(NULL)", hr);
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette", hr);
+    IDirectDrawSurface_Release(primary);
+    show("primary released", 0);
+    show("game realizes", realize(w, blue));
+    hr = IDirectDraw_CreateSurface(dd, &d, &primary, NULL);
+    show("primary", hr);
+    hr = IDirectDrawSurface_SetPalette(primary, pal);
+    show("SetPalette", hr);
+    hr = IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    show("the same mode again", hr);
+    show("lost", IDirectDrawSurface_IsLost(primary));
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("another 8-bit mode", hr);
+    show("lost", IDirectDrawSurface_IsLost(primary));
+    hr = IDirectDrawSurface_Restore(primary);
+    show("Restore", hr);
+    {
+        HPALETTE three = make_three();
+        PALETTEENTRY e[3] = {
+            { 11, 222, 133, PC_RESERVED }, { 12, 222, 133, PC_RESERVED },
+            { 13, 222, 133, PC_RESERVED } };
+        HDC dc = GetDC(w);
+        HPALETTE old = SelectPalette(dc, three, FALSE);
+        show("three entries realized", RealizePalette(dc));
+        IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+        i = AnimatePalette(three, 0, 3, e);
+        show("AnimatePalette of the first and the third", i);
+        count_red("AnimatePalette of the first and the third");
+        /* The foreground palette has three entries, so the others are
+         * free for one in the background. */
+        IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+        show("launcher realizes yellow, most entries free", ask(launcher, WM_APP + 3));
+        count_red("launcher realizes yellow, most entries free");
+        IDirectDrawPalette_SetEntries(pal, 0, 0, 256, red);
+        show("launcher realizes yellow again", ask(launcher, WM_APP + 3));
+        count_red("launcher realizes yellow again");
+        SelectPalette(dc, old, FALSE);
+        ReleaseDC(w, dc);
+    }
+    IDirectDrawSurface_Release(primary);
+    IDirectDrawPalette_Release(pal);
+    IDirectDraw_Release(dd);
+    pump(500);
+    show("released", 0);
+    DestroyWindow(w);
+}
+
 /* A game that never makes a DirectDraw palette. */
 static void gdi_game(void)
 {
@@ -378,9 +511,22 @@ void start(void)
         gdi_game();
         ExitProcess(0);
     }
-    green = make(1);
+    if (*cmd == ' ' && cmd[1] == 'f') {
+        first_game();
+        ExitProcess(0);
+    }
     yellow = make(3);
     Sleep(3000);
+    {
+        HWND w = CreateWindowExA(0, "PalProbe", "launcher", WS_POPUP | WS_VISIBLE,
+            0, 0, 400, 300, NULL, NULL, GetModuleHandleA(NULL), NULL);
+        line("== before the launcher realizes a palette");
+        SetForegroundWindow(w);
+        pump(500);
+        show("launcher", 0);
+        run('f');
+        DestroyWindow(w);
+    }
     launch("== the desktop as it is");
     dm.dmSize = sizeof(dm);
     dm.dmBitsPerPel = 8;
