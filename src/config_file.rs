@@ -447,6 +447,7 @@ mod tests {
             own_title: None,
             title: None,
             known_good: None,
+            almanac: None,
             autoexec: Vec::new(),
             foreign: false,
             settings: Settings::default(),
