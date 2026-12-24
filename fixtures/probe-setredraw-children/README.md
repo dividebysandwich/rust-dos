@@ -75,9 +75,8 @@ WS_CLIPSIBLINGS, and the other children here haven't. rust-dos does the
 same. It still differs from Windows in two ways. #3905 follows the first,
 #3914 the second:
 
-- On Windows, a child with no border made visible gets WM_NCPAINT, and
-  its parent's frame window gets WM_ERASEBKGND as it is made. rust-dos
-  sends neither.
+- On Windows, a child with no border made visible gets WM_NCPAINT.
+  rust-dos doesn't send it.
 - In E, the MDI child's child made visible gets rcPaint 0,0-50,58 in
   its first WM_PAINT on Windows, and its whole client area,
   0,0-118,58, in rust-dos.

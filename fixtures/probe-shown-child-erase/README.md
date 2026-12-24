@@ -53,9 +53,10 @@ WM_SETREDRAW FALSE.
   child leaves out the siblings over it and what they cover.
 - SetWindowPos and DeferWindowPos with SWP_SHOWWINDOW do what ShowWindow
   does. For a child that shows already, the flag changes nothing.
-- A child that moves invalidates what it uncovers, and one that grows its
-  new part, in the parent and the siblings by the same rule. The parent is
-  erased before SetWindowPos returns.
+- A child that moves invalidates what it uncovers in the parent and the
+  siblings, whatever the styles are. One that grows invalidates its new
+  part there by the rule above. The parent is erased before SetWindowPos
+  returns if it was invalidated.
 - An MDI child restored in a client without WS_CLIPCHILDREN isn't erased
   in the call. WM_SETREDRAW FALSE to the client then validates it, and it
   is never drawn.
@@ -66,6 +67,12 @@ WM_SETREDRAW FALSE.
 rust-dos does the same for a child that is shown or made. One that grows
 invalidates only itself, and SetWindowPos of a child that shows already
 erases later.
+
+The probe leaves two things open. It gives WS_CLIPSIBLINGS to all three
+children or to none, and rust-dos looks at the style of the shown child
+alone. It has no sibling with an erase pending that the shown child
+doesn't touch. In a parent with WS_CLIPCHILDREN, rust-dos erases such a
+sibling too, when the call erases the parent.
 
 `fixtures/probe-setredraw-children` shows a child without WS_CLIPSIBLINGS
 in parents that all have WS_CLIPCHILDREN.

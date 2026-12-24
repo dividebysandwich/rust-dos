@@ -3,12 +3,14 @@
 //! erased then (WM_NCPAINT and WM_ERASEBKGND), and the child's own children
 //! if the child has the style too. In a parent without it the child waits
 //! for its BeginPaint, after the parent's WM_PAINT. The parent is erased
-//! and the siblings under the child are invalidated, unless the parent has
-//! WS_CLIPCHILDREN and the child WS_CLIPSIBLINGS
-//! (fixtures/probe-setredraw-children and fixtures/probe-shown-child-erase). Visual Basic 3 validates a form it
-//! just showed with WM_SETREDRAW FALSE to its MDI client, so the erase at
-//! once is all the form gets (Mordor, #3901). The Tower II's settings page
-//! draws its controls in WM_ERASEBKGND, and its dialog paints over the page
+//! and the siblings over and under the child are invalidated, unless the
+//! parent has WS_CLIPCHILDREN and the child WS_CLIPSIBLINGS
+//! (fixtures/probe-setredraw-children and
+//! fixtures/probe-shown-child-erase). The checks here have a sibling over
+//! the child only. Visual Basic 3 validates a form it just showed with
+//! WM_SETREDRAW FALSE to its MDI client, so the erase at once is all the
+//! form gets (Mordor, #3901). The Tower II's settings page draws its
+//! controls in WM_ERASEBKGND, and its dialog paints over the page
 //! afterwards. The program is a PE file made with rust-dos-pe's builder,
 //! its code assembled with iced. It sets a bit of its exit code for each
 //! check that passes.
@@ -62,9 +64,9 @@ const FIRST: u32 = 0x70;
 /// each window once. PARENT_ERASED: the parent was erased in the ShowWindow,
 /// though it was painted before. PARENT_FIRST: a parent with an erase
 /// pending was erased before the child shown in it. SIBLING: a child shown
-/// over the first one left that one an update region. TOP: a hidden
-/// top-level window shown was erased, and its visible child with it, or
-/// not, as `Case::created` says.
+/// under the first one, where the two overlap, left that one an update
+/// region. TOP: a hidden top-level window shown was erased, and its visible
+/// child with it, or not, as `Case::created` says.
 const CREATED: u32 = 1;
 const SHOWN: u32 = 2;
 const NOT_WHILE_HIDDEN: u32 = 4;
