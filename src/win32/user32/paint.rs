@@ -3336,8 +3336,9 @@ const WHITE: u32 = 0xFF_FFFF;
 
 /// Give the DC these text and background colours, and return the ones it
 /// had. An icon's mask is a two-colour bitmap, whose bits a blit turns
-/// into the DC's colours. Windows 98 SE draws every icon as if they were
-/// black on white (fixtures/probe-icon-colors).
+/// into the DC's colours. Windows 98 SE's DrawIcon, DrawIconEx,
+/// DrawCaption and static controls draw an icon as if they were black on
+/// white (fixtures/probe-icon-colors).
 fn icon_colors(cpu: &mut Cpu, hdc: u32, (text, back): (u32, u32)) -> (u32, u32) {
     let text = gdi32::dc::set_text_color(cpu, &[hdc, text]).unwrap_or(0);
     let back = gdi32::dc::set_bk_color(cpu, &[hdc, back]).unwrap_or(WHITE);

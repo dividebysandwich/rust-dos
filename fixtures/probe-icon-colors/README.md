@@ -14,9 +14,10 @@ in color and once with a mask alone, where black stands for red. It draws
 them on a light gray window (C0C0C0) with the DC's colors at black on
 white, white on black and blue on gray, and logs a pixel of each quarter
 to `C:\PRB\ICONCOL.TXT`: DrawIcon, DrawIconEx with DI_NORMAL, DI_MASK and
-DI_IMAGE, and a static control given the icon by STM_SETICON, whose
-parent sets the colors in WM_CTLCOLORSTATIC. It also logs a DC whose
-colors a call changed.
+DI_IMAGE, a static control given the icon by STM_SETICON, whose parent
+sets the colors in WM_CTLCOLORSTATIC, and DrawCaption of a window whose
+icon this is, 16 by 16 there. It also logs a DC whose colors a call
+changed.
 
 `build.cmd` builds it with the Visual Studio 2019 Build Tools.
 
@@ -24,14 +25,13 @@ colors a call changed.
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
   `tools/guest_probe.py`, at 256 colors: `results-win98se-86box.txt`.
-- **rust-dos** at 32 bits a pixel, main and #5255's fix:
-  `results-rust-dos-main.txt` and `results-rust-dos-branch.txt`.
+- **rust-dos** at 256 colors (`windows_color_depth=8`), main and #5255's
+  fix: `results-rust-dos-main.txt` and `results-rust-dos-branch.txt`.
 
 ## What it shows
 
 Windows 98 SE draws both icons the same with each pair of colors, in
 every way, as if they were black on white, and leaves the DC's colors as
-they were. On rust-dos's main the mask took the DC's colors.
-
-The inverse quarter is 808080 on Windows and 3F3F3F on rust-dos: with 256
-colors the inverse is of a color's index, and C0C0C0's gives 808080.
+they were. On rust-dos's main the mask took the DC's colors, in 22 of the
+24 lines with other colors than black on white. With the fix all lines
+are the same as on Windows.

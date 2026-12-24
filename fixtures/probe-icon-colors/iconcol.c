@@ -88,7 +88,7 @@ static void draw(LPCSTR colors, HICON i, LPCSTR kind, COLORREF text, COLORREF ba
         UINT flags;
     } ways[] = {{"DrawIcon", 0}, {"DrawIconEx DI_NORMAL", DI_NORMAL}, {"DrawIconEx DI_MASK", DI_MASK},
                 {"DrawIconEx DI_IMAGE", DI_IMAGE}};
-    char name[100];
+    char name[100], line[200];
     int n;
     RECT r;
     HDC dc = GetDC(frame);
@@ -114,6 +114,20 @@ static void draw(LPCSTR colors, HICON i, LPCSTR kind, COLORREF text, COLORREF ba
     read(name, dc, 100, 4);
     DestroyWindow(s);
     settle();
+    /* The class has no small icon, so the caption's is this one scaled. */
+    s = CreateWindowA("IconColors", "", WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, 0, 100, 60, NULL, NULL,
+                      GetModuleHandleA(NULL), NULL);
+    SendMessageA(s, WM_SETICON, ICON_BIG, (LPARAM)i);
+    SetRect(&r, 0, 50, 100, 68);
+    SetTextColor(dc, text);
+    SetBkColor(dc, back);
+    DrawCaption(s, dc, &r, DC_ICON);
+    wsprintfA(line, "%s, %s, DrawCaption: transparent %06lX white %06lX red %06lX inverse %06lX", colors,
+              kind, GetPixel(dc, 6, 55), GetPixel(dc, 13, 55), GetPixel(dc, 6, 62),
+              GetPixel(dc, 13, 62));
+    put(line);
+    if (GetTextColor(dc) != text || GetBkColor(dc) != back) put("  the DC's colors changed");
+    DestroyWindow(s);
     ReleaseDC(frame, dc);
 }
 
