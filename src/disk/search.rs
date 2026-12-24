@@ -300,6 +300,9 @@ impl DiskController {
             return Err(self.missing_error(filename));
         }
         self.check_writable(drive)?;
+        if crate::own_files::protects(&path) {
+            return Err(0x05);
+        }
         if let Ok(meta) = hostfs::metadata(&path) {
             // Windows makes files in a read-only directory, which a Unix
             // folder without the write permission doesn't allow.
@@ -380,6 +383,9 @@ impl DiskController {
             return Err(0x05);
         }
         let target = parent_path.join(self.entry_name(leaf));
+        if crate::own_files::protects(&target) {
+            return Err(0x05);
+        }
         let created = hostfs::create_dir(&target);
         self.host_dirs.changed();
         self.host_dirs.touched(&target);
@@ -473,8 +479,12 @@ impl DiskController {
         if dos_form.is_empty() {
             return Err(0x05);
         }
+        if crate::own_files::protects(&host_path) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&host_path);
         let removed = hostfs::remove_dir(&host_path);
+        crate::own_files::forget_folders();
         self.host_dirs.changed();
         self.host_dirs.touched(&host_path);
         if removed.is_ok() {

@@ -346,10 +346,11 @@ impl Archive {
 /// folder, its size and date, and where its contents are.
 type Listed = (String, bool, u64, Option<SystemTime>, Data);
 
-/// The archive a `<name>.parent` marker in an archive's root names.
-fn parent_marker(name: &str) -> Option<&str> {
+/// The archive a `<name>.parent` marker in an archive's root names, which
+/// is beside it: `D:<name>` would be one in another folder.
+pub(crate) fn parent_marker(name: &str) -> Option<&str> {
     let stem = name.len().checked_sub(7).filter(|&n| n > 0 && name.is_char_boundary(n))?;
-    (name[stem..].eq_ignore_ascii_case(".parent") && !name.contains('/')).then(|| &name[..stem])
+    (name[stem..].eq_ignore_ascii_case(".parent") && !name.contains(['/', '\\', ':'])).then(|| &name[..stem])
 }
 
 impl Lower for Archive {
@@ -858,6 +859,22 @@ fn parent_of(path: &Path) -> Result<Option<PathBuf>, String> {
         let name = e.name();
         (e.size == 0 && !e.is_dir()).then(|| parent_marker(&name).map(|p| path.with_file_name(p))).flatten()
     }))
+}
+
+/// The archives whose files are under those of the one at `path`, or of
+/// the one it leads into: its parent, and that one's. For who mounts an
+/// archive that came from elsewhere.
+pub(crate) fn parent_paths(path: &Path) -> Vec<PathBuf> {
+    let archive = split(path).map_or(path.to_path_buf(), |(archive, _)| archive);
+    let mut found: Vec<PathBuf> = Vec::new();
+    let mut next = Some(archive);
+    // Archives can name each other in a circle.
+    while let Some(archive) = next.filter(|archive| hostfs::is_file(archive)) {
+        let parent = parent_of(&archive).ok().flatten();
+        next = parent.filter(|parent| !found.contains(parent));
+        found.extend(next.clone());
+    }
+    found
 }
 
 /// A path into an archive, `<archive>/<path in it>`: the archive and the

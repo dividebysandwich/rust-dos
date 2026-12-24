@@ -194,10 +194,11 @@ impl Core {
         let games = content.is_some().then(|| real(&fallback)).filter(|games| games.parent().is_some());
         let beside_game = games.is_some_and(|games| real(&base.file).starts_with(games));
         if own_folder && beside_game {
-            cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess and phonebook can't allow calls to this computer", base.file.display()));
+            cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess, phonebook, print_command, open_with and mt32lib aren't used", base.file.display()));
         }
         let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
         rust_dos::config::set_host_code(own_file, content::home().as_deref());
+        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();

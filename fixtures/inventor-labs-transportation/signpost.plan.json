@@ -39,7 +39,7 @@
         {
           "type": "wait_frame",
           "label": "menu",
-          "hash": "4205c703bab99d783d554862",
+          "hash": "b4a5aaa161e4b84c4224c5d5",
           "timeout_ms": 80000
         }
       ]
@@ -61,7 +61,7 @@
         {
           "type": "wait_frame",
           "label": "gallery",
-          "hash": "8d7a21a9a8b1c78184ea8535",
+          "hash": "3c9cb77a550b190f8979e2aa",
           "timeout_ms": 40000
         }
       ]
@@ -83,7 +83,7 @@
         {
           "type": "wait_frame",
           "label": "wright",
-          "hash": "0af250e2da33a148dc33a65e",
+          "hash": "bf9fa36f6280db8e225b1566",
           "timeout_ms": 250000
         }
       ]
@@ -105,7 +105,7 @@
         {
           "type": "wait_frame",
           "label": "controls",
-          "hash": "6af6edafe1ea0680cb49974d",
+          "hash": "1a036947d96e11ddbd0a5b9d",
           "timeout_ms": 16000
         }
       ]

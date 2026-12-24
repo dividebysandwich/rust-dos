@@ -326,7 +326,9 @@ impl SharedDisk {
                 Some(f) if f.dir => {
                     if h.is_some_and(|(dir, _)| !dir) {
                         report.errors.push(format!("{}: a file on the host, a directory on the disk", key));
-                    } else if let Err(e) = fs::create_dir_all(&path) {
+                    } else if let Err(e) =
+                        crate::own_files::check(&path).and_then(|()| fs::create_dir_all(&path))
+                    {
                         report.errors.push(format!("{}: {}", key, e));
                     }
                 }
@@ -353,7 +355,8 @@ impl SharedDisk {
         deletions.sort_by_key(|(key, _)| std::cmp::Reverse(key.matches('/').count()));
         for (key, dir) in deletions {
             let path = host_path(&self.root, &key);
-            let done = if dir { fs::remove_dir(&path) } else { fs::remove_file(&path) };
+            let done = crate::own_files::check(&path)
+                .and_then(|()| if dir { fs::remove_dir(&path) } else { fs::remove_file(&path) });
             match done {
                 Ok(()) => report.deleted += 1,
                 // A directory the host put files in stays.
@@ -423,6 +426,7 @@ pub(crate) const PARTIAL: &str = ".rust-dos-partial";
 /// disk. Where the frontend keeps the files (`hostfs`), which may not
 /// rename, straight into `target`.
 fn copy_out(volume: &FatVolume, entry: &Entry, target: &Path) -> Result<(), String> {
+    crate::own_files::check(target).map_err(|e| e.to_string())?;
     if let Some(dir) = target.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

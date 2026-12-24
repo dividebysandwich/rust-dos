@@ -134,6 +134,9 @@ fn prepare(cpu: &Cpu, args: &str) -> Result<Option<Target>, String> {
         (expand_host_path(&request.file, &cwd, crate::hostdirs::home_dir().as_deref()), None)
     };
     let target = Target { path, dos, plan, force: request.force };
+    if crate::own_files::protects(&target.path) {
+        return Err(format!("{} is one of rust-dos's own files", target.shown()));
+    }
     if target.path.is_dir() {
         return Err(format!("{} is a directory", target.shown()));
     }

@@ -318,6 +318,7 @@ const DDSCL_EXCLUSIVE: u32 = 0x10;
 const DDBLT_COLORFILL: u32 = 0x400;
 const DDBLT_KEYSRC: u32 = 0x8000;
 const DDBLT_WAIT: u32 = 0x100_0000;
+const DDWAITVB_BLOCKBEGIN: u32 = 1;
 const DDWAITVB_BLOCKEND: u32 = 0x4;
 const DDCKEY_SRCBLT: u32 = 0x8;
 const DDPCAPS_8BIT: u32 = 0x4;
@@ -858,6 +859,555 @@ fn surface7_flip_waits_for_the_last_flip_unless_told_not_to() {
     ];
     for (test, via, flags, result) in cases {
         assert_eq!(second_flip(test, via, flags), result, "{test}");
+    }
+}
+
+/// The display cards of the flip queue's tests: the S3, and those that
+/// queue flips.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FlipCard {
+    S3,
+    Voodoo3,
+    ToadForce,
+}
+
+fn machine_with_card(test: &str, program: Vec<u8>, card: FlipCard) -> Box<Cpu> {
+    use rust_dos::video::adapter::{Adapter, VideoSetup};
+    machine_made(&format!("{test}_{card:?}"), program, |base| {
+        let mut cpu = Cpu::new(base);
+        let adapter = match card {
+            FlipCard::S3 => return cpu,
+            FlipCard::Voodoo3 => Adapter::Voodoo3,
+            FlipCard::ToadForce => Adapter::ToadForce,
+        };
+        let setup = VideoSetup {
+            adapter,
+            mono_monitor: false,
+        };
+        rust_dos::video::bios::install(&mut cpu.bus, setup);
+        if card == FlipCard::Voodoo3 {
+            cpu.bus
+                .configure_voodoo(Some(rust_dos::voodoo::Board::Voodoo3));
+        }
+        cpu
+    })
+}
+
+/// The calls of `flip_queue_program` that flip.
+const QUEUED: usize = 5;
+
+/// From a frame's start, five calls of Flip that don't wait, then
+/// GetFlipStatus, Lock of the back buffer that doesn't wait, and one that
+/// does. All through the first IDirectDrawSurface, where a flag of 0
+/// doesn't wait. POLLS counts the calls that have returned.
+fn flip_queue_program() -> (Vec<u8>, u32) {
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        for _ in 0..QUEUED {
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        for flags in [0, 1] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        finish(a, l)
+    })
+}
+
+/// Run the program until `calls` of the calls it counts have returned, and
+/// add when each did, by the clock's nanoseconds, to `times`.
+fn run_flip_queue(cpu: &mut Cpu, data: u32, calls: usize, times: &mut Vec<u64>) {
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let returned = peek(cpu, data + POLLS) as usize;
+        times.resize(returned.max(times.len()), cpu.bus.clock.now_ns());
+        if returned >= calls {
+            return;
+        }
+    }
+    panic!("{} of {calls} calls returned", times.len());
+}
+
+/// `times` in frames since the first call returned, rounded down with a
+/// quarter of a frame to spare for the calls themselves.
+fn in_frames(cpu: &mut Cpu, times: &[u64]) -> Vec<u64> {
+    let frame = cpu.bus.vga.timing().frame_ns();
+    let since = |&t: &u64| (t - times[0] + frame / 4) / frame;
+    times[1..].iter().map(since).collect()
+}
+
+/// The Voodoo3's driver refuses no flip, whatever its flags, and
+/// GetFlipStatus says they are done, while Lock of the back buffer is
+/// refused, or waits until the last has shown
+/// (`fixtures/probe-flip-pending`). It takes three flips ahead. Here each
+/// waits until the one before it has shown, so that the screen shows every
+/// picture.
+#[test]
+fn a_card_that_flips_always_wait_refuses_none() {
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let (program, data) = flip_queue_program();
+        let mut cpu = machine_with_card("flip_queue", program, card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 9, &mut times);
+        let got = results(&mut cpu, data, 15)[7..].to_vec();
+        let refused = DDERR_WASSTILLDRAWING;
+        assert_eq!(got, [0, 0, 0, 0, 0, 0, refused, 0], "{card:?}");
+        let frames = in_frames(&mut cpu, &times);
+        assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 5], "{card:?}");
+    }
+}
+
+/// A flip that waited for the last one goes ahead once the display has
+/// taken its picture of the frame, which it does just after the frame's
+/// start (`Pacer::retrace_batch_end`), so no picture is missed.
+#[test]
+fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
+    use rust_dos::timer::PICTURE_TAKEN_NS;
+    let (program, data) = flip_queue_program();
+    let mut cpu = machine_with_card("flip_and_picture", program, FlipCard::Voodoo3);
+    run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+    let frame = cpu.bus.vga.timing().frame_ns();
+    let end = cpu.bus.clock.now_ns() + 2 * QUEUED as u64 * frame;
+    for calls in 3..=QUEUED as u32 + 1 {
+        while peek(&cpu, data + POLLS) < calls {
+            assert!(cpu.bus.clock.now_ns() < end, "call {calls} didn't return");
+            cpu.bus.start_batch(cpu.bus.clock.icount + 1);
+            run_batch(&mut cpu, &mut NoHook, false);
+        }
+        let past = cpu.bus.clock.now_ns() % frame;
+        assert!(past >= PICTURE_TAKEN_NS, "call {calls}: {past} ns");
+        assert!(past < frame / 4, "call {calls}: {past} ns");
+    }
+}
+
+/// After WaitForVerticalBlank(DDWAITVB_BLOCKEND) a flip made before that
+/// retrace has shown here, with no call after it refused or held, though
+/// the display has yet to take its picture (`display::picture_pending`).
+/// The Voodoo3's driver lets go of the surfaces when the retrace has begun
+/// or up to 0.5 ms later. The ViRGE's still refuses them then, which the
+/// S3 doesn't here (`fixtures/probe-flip-pending`).
+#[test]
+fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
+    use FlipCard::{S3, ToadForce, Voodoo3};
+    shown_after(DDWAITVB_BLOCKEND, &[S3, Voodoo3, ToadForce]);
+    shown_after(DDWAITVB_BLOCKBEGIN, &[Voodoo3, ToadForce]);
+}
+
+fn shown_after(until: u32, cards: &[FlipCard]) {
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        let wait = [Arg::I(until), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+        c.com(a, l, BACK, S_LOCK, &lock)?;
+        c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        finish(a, l)
+    });
+    for &card in cards {
+        let mut cpu = machine_with_card("flip_and_frame", program.clone(), card);
+        run_until_done(&mut cpu, data);
+        let got = results(&mut cpu, data, 12);
+        assert_eq!(got[6..], [0; 6], "{card:?}, waited for {until}");
+    }
+}
+
+/// On the Voodoo3 a flip made as a retrace begins is still to show until
+/// the next one, 13.3 ms later at 75 Hz. A Lock refused for it leaves 0 as
+/// the surface's address (`fixtures/probe-flip-pending`). The ToadForce,
+/// whose card wasn't probed, waits only until this retrace ends.
+#[test]
+fn a_flip_made_in_the_retrace_holds_lock_for_a_frame_on_the_voodoo3() {
+    const DDLOCK_WAIT: u32 = 1;
+    const ADDRESS: u32 = LOCKED + 0x24;
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, ADDRESS, 0xA5A5_A5A5);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let wait = [Arg::I(DDWAITVB_BLOCKBEGIN), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        for flags in [0, DDLOCK_WAIT] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        finish(a, l)
+    });
+    // How long Lock waits, in hundredths of a frame.
+    for (card, wait) in [(FlipCard::Voodoo3, 90..=100), (FlipCard::ToadForce, 1..=10)] {
+        let mut cpu = machine_with_card("flip_in_retrace", program.clone(), card);
+        let mut times = Vec::new();
+        for calls in 1..=2 {
+            run_flip_queue(&mut cpu, data, calls, &mut times);
+            let refused = peek(&cpu, data + ADDRESS) == 0;
+            assert_eq!(refused, calls == 1, "{card:?}: Lock {calls}");
+        }
+        let got = results(&mut cpu, data, 10);
+        assert_eq!(got[6..], [0, 0, DDERR_WASSTILLDRAWING, 0], "{card:?}");
+        let frame = cpu.bus.vga.timing().frame_ns();
+        let held = times[1] - times[0];
+        assert!(wait.contains(&(held * 100 / frame)), "{card:?}: {held} ns");
+    }
+}
+
+/// The ViRGE's driver takes one flip and refuses the next until it has
+/// shown. It refuses Lock of the buffer still on the screen as well, here
+/// the back buffer, which the S3 doesn't yet (`held_by_flip`).
+#[test]
+fn a_card_without_a_queue_refuses_the_second_flip() {
+    let (program, data) = flip_queue_program();
+    let mut cpu = machine_with_card("flip_queue", program, FlipCard::S3);
+    let mut times = Vec::new();
+    run_flip_queue(&mut cpu, data, 9, &mut times);
+    let refused = DDERR_WASSTILLDRAWING;
+    let got = results(&mut cpu, data, 15)[7..].to_vec();
+    assert_eq!(
+        got,
+        [
+            0,
+            refused,
+            refused,
+            refused,
+            refused,
+            refused,
+            0,
+            DDERR_SURFACEBUSY
+        ]
+    );
+    assert_eq!(in_frames(&mut cpu, &times), [0; 8]);
+}
+
+/// The slot of the texture in `beside_the_chain_program`.
+const TEXTURE: u32 = PALETTE;
+
+/// From a frame's start, a flip, then Lock with a flag of 0 of a plain
+/// surface in video memory, of one in system memory and of a texture; a
+/// second flip, and GetDC of the back buffer. POLLS counts the calls.
+fn beside_the_chain_program() -> (Vec<u8>, u32) {
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let surfaces = [
+        (OFFSCREEN, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY),
+        (SOURCE, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY),
+        (TEXTURE, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY),
+    ];
+    for (at, (_, caps)) in DESCS.into_iter().zip(surfaces) {
+        plain_desc(&mut d, at, (64, 64, 16));
+        put32(&mut d, at + 0x68, caps);
+    }
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        for (at, (slot, _)) in DESCS.into_iter().zip(surfaces) {
+            let create = [Arg::At(at), Arg::At(slot), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        }
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        let flip = [Arg::I(0), Arg::I(0)];
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        for (slot, _) in surfaces {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, slot, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        c.com(a, l, BACK, S_GET_DC, &[Arg::At(SURFACE_DC)])?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        finish(a, l)
+    })
+}
+
+/// While a flip is still to show, the Voodoo3's driver holds the surfaces
+/// in video memory beside the chain as well: Lock of a plain one is
+/// refused, and of a texture waits, without DDLOCK_WAIT too. GetDC of the
+/// back buffer waits as well (`fixtures/probe-flip-pending`). The ToadForce
+/// holds the chain's buffers alone, and the S3 none (`held_by_flip`).
+#[test]
+fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
+    let refused = DDERR_WASSTILLDRAWING;
+    let cards = [
+        (FlipCard::S3, ([0, 0, 0, 0, refused, 0], [0; 6])),
+        (
+            FlipCard::Voodoo3,
+            ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2]),
+        ),
+        (FlipCard::ToadForce, ([0; 6], [0, 0, 0, 0, 1, 2])),
+    ];
+    for (card, (answers, frames)) in cards {
+        let (program, data) = beside_the_chain_program();
+        let mut cpu = machine_with_card("flip_holds", program, card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 7, &mut times);
+        let got = results(&mut cpu, data, 16);
+        assert_eq!(got[6..9], [0; 3], "{card:?}: the surfaces are made");
+        assert_eq!(got[10..], answers, "{card:?}");
+        assert_eq!(in_frames(&mut cpu, &times), frames, "{card:?}");
+    }
+}
+
+/// The texture's description in the programs that make no other surface
+/// beside the chain.
+const TEXTURE_DESC: u32 = DESCS[0];
+
+/// The data of a program that makes a flip chain and a texture in video
+/// memory, which it locks.
+fn chain_and_texture_data() -> Vec<u8> {
+    let mut d = flip_chain_data();
+    put32(&mut d, LOCKED, 108);
+    plain_desc(&mut d, TEXTURE_DESC, (64, 64, 16));
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY;
+    put32(&mut d, TEXTURE_DESC + 0x68, caps);
+    d
+}
+
+/// What the second thread of `call_beside_flips_program` calls.
+#[derive(Clone, Copy, Debug)]
+enum Beside {
+    Lock,
+    GetDc,
+    /// Lock and Unlock of the back buffer.
+    LockBack,
+}
+
+/// Where the first thread of `call_beside_flips_program` gathers what its
+/// later flips returned.
+const FLIP_ERRORS: u32 = 0x8A8;
+
+/// Three flips, then a second thread that locks a texture in video memory
+/// or the back buffer, or takes the texture's DC, and counts in WORKER once
+/// it has, while the first goes on flipping without end and counts those
+/// flips in FRAMES.
+fn call_beside_flips_program(call: Beside) -> (Vec<u8>, u32) {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let imports = [USER32, DDRAW, kernel32];
+    let mut d = chain_and_texture_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let create = [Arg::At(TEXTURE_DESC), Arg::At(TEXTURE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        let flip = [Arg::I(0), Arg::I(DDFLIP_WAIT)];
+        for _ in 0..3 {
+            c.com(a, l, FRONT, S_FLIP, &flip)?;
+        }
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            match call {
+                Beside::Lock => c.com(a, l, TEXTURE, S_LOCK, &lock),
+                Beside::GetDc => c.com(a, l, TEXTURE, S_GET_DC, &[Arg::At(SURFACE_DC)]),
+                Beside::LockBack => {
+                    c.com(a, l, BACK, S_LOCK, &lock)?;
+                    c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])
+                }
+            }
+        })?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.or(dword_ptr(l.at(FLIP_ERRORS)), eax)?;
+        a.inc(dword_ptr(l.at(FRAMES)))?;
+        a.jmp(again)
+    })
+}
+
+/// Lock and GetDC return while another thread flips without end, which
+/// always has a flip to show. Its flips don't fail with DDERR_SURFACEBUSY
+/// for a Lock of the back buffer that still waits
+/// (`fixtures/probe-flip-pending`, two threads).
+#[test]
+fn calls_return_while_another_thread_goes_on_flipping() {
+    for call in [Beside::Lock, Beside::GetDc, Beside::LockBack] {
+        returns_beside_flips(call);
+    }
+}
+
+fn returns_beside_flips(call: Beside) {
+    let (program, data) = call_beside_flips_program(call);
+    let test = format!("{call:?}_beside_flips");
+    let mut cpu = machine_with_card(&test, program, FlipCard::Voodoo3);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let flips = peek(&cpu, data + FRAMES);
+        assert!(flips <= 10, "{call:?} waits after {flips} more flips");
+        if peek(&cpu, data + WORKER) > 0 {
+            // The buffer, the texture, the three flips and the second
+            // thread's call.
+            let got = results(&mut cpu, data, 11);
+            assert_eq!(got[5..], [0; 6]);
+            assert_eq!(peek(&cpu, data + FLIP_ERRORS), 0, "{call:?}");
+            return;
+        }
+    }
+    panic!("{call:?} didn't return");
+}
+
+/// The slots of the chain's two back buffers, as GetAttachedSurface gives
+/// them, in `chain_of_two_program`.
+const BACKS: [u32; 2] = [BACK, OFFSCREEN];
+
+/// From a frame's start, a flip in a chain with two back buffers, to the
+/// second one if `named`, then Lock with a flag of 0 of the first back
+/// buffer, of the second and of the front buffer. POLLS is 2 once it has
+/// flipped, a few thousand instructions before the first Lock.
+fn chain_of_two_program(named: bool) -> (Vec<u8>, u32) {
+    let mut d = flip_chain_data();
+    put32(&mut d, DESC + 0x14, 2);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, NEXT_CAPS, DDSCAPS_FLIP);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let after = [(FRONT, CAPS, BACKS[0]), (BACKS[0], NEXT_CAPS, BACKS[1])];
+        for (of, caps, to) in after {
+            let get = [Arg::At(caps), Arg::At(to)];
+            c.com(a, l, of, S_GET_ATTACHED_SURFACE, &get)?;
+        }
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        let target = if named { Arg::Val(BACKS[1]) } else { Arg::I(0) };
+        c.com(a, l, FRONT, S_FLIP, &[target, Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(POLLS)), 2)?;
+        a.mov(ecx, 2_000)?;
+        let mut pause = a.create_label();
+        a.set_label(&mut pause)?;
+        a.dec(ecx)?;
+        a.jnz(pause)?;
+        for slot in [BACKS[0], BACKS[1], FRONT] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, slot, S_LOCK, &lock)?;
+        }
+        finish(a, l)
+    })
+}
+
+/// With two back buffers, only the one that took the picture still on the
+/// screen is held: the last after a plain flip, and the target of a flip
+/// that names one, as with the ViRGE's driver
+/// (`fixtures/probe-flip-pending`). The ToadForce holds the front buffer as
+/// well, which has the picture still to show. A machine loaded from a state
+/// saved after the flip holds the same.
+#[test]
+fn a_flip_holds_the_buffer_it_takes_off_the_screen() {
+    use rust_dos::savestate::machine as snapshot;
+    let refused = DDERR_WASSTILLDRAWING;
+    let card = FlipCard::ToadForce;
+    for named in [false, true] {
+        let (program, data) = chain_of_two_program(named);
+        let mut cpu = machine_with_card("chain_of_two", program.clone(), card);
+        run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+        assert_eq!(
+            peek(&cpu, data + RESULTS + 4 * 10),
+            0,
+            "no Lock has failed yet"
+        );
+        let state = snapshot::save(&cpu);
+        let mut loaded = machine_with_card("chain_of_two_loaded", program, card);
+        snapshot::load(&mut loaded, &state).unwrap();
+        for cpu in [&mut cpu, &mut loaded] {
+            run_until_done(cpu, data);
+            let got = results(cpu, data, 12);
+            assert_eq!(got[5..9], [0; 4], "named {named}");
+            assert_eq!(got[9..], [0, refused, refused], "named {named}");
+        }
+    }
+}
+
+/// The flips still to show go with the mode they were made in: Lock of a
+/// surface made after a mode change isn't refused for them.
+#[test]
+fn a_mode_change_ends_the_flips_still_to_show() {
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let mut d = chain_and_texture_data();
+        // A plain surface: Lock of a texture would wait instead.
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+        put32(&mut d, TEXTURE_DESC + 0x68, caps);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start_flip_chain(a, l, &mut c)?;
+            let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            for _ in 0..3 {
+                c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            }
+            let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            let create = [Arg::At(TEXTURE_DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            finish(a, l)
+        });
+        let mut cpu = machine_with_card("flips_and_a_mode_change", program, card);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 12)[5..], [0; 7], "{card:?}");
+    }
+}
+
+/// A state saved with a flip still to show goes on as the machine did: each
+/// later call returns with the same result at the same emulated time.
+#[test]
+fn queued_flips_survive_a_save_state() {
+    use rust_dos::savestate::machine as snapshot;
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let (program, data) = flip_queue_program();
+        let mut cpu = machine_with_card("flip_queue_state", program.clone(), card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 4, &mut times);
+        let state = snapshot::save(&cpu);
+        let mut other = machine_with_card("flip_queue_state_loaded", program, card);
+        snapshot::load(&mut other, &state).unwrap();
+        let mut loaded = times.clone();
+        run_flip_queue(&mut cpu, data, 9, &mut times);
+        run_flip_queue(&mut other, data, 9, &mut loaded);
+        assert_eq!(loaded, times, "{card:?}");
+        assert_eq!(results(&mut other, data, 15), results(&mut cpu, data, 15));
     }
 }
 
@@ -6481,6 +7031,17 @@ enum Present {
 /// A thread that does nothing but count its passes in WORKER, started
 /// with CreateThread (the import `create_thread`).
 fn start_worker(a: &mut CodeAssembler, l: &Layout, create_thread: usize) -> Result<(), IcedError> {
+    start_worker_after(a, l, create_thread, |_| Ok(()))
+}
+
+/// `start_worker`, for a thread that runs the code `first` makes before it
+/// counts.
+fn start_worker_after(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    create_thread: usize,
+    first: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> Result<(), IcedError> {
     // CreateThread's last three arguments, then its start address, which
     // the call pushes: the code after it.
     let mut start = a.create_label();
@@ -6488,6 +7049,7 @@ fn start_worker(a: &mut CodeAssembler, l: &Layout, create_thread: usize) -> Resu
     a.push(0)?;
     a.push(0)?;
     a.call(start)?;
+    first(a)?;
     let mut spin = a.create_label();
     a.set_label(&mut spin)?;
     a.inc(dword_ptr(l.at(WORKER)))?;

@@ -159,6 +159,8 @@ fn about_lines(year: &str, publisher: &str, notes: &str) -> Result<String, Strin
 
 /// A profile's name and command, from its text.
 pub fn entry(id: &str, text: &str) -> GameEntry {
+    // Its drives don't matter here, and reading them looks at them.
+    let _off = hostfs::keep_off_shares(&[]);
     let config = config::parse(text, Path::new("/"), None);
     GameEntry {
         id: id.to_string(),
@@ -374,10 +376,10 @@ pub fn same_launch<'a>(
     let new = config::parse(new, dir, home);
     let launch = new.launch.as_ref()?;
     // The same folder, whatever its spelling (case, links).
-    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
-    };
+    let near = |path: &Path| (!hostfs::is_share(path)).then(|| path.canonicalize().ok())?;
+    let same = |a: &Path, b: &Path| a == b || near(a).is_some_and(|a| near(b) == Some(a));
+    // Their drives are looked at, and not those of another computer.
+    let _off = hostfs::keep_off_shares(&[dir]);
     profiles
         .iter()
         .find(|(_, text)| {
@@ -474,6 +476,8 @@ pub fn prepare_with_launcher(
     home: Option<&Path>,
     configure: Option<&LauncherOverrides<'_>>,
 ) -> Result<Prepared, String> {
+    let (text, left_out) = checked_profile(id, text, dir, home)?;
+    let text = &*text;
     let own = config::parse(text, dir, home);
     // First, as a [launch] with a mistake makes no commands: its errors
     // say why.
@@ -514,6 +518,7 @@ pub fn prepare_with_launcher(
     settings.serial.phonebook.extend_from_slice(&base.serial.phonebook);
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
+    warnings.extend(left_out);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -559,6 +564,269 @@ pub fn prepare_with_launcher(
         own_win32_depth: own.win32_depth.is_some(),
         saves_lock: None,
     })
+}
+
+/// The text of the profile `id` as it may start, and what it has that
+/// isn't used (`config::LEFT_OUT`): the settings that run programs of the
+/// host, and what `looked_at` leaves out. A game whose C: is outside
+/// doesn't start, as its commands would run on the C: from before.
+fn checked_profile<'a>(
+    id: &str,
+    text: &'a str,
+    dir: &Path,
+    home: Option<&Path>,
+) -> Result<(std::borrow::Cow<'a, str>, Vec<String>), String> {
+    let mut left_out = config::host_code_notes(text);
+    let (text, notes) = looked_at(text, dir, home);
+    let outside = config::drives_outside(&text);
+    let c = outside.iter().find(|line| config::is_drive_c(line));
+    // The player can have given it another C: since.
+    let has_c = || {
+        config::parse(&text, dir, home)
+            .drive(crate::disk::DRIVE_C)
+            .is_some()
+    };
+    if let Some(line) = c.filter(|_| !has_c()) {
+        let file = crate::mount::display_host_path(&dir.join(format!("{}.conf", id)));
+        let line = crate::outside_drives::shown(line);
+        return Err(format!(
+            "{id} doesn't start: its drive C: is outside its own folder ({line}). Starting it \
+             on the settings window's Games page asks whether to allow it (its profile is {file})"
+        ));
+    }
+    left_out.extend(notes);
+    Ok((text, left_out))
+}
+
+/// The games folder beside a `rust-dos.conf` that isn't the user's own
+/// (`keep_profiles_to`).
+struct KeptProfiles {
+    root: PathBuf,
+    /// By the host's own name.
+    games: PathBuf,
+    /// The drives elsewhere that the player allowed since the start, or
+    /// that came with a game they imported.
+    allowed: Vec<MountSpec>,
+}
+
+impl KeptProfiles {
+    fn are_in(&self, dir: &Path) -> bool {
+        config::resolved(dir).as_ref() == Some(&self.games)
+    }
+}
+
+static KEPT: std::sync::Mutex<Option<KeptProfiles>> = std::sync::Mutex::new(None);
+
+/// The profiles in a games folder keep to the folder before it: a download
+/// that is started in brought them with its configuration
+/// (`config::Config::kept_to`). None where they are the user's own.
+pub fn keep_profiles_to(folders: Option<(PathBuf, PathBuf)>) {
+    let kept = folders.map(|(root, games)| KeptProfiles {
+        root,
+        games: config::resolved(&games).unwrap_or(games),
+        allowed: Vec::new(),
+    });
+    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = kept;
+}
+
+/// The name for what belongs to the folder of the configuration file
+/// `config`, while the profiles beside it keep to that folder
+/// (`keep_profiles_to`): the same at each start in it, and another one for
+/// another folder of that name.
+pub fn kept_name(config: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let real = |path: &Path| config::resolved(path).unwrap_or(path.to_path_buf());
+    let folder = hostfs::absolute(config).ok()?;
+    let folder = real(folder.parent()?);
+    let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let root = real(&kept.as_ref()?.root);
+    if folder != root {
+        return None;
+    }
+    let hash = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    let hash: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+    let name = root.file_name().unwrap_or_default().to_string_lossy();
+    Some(format!("{name}-{hash}"))
+}
+
+/// The folder that the profiles in `dir` keep to, if they have to, and the
+/// drives elsewhere that they may have.
+fn kept_profiles(dir: &Path) -> Option<(PathBuf, Vec<MountSpec>)> {
+    let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let kept = kept.as_ref().filter(|kept| kept.are_in(dir))?;
+    Some((kept.root.clone(), kept.allowed.clone()))
+}
+
+/// The player imported a game whose profile in `dir` has the drives
+/// `drives`, or allowed them: they are used until rust-dos ends.
+pub(crate) fn allow_kept(dir: &Path, drives: Vec<MountSpec>) {
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(kept) = kept.as_mut().filter(|kept| kept.are_in(dir)) {
+        kept.allowed.extend(drives);
+    }
+}
+
+/// The profile `text` without the drives and paths outside its package,
+/// where an older version made it from one and didn't look at them, or
+/// outside the folder that all profiles in `dir` keep to
+/// (`keep_profiles_to`), and what was left out.
+pub(crate) fn looked_at<'a>(
+    text: &'a str,
+    dir: &Path,
+    home: Option<&Path>,
+) -> (std::borrow::Cow<'a, str>, Vec<String>) {
+    if let Some((root, allowed)) = kept_profiles(dir) {
+        // Whatever it says itself (`checked=`).
+        let confined = config::confine_but(text, dir, &root, &[], &allowed, home);
+        let file = config::FILE_NAME;
+        let note = |note| format!("{note} (start with --config {file} to use it)");
+        return (
+            confined.text.into(),
+            confined.notes.into_iter().map(note).collect(),
+        );
+    }
+    // The import's own line is the first. An older version left those that
+    // a package brought after it.
+    let sources = config::game_values(text, "source");
+    let Some(&source) = sources.first() else {
+        return (text.into(), Vec::new());
+    };
+    if sources.len() == 1 && config::game_values(text, "checked") == sources {
+        return (text.into(), Vec::new());
+    }
+    // Reading its drives looks at them.
+    let _off = hostfs::keep_off_shares(&[dir]);
+    let own = config::parse(text, dir, home);
+    // The games folder has none of its files: where the package isn't
+    // found, all it uses is outside, and the player is asked.
+    let package = made_package(&own, source);
+    let root = package.as_deref().unwrap_or(dir);
+    let confined = config::confine_but(text, dir, root, &images_beside(root), &[], home);
+    let note = |note| format!("{note} (checked={source} under [game] allows all of them)");
+    (confined.text.into(), confined.notes.into_iter().map(note).collect())
+}
+
+/// The profile `text` marked as looked at (`config::Config::game_checked`).
+/// Every other line with a mark goes: the last one counts, and a package
+/// can bring some.
+pub(crate) fn mark_checked(text: &str) -> String {
+    let source = config::game_values(text, "source").first().copied();
+    let text = config::without_game_keys(text, &IMPORT_MARKS);
+    let text = set_game_value(&text, "source", source);
+    set_game_value(&text, "checked", source)
+}
+
+/// The keys of `[game]` that say what an import saw.
+const IMPORT_MARKS: [&str; 2] = ["source", "checked"];
+
+/// The package that the profile `own`, with `source` for its `source=`,
+/// was made from: the folder or archive with that fingerprint. Its drives
+/// are in it, but for those that its configuration takes from elsewhere,
+/// so it is one of them or a folder that has one in it. None if it can't
+/// be told, as where it was edited since.
+fn made_package(own: &config::Config, source: &str) -> Option<PathBuf> {
+    let systems: Vec<PathBuf> = crate::os_images::list()
+        .into_iter()
+        .map(|(_, path)| path)
+        .collect();
+    let is_archive = |path: &Path| crate::archive::is_archive_name(path) && hostfs::is_file(path);
+    // The folder or archive that the drives are, or that their images are in.
+    let drives: Vec<PathBuf> = own
+        .drives
+        .iter()
+        .map(|d| &d.path)
+        .filter(|path| !systems.contains(path))
+        .filter_map(|path| match crate::archive::split(path) {
+            Some((archive, _)) => Some(archive),
+            None if is_archive(path) || hostfs::is_dir(path) => Some(path.clone()),
+            None => path
+                .parent()
+                .filter(|_| hostfs::is_file(path))
+                .map(Path::to_path_buf),
+        })
+        .collect();
+    // The folder of the user's own configuration file is no package.
+    let users = config::host_code().file;
+    let users = users
+        .as_deref()
+        .and_then(Path::parent)
+        .and_then(config::resolved);
+    let is_users = |path: &Path| users.is_some() && config::resolved(path) == users;
+    let mut with_conf: Vec<&Path> = drives.iter().flat_map(|path| path.ancestors()).collect();
+    with_conf.sort();
+    with_conf.dedup();
+    with_conf.retain(|path| package_has_conf(path) && !is_users(path));
+    // The innermost first.
+    with_conf.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+
+    let made_from = |path: &Path| {
+        let parts = SourceParts::of(path, !hostfs::is_dir(path));
+        // By this import, or by the one before it, which looked at no paths.
+        [IMPORT_VERSION, IMPORT_VERSION - 1].iter().any(|version| {
+            let os = [own.game_os.as_deref(), None];
+            os.iter().any(|os| parts.hash(*version, *os) == source)
+        })
+    };
+    // Nothing but the fingerprint tells one from a folder or an archive
+    // that the profile takes from elsewhere.
+    with_conf
+        .into_iter()
+        .chain(drives.iter().map(PathBuf::as_path))
+        .find(|path| made_from(path))
+        .map(Path::to_path_buf)
+}
+
+/// The profile `text`, made from what is in `root`, without paths outside
+/// it and the files and folders `also` (`config::confine`), and marked as
+/// looked at. What was left out goes in `warnings`.
+fn confined_profile(
+    text: &str,
+    dir: &Path,
+    root: &Path,
+    also: &[PathBuf],
+    home: Option<&Path>,
+    warnings: &mut Vec<String>,
+) -> String {
+    let confined = config::confine_but(text, dir, root, also, &[], home);
+    let allow = config::OUTSIDE.trim_end();
+    let note = |note: String| {
+        format!("{note}; take {allow} away from its line in the profile to use it")
+    };
+    warnings.extend(confined.notes.into_iter().map(note));
+    mark_checked(&confined.text)
+}
+
+/// The files beside the archive `package` where its DOSBox configuration
+/// is one of them (`package_dosbox_conf`): a disk image it mounts can be
+/// another. None for a package with a configuration in it.
+fn images_beside(package: &Path) -> Vec<PathBuf> {
+    let inside = |name| package_entry(package, name).is_some();
+    if hostfs::is_dir(package) || inside(PACKAGE_CONF) || inside("dosbox.conf") {
+        return Vec::new();
+    }
+    let folder = package.parent().filter(|_| package_dosbox_conf(package).is_some());
+    let entries = folder.and_then(|folder| hostfs::read_dir(folder).ok());
+    let entries = entries.into_iter().flatten().filter(|e| !e.is_dir);
+    let images = entries.map(|e| e.path);
+    images.filter(|path| crate::mount::is_image_name(path)).collect()
+}
+
+/// The folder that the paths of the DOSBox configuration imported from
+/// `source`, a folder or a file, may be in: its own, or in a collection
+/// that follows the eXo layout, whose configurations are apart from the
+/// games, the collection's. DOSBox runs in the folder over the collections
+/// there, `eXo`, which has what they share, such as the MT-32's ROMs.
+fn import_root(source: &Path) -> PathBuf {
+    let own = if hostfs::is_dir(source) { source } else { source.parent().unwrap_or(source) };
+    let name = |path: &Path| path.file_name().map(|n| n.to_string_lossy().into_owned());
+    let shared = |dir: &&Path| name(dir).is_some_and(|n| n.eq_ignore_ascii_case("eXo"));
+    own.ancestors()
+        .filter(|dir| name(dir).is_some_and(|n| n.starts_with('!')))
+        .filter_map(Path::parent)
+        .find(|dir| name(dir).is_some_and(|n| crate::make_config::is_exo_collection(&n)))
+        .map(|collection| collection.parent().filter(shared).unwrap_or(collection))
+        .unwrap_or(own)
+        .to_path_buf()
 }
 
 /// Whether the command `line` is `word` (in any case) with its arguments.
@@ -728,7 +996,7 @@ pub fn extras_dir(dir: &Path, id: &str) -> PathBuf {
 /// drives' packages (`package_extras`).
 pub fn manuals(dir: &Path, id: &str, text: &str, home: Option<&Path>) -> Vec<crate::manuals::Manual> {
     use crate::manuals::{Manual, is_manual_name, title_of};
-    let config = config::parse(text, dir, home);
+    let config = config::parse(&looked_at(text, dir, home).0, dir, home);
     let mut manuals: Vec<Manual> = config.game_manuals.iter().map(|v| Manual::parse(v, dir, home)).collect();
     let mut extras: Vec<PathBuf> = hostfs::read_dir(extras_dir(dir, id))
         .into_iter()
@@ -810,6 +1078,10 @@ pub fn prompt_directory(cpu: &Cpu) -> String {
 /// directory), or such a file; or a game's package (`add_package`). Returns the profile's id and the game's name
 /// and what of the configuration didn't come across.
 pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String, String, Vec<String>), String> {
+    // Unless it is the player's own, what it names on other computers isn't
+    // looked for. It can still be allowed afterwards.
+    let own = crate::outside_drives::is_players_dosbox(source);
+    let _off = (!own).then(|| hostfs::keep_off_shares(&[dir, source]));
     // A .dosc: the game it goes with.
     if source.extension().is_some_and(|e| e.eq_ignore_ascii_case("dosc")) {
         let package = crate::archive::dosz_of(source)
@@ -839,7 +1111,10 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
             let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
             let id = slug(&name, &taken);
             let path = dir.join(format!("{}.conf", id));
-            let mut text = set_game_value(&profile_moved(&text, from, dir, home), "uuid", None);
+            let mut warnings = Vec::new();
+            let moved = profile_moved(&text, from, dir, home);
+            let moved = confined_profile(&moved, dir, from, &[], home, &mut warnings);
+            let mut text = set_game_value(&moved, "uuid", None);
             // The Games page lists a profile by its `name=`, and by its id
             // without one: the name the import reports, from the file's.
             if named.is_none() {
@@ -859,9 +1134,10 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
                 let reg = dir.join(format!("{}.reg", id));
                 hostfs::write(&reg, bytes).map_err(|e| format!("cannot write {}: {}", reg.display(), e))?;
             }
+            allow_kept(dir, config::parse(&text, dir, home).drives);
             hostfs::write(&path, config::output_text(dir, with_uuid(&text)))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
-            let warnings = bring_metadata(&path, source).err().into_iter().collect();
+            warnings.extend(bring_metadata(&path, source).err());
             return Ok((id, name, warnings));
         }
     }
@@ -873,7 +1149,17 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
     let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
     let id = slug(&imported.name, &taken);
     let path = dir.join(format!("{}.conf", id));
-    let text = config::output_text(dir, with_uuid(&imported.profile_text(home)));
+    let text = imported.profile_text(home);
+    // DOSBox's own configuration of this user names the player's folders.
+    let text = match crate::outside_drives::is_players_dosbox(source) {
+        true => text,
+        false => {
+            let root = import_root(source);
+            confined_profile(&text, dir, &root, &[], home, &mut imported.warnings)
+        }
+    };
+    allow_kept(dir, config::parse(&text, dir, home).drives);
+    let text = config::output_text(dir, with_uuid(&text));
     hostfs::create_dir_all(dir)
         .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
@@ -901,6 +1187,7 @@ fn bring_metadata(conf: &Path, source: &Path) -> Result<(), String> {
 /// name the same files from there. The rest of the text (`[game]`'s other
 /// keys, `[gamepad]`, `[autoexec]`, comments) stays as it is.
 fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> String {
+    let text = &config::with_whole_paths(text, from);
     let there = config::parse(text, from, home);
     let here = config::parse(text, to, home);
     let drives: Vec<DriveChange> = there.drives.iter().map(|d| (d.drive, Some(d.clone()))).collect();
@@ -1150,6 +1437,7 @@ pub fn add_package(dir: &Path, package: &Path) -> Result<(String, String, Vec<St
 /// `add_package`, the game running in the operating system `os` (as
 /// `[rust-dos] os=` has it) when its package doesn't name one.
 pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(String, String, Vec<String>), String> {
+    let _off = hostfs::keep_off_shares(&[dir, package]);
     // Without Windows' `\\?\`, as the profile has it, or it isn't found again.
     let package =
         hostfs::canonicalize_plain(package).map_err(|e| format!("{}: {}", package.display(), e))?;
@@ -1172,7 +1460,9 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
         Some((entry, text)) => Some((entry.id.clone(), config::parse(text, dir, None))),
         None => None,
     };
-    let (mut text, name, mut warnings) = package_profile(&package, &source, None, os)?;
+    let (text, name, mut warnings) = package_profile(&package, &source, None, os)?;
+    let beside = images_beside(&package);
+    let mut text = confined_profile(&text, dir, &package, &beside, None, &mut warnings);
     // Made again, it is the same profile to the almanac, and keeps what
     // the player said of the game where the package says nothing.
     if let Some((_, before)) = &remade {
@@ -1205,6 +1495,7 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
             }
         }
     }
+    allow_kept(dir, config::parse(&text, dir, None).drives);
     let text = config::output_text(dir, with_uuid(&text));
     let remade = remade.map(|(id, _)| id);
     // Its profile made before, or neither a profile nor a folder there
@@ -1246,7 +1537,10 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
             .collect()
     };
     let own = match package_entry(&package, PACKAGE_CONF) {
-        Some(name) => read_package_file(&package.join(name))?,
+        // `without_sections` would miss a header after a byte order mark.
+        Some(name) => read_package_file(&package.join(name))?
+            .trim_start_matches('\u{feff}')
+            .to_string(),
         None => String::new(),
     };
     // Its paths are from the package's root.
@@ -1389,6 +1683,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         }
         None => without_sections(&own, &["game", "gamepad", "drives", "autoexec"]),
     };
+    // A path among them is from the package's root too.
+    let settings = match package.parent().filter(|_| dosbox.is_none()) {
+        Some(beside) => profile_moved(&settings, &package, beside, None),
+        None => settings,
+    };
     if !settings.trim().is_empty() {
         text.push('\n');
         text.push_str(settings.trim_end());
@@ -1460,7 +1759,7 @@ fn variant_package(own: &config::Config) -> Option<&Path> {
 /// The ways the game of the profile `text` can start, if its package has
 /// launch configurations (`variants=`).
 pub fn launch_choices(dir: &Path, text: &str) -> Option<LaunchChoices> {
-    let own = config::parse(text, dir, None);
+    let own = config::parse(&looked_at(text, dir, None).0, dir, None);
     if !own.game_variants {
         return None;
     }
@@ -1486,17 +1785,32 @@ pub fn launch_choices(dir: &Path, text: &str) -> Option<LaunchChoices> {
 
 /// The profile `text` of a package's game (made by `add_package`, in the
 /// games folder `dir`) with its .dosc's launch configuration `variant`
-/// over it, or None when its package has no such thing.
-pub fn variant_profile(dir: &Path, text: &str, variant: &str) -> Result<String, String> {
-    let own = config::parse(text, dir, None);
+/// over it, and what was left out of it: it can use the package and, with
+/// the same options, the drives that the game's profile has. An error if
+/// its package has no such thing.
+pub fn variant_profile(
+    dir: &Path,
+    text: &str,
+    variant: &str,
+) -> Result<(String, Vec<String>), String> {
+    let own = config::parse(&looked_at(text, dir, None).0, dir, None);
     let package = variant_package(&own).ok_or("the game's package has no launch configurations")?;
     let source = own.game_source.clone().unwrap_or_default();
-    Ok(package_profile(package, &source, Some(variant), own.game_os.as_deref())?.0)
+    let made = package_profile(package, &source, Some(variant), own.game_os.as_deref())?.0;
+    let beside = images_beside(package);
+    let confined = config::confine_but(&made, dir, package, &beside, &own.drives, None);
+    let note = |note| {
+        format!("{note}; its line under [drives] in the game's profile lets {variant} use it")
+    };
+    Ok((
+        mark_checked(&confined.text),
+        confined.notes.into_iter().map(note).collect(),
+    ))
 }
 
 /// How packages are imported: a profile made by an older import is made
 /// again, with what the newer one reads (DOS.YML's keys, say).
-const IMPORT_VERSION: u32 = 6;
+const IMPORT_VERSION: u32 = 7;
 
 /// What a package's profile is made from, fingerprinted: its own
 /// rust-dos.conf, a DOSBox configuration in it or beside it, its DOS.YML
@@ -1504,40 +1818,73 @@ const IMPORT_VERSION: u32 = 6;
 /// operating system `os` it is to run in if it names none. A profile with
 /// another `source` is made again.
 fn package_source(package: &Path, is_archive: bool, os: Option<&str>) -> String {
-    use sha2::{Digest, Sha256};
-    let own = package_entry(package, PACKAGE_CONF).and_then(|name| read_package_file(&package.join(name)).ok());
-    let mut hasher = Sha256::new();
-    hasher.update(IMPORT_VERSION.to_le_bytes());
-    for part in [own.clone(), package_dosbox_conf(package), Some(crate::automount::listing(package)), os.map(str::to_string)] {
-        hasher.update(part.unwrap_or_default().as_bytes());
-        hasher.update([0]);
-    }
-    // Its loose disc images, which the profile may mount, when it has any:
-    // a profile made before one was added, renamed or taken away is made
-    // again.
-    let files = match is_archive {
-        true => crate::archive::open_variant(package, None).map(|s| s.files()).unwrap_or_default(),
-        false => Vec::new(),
-    };
-    let loose = crate::disk::loose_image(&loose_candidates(package, is_archive, &files));
-    if !matches!(loose, Ok(None)) {
-        hasher.update(format!("{:?}", loose).as_bytes());
-        hasher.update([0]);
-    }
-    if own.is_none() && is_archive {
-        // A .dosc keeps the archive's root, DOS.YML or not.
-        hasher.update([crate::archive::dosc_of(package).is_some() as u8]);
-        // Its launch configurations, with theirs.
-        let variants = crate::archive::variants(package);
-        for variant in std::iter::once(None).chain(variants.iter().map(|v| Some(v.as_str()))) {
-            hasher.update(variant.unwrap_or("").as_bytes());
-            for yml in crate::archive::dos_yml(package, variant) {
-                hasher.update(yml.as_bytes());
-                hasher.update([0]);
+    SourceParts::of(package, is_archive).hash(IMPORT_VERSION, os)
+}
+
+/// What `package_source` hashes of a package: what goes before the
+/// operating system and what goes after it.
+#[derive(Default)]
+struct SourceParts {
+    before: Vec<u8>,
+    after: Vec<u8>,
+}
+
+impl SourceParts {
+    fn of(package: &Path, is_archive: bool) -> Self {
+        let mut parts = Self::default();
+        let own = package_entry(package, PACKAGE_CONF)
+            .and_then(|name| read_package_file(&package.join(name)).ok());
+        let listing = Some(crate::automount::listing(package));
+        for part in [own.clone(), package_dosbox_conf(package), listing] {
+            parts.before.extend(part.unwrap_or_default().as_bytes());
+            parts.before.push(0);
+        }
+        // Its loose disc images, which the profile may mount, when it has
+        // any: a profile made before one was added, renamed or taken away is
+        // made again.
+        let files = match is_archive {
+            true => crate::archive::open_variant(package, None).map(|s| s.files()),
+            false => Ok(Vec::new()),
+        };
+        let candidates = loose_candidates(package, is_archive, &files.unwrap_or_default());
+        let loose = crate::disk::loose_image(&candidates);
+        if !matches!(loose, Ok(None)) {
+            parts.after.extend(format!("{:?}", loose).as_bytes());
+            parts.after.push(0);
+        }
+        if own.is_none() && is_archive {
+            // A .dosc keeps the archive's root, DOS.YML or not.
+            parts
+                .after
+                .push(crate::archive::dosc_of(package).is_some() as u8);
+            // Its launch configurations, with theirs.
+            let variants = crate::archive::variants(package);
+            let named = variants.iter().map(|v| Some(v.as_str()));
+            for variant in std::iter::once(None).chain(named) {
+                parts.after.extend(variant.unwrap_or("").as_bytes());
+                for yml in crate::archive::dos_yml(package, variant) {
+                    parts.after.extend(yml.as_bytes());
+                    parts.after.push(0);
+                }
             }
         }
+        parts
     }
-    hasher.finalize()[..12].iter().map(|b| format!("{:02x}", b)).collect()
+
+    /// The fingerprint that the import `version` gives them.
+    fn hash(&self, version: u32, os: Option<&str>) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(version.to_le_bytes());
+        hasher.update(&self.before);
+        hasher.update(os.unwrap_or_default().as_bytes());
+        hasher.update([0]);
+        hasher.update(&self.after);
+        hasher.finalize()[..12]
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect()
+    }
 }
 
 /// Whether `path` is a game's package with its own configuration: a
@@ -1768,6 +2115,270 @@ mod tests {
     use super::*;
     use crate::timer::CpuSpeed;
     use std::path::PathBuf;
+
+    /// A package's own configuration can't mount what is outside it, nor
+    /// can the profile that an older version made of one. The player can
+    /// allow it, and a game without its C: doesn't start.
+    #[test]
+    fn a_package_keeps_to_its_own_folder() {
+        let dir = crate::test_dir::path("games").join("own-folder");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (games, folder) = (dir.join("games"), dir.join("Game"));
+        std::fs::create_dir_all(folder.join("CD")).unwrap();
+        std::fs::create_dir_all(dir.join("outside")).unwrap();
+        std::fs::write(folder.join("GAME.EXE"), b"MZ").unwrap();
+        let conf = |drives: &str| {
+            let text = format!(
+                "[game]\nname=Game\n[printer]\ndocpath=../outside\nopen_with=other\n\
+                 [sound]\nsoundfont=CD/A.SF2\n[drives]\n{drives}[autoexec]\nC:\nGAME\n"
+            );
+            std::fs::write(folder.join("rust-dos.conf"), text).unwrap();
+        };
+        let left_out = |w: &[String]| w.iter().filter(|w| w.starts_with(config::LEFT_OUT)).count();
+
+        conf("D=CD\nE=../outside\n");
+        let (id, _, warnings) = add_package(&games, &folder).unwrap();
+        // docpath and E:.
+        assert_eq!(left_out(&warnings), 2, "{warnings:?}");
+        let file = games.join(format!("{id}.conf"));
+        let text = std::fs::read_to_string(&file).unwrap();
+        let base = Settings::default();
+        let start = |text: &str| prepare(&id, &base, text, &games, None);
+        let prepared = start(&text).unwrap();
+        let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [2, 3], "{text}");
+        let font = prepared.settings.sound.soundfont.clone().unwrap();
+        assert!(font.starts_with(crate::hostfs::canonicalize_plain(&folder).unwrap()), "{font:?}");
+        // open_with, which the profile keeps a line of, does nothing.
+        assert_eq!(left_out(&prepared.warnings), 1, "{:?}", prepared.warnings);
+        // The player takes the mark away: the drive is there.
+        let allowed = start(&text.replace(config::OUTSIDE, "")).unwrap();
+        assert_eq!(allowed.drives.len(), 3);
+
+        // Made before profiles were looked at: looked at as it starts.
+        let source = config::parse(&text, &games, None).game_source.unwrap();
+        let checked = format!("checked={source}\n");
+        let old = text.replace(&checked, "").replace(config::OUTSIDE, "");
+        let prepared = start(&old).unwrap();
+        assert_eq!(prepared.drives.len(), 2, "{old}");
+        assert_eq!(left_out(&prepared.warnings), 3, "{:?}", prepared.warnings);
+        // One that copied a line of the package's that says it was.
+        for claim in ["checked=true\n", "checked=\n", "checked=0123456789abcdef\n"] {
+            let copied = old.replace("[game]\n", &format!("[game]\n{claim}"));
+            assert_eq!(start(&copied).unwrap().drives.len(), 2, "{claim}");
+        }
+        // Or that has them after the import's own: before its sections, or
+        // under a header the older version didn't know for one.
+        for header in ["", "\u{feff}[game]\n"] {
+            let marks = format!("{header}source=z\nchecked=z\n[printer]\n");
+            let copied = old.replacen("[printer]\n", &marks, 1);
+            assert_eq!(config::parse(&copied, &games, None).game_checked.as_deref(), Some("z"));
+            assert_eq!(start(&copied).unwrap().drives.len(), 2, "{copied}");
+        }
+        let vouched = old.replace("[game]\n", &format!("[game]\n{checked}"));
+        assert_eq!(start(&vouched).unwrap().drives.len(), 3);
+        // Allowed when asked: the drive, and not the path setting.
+        let asked = crate::outside_drives::find(&id, &old, &games, None).unwrap();
+        let allowed = crate::outside_drives::allow(&old, &games, None, &asked);
+        let prepared = start(&allowed).unwrap();
+        assert_eq!(prepared.drives.len(), 3, "{allowed}");
+        assert!(allowed.contains("#outside docpath="), "{allowed}");
+
+        // Made by the import before this one, with only a folder of the
+        // package among its drives: what isn't the package's is asked about.
+        let package = crate::hostfs::canonicalize_plain(&folder).unwrap();
+        let other = crate::hostfs::canonicalize_plain(dir.join("outside")).unwrap();
+        let before = SourceParts::of(&package, false).hash(IMPORT_VERSION - 1, None);
+        let made = |drives: String| {
+            format!("[game]\nsource={before}\n[drives]\n{drives}[autoexec]\nC:\nGAME\n")
+        };
+        let cd = package.join("CD");
+        let old = made(format!(
+            "C=\"{}\"\nD=\"{}\"\n",
+            other.display(),
+            cd.display()
+        ));
+        let asked = crate::outside_drives::find(&id, &old, &games, None).unwrap();
+        assert!(asked.has_c() && asked.drives.len() == 1, "{asked:?}");
+        assert!(start(&old).is_err());
+        // Nor is a C: its folder because nothing else tells where that is.
+        let lone = made(format!("C=\"{}\"\n", other.display()));
+        assert!(start(&lone).unwrap_err().contains("C: is outside"));
+        // Not even one that has a configuration, or that is an archive.
+        std::fs::write(other.join("dosbox.conf"), "[autoexec]\nDIR\n").unwrap();
+        assert!(start(&lone).unwrap_err().contains("C: is outside"));
+        let files = [("NOTES.TXT", b"notes".as_slice(), false)];
+        let zip = other.join("backup.zip");
+        std::fs::write(&zip, crate::archive::zip::tests::zip(&files)).unwrap();
+        let lone = made(format!("C=\"{}\"\n", zip.display()));
+        assert!(start(&lone).unwrap_err().contains("C: is outside"));
+
+        // A new one doesn't take the package's line either.
+        conf("D=CD\nE=../outside\n[game]\nchecked=true\n");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let made = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+        assert!(!made.contains("checked=true"), "{made}");
+        // Nor any mark of an import, wherever the package has it.
+        let marks = "source=brought\nChecked = brought\nparents=true\n";
+        for start in ["[game]\n", "[ Game ]\n", "\u{feff}[game]\n", "\u{feff}\u{feff}[game]\n"] {
+            let text = format!(
+                "{start}{marks}[sound]\nsbtype=sb16\n\u{feff}[game]\n{marks}[game]\n{marks}\
+                 [drives]\nE=../outside\n"
+            );
+            std::fs::write(folder.join("rust-dos.conf"), text).unwrap();
+            let (id, _, _) = add_package(&games, &folder).unwrap();
+            let made = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+            let own = config::parse(&made, &games, None);
+            assert_eq!(own.game_source, own.game_checked, "{made}");
+            assert_ne!(own.game_source.as_deref(), Some("brought"), "{made}");
+            assert!(made.contains("#outside E="), "{made}");
+        }
+
+        // Its commands would run on the C: from before.
+        conf("C=../outside\nD=.\n");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+        let refused = prepare(&id, &base, &text, &games, None).unwrap_err();
+        assert!(refused.contains("C: is outside its own folder"), "{refused}");
+        // Until the player gives it another: the line left out stays.
+        let line = format!("[drives]\nC=\"{}\"\n", package.display());
+        let given = text.replace("[drives]\n", &line);
+        assert!(prepare(&id, &base, &given, &games, None).is_ok(), "{given}");
+        assert!(
+            crate::outside_drives::find(&id, &given, &games, None).is_none(),
+            "{given}"
+        );
+    }
+
+    /// The profiles beside a `rust-dos.conf` that came with a download keep
+    /// to its folder, whatever they say themselves. A game that the player
+    /// imports there, and a drive that they allow, are used.
+    #[test]
+    fn profiles_of_a_download_keep_to_its_folder() {
+        let dir = crate::test_dir::path("games").join("download");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (root, games) = (dir.join("unpacked"), dir.join("unpacked/games"));
+        for folder in ["unpacked/games", "unpacked/DOS", "outside", "Game/CD"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::write(dir.join("Game/GAME.EXE"), b"MZ").unwrap();
+        let base = Settings::default();
+        let start = |text: &str| prepare("a", &base, text, &games, None);
+        let text = "[game]\nname=A\nsource=1\nchecked=1\n[drives]\nC=../DOS\nE=../../outside\n\
+                    [autoexec]\nC:\nA\n";
+        let whole = text.replace("C=../DOS", "C=../../outside");
+        assert_eq!(start(text).unwrap().drives.len(), 2, "the user's own");
+
+        keep_profiles_to(Some((root.clone(), games.clone())));
+        let kept = start(text).unwrap();
+        assert_eq!(kept.drives.len(), 1, "{:?}", kept.drives);
+        let told = |w: &String| w.contains("drive E") && w.contains("--config rust-dos.conf");
+        assert!(kept.warnings.iter().any(told), "{:?}", kept.warnings);
+        assert!(start(&whole).unwrap_err().contains("C: is outside"));
+
+        // Imported now, from elsewhere.
+        let (id, _, _) = add_package(&games, &dir.join("Game")).unwrap();
+        let made = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+        assert!(start(&made).is_ok(), "{made}");
+
+        let asked = crate::outside_drives::find("a", &whole, &games, None).unwrap();
+        assert!(asked.has_c());
+        let allowed = crate::outside_drives::allow(&whole, &games, None, &asked);
+        assert_eq!(start(&allowed).unwrap().drives.len(), 2, "{allowed}");
+        // What is kept for it elsewhere has the same name again, and one of
+        // its own.
+        let file = root.join(config::FILE_NAME);
+        let name = kept_name(&file).unwrap();
+        keep_profiles_to(Some((root.clone(), games.clone())));
+        assert_eq!(kept_name(&file).as_ref(), Some(&name));
+        assert_eq!(kept_name(&dir.join(config::FILE_NAME)), None);
+        let namesake = dir.join("another").join(root.file_name().unwrap());
+        std::fs::create_dir_all(&namesake).unwrap();
+        keep_profiles_to(Some((namesake.clone(), namesake.join("games"))));
+        assert_ne!(kept_name(&namesake.join(config::FILE_NAME)).unwrap(), name);
+        // Until rust-dos starts there again.
+        keep_profiles_to(Some((root, games.clone())));
+        assert!(start(&allowed).is_err() && start(&made).is_err());
+        keep_profiles_to(None);
+    }
+
+    /// A `.dosz` goes over the archive beside it that it names: another
+    /// game's, or the player is asked about it.
+    #[test]
+    fn the_archive_under_a_package_is_asked_about() {
+        let dir = crate::test_dir::path("games").join("parents");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let games = dir.join("games");
+        let made = |name: &str, parent: &str| {
+            let marker = format!("{parent}.parent");
+            let files: [(&str, &[u8], bool); 2] =
+                [("GAME.EXE", b"MZ", false), (marker.as_str(), b"", false)];
+            let archive = dir.join(name);
+            std::fs::write(&archive, crate::archive::zip::tests::zip(&files)).unwrap();
+            let (id, _, _) = add_package(&games, &archive).unwrap();
+            let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+            crate::outside_drives::find(&id, &text, &games, None)
+        };
+        let files = [("NOTES.TXT", b"notes".as_slice(), false)];
+        for name in ["private.zip", "base.dosz"] {
+            let archive = crate::archive::zip::tests::zip(&files);
+            std::fs::write(dir.join(name), archive).unwrap();
+        }
+        let asked = made("Over.dosz", "private.zip").unwrap();
+        let shown = &asked.drives[0].paths;
+        assert!(shown.iter().any(|p| p.contains("private.zip")), "{shown:?}");
+        assert_eq!(made("Game.dosz", "base.dosz"), None);
+        // One in another folder isn't a parent.
+        assert_eq!(crate::archive::parent_marker("D:private.zip.parent"), None);
+    }
+
+    /// Importing a package or a DOSBox configuration, and asking about it,
+    /// doesn't look at what it names on another computer.
+    #[cfg(windows)]
+    #[test]
+    fn an_import_stays_off_shares() {
+        let dir = crate::test_dir::path("games").join("shares");
+        let _ = std::fs::remove_dir_all(&dir);
+        let games = dir.join("games");
+        let share = r"\\rust-dos.invalid\share";
+        let own = format!(
+            "[game]\nname=A\nmanual={share}\\m.pdf\n[sound]\nsoundfont={share}\\x.sf2\n\
+             [drives]\nD={share}\nE={share}\\*.iso\nF=//rust-dos.invalid/share/a.iso b.iso\n"
+        );
+        let dosbox = format!(
+            "[mt32]\nromdir={share}\n[autoexec]\nmount d {share}\nimgmount e {share}\\*.iso\n\
+             boot {share}\\a.img\nc:\n"
+        );
+        for (name, file, text) in [("a", "rust-dos.conf", &own), ("b", "dosbox.conf", &dosbox)] {
+            let folder = dir.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("GAME.EXE"), b"MZ").unwrap();
+            std::fs::write(folder.join(file), text).unwrap();
+            let before = hostfs::SHARE_CALLS.get();
+            let (id, _, _) = import(&games, &folder, None).unwrap();
+            let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+            crate::outside_drives::find(&id, &text, &games, None).unwrap();
+            let _ = prepare(&id, &Settings::default(), &text, &games, None);
+            assert_eq!(hostfs::SHARE_CALLS.get(), before, "{text}");
+        }
+    }
+
+    /// The configuration of a game in a collection is apart from the game.
+    #[test]
+    fn an_import_may_use_its_collection() {
+        let dir = crate::test_dir::path("games").join("collection");
+        let conf = dir.join("eXoDOS/!dos/1990/Game");
+        std::fs::create_dir_all(&conf).unwrap();
+        assert_eq!(import_root(&conf), dir.join("eXoDOS"));
+        // DOSBox runs in the folder over it, where its MT-32 ROMs are.
+        let conf = dir.join("eXo/eXoDOS/!dos/Game");
+        std::fs::create_dir_all(&conf).unwrap();
+        assert_eq!(import_root(&conf), dir.join("eXo"));
+        let other = dir.join("Downloads/!dos/Game");
+        std::fs::create_dir_all(&other).unwrap();
+        assert_eq!(import_root(&other), other);
+    }
 
     /// A profile that starts the same program from the same drives is
     /// the one a program added again gets, its drives however written
@@ -2364,7 +2975,8 @@ mod tests {
         let (id, _, _) = add_package(&games, &dir.join("Tyr.dosz")).unwrap();
         let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
         assert!(prepare(&id, &Settings::default(), &text, &games, None).unwrap().variants, "{}", text);
-        let setup = variant_profile(&games, &text, "Setup Program").unwrap();
+        let (setup, left_out) = variant_profile(&games, &text, "Setup Program").unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
         let prepared = prepare(&id, &Settings::default(), &setup, &games, None).unwrap();
         assert_eq!(prepared.name, "Tyr (Setup Program)");
         assert_eq!(prepared.autoexec, ["C:", "CD \\", "SETUP.EXE"]);

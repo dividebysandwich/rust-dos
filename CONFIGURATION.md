@@ -108,12 +108,85 @@ Mistakes in the file are printed as warnings; the emulator still starts.
 Your own file is the one beside the executable (in [portable
 mode](#portable-mode), the one in its data folder), or without it the
 per-user one. A few settings are read from there only, whichever file the
-others come from: `hostaccess` of [`[network]`](#network), and the numbers
-of [`[phonebook]`](#phonebook) that may call this computer. So a game's
-configuration can't set them. In another file, `hostaccess` does nothing
-(with a warning if Rust-DOS starts with that file), and with `--no-config`
-it is off. The libretro core's own file is the one in the frontend's
-system folder, unless that is in the game's folder.
+others come from, so a game's configuration can't set them:
+
+* `print_command` and `open_with` of [`[printer]`](#printer) and `mt32lib`
+  of [`[sound]`](#sound), which start a program of your computer or load a
+  library;
+* `hostaccess` of [`[network]`](#network), and the numbers of
+  [`[phonebook]`](#phonebook) that may call this computer.
+
+In another file they do nothing, and with `--no-config` they are off.
+Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
+The libretro core's own file is the one in the frontend's system folder,
+unless that is in the game's folder.
+
+### Configurations that come with a game
+
+A game's folder or archive can have a configuration of its own. A
+`rust-dos.conf` found in the working directory, a [game
+package](GAME-PACKAGES.md) and an imported game can use only what is in
+their own folder or archive: the drives and `-overlay` folders of
+`[drives]`, and settings such as `docpath` and `soundfont`. The systems in
+your `os` folder are allowed by name, but not with `-inplace`. One that is
+a folder or a floppy image has to be mounted with `-ro` or `-overlay`,
+unless the game's changes are kept apart (`overlay=true`). `launcher=` in
+`[game]`, which reads another configuration, isn't used. A `.dosz` can go
+over another `.dosz` beside it; for an archive with another ending,
+Rust-DOS asks.
+
+Only what the configuration names itself is checked. A `MOUNT` command in
+its `[autoexec]` or in a batch file of the game mounts any folder without
+a question, and a link in a mounted folder leads to where it points. The
+`MOUNT` lines of a DOSBox configuration become drives as it is imported,
+so they are checked. The game profiles in a `games` folder beside a
+`rust-dos.conf` in the working directory keep to that directory as the
+file does. A game that you import there, or whose drives you allow, uses
+them until you close Rust-DOS; with `--config rust-dos.conf` they are
+always used. Save states and the list of installed games name folders of
+your computer too. While Rust-DOS runs with such a file, they are in
+`folders` beside your own configuration, in a folder for each working
+directory, and are there again when you start in the same one. If saves
+from an earlier version lie beside the file, a message says how to use
+them.
+
+A message over the picture and the log name each line that isn't used. If
+you trust the file, allow it:
+
+* For a `rust-dos.conf` in the working directory, name it:
+  `rust-dos --config rust-dos.conf`. A file named this way may use any
+  folder.
+* For a game's drives, answer the question that Rust-DOS asks as you
+  import the game or drop it onto the window. It lists each drive with its
+  full folder and whether the game may change files there. Leaving them
+  out is the default. A game whose C: was left out asks again when you
+  start it.
+* On the command line, `--import PATH` with `--hidden` lists the drives
+  and leaves them out; `--allow-outside-drives` allows them.
+* In a game's profile (`games/<name>.conf`), a line that was left out
+  starts with `#outside `. Take that away to use the line.
+
+DOSBox's own configuration (`dosbox.conf` and such files in the folder
+where DOSBox, DOSBox Staging or DOSBox-X keeps your settings) is yours:
+its drives are imported without a question.
+
+Your own files, and one named with `--config`, can mount any folder, a
+whole drive of your computer included: `C=C:\` in `[drives]` makes your
+C: the emulated C:, to read and write. A program can then change
+everything on that drive that you can, apart from Rust-DOS's own files.
+
+A batch file or shortcut that comes with a game and starts Rust-DOS
+itself is a program on your computer like any other, and nothing here
+limits it.
+
+Programs in the emulated machine can't change Rust-DOS's own files, even
+where a drive shows them: the executable, the libraries and
+`portable.ini` beside it, your configuration files, and what Rust-DOS
+keeps beside them: the profiles in the `games` folder, the records of
+installed games, the save states, the downloaded phone book and the
+prompt's history. The folder `states` beside a configuration file in
+use is Rust-DOS's, and so is `folders` beside your own: a game that is on
+a drive with them can't make or change files there.
 
 ## Portable mode
 
@@ -2932,7 +3005,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   have no package of it: build it from munt's source. The Windows
   downloads (`mt32emu-2.dll` beside `rust-dos.exe`) and the Flatpak come
   with it, under munt's LGPL 2.1. `mt32lib` gives the library's path if
-  the system doesn't find it. The MT-32's ROMs are not part of it:
+  it is somewhere else (only in [your own
+  file](#your-own-configuration-file)): on Windows Rust-DOS looks
+  beside `rust-dos.exe` and in Windows' system folder, on macOS beside the
+  program and in Homebrew's and MacPorts' folders, and on Linux in the
+  system's library folders. The MT-32's ROMs are not part of it:
   `mt32roms` is the directory with a control ROM and a PCM ROM of the same
   model, whatever the files are called. Without the setting rust-dos looks
   in `mt32-roms` in its configuration directory, in DOSBox's `mt32-roms`,
@@ -3278,6 +3355,9 @@ message and the log say where it went.
   -print-to-default {file}` (with SumatraPDF's folder in the `PATH`).
 * `open_with` opens each file written with a program, such as `xdg-open`
   or a PDF viewer.
+
+`print_command` and `open_with` are read only from [your own
+file](#your-own-configuration-file).
 
 ### `[achievements]`
 

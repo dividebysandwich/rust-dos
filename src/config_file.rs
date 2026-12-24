@@ -176,6 +176,20 @@ pub(crate) fn games_dir(config: Option<&std::path::Path>) -> Option<PathBuf> {
     rust_dos::hostdirs::library_dir(config).map(|dir| dir.join("games"))
 }
 
+/// The folder for what only the user makes, the save states and the
+/// installed games that are remembered: beside the configuration file
+/// `config`. While that one came with a game (`config::Config::kept_to`),
+/// it is a folder of its own beside the user's. Both name drives of the
+/// host.
+pub(crate) fn own_library(config: Option<&std::path::Path>) -> Option<PathBuf> {
+    let Some(name) = config.and_then(games::kept_name) else {
+        return rust_dos::hostdirs::library_dir(config);
+    };
+    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
+    let users = rust_dos::hostdirs::library_dir(own.as_deref()).or_else(config::user_dir)?;
+    Some(users.join("folders").join(name))
+}
+
 /// The folder of a configuration file, which MOUNT -pr takes relative paths
 /// from.
 pub(crate) fn config_dir(config: Option<&std::path::Path>) -> Option<PathBuf> {
@@ -198,6 +212,53 @@ pub(crate) fn find_game(config: Option<&std::path::Path>, query: &str) -> Result
     Ok((entry, text, dir))
 }
 
+/// Tell those of `warnings` that say what of a configuration isn't used
+/// (`config::LEFT_OUT`) over the picture: who started rust-dos by a double
+/// click sees neither the terminal nor the log.
+pub(crate) fn tell_left_out(cpu: &mut Cpu, warnings: &[String]) {
+    let title = "Part of this game's configuration isn't used";
+    for note in warnings.iter().filter_map(|w| w.strip_prefix(config::LEFT_OUT)) {
+        let notice = (title.to_string(), note.to_string());
+        if !cpu.bus.notices.contains(&notice) {
+            cpu.bus.notices.push(notice);
+        }
+    }
+}
+
+/// Say that the save states and the installed games beside the
+/// configuration file `config` aren't used, where an earlier version left
+/// some and none were made in their new place (`own_library`) yet.
+pub(crate) fn tell_unused_library(cpu: &mut Cpu, config: &std::path::Path) {
+    let old = rust_dos::hostdirs::library_dir(Some(config));
+    let (Some(old), Some(new)) = (old, own_library(Some(config))) else {
+        return;
+    };
+    let Some(what) = unused_library(&old, &new) else {
+        return;
+    };
+    let name = config.file_name().unwrap_or_default().to_string_lossy();
+    let text = format!("Start with --config {name} to use {what} in this folder");
+    config_warning(cpu, &format!("{text} ({})", mount::display_host_path(&old)));
+    let title = "This folder's saves aren't used".to_string();
+    cpu.bus.notices.push((title, text));
+}
+
+/// What of `old` is no longer used, as `new` is and has nothing yet.
+fn unused_library(old: &std::path::Path, new: &std::path::Path) -> Option<&'static str> {
+    let has = |dir: &std::path::Path, name: &str| {
+        std::fs::read_dir(dir.join(name)).is_ok_and(|mut entries| entries.next().is_some())
+    };
+    if old == new || has(new, "states") || has(new, "installed") {
+        return None;
+    }
+    match (has(old, "states"), has(old, "installed")) {
+        (true, true) => Some("the saves and the installed games"),
+        (true, false) => Some("the saves"),
+        (false, true) => Some("the installed games"),
+        (false, false) => None,
+    }
+}
+
 /// A configuration problem: shown on the terminal and written to the log.
 pub(crate) fn config_warning(cpu: &mut Cpu, msg: &str) {
     eprintln!("[CONFIG] Warning: {}", msg);
@@ -215,7 +276,53 @@ pub(crate) fn banner_notes(config: &config::Config, no_config: bool) -> Vec<(Str
         None if no_config => "none (--no-config)".to_string(),
         None => "none".to_string(),
     };
-    vec![("Config file: ".to_string(), file)]
+    let left_out = config.left_out.iter().map(|note| {
+        let note = note.strip_prefix(config::LEFT_OUT).unwrap_or(note);
+        (config::LEFT_OUT.to_string(), note.to_string())
+    });
+    std::iter::once(("Config file: ".to_string(), file)).chain(left_out).collect()
+}
+
+/// Take the host's programs from the user's own configuration file
+/// (`config::host_code`), whichever file is used (`used`), and keep the
+/// machine from changing it (`keep_from_machine`).
+pub(crate) fn protect_own_files(used: Option<&std::path::Path>) {
+    let home = rust_dos::hostdirs::home_dir();
+    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
+    config::set_host_code(own.as_deref(), home.as_deref());
+    keep_from_machine(used);
+}
+
+/// Keep the machine from changing the program, the user's own
+/// configuration files, the one used (`used`), and what beside them names
+/// folders or other computers: the game profiles, the installed games that
+/// are remembered, the save states, the fetched phone book and the prompt's
+/// history (own_files.rs). The per-user file is among them where one beside
+/// the program goes before it: another copy of rust-dos reads it.
+pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
+    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
+    let users = own.into_iter().chain(config::default_path());
+    let used = used.map(std::path::Path::to_path_buf);
+    let mut files: Vec<PathBuf> = users.clone().chain(used).collect();
+    let folders: Vec<PathBuf> = files
+        .iter()
+        .filter_map(|file| own_library(Some(file)))
+        .chain(config::user_dir())
+        .collect();
+    let games = files.iter().filter_map(|file| games_dir(Some(file)));
+    // Only the records in it: the C: of a game can have this name.
+    let installed = folders.iter().map(|dir| dir.join("installed"));
+    let records: Vec<PathBuf> = games.chain(installed).collect();
+    // Where `own_library` keeps the states of downloads.
+    let downloads = users
+        .filter_map(|file| rust_dos::hostdirs::library_dir(Some(&file)))
+        .chain(config::user_dir())
+        .map(|dir| dir.join("folders"));
+    let states = folders.iter().map(|dir| dir.join("states"));
+    let states: Vec<PathBuf> = states.chain(downloads).collect();
+    files.extend(rust_dos::serial::phonebook::cache_path());
+    files.extend(rust_dos::cmdline::default_history_file());
+    rust_dos::own_files::protect(&files, &records, &states);
 }
 
 /// Find and parse the configuration file (see config.rs for the lookup
@@ -225,10 +332,13 @@ pub(crate) fn banner_notes(config: &config::Config, no_config: bool) -> Vec<(Str
 /// log once there is one (see `create_cpu`).
 pub(crate) fn load_config(args: &Args) -> Result<config::Config, String> {
     if args.no_config {
+        // They aren't read now, but the next start may read them.
+        keep_from_machine(None);
         return Ok(config::Config::default());
     }
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let home = rust_dos::hostdirs::home_dir();
+    protect_own_files(None);
     let config = config::load(
         args.config.as_deref(),
         &cwd,
@@ -236,9 +346,11 @@ pub(crate) fn load_config(args: &Args) -> Result<config::Config, String> {
         config::default_path(),
         home.as_deref(),
     )?;
-    // After it, as it can write the per-user file.
-    let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
-    config::set_host_code(own.as_deref(), home.as_deref());
+    // The profiles beside a file that came with a game did too.
+    let games = games_dir(config.source.as_deref());
+    games::keep_profiles_to(config.kept_to.clone().zip(games));
+    // Again: the load can have written the per-user file.
+    protect_own_files(config.source.as_deref());
     if config.created
         && let Some(path) = &config.source
     {
@@ -248,4 +360,26 @@ pub(crate) fn load_config(args: &Args) -> Result<config::Config, String> {
         eprintln!("[CONFIG] Warning: {}", warning);
     }
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Saves that an earlier version made beside a download's
+    /// configuration are told of until there are some in the new place.
+    #[test]
+    fn saves_left_beside_a_download_are_told_of() {
+        let dir = crate::test_dir::path("unused-library");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (old, new) = (dir.join("old"), dir.join("new"));
+        assert_eq!(unused_library(&old, &new), None);
+        std::fs::create_dir_all(old.join("states")).unwrap();
+        assert_eq!(unused_library(&old, &new), None);
+        std::fs::create_dir_all(old.join("states/game")).unwrap();
+        assert_eq!(unused_library(&old, &new), Some("the saves"));
+        assert_eq!(unused_library(&old, &old), None);
+        std::fs::create_dir_all(new.join("states/game")).unwrap();
+        assert_eq!(unused_library(&old, &new), None);
+    }
 }
