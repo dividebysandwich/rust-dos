@@ -102,7 +102,7 @@ static DWORD WINAPI worker(void *p)
 static void mix(int n, struct job a, struct job b, struct job c, struct job d)
 {
     HANDLE t[4];
-    DWORD id, end;
+    DWORD id, end, open[4], count[4], round[4], wait[4];
     int i;
     jobs[0] = a;
     jobs[1] = b;
@@ -120,15 +120,22 @@ static void mix(int n, struct job a, struct job b, struct job c, struct job d)
         ResumeThread(t[i]);
     Sleep(10000);
     stop = 1;
+    /* Before a line is written, which lets the others go on. A round that
+     * hasn't ended counts too. */
     end = now();
+    for (i = 0; i < n; i++) {
+        DWORD from = begun[i];
+        open[i] = (int)(end - from) > 0 ? us(end - from) : 0;
+        count[i] = rounds[i];
+        round[i] = longest[i];
+        wait[i] = longest_wait[i];
+    }
     line("%d threads", n);
     for (i = 0; i < n; i++) {
-        /* A round that hasn't ended counts too. */
-        DWORD open = us(end - begun[i]);
         line("  priority %d%s, holds %d us, works %d us, sleeps %d ms: %u rounds, longest round %u us, longest wait %u us%s",
              jobs[i].priority, jobs[i].uses ? "" : " (without the section)", jobs[i].hold, jobs[i].outside,
-             jobs[i].sleep, rounds[i], open > longest[i] ? open : longest[i], longest_wait[i],
-             open > longest[i] ? " (its last round was still open)" : "");
+             jobs[i].sleep, count[i], open[i] > round[i] ? open[i] : round[i], wait[i],
+             open[i] > round[i] ? " (its last round was still open)" : "");
     }
     SetThreadPriority(GetCurrentThread(), 0);
     WaitForMultipleObjects(n, t, TRUE, 30000);
