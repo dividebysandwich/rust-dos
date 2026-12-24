@@ -53,10 +53,11 @@ On Windows 98 SE:
   was opened by name in between.
 - While another disc is in, a read of bytes that Windows read before can
   succeed from its cache, as in `cdwin.c`, or stop the machine, as in
-  `cdmore.c`, with a full screen, "Error Reading CD-ROM in Drive D: Please
-  Insert CD-ROM DISC_A With Serial Number 3091-5C86 in Drive D:", also with
-  SEM_FAILCRITICALERRORS set. What the read returns after an answer there
-  isn't in the logs.
+  `cdmore.c`, with a full screen: "Error Reading CD-ROM in Drive D: Please
+  Insert CD-ROM DISC_C With Serial Number 3295-6288 in Drive D:". Reads of
+  other bytes stop it in `cdwin.c`, whose screen names DISC_A and
+  3091-5C86. SEM_FAILCRITICALERRORS is set in both. What the read returns
+  after an answer there isn't in the logs.
 - With the drive empty, a read of bytes that were read before succeeded,
   and opening a file by its name failed with error 21. Other reads weren't
   tried.
@@ -64,8 +65,7 @@ On Windows 98 SE:
   serial number are those of disc A, and so is its whole volume
   descriptor.
 - The attributes of a file are 1, of a hidden one 3 and of a folder 10h,
-  from GetFileAttributes, GetFileAttributesEx, FindFirstFile and
-  GetFileInformationByHandle.
+  from GetFileAttributes, GetFileAttributesEx and FindFirstFile.
 - GetFileInformationByHandle and MSVCRT's `_fstat` give a file's own
   attributes, serial number and index with its disc in, with another disc
   in and with none.
