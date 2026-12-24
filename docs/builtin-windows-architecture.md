@@ -1487,7 +1487,9 @@ Wine's.
 
 ## Licensing
 
-rust-dos is GPL-2.0-or-later.
+rust-dos's own code is GPL-2.0-or-later. The programs built from it
+include crates under the Apache License 2.0 alone, so as a whole they
+are distributed under GPL-3.0-or-later (THIRD-PARTY-NOTICES).
 
 - Wine's code (LGPL-2.1+) is ported, with its copyright notices kept in
   the files it went into (Direct3D, D3D8, COMCTL32, COMDLG32 and
@@ -1495,16 +1497,16 @@ rust-dos is GPL-2.0-or-later.
   conformance tests are kept under the LGPL with their notices.
 - The refurbished-dinosaurs toolkit's format readers (MIT) and Unshield
   (MIT) are ported into `crates/installshield`. Code from idecomp or
-  pwexplode (GPL-3.0) would make the whole program GPL-3.0, which isn't
-  ours to decide, so their code is not used. The readers implement the
-  same formats from descriptions of them (the toolkit's decision
-  records, blast's format description), and the two tools are run as
-  programs outside the repository: for research into what an archive
-  holds, and to check what the readers extract.
-- retrowin32 (Apache-2.0) is incompatible with GPL-2.0, and Boxedwine
-  (GPL-2.0-only) would make the whole program GPL-2.0-only: neither's
-  code is used. HX DOS Extender has no license file, so it serves as a
-  reference and a test, not a source.
+  pwexplode (GPL-3.0) could not be GPL-2.0-or-later as rust-dos's own
+  code is, so their code is not used. The readers implement the same
+  formats from descriptions of them (the toolkit's decision records,
+  blast's format description), and the two tools are run as programs
+  outside the repository: for research into what an archive holds, and
+  to check what the readers extract.
+- retrowin32's code (Apache-2.0) could not be GPL-2.0-or-later either,
+  and Boxedwine's (GPL-2.0-only) can't be combined with the Apache-2.0
+  crates in the programs: neither's code is used. HX DOS Extender has no
+  license file, so it serves as a reference and a test, not a source.
 - Nothing from Microsoft is used or shipped: no DLLs, fonts or headers
   beyond what Wine's and MinGW's public headers document.
 
