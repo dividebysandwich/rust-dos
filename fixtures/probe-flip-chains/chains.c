@@ -190,7 +190,8 @@ static void after(int flips, DWORD flags, BOOL in_retrace, int which)
 }
 
 /* The chains: made with their back buffers, or a primary surface with a
- * back buffer attached to it. */
+ * back buffer attached to it, both made through IDirectDraw, since
+ * IDirectDraw7 refuses to attach one. */
 struct kind {
     DWORD backs, front, attached;
     const char *text;
@@ -206,11 +207,78 @@ static const struct kind made[] = {
 static const struct kind others[] = {
     { 1, DDSCAPS_SYSTEMMEMORY, 0, "1 back buffer, DDSCAPS_SYSTEMMEMORY" },
     { 2, DDSCAPS_SYSTEMMEMORY, 0, "2 back buffers, DDSCAPS_SYSTEMMEMORY" },
-    { 0, 0, DDSCAPS_VIDEOMEMORY, "a plain back buffer attached" },
-    { 0, 0, DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE, "a DDSCAPS_3DDEVICE back buffer attached" },
-    { 0, DDSCAPS_3DDEVICE, DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE,
+    { 0, 0, DDSCAPS_BACKBUFFER | DDSCAPS_VIDEOMEMORY, "a DDSCAPS_BACKBUFFER one attached" },
+    { 0, 0, DDSCAPS_BACKBUFFER | DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE,
+      "the same with DDSCAPS_3DDEVICE" },
+    { 0, DDSCAPS_3DDEVICE, DDSCAPS_BACKBUFFER | DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE,
       "the same, to a DDSCAPS_3DDEVICE primary surface" },
+    { 0, 0, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY, "a plain surface attached" },
+    { 0, 0, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE,
+      "a plain surface with DDSCAPS_3DDEVICE attached" },
 };
+
+#define PLAIN_BACK (DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY)
+#define BARE_BACK (DDSCAPS_BACKBUFFER | DDSCAPS_VIDEOMEMORY)
+
+/* What an earlier chain does to a later one. */
+static const struct kind order[] = {
+    { 0, 0, PLAIN_BACK, "a plain surface attached" },
+    { 0, 0, PLAIN_BACK | DDSCAPS_3DDEVICE, "a plain surface with DDSCAPS_3DDEVICE attached" },
+    { 0, 0, BARE_BACK, "a DDSCAPS_BACKBUFFER one attached" },
+    { 0, DDSCAPS_3DDEVICE, 0, "a DDSCAPS_3DDEVICE primary surface alone" },
+    { 0, 0, BARE_BACK, "a DDSCAPS_BACKBUFFER one attached" },
+    { 0, 0, PLAIN_BACK, "a plain surface attached" },
+    { 1, 0, 0, "1 back buffer" },
+    { 0, 0, PLAIN_BACK, "a plain surface attached" },
+    { 0, 0, BARE_BACK, "a DDSCAPS_BACKBUFFER one attached" },
+    { 1, DDSCAPS_3DDEVICE, 0, "1 back buffer, DDSCAPS_3DDEVICE" },
+    { 0, 0, PLAIN_BACK, "a plain surface attached" },
+    { 0, 0, BARE_BACK, "a DDSCAPS_BACKBUFFER one attached" },
+    { 0, 0, BARE_BACK | DDSCAPS_3DDEVICE, "the same with DDSCAPS_3DDEVICE" },
+    { 0, 0, 0, "a primary surface alone" },
+    { 0, 0, BARE_BACK, "a DDSCAPS_BACKBUFFER one attached" },
+};
+
+static HRESULT attach(const struct kind *kind)
+{
+    IDirectDraw *dd = NULL;
+    IDirectDrawSurface *f = NULL, *b = NULL;
+    DDSURFACEDESC d;
+    HRESULT r = IDirectDraw7_QueryInterface(dd7, &IID_IDirectDraw, (void **)&dd);
+    if (r)
+        return r;
+    ZeroMemory(&d, sizeof d);
+    d.dwSize = sizeof d;
+    d.dwFlags = DDSD_CAPS;
+    d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE | kind->front;
+    r = IDirectDraw_CreateSurface(dd, &d, &f, NULL);
+    if (!r && !kind->attached) {
+        say("-- %s", kind->text);
+        IDirectDrawSurface_Release(f);
+        IDirectDraw_Release(dd);
+        return S_FALSE;
+    }
+    d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    d.ddsCaps.dwCaps = kind->attached;
+    d.dwWidth = 800;
+    d.dwHeight = 600;
+    if (!r)
+        r = IDirectDraw_CreateSurface(dd, &d, &b, NULL);
+    if (r)
+        say("  CreateSurface: %08X", r);
+    if (!r && (r = IDirectDrawSurface_AddAttachedSurface(f, b)) != 0)
+        say("  AddAttachedSurface: %08X", r);
+    if (!r)
+        r = IDirectDrawSurface_QueryInterface(f, &IID_IDirectDrawSurface7, (void **)&front7);
+    if (!r)
+        r = IDirectDrawSurface_QueryInterface(b, &IID_IDirectDrawSurface7, (void **)&back7);
+    if (b)
+        IDirectDrawSurface_Release(b);
+    if (f)
+        IDirectDrawSurface_Release(f);
+    IDirectDraw_Release(dd);
+    return r;
+}
 
 static BOOL chain(const struct kind *kind)
 {
@@ -228,22 +296,15 @@ static BOOL chain(const struct kind *kind)
         d.ddsCaps.dwCaps |= DDSCAPS_FLIP | DDSCAPS_COMPLEX;
         d.dwBackBufferCount = kind->backs;
     }
-    r = IDirectDraw7_CreateSurface(dd7, &d, &front7, NULL);
+    r = kind->backs ? IDirectDraw7_CreateSurface(dd7, &d, &front7, NULL) : attach(kind);
     c.dwCaps = DDSCAPS_BACKBUFFER;
     if (!r && kind->backs)
         r = IDirectDrawSurface7_GetAttachedSurface(front7, &c, &back7);
-    if (!r && !kind->backs) {
-        d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
-        d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | kind->attached;
-        d.dwWidth = 800;
-        d.dwHeight = 600;
-        r = IDirectDraw7_CreateSurface(dd7, &d, &back7, NULL);
-        if (!r)
-            r = IDirectDrawSurface7_AddAttachedSurface(front7, back7);
-    }
     c.dwCaps = DDSCAPS_FLIP;
     if (!r && kind->backs > 1)
         r = IDirectDrawSurface7_GetAttachedSurface(back7, &c, &last);
+    if (r == S_FALSE)
+        return FALSE;
     say("-- %s: %08X", kind->text, r);
     if (!r) {
         IDirectDrawSurface7_GetCaps(front7, &c);
@@ -279,13 +340,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
     DDDEVICEIDENTIFIER2 id;
     int bits, n, k, i;
     char self[MAX_PATH];
-    BOOL more;
+    BOOL more, sequence;
     (void)prev; (void)args; (void)cmd;
     out = CreateFileA("C:\\PRB\\CHAINS.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
     /* The run= line of WIN.INI passes no arguments. */
     GetModuleFileNameA(NULL, self, sizeof self);
     CharUpperA(self);
     more = lstrlenA(self) > 8 && !lstrcmpA(self + lstrlenA(self) - 8, "MORE.EXE");
+    sequence = lstrlenA(self) > 9 && !lstrcmpA(self + lstrlenA(self) - 9, "ORDER.EXE");
     ZeroMemory(&c, sizeof c);
     c.lpfnWndProc = DefWindowProcA;
     c.hInstance = inst;
@@ -294,7 +356,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
     wnd = CreateWindowExA(0, "chains", "chains", WS_POPUP | WS_VISIBLE, 0, 0, 800, 600, NULL, NULL, inst, NULL);
     pump(500);
     calibrate();
-    for (n = 0; n < (more ? 2 : 3); n++) {
+    for (n = 0; n < (sequence ? 1 : more ? 2 : 3); n++) {
         bits = n == 0 ? 16 : n == 1 ? 8 : 32;
         r = DirectDrawCreateEx(NULL, (void **)&dd7, &IID_IDirectDraw7, NULL);
         if (!r)
@@ -321,12 +383,21 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR args, int cmd)
         plain = beside(DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY);
         texture = bits != 8 ? beside(DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY) : NULL;
         memory = beside(DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY);
-        for (k = 0; k < (more ? 5 : 4); k++) {
-            if (!chain(more ? &others[k] : &made[k])) {
+        for (k = 0; k < (sequence ? 15 : more ? 7 : 4); k++) {
+            if (!chain(sequence ? &order[k] : more ? &others[k] : &made[k])) {
                 if (back7)
                     IDirectDrawSurface7_Release(back7);
                 if (front7)
                     IDirectDrawSurface7_Release(front7);
+                continue;
+            }
+            if (sequence) {
+                after(1, DDFLIP_DONOTWAIT, FALSE, STATUS);
+                after(1, DDFLIP_DONOTWAIT, FALSE, PLAIN_NOW);
+                after(1, DDFLIP_DONOTWAIT, FALSE, AGAIN_NOW);
+                pump(100);
+                IDirectDrawSurface7_Release(back7);
+                IDirectDrawSurface7_Release(front7);
                 continue;
             }
             for (i = 0; i < OPS; i++)

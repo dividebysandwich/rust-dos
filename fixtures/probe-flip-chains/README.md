@@ -16,7 +16,9 @@ and surface, `Blt` and `BltFast`, `GetFlipStatus` and a further `Flip`.
 Each line has 24 rounds spread over the frame, and gives the shortest,
 longest and mean time. `8876021C` is `DDERR_WASSTILLDRAWING`. As `MORE.EXE`
 it makes chains in system memory instead, and primary surfaces with a back
-buffer attached by `AddAttachedSurface`.
+buffer attached by `AddAttachedSurface`, both made through `IDirectDraw`. As
+`ORDER.EXE` it makes attached and complete chains in turn at 16 bits, and
+asks after each only whether flips are queued.
 
 `pace.c` measures how fast a program flips that draws each frame in 1, 70
 or 150 locks, as the credits of Enemy Infestation do. The work of a frame
@@ -28,8 +30,9 @@ and 16 bits, through `IDirectDraw` and `IDirectDraw7`.
 Windows 98 SE 4.10.2222 A in 86Box 6.0 (build 9001), on the standard
 machine of `tools/guest_probe.py` with a Voodoo3 3000 PCI at 75 Hz:
 
-- `results-chains-86box.txt` and `results-chains-more-86box.txt`: DirectX
-  7, 3dfx's driver `3dfx32v3.dll` 4.12.1.666.
+- `results-chains-86box.txt`, `results-chains-more-86box.txt` and
+  `results-chains-order-86box.txt`: DirectX 7, 3dfx's driver `3dfx32v3.dll`
+  4.12.1.666.
 - `results-pace-86box.txt`: the same machine.
 - `results-pace-86box-dx90c.txt`: DirectX 9.0c with driver 4.11.1.1151, at
   120 Hz. Its first part measured the refresh as 9.1 ms instead of 8.4, so
@@ -53,10 +56,18 @@ With one flip still to show:
 
 - **The queue** of three flips is there for 16-bit chains made with
   `DDSCAPS_3DDEVICE` alone.
-- **What decides is the chain** and not what came before it: the four kinds
-  follow each other in one mode, and each mode follows another in the same
-  program. The two DirectX and driver versions of `pace.c` give the same,
-  and so do its two interfaces but for the flags' meaning.
+- **What decides is the chain**, made whole: the four kinds follow each other
+  in one mode, and each mode follows another in the same program. The two
+  DirectX and driver versions of `pace.c` give the same, and so do its two
+  interfaces but for the flags' meaning.
+- **With an attached back buffer** the primary surface's caps decide. Its
+  flips are queued if it has `DDSCAPS_3DDEVICE`, and not if only the back
+  buffer does.
+- **An earlier primary surface can still count.** One with
+  `DDSCAPS_3DDEVICE` made without back buffers and released leaves the queue
+  on for the chains after it, whatever their caps. It goes off as a chain
+  made whole is released (`results-chains-order-86box.txt`), and with the
+  mode.
 - **`Lock` of a texture** waits with `DDLOCK_DONOTWAIT` too. Of the other
   surfaces it is refused then.
 - **A flip made as a retrace begins** is still to show for a whole frame, for
@@ -65,9 +76,6 @@ With one flip still to show:
   right after it is refused where flips aren't queued.
 - **A flip of a chain in system memory** copies the picture before it
   returns. Nothing is pending after it: no call waits or is refused.
-- **`AddAttachedSurface`** doesn't take a back buffer for the primary surface
-  through `IDirectDraw7` (`8876000A`, `DDERR_CANNOTATTACHSURFACE`), so a
-  chain made that way through an older interface is not in the logs.
 
 The pace of a chain without `DDSCAPS_3DDEVICE`, in refreshes a frame:
 
@@ -97,10 +105,11 @@ otherwise than the Voodoo3's driver:
 - A flip after one that copied from system memory waits until the display
   has shown that copy.
 
-A chain whose back buffer was attached to the primary surface goes by the
-front buffer's caps. That is a judgement, as is the Banshee, which does as
-the Voodoo3. The ToadForce does as before for every chain, since no GeForce
-was probed.
+- A primary surface that was released doesn't count for later chains.
+
+The Banshee does as the Voodoo3, which is a judgement, as is that a texture
+is held at 8 bits too. The ToadForce does as before for every chain, since
+no GeForce was probed.
 
 ## Running
 
@@ -124,5 +133,5 @@ rust-dos-lock shared --name guest-probe-chains -- \
     --timeout 1500 --out results-chains-86box.txt
 ```
 
-It takes about 14 minutes. For the other chains put the program there as
-`MORE.EXE`. `pace.exe` writes `C:\PRB\PACE.TXT` and takes about 4 minutes.
+It takes about 14 minutes, as does the program under the name `MORE.EXE`,
+and 2 as `ORDER.EXE`. `pace.exe` writes `C:\PRB\PACE.TXT` and takes about 4 minutes.

@@ -267,6 +267,7 @@ pub fn flip_unshown(cpu: &mut Cpu) -> Option<u64> {
 /// holds one, and the second waits: the display goes over to a flip's
 /// buffer at once, so of two flips in a frame it would never show the
 /// first.
+/// An attached back buffer's caps don't count.
 ///
 /// The Banshee does as the Voodoo3 does, and the ToadForce, which stands
 /// for GeForce-class cards, refuses no flip of any chain. Neither was
