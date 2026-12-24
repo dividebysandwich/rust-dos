@@ -2241,7 +2241,9 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
 /// call again (`display::Polls`); then, as with `wait`, the thread waits
 /// until `until` and the call runs again, standing for the polls until
 /// then. A Lock that waits hasn't taken the surface yet, so another
-/// thread's flip doesn't fail for it (`fixtures/probe-flip-pending`).
+/// thread's flip doesn't fail for it (`fixtures/probe-flip-pending`). It
+/// waits again if there is a new flip by then, which takes a thread of a
+/// higher priority that flips before this one runs.
 fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
         return Some(super::DDERR_WASSTILLDRAWING);
