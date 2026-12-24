@@ -33,6 +33,7 @@ impl Sample {
     pub fn import(
         sample: &soundfont::raw::SampleHeader,
         data: SampleData,
+        #[cfg_attr(not(feature = "sf3"), allow(unused_variables))] version: u16,
     ) -> Result<Sample, LoadError> {
         let mut sample = Sample {
             name: sample.name.clone().into(),
@@ -56,6 +57,15 @@ impl Sample {
                 let end = sample.end as usize;
 
                 let sample_data = sample.data.as_byte_slice();
+
+                // In an SF2 file, the type can be wrong
+                let is_ogg = sample_data
+                    .get(start..)
+                    .is_some_and(|data| data.starts_with(b"OggS"));
+                if version != 3 && !is_ogg {
+                    log::warn!("Ignoring sample {:?}: not Vorbis data", sample.name);
+                    return Ok(sample);
+                }
 
                 use lewton::inside_ogg::OggStreamReader;
                 use std::io::Cursor;
@@ -83,10 +93,16 @@ impl Sample {
                 sample.end = new.len().saturating_sub(1) as u32;
                 sample.data = SampleData::new(new);
 
-                // loop is fowled?? (cluck cluck :)
                 // `end` is the last point, and the loop's end can be the one after it.
+                let touches_edge =
+                    sample.loop_start == sample.start || sample.loop_end > sample.end;
+
+                // loop is fowled?? (cluck cluck :)
                 if sample.loop_end > sample.end + 1
                     || sample.loop_start >= sample.loop_end
+                    // The interpolation reads up to five points after the loop's start and
+                    // four before its end, and there is no data outside of the sample.
+                    || (touches_edge && sample.loop_end - sample.loop_start < 6)
                 {
                     // can pad loop by 8 samples and ensure at least 4 for loop (2*8+4)
                     if (sample.end - sample.start) >= 20 {

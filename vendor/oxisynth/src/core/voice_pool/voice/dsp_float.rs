@@ -169,7 +169,8 @@ impl Voice {
             if !looping {
                 break;
             }
-            // go back to loop start
+            // go back to loop start: up to half a point before it, which wraps around below 0
+            // in a loop that starts at 0
             if dsp_phase_index > end_index {
                 dsp_phase = wrap_to_loop(dsp_phase, self.loopstart, self.loopend);
                 self.has_looped = true;
@@ -468,8 +469,9 @@ impl Voice {
         let dsp_phase_incr = phase_set_float(phase_incr);
 
         // add 1/2 sample to dsp_phase since 7th order interpolation is centered on
-        // the 4th sample point
-        let mut dsp_phase = self.phase + 0x80000000;
+        // the 4th sample point. In a loop that starts at 0, the phase can be up to half a
+        // point below 0, wrapped around.
+        let mut dsp_phase = self.phase.wrapping_add(0x80000000);
 
         // voice is currently looping?
         let looping = SampleMode::from_val(self.gen[GeneratorType::SampleMode].val)
@@ -703,7 +705,7 @@ impl Voice {
 
         // sub 1/2 sample from dsp_phase since 7th order interpolation is centered on
         // the 4th sample point (correct back to real value)
-        let dsp_phase = dsp_phase - 0x80000000;
+        let dsp_phase = dsp_phase.wrapping_sub(0x80000000);
 
         self.phase = dsp_phase;
         self.amp = dsp_amp;
