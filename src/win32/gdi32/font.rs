@@ -1851,8 +1851,9 @@ impl KernFont {
     /// if it has no such table.
     ///
     /// Of a collection, 0 gives what the file has from the font's table
-    /// directory on, said to be as long as the whole file, and `ttcf` the file from its start (MSGOTHIC.TTC on the
-    /// Japanese Windows 98 SE, fixtures/probe-rasterizer-caps).
+    /// directory on, said to be as long as the whole file, and `ttcf` the
+    /// file from its start (MSGOTHIC.TTC on the Japanese Windows 98 SE,
+    /// fixtures/probe-rasterizer-caps).
     fn table(&self, tag: u32) -> Option<(&[u8], usize)> {
         let (data, index): (&[u8], u32) = match self {
             KernFont::Outline(o) => (outlines::file(o), o.ttf.index),
@@ -4025,7 +4026,7 @@ fn italic_angle(post: &[u8]) -> i32 {
     let angle = post
         .get(4..8)
         .map_or(0, |b| i32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i64);
-    (angle * 10 >> 16) as i32
+    ((angle * 10) >> 16) as i32
 }
 
 /// The 16-bit OUTLINETEXTMETRIC of the font of the DC `hdc`, with its
