@@ -17,7 +17,11 @@ that. The time each took says whether it waited. At the end the second
 thread unlocks the surface, and a thread that has it locked ends. It
 writes `C:\PRB\SYSCALLS.TXT`.
 
-`build.sh` builds both with MinGW-w64.
+`holder.c` looks at the thread that has the mutex: it waits, sends the
+other thread a message, or unlocks and locks again at once. It writes
+`C:\PRB\HOLDER.TXT`, and Windows hangs before its last line.
+
+`build.sh` builds them with MinGW-w64.
 
 ## The runs
 
@@ -28,6 +32,7 @@ Voodoo 3 3000 PCI and 3dfx's driver 4.12.01.0666 (`docs/guest-probes.md`,
 - Lock of a surface in video memory takes the mutex, in a window and in
   exclusive mode, and so does GetDC. Unlock and ReleaseDC let it go.
 - With DDLOCK_NOSYSLOCK, or a surface in system memory, nothing waits.
+  The primary surface takes the mutex with DDLOCK_NOSYSLOCK too.
   (With DDLOCK_NOSYSLOCK some calls of DirectDraw give
   DDERR_SURFACEBUSY instead.)
 - Every DirectDraw call waits, whichever surface it is for.
@@ -40,9 +45,23 @@ Voodoo 3 3000 PCI and 3dfx's driver 4.12.01.0666 (`docs/guest-probes.md`,
 - The second thread's Unlock waits too. The first thread's end lets the
   mutex go, and the surface stays locked.
 
+- Each function that `syscalls.c` lists as going on was called once.
+  `holder.c` saw GetWindowThreadProcessId for the other thread's window
+  wait, and DefWindowProc with WM_SETTEXT.
+- The thread that has the mutex keeps it while it sleeps, waits for an
+  object or calls PeekMessage. When it called GetMessage with nothing in
+  its queue, and the other thread then called GetCursorPos, Windows 98 SE
+  hung: `holder-win98se-86box.txt` ends there.
+- A message that it sends to the other thread, which waits in GetMessage,
+  doesn't arrive before the mutex is free.
+- With the mutex free for a moment, a waiting thread of a higher priority
+  gets it, also if the first locks again at once.
+
 ## rust-dos
 
 The calls that wait on Windows 98 SE wait in rust-dos too, except IsLost,
 which answers from a cache in the program's memory
 (`src/win32/ddraw/system_lock.rs`). Direct3D's methods and the other
-functions of WINMM and KERNEL32 weren't measured and don't wait.
+functions of WINMM and KERNEL32 weren't measured and don't wait. Where
+Windows 98 SE hangs, only the two threads do, and a message sent while the
+mutex is held arrives.

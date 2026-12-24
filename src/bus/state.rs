@@ -36,7 +36,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 232;
+const WIN32_VERSION: u16 = 233;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -151,7 +151,7 @@ const WIN32_VERSION: u16 = 232;
 /// (`user32::ime::IME_SAVED`). A rich edit's character formats are missing
 /// through 229 (`edit::rich::FORMATS_SAVED`). Whether a multimedia thread
 /// is in a timer's function is missing through 230. Who holds the lock of a
-/// DirectDraw surface is missing through 231
+/// DirectDraw surface is missing through 232
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
@@ -1691,7 +1691,7 @@ mod tests {
         (229, 0x4694_93B8_040E_9988), // the threads without an input method
         (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
         (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
-        (232, 0xD25A_54A6_EEE7_2A11), // who holds the system's lock
+        (233, 0xD25A_54A6_EEE7_2A11), // who holds the system's lock
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -129,6 +129,7 @@ fn thread_json(t: &ThreadInfo) -> Value {
             "all": w.all,
             "timeout_ms": w.timeout_ms,
             "critical_section": (w.section != 0).then(|| hex(w.section)),
+            "system_lock_holder": w.system_lock.map(hex),
         })
     });
     json!({

@@ -2111,7 +2111,7 @@ pub fn unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     s.locked = false;
     let (memory, role) = (s.memory, s.bits);
-    system_lock::release(cpu, id);
+    let freed = system_lock::release(cpu, id);
     if memory == MEM_CARD {
         voodoo::unlock(cpu, role);
     }
@@ -2123,7 +2123,7 @@ pub fn unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     shown(cpu, id);
     changed(cpu, id);
-    Some(DD_OK)
+    system_lock::done(cpu, freed)
 }
 
 /// GetBltStatus(this, flags).
@@ -3144,13 +3144,12 @@ pub fn get_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(DD_OK)
 }
 
-/// Let go of the surface `id`'s DC, if it has one; false if it had none.
-fn end_dc(cpu: &mut Cpu, id: u32) -> bool {
-    let Some(s) = state(cpu).surface(id).cloned() else {
-        return false;
-    };
+/// Let go of the surface `id`'s DC, if it has one: whether that freed the
+/// system's lock, or None if it had none.
+fn end_dc(cpu: &mut Cpu, id: u32) -> Option<bool> {
+    let s = state(cpu).surface(id).cloned()?;
     if s.dc == 0 {
-        return false;
+        return None;
     }
     if s.dc_old != 0 {
         gdi32::dc::select_object(cpu, &[s.dc, s.dc_old]);
@@ -3165,8 +3164,7 @@ fn end_dc(cpu: &mut Cpu, id: u32) -> bool {
         s.dc_bitmap = 0;
         s.dc_old = 0;
     }
-    system_lock::release(cpu, id);
-    true
+    Some(system_lock::release(cpu, id))
 }
 
 /// ReleaseDC(this, dc).
@@ -3178,12 +3176,12 @@ pub fn release_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     };
     let (_, id) = hr!(surface_of(cpu, this));
-    if !end_dc(cpu, id) {
+    let Some(freed) = end_dc(cpu, id) else {
         return Some(DDERR_NODC);
-    }
+    };
     shown(cpu, id);
     changed(cpu, id);
-    Some(DD_OK)
+    system_lock::done(cpu, freed)
 }
 
 /// GetSurfaceFromDC(this, dc, out).

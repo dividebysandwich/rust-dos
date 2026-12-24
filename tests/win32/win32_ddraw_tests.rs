@@ -8097,6 +8097,11 @@ enum Held {
     Dc,
     /// A surface in system memory, locked.
     SystemMemory,
+    /// The front buffer, locked with DDLOCK_NOSYSLOCK.
+    Front,
+    /// The back and the front buffer, locked. The back buffer's Unlock
+    /// comes before the main thread lets go.
+    Both,
 }
 
 /// What its second thread calls.
@@ -8220,14 +8225,24 @@ fn system_lock_program(held: Held, second: Second) -> (Vec<u8>, u32) {
             Held::Lock(flags) => com(a, BACK, S_LOCK, &lock(flags))?,
             Held::Dc => com(a, BACK, S_GET_DC, &[Arg::At(SURFACE_DC)])?,
             Held::SystemMemory => com(a, OFFSCREEN, S_LOCK, &lock(DDLOCK_WAIT))?,
+            Held::Front => com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT | DDLOCK_NOSYSLOCK))?,
+            Held::Both => {
+                com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
+                com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT))?;
+            }
         }
         a.mov(dword_ptr(l.at(TAKEN)), eax)?;
         sleep(a, 60)?;
+        if let Held::Both = held {
+            com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            sleep(a, 20)?;
+        }
         a.mov(dword_ptr(l.at(LETTING_GO)), 1)?;
         match held {
             Held::Lock(_) => com(a, BACK, S_UNLOCK, &[Arg::I(0)])?,
             Held::Dc => com(a, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
             Held::SystemMemory => com(a, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Front | Held::Both => com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?,
         }
         sleep(a, 20)?;
         finish(a, l)
@@ -8261,6 +8276,10 @@ fn another_threads_calls_wait_while_a_surface_is_locked() {
     assert!(second_waits("lock_focus", locked, focus));
     assert!(second_waits("dc_front", Held::Dc, Second::LockFront));
     assert!(second_waits("dc_focus", Held::Dc, focus));
+    // DDLOCK_NOSYSLOCK changes nothing for the primary surface.
+    assert!(second_waits("nosyslock_front", Held::Front, focus));
+    // The first of two Unlocks doesn't free the lock.
+    assert!(second_waits("two_focus", Held::Both, focus));
 }
 
 #[test]

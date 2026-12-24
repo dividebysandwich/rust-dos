@@ -14,6 +14,7 @@
 //! what doesn't.
 
 use super::state;
+use super::DD_OK;
 use super::surface::{MEM_CARD, MEM_VIDEO};
 use crate::cpu::Cpu;
 use crate::win32::thread::{self, Wait};
@@ -23,11 +24,11 @@ use crate::win32::{Win32, user32};
 const DDLOCK_NOSYSLOCK: u32 = 0x800;
 
 /// The W32 section's version that saves who holds the mutex.
-pub const SYSTEM_LOCK_SAVED: u16 = 232;
+pub const SYSTEM_LOCK_SAVED: u16 = 233;
 
 /// What `Wait::section` has while a thread waits for the mutex: no
 /// critical section's address, as those are multiples of 4.
-const SECTION: u32 = u32::MAX;
+pub const SECTION: u32 = u32::MAX;
 
 /// A surface that a thread has locked or has the DC of, with the mutex
 /// held for it.
@@ -40,19 +41,18 @@ pub struct Hold {
 crate::state_fields!(Hold { surface, tid });
 
 /// The functions of USER32 and GDI32 that don't take the mutex, as the
-/// probe measured them. An A or W at the end is left out.
-const FREE: [&str; 22] = [
+/// probe measured them. An A or W at the end is left out. DefWindowProc goes
+/// on with WM_NULL alone, so it isn't here.
+const FREE: [&str; 20] = [
     "CallWindowProc",
     "CharNext",
     "CharUpper",
-    "DefWindowProc",
     "GetDoubleClickTime",
     "GetMessagePos",
     "GetMessageTime",
     "GetSysColor",
     "GetSysColorBrush",
     "GetSystemMetrics",
-    "GetWindowThreadProcessId",
     "IntersectRect",
     "LoadString",
     "OffsetRect",
@@ -124,41 +124,59 @@ pub fn takes(dll: &str, function: &str) -> bool {
 
 /// The running thread locked the surface `id` with Lock's `flags`, or got
 /// its DC: it holds the mutex until `release`, if the surface is in video
-/// memory. One in system memory doesn't take it.
+/// memory. One in system memory doesn't take it, and the primary surface
+/// does with DDLOCK_NOSYSLOCK too.
 pub fn hold(cpu: &mut Cpu, id: u32, flags: u32) {
     let tid = user32::current_tid(cpu);
     let s = state(cpu);
-    let video = s
-        .surface(id)
-        .is_some_and(|s| s.memory == MEM_VIDEO || s.memory == MEM_CARD);
-    if video && flags & DDLOCK_NOSYSLOCK == 0 {
+    let Some(surface) = s.surface(id) else {
+        return;
+    };
+    let video = surface.memory == MEM_VIDEO || surface.memory == MEM_CARD;
+    if video && (flags & DDLOCK_NOSYSLOCK == 0 || surface.is_primary()) {
         s.system_lock.push(Hold { surface: id, tid });
     }
 }
 
-/// The surface `id` isn't locked any more, or its DC is gone.
-pub fn release(cpu: &mut Cpu, id: u32) {
-    let win32 = &mut cpu.bus.win32;
-    if !win32.ddraw.system_lock.is_empty() {
-        win32.ddraw.system_lock.retain(|h| h.surface != id);
-        wake(win32);
+/// The surface `id` isn't locked any more, or its DC is gone: whether the
+/// mutex changed hands.
+pub fn release(cpu: &mut Cpu, id: u32) -> bool {
+    let_go(&mut cpu.bus.win32, |h| h.surface == id)
+}
+
+/// The end of a call that let go of the mutex if `freed`, with the result
+/// DD_OK: a waiting thread of a higher priority runs at once, or a program
+/// that locks again right away would keep it out.
+pub fn done(cpu: &mut Cpu, freed: bool) -> Option<u32> {
+    if freed {
+        cpu.set_eax(DD_OK);
+        if thread::give_way_to_higher(cpu) {
+            return None;
+        }
     }
+    Some(DD_OK)
 }
 
 /// The thread `tid` ended. Windows lets go of its mutex, and its surfaces
 /// stay locked.
 pub fn thread_ended(win32: &mut Win32, tid: u32) {
-    if !win32.ddraw.system_lock.is_empty() {
-        win32.ddraw.system_lock.retain(|h| h.tid != tid);
-        wake(win32);
-    }
+    let_go(win32, |h| h.tid == tid);
 }
 
-/// With the mutex free, the threads that wait for it make their calls
-/// again.
-fn wake(win32: &mut Win32) {
-    if !win32.ddraw.system_lock.is_empty() {
-        return;
+/// The thread that has the mutex: that of the first hold. A second one can
+/// have a hold too, by a call that doesn't take the mutex here, such as
+/// Direct3D 9's GetDC.
+pub fn holder(win32: &Win32) -> Option<u32> {
+    win32.ddraw.system_lock.first().map(|h| h.tid)
+}
+
+/// End the holds that `which` picks. With the mutex free, or another
+/// thread's, the threads that wait for it make their calls again.
+fn let_go(win32: &mut Win32, which: impl Fn(&Hold) -> bool) -> bool {
+    let before = holder(win32);
+    win32.ddraw.system_lock.retain(|h| !which(h));
+    if holder(win32) == before {
+        return false;
     }
     for p in 0..win32.processes.len() {
         for t in 0..win32.processes[p].threads.len() {
@@ -168,12 +186,12 @@ fn wake(win32: &mut Win32) {
             }
         }
     }
+    true
 }
 
 /// Whether a thread other than the running one holds the mutex.
 pub fn held_by_another(cpu: &Cpu) -> bool {
-    let holds = &cpu.bus.win32.ddraw.system_lock;
-    (holds.first()).is_some_and(|h| h.tid != user32::current_tid(cpu))
+    holder(&cpu.bus.win32).is_some_and(|tid| tid != user32::current_tid(cpu))
 }
 
 /// The running thread is at the trap of a function that takes the mutex,
