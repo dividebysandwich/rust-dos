@@ -618,6 +618,21 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// The part of a mapping of `size` bytes whose pages FlushViewOfFile
+/// writes for `len` bytes from `first`, or None if it fails
+/// (fixtures/probe-view-write-back). It is the whole pages that the range
+/// touches, and a range past the last page fails. With a `len` of 0
+/// Windows 98 SE counts the pages in the bytes from `first` to the end,
+/// and starts at the page `first` is in, so that the last one can stay out.
+fn flush_range(first: u32, len: u32, size: u32) -> Option<Range<u32>> {
+    let start = first & !(PAGE - 1);
+    let end = match len {
+        0 => start + size.saturating_sub(first).next_multiple_of(PAGE),
+        len => first.checked_add(len)?,
+    };
+    (len == 0 || end <= size.next_multiple_of(PAGE)).then_some(start..end)
+}
+
 /// FlushViewOfFile(address, size): write the pages of that range that a
 /// view wrote to the mapping's file.
 pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -629,18 +644,13 @@ pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         s.as_ref()
             .is_some_and(|s| !is_system(s) && (s.base..s.end()).contains(&at) && s.viewed_by(id))
     });
-    match found {
-        Some(index) => {
-            // The pages the range touches, to the view's end with a size of
-            // 0 (`fixtures/probe-view-write-back`).
-            let section = cpu.bus.win32.sections[index].as_ref();
-            let base = section.map_or(0, |s| s.base);
-            let first = at - base;
-            let end = match args[1] {
-                0 => u32::MAX,
-                len => first.saturating_add(len),
-            };
-            write_back(cpu, index, first & !(PAGE - 1)..end);
+    let range = found.and_then(|index| {
+        let section = cpu.bus.win32.sections[index].as_ref()?;
+        Some((index, flush_range(at - section.base, args[1], section.size)?))
+    });
+    match range {
+        Some((index, range)) => {
+            write_back(cpu, index, range);
             Some(TRUE)
         }
         None => {
@@ -725,4 +735,27 @@ pub(super) fn commit(cpu: &mut Cpu, first: u32, end: u32, protect: u32) -> Resul
     }
     cpu.tlb.flush();
     Ok(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pages Windows 98 SE wrote of a view of 7800h bytes, each of
+    /// them changed, for the address and size FlushViewOfFile was given
+    /// (fixtures/probe-view-write-back).
+    #[test]
+    fn a_flush_takes_the_pages_windows_98_takes() {
+        const SIZE: u32 = 0x7800;
+        let pages = |first, len| {
+            let range = flush_range(first, len, SIZE)?;
+            let written = (0..8).filter(|page| range.contains(&(page * PAGE)));
+            Some(written.collect::<Vec<u32>>())
+        };
+        assert_eq!(pages(0, 0), Some((0..8).collect()));
+        assert_eq!(pages(0x2000, 0x1000), Some(vec![2]));
+        assert_eq!(pages(0x1800, 0x900), Some(vec![1, 2]));
+        assert_eq!(pages(0x5800, 0), Some(vec![5, 6]));
+        assert_eq!(pages(0x4000, 0x10_0000), None);
+    }
 }

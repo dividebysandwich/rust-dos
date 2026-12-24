@@ -30186,16 +30186,21 @@ fn a_flat_thunk_calls_a_16_bit_dll_with_a_mapped_pointer() {
 }
 
 /// What a 16-bit DLL writes through a 16:16 pointer into a view of a file
-/// gets to the file: a page the program itself only read, the view
-/// unmapped after the pointer went, and the program ending with both
-/// there. TEST16.DLL's READ adds 1 to the value (`thunk_dll16`).
+/// gets to the file: a page the program itself only read, with the view
+/// unmapped after the pointer went, with the program ending with both
+/// there, and with the page made PAGE_NOACCESS before the pointer went. A
+/// page that the pointer's 64 KB cover too, and nothing wrote to, keeps
+/// what WriteFile put there since. TEST16.DLL's READ adds 1 to the value
+/// (`thunk_dll16`).
 #[test]
 fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
     const READ_WRITE: i32 = 0xC000_0000u32 as i32;
     const OPEN_EXISTING: i32 = 3;
     const PAGE_READWRITE: i32 = 4;
     const FILE_MAP_WRITE: i32 = 2;
+    const PAGE_NOACCESS: i32 = 1;
     const AT: usize = 0x1008;
+    const BY_FILE: usize = 0x2010;
     let mut data = vec![0u8; 0x100];
     data[..4].copy_from_slice(b"LS01");
     data[4..8].copy_from_slice(&THUNK_CHECKSUM.to_le_bytes());
@@ -30207,6 +30212,7 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
     data[0xA0..0xAB].copy_from_slice(b"TEST16.DLL\0");
     data[0xB0..0xB6].copy_from_slice(b"T.EXE\0");
     data[0xC0..0xC7].copy_from_slice(b"RW.DAT\0");
+    data[0xD0] = b'W';
     let names: &[&str] = &[
         "ThunkConnect32",
         "SMapLS_IP_EBP_8",
@@ -30216,9 +30222,12 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
         "CreateFileMappingA",
         "MapViewOfFile",
         "UnmapViewOfFile",
+        "SetFilePointer",
+        "WriteFile",
+        "VirtualProtect",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    for ends in [false, true] {
+    for (ends, protected) in [(false, false), (true, false), (false, true)] {
         let exe = program(BASE, false, imports, &data, |a, l| {
             let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
             let mut read = a.create_label();
@@ -30231,6 +30240,7 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
             a.call(f("ThunkConnect32"))?;
             push_args(a, &[l.at(0xC0) as i32, READ_WRITE, 0, 0, OPEN_EXISTING, 0, 0])?;
             a.call(f("CreateFileA"))?;
+            a.mov(edi, eax)?;
             push_args(a, &[0, PAGE_READWRITE, 0, 0, 0])?;
             a.push(eax)?;
             a.call(f("CreateFileMappingA"))?;
@@ -30239,6 +30249,13 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
             a.call(f("MapViewOfFile"))?;
             a.mov(esi, eax)?;
             a.mov(ebx, dword_ptr(esi + AT as i32))?;
+            a.mov(eax, dword_ptr(esi + BY_FILE as i32))?;
+            push_args(a, &[BY_FILE as i32, 0, 0])?;
+            a.push(edi)?;
+            a.call(f("SetFilePointer"))?;
+            push_args(a, &[l.at(0xD0) as i32, 1, l.at(0xD4) as i32, 0])?;
+            a.push(edi)?;
+            a.call(f("WriteFile"))?;
             a.lea(eax, dword_ptr(esi + AT as i32))?;
             a.push(eax)?;
             a.call(read)?;
@@ -30263,6 +30280,14 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
             a.call(eax)?;
             a.shl(eax, 16)?;
             a.shrd(eax, edx, 16)?;
+            if protected {
+                a.push(eax)?;
+                push_args(a, &[0x1000, PAGE_NOACCESS, l.at(0xD8) as i32])?;
+                a.lea(eax, dword_ptr(esi + 0x1000))?;
+                a.push(eax)?;
+                a.call(f("VirtualProtect"))?;
+                a.pop(eax)?;
+            }
             if !ends {
                 a.call(f("SUnMapLS_IP_EBP_8"))?;
             }
@@ -30272,7 +30297,8 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
         let file: Vec<u8> = (1..=3u8).flat_map(|b| [b; 0x1000]).collect();
         let mut wanted = file.clone();
         wanted[AT] += 1;
-        let test = format!("thunk_writes_view_{ends}");
+        wanted[BY_FILE] = b'W';
+        let test = format!("thunk_writes_view_{ends}_{protected}");
         let files = [("T.EXE", exe), ("TEST16.DLL", thunk_dll16()), ("RW.DAT", file)];
         let dir = scratch(&test, &files);
         let mut cpu = Cpu::new(dir.clone());
@@ -30283,7 +30309,8 @@ fn a_16_bit_dll_s_write_to_a_view_gets_to_its_file() {
         assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
         assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
         let after = fs::read(dir.join("RW.DAT")).unwrap();
-        assert!(after == wanted, "ends with the view: {ends}");
+        assert_eq!(after[AT], wanted[AT], "ends: {ends}, protected: {protected}");
+        assert!(after == wanted, "ends: {ends}, protected: {protected}");
     }
 }
 

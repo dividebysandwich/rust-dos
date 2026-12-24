@@ -333,12 +333,12 @@ fn unalias(cpu: &mut Cpu, i: usize) {
         }
         return;
     }
-    let mapped: Vec<(u32, u32, bool)> = with_memory(cpu, a.owner, |m, bus| {
+    let mapped: Vec<(u32, u32)> = with_memory(cpu, a.owner, |m, bus| {
         let mut mapped = Vec::new();
         for page in 0..a.pages {
             let at = a.window + page * PAGE;
             if let Some(e) = m.take_entry(bus, at).filter(|e| e & PRESENT != 0) {
-                mapped.push((page, e & !(PAGE - 1), e & WRITABLE != 0));
+                mapped.push((page, e));
             }
         }
         m.unreserve(a.window);
@@ -347,17 +347,13 @@ fn unalias(cpu: &mut Cpu, i: usize) {
     .unwrap_or_default();
     let first = a.address & !(PAGE - 1);
     with_memory(cpu, a.source, |m, bus| {
-        for (page, frame, writable) in mapped {
+        for (page, entry) in mapped {
             let lin = first.wrapping_add(page * PAGE);
             let now = m.entry(bus, lin);
-            if now.is_some_and(|e| e & PRESENT != 0 && e & !(PAGE - 1) == frame) {
+            if now.is_some_and(|e| e & PRESENT != 0 && (e ^ entry) & !(PAGE - 1) == 0) {
                 crate::win32::memory::unpin(bus, m.cr3, lin);
-                // What 16-bit code wrote set the dirty bit of the window's
-                // entry only.
-                if writable {
-                    m.note_written(bus, lin);
-                }
             }
+            pass_dirty(m, bus, lin, entry);
         }
     });
     cpu.tlb.flush();
@@ -366,13 +362,29 @@ fn unalias(cpu: &mut Cpu, i: usize) {
     }
 }
 
-/// Whether a window (`alias`) may map the page at `lin` of the process
-/// `pid`: 16-bit code can write there, without the page's own entry
-/// saying so.
-pub fn windowed(win16: &super::State, pid: u32, lin: u32) -> bool {
-    win16.aliases.iter().any(|a| {
-        let first = a.address & !(PAGE - 1);
-        a.source == pid && lin.wrapping_sub(first) / PAGE < a.pages
+/// A window's entry for the page at `lin` of the process `m` goes: if
+/// 16-bit code wrote the page through it, which set the dirty bit of that
+/// entry only, the page's own entry gets it, also one that the process
+/// has since made read-only or PAGE_NOACCESS.
+fn pass_dirty(m: &crate::win32::memory::Memory, bus: &mut crate::bus::Bus, lin: u32, entry: u32) {
+    use crate::win32::memory::DIRTY;
+    if entry & PRESENT != 0 && entry & DIRTY != 0 {
+        m.note_written(bus, lin, entry & !(PAGE - 1));
+    }
+}
+
+/// Where the windows (`alias`) that cover the page at `lin` of the
+/// process `pid` map it: the process whose page tables have the window,
+/// and the address there. 16-bit code can write there, without the page's
+/// own entry saying so.
+pub fn windows_of(
+    win16: &super::State,
+    pid: u32,
+    lin: u32,
+) -> impl Iterator<Item = (u32, u32)> + '_ {
+    win16.aliases.iter().filter_map(move |a| {
+        let offset = lin.wrapping_sub(a.address & !(PAGE - 1));
+        (a.source == pid && offset / PAGE < a.pages).then_some((a.owner, a.window + offset))
     })
 }
 
@@ -651,7 +663,8 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
     // now, or None for a page the source no longer has. A decommitted
     // page lost its pin with its physical page, so a page the window maps
     // anew, or one committed again at the same physical page, is pinned
-    // again; a page the window still maps keeps the pin it has.
+    // again; a page the window still maps keeps the pin it has. The dirty
+    // bit of an entry that changes goes to the page's own (`pass_dirty`).
     let changes: Vec<(u32, Option<u32>)> = with_memory(cpu, source, |m, bus| {
         let mut changes = Vec::new();
         for (a, window) in aliases.iter().zip(&windows) {
@@ -666,10 +679,12 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
                         pin(bus, m.cr3, lin);
                     }
                     if (e ^ old) & WRITABLE != 0 {
+                        pass_dirty(m, bus, lin, old);
                         changes.push((at, Some(e)));
                     }
                     continue;
                 }
+                pass_dirty(m, bus, lin, old);
                 pin(bus, m.cr3, lin);
                 match m.entry(bus, lin).filter(|e| e & PRESENT != 0) {
                     Some(e) => changes.push((at, Some(e))),

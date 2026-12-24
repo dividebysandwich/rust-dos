@@ -2944,7 +2944,10 @@ pub fn poke_paged(cpu: &mut Cpu, lin: u32, data: &[u8]) -> Option<()> {
 /// file gets the page as when the program writes there.
 pub fn poked(cpu: &mut Cpu, lin: u32) {
     if let Some(memory) = debugger_tables(cpu) {
-        memory.note_written(&mut cpu.bus, lin);
+        let bus = &mut cpu.bus;
+        if let Some(phys) = memory.translate(bus, lin) {
+            memory.note_written(bus, lin, phys & !(memory::PAGE - 1));
+        }
     }
 }
 
@@ -3162,6 +3165,12 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
     let win32 = &mut cpu.bus.win32;
     if win32.active() && win32.psp == psp {
         let a20 = win32.a20;
+        // What the processes wrote in views of files goes to the files
+        // while those are open.
+        let ids: Vec<u32> = win32.processes.iter().map(|p| p.id).collect();
+        for id in ids {
+            kernel32::process_ending(cpu, id);
+        }
         // The files of the Win16 tasks still running close, which DOS's
         // end of the process doesn't reach: they are in the tasks' PDBs.
         crate::win16::dos::free_pdbs(cpu);

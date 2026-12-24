@@ -33,11 +33,22 @@ WriteFile, `3010=V` one written by the view.
   UnmapViewOfFile, ExitProcess and TerminateProcess.
 - **A page is written whole.** What WriteFile wrote to a page that the view
   changed too, before or after, is lost.
-- **FlushViewOfFile writes the pages of the range it is given**, and with a
-  size of 0 those to the view's end. The other changed pages wait.
+- **FlushViewOfFile writes each page that the range touches.** The other
+  changed pages wait. A range that goes past the file fails and writes
+  nothing. Its last error isn't in the log, and rust-dos sets
+  ERROR_INVALID_ADDRESS, as for an address outside a view.
+- **With a size of 0** it counts the pages in the bytes from the address to
+  the file's end, and starts at the address's page: from 5800h of 7800h
+  bytes that is two pages, 5000h and 6000h, so 7000h waits. It goes to the
+  end of the mapping, also from a view of only its first pages.
 - **A page that was flushed counts as unchanged** until the view changes it
   again.
-- **The view and the file aren't the same memory:** a page the view has read
-  doesn't show what WriteFile writes there after.
+- **With two views, unmapping one writes the pages** of the whole mapping.
+- **The view and the file aren't the same memory:** a page that a view has
+  read doesn't show what WriteFile writes there after, also in a view that
+  the same mapping's handle gives later. A page that this later view changes
+  is written as it has it.
+- **A page changed and then made PAGE_READONLY or PAGE_NOACCESS** is still
+  written.
 - A handle that reads the file sees the pages at once after
   UnmapViewOfFile. Nothing here shows when they reach the disk itself.

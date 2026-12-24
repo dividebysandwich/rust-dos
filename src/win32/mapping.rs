@@ -26,7 +26,7 @@ use std::ops::Range;
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
-use crate::win16::flat::windowed;
+use crate::win16::flat::windows_of;
 use crate::win32::memory::{
     self, PAGE, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY, protection,
     protection_bits,
@@ -429,7 +429,7 @@ fn read_making_room(bus: &mut Bus, index: usize, lin: u32) -> bool {
 /// Pages stay that a process gave another protection (VirtualProtect),
 /// which reading them again would undo, pages a wave device of a process
 /// with a view plays from, which the device reads without a page fault,
-/// pages that a window of 16-bit code maps too (`flat::windowed`), and
+/// pages that a window of 16-bit code maps too (`flat::windows_of`), and
 /// pages held for the instruction that faults (`memory::hold`).
 /// Whether it gave any back. Every process must be in the list, and the
 /// TLB is the caller's to flush.
@@ -471,7 +471,7 @@ pub fn evict(bus: &mut Bus, last_resort: bool) -> bool {
             // 16-bit code goes on using the physical page.
             let windowed = viewers
                 .iter()
-                .any(|&(pid, _, _)| windowed(&bus.win32.win16, pid, lin));
+                .any(|&(pid, _, _)| windows_of(&bus.win32.win16, pid, lin).next().is_some());
             if changed || playing || windowed || memory::held(bus, phys) {
                 continue;
             }
@@ -566,10 +566,10 @@ fn save_written(bus: &mut Bus, s: usize, i: usize) -> bool {
 
 /// Write the pages of the section at `index` that are in the pool and
 /// start in `range` of its file to that file, if it maps one it may
-/// write: those a view wrote, whose entries have the dirty bit, and those
-/// that 16-bit code may write through a window of its own
-/// (`flat::windowed`). The bits are cleared once the pages are written,
-/// which leaves the TLB stale (`Win32::tlb_stale`).
+/// write: those with the dirty bit in a view's entry, or in that of a
+/// window through which 16-bit code writes them (`flat::windows_of`). The
+/// bits are cleared once the pages are written, which leaves the TLB
+/// stale (`Win32::tlb_stale`).
 pub(crate) fn write_back(bus: &mut Bus, index: usize, range: Range<u32>) {
     /// How much goes in one call: DOS's count of the bytes it wrote has
     /// 16 bits.
@@ -597,16 +597,20 @@ pub(crate) fn write_back(bus: &mut Bus, index: usize, range: Range<u32>) {
             continue;
         }
         let lin = section.base + offset;
-        let dirty: Vec<usize> = viewers
+        let memory_of = |pid: u32| Some(&bus.win32.processes.iter().find(|p| p.id == pid)?.memory);
+        let own = viewers.iter().filter_map(|(_, m)| m.entry_at(bus, lin));
+        let windows = viewers
             .iter()
-            .filter_map(|(_, m)| m.entry_at(bus, lin))
+            .flat_map(|&(pid, _)| windows_of(win16, pid, lin))
+            .filter_map(|(owner, at)| memory_of(owner)?.entry_at(bus, at));
+        let dirty: Vec<usize> = own
+            .chain(windows)
             .filter(|&at| {
                 let entry = bus.read_32(at);
                 entry & !0xFFF == phys && entry & DIRTY != 0
             })
             .collect();
-        let windowed = || viewers.iter().any(|&(pid, _)| windowed(win16, pid, lin));
-        if dirty.is_empty() && !windowed() {
+        if dirty.is_empty() {
             continue;
         }
         let mut page = vec![0; (section.size - offset).min(PAGE) as usize];

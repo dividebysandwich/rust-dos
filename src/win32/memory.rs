@@ -75,7 +75,7 @@ pub const PAGED: u32 = 0x080;
 /// Page table entry bits the processor sets when it uses the page, and
 /// when it writes it.
 const ACCESSED: u32 = 0x020;
-const DIRTY: u32 = 0x040;
+pub(crate) const DIRTY: u32 = 0x040;
 
 /// Whether the page table entry `entry` is of a committed page in the
 /// page file (`PAGED`).
@@ -796,13 +796,15 @@ impl Memory {
         self.set_entry(bus, lin, phys & !0xFFF | flags | PRESENT)
     }
 
-    /// The page at `lin`, if it is there, was written by another way than
-    /// its entry: set the entry's bits as a write through it does.
-    pub fn note_written(&self, bus: &mut Bus, lin: u32) {
-        if let Some(at) = self.entry_at(bus, lin)
-            && bus.read_32(at) & PRESENT != 0
-        {
-            written(bus, at);
+    /// The page at `lin`, if it is in the physical page `phys`, was written
+    /// by another way than its entry: set the entry's bits as a write
+    /// through it does. A PAGE_NOACCESS page keeps its physical page.
+    pub fn note_written(&self, bus: &mut Bus, lin: u32, phys: u32) {
+        if let Some(at) = self.entry_at(bus, lin) {
+            let entry = bus.read_32(at);
+            if entry != 0 && !is_paged(entry) && entry & !0xFFF == phys {
+                written(bus, at);
+            }
         }
     }
 

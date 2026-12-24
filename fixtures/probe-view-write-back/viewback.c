@@ -1,6 +1,6 @@
 /* VIEWBACK.EXE: which pages of a file's view Windows writes to the file,
    and when: with FlushViewOfFile, UnmapViewOfFile and the end of the
-   process. A page that the view only read, and that WriteFile changed
+   process, and with several views, one after another too. A page that the view only read, and that WriteFile changed
    since, shows it: it keeps WriteFile's bytes unless the view's page is
    written over them. Works in C:\VIEWBACK and logs to
    C:\VIEWBACK\OUT.TXT. Built without the C library (build.sh). */
@@ -105,7 +105,10 @@ void start(void)
     static STARTUPINFOA si;
     static PROCESS_INFORMATION pi;
     static char program[] = "C:\\VIEWBACK\\VIEWBACK.EXE";
+    volatile BYTE *second;
+    DWORD was;
     BOOL ok;
+    int i;
     CreateDirectoryA("C:\\VIEWBACK", NULL);
     if (lstrlenA(GetCommandLineA()) && GetFileAttributesA("C:\\VIEWBACK\\CHILD") != ~0u) {
         /* The second process: ends with its view and handles there. */
@@ -156,6 +159,66 @@ void start(void)
     show("2000h to 3000h", "C:\\VIEWBACK\\RANGE.DAT");
     done();
     show("unmapped", "C:\\VIEWBACK\\RANGE.DAT");
+
+    put("-- flush of ranges that aren't whole pages\r\n");
+    open_view("C:\\VIEWBACK\\PARTS.DAT");
+    for (i = 1; i < PAGES; i++)
+        view[i * 0x1000 + 0x10] = 'V';
+    ok = FlushViewOfFile((void *)(view + 0x1800), 0x900);
+    wsprintfA(text, "  1800h to 2100h: %d\r\n", ok);
+    put(text);
+    show("after it", "C:\\VIEWBACK\\PARTS.DAT");
+    ok = FlushViewOfFile((void *)(view + 0x5800), 0);
+    wsprintfA(text, "  0 bytes from 5800h: %d\r\n", ok);
+    put(text);
+    show("after it", "C:\\VIEWBACK\\PARTS.DAT");
+    ok = FlushViewOfFile((void *)(view + 0x4000), 0x100000);
+    wsprintfA(text, "  100000h bytes from 4000h: %d\r\n", ok);
+    put(text);
+    show("after it", "C:\\VIEWBACK\\PARTS.DAT");
+    done();
+    show("unmapped", "C:\\VIEWBACK\\PARTS.DAT");
+
+    put("-- two views, the second of 2000h bytes\r\n");
+    open_view("C:\\VIEWBACK\\TWO.DAT");
+    second = MapViewOfFile(m, FILE_MAP_WRITE, 0, 0, 0x2000);
+    put(second == view ? "  at the same address\r\n" : "  at another address\r\n");
+    view[0x1010] = 'V';
+    view[0x4010] = 'V';
+    FlushViewOfFile((void *)second, 0);
+    show("0 bytes of the second flushed", "C:\\VIEWBACK\\TWO.DAT");
+    view[0x1020] = 'V';
+    view[0x5010] = 'V';
+    UnmapViewOfFile((void *)second);
+    show("one view unmapped", "C:\\VIEWBACK\\TWO.DAT");
+    done();
+    show("both unmapped", "C:\\VIEWBACK\\TWO.DAT");
+
+    put("-- mapped again with the same handle\r\n");
+    open_view("C:\\VIEWBACK\\AGAIN.DAT");
+    view[0x3010] = 'V';
+    UnmapViewOfFile((void *)view);
+    by_file(0x1010, 'W');
+    by_file(0x2010, 'W');
+    by_file(0x3020, 'W');
+    view = MapViewOfFile(m, FILE_MAP_WRITE, 0, 0, 0);
+    wsprintfA(text, "  the new view has %c at 1010, %c at 2010, %c at 3020\r\n", view[0x1010],
+              view[0x2010], view[0x3020]);
+    put(text);
+    view[0x1030] = 'V';
+    done();
+    show("page 1 written, unmapped", "C:\\VIEWBACK\\AGAIN.DAT");
+
+    put("-- protected since\r\n");
+    open_view("C:\\VIEWBACK\\PROT.DAT");
+    view[0x2010] = 'V';
+    view[0x3010] = 'V';
+    ok = VirtualProtect((void *)(view + 0x2000), 0x1000, PAGE_READONLY, &was);
+    ok = ok << 1 | VirtualProtect((void *)(view + 0x3000), 0x1000, PAGE_NOACCESS, &was);
+    wsprintfA(text, "  VirtualProtect: %d\r\n", ok);
+    put(text);
+    done();
+    show("unmapped", "C:\\VIEWBACK\\PROT.DAT");
 
     put("-- the end of the process\r\n");
     CreateDirectoryA("C:\\VIEWBACK\\CHILD", NULL);
