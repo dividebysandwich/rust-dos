@@ -298,10 +298,11 @@ const DS_3DLOOK: u32 = 0x04;
 /// flags. A program for Windows 95 has none: its dialogs have the look
 /// from Windows.
 fn automatic(cpu: &mut Cpu, hwnd: u32) -> u32 {
-    match state(cpu).auto {
-        0 => 0,
-        flags if window::thread_expects_win3(cpu, hwnd) => flags,
-        _ => 0,
+    let flags = state(cpu).auto;
+    if flags != 0 && window::thread_expects_win3(cpu, hwnd) {
+        flags
+    } else {
+        0
     }
 }
 
@@ -376,7 +377,7 @@ fn dlg_frame_paint(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if state(cpu).clients <= 0 || !matches!(args[1], WM_NCPAINT | WM_NCACTIVATE | WM_SETTEXT) {
         return defwnd::def_window_proc(cpu, args);
     }
-    let vars = [&[FRAME], args].concat();
+    let vars = [&[FRAME][..], args].concat();
     task::start(cpu, task::CTL3D32, vars, 0)
 }
 
