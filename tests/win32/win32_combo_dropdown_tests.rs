@@ -5,9 +5,9 @@
 //! the list for the combo box but left it on the screen, where nothing
 //! closed it (Space Empires III's ship design). A press of the mouse button
 //! gives the combo box the capture once the list is open, also when the
-//! owner hid the combo box, which takes the capture away. The program is a
-//! PE file made with rust-dos-pe's builder, its code assembled with iced.
-//! It sets a bit of its exit code for each check that passes.
+//! owner hid the combo box. The program is a PE file made with
+//! rust-dos-pe's builder, its code assembled with iced. It sets a bit of
+//! its exit code for each check that passes.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};

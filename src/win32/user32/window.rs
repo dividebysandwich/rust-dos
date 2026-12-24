@@ -2294,11 +2294,25 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The active window hidden: another is activated, after
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
-                    t.step = 6;
+                    t.step = 8;
                     let args = [hwnd, super::input::HIDDEN];
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 6);
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                 }
                 t.step = 6;
+            }
+            8 => {
+                // With no other window of the program activated, the one
+                // that has the capture gets WM_CANCELMODE, whose
+                // DefWindowProc answer releases it. A window hidden
+                // otherwise keeps it (fixtures/probe-capture-hidden).
+                t.step = 6;
+                let state = user(cpu);
+                let capture = state.input.capture;
+                let queue = state.window_queue(hwnd);
+                let left = state.input.foreground != queue || state.activation(queue).active == 0;
+                if left && capture != 0 && state.window_queue(capture) == queue {
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, 6);
+                }
             }
             6 => {
                 if cmd == SW_HIDE {
@@ -2998,21 +3012,15 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         super::paint::lowered(cpu, h, &before, &above_before);
                     }
                 }
-                if flags & SWP_HIDEWINDOW != 0 {
-                    let state = user(cpu);
-                    if state.input.capture == hwnd || state.is_descendant(hwnd, state.input.capture)
-                    {
-                        state.input.capture = 0;
-                    }
-                }
                 // The window under the cursor gets a move if the window
                 // moved, resized, showed or hid (`input::window_moved`
                 // says which changes count). After paint::moved, which
                 // puts the desktop on the screen as a program's first
                 // window shows (`under` is 0 then, as nothing was under
-                // the cursor), and after a hidden window lost the
-                // capture, so the move goes to the window under the
-                // cursor and not to the one hidden.
+                // the cursor). A window hidden keeps the capture, and gets
+                // the move and the button's release that follow: Dare to
+                // Dream's buttons are pictures that hide themselves as
+                // they are pressed (fixtures/probe-capture-hidden).
                 // Its place counts as changed if its place on the screen
                 // or its client area's did, not because the flags asked
                 // for a move: a WM_WINDOWPOSCHANGING that keeps the window

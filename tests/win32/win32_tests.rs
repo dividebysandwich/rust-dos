@@ -4572,6 +4572,61 @@ fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
     assert_eq!(code, 3, "bits: main still in front, the unowned window active");
 }
 
+/// A window that is hidden keeps the capture. Hiding the program's only
+/// top-level window takes it from a child, through WM_CANCELMODE
+/// (fixtures/probe-capture-hidden).
+#[test]
+fn a_hidden_window_keeps_the_capture() {
+    let names: &[&str] = &["CreateWindowExA", "SetCapture", "ShowWindow", "GetCapture"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x10];
+    data[..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, style | WS_VISIBLE, 0, 0, 50,
+        // 50, esi, NULL, NULL, NULL).
+        let create = |a: &mut CodeAssembler, style: i32| -> Result<(), IcedError> {
+            for _ in 0..3 {
+                a.push(0)?;
+            }
+            a.push(esi)?;
+            for value in [50, 50, 0, 0, style | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(0) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        a.xor(esi, esi)?;
+        create(a, WS_POPUP)?;
+        a.mov(esi, eax)?;
+        create(a, WS_CHILD)?;
+        a.mov(edi, eax)?;
+        a.push(edi)?;
+        a.call(f("SetCapture"))?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.call(f("ShowWindow"))?;
+        a.call(f("GetCapture"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(eax, edi)?;
+        a.sete(bl)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.call(f("GetCapture"))?;
+        a.cmp(eax, 1)?;
+        a.adc(ebx, ebx)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run("hidden_window_capture", image);
+    assert_eq!(code, 3, "bits: none after the parent hid, kept by the child");
+}
+
 /// Win32's GlobalCompact and LocalCompact give 0 however much is free, as
 /// on Windows 98 SE (fixtures/probe-win32-memory-status).
 #[test]
