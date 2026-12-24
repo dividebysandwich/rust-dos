@@ -15,6 +15,10 @@
 //! (setting the focus, finding and setting the default button) are
 //! subroutines of it: a step jumps to them with the step to go on with,
 //! which the task keeps on a small stack in its variables.
+//!
+//! Wine's dialog.c, defdlg.c and msgbox.c are under the LGPL 2.1 or later:
+//! Copyright 1993, 1994, 1996 Alexandre Julliard, Copyright 1995 Bernd
+//! Schmidt, Copyright 2004 Ivan Leo Puoti, Juan Lang.
 
 use super::message::{
     WM_ACTIVATE, WM_CHAR, WM_CHARTOITEM, WM_CLOSE, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR,

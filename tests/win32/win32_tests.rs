@@ -5537,6 +5537,440 @@ fn a_resumed_thread_of_a_lower_priority_waits_for_its_turn() {
     assert_eq!(flag_after_resume("resume_lower", -1), 0x01);
 }
 
+/// Three threads, made 0, 1, 2, come to a critical section that the main
+/// thread is in, 2 first, then 0, then 1. They get in in the order they
+/// came, as on Windows 98 SE (`fixtures/probe-critical-section-waiters`),
+/// whatever their priorities. In the threads' order, one was kept out for
+/// good by two made before it that came back again and again: the thread
+/// that reads NHL 2000's title film (#5183).
+#[test]
+fn a_critical_section_goes_to_the_thread_that_came_first() {
+    let k32: &[&str] = &[
+        "CreateThread",
+        "SetThreadPriority",
+        "ResumeThread",
+        "WaitForMultipleObjects",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "Sleep",
+    ];
+    // The section is at 0, the order they got in at 20h, two bits each,
+    // the shift for the next one at 24h, their handles at 28h, the shift
+    // when the first leave returned at 34h: 2 for each thread in by then,
+    // which is above the order in the exit code.
+    let order = |test: &str, priorities: [i32; 3]| {
+        let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
+            let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+            let mut over = a.create_label();
+            a.push(l.data)?;
+            a.call(f("InitializeCriticalSection"))?;
+            a.push(l.data)?;
+            a.call(f("EnterCriticalSection"))?;
+            a.call(over)?;
+            a.push(l.data)?;
+            a.call(f("EnterCriticalSection"))?;
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.mov(ecx, dword_ptr(l.at(0x24)))?;
+            a.shl(eax, cl)?;
+            a.or(dword_ptr(l.at(0x20)), eax)?;
+            a.add(dword_ptr(l.at(0x24)), 2)?;
+            a.push(l.data)?;
+            a.call(f("LeaveCriticalSection"))?;
+            a.xor(eax, eax)?;
+            a.ret_1(4)?;
+            a.set_label(&mut over)?;
+            a.pop(edi)?;
+            for (number, priority) in (0..).zip(priorities) {
+                a.push(0)?;
+                a.push(4)?; // CREATE_SUSPENDED
+                a.push(number)?;
+                a.push(edi)?;
+                a.push(0)?;
+                a.push(0)?;
+                a.call(f("CreateThread"))?;
+                a.mov(dword_ptr(l.at(0x28 + 4 * number as u32)), eax)?;
+                a.push(priority)?;
+                a.push(eax)?;
+                a.call(f("SetThreadPriority"))?;
+            }
+            for number in [2, 0, 1] {
+                a.push(dword_ptr(l.at(0x28 + 4 * number)))?;
+                a.call(f("ResumeThread"))?;
+                a.push(100)?;
+                a.call(f("Sleep"))?;
+            }
+            a.push(l.data)?;
+            a.call(f("LeaveCriticalSection"))?;
+            a.mov(eax, dword_ptr(l.at(0x24)))?;
+            a.mov(dword_ptr(l.at(0x34)), eax)?;
+            a.push(-1)?;
+            a.push(1)?;
+            a.push(l.data + 0x28)?;
+            a.push(3)?;
+            a.call(f("WaitForMultipleObjects"))?;
+            a.mov(eax, dword_ptr(l.at(0x34)))?;
+            a.shl(eax, 6)?;
+            a.or(eax, dword_ptr(l.at(0x20)))?;
+            a.ret()
+        });
+        run(test, image).0
+    };
+    assert_eq!(order("section_order", [0, 0, 0]), 0b01_00_10);
+    // Thread 2 comes first, and is higher than the one that leaves.
+    assert_eq!(order("section_order_up", [0, 1, 2]), 0b10_01_00_10);
+    // It isn't, and the higher ones wait behind it.
+    assert_eq!(order("section_order_down", [2, 1, 0]), 0b01_00_10);
+}
+
+/// Four threads leave a critical section and enter it again without a
+/// pause, for 200 ms. By the threads' order, the first two hand it to
+/// each other and the others never get in.
+#[test]
+fn a_critical_section_keeps_no_thread_out() {
+    let k32: &[&str] = &[
+        "CreateThread",
+        "SetThreadPriority",
+        "ResumeThread",
+        "WaitForMultipleObjects",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "Sleep",
+    ];
+    // The section is at 0, the end of the loops at 1Ch, each thread's
+    // entries at 20h, their handles at 30h. A bit for each thread that got
+    // in ten times.
+    let got_in = |test: &str, busy: bool| {
+        let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
+            let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+            let mut over = a.create_label();
+            let mut again = a.create_label();
+            let mut spin = a.create_label();
+            a.push(l.data)?;
+            a.call(f("InitializeCriticalSection"))?;
+            a.call(over)?;
+            a.mov(ebx, dword_ptr(esp + 4))?;
+            a.set_label(&mut again)?;
+            a.push(l.data)?;
+            a.call(f("EnterCriticalSection"))?;
+            a.inc(dword_ptr(ebx * 4 + l.at(0x20)))?;
+            if busy {
+                a.mov(ecx, 10_000)?;
+                a.set_label(&mut spin)?;
+                a.dec(ecx)?;
+                a.jnz(spin)?;
+            } else {
+                a.push(1)?;
+                a.call(f("Sleep"))?;
+            }
+            a.push(l.data)?;
+            a.call(f("LeaveCriticalSection"))?;
+            a.cmp(dword_ptr(l.at(0x1C)), 0)?;
+            a.je(again)?;
+            a.xor(eax, eax)?;
+            a.ret_1(4)?;
+            a.set_label(&mut over)?;
+            a.pop(edi)?;
+            // Above them all, so that it ends the loops in time.
+            a.push(15)?;
+            a.push(-2)?;
+            a.call(f("SetThreadPriority"))?;
+            for (number, priority) in (0..).zip([1, 1, 2, 0]) {
+                a.push(0)?;
+                a.push(4)?; // CREATE_SUSPENDED
+                a.push(number)?;
+                a.push(edi)?;
+                a.push(0)?;
+                a.push(0)?;
+                a.call(f("CreateThread"))?;
+                a.mov(dword_ptr(l.at(0x30 + 4 * number as u32)), eax)?;
+                a.push(priority)?;
+                a.push(eax)?;
+                a.call(f("SetThreadPriority"))?;
+            }
+            for number in 0..4 {
+                a.push(dword_ptr(l.at(0x30 + 4 * number)))?;
+                a.call(f("ResumeThread"))?;
+            }
+            a.push(200)?;
+            a.call(f("Sleep"))?;
+            a.xor(esi, esi)?;
+            for number in 0..4 {
+                let mut few = a.create_label();
+                a.cmp(dword_ptr(l.at(0x20 + 4 * number)), 10)?;
+                a.jb(few)?;
+                a.or(esi, 1 << number)?;
+                a.set_label(&mut few)?;
+                a.nop()?;
+            }
+            a.mov(dword_ptr(l.at(0x1C)), 1)?;
+            a.push(-1)?;
+            a.push(1)?;
+            a.push(l.data + 0x30)?;
+            a.push(4)?;
+            a.call(f("WaitForMultipleObjects"))?;
+            a.mov(eax, esi)?;
+            a.ret()
+        });
+        run(test, image).0
+    };
+    assert_eq!(got_in("section_all_in", false), 0b1111);
+    assert_eq!(got_in("section_all_in_busy", true), 0b1111);
+}
+
+/// Two threads pass two critical sections back and forth, the lower one
+/// never without one. The main thread, which uses none and is always ready,
+/// gets its turns. It would wait for hundreds of milliseconds if each
+/// hand-over to the higher one began a new turn. The limits are rust-dos's
+/// own, for its turns of 20 ms.
+#[test]
+fn critical_sections_passed_back_and_forth_leave_others_their_turns() {
+    let k32: &[&str] = &[
+        "CreateThread",
+        "SetThreadPriority",
+        "ResumeThread",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "GetTickCount",
+        "ExitProcess",
+    ];
+    // The sections are at 0 and 20h. The exit code is the longest time in
+    // milliseconds that the main thread didn't run.
+    let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        let (one, two) = (l.data, l.data + 0x20);
+        let work = |a: &mut CodeAssembler, count: i32| {
+            let mut spin = a.create_label();
+            a.mov(ecx, count)?;
+            a.set_label(&mut spin)?;
+            a.dec(ecx)?;
+            a.jnz(spin)
+        };
+        let call = |a: &mut CodeAssembler, name: &str, section: u32| {
+            a.push(section)?;
+            a.call(f(name))
+        };
+        call(a, "InitializeCriticalSection", one)?;
+        call(a, "InitializeCriticalSection", two)?;
+        let mut higher = a.create_label();
+        let mut start = a.create_label();
+        let mut lower_again = a.create_label();
+        let mut higher_again = a.create_label();
+        a.call(higher)?;
+        // The lower thread takes the next section before it leaves the last.
+        call(a, "EnterCriticalSection", one)?;
+        a.set_label(&mut lower_again)?;
+        call(a, "EnterCriticalSection", two)?;
+        work(a, 2_000)?;
+        call(a, "LeaveCriticalSection", one)?;
+        call(a, "EnterCriticalSection", one)?;
+        work(a, 2_000)?;
+        call(a, "LeaveCriticalSection", two)?;
+        a.jmp(lower_again)?;
+        a.set_label(&mut higher)?;
+        a.call(start)?;
+        a.set_label(&mut higher_again)?;
+        for section in [one, two] {
+            call(a, "EnterCriticalSection", section)?;
+            call(a, "LeaveCriticalSection", section)?;
+            work(a, 40_000)?;
+        }
+        a.jmp(higher_again)?;
+        a.set_label(&mut start)?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        for (thread, priority) in [(esi, 0), (edi, 1)] {
+            a.push(0)?;
+            a.push(4)?; // CREATE_SUSPENDED
+            a.push(0)?;
+            a.push(thread)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("CreateThread"))?;
+            a.mov(thread, eax)?;
+            a.push(priority)?;
+            a.push(eax)?;
+            a.call(f("SetThreadPriority"))?;
+        }
+        for thread in [esi, edi] {
+            a.push(thread)?;
+            a.call(f("ResumeThread"))?;
+        }
+        // EBP: when it ends, EBX: the last time, EDI: the longest gap.
+        let mut again = a.create_label();
+        let mut shorter = a.create_label();
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        a.lea(ebp, dword_ptr(eax + 200))?;
+        a.xor(edi, edi)?;
+        a.set_label(&mut again)?;
+        a.call(f("GetTickCount"))?;
+        a.mov(ecx, eax)?;
+        a.sub(ecx, ebx)?;
+        a.mov(ebx, eax)?;
+        a.cmp(ecx, edi)?;
+        a.jbe(shorter)?;
+        a.mov(edi, ecx)?;
+        a.set_label(&mut shorter)?;
+        a.cmp(ebx, ebp)?;
+        a.jb(again)?;
+        a.push(edi)?;
+        a.call(f("ExitProcess"))
+    });
+    let longest = run("section_two", image).0;
+    assert!((10..=60).contains(&longest), "{longest} ms");
+}
+
+/// The first thread that waits for a critical section is suspended when it
+/// is left, and only the second resumes it. The section goes to the second,
+/// and the first gets in after it, whichever was made first.
+#[test]
+fn a_critical_section_passes_a_suspended_thread_over() {
+    let k32: &[&str] = &[
+        "CreateThread",
+        "SuspendThread",
+        "ResumeThread",
+        "WaitForMultipleObjects",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "Sleep",
+        "ExitProcess",
+    ];
+    // The section is at 0, the order at 20h, the threads' handles at 30h.
+    let order = |test: &str, made: [i32; 2]| {
+        let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
+            let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+            let mut over = a.create_label();
+            let mut first = a.create_label();
+            let mut ended = a.create_label();
+            let handle = |number: i32| l.at(0x30 + 4 * (number as u32 - 1));
+            a.push(l.data)?;
+            a.call(f("InitializeCriticalSection"))?;
+            a.call(over)?;
+            // Thread 1 or 2.
+            a.mov(ebx, dword_ptr(esp + 4))?;
+            a.push(l.data)?;
+            a.call(f("EnterCriticalSection"))?;
+            a.shl(dword_ptr(l.at(0x20)), 4)?;
+            a.or(dword_ptr(l.at(0x20)), ebx)?;
+            a.cmp(ebx, 1)?;
+            a.je(first)?;
+            a.push(dword_ptr(handle(1)))?;
+            a.call(f("ResumeThread"))?;
+            a.set_label(&mut first)?;
+            a.push(l.data)?;
+            a.call(f("LeaveCriticalSection"))?;
+            a.xor(eax, eax)?;
+            a.ret_1(4)?;
+            a.set_label(&mut over)?;
+            a.pop(edi)?;
+            a.push(l.data)?;
+            a.call(f("EnterCriticalSection"))?;
+            for number in made {
+                a.push(0)?;
+                a.push(4)?; // CREATE_SUSPENDED
+                a.push(number)?;
+                a.push(edi)?;
+                a.push(0)?;
+                a.push(0)?;
+                a.call(f("CreateThread"))?;
+                a.mov(dword_ptr(handle(number)), eax)?;
+            }
+            for number in [1, 2] {
+                a.push(dword_ptr(handle(number)))?;
+                a.call(f("ResumeThread"))?;
+                a.push(10)?;
+                a.call(f("Sleep"))?;
+            }
+            a.push(dword_ptr(handle(1)))?;
+            a.call(f("SuspendThread"))?;
+            a.push(l.data)?;
+            a.call(f("LeaveCriticalSection"))?;
+            a.push(200)?;
+            a.push(1)?;
+            a.push(l.data + 0x30)?;
+            a.push(2)?;
+            a.call(f("WaitForMultipleObjects"))?;
+            // 80h if they didn't end.
+            a.test(eax, eax)?;
+            a.je(ended)?;
+            a.or(dword_ptr(l.at(0x20)), 0x80)?;
+            a.set_label(&mut ended)?;
+            a.push(dword_ptr(l.at(0x20)))?;
+            a.call(f("ExitProcess"))
+        });
+        run(test, image).0
+    };
+    assert_eq!(order("section_resumer", [1, 2]), 0x21);
+    assert_eq!(order("section_resumer_2", [2, 1]), 0x21);
+}
+
+/// A critical section is deleted after a leave passed its one waiting
+/// thread over, which was suspended. ResumeThread doesn't write to the
+/// section's memory then, which is free and may be another's.
+#[test]
+fn a_thread_passed_over_leaves_a_deleted_critical_section_alone() {
+    let k32: &[&str] = &[
+        "CreateThread",
+        "SuspendThread",
+        "ResumeThread",
+        "InitializeCriticalSection",
+        "EnterCriticalSection",
+        "LeaveCriticalSection",
+        "DeleteCriticalSection",
+        "Sleep",
+        "ExitProcess",
+    ];
+    // The section is at 0. Another at 20h stays, so that the memory page of
+    // their objects does too. The exit code has what the first one's object
+    // keeps of the leave (at 18h), before and after ResumeThread.
+    let image = program(BASE, false, &[("KERNEL32.DLL", k32)], &[0; 0x40], |a, l| {
+        let f = |name: &str| l.import(k32.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        for section in [l.data, l.data + 0x20] {
+            a.push(section)?;
+            a.call(f("InitializeCriticalSection"))?;
+        }
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.call(over)?;
+        a.push(l.data)?;
+        a.call(f("EnterCriticalSection"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        for value in [0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(ebx, eax)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.push(ebx)?;
+        a.call(f("SuspendThread"))?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        a.push(l.data)?;
+        a.call(f("DeleteCriticalSection"))?;
+        a.mov(esi, dword_ptr(l.at(4)))?;
+        a.mov(edi, dword_ptr(esi + 0x18))?;
+        a.push(ebx)?;
+        a.call(f("ResumeThread"))?;
+        a.shl(edi, 4)?;
+        a.or(edi, dword_ptr(esi + 0x18))?;
+        a.push(edi)?;
+        a.call(f("ExitProcess"))
+    });
+    assert_eq!(run("section_deleted", image).0, 0x11);
+}
+
 /// A program whose one thread waits in a Sleep(0) loop for a flag that
 /// its multimedia timer's function sets 20 ms on: the loop leaves when
 /// the timer comes, skipped or run. The timer's thread keeps the process

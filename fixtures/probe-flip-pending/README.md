@@ -101,6 +101,10 @@ the standard machine of `tools/guest_probe.py`:
 "Waits, or refused": `Lock` fails through `IDirectDrawSurface7` with
 `DDLOCK_DONOTWAIT`, and through the first interface without `DDLOCK_WAIT`.
 
+What the Voodoo3 does here is for this probe's chain, made with
+`DDSCAPS_3DDEVICE` at 16 bits. For the chains of 2D games its driver queues
+nothing and refuses flips: see `fixtures/probe-flip-chains`.
+
 - **The Voodoo3's queue holds three flips.** The first three of twelve
   return in 10 us, the fourth when the first has shown, and each later one
   after a frame (13.3 ms). `Flip(0)` and `Flip(20h)` do the same: a full

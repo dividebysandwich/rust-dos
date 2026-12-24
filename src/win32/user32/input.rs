@@ -51,7 +51,7 @@ pub const LAUNCHED_SAVED: u16 = 183;
 pub const BOXED_SAVED: u16 = 204;
 /// The W32 version that saves what Win16's EnableHardwareInput was given
 /// (`Input::hardware_input`).
-pub const HARDWARE_INPUT_SAVED: u16 = 235;
+pub const HARDWARE_INPUT_SAVED: u16 = 237;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 

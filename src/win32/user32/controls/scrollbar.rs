@@ -7,6 +7,9 @@
 //! scroll bar's task gets the messages itself until the button goes
 //! up, sending WM_HSCROLL or WM_VSCROLL and repeating with a system
 //! timer while the button is held on an arrow or the shaft.
+//!
+//! Wine's scroll.c is under the LGPL 2.1 or later: Copyright 1993 Martin
+//! Ayotte, Copyright 1994, 1996 Alexandre Julliard.
 
 use super::button::{
     self, HOW_DC, K_NOTIFY, P_HDC, P_HOW, P_HWND, P_OWN, P_RESULT, PAINT_SCRATCH, paint_vars,

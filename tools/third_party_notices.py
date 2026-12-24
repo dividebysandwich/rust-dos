@@ -42,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VENDOR = os.path.join(ROOT, "vendor")
 NOTICES = os.path.join(ROOT, "THIRD-PARTY-NOTICES")
 MANIFESTS = ["Cargo.toml", "libretro/Cargo.toml", "web/Cargo.toml"]
-MARKER = "=" * 72 + "\n8. RUST CRATES"
+MARKER = "=" * 72 + "\n10. RUST CRATES"
 RULE = "-" * 72
 
 # The licences in the order they are preferred where a crate offers a

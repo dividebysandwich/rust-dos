@@ -13,6 +13,9 @@
 //! when it opens, through its MMIOM_READ, and is read from that copy
 //! afterwards; one opened for writing gets each read, write and seek as
 //! a message, unbuffered.
+//!
+//! Wine's mmio.c is under the LGPL 2.1 or later: Copyright 1998 Andrew
+//! Taylor, Copyright 1998 Ove Kåven, Copyright 2000, 2002 Eric Pouech.
 
 use super::*;
 use crate::cpu::Cpu;
