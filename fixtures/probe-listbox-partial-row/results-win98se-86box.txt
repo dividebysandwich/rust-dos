@@ -941,6 +941,18 @@ CBS_DROPDOWNLIST, CBS_OWNERDRAWFIXED
     WM_MEASUREITEM item -1 type 3 id 6 height 18
     WM_MEASUREITEM item 0 type 3 id 6 height 16
   heights: field 24, items 20
+CBS_SIMPLE, CBS_OWNERDRAWVARIABLE
+    WM_MEASUREITEM item -1 type 3 id 6 height 18
+    WM_MEASUREITEM item 0 type 3 id 6 height 16
+  heights: field 24, items 20
+CBS_DROPDOWN, CBS_OWNERDRAWVARIABLE
+    WM_MEASUREITEM item -1 type 3 id 6 height 18
+    WM_MEASUREITEM item 0 type 3 id 6 height 16
+  heights: field 24, items 20
+CBS_DROPDOWNLIST, CBS_OWNERDRAWVARIABLE
+    WM_MEASUREITEM item -1 type 3 id 6 height 18
+    WM_MEASUREITEM item 0 type 3 id 6 height 16
+  heights: field 24, items 20
 LBS_EXTENDEDSEL, LBS_NOINTEGRALHEIGHT, client 200 by 100
   LB_SETSEL of row 6: top row 0; again from 12: 6, from 0: 0; FALSE from 12: 12
 LBS_EXTENDEDSEL, whole rows, client 200 by 96
@@ -1029,4 +1041,57 @@ LBS_OWNERDRAWFIXED, messages for the current item, client 200 by 100
     WM_DRAWITEM 2 action 2 item 0 40 200 60 clip 2 0 0 200 100
   after it
   LB_SETCARETINDEX 2
+LBS_NOINTEGRALHEIGHT, 30 items, client 200 by 100
+  dragged under, caret/top: 7/1 8/2 9/3 10/4 11/5 12/6 13/7 14/8 15/9 16/10 17/11 18/12 19/13 20/14 21/15 22/16 23/17 24/18 25/19 26/20 27/21 28/22 29/23 29/24 29/24 29/24 29/24 29/24 29/24 29/24 29/24
+  dragged above, caret/top: 23/23 22/22 21/21 20/20 19/19 18/18 17/17 16/16 15/15 14/14 13/13 12/12 11/11 10/10 9/9 8/8 7/7 6/6 5/5 4/4 3/3 2/2 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+whole rows, 30 items, client 200 by 96
+  dragged under, caret/top: 7/1 8/2 9/3 10/4 11/5 12/6 13/7 14/8 15/9 16/10 17/11 18/12 19/13 20/14 21/15 22/16 23/17 24/18 25/19 26/20 27/21 28/22 29/23 29/24 29/24 29/24 29/24 29/24 29/24 29/24 29/24
+  dragged above, caret/top: 23/23 22/22 21/21 20/20 19/19 18/18 17/17 16/16 15/15 14/14 13/13 12/12 11/11 10/10 9/9 8/8 7/7 6/6 5/5 4/4 3/3 2/2 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+whole rows, 8 items, client 200 by 96
+  dragged under, caret/top: 7/1 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2 7/2
+  dragged above, caret/top: 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+whole rows, 7 items, client 200 by 96
+  dragged under, caret/top: 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1
+  dragged above, caret/top: 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+whole rows, 6 items, client 200 by 96
+  dragged under, caret/top: 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0 5/0
+  dragged above, caret/top: 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+LBS_NOINTEGRALHEIGHT, 7 items, client 200 by 100
+  dragged under, caret/top: 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1 6/1
+  dragged above, caret/top: 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+columns of 80, 100 wide, 30 items, client 100 by 50
+  dragged right, caret/top: 7/3 10/6 13/9 16/12 19/15 22/18 25/21 28/24 28/27 28/27 28/27 28/27
+  dragged left, caret/top: 25/24 22/21 19/18 16/15 13/12 10/9 7/6 4/3 1/0 1/0 1/0 1/0
+columns of 80, 240 wide, 30 items, client 240 by 50
+  dragged right, caret/top: 13/3 16/6 19/9 22/12 25/15 28/18 28/21 28/21 28/21 28/21 28/21 28/21
+  dragged left, caret/top: 19/18 16/15 13/12 10/9 7/6 4/3 1/0 1/0 1/0 1/0 1/0 1/0
+columns of 80, 240 wide, 12 items, client 240 by 50
+  dragged right, caret/top: 10/3 10/3 10/3 10/3 10/3 10/3 10/3 10/3 10/3 10/3 10/3 10/3
+  dragged left, caret/top: 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0
+columns of 80, 240 wide, 10 items, client 240 by 50
+  dragged right, caret/top: 9/3 9/3 9/3 9/3 9/3 9/3 9/3 9/3 9/3 9/3 9/3 9/3
+  dragged left, caret/top: 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0 1/0
+columns of 80, 200 wide, 29 items, client 200 by 50
+  dragged right, caret/top: 10/3 13/6 16/9 19/12 22/15 25/18 28/21 28/24 28/24 28/24 28/24 28/24
+  dragged left, caret/top: 22/21 19/18 16/15 13/12 10/9 7/6 4/3 1/0 1/0 1/0 1/0 1/0
+columns of 150, 100 wide, 30 items, client 100 by 50
+  dragged right, caret/top: 4/3 7/6 10/9 13/12 16/15 19/18 22/21 25/24 28/27 28/27 28/27 28/27
+  dragged left, caret/top: 25/24 22/21 19/18 16/15 13/12 10/9 7/6 4/3 1/0 1/0 1/0 1/0
+LBS_NOSEL, whole rows, 30 items, client 200 by 96
+  dragged under, caret/top: 7/1 8/2 9/3 10/4 11/5 12/6 13/7 14/8 15/9 16/10 17/11 18/12 19/13 20/14 21/15 22/16 23/17 24/18 25/19 26/20 27/21 28/22 29/23 29/24 29/24 29/24 29/24 29/24 29/24 29/24 29/24
+  dragged above, caret/top: 23/23 22/22 21/21 20/20 19/19 18/18 17/17 16/16 15/15 14/14 13/13 12/12 11/11 10/10 9/9 8/8 7/7 6/6 5/5 4/4 3/3 2/2 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+LBS_EXTENDEDSEL, whole rows, 30 items, client 200 by 96
+  dragged under, caret/top: 7/1 8/2 9/3 10/4 11/5 12/6 13/7 14/8 15/9 16/10 17/11 18/12 19/13 20/14 21/15 22/16 23/17 24/18 25/19 26/20 27/21 28/22 29/23 29/24 29/24 29/24 29/24 29/24 29/24 29/24 29/24
+  dragged above, caret/top: 23/23 22/22 21/21 20/20 19/19 18/18 17/17 16/16 15/15 14/14 13/13 12/12 11/11 10/10 9/9 8/8 7/7 6/6 5/5 4/4 3/3 2/2 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+LBS_MULTIPLESEL, whole rows, 30 items, client 200 by 96
+  dragged under, caret/top: 7/1 8/2 9/3 10/4 11/5 12/6 13/7 14/8 15/9 16/10 17/11 18/12 19/13 20/14 21/15 22/16 23/17 24/18 25/19 26/20 27/21 28/22 29/23 29/24 29/24 29/24 29/24 29/24 29/24 29/24 29/24
+  dragged above, caret/top: 23/23 22/22 21/21 20/20 19/19 18/18 17/17 16/16 15/15 14/14 13/13 12/12 11/11 10/10 9/9 8/8 7/7 6/6 5/5 4/4 3/3 2/2 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+    WM_MEASUREITEM item 0 type 2 id 5 height 16
+LBS_OWNERDRAWVARIABLE, whole rows, 30 items, client 200 by 96
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 96
+    WM_DRAWITEM 0 action 4 item 0 0 200 20 clip 2 0 0 200 96
+    WM_DRAWITEM 1 action 2 item 0 20 200 36 clip 2 0 0 200 96
+    WM_DRAWITEM 1 action 4 item 0 20 200 36 clip 2 0 0 200 96
+  dragged under, caret/top: 6/1 7/2 8/3 9/4 10/5 11/6 12/7 13/8 14/9 15/10 16/11 17/12 18/13 19/14 20/15 21/16 22/17 23/18 24/19 25/20 26/21 27/22 28/23 29/24 29/25 29/25 29/25 29/25 29/25 29/25 29/25
+  dragged above, caret/top: 24/24 23/23 22/22 21/21 20/20 19/19 18/18 17/17 16/16 15/15 14/14 13/13 12/12 11/11 10/10 9/9 8/8 7/7 6/6 5/5 4/4 3/3 2/2 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0
 done

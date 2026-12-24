@@ -1399,66 +1399,66 @@ impl Ctx {
             return;
         }
         let l = &self.l;
-        let (mut x, mut y) = (x, y);
+        let mut y = y;
         // Which way it goes past the edge: up, left, down, right.
         let mut dir = 0;
         if l.style & LBS_MULTICOLUMN != 0 {
             y = y.max(0).min(l.item_height * l.page - 1);
             if x < 0 {
                 dir = 2;
-                x = 0;
             } else if x >= l.width {
                 dir = 4;
-                x = l.width - 1;
             }
         } else if y < 0 {
             dir = 1;
         } else if y >= l.height {
             dir = 3;
         }
-        // Under the list and right of its columns it scrolls by a row or a
-        // column, and takes the item after the last whole one, in view or
-        // not (fixtures/probe-listbox-partial-row; a list with rows of
-        // different heights isn't probed).
-        let past = match dir {
-            3 if l.style & LBS_OWNERDRAWVARIABLE == 0 => Some((1, l.page)),
-            4 => {
-                let whole = (l.width / l.column_width.max(1)).max(1);
-                Some((l.page, l.page * whole + y / l.item_height.max(1)))
+        if dir == 0 || dir == 3 && l.style & LBS_OWNERDRAWVARIABLE != 0 {
+            let mut index = l.item_from_point(x, y);
+            if index == -1 {
+                index = l.focus;
             }
-            _ => None,
-        };
-        if let Some((step, below)) = past
-            && l.top + step + below < l.count()
-        {
-            let top = l.top + step;
-            self.set_top_item(top);
-            self.take_caret(cpu, top + below, None);
-            return;
-        }
-        let mut index = l.item_from_point(x, y);
-        if index == -1 {
-            index = l.focus;
-        }
-        match dir {
-            1 => index = (l.top - 1).max(0),
-            2 => {
-                if l.top != 0 {
-                    index -= l.page;
-                }
-            }
-            3 => {
+            if dir == 3 {
                 index = l.top + l.current_page_size();
                 if index == l.focus {
                     index += 1;
                 }
                 index = index.min(l.count() - 1);
             }
-            4 if index + l.page < l.count() => index += l.page,
-            _ => {}
+            if index != self.l.focus {
+                self.move_caret(cpu, index, false);
+            }
+            return;
         }
-        if index != self.l.focus {
-            self.move_caret(cpu, index, false);
+        if l.count() == 0 {
+            return;
+        }
+        // Each move past an edge scrolls by a row or a column and takes the
+        // first item there or the one after the last whole one, in view or
+        // not (fixtures/probe-listbox-partial-row).
+        let row = y / l.item_height.max(1);
+        let top = match dir {
+            1 => l.top - 1,
+            2 => l.top - l.page,
+            3 => l.top + 1,
+            _ => l.top + l.page,
+        };
+        self.set_top_item(top);
+        let l = &self.l;
+        let index = match dir {
+            1 => l.top,
+            2 => l.top + row,
+            3 => l.top + l.page,
+            _ => {
+                let whole = (l.width / l.column_width.max(1)).max(1);
+                let last = (l.count() - 1) / l.page.max(1) * l.page;
+                (l.top + l.page * whole).min(last) + row
+            }
+        };
+        let index = index.min(l.count() - 1);
+        if index != l.focus {
+            self.take_caret(cpu, index, None);
         }
     }
 

@@ -40,8 +40,10 @@ It writes `C:\PRB\PARTIAL.TXT`, ended by `done`. Run it with
   further on goes to the last whole column.
 - **Dragging** under a list scrolls it by a row for each WM_MOUSEMOVE and
   takes the item after the last whole row, which a list of whole rows
-  doesn't show. To the right of a list of several columns it does the same
-  with columns.
+  doesn't show. At the end of the list one more move shows the last item.
+  Above the list each move takes the item that scrolls in. To the right and
+  the left of a list of several columns it does the same with columns.
+  LBS_NOSEL, LBS_EXTENDEDSEL and LBS_MULTIPLESEL change nothing in this.
 - **LBS_NOSEL.** LB_SETCURSEL returns the index and scrolls,
   LB_GETCURSEL and LB_GETSEL give it, and clicks and the arrow keys change
   it. LB_SETCARETINDEX works until an item is current, and LB_SETSEL never
@@ -49,12 +51,14 @@ It writes `C:\PRB\PARTIAL.TXT`, ended by `done`. Run it with
   is drawn as selected, but the one with the caret has the focus
   rectangle.
 - **LBS_OWNERDRAWFIXED** asks the owner once, as the list is made, with
-  WM_MEASUREITEM for item 0. A combo box with CBS_OWNERDRAWFIXED asks for
-  item -1, its field, and then for item 0. It offers 18 pixels for the
-  field and 16 for the items in the system font, and the field gets the
-  height that the owner says.
+  WM_MEASUREITEM for item 0. A combo box with CBS_OWNERDRAWFIXED or
+  CBS_OWNERDRAWVARIABLE asks for item -1, its field, and then for item 0.
+  It offers 18 pixels for the field and 16 for the items in the system
+  font, and the field gets the height that the owner says.
 
 rust-dos differs in how it asks an owner to draw: Windows sends
 WM_DRAWITEM with ODA_SELECT for the items that change, before
 LB_SETCURSEL returns. rust-dos draws the list again with the next
-WM_PAINT, with ODA_DRAWENTIRE.
+WM_PAINT, with ODA_DRAWENTIRE. In a list with LBS_OWNERDRAWVARIABLE a drag
+downwards goes to the item under the ones that fit, where Windows goes one
+further (heights of 20).

@@ -203,6 +203,7 @@ static void combo(const char *name, DWORD style)
     HWND top = CreateWindowExA(WS_EX_TOPMOST, "lclip", "", WS_POPUP, 50, 50, 300, 300, 0, 0, 0, 0), c;
     line("%s", name);
     c = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | style, 40, 40, 200, 120, top, (HMENU)6, 0, 0);
+    if (style & CBS_OWNERDRAWVARIABLE) SendMessageA(c, CB_ADDSTRING, 0, (LPARAM) "Item");
     line("  heights: field %ld, items %ld", (long)SendMessageA(c, CB_GETITEMHEIGHT, -1, 0), (long)SendMessageA(c, CB_GETITEMHEIGHT, 0, 0));
     DestroyWindow(top);
 }
@@ -293,6 +294,51 @@ static HWND make(const char *name, DWORD style, int width, int height, int colum
 }
 
 #define SEND(m, w, l) ((int)SendMessageA(list, m, w, l))
+
+/* Drags as far as a list goes, down or right and then up or left: the caret
+   and the top item after each move, on one line. */
+static void drags(void)
+{
+    static const struct { const char *name; DWORD style; int width, height, column, items; } l[] = {
+        {"LBS_NOINTEGRALHEIGHT, 30 items", 0, 200, 100, 0, 30},
+        {"whole rows, 30 items", 0, 200, 96, 0, 30},
+        {"whole rows, 8 items", 0, 200, 96, 0, 8},
+        {"whole rows, 7 items", 0, 200, 96, 0, 7},
+        {"whole rows, 6 items", 0, 200, 96, 0, 6},
+        {"LBS_NOINTEGRALHEIGHT, 7 items", 0, 200, 100, 0, 7},
+        {"columns of 80, 100 wide, 30 items", LBS_MULTICOLUMN, 100, 50, 80, 30},
+        {"columns of 80, 240 wide, 30 items", LBS_MULTICOLUMN, 240, 50, 80, 30},
+        {"columns of 80, 240 wide, 12 items", LBS_MULTICOLUMN, 240, 50, 80, 12},
+        {"columns of 80, 240 wide, 10 items", LBS_MULTICOLUMN, 240, 50, 80, 10},
+        {"columns of 80, 200 wide, 29 items", LBS_MULTICOLUMN, 200, 50, 80, 29},
+        {"columns of 150, 100 wide, 30 items", LBS_MULTICOLUMN, 100, 50, 150, 30},
+        {"LBS_NOSEL, whole rows, 30 items", LBS_NOSEL, 200, 96, 0, 30},
+        {"LBS_EXTENDEDSEL, whole rows, 30 items", LBS_EXTENDEDSEL, 200, 96, 0, 30},
+        {"LBS_MULTIPLESEL, whole rows, 30 items", LBS_MULTIPLESEL, 200, 96, 0, 30},
+        {"LBS_OWNERDRAWVARIABLE, whole rows, 30 items", LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS, 200, 96, 0, 30}};
+    int i, k, back;
+    for (i = 0; i < (int)(sizeof l / sizeof l[0]); i++) {
+        HWND list = make(l[i].name, LBS_NOINTEGRALHEIGHT | l[i].style, l[i].width, l[i].height, l[i].column);
+        BOOL side = (l[i].style & LBS_MULTICOLUMN) != 0;
+        while (SEND(LB_GETCOUNT, 0, 0) > l[i].items) SEND(LB_DELETESTRING, 0, 0);
+        SetForegroundWindow(owner_window);
+        SetFocus(list);
+        SEND(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 20));
+        for (back = 0; back < 2; back++) {
+            char text[500];
+            int at = 0;
+            quiet = TRUE;
+            for (k = 0; k < (side ? 12 : 31); k++) {
+                int x = side ? back ? -5 : l[i].width + 5 : 10, y = side ? 20 : back ? -5 : l[i].height + 5;
+                SEND(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y));
+                at += sprintf(text + at, " %d/%d", SEND(LB_GETCARETINDEX, 0, 0), SEND(LB_GETTOPINDEX, 0, 0));
+            }
+            quiet = FALSE;
+            line("  dragged %s, caret/top:%s", back ? side ? "left" : "above" : side ? "right" : "under", text);
+        }
+        SEND(WM_LBUTTONUP, 0, MAKELPARAM(10, 20));
+    }
+}
 
 /* An item that has the caret by LB_SETSEL, several whole columns, dragging,
    LBS_NOSEL without a current item, and more. */
@@ -439,7 +485,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     combo("CBS_SIMPLE, CBS_OWNERDRAWFIXED", CBS_SIMPLE | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
     combo("CBS_DROPDOWN, CBS_OWNERDRAWFIXED", CBS_DROPDOWN | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
     combo("CBS_DROPDOWNLIST, CBS_OWNERDRAWFIXED", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS);
+    combo("CBS_SIMPLE, CBS_OWNERDRAWVARIABLE", CBS_SIMPLE | CBS_OWNERDRAWVARIABLE | CBS_HASSTRINGS);
+    combo("CBS_DROPDOWN, CBS_OWNERDRAWVARIABLE", CBS_DROPDOWN | CBS_OWNERDRAWVARIABLE | CBS_HASSTRINGS);
+    combo("CBS_DROPDOWNLIST, CBS_OWNERDRAWVARIABLE", CBS_DROPDOWNLIST | CBS_OWNERDRAWVARIABLE | CBS_HASSTRINGS);
     more();
+    drags();
     line("done");
     CloseHandle(out);
     return 0;

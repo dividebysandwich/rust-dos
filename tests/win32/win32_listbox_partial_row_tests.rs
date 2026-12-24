@@ -397,11 +397,18 @@ fn a_drag_out_of_a_list_scrolls_a_row_or_a_column_each_time() {
         for height in [40, 32] {
             c.list_of(0, 100, height);
             c.send(WM_LBUTTONDOWN, 1, point(10, 20));
-            for top in 1..3 {
+            // Of ten items, 8 and 9 show in the end.
+            for top in (1..=8).chain([8]) {
                 c.send(WM_MOUSEMOVE, 1, point(10, 45));
                 c.top_row(top);
                 c.send(LB_GETCURSEL, 0, 0);
-                c.check(top + 2, true);
+                c.check((top + 2).min(9), true);
+            }
+            for top in [7, 6] {
+                c.send(WM_MOUSEMOVE, 1, point(10, 0xFFFB));
+                c.top_row(top);
+                c.send(LB_GETCURSEL, 0, 0);
+                c.check(top, true);
             }
             c.send(WM_LBUTTONUP, 0, point(10, 45));
         }
@@ -409,11 +416,17 @@ fn a_drag_out_of_a_list_scrolls_a_row_or_a_column_each_time() {
         c.list_of(LBS_MULTICOLUMN, 100, 40);
         c.send(LB_SETCOLUMNWIDTH, 80, 0);
         c.send(WM_LBUTTONDOWN, 1, point(10, 20));
-        for top in [2, 4] {
+        for top in [2, 4, 6, 8, 8] {
             c.send(WM_MOUSEMOVE, 1, point(105, 20));
             c.top_row(top);
             c.send(LB_GETCURSEL, 0, 0);
-            c.check(top + 3, true);
+            c.check((top + 3).min(9), true);
+        }
+        for top in [6, 4] {
+            c.send(WM_MOUSEMOVE, 1, point(0xFFFB, 20));
+            c.top_row(top);
+            c.send(LB_GETCURSEL, 0, 0);
+            c.check(top + 1, true);
         }
         c.send(WM_LBUTTONUP, 0, point(105, 20));
     });
