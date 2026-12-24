@@ -10,6 +10,8 @@ const WING_CREATE_BITMAP: u16 = 1003;
 const WING_GET_DIB_POINTER: u16 = 1004;
 const WING_CREATE_HALFTONE_PALETTE: u16 = 1007;
 
+/// KERNEL's GlobalAlloc.
+const GLOBAL_ALLOC: u16 = 15;
 /// GDI's GetObject.
 const GET_OBJECT: u16 = 82;
 /// GDI's GetPaletteEntries and CreateHalftonePalette.
@@ -123,6 +125,24 @@ fn get_object_gives_a_wing_bitmap_as_a_16_bit_one() {
     code.call("GDI", GET_OBJECT);
     code.emit(&[0x3D, 0, 0]); // cmp ax,0
     or_fail(&mut code, 21);
+    // A buffer of 6 KB is filled to its end too. GMEM_FIXED's handle is
+    // the block's selector.
+    code.push(0).push(0).push(0x1800);
+    code.call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0x8B, 0xF8]) // mov di,ax
+        .emit(&[0x8E, 0xC7]) // mov es,di
+        .emit(&[0x26, 0xC7, 0x06, 0xFE, 0x17, 0x55, 0x55]); // mov word es:[17FEh],5555h
+    code.emit(&[0x56]).push(0x1800).emit(&[0x57]).push(0); // push si; push di
+    code.call("GDI", GET_OBJECT);
+    code.emit(&[0x3D, 0x00, 0x18]); // cmp ax,1800h
+    or_fail(&mut code, 22);
+    code.emit(&[0x8E, 0xC7]) // mov es,di
+        .emit(&[0x26, 0x81, 0x3E, 0xFE, 0x17, 0, 0]); // cmp word es:[17FEh],0
+    or_fail(&mut code, 23);
+    // A negative size isn't one to fill: nothing after the header changes.
+    set_word(&mut code, GOT + 54, 0x5555);
+    get_object(&mut code, 0xFFFF);
+    expect_word(&mut code, GOT + 54, 0x5555, 24);
     code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("wing16_get_object", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");

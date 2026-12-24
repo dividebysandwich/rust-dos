@@ -808,18 +808,22 @@ fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         buf,
         "GetObjectA",
         &[args[0], 128, buf],
-        vec![P_OBJECT, buf, args[2], args[1].min(0x1000), args[0]],
+        vec![P_OBJECT, buf, args[2], args[1], args[0]],
     )
 }
 
 /// GDI32's GetObject wrote `size` bytes for the object `handle` at `buf`:
 /// as the 16-bit structure at `to`, `max` bytes of it at most. How many:
 /// 0 without a buffer, and for a bitmap all of `max`, with zeros after
-/// the structure (Windows 98 SE, fixtures/probe-win16-dib-object).
+/// the structure (Windows 98 SE, fixtures/probe-win16-dib-object). A
+/// negative `max`, which the probe didn't pass, gets the structure alone:
+/// zeros up to it would go over what follows the program's buffer.
 fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) -> u32 {
     if to == 0 {
         return 0;
     }
+    // How many bytes of the buffer a bitmap fills.
+    let filled = if (max as i32) < 0 { 0 } else { max as usize };
     let mut b = Vec::new();
     match size {
         // LOGPEN.
@@ -838,7 +842,7 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) 
         // BITMAP: the bits' pointer isn't one 16-bit code can use.
         24 => {
             b = bitmap16(cpu, buf, 0);
-            b.resize(max.max(14) as usize, 0);
+            b.resize(b.len().max(filled), 0);
         }
         // DIBSECTION, as Windows 98 SE gives it: the 16-bit BITMAP with
         // the 16:16 pointer to the bits, the BITMAPINFOHEADER, the masks,
@@ -851,7 +855,7 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) 
             if r32(cpu, buf + 24 + 16) == BI_BITFIELDS {
                 b.extend(super::peek(cpu, buf + 64, 12).unwrap_or(vec![0; 12]));
             }
-            b.resize(max.max(b.len() as u32) as usize, 0);
+            b.resize(b.len().max(filled), 0);
         }
         // LOGFONTA, to the end of its face name.
         60 => {
