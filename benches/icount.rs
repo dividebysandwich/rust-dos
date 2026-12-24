@@ -344,7 +344,20 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit);
+    // 400 `dynamic_cast`s to the eighth of a class's twelve bases, as
+    // Star Wars: Force Commander casts its material at nearly every draw
+    // (`msvcrt::cxx::rt_dynamic_cast`).
+    #[library_benchmark]
+    #[bench::bases_12(rust_dos::win32::cast_bench(scratch("icount_dynamic_cast")))]
+    fn dynamic_cast(mut b: rust_dos::win32::CastBench) -> rust_dos::win32::CastBench {
+        assert_eq!(
+            black_box(rust_dos::win32::cast_bench_run(&mut b)),
+            400
+        );
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
 }
 
 #[cfg(target_os = "linux")]

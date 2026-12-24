@@ -17293,6 +17293,181 @@ fn msvcrt_has_rtti_and_the_exception_class() {
     );
 }
 
+/// __RTDynamicCast and type_info::before read the decorated names they
+/// compare only up to the first character that differs, wherever they
+/// lie, as Windows 98 SE's MSVCRT.DLL does
+/// (`fixtures/probe-msvcrt-cast-names`). Names that are the same up to a
+/// page the program can't read are an access violation, which a cast
+/// throws as a __non_rtti_object. Ones that differ before it are two
+/// types, and one that ends with its page or goes on in the next is
+/// compared whole.
+#[test]
+fn a_dynamic_cast_reads_type_names_up_to_where_they_differ() {
+    const PAGES: u32 = 0x6000_0000;
+    const NEXT: u32 = PAGES + 0x1000;
+    const MEM_COMMIT_RESERVE: u32 = 0x3000;
+    const PAGE_NOACCESS: u32 = 1;
+    const PAGE_READWRITE: u32 = 4;
+    const CXX_EXCEPTION: u32 = 0xE06D_7363;
+    const ACCESS_VIOLATION: u32 = 0xC000_0005;
+    const BEFORE: &str = "?before@type_info@@QBEHABV1@@Z";
+    // A D that derives from B, laid out as in the test above. D's name
+    // is longer than the runs the names are read in.
+    const TD_D: u32 = 0x00;
+    const TD_B: u32 = 0x80;
+    const BCD_D: u32 = 0xA0;
+    const BCD_B: u32 = 0xC0;
+    const ARRAY: u32 = 0xE0;
+    const HIERARCHY: u32 = 0xE8;
+    const LOCATOR: u32 = 0x100;
+    const VTABLE: u32 = 0x120;
+    const OBJECT: u32 = 0x130;
+    const OLD: u32 = 0x138;
+    const FRAME: u32 = 0x13C;
+    const RESULTS: u32 = 0x140;
+    const BEFORE_RESULTS: u32 = 0x160;
+    const NAMES: u32 = 0x180;
+    let equal = [b".?AV".as_slice(), &[b'D'; 90], b"@@\0"].concat();
+    let len = equal.len();
+    let other = |at: usize| {
+        let mut name = equal.clone();
+        name[at] = b'X';
+        name
+    };
+    // Stands for the object's address, which the program's layout decides.
+    const FOUND: u32 = 1;
+    // The target's name, how much of it is in the first page, whether
+    // the next one can be read, and what the cast gives.
+    let cases: &[(Vec<u8>, usize, bool, u32)] = &[
+        (other(69), 70, false, 0),
+        (other(70), 70, false, CXX_EXCEPTION),
+        (equal.clone(), 70, false, CXX_EXCEPTION),
+        (other(10), len, false, 0),
+        (equal.clone(), len, false, FOUND),
+        (other(80), 70, true, 0),
+        (equal.clone(), 70, true, FOUND),
+    ];
+    let names: &[&str] = &["VirtualAlloc", "VirtualProtect"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", names),
+        ("MSVCRT.DLL", &["__RTDynamicCast", "memcpy", BEFORE]),
+    ];
+    let mut data = vec![0; NAMES as usize + 0x80 * cases.len()];
+    put(&mut data, TD_D as usize + 8, &equal);
+    put(&mut data, TD_B as usize + 8, b".?AVB@@\0");
+    put(&mut data, BCD_D as usize + 4, &1u32.to_le_bytes());
+    put(&mut data, BCD_D as usize + 12, &u32::MAX.to_le_bytes());
+    put(&mut data, BCD_B as usize + 12, &u32::MAX.to_le_bytes());
+    put(&mut data, HIERARCHY as usize + 8, &2u32.to_le_bytes());
+    for (i, case) in cases.iter().enumerate() {
+        put(&mut data, NAMES as usize + 0x80 * i, &case.0);
+    }
+    let pointers: &[(u32, u32)] = &[
+        (BCD_D, TD_D),
+        (BCD_B, TD_B),
+        (ARRAY, BCD_D),
+        (ARRAY + 4, BCD_B),
+        (HIERARCHY + 12, ARRAY),
+        (LOCATOR + 12, TD_D),
+        (LOCATOR + 16, HIERARCHY),
+        (VTABLE, LOCATOR),
+        (OBJECT, VTABLE + 4),
+    ];
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        use Arg::{Esi, I};
+        let at = |offset: u32| I(l.at(offset) as u32);
+        let (alloc, protect, cast, memcpy) = (l.import(0), l.import(1), l.import(2), l.import(3));
+        let mut start = a.create_label();
+        let mut attempt = a.create_label();
+        let mut before = a.create_label();
+        let mut handler = a.create_label();
+        let mut resume = a.create_label();
+        a.jmp(start)?;
+        // The cast to the type at ESI, or with EDI set whether D's name
+        // sorts before that type's: the result, or the code of the
+        // exception.
+        a.set_label(&mut attempt)?;
+        push_label(a, handler)?;
+        a.push(dword_ptr(0).fs())?;
+        a.mov(dword_ptr(0).fs(), esp)?;
+        a.mov(dword_ptr(l.at(FRAME)), esp)?;
+        a.test(edi, edi)?;
+        a.jnz(before)?;
+        call_with(a, cast, &[at(OBJECT), I(0), at(TD_B), Esi, I(0)])?;
+        a.add(esp, 20)?;
+        a.set_label(&mut resume)?;
+        a.pop(dword_ptr(0).fs())?;
+        a.add(esp, 4)?;
+        a.ret()?;
+        a.set_label(&mut handler)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.mov(esp, dword_ptr(l.at(FRAME)))?;
+        a.jmp(resume)?;
+        a.set_label(&mut before)?;
+        a.mov(ecx, l.at(TD_D) as i32)?;
+        call_with(a, l.import(4), &[Esi])?;
+        a.jmp(resume)?;
+        a.set_label(&mut start)?;
+        for &(offset, to) in pointers {
+            a.mov(dword_ptr(l.at(offset)), l.at(to) as i32)?;
+        }
+        let args = [
+            I(PAGES),
+            I(0x2000),
+            I(MEM_COMMIT_RESERVE),
+            I(PAGE_READWRITE),
+        ];
+        call_with(a, alloc, &args)?;
+        for (i, &(ref name, first, readable, _)) in cases.iter().enumerate() {
+            let from = NAMES + 0x80 * i as u32;
+            let to = NEXT - first as u32;
+            let guard = |a: &mut CodeAssembler, protection: u32| {
+                call_with(a, protect, &[I(NEXT), I(0x1000), I(protection), at(OLD)])
+            };
+            guard(a, PAGE_READWRITE)?;
+            call_with(a, memcpy, &[I(to), at(from), I(name.len() as u32)])?;
+            a.add(esp, 12)?;
+            if !readable {
+                guard(a, PAGE_NOACCESS)?;
+            }
+            a.mov(esi, to - 8)?;
+            for (call, results) in [RESULTS, BEFORE_RESULTS].into_iter().enumerate() {
+                a.mov(edi, call as i32)?;
+                a.call(attempt)?;
+                a.mov(dword_ptr(l.at(results + 4 * i as u32)), eax)?;
+            }
+        }
+        a.xor(ebx, ebx)?;
+        for (i, case) in cases.iter().enumerate() {
+            let want = match case.3 {
+                FOUND => l.at(OBJECT) as u32,
+                want => want,
+            };
+            let want_before = match case.3 {
+                CXX_EXCEPTION => ACCESS_VIOLATION,
+                // The other name has an 'X' where D's has a 'D' or '@'.
+                want => (want == 0) as u32,
+            };
+            a.mov(eax, dword_ptr(l.at(RESULTS + 4 * i as u32)))?;
+            a.xor(eax, want as i32)?;
+            a.mov(edx, dword_ptr(l.at(BEFORE_RESULTS + 4 * i as u32)))?;
+            a.xor(edx, want_before as i32)?;
+            a.or(eax, edx)?;
+            check(a, false, i as u32)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run_files("msvcrt_rtti_pages", &[("T.EXE", exe)]);
+    assert_eq!(
+        code,
+        0x7F,
+        "the names whose cast or before() went wrong: {:07b}, {text}",
+        !code & 0x7F
+    );
+}
+
 /// The MSVCRT functions Visual C++ 6's MSVCP60, MSVCIRT and MFC42 import,
 /// with the values a probe read on Visual C++ 6's MSVCRT.DLL: _Getdays'
 /// names, _Strftime with the "C" locale's long date (whose "dd" keeps its
