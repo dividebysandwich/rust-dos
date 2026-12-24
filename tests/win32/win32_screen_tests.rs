@@ -1205,7 +1205,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
         (
             "failing_with_window",
             GUI,
-            &[Window, Fail],
+            &[Window, Sleep(100), Fail],
             &[text, desktop],
             "T.EXE ended",
         ),
