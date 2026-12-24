@@ -48,6 +48,11 @@ pub struct DirectDraw {
     /// minimized again. Restore fails with DDERR_WRONGMODE meanwhile, and
     /// the primary surface's palette stays out of the DAC.
     pub deactivated: Since<{ super::DEACTIVATED_SAVED }, bool>,
+    /// The mode its SetDisplayMode set, until RestoreDisplayMode or
+    /// `display::leave_exclusive` gives it back; (0, 0, 0) for none.
+    /// It is kept while the window is away, and set again when the window
+    /// comes back (`WINDOW_REACTIVATE`).
+    pub own_mode: Since<{ super::OWN_MODE_SAVED }, (u32, u32, u32)>,
 }
 
 pub const DDSCL_FULLSCREEN: u32 = 0x1;
@@ -757,9 +762,7 @@ const APP_NOTICE: usize = 8;
 /// again, and the windows get WM_DISPLAYCHANGE once the window covers the
 /// screen. Its surfaces stay lost until it restores them.
 /// `fixtures/probe-ddraw-deactivate` found this on Windows 98 SE with an
-/// S3 Trio64, a ViRGE and three setups of a Voodoo3 (#3220, #4204). The
-/// mode set again is that of the object's primary surface: a program that
-/// released it keeps the desktop's.
+/// S3 Trio64, a ViRGE and three setups of a Voodoo3 (#3220, #4204).
 ///
 /// In exclusive mode in the desktop's mode, which the object didn't set,
 /// GDI gets the screen and its palette back, and every window is painted
@@ -791,7 +794,7 @@ const APP_NOTICE: usize = 8;
 /// After a DOS program, Windows 98 SE's DirectDraw set the program's
 /// mode again as its window was restored, at 640x480x16 on an S3 card
 /// and on a Voodoo3 (`dosscr.c`), and so does `WINDOW_REACTIVATE` here
-/// (`display::primary_mode_again`), whatever the card.
+/// (`display::own_mode_again`), whatever the card.
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{
         HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
@@ -882,13 +885,12 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             ));
             let after_dos = crate::win32::dosvm::deactivated_by_dos(&cpu.bus.win32, queue);
             crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
-            let again = moves && !display::has_primary_mode(cpu, id);
-            if after_dos || again {
+            if after_dos || moves {
                 // The windows get WM_DISPLAYCHANGE once the window covers
                 // the screen, before it gets WM_ACTIVATEAPP, as in
                 // `probe-ddraw-deactivate`'s logs.
                 let (_, notice) = user32::sysparams::holding_notice(cpu, |cpu| {
-                    display::primary_mode_again(cpu, id)
+                    display::own_mode_again(cpu, id)
                 });
                 if let Some((wparam, lparam)) = notice {
                     t.set(APP_NOTICE, wparam);
@@ -1282,6 +1284,9 @@ fn set_mode_telling(cpu: &mut Cpu, args: &[u32], how: ModeNotice) -> Option<u32>
     for other in state(cpu).ids(|o| o.ddraw.is_some()) {
         if let Some(d) = ddraw(cpu, other) {
             d.mode_changed = other != id;
+            if other == id {
+                *d.own_mode = (w, h, bpp);
+            }
         }
     }
     cover_screen(cpu, id, notice)
@@ -1412,6 +1417,9 @@ fn restore_mode_telling(cpu: &mut Cpu, args: &[u32], how: ModeNotice) -> Option<
     // With no mode of DirectDraw's to give back, the window stays as it
     // is.
     let changed = display::owns_display(cpu);
+    if let Some(d) = ddraw(cpu, id) {
+        *d.own_mode = (0, 0, 0);
+    }
     let (_, notice) = changing_mode(cpu, how, display::restore);
     if !changed {
         return Some(DD_OK);
@@ -1872,5 +1880,6 @@ crate::state_fields!(DirectDraw {
     card,
     proc,
     level_v1,
-    deactivated
+    deactivated,
+    own_mode
 });

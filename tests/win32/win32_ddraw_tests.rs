@@ -4403,26 +4403,24 @@ fn restored_ddraw_mode_program(sets: bool) -> (Vec<u8>, u32) {
 /// desktop. A game in the desktop's mode keeps its surface.
 #[test]
 fn a_restored_window_has_its_mode_again() {
-    use rust_dos::video::adapter::Adapter;
     const DDERR_SURFACELOST: u32 = 0x8876_01C2;
-    for (adapter, sets) in [
-        (Adapter::S3, true),
-        (Adapter::S3Virge, true),
-        (Adapter::Voodoo3, true),
-        (Adapter::S3Virge, false),
+    for (card, sets) in [
+        (FlipCard::S3, true),
+        (FlipCard::Virge, true),
+        (FlipCard::Voodoo3, true),
+        (FlipCard::Virge, false),
     ] {
         let (program, data) = restored_ddraw_mode_program(sets);
-        let mut cpu = machine("restored_ddraw_mode", program);
-        *cpu.bus.vga.adapter = adapter;
+        let mut cpu = machine_with_card(&format!("restored_{sets}"), program, card);
         run_until_done(&mut cpu, data);
         let r = results(&mut cpu, data, 18);
         let own = if sets { [800, 600] } else { [640, 480] };
-        assert_eq!(r[1..5], [0; 4], "{adapter:?}: {r:?}");
-        assert_eq!(r[5..7], own, "{adapter:?}: the game's");
-        assert_eq!(r[10..12], [640, 480], "{adapter:?}: minimized");
-        assert_eq!(r[15..17], own, "{adapter:?}: restored");
+        assert_eq!(r[1..5], [0; 4], "{card:?}: {r:?}");
+        assert_eq!(r[5..7], own, "{card:?}: the game's");
+        assert_eq!(r[10..12], [640, 480], "{card:?}: minimized");
+        assert_eq!(r[15..17], own, "{card:?}: restored");
         let lost = if sets { DDERR_SURFACELOST } else { 0 };
-        assert_eq!(r[17], lost, "{adapter:?}: the surface");
+        assert_eq!(r[17], lost, "{card:?}: the surface");
     }
 }
 

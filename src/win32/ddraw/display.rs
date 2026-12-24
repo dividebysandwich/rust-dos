@@ -627,22 +627,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
-/// Whether the display has the mode of the primary surface of the
-/// DirectDraw object `id`, or that has none: nothing to set again.
-pub fn has_primary_mode(cpu: &mut Cpu, id: u32) -> bool {
-    let mode = display_mode(cpu);
-    primary_of(cpu, id).is_none_or(|(own, _)| own == mode)
-}
-
 /// The DirectDraw object `id` has the screen again after a DOS program or
-/// another program's window took it: the mode of its primary surface is
-/// set again, with its palette, as Windows 98 SE's DirectDraw does when
+/// another program's window took it: the mode it set is set again, with
+/// its primary surface's palette, as Windows 98 SE's DirectDraw does when
 /// the window is restored (fixtures/probe-dos-child-suspended,
-/// `dosscr.c`, and fixtures/probe-ddraw-deactivate).
-pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
-    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+/// `dosscr.c`, and fixtures/probe-ddraw-deactivate). Nothing changes for
+/// an object that set none, or that has set one meanwhile.
+pub fn own_mode_again(cpu: &mut Cpu, id: u32) {
+    let mode = super::directdraw::ddraw(cpu, id).map_or((0, 0, 0), |d| *d.own_mode);
+    let (w, h, bpp) = mode;
+    if w == 0 || state(cpu).display.mode_owner == id && display_mode(cpu) == mode {
         return;
-    };
+    }
+    let palette = primary_of(cpu, id).map_or(0, |(_, p)| p);
     if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
         super::palette::show(cpu, palette);
     }
@@ -880,7 +877,10 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         return;
     }
     display.exclusive = 0;
-    if restore_mode && display.mode_owner == id {
+    if restore_mode && let Some(d) = super::directdraw::ddraw(cpu, id) {
+        *d.own_mode = (0, 0, 0);
+    }
+    if restore_mode && state(cpu).display.mode_owner == id {
         restore(cpu);
         return;
     }
