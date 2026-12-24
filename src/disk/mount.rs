@@ -256,10 +256,15 @@ impl DiskController {
         }
     }
 
+    /// Whether `path` is the image of a CD.
+    pub(crate) fn is_cd(path: &Path, opts: &MountOptions) -> bool {
+        hostfs::is_file(path) && matches!(diskimage::detect(path, opts.kind), Ok(ImageKind::Cd))
+    }
+
     /// Whether what `drive` writes goes into the image at `path` itself
     /// (`open_disk`), and not into a delta file.
     pub(crate) fn writes_image(drive: u8, path: &Path, opts: &MountOptions) -> bool {
-        if opts.overlay.is_some() || matches!(diskimage::detect(path, opts.kind), Ok(ImageKind::Cd)) {
+        if opts.overlay.is_some() || Self::is_cd(path, opts) {
             return false;
         }
         if Self::is_floppy_for(drive, path, opts) {

@@ -406,6 +406,11 @@ pub struct Prepared {
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
     pub autoexec: Vec<String>,
+    /// The disk images that its BOOT lines name, which it may use too: the
+    /// player's own profile says so, as one from a DOSBox configuration
+    /// they imported does. One that came with a game has to have them in
+    /// its folder.
+    pub boots: Vec<MountSpec>,
     /// What RetroAchievements knows the game by (`achievements=`).
     pub achievements: Option<String>,
     /// Its drives' changes go to its saves folder (`overlay=`,
@@ -570,7 +575,13 @@ pub fn prepare_with_launcher(
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
     let registry = hostfs::read(reg).ok().map(|bytes| crate::dosstr::from_bytes(&bytes));
+    let own_profile = own.game_source.is_none() && kept_profiles(dir).is_none();
+    let boots = match own_profile {
+        true => crate::boot_command::images_named(&own.autoexec),
+        false => Vec::new(),
+    };
     Ok(Prepared {
+        boots,
         launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
         base: base.clone(),
@@ -2017,7 +2028,14 @@ pub enum GameLan {
 /// Mount a game profile's `drives` as it starts, each over what the
 /// letter had. What couldn't be mounted, one line a drive: the front end
 /// ends the start with it, since the game would run without the drive.
-pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> {
+///
+/// `saves` is the game's folder in the saves, for what its batch files
+/// mount.
+pub fn mount_profile_drives(
+    cpu: &mut Cpu,
+    drives: &[MountSpec],
+    saves: Option<PathBuf>,
+) -> Vec<String> {
     let mut failed = Vec::new();
     for spec in drives {
         if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
@@ -2029,6 +2047,7 @@ pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> 
     // The folder that rust-dos was started in, a home folder say, isn't the
     // game's to mount from (host_guard.rs).
     cpu.bus.disk.forget_unmounted();
+    cpu.bus.disk.guard.keep_changes_in(saves);
     failed
 }
 
@@ -2102,6 +2121,7 @@ pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
 /// The drives as they were (`drives_before`) again, where they changed.
 /// Returns what couldn't be put back.
 pub fn restore_drives(cpu: &mut Cpu, before: Vec<(u8, Option<MountSpec>)>) -> Vec<String> {
+    cpu.bus.disk.guard.keep_changes_in(None);
     let mut errors = Vec::new();
     for (drive, spec) in before.into_iter().rev() {
         let info = cpu.bus.disk.drive_info(drive);
@@ -2373,11 +2393,37 @@ mod tests {
         assert!(has(&cpu, "home/letters"));
         let before = drives_before(&cpu);
         let drives = config::parse("[drives]\nC=home/Game\n", &dir, None).drives;
-        assert_eq!(mount_profile_drives(&mut cpu, &drives), Vec::<String>::new());
+        assert_eq!(mount_profile_drives(&mut cpu, &drives, None), Vec::<String>::new());
         assert!(has(&cpu, "home/Game/CD") && !has(&cpu, "home/letters"));
         assert!(cpu.bus.disk.guard.access(&dir.join("home/Game")) > Some(crate::host_guard::Access::Read));
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(has(&cpu, "home/letters"));
+    }
+
+    /// A profile made from a DOSBox configuration that only boots a disk
+    /// image names it in its BOOT line. The game has the image then, and
+    /// one whose profile came in a package has not.
+    #[test]
+    fn a_booted_image_is_the_games() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("booted");
+        std::fs::create_dir_all(dir.join("conf")).unwrap();
+        let image = dir.join("booter.img");
+        std::fs::write(&image, vec![0; 368_640]).unwrap();
+        let text = |source: &str| {
+            let (c, image) = (dir.join("conf"), image.display());
+            format!("[game]\n{source}[drives]\nC={}\n[autoexec]\nboot \"{image}\"\n", c.display())
+        };
+        let boots = |source: &str| {
+            let base = Settings::default();
+            prepare("a", &base, &text(source), &dir, None).unwrap().boots
+        };
+        let own = boots("");
+        assert_eq!(own.iter().map(|b| b.path.clone()).collect::<Vec<_>>(), [image.clone()]);
+        assert!(boots("source=1\nchecked=1\n").is_empty());
+        let cpu = Cpu::new(dir.join("conf"));
+        assert!(cpu.bus.disk.guard.access(&image).is_none());
+        cpu.bus.disk.guard.give_drives(&own);
+        assert!(cpu.bus.disk.guard.access(&image).is_some());
     }
 
     /// An image that a game wrote anew since its drives were looked at

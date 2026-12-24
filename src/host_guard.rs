@@ -30,6 +30,8 @@ pub enum Actor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Access {
     Read,
+    /// It stays as it is, with the changes in a folder of their own.
+    Kept,
     /// A disk image that stays as it is, with its changes in a file of
     /// their own.
     Image,
@@ -55,6 +57,9 @@ struct Given {
     /// What was mounted before: a batch file that changes disks unmounts
     /// first.
     before: Vec<Root>,
+    /// Where the game that runs keeps its changes: its folder in the
+    /// saves.
+    saves: Option<PathBuf>,
     /// The links that weren't followed, each told of once.
     links: BTreeSet<PathBuf>,
     notes: Vec<String>,
@@ -104,6 +109,38 @@ impl HostGuard {
         self.0.borrow().anywhere
     }
 
+    /// The game that starts keeps its changes in the folder `saves`, those
+    /// of the drives that its batch files mount too. None: no game runs.
+    pub fn keep_changes_in(&self, saves: Option<PathBuf>) {
+        self.0.borrow_mut().saves = saves;
+    }
+
+    /// Where the changes to `path` go, which a drive of the game shows
+    /// with its own changes kept apart: a folder for each path, whatever
+    /// drive has it.
+    fn changes_of(&self, path: &Path) -> Option<PathBuf> {
+        let given = self.0.borrow();
+        let saves = given.saves.as_ref()?;
+        let path = crate::config::resolved(path)?;
+        let inside = |(&drive, roots): (&u8, &Vec<Root>)| {
+            let rest = roots
+                .iter()
+                .filter(|root| !root.overlay)
+                .find_map(|root| path.strip_prefix(&root.path).ok())?;
+            Some((crate::disk::drive_key(drive), rest.to_path_buf()))
+        };
+        let (mut name, rest) = match given.mounted.iter().find_map(inside) {
+            Some(found) => found,
+            // A system in an `os` folder.
+            None => (String::new(), PathBuf::from(path.file_name()?)),
+        };
+        for part in rest.components() {
+            name.push('+');
+            name.push_str(&part.as_os_str().to_string_lossy().to_lowercase());
+        }
+        Some(saves.join("mounts").join(name))
+    }
+
     /// The machine is given `path`, which no drive has: a folder with all
     /// in it, or a file.
     pub fn give(&self, path: &Path, access: Access) {
@@ -134,7 +171,6 @@ impl HostGuard {
     /// What the machine is given with `path` mounted as `drive` with
     /// `opts`.
     fn roots_of(drive: u8, path: &Path, opts: &MountOptions) -> Vec<Root> {
-        let kept = opts.read_only || opts.kind == DriveKind::CdRom || opts.overlay.is_some();
         let mut roots = Vec::new();
         for path in std::iter::once(path).chain(opts.more_images.iter().map(PathBuf::as_path)) {
             let written = || {
@@ -142,10 +178,11 @@ impl HostGuard {
                     || opts.in_place
                     || DiskController::is_floppy_for(drive, path, opts)
             };
-            let access = match kept {
-                true => Access::Read,
-                false if written() => Access::Write,
-                false => Access::Image,
+            let access = match () {
+                () if opts.read_only || opts.kind == DriveKind::CdRom => Access::Read,
+                () if opts.overlay.is_some() => Access::Kept,
+                () if written() => Access::Write,
+                () => Access::Image,
             };
             roots.extend(Self::root(path, access, false));
             // The image goes on needing those, mounted again too.
@@ -211,9 +248,9 @@ impl HostGuard {
             .or_else(|| most(&mut given.before.iter()))
             .or_else(|| {
                 // The player's operating systems, which games start by name
-                // and share. One that is a folder is only read.
+                // and share.
                 is_system(&path).then(|| match hostfs::is_dir(&path) {
-                    true => Access::Read,
+                    true => Access::Kept,
                     false => Access::Image,
                 })
             })
@@ -243,9 +280,12 @@ impl HostGuard {
     fn check_overlay(&self, dir: &Path) -> Result<(), String> {
         let is_one = |dir: PathBuf| {
             let given = self.0.borrow();
-            given
-                .roots()
-                .any(|root| root.overlay && dir.starts_with(&root.path))
+            let saves = given.saves.as_ref();
+            let saves = saves.and_then(|saves| crate::config::resolved(&saves.join("mounts")));
+            saves.is_some_and(|saves| dir.starts_with(saves))
+                || given
+                    .roots()
+                    .any(|root| root.overlay && dir.starts_with(&root.path))
         };
         match crate::config::resolved(dir).is_some_and(is_one) {
             true => Ok(()),
@@ -278,6 +318,11 @@ impl HostGuard {
         match &opts.overlay {
             Some(dir) => self.check_overlay(dir)?,
             None => opts.read_only |= access == Access::Read || in_image,
+        }
+        let is_cd = opts.kind == DriveKind::CdRom || DiskController::is_cd(path, &opts);
+        if access == Access::Kept && opts.overlay.is_none() && !opts.read_only && !is_cd {
+            opts.overlay = self.changes_of(path);
+            opts.read_only = opts.overlay.is_none();
         }
         opts.in_place &= access == Access::Write;
         Ok(opts)
@@ -539,5 +584,34 @@ mod tests {
         guard.mounted(4, &base, &MountOptions::default());
         let checked = guard.check_mount(3, &inside, MountOptions::default());
         assert!(checked.is_ok());
+    }
+
+    /// A game's batch file mounts folders of a drive whose changes are kept
+    /// apart, as many mount the disk that the player chooses as A:. The
+    /// changes to each go to the game's saves, the same place each time.
+    #[test]
+    fn a_games_own_mounts_keep_their_changes_in_its_saves() {
+        let dir = scratch("kept");
+        let guard = HostGuard::default();
+        let overlay = Some(dir.join("other/C"));
+        let kept = MountOptions {
+            overlay,
+            ..MountOptions::default()
+        };
+        guard.mounted(2, &dir.join("c"), &kept);
+        let mount = |drive| {
+            let checked = guard.check_mount(drive, &dir.join("c/GAME"), MountOptions::default());
+            checked.unwrap()
+        };
+        assert!(mount(0).read_only, "no game runs");
+        guard.keep_changes_in(Some(dir.join("other")));
+        let first = mount(0);
+        assert!(!first.read_only);
+        assert_eq!(first.overlay, Some(dir.join("other/mounts/C+game")));
+        assert_eq!(mount(1), first);
+        // As a state that was saved then names it.
+        let again = guard.check_mount(0, &dir.join("c/GAME"), first.clone());
+        assert_eq!(again, Ok(first));
+        assert!(guard.check_write(&dir.join("c/GAME/NEW")).is_err());
     }
 }

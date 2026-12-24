@@ -1152,6 +1152,26 @@ fn output_goes_on_at_the_cursor_a_program_set() {
     assert_eq!(screen(&cpu), "a\n\n          b");
 }
 
+/// Press the keys of `line` and Enter, as a player does, and run the
+/// machine until the line is done.
+fn typed(cpu: &mut Cpu, line: &str) {
+    let run = |cpu: &mut Cpu| {
+        for _ in 0..20 {
+            let end = cpu.bus.clock.icount + 1000;
+            cpu.bus.start_batch(end);
+            rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
+        }
+    };
+    for key in line.bytes().chain([13]) {
+        cpu.bus.keyboard_buffer.push_back(key.into());
+        run(cpu);
+    }
+    for _ in 0..50 {
+        run(cpu);
+    }
+    assert!(cpu.bus.keyboard_buffer.is_empty(), "{}", screen(cpu));
+}
+
 /// Once a program has run, what is typed can be its: MOUNT, IMGMOUNT, BOOT
 /// and MAKEIMG take only what is in the folders the machine was given, and
 /// say where the player mounts others. Before that, and in the player's
@@ -1167,21 +1187,13 @@ fn a_programs_mounts_stay_in_the_given_folders() {
     fs::write(base.join("c/GO.BAT"), bat).unwrap();
     let mut cpu = Cpu::new(base.join("c"));
     cpu.load_shell();
-    let typed = |cpu: &mut Cpu, line: &str| {
-        cpu.pending_command = Some(line.to_string());
-        for _ in 0..200 {
-            let end = cpu.bus.clock.icount + 1000;
-            cpu.bus.start_batch(end);
-            rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
-        }
-    };
     let there = |cpu: &Cpu, drive: u8| cpu.bus.disk.is_mounted(drive);
 
     // A batch file is anyone's, before a program ran too.
     typed(&mut cpu, "GO");
     assert_eq!((there(&cpu, 5), there(&cpu, 6)), (false, true));
     typed(&mut cpu, &format!("MOUNT D {}", path("outside")));
-    assert!(there(&cpu, 3) && !cpu.guest_ran);
+    assert!(there(&cpu, 3) && !cpu.guest_ran, "{}", screen(&cpu));
 
     typed(&mut cpu, "HI");
     assert!(cpu.guest_ran);
@@ -1262,11 +1274,7 @@ fn only_what_is_mounted_is_the_machines_once_dos_starts() {
     assert!(guard.access(&base.join("c")).is_some());
 
     assert!(rust_dos::games::start(&mut cpu, &[], None).is_empty());
-    cpu.pending_command = Some(format!("MOUNT E \"{}\"", base.join("other").display()));
-    for _ in 0..400 {
-        let end = cpu.bus.clock.icount + 1000;
-        cpu.bus.start_batch(end);
-        rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
-    }
-    assert!(cpu.pending_command.is_none() && !cpu.bus.disk.is_mounted(4));
+    typed(&mut cpu, &format!("MOUNT E \"{}\"", base.join("other").display()));
+    assert!(screen(&cpu).contains("the settings window"), "{}", screen(&cpu));
+    assert!(!cpu.bus.disk.is_mounted(4));
 }

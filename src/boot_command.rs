@@ -6,9 +6,14 @@
 use crate::host_guard::Actor;
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
-use crate::disk::{DriveKind, FLOPPY_DRIVES, drive_key, drive_number, numbered_drive};
-use crate::mount::{MountCmd, PathContext, parse_dos_mount_tokens, parse_drive_name, tokenize};
+use crate::disk::{
+    DriveKind, FLOPPY_DRIVES, MountOptions, drive_key, drive_number, numbered_drive,
+};
+use crate::mount::{
+    MountCmd, MountSpec, PathContext, parse_dos_mount_tokens, parse_drive_name, tokenize,
+};
 use crate::video::print_string;
+use std::path::PathBuf;
 
 pub const BOOT_USAGE: &str = concat!(
     "Boots an operating system from a disk image.\r\n",
@@ -61,6 +66,31 @@ fn parse(tokens: &[String]) -> Result<Request, String> {
         return Ok(Request::Help);
     }
     Ok(Request::Boot { drive: drive.unwrap_or(0), images })
+}
+
+/// The images that the BOOT lines of `lines` name by their whole host
+/// paths, as the import of a DOSBox configuration writes them, each as the
+/// drive that BOOT puts it in.
+pub(crate) fn images_named(lines: &[String]) -> Vec<MountSpec> {
+    let of_line = |line: &String| {
+        let tokens = tokenize(line.trim().trim_start_matches('@')).ok()?;
+        let (verb, args) = tokens.split_first()?;
+        if !verb.eq_ignore_ascii_case("BOOT") {
+            return None;
+        }
+        let Ok(Request::Boot { drive, images }) = parse(args) else {
+            return None;
+        };
+        let whole = images.into_iter().map(PathBuf::from);
+        let mut whole = whole.filter(|path| path.is_absolute() && crate::hostfs::is_file(path));
+        let path = whole.next()?;
+        let opts = MountOptions {
+            more_images: whole.collect(),
+            ..MountOptions::default()
+        };
+        Some(MountSpec { drive, path, opts })
+    };
+    lines.iter().filter_map(of_line).collect()
 }
 
 fn parse_letter(text: &str) -> Result<u8, String> {

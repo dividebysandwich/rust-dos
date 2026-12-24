@@ -128,9 +128,12 @@ impl MainHost<'_, '_> {
         for warning in &prepared.warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
-        if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
-            games::overlay_drives(&mut prepared, id, &saves)?;
+        let games = self.saved.file.as_deref().and_then(|f| games_dir(Some(f)));
+        let saves = games.map(|games| games::saves_dir(&games));
+        if let Some(saves) = &saves {
+            games::overlay_drives(&mut prepared, id, saves)?;
         }
+        let saves = saves.map(|saves| saves.join(id));
         for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
             let warning =
                 format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
@@ -148,7 +151,9 @@ impl MainHost<'_, '_> {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        let failed = games::mount_profile_drives(self.cpu, &prepared.drives);
+        let kept = saves.filter(|_| prepared.saves_lock.is_some());
+        let failed = games::mount_profile_drives(self.cpu, &prepared.drives, kept);
+        self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
             // A drive that can't be set up ends the start, as a missing
             // path does above: the game would run without it. The rest

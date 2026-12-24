@@ -174,7 +174,8 @@ fn new_disks_boot_to_their_non_system_message() {
 
 /// COMMIT after a program has run writes the changes into the player's
 /// own image, and not into a system in an `os` folder, which other games
-/// use too. A system that is a folder is mounted read-only then.
+/// use too. A system that is a folder is read-only where no game runs
+/// whose saves could have the changes.
 #[test]
 fn commit_leaves_a_system_that_games_share() {
     let dir = scratch("commit");
@@ -193,8 +194,11 @@ fn commit_leaves_a_system_that_games_share() {
     command(&mut cpu, "MD E:\\NEW");
     cpu.guest_ran = true;
     let typed = |cpu: &mut Cpu, line: &str| {
-        cpu.pending_command = Some(line.to_string());
-        run(cpu, 200);
+        for key in line.bytes().chain([13]) {
+            cpu.bus.keyboard_buffer.push_back(key.into());
+            run(cpu, 20);
+        }
+        run(cpu, 500);
         screen(cpu)
     };
     let before = fs::read(dir.join("os/system.img")).unwrap();
@@ -206,5 +210,5 @@ fn commit_leaves_a_system_that_games_share() {
 
     typed(&mut cpu, "MOUNT F FILES");
     let system = cpu.bus.disk.drive_info(5);
-    assert!(system.is_none_or(|info| info.read_only), "{}", screen(&cpu));
+    assert!(system.is_some_and(|info| info.read_only), "{}", screen(&cpu));
 }

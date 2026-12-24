@@ -224,9 +224,14 @@ This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
 read-only stays so, however it is mounted again. With your whole C: as
 the emulated C:, all of it can be mounted.
 
+Where a game's changes are kept in its saves, so are those to a folder
+or an image of it that its batch file mounts by its path on your
+computer: in `mounts` there. Without such a place, a mount of a folder
+whose changes you keep apart with `-overlay` is read-only, and says so.
+
 The systems in your `os` folder are found by name. A game's changes to an
-image go to a file beside it, and a system that is a folder is read-only
-without `-overlay`. After a program has run, `COMMIT` doesn't write
+image go to a file beside it, and those to a system that is a folder to
+the game's saves. After a program has run, `COMMIT` doesn't write
 changes into these images, since your other games use them too: start
 Rust-DOS again and type `COMMIT` first.
 

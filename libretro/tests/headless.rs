@@ -943,10 +943,21 @@ fn a_configuration_beside_the_content_mounts_only_its_own_folder() {
     );
     fs::write(dir.join("game/rust-dos.conf"), conf).unwrap();
     start(&dir, &[]);
+    // A frontend set to look for system files beside the content.
+    let system = dir.join("game");
+    with(|fe| fe.system = CString::new(system.to_string_lossy().as_bytes()).unwrap());
     assert!(load(Some(&dir.join("game/MARKER.COM"))));
     run(180);
     assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
     stop();
-    assert!(dir.join("game/D.TXT").exists(), "its own folder is mounted");
-    assert!(!dir.join("game/E.TXT").exists());
+    assert!(made(&dir, "D.TXT"), "its own folder is mounted");
+    assert!(!made(&dir, "E.TXT"));
+}
+
+/// Whether a file called `name` is anywhere under `dir`.
+fn made(dir: &Path, name: &str) -> bool {
+    fs::read_dir(dir).unwrap().flatten().any(|entry| match entry.path().is_dir() {
+        true => made(&entry.path(), name),
+        false => entry.file_name() == name,
+    })
 }

@@ -380,6 +380,7 @@ impl Core {
                 if let Ok(mut prepared) = prepared {
                     rust_dos::games::set_saves_overlays(&mut prepared, id, &m.dirs.saves());
                     m.cpu.bus.disk.guard.give_drives(&prepared.drives);
+                    m.cpu.bus.disk.guard.give_drives(&prepared.boots);
                 }
             } else if let Err(e) = m.start_game(&profile.id, &profile.text, &profile.dir) {
                 m.warn(&e);
