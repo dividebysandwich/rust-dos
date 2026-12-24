@@ -557,6 +557,71 @@ fn save_written(bus: &mut Bus, s: usize, i: usize) -> bool {
     }
 }
 
+/// Write the pages of the section at `index` in the pool to its file, if
+/// it maps one it may write: those a view wrote, whose entries have the
+/// dirty bit. The bits are cleared once the pages are written, which
+/// leaves the TLB stale (`Win32::tlb_stale`).
+pub(crate) fn write_back(bus: &mut Bus, index: usize) {
+    /// How much goes in one call: DOS's count of the bytes it wrote has
+    /// 16 bits.
+    const RUN: usize = 0x8000;
+    let Some(Some(section)) = bus.win32.sections.get(index) else {
+        return;
+    };
+    let (Some((_, sft)), PAGE_READWRITE) = (section.file, section.protect) else {
+        return;
+    };
+    let viewers: Vec<&memory::Memory> = bus
+        .win32
+        .processes
+        .iter()
+        .filter(|p| section.viewed_by(p.id))
+        .map(|p| &p.memory)
+        .collect();
+    // The runs of pages to write: their offset in the file, their
+    // contents and the entries that say they were written.
+    let mut runs: Vec<(u32, Vec<u8>, Vec<usize>)> = Vec::new();
+    for (i, &phys) in section.pages.iter().enumerate() {
+        if phys == 0 {
+            continue;
+        }
+        let offset = i as u32 * PAGE;
+        let dirty: Vec<usize> = viewers
+            .iter()
+            .filter_map(|m| m.entry_at(bus, section.base + offset))
+            .filter(|&at| {
+                let entry = bus.read_32(at);
+                entry & !0xFFF == phys && entry & DIRTY != 0
+            })
+            .collect();
+        if dirty.is_empty() {
+            continue;
+        }
+        let mut page = vec![0; (section.size - offset).min(PAGE) as usize];
+        bus.read_into(phys as usize, &mut page);
+        match runs.last_mut() {
+            Some((at, data, entries))
+                if *at + data.len() as u32 == offset && data.len() < RUN =>
+            {
+                data.extend(page);
+                entries.extend(dirty);
+            }
+            _ => runs.push((offset, page, dirty)),
+        }
+    }
+    for (offset, data, entries) in runs {
+        bus.win32.paging.written_back += data.len().div_ceil(PAGE as usize) as u64;
+        if !write_file_at(bus, sft, offset, &data) {
+            continue;
+        }
+        for at in entries {
+            let entry = bus.read_32(at);
+            bus.write_32(at, entry & !DIRTY);
+            bus.win32.tlb_stale = true;
+        }
+    }
+}
+
 /// Write `data` at `offset` of DOS's open file `sft`, leaving its position
 /// as it was. Whether all of it was written.
 pub(crate) fn write_file_at(bus: &mut Bus, sft: u16, offset: u32, data: &[u8]) -> bool {

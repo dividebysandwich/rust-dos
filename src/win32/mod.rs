@@ -2798,6 +2798,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if pid == cpu.bus.win32.win16.pid {
         crate::win16::dos::free_pdbs(cpu);
     }
+    kernel32::process_ending(cpu, pid);
     let shown = shows_console(&cpu.bus.win32, &cpu.bus.win32.processes[index]);
     let process = cpu.bus.win32.processes.remove(index);
     if let Some(console) = process.console.0 {
