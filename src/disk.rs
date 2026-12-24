@@ -32,7 +32,7 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::{FilesOnDiscs, SavedDisc};
+pub(crate) use state::{FilesOnDiscs, HeldDisk, SavedDisc};
 use host_dir::{DirCount, HostDirCache, SearchKey};
 use identity::FileId;
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
@@ -1279,6 +1279,10 @@ pub struct DiskController {
     /// The drives that have another image than the state being loaded
     /// names, and that name (`check_image`).
     other_images: Vec<(u8, Option<PathBuf>)>,
+    /// The disk images in the drives before a load that failed, for the
+    /// load that goes back: a booted system's have journals of its writes.
+    /// Empty at any other time.
+    pub(crate) held_disks: Vec<HeldDisk>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1364,6 +1368,7 @@ impl DiskController {
             overlays_from_state: Vec::new(),
             floppies_from_state: Vec::new(),
             other_images: Vec::new(),
+            held_disks: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             listing_notes: RefCell::default(),

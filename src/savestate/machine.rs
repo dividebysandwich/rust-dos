@@ -66,6 +66,7 @@ fn write(cpu: &Cpu, w: &mut Writer) {
 /// tells.
 pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     let before = save(cpu);
+    let disks = cpu.bus.disk.disks_in_drives();
     let discs = cpu.bus.disk.files_on_discs();
     let loaded = load_sections(cpu, data);
     if loaded.is_err() {
@@ -76,6 +77,8 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.bus.disk.overlays_from_state.clear();
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
+        // The way back needs the disks that were open, with their journals.
+        cpu.bus.disk.held_disks = disks;
         cpu.bus.disk.held_discs = discs;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
@@ -373,6 +376,23 @@ mod tests {
         assert!(refused.contains("disk1.img") && refused.contains("disk2.img"), "{refused}");
         assert_eq!((on_host(&one), on_host(&two), sector(&other)), (1, 0xA3, 1));
         drop(other);
+
+        // Nor is a third disk that is where disk 2 was. The machine goes on
+        // with the disk it had in, and with what it wrote to it.
+        let three = dir.join("disk3.img");
+        std::fs::write(&three, booter(3)).unwrap();
+        let mut list = booted_from(&[&one, &three], opts());
+        write_sector(&list, 0xC1);
+        load_with_disks(&mut list, &state, &file).unwrap_err();
+        assert_eq!(list.bus.disk.images(UNIT_0).unwrap().1, 0);
+        assert_eq!((on_host(&one), on_host(&three), sector(&list)), (0xC1, 3, 0xC1));
+        // Loading goes on working.
+        let own = save(&list);
+        write_sector(&list, 0xC2);
+        load(&mut list, &own).unwrap();
+        assert_eq!(on_host(&one), 0xC1);
+        drop(list);
+        std::fs::write(&one, booter(1)).unwrap();
 
         // The images in the other order: disk 2 is found, and goes back.
         let mut turned = booted_from(&[&two, &one], opts());

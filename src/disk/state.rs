@@ -62,6 +62,13 @@ pub(crate) struct SavedDisc {
 
 crate::state_fields!(SavedDisc { sft, name, index, image });
 
+/// A disk image as it was open in a drive (`DiskController::held_disks`).
+pub(crate) struct HeldDisk {
+    drive: u8,
+    image: PathBuf,
+    storage: Storage,
+}
+
 /// Set in `SavedFile::refs` for a file a create call left to empty on its
 /// first use, which hasn't come: older states load with it clear.
 const EMPTY_ON_USE: u16 = 0x8000;
@@ -88,6 +95,7 @@ impl DiskController {
             // In a section of their own, before this one (bus/state.rs).
             floppies_from_state: _,
             other_images: _,
+            held_disks: _,
             shared_from_state: _,
             // In a section of their own, before this one (bus/state.rs).
             host_aliases: _,
@@ -282,11 +290,13 @@ impl DiskController {
         // machine from before mounts its drives where they were.
         let folders = std::mem::take(&mut self.folders_from_state);
         let overlays = std::mem::take(&mut self.overlays_from_state);
+        let held = std::mem::take(&mut self.held_disks);
         let mut current = 0u8;
         current.load(r)?;
         for drive in 0..LASTDRIVE {
             self.load_drive(drive, &folders, &overlays, r)?;
         }
+        self.put_back(&held);
         self.current_drive = if self.is_mounted(current) { current } else { DRIVE_C };
         self.restore_shared().map_err(StateError::Mismatch)?;
         // The aliases the state's host folders kept, before its files
@@ -369,6 +379,7 @@ impl DiskController {
                 self.load_drive(drive, &[], &[], r)?;
             }
         }
+        self.put_back(&held);
         if !r.is_empty() {
             self.load_checkpoints(LASTDRIVE..DRIVE_SLOTS, r)?;
         }
@@ -533,6 +544,38 @@ impl DiskController {
         d.current_dir = dir;
         d.media_changed = changed;
         Ok(())
+    }
+
+    /// The disks in the drives, for the load that goes back to this machine
+    /// after one that failed (`held_disks`).
+    pub(crate) fn disks_in_drives(&self) -> Vec<HeldDisk> {
+        let in_drive = |drive: u8| {
+            let d = self.drive(drive)?;
+            let storage = match &d.storage {
+                Storage::Fat(volume) => Storage::Fat(volume.clone()),
+                Storage::Raw(disk) => Storage::Raw(disk.clone()),
+                Storage::Host(_) | Storage::Tree { .. } => return None,
+            };
+            Some(HeldDisk { drive, image: d.shown(d.images.get(d.image)?.clone()), storage })
+        };
+        (0..DRIVE_SLOTS).filter_map(in_drive).collect()
+    }
+
+    /// Put the disks of `held` back in their drives, which a load that goes
+    /// back opened anew: only the machine's own have the journals that the
+    /// machine's state counts on.
+    fn put_back(&mut self, held: &[HeldDisk]) {
+        for HeldDisk { drive, image, storage } in held {
+            let Some(d) = self.drives[*drive as usize].as_mut() else {
+                continue;
+            };
+            let same = d.images.get(d.image).is_some_and(|now| d.shown(now.clone()) == *image);
+            match storage {
+                Storage::Fat(volume) if same => d.storage = Storage::Fat(volume.clone()),
+                Storage::Raw(disk) if same => d.storage = Storage::Raw(disk.clone()),
+                _ => {}
+            }
+        }
     }
 
     /// The hashes of the floppy images that a booted system writes to, as
