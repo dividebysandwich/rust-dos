@@ -532,6 +532,28 @@ mod tests {
         (note, own, with)
     }
 
+    /// Writing the almanac's settings into a profile allows none of the
+    /// drives outside its folder: neither one that was left out as it was
+    /// imported, nor one that nobody has looked at yet.
+    #[test]
+    fn a_profile_with_the_note_leaves_the_same_drives_out() {
+        let dir = crate::test_dir::path("almanac-note").join("outside");
+        let games = dir.join("games");
+        std::fs::create_dir_all(games.join("mine")).unwrap();
+        std::fs::create_dir_all(dir.join("CD")).unwrap();
+        let text = "[game]\nname=Mine\nsource=0123456789abcdef\n[drives]\nC=mine\n\
+                    #outside D=../CD\nE=../CD\n[autoexec]\nGAME\n";
+        let (note, own, with) = noted();
+        let changed = config::update_profile(text, &own, &with, &[], None);
+        let changed = note.into_profile(&changed);
+        assert!(changed.contains("cycles=12345"), "{changed}");
+        for text in [text, &changed] {
+            let game = crate::games::prepare("mine", &own, text, &games, None).unwrap();
+            let drives: Vec<u8> = game.drives.iter().map(|d| d.drive).collect();
+            assert_eq!(drives, [crate::disk::DRIVE_C], "{text}");
+        }
+    }
+
     /// The note is read as it was written, in a profile whose other lines
     /// stay, and a second one takes its place.
     #[test]

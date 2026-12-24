@@ -158,7 +158,9 @@ impl MainHost<'_, '_> {
     /// Write what `with` changes over `own`, and the note of the almanac,
     /// into the profile of the game that is about to start, as the file is
     /// now: the window can have changed it while the game waited. The game
-    /// plays with them also where the file can't be written.
+    /// plays with them also where the file can't be written. The drives
+    /// left out of the profile (`config::OUTSIDE`) stay so in either text,
+    /// and `start_game` looks for others in it.
     pub(crate) fn keep_in_profile(
         &self,
         launch: &mut Launch,
@@ -167,12 +169,18 @@ impl MainHost<'_, '_> {
         note: &rust_dos::almanac_note::Note,
     ) -> Result<(), String> {
         let home = rust_dos::hostdirs::home_dir();
-        if let Ok((text, _)) = self.game_profile(&launch.id) {
-            launch.text = text;
-        }
+        let path = launch.dir.join(format!("{}.conf", launch.id));
+        let file = match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                launch.text = text;
+                Ok(())
+            }
+            Err(e) => Err(format!("cannot read {}: {}", path.display(), e)),
+        };
         let text = config::update_profile(&launch.text, own, with, &[], home.as_deref());
         launch.text = note.into_profile(&text);
-        let path = launch.dir.join(format!("{}.conf", launch.id));
+        // A profile that is gone isn't made again.
+        file?;
         config::replace_file(&path, launch.text.as_bytes())
     }
 
