@@ -853,15 +853,16 @@ pub struct Shell {
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {
+    // Only for the line that waited: a program that has the almanac's
+    // settings now runs with `auto` off, and its next start asks again.
+    let cleared = cpu.almanac.cleared.take();
     if !cpu.almanac.auto || cpu.secondary.is_some() || !cpu.process_stack.is_empty() {
         return false;
     }
     let Some(path) = crate::exec::find_program(cpu, command) else {
         return false;
     };
-    if path.to_ascii_uppercase().ends_with(".BAT")
-        || cpu.almanac.cleared.take().is_some_and(|p| p == path)
-    {
+    if path.to_ascii_uppercase().ends_with(".BAT") || cleared.is_some_and(|p| p == path) {
         return false;
     }
     let until = cpu.bus.clock.now_ticks() + WAIT_TICKS;
