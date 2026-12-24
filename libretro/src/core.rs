@@ -358,7 +358,13 @@ impl Core {
             StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
         ];
         if plan.profile.is_none() {
-            commands.push(StartupItem::Lines(plan.commands.clone()));
+            let mut lines = plan.commands.clone();
+            if let Some(name) = &plan.program {
+                let disk = &m.cpu.bus.disk;
+                let drive = rust_dos::disk::DRIVE_C;
+                lines.extend(rust_dos::launch::program_commands(disk, drive, name));
+            }
+            commands.push(StartupItem::Lines(lines));
         }
         m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
         m.cpu.start_dos();

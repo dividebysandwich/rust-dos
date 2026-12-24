@@ -145,6 +145,8 @@ pub struct Plan {
     pub profile: Option<Profile>,
     /// Commands for the prompt after the startup commands.
     pub commands: Vec<String>,
+    /// The program in C:'s root to start after them, by its host name.
+    pub program: Option<String>,
     /// The drive whose disks the frontend's disk control changes.
     pub disk_drive: Option<u8>,
     /// What happened, for the log.
@@ -388,7 +390,7 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
                 });
             }
             let name = program.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-            plan.commands.extend(["C:".to_string(), "CD \\".to_string(), name]);
+            plan.program = Some(name);
         }
         DropAction::Package(package) => packaged(dirs, &package, None, &mut plan)?,
         DropAction::Disc(image) | DropAction::Floppy(image) | DropAction::HardDisk(image) => {
@@ -458,7 +460,8 @@ mod tests {
         fs::write(dir.join("game/rust-dos.conf"), "[emulator]\ncycles=5000\n[autoexec]\nGAME\n").unwrap();
         let plan = plan(Some(&dir.join("game/GAME.EXE")), &dirs, false, None).unwrap();
         assert_eq!(plan.c_root, dir.join("game"));
-        assert_eq!(plan.commands, ["C:", "CD \\", "GAME.EXE"]);
+        assert!(plan.commands.is_empty(), "{:?}", plan.commands);
+        assert_eq!(plan.program.as_deref(), Some("GAME.EXE"));
         assert!(plan.profile.is_none());
         let overlay = plan.overlay.unwrap();
         assert!(!has_autoexec(&overlay.text));
