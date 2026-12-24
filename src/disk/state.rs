@@ -560,7 +560,7 @@ impl DiskController {
                     let disk = self.bios_image(drive);
                     let over = disk.is_some_and(|disk| disk.delta_path().is_some());
                     let ours = self.drive(drive).and_then(|d| d.mount.as_ref());
-                    let ours = ours.filter(|_| whole != over);
+                    let ours = ours.filter(|_| whole != over && !theirs.opts.read_only);
                     ours.and_then(|ours| {
                         places().find(|&at| same_mounted(ours, at, theirs, image))
                     })
@@ -663,7 +663,9 @@ impl DiskController {
             // while it is, this is another one, maybe the clean copy of it.
             let gone = kept.filter(|kept| !crate::hostfs::exists(&kept.written));
             let mounted = gone.and_then(|kept| kept.hash.as_deref());
-            let moved = gone.is_some() && disk.is_delta_of(saved);
+            // A write-protected disk's state is of no file.
+            let moved = gone.is_some_and(|kept| !kept.written.as_os_str().is_empty())
+                && disk.is_delta_of(saved);
             if !moved && !disk.is_copy_of(saved, mounted) {
                 let here = self.drive(drive).and_then(|d| self.image_files(drive, d.image));
                 let here = here.map_or_else(|| disk.path().to_path_buf(), |(_, written)| written);

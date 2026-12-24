@@ -5503,17 +5503,21 @@ back:
 
 What the state has of a disk goes back only into the file that its system
 wrote to: the image, or the delta file, by its path. So a state of one game
-never replaces the changes of another over the same Windows image, or
+doesn't replace the changes of another over the same Windows image, or
 another floppy. If the drive writes to another file, the load is refused
 before anything is written, and the message names both files. A few others
-are taken, since nothing is lost by it:
+are taken:
 
-- a delta file without changes: to load a state into a copy of its image,
-  mount the copy with `-overlay` and a new folder;
+- a delta file without changes: to load a state into a copy of its image, or
+  without touching what you have, mount the image with `-overlay` and a new
+  folder. Once the system has written there, the state needs another new
+  folder;
 - the same delta file at another place, as when you move or rename the
-  folder with your games, if it isn't at the old place any more. Each delta
-  file has a number of its own for that, which states of older versions
-  don't have;
+  folder with your games, if there is none at the old place any more. Each
+  delta file has a number of its own for that, which states of older
+  versions don't have. A copy of the folder has the same number: if you play
+  on in a copy, and rename or delete the first folder, a state of the first
+  replaces what the copy has, as an older state of the same game would;
 - an image with the same contents as the state's copy, and a floppy with
   those that the image had when it was mounted for the run that saved the
   state, if that image isn't at its old place any more. So a game that you

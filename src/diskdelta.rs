@@ -453,23 +453,30 @@ impl Delta {
     }
 
     /// Give the delta file its number (`TAG`), if it has none and there is
-    /// room: nothing else in the file changes. Without one, only its path
-    /// tells whose snapshots are of it.
+    /// room: nothing else in the file changes. One that isn't made yet gets
+    /// it with its header. Without one, only its path tells whose snapshots
+    /// are of it.
     fn give_number(&self) {
-        let file = self.file.borrow();
-        let Some(file) = file.as_ref().filter(|_| self.writable && self.tag.get() == [0; 16])
-        else {
+        if !self.writable || self.tag.get() != [0; 16] {
             return;
-        };
-        let mut path = [0u8; 2];
-        let mut tag = [0u8; 16];
-        if read_exact_at(file, BASE_PATH as u64, &mut path).is_ok()
-            && BASE_PATH + 2 + u16::from_le_bytes(path) as usize <= TAG
-            && getrandom::fill(&mut tag).is_ok()
-            && write_all_at(file, TAG as u64, &tag).is_ok()
-        {
-            self.tag.set(tag);
         }
+        let mut tag = [0u8; 16];
+        if getrandom::fill(&mut tag).is_err() {
+            return;
+        }
+        if let Some(file) = self.file.borrow().as_ref() {
+            let mut path = [0u8; 2];
+            if let Some(given) = tag_of(file) {
+                // By another run since.
+                tag = given;
+            } else if read_exact_at(file, BASE_PATH as u64, &mut path).is_err()
+                || BASE_PATH + 2 + u16::from_le_bytes(path) as usize > TAG
+                || write_all_at(file, TAG as u64, &tag).is_err()
+            {
+                return;
+            }
+        }
+        self.tag.set(tag);
     }
 
     /// Whether the delta file at `path` (one `snapshot_to` wrote) is of
@@ -793,6 +800,15 @@ mod tests {
         assert!(!open(&two).is_of(&snapshot));
         open(&two).restore(&snapshot).unwrap();
         assert!(!open(&two).is_of(&snapshot));
+
+        // One that isn't made yet gets its number with its first write.
+        let new = dir.join("new.rdelta");
+        let delta = open(&new);
+        delta.snapshot_to(&snapshot).unwrap();
+        assert!(!new.exists());
+        delta.write_at(0, &[0xBB; 512]).unwrap();
+        drop(delta);
+        assert!(open(&new).is_of(&snapshot));
 
         // One that another run made since isn't empty.
         let late = open(&dir.join("late.rdelta"));

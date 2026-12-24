@@ -538,6 +538,25 @@ mod tests {
         load_with_disks(&mut cpu, &state, &file).unwrap_err();
         assert_eq!(sector(&cpu), 0xD1);
         drop(cpu);
+
+        // Nor in its delta file, which has a number from a state before.
+        let boot = |read_only| {
+            let overlay = Some(dir.join("saves"));
+            booted_from(&[&image], crate::disk::MountOptions { overlay, ..opts(read_only) })
+        };
+        let first = boot(false);
+        write_sector(&first, 0xD2);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let first = boot(true);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        write_sector(&boot(false), 0xD3);
+        let mut cpu = boot(false);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert_eq!(sector(&cpu), 0xD3);
+        drop(cpu);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
