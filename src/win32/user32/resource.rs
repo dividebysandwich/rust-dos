@@ -2005,6 +2005,11 @@ const TASK_RESOURCE: u16 = 18;
 
 /// TranslateAcceleratorA(hwnd, table, msg): whether a key of the message
 /// is in the table, which sends the window its WM_COMMAND.
+///
+/// A key for the help viewer's windows is none of the program's: the
+/// viewer is another process on Windows, whose messages never come to the
+/// program's loop. Here they do, and Alt+F4 in the help would close the
+/// program where its table has that key (#5262).
 pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, handle, at) = (args[0], args[1], args[2]);
     let Some(table) = accel_table(cpu, handle) else {
@@ -2025,7 +2030,11 @@ pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CHAR | WM_SYSCHAR => false,
         _ => return Some(0),
     };
-    let input = &user(cpu).input;
+    let state = user(cpu);
+    if super::winhelp::is_viewer_window(state, state.top_level(m[0])) {
+        return Some(0);
+    }
+    let input = &state.input;
     let down = |vk: usize| input.keys.get(vk).is_some_and(|&k| k & 0x80 != 0);
     let (shift, ctrl, alt) = (down(0x10), down(0x11), down(0x12));
     let found = table.iter().find(|a| {
