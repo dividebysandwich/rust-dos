@@ -22,6 +22,7 @@ mod comctl32;
 mod comdlg32;
 pub(crate) use comdlg32::set_extended_error as set_comdlg_error;
 pub(crate) mod convert;
+mod ctl3d32;
 mod d3d8;
 mod d3d9;
 mod d3drm;
@@ -546,6 +547,8 @@ pub struct Process {
     msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
     /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
     shdocvw: crate::savestate::Since<{ shdocvw::SAVED }, shdocvw::State>,
+    /// What it set up with CTL3D32.DLL.
+    ctl3d: crate::savestate::Since<{ ctl3d32::SAVED }, ctl3d32::State>,
     /// Its open INF files and file queues (setupapi.rs).
     setupapi: crate::savestate::Since<{ setupapi::SAVED }, setupapi::State>,
     /// The game fix whose code a copy protection decrypts after the program
@@ -3247,6 +3250,7 @@ crate::state_fields!(Process {
     d3drm,
     msxml,
     shdocvw,
+    ctl3d,
     setupapi,
     console,
     console_initialized,

@@ -1726,7 +1726,12 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// one has only a few of the functions: IPHLPAPI.DLL, and URLMON.DLL,
 /// which setups of Internet Explorer and DirectX Media bring.
 pub(super) fn supplied_wins(file: &str) -> bool {
-    [super::iphlpapi::DLL.name, super::urlmon::DLL.name].contains(&file)
+    [
+        super::iphlpapi::DLL.name,
+        super::urlmon::DLL.name,
+        super::ctl3d32::DLL.name,
+    ]
+    .contains(&file)
 }
 
 /// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
@@ -1748,7 +1753,8 @@ pub(super) fn supplied_wins(file: &str) -> bool {
 /// SE's system directory; that Windows 95 lacks it wasn't probed
 /// (#4854). So is STREAMCI.DLL, Windows 98's streaming class installer
 /// (streamci.rs); whether Windows 95 has it wasn't probed either.
-/// URLMON.DLL comes with Internet Explorer, as WININET.DLL does.
+/// URLMON.DLL comes with Internet Explorer, as WININET.DLL does, and
+/// whether Windows 95 has CTL3D32.DLL wasn't probed.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1764,6 +1770,7 @@ fn from_windows_98(file: &str) -> bool {
         "MSVCIRT.DLL",
         super::streamci::DLL.name,
         super::urlmon::DLL.name,
+        super::ctl3d32::DLL.name,
     ]
     .contains(&file)
 }

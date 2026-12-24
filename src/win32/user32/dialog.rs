@@ -1023,10 +1023,21 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let sans = face.eq_ignore_ascii_case(b"Helv")
         || face.eq_ignore_ascii_case(b"MS Shell Dlg")
         || face.eq_ignore_ascii_case(b"MS Sans Serif");
-    if sans && !win3 && h.point == 8 {
+    // The Japanese Windows' GUI font is MS UI Gothic, and these are MS Sans
+    // Serif there too. The character set of an extended template changes
+    // nothing: each face comes in its own, as DEFAULT_CHARSET gives it
+    // (fixtures/probe-japanese-faces).
+    let japanese = nls::current(cpu).charset == nls::SHIFTJIS_CHARSET;
+    if sans && !win3 && h.point == 8 && !japanese {
         return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
     }
-    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
+    let own = matches!(
+        h.charset,
+        nls::ANSI_CHARSET | nls::DEFAULT_CHARSET | nls::SHIFTJIS_CHARSET
+    );
+    let charset = if japanese && (sans || own) {
+        nls::DEFAULT_CHARSET
+    } else if sans || h.charset == nls::DEFAULT_CHARSET {
         nls::current(cpu).charset
     } else {
         h.charset
@@ -1040,6 +1051,9 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
         if !gdi32::font::keeps_face(cpu, &log) {
             return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
         }
+    }
+    if japanese {
+        log[23] = gdi32::font::realize_log(cpu, &log).charset;
     }
     gdi32::font::new_font(cpu, log)
 }
@@ -1626,6 +1640,10 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let hwnd = t.var(V_HWND);
             if t.var(C_PROC) == 0 && !msgbox {
                 return goto(114);
+            }
+            // A message box has DS_3DLOOK on Windows, so the DLL leaves it alone.
+            if !msgbox {
+                crate::win32::ctl3d32::dialog_made(cpu, hwnd);
             }
             let focus = if t.var(C_STYLE) & DS_CONTROL != 0 {
                 0
