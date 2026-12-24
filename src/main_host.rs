@@ -336,7 +336,7 @@ impl MainHost<'_, '_> {
             NextDisc::Changed(lines) => lines,
             NextDisc::Choose(drive) => return (Vec::new(), Some(drive)),
             NextDisc::Nothing => {
-                return (vec!["No drive has a disc image to change".to_string()], None);
+                return (vec![self.cpu.bus.no_disc_text()], None);
             }
         };
         for line in &lines {
@@ -373,7 +373,8 @@ impl MainHost<'_, '_> {
             return Vec::new();
         }
         let key = self.swap_key();
-        self.disc_notices.went_in(&mut self.cpu.bus, key.as_deref())
+        let within = self.game_folder();
+        self.disc_notices.went_in(&mut self.cpu.bus, key.as_deref(), within.as_deref())
     }
 
     fn swap_key(&self) -> Option<String> {

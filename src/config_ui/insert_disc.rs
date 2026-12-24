@@ -4,8 +4,8 @@
 //! (disc_sets.rs), and the last row picks another file.
 
 use super::draw::{self, Grid};
-use super::{ConfigUi, Hit, Host, Pick, Target, UiKey, fit};
-use crate::disc_sets;
+use super::{ConfigUi, Hit, Host, Pick, Target, UiKey};
+use crate::{disc_names, disc_sets};
 use crate::disk::{DriveInfo, DriveKind};
 use std::path::{Path, PathBuf};
 
@@ -49,6 +49,20 @@ impl InsertDisc {
         self.row = 0;
     }
 
+    /// The image in the drive and those listed.
+    fn all(&self) -> Vec<PathBuf> {
+        let mut all = vec![self.current().to_path_buf()];
+        all.extend(self.images.iter().cloned());
+        all
+    }
+
+    /// The window's title.
+    pub(super) fn title(&self) -> String {
+        let info = &self.drives[self.at];
+        let what = if info.kind == DriveKind::CdRom { "disc" } else { "disk" };
+        format!(" Insert a {} in {} ", what, info.name())
+    }
+
     /// The images and "Pick another file...".
     fn rows(&self) -> usize {
         self.images.len() + 1
@@ -79,7 +93,7 @@ impl ConfigUi {
     }
 
     pub(super) fn insert_disc_key(&mut self, key: UiKey, host: &mut dyn Host) {
-        let visible = self.visible.saturating_sub(4).max(1);
+        let visible = self.visible.max(1);
         let Some(insert) = &mut self.insert_disc else { return };
         match key {
             UiKey::Esc => self.close(),
@@ -109,48 +123,44 @@ impl ConfigUi {
         }
     }
 
+    /// The disc in the drive, in the place of the tabs, with the arrows to
+    /// the other drives.
+    pub(super) fn draw_disc_now(&mut self, g: &mut Grid, row: usize) {
+        let Some(insert) = &self.insert_disc else { return };
+        let mut col = 2;
+        if insert.has_drives() {
+            for (char, key) in [(0x11, UiKey::Left), (0x10, UiKey::Right)] {
+                g.char(col, row, char, draw::KEY);
+                self.hits.push(Hit { row, col, width: 1, target: Target::Key(key) });
+                col += 2;
+            }
+        }
+        let col = g.text(col, row, "In it now: ", draw::DIM);
+        let room = g.cols.saturating_sub(col + 2);
+        let name = disc_names::in_list(insert.current(), &insert.all(), room);
+        g.text_to(col, row, &name, draw::DIM, g.cols - 2);
+    }
+
     pub(super) fn draw_insert_disc(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
         let Some(insert) = &self.insert_disc else { return };
         let cols = g.cols;
-        let top = content.start;
-        let info = &insert.drives[insert.at];
-        let what = if info.kind == DriveKind::CdRom { "disc" } else { "disk" };
-        let end = g.text(3, top, &format!("Insert a {} in {}", what, info.name()), draw::BRIGHT);
-        let mut hits = Vec::new();
-        if insert.has_drives() {
-            g.char(end + 2, top, 0x11, draw::KEY);
-            hits.push(Hit { row: top, col: end + 2, width: 1, target: Target::Key(UiKey::Left) });
-            g.char(end + 4, top, 0x10, draw::KEY);
-            hits.push(Hit { row: top, col: end + 4, width: 1, target: Target::Key(UiKey::Right) });
-        }
-        let name = |path: &Path| {
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        };
-        let now = format!("In it now: {}", name(insert.current()));
-        g.text_to(3, top + 1, &fit(&now, cols - 6), draw::DIM, cols - 3);
-
-        let first_row = top + 3;
-        let shown = content.end.saturating_sub(first_row).max(1);
+        let shown = content.len().max(1);
         let scroll = (insert.row + 1).saturating_sub(shown);
+        let all = insert.all();
+        let mut hits = Vec::new();
         for i in scroll..insert.rows().min(scroll + shown) {
-            let row = first_row + i - scroll;
+            let row = content.start + i - scroll;
             if i == insert.row {
                 g.background(1, row, cols - 2, draw::SELECT);
             }
             hits.push(Hit { row, col: 1, width: cols - 2, target: Target::Row(i) });
             match insert.images.get(i) {
                 Some(image) => {
-                    // Discs of one name in folders of their own.
-                    let twice = insert.images.iter().filter(|p| name(p) == name(image)).count() > 1;
-                    let folder = image.parent().map(name).filter(|_| twice);
-                    let text = match folder {
-                        Some(folder) => format!("{}  [{}]", name(image), folder),
-                        None => name(image),
-                    };
-                    g.text_to(5, row, &fit(&text, cols - 8), draw::BRIGHT, cols - 3);
+                    let name = disc_names::in_list(image, &all, cols - 4);
+                    g.text_to(2, row, &name, draw::BRIGHT, cols - 2);
                 }
                 None => {
-                    g.text(5, row, "Pick another file...", draw::KEY);
+                    g.text(2, row, "Pick another file...", draw::KEY);
                 }
             }
         }

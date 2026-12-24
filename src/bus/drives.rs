@@ -510,7 +510,18 @@ impl Bus {
         let _ = self.disk.set_images(drive, &list);
     }
 
-    /// Which disc is in `drive`, for the player ("D: disc 1 of 2, NAME"),
+    /// Why `next_disc` changed nothing (`NextDisc::Nothing`).
+    pub fn no_disc_text(&self) -> String {
+        match self.disk.drives_of_kind(DriveKind::CdRom).first() {
+            Some(&drive) => format!(
+                "{} is a folder or a real drive, and Ctrl+F4 only changes images",
+                crate::disk::drive_name(drive)
+            ),
+            None => "There is no CD or floppy image to change".to_string(),
+        }
+    }
+
+    /// Which disc is in `drive`, for the player ("D: NAME, disc 1 of 2"),
     /// and whether it has others to change to, counting those of its set
     /// that `next_disc` would add.
     pub fn disc_text(&self, drive: u8) -> (String, bool) {
@@ -523,15 +534,19 @@ impl Bus {
             1 => disc_sets::set_beside(&image, kind),
             _ => Vec::new(),
         };
-        let (at, count) = match set.iter().position(|i| *i == image) {
-            Some(at) => (at, set.len()),
-            None => (at, images.len()),
+        let (at, images) = match set.iter().position(|i| *i == image) {
+            Some(at) => (at, &set[..]),
+            None => (at, images),
         };
-        let name = image.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let count = images.len();
+        let name = crate::disc_names::in_message(&image, images, count > 1);
         let disc = if kind == DriveKind::CdRom { "disc" } else { "disk" };
         match count {
             1 => (format!("{} {}", letter, name), false),
-            _ => (format!("{} {} {} of {}, {}", letter, disc, at + 1, count, name), true),
+            _ => {
+                let name = if name.is_empty() { name } else { name + ", " };
+                (format!("{} {}{} {} of {}", letter, name, disc, at + 1, count), true)
+            }
         }
     }
 

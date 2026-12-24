@@ -83,6 +83,13 @@ fn numbered(name: &str) -> Option<Numbered> {
     Some(Numbered { rest, number, worded: false })
 }
 
+/// Whether all of `name` is a disc's number, such as "Disc 2" or "disk2".
+pub fn only_number(name: &str) -> bool {
+    let end = numbered(name).filter(|n| n.worded).map(|n| n.rest.0.chars().count());
+    let rest: String = name.chars().skip(end.unwrap_or(0)).collect();
+    end.is_some() && (rest.chars().count() == 1 || rest.chars().all(|c| c.is_ascii_digit()))
+}
+
 fn stem(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -246,6 +253,15 @@ pub fn choices(image: &Path, kind: DriveKind, within: Option<&Path>) -> Vec<Path
     found
 }
 
+/// The images of `choices` that are clearly discs of the same game as
+/// `image`: those with its title.
+pub fn same_game(image: &Path, kind: DriveKind, within: Option<&Path>) -> Vec<PathBuf> {
+    let title_here = title(&stem(image));
+    let mut found = choices(image, kind, within);
+    found.retain(|p| !title_here.is_empty() && title(&stem(p)) == title_here);
+    found
+}
+
 /// A game's title in the name of its disc: up to the first bracket, and
 /// without the disc's number.
 fn title(name: &str) -> String {
@@ -300,8 +316,14 @@ impl Notices {
 
     /// The messages for the drives that got a disc otherwise since the last
     /// call, such as at a game's start: one for each disc that has others
-    /// to change to, and none for a player who changed one already.
-    pub fn went_in(&mut self, bus: &mut Bus, key: Option<&str>) -> Vec<String> {
+    /// to change to, or others of the same game to pick from, and none for
+    /// a player who changed one already. `within` is as `choices` has it.
+    pub fn went_in(
+        &mut self,
+        bus: &mut Bus,
+        key: Option<&str>,
+        within: Option<&Path>,
+    ) -> Vec<String> {
         let drives = std::mem::take(&mut bus.disks_in);
         let Some(key) = key.filter(|_| drives != 0 && !self.changed) else {
             return Vec::new();
@@ -312,9 +334,18 @@ impl Notices {
             let Some(image) = image.filter(|image| !self.told.contains(image)) else {
                 continue;
             };
+            let kind = kind(bus, drive);
             let (text, others) = bus.disc_text(drive);
             if others {
-                messages.push(with_key(text, key, kind(bus, drive), false));
+                messages.push(with_key(text, key, kind, false));
+                self.told.push(image);
+                continue;
+            }
+            let others = same_game(&image, kind, within);
+            if !others.is_empty() {
+                let name = crate::disc_names::in_message(&image, &others, false);
+                let text = format!("{} {}", crate::disk::drive_name(drive), name);
+                messages.push(with_key(text, key, kind, true));
                 self.told.push(image);
             }
         }
@@ -457,20 +488,20 @@ mod tests {
         let mounted = asked(&bus);
         let mut notices = Notices::default();
         let key = Some("Ctrl+F4");
-        let start = "D: disc 1 of 3, Game (Disc 1).iso. Ctrl+F4 changes discs";
-        assert_eq!(notices.went_in(&mut bus, key), [start]);
+        let start = "D: disc 1 of 3. Ctrl+F4 changes discs";
+        assert_eq!(notices.went_in(&mut bus, key, None), [start]);
         for wanted in [2, 3, 1] {
             assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
-            let text = format!("D: disc {wanted} of 3, Game (Disc {wanted}).iso");
+            let text = format!("D: disc {wanted} of 3");
             assert_eq!(bus.disc_text(3), (text, true));
             assert_eq!(asked(&bus).path, mounted.path);
             assert_eq!(asked(&bus).opts.more_images, mounted.opts.more_images);
         }
         let first = notices.changed(&mut bus, 3, key, None);
         assert_eq!(first, start);
-        assert_eq!(notices.changed(&mut bus, 3, key, None), "D: disc 1 of 3, Game (Disc 1).iso");
+        assert_eq!(notices.changed(&mut bus, 3, key, None), "D: disc 1 of 3");
         bus.mount_drive(3, &discs[1], mounted.opts, true).unwrap();
-        assert!(notices.went_in(&mut bus, key).is_empty());
+        assert!(notices.went_in(&mut bus, key, None).is_empty());
     }
 
     /// Discs without numbers are picked, and then changed back with
@@ -480,18 +511,46 @@ mod tests {
         let (mut bus, discs) = with_discs("picked", &["Game (Play CD).iso", "Game (Tactics CD).iso"]);
         assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
         let tactics = bus.insert_disc(3, &discs[1]).unwrap();
-        assert_eq!(tactics, "D: disc 2 of 2, Game (Tactics CD).iso");
+        assert_eq!(tactics, "D: Tactics CD, disc 2 of 2");
         assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
-        assert_eq!(bus.disc_text(3).0, "D: disc 1 of 2, Game (Play CD).iso");
+        assert_eq!(bus.disc_text(3).0, "D: Play CD, disc 1 of 2");
         std::fs::copy(&discs[0], discs[0].with_file_name("Game (Extras).iso")).unwrap();
         let told = Notices::default().changed(&mut bus, 3, Some("Ctrl+F4"), None);
-        assert_eq!(told, "D: disc 1 of 2, Game (Play CD).iso. Ctrl+F4 chooses a disc");
+        assert_eq!(told, "D: Play CD, disc 1 of 2. Ctrl+F4 chooses a disc");
         assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
 
         // A file that is no disc stays out, and the disc stays in.
         let broken = discs[0].with_file_name("broken.iso");
         std::fs::write(&broken, b"no disc").unwrap();
         assert!(bus.insert_disc(3, &broken).is_err());
-        assert_eq!(bus.disc_text(3).0, "D: disc 1 of 2, Game (Play CD).iso");
+        assert_eq!(bus.disc_text(3).0, "D: Play CD, disc 1 of 2");
+    }
+
+    /// The message at a game's start says that Ctrl+F4 chooses a disc if
+    /// other images have the game's title, and nothing for the only disc of
+    /// a game in a folder of others.
+    #[test]
+    fn the_start_tells_of_other_discs_of_the_same_game() {
+        let key = Some("Ctrl+F4");
+        let names = ["Game (Play CD).iso", "Game (Tactics CD).iso", "Other.iso"];
+        let (mut bus, _) = with_discs("start", &names);
+        let told = Notices::default().went_in(&mut bus, key, None);
+        assert_eq!(told, ["D: Play CD. Ctrl+F4 chooses a disc"]);
+        let (mut bus, _) = with_discs("start_alone", &["Game.iso", "Other.iso", "Game 2.iso"]);
+        assert!(Notices::default().went_in(&mut bus, key, None).is_empty());
+    }
+
+    /// Without a disc image that could be changed, Ctrl+F4 says so.
+    #[test]
+    fn ctrl_f4_says_when_there_is_no_disc_to_change() {
+        let (mut bus, _) = with_discs("folder", &["c/A.TXT"]);
+        assert_eq!(bus.next_disc(None), NextDisc::Nothing);
+        assert_eq!(bus.no_disc_text(), "There is no CD or floppy image to change");
+        let folder = std::path::absolute("target/test_disc_sets/folder/c").unwrap();
+        let opts = crate::disk::MountOptions { kind: DriveKind::CdRom, ..Default::default() };
+        bus.mount_drive(3, &folder, opts, true).unwrap();
+        assert_eq!(bus.next_disc(None), NextDisc::Nothing);
+        let text = "D: is a folder or a real drive, and Ctrl+F4 only changes images";
+        assert_eq!(bus.no_disc_text(), text);
     }
 }

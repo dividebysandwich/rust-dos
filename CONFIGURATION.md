@@ -5202,8 +5202,9 @@ them without reading anything, which passes simple presence checks.
 ### Changing discs
 
 **Ctrl+F4** changes the CD or floppy in a drive while a program runs. A
-message says which one is in ("D: disc 2 of 3"). Which disc it puts in
-depends on the drive:
+message says which one is in, as in "D: disc 2 of 3" or "D: Tactics CD,
+disc 2 of 2". When a game starts from a disc that has others, a message
+names the key once. Which disc Ctrl+F4 puts in depends on the drive:
 
 - **The disc is one of a set.** Images in one folder whose names differ
   only in the disc's number, such as `Game (Disc 1).cue` and
