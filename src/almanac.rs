@@ -22,7 +22,7 @@
 //! `rust-dos report` (main_report.rs) sends a report from the command
 //! line: the settings rust-dos would start with, for a program's file.
 
-use crate::config::{self, Settings};
+use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
 use crate::launch::Launch;
 use serde::{Deserialize, Serialize};
@@ -648,24 +648,67 @@ pub fn with_drives_pregap<'a>(
     settings
 }
 
+/// The settings of `KEYS` that `settings`, a recommendation's, name.
+pub fn keys_of(settings: &[&Setting]) -> Vec<SettingKey> {
+    let names = |s: &Setting, section: &str, key: &str| {
+        s.section.eq_ignore_ascii_case(section)
+            && config::renamed(&s.section, &s.key).eq_ignore_ascii_case(key)
+    };
+    KEYS.into_iter()
+        .filter(|&(section, key)| settings.iter().any(|&s| names(s, section, key)))
+        .collect()
+}
+
 /// A program playing with the almanac's settings: what the user's own are,
 /// which come back once it has ended, and what it started with.
 #[derive(Clone, Debug)]
 pub struct Run {
     pub own: Settings,
-    pub with: Settings,
+    with: Settings,
+    /// The settings the user set since then. Comparing with `with` misses
+    /// one set to the almanac's value, and the half of a row that has it
+    /// already: a Voodoo Graphics' 12 MB, picked over the almanac's 4 MB,
+    /// would go to the user's own Voodoo2.
+    chosen: Vec<SettingKey>,
 }
 
 impl Run {
+    pub fn new(own: Settings, with: Settings) -> Self {
+        Self {
+            own,
+            with,
+            chosen: Vec::new(),
+        }
+    }
+
+    /// The user set the settings `keys`, which saving writes whatever
+    /// their value.
+    pub fn choose(&mut self, keys: &[SettingKey]) {
+        self.chosen.extend_from_slice(keys);
+    }
+
     /// What saving the settings `now` writes: the user's own, with what the
     /// user has changed since the program started. The almanac's stay out
     /// of the configuration file (#5226).
     pub fn to_save(&self, now: &Settings, home: Option<&Path>) -> Settings {
-        let changed = config::changed_keys(&self.with, now, home);
-        if changed.is_empty() {
+        let mut keys = config::changed_keys(&self.with, now, home);
+        keys.extend_from_slice(&self.chosen);
+        if keys.is_empty() {
             return self.own.clone();
         }
-        config::with_keys_of(&self.own, now, &changed, home)
+        let saved = |own: &Settings| config::with_keys_of(own, now, &keys, home);
+        let new = saved(&self.own);
+        // A ToadForce picked beside the almanac's Pentium III would get the
+        // user's own 486, which its games don't run on. That makes way for
+        // the card's default, as when the window changes the card.
+        let picked = keys.contains(&("emulator", "cpu"));
+        if new.cpu_below_card() && !picked && !self.own.cpu_below_card() {
+            return saved(&Settings {
+                cpu: None,
+                ..self.own.clone()
+            });
+        }
+        new
     }
 
     /// The settings `now` were saved: the user has them after the program
@@ -673,6 +716,7 @@ impl Run {
     pub fn saved(&mut self, now: &Settings, home: Option<&Path>) {
         self.own = self.to_save(now, home);
         self.with = now.clone();
+        self.chosen.clear();
     }
 }
 
@@ -1842,10 +1886,7 @@ mod tests {
         let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
         let own = of("[emulator]\ncpu=486\ncycles=8000\n[sound]\nsbtype=sb16\n");
         let with = of("[emulator]\ncpu=386\ncycles=12345\n[sound]\nsbtype=sbpro2\n");
-        let mut run = Run {
-            own: own.clone(),
-            with: with.clone(),
-        };
+        let mut run = Run::new(own.clone(), with.clone());
         assert!(run.to_save(&with, None) == own, "nothing changed");
 
         // The user picks another speed in the window: that alone is saved.
@@ -1855,6 +1896,46 @@ mod tests {
         run.saved(&now, None);
         assert!(run.own == expected, "it stays after the program");
         assert!(run.to_save(&now, None) == expected, "saved again");
+    }
+
+    /// What the user set is saved where it is the almanac's value too: a
+    /// speed set back to it, or its settings fetched in the window to keep
+    /// them. A row of two settings is saved whole.
+    #[test]
+    fn saving_keeps_what_the_user_chose_of_the_almanacs() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\ncycles=8000\nvoodoo_model=voodoo2\nvoodoo_memory=8\n");
+        let with = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo1\nvoodoo_memory=4\n");
+        let mut run = Run::new(own.clone(), with.clone());
+        run.choose(&[("emulator", "cycles")]);
+        let expected = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo2\nvoodoo_memory=8\n");
+        assert!(run.to_save(&with, None) == expected, "the speed alone");
+        run.saved(&with, None);
+        assert!(run.to_save(&with, None) == expected, "saved again");
+
+        let now = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo1\nvoodoo_memory=12\n");
+        let mut run = Run::new(own, with);
+        run.choose(&[("emulator", "voodoo_model"), ("emulator", "voodoo_memory")]);
+        let expected = of("[emulator]\ncycles=8000\nvoodoo_model=voodoo1\nvoodoo_memory=12\n");
+        assert!(run.to_save(&now, None) == expected, "the card picked");
+    }
+
+    /// A ToadForce picked while the almanac's processor suits it isn't
+    /// saved beside the user's own that its games don't run on. A processor
+    /// the user picks stays.
+    #[test]
+    fn saving_a_card_drops_a_processor_it_doesnt_suit() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\nmachine=svga_s3\ncpu=486\n");
+        let with = of("[emulator]\nmachine=svga_s3\ncpu=pentium_iii\n");
+        let now = of("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\n");
+        let run = Run::new(own.clone(), with.clone());
+        let expected = of("[emulator]\nmachine=svga_toadforce\n");
+        assert!(run.to_save(&now, None) == expected, "the card's processor");
+
+        let now = of("[emulator]\nmachine=svga_toadforce\ncpu=pentium\n");
+        let run = Run::new(own, with);
+        assert!(run.to_save(&now, None) == now, "the processor picked");
     }
 
     #[test]

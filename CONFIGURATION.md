@@ -2888,14 +2888,18 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `almanac_auto` asks almanac.rust-dos.com for the settings players found
   best for a program started from the prompt, by its file's name, size and
   checksums, and starts it with them; your own settings come back once it
-  has ended. Saving the settings meanwhile writes only what you changed
-  since the program started. A moderator's blessed settings win over the
-  ones most reports chose. The program waits ten seconds at most for the
-  answer, and Esc ends the wait. Only the machine's settings (CPU, memory,
-  sound cards and the like), the [frame rate cap](#frame-rate-cap) and what
-  draws the 3D cards (OpenGL or software) come from it, never drives,
-  commands or paths. A game launched from its profile and deterministic
-  mode never ask. `true` or `false` (the default).
+  has ended. Saving the settings meanwhile leaves the almanac's out: it
+  writes your own, with what you changed since the program started, and
+  you have those changes after the program too. To keep the almanac's
+  settings, pick the game in *Fetch settings from Almanac* on the settings
+  window's Emulator page, then save. A moderator's blessed settings win
+  over the ones most reports chose. The program waits ten seconds at most
+  for the answer, and Esc ends the wait; while the settings window is open,
+  the answer waits until it closes. Only the machine's settings (CPU,
+  memory, sound cards and the like), the [frame rate cap](#frame-rate-cap)
+  and what draws the 3D cards (OpenGL or software) come from it, never
+  drives, commands or paths. A game launched from its profile and
+  deterministic mode never ask. `true` or `false` (the default).
 
 ### `[sound]`
 

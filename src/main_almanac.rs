@@ -58,6 +58,12 @@ impl AutoApply {
             return Some("The program has ended: your settings are back".to_string());
         }
 
+        // The settings window keeps the settings it was opened with, so the
+        // almanac's wait until it closes: a change there would put the
+        // user's back over them, and a save take them for the user's next.
+        if window_open {
+            return None;
+        }
         let waiting = almanac::waiting(host.cpu).map(str::to_string)?;
         if host.cpu.almanac.answer.is_some() {
             return None;
@@ -150,10 +156,7 @@ impl AutoApply {
             Err(e) => config_warning(host.cpu, &e),
         }
         self.applied = Some(host.cpu.programs_loaded);
-        host.saved.almanac = Some(almanac::Run {
-            own: base,
-            with: host.settings.clone(),
-        });
+        host.saved.almanac = Some(almanac::Run::new(base, host.settings.clone()));
         host.cpu.almanac.answer = Some(format!("With {}", about));
         Some(format!("With {}", about))
     }
