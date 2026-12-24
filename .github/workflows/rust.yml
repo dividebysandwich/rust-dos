@@ -421,6 +421,10 @@ jobs:
             voodoo::gl::tests::sources_compile
           xvfb-run -a cargo test --locked --bin rust-dos \
             display::gl:: -- --ignored --test-threads=1
+          # The 3dfx cards' OpenGL renderer against the software one. The
+          # benchmarks and the replay of a saved scene are run by hand.
+          xvfb-run -a cargo test --locked --lib voodoo::gl::tests:: -- \
+            --ignored --test-threads=1 --skip benchmark_ --skip replay_
           # SDL's renderer (OpenGL on Mesa here) in its pixel-art mode.
           xvfb-run -a cargo test --locked --bin rust-dos \
             display::tests::sdl_sharp_scaling_gives_texels_one_width -- \
