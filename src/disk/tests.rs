@@ -2470,13 +2470,109 @@ fn find_next_has_the_sizes_of_the_files_the_guest_changed() {
         assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
         disk.close_file(handle);
 
-        // A file whose time the guest set.
+        // A file whose time the guest set, through a handle still open.
         let handle = disk.open_file(&at("F"), 2, PSP).unwrap();
         disk.set_file_time(handle, 0x6000, 0x2A21).unwrap();
-        disk.close_file(handle);
         disk.delete_file(&at("D")).unwrap();
         let (f, _) = disk.find_entry_from(&spec, 5, 0).unwrap();
         assert_eq!((f.filename.as_str(), f.dos_time, f.dos_date), ("F", 0x6000, 0x2A21));
+
+        // Written after it was renamed, through a handle from before.
+        disk.rename_file(&at("F"), &at("F2")).unwrap();
+        let rest = [("C2", 1), ("E", 12), ("F2", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.write_file(handle, b"longer").unwrap();
+        let rest = [("C2", 1), ("E", 12), ("F2", 6), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.close_file(handle);
+    }
+}
+
+/// A file or folder that another program changes while the guest changes
+/// others shows as it is once `TRUST` is over, at the next FindNext, in a
+/// folder changed lately and in one whose time stays.
+#[test]
+fn find_next_has_another_program_s_changes_after_a_while() {
+    let root = scratch("find_next_other_program");
+    for name in ["A", "B", "C", "D"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut disk = DiskController::new(root.clone());
+    let spec = r"C:\*.*";
+    for aged in [false, true] {
+        fs::write(root.join("D"), b"x").unwrap();
+        fs::write(root.join("A"), b"x").unwrap();
+        if aged {
+            age(&root);
+        }
+        let (a, next) = disk.find_entry_from(spec, 0, 0).unwrap();
+        assert_eq!(a.filename, "A");
+        // The guest's write doesn't move the folder's time.
+        fs::write(root.join("D"), b"four").unwrap();
+        let handle = disk.open_file(r"C:\B", 1, PSP).unwrap();
+        disk.write_file(handle, b"two").unwrap();
+        disk.close_file(handle);
+        let (b, _) = disk.find_entry_from(spec, next, 0).unwrap();
+        assert_eq!((b.filename.as_str(), b.size), ("B", 3));
+        disk.host_dirs.expire();
+        let rest = [("B", 3), ("C", 1), ("D", 4)];
+        assert_eq!(find_rest(&disk, spec, next), sized(&rest), "aged: {aged}");
+    }
+}
+
+/// A search that goes on tells the entries it had by their host names: a
+/// file that another program makes and that gets the alias of one gone
+/// has its own size, and a folder named as the volume label, which the
+/// search doesn't take, isn't listed as a second label.
+#[test]
+fn find_next_takes_no_entry_for_another_of_its_name() {
+    let root = scratch("find_next_names");
+    fs::create_dir(root.join("RUSTDOS")).unwrap();
+    for name in ["A", "B", "Long name one.txt"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut disk = DiskController::new(root.clone());
+    let spec = r"C:\*.*";
+    let (_, next) = disk.find_entry_from(spec, 0, 0).unwrap();
+    fs::remove_file(root.join("Long name one.txt")).unwrap();
+    disk.delete_file(r"C:\B").unwrap();
+    // The folder is read with the first file gone, so its alias is free.
+    assert!(!disk.exists(r"C:\LONGNA~1.TXT"));
+    fs::write(root.join("Long name two.txt"), b"longer").unwrap();
+    assert_eq!(find_rest(&disk, spec, next), sized(&[("LONGNA~1.TXT", 6)]));
+
+    let find = |disk: &DiskController, next: usize| -> Vec<(String, usize)> {
+        std::iter::successors(disk.find_entry_from(spec, next, 0x0E).ok(), |(_, next)| {
+            disk.find_entry_from(spec, *next, 0x0E).ok()
+        })
+        .map(|(entry, next)| (entry.filename, next))
+        .collect()
+    };
+    let (label, next) = disk.find_entry_from(spec, 0, 0x0E).unwrap();
+    assert_eq!((label.filename.as_str(), label.attr), ("RUSTDOS", 0x08));
+    disk.delete_file(r"C:\A").unwrap();
+    assert_eq!(find(&disk, next), [("LONGNA~1.TXT".to_string(), 3)]);
+}
+
+/// The host isn't asked about each entry again either for a folder made
+/// just before it is searched, or for the subfolders a search for files
+/// doesn't take.
+#[test]
+fn a_find_next_in_a_new_folder_does_not_stat_every_entry() {
+    let root = scratch("find_next_new_folder");
+    let mut disk = DiskController::new(root);
+    for i in 0..30 {
+        disk.create_directory(&format!(r"C:\SUB{i:02}")).unwrap();
+        let handle = disk.create_file(&format!(r"C:\FILE{i:02}"), PSP).unwrap();
+        disk.close_file(handle);
+    }
+    let (_, mut next) = disk.find_entry_from(r"C:\*.*", 0, 0).unwrap();
+    for i in 1..30 {
+        let (found, stats) = host_stats(|| disk.find_entry_from(r"C:\*.*", next, 0));
+        let (entry, after) = found.unwrap();
+        assert_eq!(entry.filename, format!("FILE{i:02}"));
+        assert!(stats < 20, "find {i} statted {stats} paths");
+        next = after;
     }
 }
 

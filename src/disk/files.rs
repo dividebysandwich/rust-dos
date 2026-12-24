@@ -735,6 +735,7 @@ impl DiskController {
             if let (FileId::Host(old), FileId::Host(new)) = (source_id, self.file_id(to)) {
                 self.moved_files(Self::host_files_moved(&old, &new));
             }
+            self.written_files_moved(&source, &target);
             // A folder's entries keep their aliases wherever it goes.
             self.host_aliases.moved(&source, &target);
             self.host_aliases.touched(&source);
@@ -866,8 +867,10 @@ impl DiskController {
         self.settle(handle);
         match &self.open_files.get(&handle).ok_or(0x06u8)?.data {
             OpenData::Fat { volume, at, .. } => volume.set_time(*at, time, date),
-            OpenData::Host(f, Some(_)) => {
+            OpenData::Host(f, Some(path)) => {
                 if let Some(t) = dos_to_system_time(time, date) {
+                    // A search's listing has the file's time.
+                    self.host_dirs.touched(path);
                     // A host that refuses keeps the file's own time, as
                     // before.
                     let _ = f.set_modified(t);
