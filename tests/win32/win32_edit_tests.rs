@@ -476,16 +476,35 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
 }
 
 /// EM_SETSEL leaves the view of an edit with several lines as it is, so a
-/// text that is selected as a property sheet opens shows its beginning
-/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+/// text that is selected as a property sheet opens shows its beginning.
+/// A program that writes a log puts the selection at the end and adds a
+/// line with EM_REPLACESEL, which scrolls to it. So do EM_SCROLLCARET and
+/// typing (fixtures/probe-edit-scroll, on Windows 98 SE).
 #[test]
-fn em_setsel_leaves_the_view() {
-    let (d, mut calls) = edit_program(141);
+fn em_setsel_leaves_the_view_and_a_log_shows_its_end() {
+    const WM_CHAR: u32 = 0x0102;
+    const EM_REPLACESEL: u32 = 0x00C2;
+    const LINE: u32 = TEXT + 0x400;
+    const END: u32 = 100 * 9 - 2;
+    let (mut d, mut calls) = edit_program(141);
+    d[LINE as usize..LINE as usize + 7].copy_from_slice(b"\r\nnext\0");
     let mut checks = Checks::new();
-    calls.push(send(EM_SETSEL, at(99, 0), at(99, 0)));
-    check(&mut calls, &mut checks, "EM_SETSEL", 0, at(99, 0));
+    for i in 0..3 {
+        let end = END + 6 * i;
+        calls.push(send(EM_SETSEL, end, end));
+        let line = if i == 0 { 0 } else { 91 + i };
+        check(&mut calls, &mut checks, "EM_SETSEL", line, end);
+        let args = [Arg::Res(1), Arg::I(EM_REPLACESEL), Arg::I(0), Arg::At(LINE)];
+        calls.push(call("SendMessageA", &args));
+        check(&mut calls, &mut checks, "EM_REPLACESEL", 92 + i, end + 6);
+    }
+    calls.push(send(EM_SETSEL, 0, 0));
+    check(&mut calls, &mut checks, "EM_SETSEL to the start", 94, 0);
     calls.push(send(EM_SCROLLCARET, 0, 0));
-    check(&mut calls, &mut checks, "EM_SCROLLCARET", 91, at(99, 0));
+    check(&mut calls, &mut checks, "EM_SCROLLCARET", 0, 0);
+    calls.push(send(EM_SETSEL, END, END));
+    calls.push(send(WM_CHAR, u32::from(b'x'), 1));
+    check(&mut calls, &mut checks, "typing", 91, END + 1);
     run_checks("setsel_view", &d, &calls, 9, checks);
 }
 

@@ -61,8 +61,9 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
   it, until the default button changes or Tab leaves the button.
 - All of a control's text is selected, 40 lines too. An edit control still
   shows its first line then, and a rich edit control its last ones.
-  EM_SETSEL from the program leaves an edit control's view as it is too,
-  and scrolls a rich edit control's to the selection.
+  EM_SETSEL from the program leaves an edit control's view as it is too
+  ([probe-edit-scroll](../probe-edit-scroll/README.md)), and scrolls a rich
+  edit control's to the selection.
 - A page that gives another control the focus in WM_INITDIALOG or
   PSN_SETACTIVE loses it to the first one. A page change on a sheet that
   isn't active activates it.
