@@ -235,9 +235,5 @@ pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         return Some(E_INVALIDARG);
     };
-    Some(if from == to {
-        S_OK
-    } else {
-        E_NOTIMPL
-    })
+    Some(if from == to { S_OK } else { E_NOTIMPL })
 }
