@@ -1286,23 +1286,18 @@ fn derived_width(r: &Raster, c: u16) -> i32 {
     }
 }
 
-/// The ASCII character that `c` is drawn with, or the ASCII letter whose
-/// 8x16 glyph is the same.
-fn look_alike(c: u16) -> Option<u8> {
-    let src = source(c);
-    if let Src::Rom(g) = src
-        && (0x21..0x7F).contains(&g)
-    {
-        return Some(g);
-    }
-    let rows = glyph_bytes(src, 16);
-    let mut letters = (b'A'..=b'Z').chain(b'a'..=b'z');
-    letters.find(|&l| glyph_bytes(Src::Rom(l), 16) == rows)
-}
-
-/// Whether `c` is a Greek or Cyrillic letter.
-fn greek_or_cyrillic(c: u16) -> bool {
-    matches!(c, 0x0370..=0x052F)
+/// The Latin letter that the Greek or Cyrillic letter `c` looks like.
+fn look_alike(c: u16) -> Option<u16> {
+    const TWINS: [(&str, &str); 4] = [
+        ("АВЕЅІЈКМНОРСТХ", "ABESIJKMHOPCTX"),
+        ("аеорсухѕіј", "aeopcyxsij"),
+        ("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABEZHIKMNOPTYX"),
+        ("οϊΪΫ", "oïÏŸ"),
+    ];
+    TWINS.iter().find_map(|(own, latin)| {
+        let at = own.chars().position(|o| o as u32 == c as u32)?;
+        latin.chars().nth(at).map(|l| l as u16)
+    })
 }
 
 /// A LOGFONTA, 60 bytes.
@@ -1946,8 +1941,7 @@ fn system16_lacks(r: &Raster, c: u16) -> bool {
 /// own, or that of the Latin letter that a Greek or Cyrillic one looks
 /// like.
 fn sans8_rows(c: u16, body: i32) -> Option<[u64; sans8::HEIGHT]> {
-    let like = || look_alike(c).filter(|_| greek_or_cyrillic(c));
-    sans8::glyph(c, body).or_else(|| sans8::glyph(like()?.into(), body))
+    sans8::glyph(c, body).or_else(|| sans8::glyph(look_alike(c)?, body))
 }
 
 /// The glyph drawn for the byte `b` of the code page `page` in the
