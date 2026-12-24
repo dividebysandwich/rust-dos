@@ -215,31 +215,52 @@ pub(crate) fn free_space(cpu: &Cpu, drive: u8) -> Option<(u32, u32, u32, u32)> {
     Some((spc.into(), free.into(), bps.into(), total.into()))
 }
 
-/// GetVolumeInformation's file system flags: FS_CASE_IS_PRESERVED and
-/// FS_UNICODE_STORED_ON_DISK, what Windows 95's VFAT gives, and the
-/// latter alone for a CD's Joliet names. Windows 98's CDFS gives none
-/// for a disc with ISO 9660 names alone, and Storm's CD check in Diablo
-/// wants none for its disc, which has no Joliet tree. A folder mounted
-/// as a CD has the host's long names, as a Joliet disc does.
-const FAT_FLAGS: u32 = 0x2 | 0x4;
-const CDFS_FLAGS: u32 = 0x4;
+/// File system flags: FS_CASE_IS_PRESERVED, FS_UNICODE_STORED_ON_DISK and
+/// FS_LFN_APIS.
+const CASE: u32 = 0x2;
+const UNICODE: u32 = 0x4;
+const LFN: u32 = 0x4000;
 
-/// GetVolumeInformationA: the volume of the root directory `args[0]`
-/// names. Its label (`args[1]`, `args[2]` bytes), serial number
-/// (`args[3]`), longest name (`args[4]`), file system flags (`args[5]`)
-/// and file system's name (`args[6]`, `args[7]` bytes), each only where
-/// its pointer isn't NULL. The label is a CD image's own, as Windows 98's
-/// CDFS gives it, and DOS's for the other drives (`win32_volume_label`);
-/// the serial number is the disk image's, or for the other drives the
-/// one DOS and GetFileInformationByHandle give (`VOLUME_SERIAL` plus the
-/// drive). The file system is "FAT32" for a FAT32 image, as Windows 98
-/// names it, and "FAT" for the other disks. The path names a root as for
-/// GetDriveTypeA (`resolved_root`); one that doesn't fails with
-/// ERROR_BAD_PATHNAME, and a hard disk's root sets ERROR_FILE_NOT_FOUND
-/// though it succeeds, as on Windows 98 SE
-/// (`fixtures/probe-get-drive-type-letter`). The root of a drive that
-/// isn't there fails with ERROR_INVALID_DRIVE, which no probe has
-/// checked.
+/// The file system of `drive`, of `kind`: its name, its flags and its
+/// longest name, as GetVolumeInformationA and INT 21h AX=71A0h give them
+/// (`fixtures/probe-cd-volume`). Storm's CD check in Diablo wants
+/// FS_UNICODE_STORED_ON_DISK clear for its disc, which has only ISO 9660
+/// names. A folder mounted as a CD has the host's long names, and gives
+/// what a Joliet disc does.
+pub(crate) fn file_system(
+    disk: &crate::disk::DiskController,
+    drive: u8,
+    kind: DriveKind,
+) -> (&'static str, u32, u32) {
+    match kind {
+        DriveKind::CdRom => match disk.cd_long_names(drive) {
+            Some(LongNames::Primary) => ("CDFS", LFN, 221),
+            Some(LongNames::Udf) => ("UDF", LFN | UNICODE, 255),
+            Some(LongNames::Joliet) | None => ("CDFS", LFN | UNICODE, 110),
+        },
+        _ if disk.layout(drive).is_some_and(|l| l.fat32.is_some()) => {
+            ("FAT32", LFN | UNICODE | CASE, 255)
+        }
+        _ => ("FAT", LFN | UNICODE | CASE, 255),
+    }
+}
+
+/// GetVolumeInformationA: the volume of the root directory `args[0]` names.
+/// Its label (`args[1]`, `args[2]` bytes), serial number (`args[3]`),
+/// longest name (`args[4]`), file system flags (`args[5]`) and file
+/// system's name (`args[6]`, `args[7]` bytes), each only where its pointer
+/// isn't NULL. The label is a CD image's own, as Windows 98's CDFS gives
+/// it, and DOS's for the other drives (`win32_volume_label`); the serial
+/// number is the disk or CD image's, or for the other drives the one DOS
+/// and GetFileInformationByHandle give (`VOLUME_SERIAL` plus the drive).
+/// What a CD gives is from `fixtures/probe-cd-volume`. The file system is
+/// "FAT32" for a FAT32 image, as Windows 98 names it, and "FAT" for the
+/// other disks. The path names a root as for GetDriveTypeA
+/// (`resolved_root`); one that doesn't fails with ERROR_BAD_PATHNAME, and a
+/// hard disk's root sets ERROR_FILE_NOT_FOUND though it succeeds, as on
+/// Windows 98 SE (`fixtures/probe-get-drive-type-letter`). The root of a
+/// drive that isn't there fails with ERROR_INVALID_DRIVE, which no probe
+/// has checked.
 pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok(drive) = resolved_root(cpu, args[0])? else {
         set_error(cpu, ERROR_BAD_PATHNAME);
@@ -255,17 +276,7 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         .disk
         .volume_serial(drive)
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + drive as u32);
-    let fat32 = cpu.bus.disk.layout(drive).is_some_and(|l| l.fat32.is_some());
-    // A UDF bridge disc without Joliet keeps what it had before rust-dos
-    // read its UDF tree, until a probe shows what Windows 98 gives (#3685).
-    let (fs, flags) = match kind {
-        DriveKind::CdRom => match cpu.bus.disk.cd_long_names(drive) {
-            Some(LongNames::Primary | LongNames::Udf) => ("CDFS", 0),
-            Some(LongNames::Joliet) | None => ("CDFS", CDFS_FLAGS),
-        },
-        _ if fat32 => ("FAT32", FAT_FLAGS),
-        _ => ("FAT", FAT_FLAGS),
-    };
+    let (fs, flags, longest) = file_system(&cpu.bus.disk, drive, kind);
     for (at, size, s) in [(args[1], args[2], label.as_str()), (args[6], args[7], fs)] {
         // put_string gives the size it needs, NUL included, when the
         // buffer is too small, and the length it wrote otherwise.
@@ -274,7 +285,7 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
             return Some(FALSE);
         }
     }
-    for (at, value) in [(args[3], serial), (args[4], 255), (args[5], flags)] {
+    for (at, value) in [(args[3], serial), (args[4], longest), (args[5], flags)] {
         if at != 0 {
             cpu.bus.guest_write_32(at, value);
         }

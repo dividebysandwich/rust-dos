@@ -35,6 +35,9 @@ pub struct IsoVolume {
     /// with a Joliet tree, else the primary descriptor's, in its case and
     /// up to its full length.
     pub win32_label: String,
+    /// The serial number Windows 98 gives the disc (`serial`): of the
+    /// descriptor its label comes from.
+    pub serial: u32,
     pub files: MemFs,
     /// The volume space size of the primary descriptor: the sectors of
     /// the file system, which Windows 98's CDFS counts the disc in.
@@ -670,6 +673,18 @@ fn root(record: &[u8]) -> Extent {
     Extent { lba: le32(record, 2) + record[1] as u32, size: le32(record, 10), time, date, hidden: false }
 }
 
+/// The serial number Windows 98 gives a disc: the four sums of every
+/// fourth byte of a descriptor, the sum from byte 0 lowest. It takes the
+/// Joliet descriptor over the primary one, and UDF's File Set Descriptor
+/// on a disc whose UDF tree it shows (`fixtures/probe-cd-volume`).
+fn serial(descriptor: &[u8; DATA_SECTOR]) -> u32 {
+    let mut sums = [0u8; 4];
+    for (at, byte) in descriptor.iter().enumerate() {
+        sums[at % 4] = sums[at % 4].wrapping_add(*byte);
+    }
+    u32::from_le_bytes(sums)
+}
+
 /// Read the file system of a disc's data track.
 pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let descriptors = Descriptors::read(image)?;
@@ -686,9 +701,14 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let udf_root = (tree == Tree::Primary && joliet_root.is_none())
         .then(|| udf::root(image))
         .flatten();
+    let (win32_label, serial) = match (&udf_root, descriptors.joliet()) {
+        (Some((_, _, file_set)), _) => (udf::win32_label(file_set), serial(file_set)),
+        (None, Some(svd)) => (win32_label, serial(svd)),
+        (None, None) => (win32_label, serial(&descriptor)),
+    };
     let (second_root, second_tree, long_names) = match (joliet_root, udf_root) {
         (Some(root), _) => (Some(root), Tree::Joliet, LongNames::Joliet),
-        (None, Some((partition, entry))) => {
+        (None, Some((partition, entry, _))) => {
             let root = Extent {
                 lba: entry,
                 size: 0,
@@ -744,6 +764,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     Ok(IsoVolume {
         label,
         win32_label,
+        serial,
         files,
         sectors,
         descriptor,
@@ -1166,6 +1187,38 @@ mod tests {
         let image = CdImage::from_memory("joliet.iso", joliet_disc().into()).unwrap();
         let volume = read_volume(&image).unwrap();
         (image, volume)
+    }
+
+    /// The serial numbers and labels that Windows 98 SE gave two of the
+    /// discs of `fixtures/probe-cd-volume`: a Joliet disc's come from the
+    /// Joliet descriptor.
+    #[test]
+    fn a_disc_has_the_serial_number_windows_gives_it() {
+        let probed = include_bytes!("../../fixtures/probe-cd-volume/descriptors.bin");
+        let (plain, joliet) = probed.split_at(DATA_SECTOR);
+        for (descriptors, serial, label) in
+            [(plain, 0x3091_5C86, "DISC_A"), (joliet, 0x879F_B251, "JolietLabel")]
+        {
+            let mut disc = vec![0u8; 16 * DATA_SECTOR];
+            disc.extend(descriptors);
+            disc.extend(b"\xFFCD001\x01");
+            disc.resize(32 * DATA_SECTOR, 0);
+            let image = CdImage::from_memory("disc.iso", disc.into()).unwrap();
+            let volume = read_volume(&image).unwrap();
+            assert_eq!((volume.serial, volume.win32_label.as_str()), (serial, label));
+        }
+    }
+
+    /// The label Windows 98 SE gave a UDF disc: its logical volume's name in
+    /// the File Set Descriptor, with the dot taken as a short name's.
+    #[test]
+    fn a_udf_discs_label_is_its_logical_volumes() {
+        let mut file_set = [0u8; DATA_SECTOR];
+        let label = ucs2("RR 3.0 Reading");
+        file_set[112] = 16;
+        file_set[113..113 + label.len()].copy_from_slice(&label);
+        file_set[239] = 1 + label.len() as u8;
+        assert_eq!(udf::win32_label(&file_set), "RR 3    0 Reading");
     }
 
     /// Windows 98's CDFS takes a Joliet disc's label from the Joliet

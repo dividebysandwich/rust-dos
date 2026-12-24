@@ -31,9 +31,13 @@ impl DiskController {
         self.layout(drive).map_or(0, |l| l.media)
     }
 
-    /// The volume serial number of a drive mounted from a disk image.
+    /// The volume serial number of a drive mounted from a disk image, or
+    /// from a CD image with a file system (`IsoVolume::serial`).
     pub fn volume_serial(&self, drive: u8) -> Option<u32> {
-        self.fat_volume(drive)?.serial()
+        match &self.drive(drive)?.storage {
+            Storage::Tree { serial, .. } => *serial,
+            _ => self.fat_volume(drive)?.serial(),
+        }
     }
 
     /// INT 21h AH=36h: (sectors per cluster, free clusters, bytes per

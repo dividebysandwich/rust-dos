@@ -1935,6 +1935,11 @@ fn a_joliet_cd_has_long_names() {
     // with FS_UNICODE_STORED_ON_DISK.
     assert!(disk.cd_image(3).is_some());
     assert_eq!(disk.cd_long_names(3), Some(LongNames::Joliet));
+    let system = |disk: &DiskController| {
+        crate::win32::kernel32::file_system(disk, 3, DriveKind::CdRom)
+    };
+    assert_eq!(system(&disk), ("CDFS", 0x4004, 110));
+    assert!(disk.volume_serial(3).is_some());
 
     // DOS lists the primary tree's names.
     let listed: Vec<String> = disk

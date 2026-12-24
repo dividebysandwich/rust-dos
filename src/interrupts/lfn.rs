@@ -24,10 +24,6 @@ const FIND_SHORT_NAME: u32 = 304;
 const HIDDEN_SYSTEM_DIRECTORY: u32 = 0x16;
 const DIRECTORY: u32 = 0x10;
 
-/// 71A0h's file system flags: case is kept, names are stored in Unicode,
-/// and these functions are there (FS_CASE_IS_PRESERVED,
-/// FS_UNICODE_STORED_ON_DISK, FS_LFN_APIS), as VFAT's are.
-const VFAT_FLAGS: u16 = 0x4006;
 /// The longest name and path, NULs included, VFAT takes.
 const MAX_NAME: u16 = 255;
 const MAX_PATH: u16 = 260;
@@ -401,17 +397,14 @@ fn volume_information(cpu: &mut Cpu) {
     let Some(kind) = cpu.bus.disk.drive_kind(drive) else {
         return fail(cpu, 0x0F);
     };
-    let name = if kind == crate::disk::DriveKind::CdRom {
-        "CDFS"
-    } else {
-        "FAT"
-    };
+    let (name, flags, longest) =
+        crate::win32::kernel32::file_system(&cpu.bus.disk, drive, kind);
     let size = cpu.cx() as usize;
     if size > 0 {
         put_name(cpu, cpu.es(), cpu.di(), name, size);
     }
-    cpu.set_bx(VFAT_FLAGS);
-    cpu.set_cx(MAX_NAME);
+    cpu.set_bx(flags as u16);
+    cpu.set_cx(longest as u16);
     cpu.set_dx(MAX_PATH);
     succeed(cpu)
 }

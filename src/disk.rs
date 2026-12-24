@@ -610,6 +610,9 @@ enum Storage {
         /// "Audio CD" for a disc of audio tracks alone). None without a
         /// disc, and where the mount names the label.
         win32_label: Option<String>,
+        /// The serial number of the disc (`IsoVolume::serial`): None
+        /// without a disc, and for one of audio tracks alone.
+        serial: Option<u32>,
     },
     /// The FAT file system of a floppy or hard disk image.
     Fat(Rc<FatVolume>),
@@ -1463,6 +1466,7 @@ impl DiskController {
                 sectors: 0,
                 long_names: LongNames::Primary,
                 win32_label: None,
+                serial: None,
             },
             current_dir: String::new(),
             label: normalize_label(label),

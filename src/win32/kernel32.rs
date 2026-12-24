@@ -7,7 +7,7 @@ pub(crate) mod comm;
 pub(super) mod console;
 mod device;
 mod disk;
-pub(crate) use disk::{drives, free_space};
+pub(crate) use disk::{drives, file_system, free_space};
 mod env;
 pub(crate) mod fibers;
 mod file;

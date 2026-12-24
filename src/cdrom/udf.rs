@@ -121,7 +121,8 @@ fn recognized(image: &CdImage, track_start: u32) -> bool {
 /// sparable partition (UDF 1.50 and later, on CD-R and CD-RW) has
 /// another map there, whose blocks aren't the partition's sectors, and
 /// isn't read. Neither is a tree whose root isn't a directory.
-pub fn root(image: &CdImage) -> Option<(Partition, u32)> {
+/// Its File Set Descriptor comes with it.
+pub fn root(image: &CdImage) -> Option<(Partition, u32, Box<[u8; DATA_SECTOR]>)> {
     let track_start = image.data_track()?.start;
     if !recognized(image, track_start) {
         return None;
@@ -169,7 +170,22 @@ pub fn root(image: &CdImage) -> Option<(Partition, u32)> {
     let root = start + le32(&fsd[..], 404);
     file_entry(image, partition, root)?
         .is_dir
-        .then_some((partition, root))
+        .then_some((partition, root, fsd))
+}
+
+/// The label Windows 98 gives a disc whose UDF tree it shows: the logical
+/// volume's identifier in the File Set Descriptor, a dstring of 128 bytes.
+/// "RR 3.0 Reading" comes back as "RR 3    0 Reading": what is before the
+/// dot fills the 8 characters of a short name, and the dot goes
+/// (`fixtures/probe-cd-volume`).
+pub fn win32_label(file_set: &[u8; DATA_SECTOR]) -> String {
+    let field = &file_set[112..240];
+    let used = usize::from(field[127]).min(127);
+    let label = name(&field[..used]).unwrap_or_default();
+    match label.split_once('.') {
+        Some((base, rest)) if base.chars().count() <= 8 => format!("{:<8}{}", base, rest),
+        _ => label,
+    }
 }
 
 /// A File Entry: whether it is a directory, its length, its date, and

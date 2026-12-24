@@ -388,16 +388,20 @@ impl DiskController {
         image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
         // A disc of only audio tracks has no file system. Windows 98's
         // CDFS calls it "Audio CD".
-        let (files, volume_label, win32_label, sectors, long_names) = match image.data_track() {
+        let (files, volume_label, win32_label, serial, sectors, long_names) = match image
+            .data_track()
+        {
             Some(_) => {
                 let volume = crate::cdrom::iso9660::read_volume(&image)?;
                 let names = volume.long_names;
-                (volume.files, volume.label, volume.win32_label, volume.sectors, names)
+                let serial = Some(volume.serial);
+                (volume.files, volume.label, volume.win32_label, serial, volume.sectors, names)
             }
             None => (
                 MemFs::new(),
                 "AUDIO_CD".to_string(),
                 "Audio CD".to_string(),
+                None,
                 0,
                 LongNames::Primary,
             ),
@@ -417,6 +421,7 @@ impl DiskController {
             sectors,
             long_names,
             win32_label,
+            serial,
         };
         Ok((DriveKind::CdRom, storage, volume_label, false))
     }
