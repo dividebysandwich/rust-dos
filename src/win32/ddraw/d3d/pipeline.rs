@@ -1313,7 +1313,7 @@ pub fn transformed_clip_of(
 /// finite is left out.
 pub fn transformed_extents(positions: impl Iterator<Item = [f32; 3]>) -> Option<[f32; 4]> {
     // The greatest is kept as the least of the negated, so that the four
-    // are one operation of the processor on four floats.
+    // can be one operation of the processor on four floats.
     let mut least = [f32::INFINITY; 4];
     positions.for_each(|[x, y, z]| {
         if x.is_finite() && y.is_finite() && z.is_finite() {

@@ -1462,9 +1462,19 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
         .collect();
     let used: Vec<bool> = (0..count).map(|k| k < 64).collect();
     let size = layout.size as usize;
-    let vertices: Vec<Vertex> = bytes.chunks(size).take(64).map(|b| layout.read(b)).collect();
+    let vertices: Vec<Vertex> = bytes
+        .chunks(size)
+        .take(64)
+        .map(|b| layout.read(b))
+        .collect();
     let kept = pipeline::process(&setup, &vertices, &layout);
-    ClipStatusBench { setup, layout, bytes, kept, used }
+    ClipStatusBench {
+        setup,
+        layout,
+        bytes,
+        kept,
+        used,
+    }
 }
 
 /// Take the vertices of `b` in once. Gives their extents.

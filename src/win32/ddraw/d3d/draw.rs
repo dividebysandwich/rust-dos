@@ -1921,6 +1921,61 @@ mod tests {
         a_sparse_draw_draws_as_the_whole_range(&layout, range);
     }
 
+    /// Transformed vertices of which 0 and 1 are used: 1 isn't finite,
+    /// nor is 3, which isn't used.
+    fn transformed_range() -> (Layout, Vec<u8>) {
+        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let points = [
+            [900.0, 20.0, 0.5, 1.0],
+            [f32::NAN, 400.0, 0.5, 1.0],
+            [-5.0, 30.0, 0.5, 1.0],
+            [5000.0, 30.0, f32::INFINITY, 1.0],
+            [60.0, -2.0, 0.25, 0.5],
+            [30.0, 10.0, 0.25, 0.5],
+        ];
+        let bytes = points
+            .iter()
+            .flat_map(|p| p.iter().flat_map(|f| f.to_le_bytes()).chain([0; 16]))
+            .collect();
+        (layout, bytes)
+    }
+
+    #[test]
+    fn a_draws_extents_leave_out_vertices_that_are_not_finite() {
+        let (layout, bytes) = transformed_range();
+        let setup = Setup::default();
+        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
+        let used = [true, true, false, false, false, false];
+        let got = sparse_clip_codes(&setup, &bytes, &layout, &all[..2], &used);
+        assert_eq!(got, ((0, 0), pipeline::extents(&setup, &all)));
+        assert_eq!(got.1, Some([-5.0, 900.0, -2.0, 30.0]));
+    }
+
+    /// A vertex drawn from what ProcessVertices kept of it counts from
+    /// there, not from where the range has it.
+    #[test]
+    fn a_clipped_vertex_does_not_count_where_its_buffer_has_it() {
+        let (layout, bytes) = transformed_range();
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 100, 100, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
+        // Left of the view volume, and in the middle of its height.
+        let clip = [-1.5, 0.0, 0.5, 1.0];
+        let kept = [pipeline::at_clip_coordinates(&setup, &all[0], clip, [0.0; 6])];
+        assert_ne!(kept[0].code, 0);
+        let used = [true, false, false, false, false, false];
+        let ((intersection, union), extents) =
+            sparse_clip_codes(&setup, &bytes, &layout, &kept, &used);
+        assert_eq!((intersection, union), (0, kept[0].code));
+        let rest = pipeline::extents(&setup, &all[1..]);
+        assert_eq!(rest, Some([-5.0, 60.0, -2.0, 30.0]));
+        let clipped = pipeline::extents(&setup, &kept);
+        assert_eq!(extents, pipeline::merge_extents(clipped, rest));
+        assert!(extents.unwrap()[1] < 900.0);
+    }
+
     /// The extents of transformed vertices, read from their x, y and z
     /// alone, are those `pipeline::extents` gives the vertices `process`
     /// makes of them whole: one with a coordinate that isn't finite is
