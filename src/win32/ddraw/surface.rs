@@ -2337,11 +2337,11 @@ pub fn drawing_held(cpu: &mut Cpu, id: u32, wait: bool) -> Option<Option<u32>> {
 /// nanoseconds. With `Waits::No` it fails with DDERR_WASSTILLDRAWING,
 /// unless the thread does nothing but call again (`display::Polls`); then,
 /// as with the others, the thread waits until `until` and the call runs
-/// again, standing for the polls until then. No flip of another thread fails on the real
-/// cards while a Lock waits (`fixtures/probe-flip-pending`), so a Lock here
-/// takes the surface only after its wait. It waits again if there is a new
-/// flip by then, which takes a thread of a higher priority that flips
-/// before this one runs.
+/// again, standing for the polls until then. No flip of another thread
+/// fails on the real cards while a Lock waits (`fixtures/probe-flip-
+/// pending`), so a Lock here takes the surface only after its wait. It
+/// waits again if there is a new flip by then, which takes a thread of a
+/// higher priority that flips before this one runs.
 ///
 /// The waiting thread holds the system's lock in DirectDraw's own calls
 /// (`fixtures/probe-ddraw-system-lock`), so another's Flip can't go first.
