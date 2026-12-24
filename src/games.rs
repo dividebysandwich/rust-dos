@@ -629,6 +629,13 @@ pub fn keep_profiles_to(folders: Option<(PathBuf, PathBuf)>) {
     *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = kept;
 }
 
+/// The folder that the profiles of the games folder in use keep to
+/// (`keep_profiles_to`), if they have to.
+pub(crate) fn kept_root() -> Option<PathBuf> {
+    let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    kept.as_ref().map(|kept| kept.root.clone())
+}
+
 /// The name for what belongs to the folder of the configuration file
 /// `config`, while the profiles beside it keep to that folder
 /// (`keep_profiles_to`): the same at each start in it, and another one for

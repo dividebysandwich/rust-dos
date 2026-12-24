@@ -817,10 +817,11 @@ a Windows game whose installer is the one file `dxball19.exe`.
    **Games**, choose **+ Install a game from an installer file** and go
    to `dxball19.exe`.
 
-3. **Name the game and choose its folder.** Change **Game's name** to
-   `DX-Ball` and press **Enter**. **Install into** is where the game goes:
-   keep the folder it offers, `D:\Games\DX-Ball\DX-Ball`, or give another
-   empty or new one. Press **Enter**, and then choose **Install**.
+3. **Name the game and choose its folder.** Delete what is in **Game's
+   name**, type `DX-Ball` and press **Enter**. **Install into** is where
+   the game goes: keep the folder it offers, `D:\Games\DX-Ball\DX-Ball`,
+   or delete it and type the path of another empty or new one. Press
+   **Enter**, and then choose **Install**.
 
 4. **Go through the installer.** Keep the folder it offers. If it asks
    for a drive, choose **C**: that is the folder from step 3. If the

@@ -38,17 +38,28 @@ pub struct InstallerView {
     windows: bool,
     pub(super) name: TextField,
     pub(super) folder: TextField,
+    /// The folder that the one offered is in (`installer_game::base_for`).
+    base: PathBuf,
     /// The folder follows the name until the player gives another.
     own_folder: bool,
     pub(super) focus: InstallerField,
 }
 
 impl InstallerView {
-    /// Where the folder's browser starts: the installer's folder, as the
-    /// one offered isn't there yet.
+    /// Where the folder's browser starts: the folder that the one offered
+    /// would be in, as that one isn't there yet.
     pub(super) fn browse_from(&self) -> String {
-        let beside = self.installer.parent().unwrap_or(Path::new(""));
-        beside.display().to_string()
+        self.base.display().to_string()
+    }
+
+    /// What Enter does in the field with the cursor.
+    pub(super) fn enter_hint(&self) -> &'static str {
+        match self.focus {
+            InstallerField::Name | InstallerField::Folder => "Next",
+            InstallerField::Browse => "Browse",
+            InstallerField::Install => "Install",
+            InstallerField::Cancel => "Cancel",
+        }
     }
 
     fn step_focus(&mut self, dir: isize) {
@@ -62,7 +73,8 @@ impl InstallerView {
             InstallerField::Name => {
                 let taken = self.name.key(key);
                 if taken && !self.own_folder {
-                    let folder = installer_game::folder_for(&self.installer, &self.name.text());
+                    let folder =
+                        installer_game::folder_for(&self.installer, &self.base, &self.name.text());
                     self.folder = TextField::new(&folder.display().to_string());
                 }
                 taken
@@ -86,12 +98,15 @@ impl ConfigUi {
         };
         self.status = None;
         let name = installer_game::name_of(installer);
-        let folder = installer_game::folder_for(installer, &name);
+        let kept = crate::games::kept_root();
+        let base = installer_game::base_for(installer, self.home.as_deref(), kept.as_deref());
+        let folder = installer_game::folder_for(installer, &base, &name);
         self.installer_game = Some(InstallerView {
             installer: installer.to_path_buf(),
             windows,
             name: TextField::new(&name),
             folder: TextField::new(&folder.display().to_string()),
+            base,
             own_folder: false,
             focus: InstallerField::Name,
         });
