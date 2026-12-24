@@ -6,8 +6,8 @@
 //!
 //! The pictures are drawn here, since Windows' own can't be shipped. Each
 //! clip has the size, the number of frames and the time of a frame that
-//! Windows 98 SE's has (the headers of the "AVI" resources of its
-//! SHELL32.DLL and SETUPAPI.DLL).
+//! Windows 98 SE's has (fixtures/probe-shell-avi, which has the headers
+//! of the "AVI" resources of its SHELL32.DLL and SETUPAPI.DLL).
 
 use super::animate::Animate;
 use crate::win32::gdi32::surface::dib_stride;
