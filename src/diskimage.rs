@@ -530,7 +530,7 @@ enum Backing {
     Memory { data: RefCell<MemoryImage>, written: RefCell<Vec<bool>> },
     /// A file left as it is, with the changes in a delta file of their
     /// own.
-    Delta(Delta),
+    Delta(Box<Delta>),
 }
 
 /// A disk image: a file, or held in memory.
@@ -638,7 +638,7 @@ impl DiskImage {
     pub fn open_delta(path: &Path, delta: &Path, floppy: bool, geometry: Option<Chs>, read_only: bool) -> Result<Self, String> {
         let delta = Delta::open(path, delta, read_only)?;
         let (len, writable) = (delta.len(), delta.writable());
-        Self::new(path, Backing::Delta(delta), len, floppy, geometry, writable)
+        Self::new(path, Backing::Delta(Box::new(delta)), len, floppy, geometry, writable)
     }
 
     /// The delta file the disk's changes go to, if they go to one.
