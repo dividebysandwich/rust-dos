@@ -905,6 +905,7 @@ pub fn split(path: &Path) -> Option<(PathBuf, String)> {
 /// (`split`). None if the path isn't into one.
 pub fn read_member(path: &Path) -> Option<Result<Vec<u8>, String>> {
     let (archive, inner) = split(path)?;
+    let _opening = crate::beside::Opening::as_around();
     let read = || -> Result<Vec<u8>, String> {
         let mut data = Vec::new();
         let mut file = open(&archive)?.open(&inner).map_err(|e| format!("{}: {}", path.display(), e))?;

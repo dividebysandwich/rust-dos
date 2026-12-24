@@ -262,6 +262,7 @@ const TRACK_EXTENSIONS: &[&str] = &[
 /// its changes: a hard disk image has a file beside it (`diskdelta`).
 fn written_directly(path: &Path) -> bool {
     use crate::diskimage::{ImageKind, detect};
+    let _opening = crate::beside::Opening::as_around();
     let floppy = || matches!(detect(path, DriveKind::HardDisk), Ok(ImageKind::Floppy));
     hostfs::is_dir(path) || floppy()
 }

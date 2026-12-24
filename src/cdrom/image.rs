@@ -2259,6 +2259,7 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
 /// bare image at `path`, that the image reads. None if `path` isn't an
 /// image that `CdImage::open` reads.
 pub fn track_files(path: &Path) -> Vec<PathBuf> {
+    let _opening = crate::beside::Opening::as_around();
     if is_b6t(path) {
         return b6t_files(path).into_iter().filter_map(Result::ok).collect();
     }
@@ -2730,6 +2731,21 @@ mod tests {
         assert_eq!(image.sector_type(lba(1)), Some(5), "Mode 2 Form 2");
         image.read_raw(lba(1), &mut raw).unwrap();
         assert_eq!(raw, form2);
+    }
+
+    /// The files of a disc in a drive are found with the machine there: a
+    /// state's list of them, and an archive's in the browser.
+    #[test]
+    fn track_files_are_found_beside_a_machine() {
+        let dir = scratch("track_files_machine");
+        let lead = dir.join("game (Track 0).bin");
+        fs::write(&lead, crate::cdrom::mode1_sector(u32::MAX, 0x42)).unwrap();
+        fs::write(dir.join("game.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        let cue = dir.join("game.cue");
+        let sheet = "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n";
+        fs::write(&cue, sheet).unwrap();
+        crate::beside::machine_starts();
+        assert_eq!(track_files(&cue).len(), 2);
     }
 
     #[test]

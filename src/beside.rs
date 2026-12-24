@@ -7,7 +7,8 @@
 //! kept what was opened, for the guard (host_guard.rs). An `Opening`
 //! around it says for whom: the player, or what the machine was given.
 //! Without one, a machine's thread opens nothing: a place that forgot to
-//! say for whom fails, with a message and a line in the log.
+//! say for whom fails, with a message and a line in the log, and panics in
+//! a debug build, as the tests are.
 
 use crate::host_guard::{Access, HostGuard, OUTSIDE};
 use std::cell::{Cell, RefCell};
@@ -119,6 +120,7 @@ fn now<T>(ask: impl FnOnce(&mut State) -> Result<T, String>, path: &Path) -> Res
             let shown = crate::mount::display_host_path(path);
             let why = format!("{shown} isn't opened: rust-dos didn't say for whom (a bug)");
             crate::diskdelta::note(why.clone());
+            debug_assert!(false, "{why}");
             Err(why)
         }
     })
@@ -211,6 +213,12 @@ pub fn write(path: &Path, dir: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Whether `ask` is refused as nobody's: it panics where a debug build
+    /// does.
+    fn nobodys(ask: impl FnOnce() -> Result<(), String>) -> bool {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).map_or(true, |r| r.is_err())
+    }
+
     /// Nothing is opened that no drive is opened for: a place that forgets
     /// to say for whom is refused.
     #[test]
@@ -218,7 +226,7 @@ mod tests {
         let file = Path::new("beside.img");
         assert!(read(file).is_ok(), "no machine is here yet");
         machine_starts();
-        assert!(read(file).is_err() && write(file, Path::new(".")).is_err());
+        assert!(nobodys(|| read(file)) && nobodys(|| write(file, Path::new("."))));
         let player = Opening::as_around();
         assert!(read(file).is_ok());
         assert_eq!(player.opened(), [file]);
@@ -235,6 +243,6 @@ mod tests {
         assert_eq!(if_taken(|| read(file).err()), None);
         assert_eq!(player.opened().len(), 2);
         drop(player);
-        assert!(read(file).is_err());
+        assert!(nobodys(|| read(file)));
     }
 }

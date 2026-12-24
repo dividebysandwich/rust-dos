@@ -2871,6 +2871,44 @@ mod tests {
         assert_eq!(crate::archive::parent_marker("D:private.zip.parent"), None);
     }
 
+    /// A package is dropped onto the window while a machine is there: its
+    /// own configuration is read with the .dosc and the archives that go
+    /// with it.
+    #[test]
+    fn a_package_is_read_beside_a_machine() {
+        let dir = crate::test_dir::path("games").join("dropped");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let _machine = Cpu::new(dir.join("home"));
+        let games = dir.join("games");
+        let write = |name: &str, files: &[(&str, &[u8], bool)]| {
+            std::fs::write(dir.join(name), crate::archive::zip::tests::zip(files)).unwrap();
+        };
+        let conf = |name: &str| format!("[game]\nname={name}\n[autoexec]\nC:\nGAME\n");
+        let (one, two) = (conf("With changes"), conf("Over another"));
+        let game = ("GAME.EXE", b"MZ".as_slice(), false);
+        write("One.dosz", &[game, ("rust-dos.conf", one.as_bytes(), false)]);
+        write("One.dosc", &[("SETUP.CFG", b"changed", false)]);
+        let parent = ("base.dosz.parent", b"".as_slice(), false);
+        write("Two.dosz", &[game, parent, ("rust-dos.conf", two.as_bytes(), false)]);
+        write("base.dosz", &[("DATA.BIN", b"data", false)]);
+        for (package, file, name) in [
+            ("One.dosz", "SETUP.CFG", "With changes"),
+            ("Two.dosz", "DATA.BIN", "Over another"),
+        ] {
+            let package = dir.join(package);
+            let member = crate::archive::read_member(&package.join(file));
+            assert!(matches!(member, Some(Ok(_))), "{member:?}");
+            let (id, title, warnings) = add_package(&games, &package).unwrap();
+            assert_eq!((title.as_str(), warnings.len()), (name, 0), "{warnings:?}");
+            let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+            assert_eq!(crate::outside_drives::find(&id, &text, &games, None), None);
+            let ready = prepare(&id, &Settings::default(), &text, &games, None).unwrap();
+            assert!(ready.autoexec.iter().any(|line| line == "GAME"), "{text}");
+            assert_eq!(ready.drives.len(), 1);
+        }
+    }
+
     /// Importing a package or a DOSBox configuration, and asking about it,
     /// doesn't look at what it names on another computer.
     #[cfg(windows)]
