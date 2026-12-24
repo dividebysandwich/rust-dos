@@ -820,12 +820,9 @@ pub fn without_old_desktop(
     }
 }
 
-/// How long a program waits for the almanac at most, in the host's time:
-/// the frontend gives up then (`WAIT_TICKS` is only for a frontend that
-/// doesn't answer at all).
-pub const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long it waits in emulated time, in PIT ticks: longer, as the
-/// machine can run ahead of the host's clock while it waits.
+/// How long a program waits for the almanac at most, in PIT ticks. The
+/// frontend gives up sooner, by the host's clock (main_almanac.rs), which
+/// the machine can run ahead of while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
 /// The prompt's side of `almanac`.
@@ -839,6 +836,9 @@ pub struct Shell {
     pub looking_up: bool,
     /// Esc or a click ended the wait.
     pub skipped: bool,
+    /// The game that plays was started in another way than its profile's
+    /// (a launch configuration): its program isn't the profile's.
+    pub variant: bool,
     /// The program that waited, which runs without asking again.
     pub cleared: Option<String>,
     /// What the frontend made of the answer, which ends the wait.

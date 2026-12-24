@@ -472,7 +472,8 @@ impl Settings {
             version_check: config.version_check.unwrap_or(default.version_check),
             almanac: config
                 .almanac
-                .or(config.almanac_auto.then_some(crate::almanac_note::Setting::Apply))
+                .or((config.almanac_auto == Some(true))
+                    .then_some(crate::almanac_note::Setting::Apply))
                 .unwrap_or(default.almanac),
             rewind: config.rewind.unwrap_or(default.rewind),
             rewind_memory: config.rewind_memory.unwrap_or(default.rewind_memory),

@@ -56,13 +56,18 @@ impl Setting {
         Setting::Ask
     };
 
+    /// Its values, or a switch's words, as `version_check` takes them:
+    /// somebody who writes `almanac=false` wants nothing sent.
     pub fn parse(value: &str) -> Option<Setting> {
-        Some(match value.trim().to_ascii_lowercase().as_str() {
+        let value = value.trim();
+        Some(match value.to_ascii_lowercase().as_str() {
             "ask" => Setting::Ask,
             "apply" => Setting::Apply,
-            "off" => Setting::Off,
             "never" => Setting::Never,
-            _ => return None,
+            _ => match config::parse_bool(value)? {
+                true => Setting::Ask,
+                false => Setting::Off,
+            },
         })
     }
 
@@ -145,6 +150,13 @@ pub fn imported(text: &str, dir: &Path) -> String {
     if !sections(text).iter().any(|(name, _)| name == SECTION) {
         return text.to_string();
     }
+    unchanged(text, dir)
+}
+
+/// The imported profile `text`, in the folder `dir`, with a note of the
+/// settings it has now, which keeps the almanac from being asked while it
+/// has them: a package's that brought a note, or that are known good.
+pub fn unchanged(text: &str, dir: &Path) -> String {
     let text = Note::default().into_profile(text);
     let note = Note {
         package: Some(hash(&text, dir)),
@@ -183,7 +195,7 @@ pub struct Note {
     /// batch file.
     pub program: Option<String>,
     /// The hash of a package's settings as they were imported, if it brought
-    /// a note.
+    /// a note or they are known good.
     pub package: Option<String>,
 }
 
@@ -275,35 +287,45 @@ impl Note {
     }
 
     /// The profile `text` with this as its `[almanac]` section, or without
-    /// one if there is nothing to keep.
+    /// one if there is nothing to keep. The section goes before
+    /// `[autoexec]`, as every section that is added does (config/edit.rs):
+    /// a command that the player adds at the end of the file stays one. A
+    /// comment in it is the player's, and stays.
     pub fn into_profile(&self, text: &str) -> String {
         let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+        let section = format!("[{SECTION}]");
+        let lines = self.lines();
         let mut inside = false;
         let mut kept: Vec<&str> = Vec::new();
         for line in text.lines() {
             if let Some(name) = header(line) {
                 inside = name == SECTION;
             }
-            if !inside {
+            if !inside || line.trim().starts_with(['#', ';']) {
                 kept.push(line);
             }
         }
         while kept.last().is_some_and(|l| l.trim().is_empty()) {
             kept.pop();
         }
-        let mut out = kept.join(newline);
-        out.push_str(newline);
-        let lines = self.lines();
         if !lines.is_empty() {
-            let section = format!("[{SECTION}]");
-            for line in ["", &section]
-                .into_iter()
-                .chain(lines.iter().map(String::as_str))
-            {
-                out.push_str(line);
-                out.push_str(newline);
+            let own = std::iter::once(section.as_str()).chain(lines.iter().map(String::as_str));
+            let commands = kept
+                .iter()
+                .position(|line| header(line).is_some_and(|name| name == "autoexec"));
+            match commands {
+                Some(at) => {
+                    let own: Vec<&str> = own.chain([""]).collect();
+                    kept.splice(at..at, own);
+                }
+                None => {
+                    kept.push("");
+                    kept.extend(own);
+                }
             }
         }
+        let mut out = kept.join(newline);
+        out.push_str(newline);
         out
     }
 
@@ -406,18 +428,28 @@ fn sections(text: &str) -> Vec<(String, Vec<(String, String)>)> {
 pub struct Answers {
     file: Option<PathBuf>,
     notes: Vec<(String, Note)>,
+    /// The last write failed: the file lacks some of `notes`.
+    unwritten: bool,
+}
+
+/// The answers in the file `file`, if it can be read.
+fn read_answers(file: &Path) -> Option<Vec<(String, Note)>> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let notes = sections(&text).into_iter();
+    let notes = notes.map(|(md5, lines)| (md5, Note::read(&lines)));
+    Some(notes.collect())
 }
 
 impl Answers {
     /// Those kept in the folder `dir`, rust-dos's own.
     pub fn open(dir: Option<&Path>) -> Answers {
         let file = dir.map(|dir| dir.join(REMEMBERED));
-        let text = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
-        let notes = sections(&text.unwrap_or_default())
-            .into_iter()
-            .map(|(md5, lines)| (md5, Note::read(&lines)))
-            .collect();
-        Answers { file, notes }
+        let notes = file.as_deref().and_then(read_answers).unwrap_or_default();
+        Answers {
+            file,
+            notes,
+            unwritten: false,
+        }
     }
 
     pub fn of(&self, md5: &str) -> Note {
@@ -430,10 +462,22 @@ impl Answers {
 
     /// Keep `note`, the newest last: the oldest go once there are many.
     pub fn keep(&mut self, md5: &str, note: Note) -> Result<(), String> {
+        // Another rust-dos may have kept some since this one read them.
+        if !self.unwritten
+            && let Some(notes) = self.file.as_deref().and_then(read_answers)
+        {
+            self.notes = notes;
+        }
         self.notes
             .retain(|(name, _)| !name.eq_ignore_ascii_case(md5));
         self.notes.push((md5.to_ascii_lowercase(), note));
         self.notes.drain(..self.notes.len().saturating_sub(MOST));
+        let written = self.write();
+        self.unwritten = written.is_err();
+        written
+    }
+
+    fn write(&self) -> Result<(), String> {
         let Some(file) = &self.file else {
             return Ok(());
         };
@@ -495,7 +539,8 @@ mod tests {
         let (mut note, ..) = noted();
         let profile = "[game]\r\nname=Probe\r\n\r\n[autoexec]\r\nPROBE\r\n";
         let text = note.into_profile(profile);
-        assert!(text.starts_with(profile), "{text}");
+        // Before the commands, so that one added at the end stays a command.
+        assert!(text.ends_with("\r\n\r\n[autoexec]\r\nPROBE\r\n"), "{text}");
         assert!(!text.replace("\r\n", "").contains('\n'), "{text}");
         assert_eq!(Note::of_profile(&text), note);
         let parsed = config::parse(&text, Path::new(""), None);
@@ -506,6 +551,12 @@ mod tests {
         assert_eq!(again.matches("[almanac]").count(), 1);
         assert_eq!(Note::of_profile(&again), note);
         assert_eq!(Note::default().into_profile(&again), profile);
+        // The player's comment in it stays, and so does the order of a
+        // profile without commands of its own.
+        let comment = again.replace("[autoexec]", "# Mine\r\n[autoexec]");
+        assert!(note.into_profile(&comment).contains("# Mine\r\n"));
+        let launch = "[launch]\ngame=C:\\PROBE.EXE\n";
+        assert!(note.into_profile(launch).starts_with(launch));
     }
 
     /// The settings the almanac set count while they are the ones in use,
@@ -585,6 +636,13 @@ mod tests {
         assert_eq!(read.of("abc"), note);
         assert!(read.of("DEF").never);
         assert_eq!(read.of("123"), Note::default());
+        // Two that run at once keep each other's.
+        let mut other = read;
+        answers.keep("111", note.clone()).unwrap();
+        other.keep("222", note.clone()).unwrap();
+        let read = Answers::open(Some(&dir));
+        assert!(read.of("def").never);
+        assert_eq!((read.of("111"), read.of("222")), (note.clone(), note));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -596,6 +654,10 @@ mod tests {
         let is = |text: &str| settings(text).almanac;
         assert_eq!(is(&old("false")), Setting::DEFAULT);
         assert_eq!(is(&old("true")), Setting::Apply);
+        for word in ["off", "false", "no", "0"] {
+            let text = format!("[emulator]\nalmanac={word}\n");
+            assert_eq!(is(&text), Setting::Off, "{word}");
+        }
         assert_eq!(
             is("[emulator]\nalmanac=off\nalmanac_auto=true\n"),
             Setting::Off

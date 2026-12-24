@@ -599,7 +599,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             )),
                         },
                         "almanac_auto" => match parse_bool(value) {
-                            Some(on) => config.almanac_auto = on,
+                            Some(on) => config.almanac_auto = Some(on),
                             None => {
                                 warn(format!("invalid almanac_auto '{}' (true or false)", value))
                             }

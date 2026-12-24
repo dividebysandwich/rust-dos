@@ -26,13 +26,13 @@ game profile would start the game with
 Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
 Explorer, a game's launcher or its autorun. As a game starts, it takes the
-settings of a game only when the checksums match. Of the settings, the almanac carries the machine's
-only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
-versions, the Windows desktop's colour depth (`windows_color_depth`), size
-(`windows_resolution`) and system locale (`windows_locale`), the 3D cards
-and what draws them (OpenGL or software), the sound cards, the joystick and
-the disks' speeds. A version can also keep how the game starts: the game's
-program and its installer, which
+settings of a game only when the checksums match. Of the settings, the
+almanac carries the machine's only: the graphics card, processor, speed,
+memory, DPMI, the DOS and Windows versions, the Windows desktop's colour
+depth (`windows_color_depth`), size (`windows_resolution`) and system locale
+(`windows_locale`), the 3D cards and what draws them (OpenGL or software),
+the sound cards, the joystick and the disks' speeds. A version can also keep
+how the game starts: the game's program and its installer, which
 [`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
 into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
 settings from Almanac* into the profile of the game playing when it doesn't

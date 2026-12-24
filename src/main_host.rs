@@ -64,6 +64,13 @@ pub(crate) struct MainHost<'m, 'd> {
     pub(crate) started: &'m Settings,
 }
 
+/// Whether the configuration file `conf` has the settings that somebody
+/// validated (known_good.rs).
+fn is_known_good(conf: &std::path::Path) -> bool {
+    use rust_dos::known_good::{Check, check_file};
+    check_file(conf).is_some_and(|(meta, check)| meta.known_good && check == Check::Matches)
+}
+
 impl MainHost<'_, '_> {
     /// The game whose saves folder (`saves/<id>`, where its drives'
     /// changes go with `overlay=true`) the drive `spec` writes to, if
@@ -95,7 +102,8 @@ impl MainHost<'_, '_> {
         })
     }
 
-    /// `start_game`, after the almanac was asked where it is to be.
+    /// `start_game`, after the almanac was asked where it is to be. A game
+    /// that is still being looked up makes way for this one.
     pub(crate) fn look_up_and_start(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
         let launch = Launch { id: id.to_string(), text: text.to_string(), dir: dir.to_path_buf() };
         if main_almanac::looks_up(self, &launch).is_none() {
@@ -114,28 +122,43 @@ impl MainHost<'_, '_> {
         })
     }
 
-    /// The settings and the drives that `launch` starts with, and the
-    /// program that its `[launch]` names.
+    /// The settings that `launch` starts with, the drives it has then (its
+    /// own over those mounted now), and the program that its `[launch]`
+    /// names.
     pub(crate) fn prepared(&self, launch: &Launch) -> Option<(Settings, Vec<MountSpec>, Option<String>)> {
         let Launch { id, text, dir } = launch;
         let mut prepared = crate::startup::prepare_game(self.args, id, &self.saved.settings, text, dir).ok()?;
         games::set_saves_overlays(&mut prepared, id, &games::saves_dir(dir));
         let _off = rust_dos::hostfs::keep_off_shares(&[dir]);
         let launch = config::parse(text, dir, rust_dos::hostdirs::home_dir().as_deref()).launch;
-        Some((prepared.settings, prepared.drives, launch.map(|l| l.game)))
+        let mut drives = prepared.drives;
+        // A game that plays takes its drives with it as this one starts.
+        if self.game.is_none() {
+            let mounted = crate::config_file::mounted_drives(self.cpu);
+            let own: Vec<u8> = drives.iter().map(|d| d.drive).collect();
+            let base = mounted.into_iter().filter(|(drive, _)| !own.contains(drive));
+            drives.extend(base.map(|(_, spec)| spec));
+        }
+        Some((prepared.settings, drives, launch.map(|l| l.game)))
     }
 
     /// Whether the game's settings are the ones somebody validated.
     pub(crate) fn has_known_good(&self, launch: &Launch) -> bool {
         let conf = launch.dir.join(format!("{}.conf", launch.id));
-        let check = rust_dos::known_good::check_file(&conf);
-        check.is_some_and(|(meta, check)| {
-            meta.known_good && check == rust_dos::known_good::Check::Matches
-        })
+        is_known_good(&conf)
+    }
+
+    /// Whether the settings in use are the configuration file's, which
+    /// somebody validated.
+    pub(crate) fn own_known_good(&self) -> bool {
+        let changes = rust_dos::almanac_note::changes(&self.saved.settings, self.settings);
+        changes.is_empty() && self.saved.file.as_deref().is_some_and(is_known_good)
     }
 
     /// Write what `with` changes over `own`, and the note of the almanac,
-    /// into the profile of the game that is about to start.
+    /// into the profile of the game that is about to start, as the file is
+    /// now: the window can have changed it while the game waited. The game
+    /// plays with them also where the file can't be written.
     pub(crate) fn keep_in_profile(
         &self,
         launch: &mut Launch,
@@ -144,12 +167,13 @@ impl MainHost<'_, '_> {
         note: &rust_dos::almanac_note::Note,
     ) -> Result<(), String> {
         let home = rust_dos::hostdirs::home_dir();
+        if let Ok((text, _)) = self.game_profile(&launch.id) {
+            launch.text = text;
+        }
         let text = config::update_profile(&launch.text, own, with, &[], home.as_deref());
-        let text = note.into_profile(&text);
+        launch.text = note.into_profile(&text);
         let path = launch.dir.join(format!("{}.conf", launch.id));
-        config::replace_file(&path, text.as_bytes())?;
-        launch.text = text;
-        Ok(())
+        config::replace_file(&path, launch.text.as_bytes())
     }
 
     /// Keep the program that the game `id` ran, if its profile doesn't name
@@ -183,6 +207,12 @@ impl MainHost<'_, '_> {
     /// its settings over these, its drives over theirs, and the commands
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
+        // The prompt starts its program before the next `AutoApply::step`,
+        // and doesn't wait with it. A game that is still being looked up
+        // doesn't start any more.
+        self.cpu.almanac.auto = false;
+        self.cpu.almanac.looking_up = false;
+        self.cpu.almanac.variant = false;
         let base = self.saved.settings.clone();
         let mut prepared = crate::startup::prepare_game(self.args, id, &base, text, dir)?;
         // Keep the effective base's depth for F2. It may have come
@@ -1151,15 +1181,17 @@ impl Host for MainHost<'_, '_> {
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {
         let (text, dir) = self.game_profile(id)?;
-        let (text, left_out) = match variant {
-            Some(variant) => games::variant_profile(&dir, &text, variant)?,
-            None => (text, Vec::new()),
+        // The default way, which is the profile itself.
+        let Some(variant) = variant else {
+            return self.look_up_and_start(id, &text, &dir);
         };
+        let (text, left_out) = games::variant_profile(&dir, &text, variant)?;
         crate::config_file::tell_left_out(self.cpu, &left_out);
         for warning in &left_out {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
         let message = self.start_game(id, &text, &dir)?;
+        self.cpu.almanac.variant = true;
         if let Some(game) = self.game.as_mut() {
             game.choose_after = tool;
         }

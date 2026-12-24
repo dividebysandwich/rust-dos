@@ -53,6 +53,7 @@ pub use confine::{
     Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
     is_drive_c, is_inside,
 };
+pub(crate) use edit::keep_package_almanac;
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
     replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
@@ -405,8 +406,9 @@ pub struct Config {
     /// almanac_note.rs).
     pub almanac: Option<crate::almanac_note::Setting>,
     /// The setting it replaces, `almanac_auto`: the settings window wrote
-    /// its `false` into every file it saved, so only `true` counts.
-    pub almanac_auto: bool,
+    /// its `false` into every file it saved, so only `true` counts, but in
+    /// a package (`keep_package_almanac`).
+    pub almanac_auto: Option<bool>,
     /// Rewind (`rewind`), the memory its states may take in MB
     /// (`rewind_memory`), and the emulated time between its states in
     /// ms (`rewind_interval`, given in seconds).

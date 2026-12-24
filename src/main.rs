@@ -1610,13 +1610,18 @@ fn main() -> Result<ExitCode, String> {
                         continue;
                     }
                     if ui.is_open() {
-                        if let Some(key) = ui_key(keycode, keymod) {
+                        // The Enter that started a game can still be held
+                        // as the almanac's settings are asked about, and
+                        // is no answer.
+                        let held = repeat && ui.asks_almanac_settings();
+                        if let Some(key) = ui_key(keycode, keymod).filter(|_| !held) {
                             ui.key(key, &mut host!());
                         }
                         continue;
                     }
-                    // The paused machine takes no keys.
-                    if paused {
+                    // The paused machine takes no keys, nor does one whose
+                    // game is being looked up in the almanac.
+                    if paused || cpu.almanac.looking_up {
                         continue;
                     }
                     // The host's key repeat is for nobody: the machine's
@@ -2434,7 +2439,16 @@ fn main() -> Result<ExitCode, String> {
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
         // The machine waits for a slot's save or load, as it was when its
         // key was pressed.
-        let waiting = dbg.paused || ui_pauses || paused || rewinding.holding() || rewinding.paused() || slot_job.is_some();
+        // The machine stands still while the almanac is asked about a game
+        // to launch, so that the prompt starts nothing else meanwhile.
+        let game_waits = look_up.is_some() || cpu.almanac.looking_up;
+        let waiting = dbg.paused
+            || ui_pauses
+            || paused
+            || game_waits
+            || rewinding.holding()
+            || rewinding.paused()
+            || slot_job.is_some();
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
         cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
@@ -2903,6 +2917,9 @@ fn main() -> Result<ExitCode, String> {
             }
             toggle_ui!();
             ui.show_almanac_question(question);
+        } else if ui.asks_almanac_settings() && !lookups.has_question() {
+            // What waited is gone.
+            toggle_ui!();
         }
         // A launched game that has ended: the settings and drives before it
         // come back.
@@ -3026,9 +3043,10 @@ fn main() -> Result<ExitCode, String> {
         // a game goes one at a time while the DOS prompt waits with no
         // batch file running, as a program dropped onto the window needs,
         // and the window is closed: the program, game or launch choice one
-        // starts is waited for before the next. A system booted from a
-        // disk has no such prompt until the machine restarts: there each
-        // goes as a drop onto the window goes then.
+        // starts is waited for before the next, and so is a game that the
+        // almanac is being asked about. A system booted from a disk has no
+        // such prompt until the machine restarts: there each goes as a drop
+        // onto the window goes then.
         if !startup::startup_media_waits(&cpu) {
             for path in std::mem::take(&mut dropped_at_start.media) {
                 drop_path!(&path);
@@ -3036,6 +3054,8 @@ fn main() -> Result<ExitCode, String> {
         }
         if !dropped_at_start.starters.is_empty()
             && !ui.is_open()
+            && look_up.is_none()
+            && !cpu.almanac.looking_up
             && (cpu.bus.boot.is_some()
                 || (cpu.shell_idle() && !cpu.batch.is_active() && cpu.shell_wait.is_none()))
         {
@@ -3553,6 +3573,8 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    // A game that still plays ends with the window.
+    lookups.game_left(&mut host!());
     shut_down(
         &args,
         &mut dbg,

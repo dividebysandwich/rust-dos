@@ -2894,8 +2894,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   3D cards (OpenGL or software) come from it, never drives, commands or
   paths. The values:
   * `ask` (the default) asks before the settings are used.
-  * `apply` uses them for programs from the prompt without asking. Games
-    with a profile keep theirs.
+  * `apply` uses them for programs from the prompt without asking, which
+    counts as your yes if you choose `ask` later. Games with a profile keep
+    theirs.
   * `off` (the default in a Linux distribution's package) sends nothing.
     *Fetch settings from Almanac* in the settings window still works.
   * `never` is `off` for a copy shipped with a game, and also takes the
@@ -2903,23 +2904,36 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
     game](#shipping-rust-dos-with-a-game).
 
   The game waits three seconds at most for the answer, and Esc or a click
-  ends the wait. Without an answer it starts with your settings, only the
-  log says so, and nothing more is asked in that run. What was answered is
-  kept, so a game is looked up again only when one of the settings that the
-  almanac gave has changed, or a week after the almanac didn't know it. A
-  game with [known-good settings](#known-good-settings) that it still has
-  isn't looked up. Saving the settings while a program plays with the
-  almanac's writes your own, with what you changed since it started. To
-  keep the almanac's, pick the game in *Fetch settings from Almanac*, then
-  save. While the settings window is open, the answer for a program from
-  the prompt waits until it closes. Deterministic mode, `--hidden` and the
-  debug server never ask. A game's profile can turn it off for the game,
-  but not on.
+  ends the wait: the game isn't looked up again in that run then. Without
+  an answer it starts with your settings, only the log says so, and nothing
+  more is asked in that run. What was answered is kept, so a game is looked
+  up again only when one of the settings that the almanac gave has changed,
+  or a week after the almanac didn't know it. A game with [known-good
+  settings](#known-good-settings) that it still has isn't looked up, nor is
+  a program from the prompt while your configuration file has its own. A
+  game whose profile has no `[launch]` section is looked up from its second
+  start on, by the program it ran last. Of a packaged game's ways to start,
+  only the default one is looked up, and none if the package's
+  `rust-dos.conf` has `almanac=off` or the older `almanac_auto=false`.
+
+  Answers are kept in the `[almanac]` section of the game's profile, and for
+  programs from the prompt in the file `almanac-answers` in your
+  configuration folder, with a section for each program's MD5. To be asked
+  again, delete the section.
+
+  Saving the settings while a program plays with the almanac's writes your
+  own, with what you changed since it started. To keep the almanac's, pick
+  the game in *Fetch settings from Almanac*, then save. While the settings
+  window is open, what waits for the almanac starts once it closes.
+  Deterministic mode, `--hidden`, `--input-script`, `--record-input` and the
+  debug server never ask. A game's profile can turn the lookup off for the
+  game, but not on.
 
   `almanac` replaces `almanac_auto`. `almanac_auto=true` works as
   `almanac=apply`, and the next save writes it so. `almanac_auto=false` has
   no effect any more, since the settings window wrote it into every file it
-  saved: to turn the lookup off, set `almanac=off`.
+  saved: to turn the lookup off, set `almanac=off`. Only in a package's own
+  configuration does it still turn the lookup off.
 
   This and `version_check` are what Rust-DOS itself asks for on the
   internet as it or a game starts. Besides them, a RetroAchievements login
