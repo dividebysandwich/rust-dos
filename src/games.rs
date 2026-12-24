@@ -3051,6 +3051,13 @@ mod tests {
         let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
         assert_eq!(letters, [2, 3]);
         assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
+        // The title of a shortcut, and a path, stay on their lines.
+        let title = "A\n[drives]\nE=/other";
+        let text = launch_profile_text(title, &base, &current, &drives, None, &launch).unwrap();
+        let text = set_parents(&text, &[PathBuf::from("/a\n[drives]\nF=/other")]);
+        let read = config::parse(&text, Path::new("/games"), None);
+        let letters: Vec<u8> = read.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [2, 3], "{text}");
     }
 
     fn keen() -> NewGame {

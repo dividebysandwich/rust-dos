@@ -173,6 +173,7 @@ fn has_replaced(lines: &[String], section: Section, key: &str) -> bool {
 /// count as its own, and only the last line that sets any of them stays:
 /// an old line left after the new one would set its card again.
 fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&str>) {
+    let value = value.map(on_its_line);
     let layout = classify(lines);
     let setting = Line::Setting(key.to_string());
     let existing: Vec<usize> = (0..lines.len())
@@ -181,7 +182,7 @@ fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&
                 && (layout[i].1 == setting || is_replaced(section, key, &layout[i].1))
         })
         .collect();
-    match (existing.last(), value) {
+    match (existing.last(), value.as_deref()) {
         (Some(&i), Some(value)) => {
             lines[i] = with_value(&with_key(&lines[i], key), value);
             for &old in existing.iter().rev() {

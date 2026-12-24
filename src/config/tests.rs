@@ -3045,10 +3045,10 @@ fn a_whole_host_drive_is_mounted_from_the_players_files() {
     whole(&load(Some(Path::new(FILE_NAME))).unwrap());
 }
 
-/// A saved drive stays on its line: Linux and macOS take a file's name
-/// with a line break in it.
+/// A saved drive or setting stays on its line: Linux and macOS take a
+/// file's name with a line break in it.
 #[test]
-fn a_saved_drive_is_one_line() {
+fn a_saved_path_is_one_line() {
     use crate::disk::MountOptions;
     let path = PathBuf::from("/cds/a\n[drives]\nE=\r/other.iso");
     let spec = MountSpec { drive: 3, path, opts: MountOptions::default() };
@@ -3059,5 +3059,13 @@ fn a_saved_drive_is_one_line() {
         let config = parse(&text, Path::new("/"), None);
         let letters: Vec<u8> = config.drives.iter().map(|d| d.drive).collect();
         assert_eq!(letters, [3], "{text}");
+    }
+    let baseline = Settings::from_config(&parse("", Path::new("/"), None));
+    let mut changed = baseline.clone();
+    changed.sound.soundfont = Some(PathBuf::from("/fonts/a\n[autoexec]\nX/b.sf2"));
+    for original in ["", "[sound]\nsoundfont=/old.sf2\n"] {
+        let text = update_text(original, &baseline, &changed, &[], None);
+        assert!(text.contains("[autoexec] X"), "{text}");
+        assert!(parse(&text, Path::new("/"), None).autoexec.is_empty(), "{text}");
     }
 }

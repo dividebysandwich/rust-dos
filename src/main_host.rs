@@ -1341,9 +1341,10 @@ impl Host for MainHost<'_, '_> {
                 })
                 .collect();
             let lines = config::update_text("", settings, settings, &drives, home.as_deref());
-            let mut text = format!("# group={}\n{}", group.name, lines);
+            let mut text = format!("# group={}\n{}", config::on_its_line(&group.name), lines);
             if let Some(path) = portable_launcher(self.saved.file.as_deref()) {
-                text.push_str(&format!("\n[game]\nlauncher={}\n", path.display()));
+                let path = config::on_its_line(&path.to_string_lossy());
+                text.push_str(&format!("\n[game]\nlauncher={}\n", path));
             }
             // The folder itself, whatever way to it C: was given.
             let real = c_full.canonicalize().unwrap_or(c_full.clone());
