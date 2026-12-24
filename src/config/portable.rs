@@ -3,6 +3,7 @@
 
 use super::Section;
 use crate::mount;
+use crate::printer::PrinterOutput;
 use std::path::{Path, PathBuf};
 
 fn plain(path: &Path) -> PathBuf {
@@ -112,14 +113,34 @@ pub(super) fn is_host_path(section: Section, key: &str, value: &str) -> bool {
 /// Whether a program or a batch file may set `key` to `value` while the
 /// machine runs (CONFIG -SET): not the host's files and folders, nor that
 /// what it prints goes to the host's printer, nor that the network card is
-/// on, through which it reaches the host's network.
+/// on, through which it reaches the host's network. The three are text, as
+/// a save state has them too, and are read as the lines of a file
+/// (`with_entries`): in any case, with blanks around them and under old
+/// names, which this does as well.
 pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
-    let printer = section == "printer" && key == "output" && value == "printer";
-    let sections = [Section::Game, Section::Printer, Section::Emulator, Section::Sound];
-    let path = sections.into_iter().any(|s| s.name() == section && is_host_path(s, key, value));
-    let own = super::own::HOST_CODE_KEYS.contains(&(section, key));
-    let card = section == "network" && key == "ne2000" && value != "false";
-    !printer && !path && !own && !card && section != Section::Drives.name()
+    // One entry is one line, whose key ends at the first `=`.
+    let is_line = |text: &str| !text.contains(char::is_control);
+    if ![section, key, value].into_iter().all(is_line) || key.contains('=') {
+        return false;
+    }
+    let section = Section::parse(section);
+    if matches!(section, Section::Unknown | Section::None | Section::Drives) {
+        return false;
+    }
+    let key = key.trim().to_ascii_lowercase();
+    let key = super::current_name(section, &key);
+    let value = value.trim();
+    let printer = section == Section::Printer
+        && key == "output"
+        && PrinterOutput::parse(value.trim_matches('"')) == Some(PrinterOutput::Printer);
+    let scene = section == Section::Vr && key == "scene";
+    let lock = section == Section::Emulator && key == "run_lock";
+    let path = scene || lock || is_host_path(section, key, value);
+    let own = super::own::HOST_CODE_KEYS.contains(&(section.name(), key));
+    let card = section == Section::Network
+        && key == "ne2000"
+        && super::parse_bool(value) != Some(false);
+    !printer && !path && !own && !card
 }
 
 fn rewrite_value(
@@ -160,6 +181,7 @@ fn rewrite_value(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{Settings, with_entries};
 
     /// CONFIG -SET of a batch file can't open the host to the machine.
     #[test]
@@ -171,14 +193,43 @@ mod tests {
             ("sound", "soundfont", "x.sf2"),
             ("emulator", "guest_mounts", "anywhere"),
             ("drives", "D", "."),
+            ("Drives ", "D", "."),
+            ("", "ne2000", "true"),
+            ("unknown", "ne2000", "true"),
         ] {
             assert!(!guest_may_set(section, key, value), "{section} {key}");
+        }
+        // Each of these a file's parser takes, too.
+        for (section, key, value) in [
+            ("emulator", "win32_dlls", "/dlls"),
+            ("emulator", "win32_fonts", "/fonts"),
+            ("Emulator", " Win32_DLLs ", "/dlls"),
+            ("emulator", "win32_dlls=/dlls", "x"),
+            ("Network", "NE2000", "true"),
+            (" network\t", " ne2000 ", " ON "),
+            ("network", "ne2000", "1"),
+            ("printer", "output", "Printer"),
+            ("PRINTER", "Output", " \"printer\" "),
+            ("vr", "Scene", "scene.glb"),
+            ("emulator", "cycles", "3000\n[network]\nne2000=true"),
+            ("emulator", "cycles", "3000\r\n[network]\r\nne2000=true"),
+            ("emulator", "cycles=3000\n[network]\nne2000", "true"),
+            ("emulator]\n[network", "ne2000", "true"),
+            ("network]\nne2000=true\n[emulator", "cycles", "3000"),
+        ] {
+            let before = Settings::default();
+            let entry = [section, key, value].map(str::to_string).into();
+            let (after, _) = with_entries(&before, &[entry], Path::new("/"), None);
+            assert_ne!(before, after, "{section} {key} {value}");
+            assert!(!guest_may_set(section, key, value), "{section} {key} {value}");
         }
         for (section, key, value) in [
             ("network", "ne2000", "false"),
             ("network", "nicirq", "10"),
             ("emulator", "cycles", "3000"),
             ("printer", "output", "none"),
+            ("Network", "NE2000", "off"),
+            ("emulator", "win32_version", "95"),
         ] {
             assert!(guest_may_set(section, key, value), "{section} {key}");
         }

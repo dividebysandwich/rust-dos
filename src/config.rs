@@ -499,7 +499,7 @@ pub struct Config {
     pub game_checked: Option<String>,
     /// The images in other folders that the drives' images were over then
     /// (`[game]`'s `parents`): a drive over any other is left out
-    /// (`games::far_parents`).
+    /// (`games::far_files`).
     pub game_parents: Vec<PathBuf>,
     /// The keys a game's profile presses as it starts (`[game]`'s `input`,
     /// autoinput.rs).

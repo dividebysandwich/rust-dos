@@ -810,6 +810,38 @@ fn a_state_changed_at_the_prompt_is_no_longer_ours() {
     assert!(is_players(&cpu));
 }
 
+/// Nor does a CONFIG -SET that waits in someone else's state set more than a
+/// batch file's, however its lines are written.
+#[test]
+fn a_waiting_config_sets_what_a_batch_files_can() {
+    let base = scratch("waiting_config");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let mut cpu = machine(&base, MountOptions::default());
+    let entries = [
+        ("emulator", "cycles", "3000"),
+        ("emulator", "win32_dlls", "/dlls"),
+        ("Network", "NE2000", "true"),
+        ("printer", "output", "\"Printer\""),
+        ("emulator", "cycles", "3000\n[network]\nne2000=true"),
+        ("network]\nne2000=true\n[emulator", "cycles", "3000"),
+        ("sound", "opl", "opl2"),
+    ];
+    let entries: Vec<(String, String, String)> = entries
+        .iter()
+        .map(|&(section, key, value)| (section.into(), key.into(), value.into()))
+        .collect();
+    let wait = crate::shell::ShellWait::Settings {
+        requests: entries.clone(),
+        until: u64::MAX,
+    };
+    crate::shell::enter_wait(&mut cpu, wait);
+    let state = as_another_session(|| save(&cpu));
+    cpu.bus.disk.foreign_state = true;
+    load(&mut cpu, &state).unwrap();
+    let left = crate::shell::take_settings(&mut cpu);
+    assert_eq!(left, [entries[0].clone(), entries[6].clone()]);
+}
+
 /// A floppy that a batch file mounted from C: is written after a load too,
 /// where C: was another folder until then.
 #[test]
