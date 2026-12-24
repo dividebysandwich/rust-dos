@@ -8924,8 +8924,9 @@ fn waits_for_the_display_program() -> (Vec<u8>, u32) {
 
 /// A thread that waits for the display in WaitForVerticalBlank, Flip, Lock
 /// or GetDC holds the system's lock: another's calls of DirectDraw stop
-/// until the wait ends (`flipwait.c` in fixtures/probe-ddraw-system-lock). It gets one in between two such waits,
-/// which is our choice, after what an Unlock does.
+/// until the wait ends (`flipwait.c` in fixtures/probe-ddraw-system-lock).
+/// It gets one in between two such waits, which is our choice, after what
+/// an Unlock does.
 #[test]
 fn a_wait_for_the_display_holds_the_systems_lock() {
     let (program, data) = waits_for_the_display_program();
