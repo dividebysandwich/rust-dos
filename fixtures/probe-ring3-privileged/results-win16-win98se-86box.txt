@@ -9,4 +9,13 @@ INVD: goes on, EAX 11111111, 2 of 2 INC CX
 HLT: goes on, EAX 11111111, 2 of 2 INC CX
 MOV CR0, EAX: goes on, EAX 11111111, 2 of 2 INC CX
 MOV DR7, EAX of 400h: goes on, EAX 00000400, 2 of 2 INC CX
+MOV EAX, CR1: goes on, EAX 11111111, 2 of 2 INC CX
+MOV EAX, CR4 with a segment before it: goes on, EAX 11111111, 2 of 2 INC CX
+MOV CR4, EAX: goes on, EAX 11111111, 2 of 2 INC CX
+MOV CR3, EAX of 0: goes on, EAX 00000000, 2 of 2 INC CX
+MOV DR1, EAX of 12345678h, MOV EAX of 0, DR1: goes on, EAX 00000000, 2 of 2 INC CX
+MOV EAX, DR1 after it: goes on, EAX 12345678, 2 of 2 INC CX
+MOV DR0, EAX of 12345678h: goes on, EAX 12345678, 2 of 2 INC CX
+MOV EAX, DR0 after it: goes on, EAX CFC31F90, 2 of 2 INC CX
+MOV DR1, EAX of 0: goes on, EAX 00000000, 2 of 2 INC CX
 WBINVD: 

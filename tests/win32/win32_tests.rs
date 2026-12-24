@@ -16086,6 +16086,7 @@ fn the_other_privileged_instructions_raise_an_access_violation() {
         ("lldt", &[0x0F, 0x00, 0xD0]),
         ("ltr", &[0x0F, 0x00, 0xD8]),
         ("lmsw", &[0x0F, 0x01, 0xF0]),
+        ("mov eax, tr6", &[0x0F, 0x24, 0xF0]),
     ];
     for (name, bytes) in codes {
         let exe = program(BASE, false, imports, &[0; 4], |a, l| {
@@ -16108,7 +16109,7 @@ fn the_other_privileged_instructions_raise_an_access_violation() {
             a.call(l.import(0))?;
             a.int3()
         });
-        let (code, text) = run(&format!("access_{name}"), exe);
+        let (code, text) = run(&format!("access_{}", name.replace([',', ' '], "_")), exe);
         assert_eq!(code, 1, "{name}: {text}");
     }
 }

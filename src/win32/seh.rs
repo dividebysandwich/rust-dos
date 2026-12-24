@@ -376,7 +376,7 @@ fn fault_exception(
         3 => (BREAKPOINT, vec![0]),
         4 => (INT_OVERFLOW, vec![]),
         5 => (ARRAY_BOUNDS_EXCEEDED, vec![]),
-        6 => (ILLEGAL_INSTRUCTION, vec![]),
+        6 if !missing_privileged(cpu, eip) => (ILLEGAL_INSTRUCTION, vec![]),
         // Writing, as the error code's bit 1 says, and where.
         14 => (ACCESS_VIOLATION, vec![error.unwrap_or(0) >> 1 & 1, cpu.cr2]),
         13 if error.unwrap_or(0) == 0 && privileged(cpu, eip) => (PRIV_INSTRUCTION, vec![]),
@@ -395,9 +395,21 @@ fn code_at(cpu: &Cpu, eip: u32, len: usize) -> Option<Vec<u8>> {
     super::loader::peek(&cpu.bus, &process.memory, eip, len)
 }
 
-/// Whether the instruction at `eip`, which faulted, is one only the
-/// system may run and Windows 98 doesn't pass over (`pass_over`): IN,
-/// OUT and their string forms.
+/// Whether the instruction at `eip`, which gave #UD, is one only the
+/// system may run that the processor here doesn't have: RDPMC, where the
+/// model has it, and the moves of test registers. Windows 98 raises an
+/// access violation for them (fixtures/probe-ring3-privileged).
+fn missing_privileged(cpu: &Cpu, eip: u32) -> bool {
+    match code_at(cpu, eip, 2).as_deref() {
+        Some([0x0F, 0x24 | 0x26]) => true,
+        Some([0x0F, 0x33]) => cpu.model.has_rdpmc(),
+        _ => false,
+    }
+}
+
+/// Whether the instruction at `eip`, which faulted, is one that raises
+/// "privileged instruction": IN, OUT and their string forms, for a port
+/// that the program may not use.
 fn privileged(cpu: &Cpu, eip: u32) -> bool {
     matches!(
         code_at(cpu, eip, 1).as_deref(),
@@ -452,10 +464,10 @@ fn is_debugger_int(cpu: &Cpu, eip: u32) -> bool {
 ///   a write the control register. Tomb Raider: The Lost Artifact sets a
 ///   bit of CR4 so.
 /// - CLTS, which clears CR0's TS. That isn't set here.
-/// - Moves to and from the debug registers. DR0 to DR3 give what was
-///   written to them (`Win32::written_dr`), and no thread's context has
-///   it: no breakpoint moves. The others leave both registers as they
-///   were.
+/// - Moves to and from the debug registers. DR0 to DR3 give what any
+///   thread wrote to them (`Win32::written_dr`), and no thread's context
+///   has it. The others leave both registers as they were, so a write to
+///   DR7 turns no breakpoint on.
 ///
 /// The others (WBINVD, INVLPG, RDMSR, WRMSR, RDPMC, LGDT, LIDT, LLDT, LTR,
 /// LMSW) fault there too.

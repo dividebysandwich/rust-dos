@@ -26,12 +26,13 @@ MOV EAX, DR6: runs, goes on at +3
 MOV EAX, DR7: runs, goes on at +3
 MOV ESI, DR7: runs, goes on at +3
 MOV EAX, TR6: exception C0000005 at +0
+MOV TR6, EAX: exception C0000005 at +0
 SMSW EAX: runs, goes on at +3, eax 11110019
 SGDT [EAX]: runs, goes on at +3
 SIDT [EAX]: runs, goes on at +3
 SLDT EAX: runs, goes on at +3, eax 111100B8
 STR EAX: runs, goes on at +3, eax 11110018
-RDTSC: runs, goes on at +2, eax CDBB7336, edx 00000003
+RDTSC: runs, goes on at +2, eax D9526374, edx 00000003
 RDMSR of 10h: exception C0000005 at +0
 RDPMC of 0: exception C0000005 at +0
 -- the rest
@@ -66,7 +67,7 @@ MOV CR0, EBX of 8001003Fh, SMSW EAX: runs, goes on at +6, eax 11110019
 MOV CR0, EBX of 80010011h, SMSW EAX: runs, goes on at +6, eax 11110019
 MOV CR0, EBX of 11h (no paging), SMSW EAX: runs, goes on at +6, eax 11110019
 MOV CR0, EBX of 0, SMSW EAX: runs, goes on at +6, eax 11110019
-MOV CR4, EBX of 2DCh, RDTSC: runs, goes on at +5, eax E9DAE8FD, edx 00000003
+MOV CR4, EBX of 2DCh, RDTSC: runs, goes on at +5, eax F405D9FF, edx 00000003
 MOV EAX, DR4 after it: runs, goes on at +3
 MOV CR4, EBX of 0: runs, goes on at +3
 MOV CR3, EBX of 0: runs, goes on at +3
@@ -74,11 +75,46 @@ goes on
 and after another program had the processor
 MOV DR0, EAX of 12345678h: runs, goes on at +3
 GetThreadContext: 1, Dr0 00000000, Dr6 00000000, Dr7 00000000
+MOV EAX, DR0 in another thread: runs, goes on at +3, eax 12345678
 MOV DR0, EAX of 0: runs, goes on at +3
-HLT took 12 us
-CLI took 8 us
+MOV DR1, EAX of 12345671h: runs, goes on at +3
+MOV DR2, EAX of 12345672h: runs, goes on at +3
+MOV DR3, EAX of 12345673h: runs, goes on at +3
+MOV DR4, EAX of FFFF0FF0h: runs, goes on at +3
+MOV DR5, EAX of FFFF0FF0h: runs, goes on at +3
+MOV DR6, EAX of FFFF0FF0h: runs, goes on at +3
+MOV DR7, EAX of 400h: runs, goes on at +3
+MOV EAX, DR0 after it: runs, goes on at +3, eax 00000000
+MOV EAX, DR1 after it: runs, goes on at +3, eax 12345671
+MOV EAX, DR2 after it: runs, goes on at +3, eax 12345672
+MOV EAX, DR3 after it: runs, goes on at +3, eax 12345673
+MOV EAX, DR4 after it: runs, goes on at +3
+MOV EAX, DR5 after it: runs, goes on at +3
+MOV EAX, DR6 after it: runs, goes on at +3
+MOV EAX, DR7 after it: runs, goes on at +3
+-- breakpoints
+MOV DR0, EBX of +16, MOV DR7, ECX of 401h: runs, goes on at +6
+the same code again: runs, goes on at +6
+MOV DR7, ECX of 400h: runs, goes on at +3
+MOV DR0, EBX of 0: runs, goes on at +3
+SetThreadContext, a breakpoint at +16 set: 2752533
+NOP: runs, goes on at +1
+MOV EAX, DR0: runs, goes on at +3
+MOV EAX, DR7: runs, goes on at +3
+MOV DR0, EAX of 0: runs, goes on at +3
+NOP: runs, goes on at +1
+GetThreadContext: Dr0 +16, Dr7 00000401
+SetThreadContext, a breakpoint at +16 gone: 2752533
+NOP: runs, goes on at +1
+MOV EAX, DR0: runs, goes on at +3
+MOV EAX, DR7: runs, goes on at +3
+MOV DR0, EAX of 0: runs, goes on at +3
+NOP: runs, goes on at +1
+GetThreadContext: Dr0 0, Dr7 00000000
 HLT took 8 us
 CLI took 8 us
 HLT took 8 us
-CLI took 7 us
+CLI took 10 us
+HLT took 9 us
+CLI took 8 us
 done

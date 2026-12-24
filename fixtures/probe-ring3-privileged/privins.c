@@ -103,6 +103,14 @@ static void try(const char *name, const char *bytes)
     put(line);
 }
 
+/* MOV EAX, DR0 in a thread of its own. */
+static DWORD WINAPI other(void *p)
+{
+    (void)p;
+    try("MOV EAX, DR0 in another thread", "0F 21 C0");
+    return 0;
+}
+
 static void fill(void)
 {
     in.eax = 0x11111111;
@@ -151,6 +159,7 @@ void start(void)
     }
     try("MOV ESI, DR7", "0F 21 FE");
     try("MOV EAX, TR6", "0F 24 F0");
+    try("MOV TR6, EAX", "0F 26 F0");
     try("SMSW EAX", "0F 01 E0");
     in.eax = (DWORD)scratch;
     try("SGDT [EAX]", "0F 01 00");
@@ -241,8 +250,71 @@ void start(void)
                   c.Dr7);
         put(line);
     }
+    {
+        DWORD id;
+        HANDLE t;
+        fill();
+        t = CreateThread(NULL, 0, other, NULL, 0, &id);
+        WaitForSingleObject(t, INFINITE);
+        CloseHandle(t);
+    }
     in.eax = 0;
     try("MOV DR0, EAX of 0", "0F 23 C0");
+
+    /* The others of them. */
+    fill();
+    for (i = 1; i < 8; i++) {
+        in.eax = 0x12345670 + i;
+        if (i > 3)
+            in.eax = i == 7 ? 0x400 : 0xFFFF0FF0;
+        wsprintfA(name, "MOV DR%d, EAX of %Xh", i, in.eax);
+        wsprintfA(bytes, "0F 23 %c%c", hex[0xC + (i >> 1)], (i & 1) ? '8' : '0');
+        try(name, bytes);
+    }
+    in.eax = 0x11111111;
+    for (i = 0; i < 8; i++) {
+        wsprintfA(name, "MOV EAX, DR%d after it", i);
+        wsprintfA(bytes, "0F 21 %c%c", hex[0xC + (i >> 1)], (i & 1) ? '8' : '0');
+        try(name, bytes);
+    }
+
+    /* Breakpoints: one that the MOVs would set, and one that the thread's
+       context sets, on the INC EBP at +16. */
+    put("-- breakpoints\r\n");
+    fill();
+    in.ebx = (DWORD)code + 16;
+    in.ecx = 0x401;
+    try("MOV DR0, EBX of +16, MOV DR7, ECX of 401h", "0F 23 C3 0F 23 F9");
+    try("the same code again", "0F 23 C3 0F 23 F9");
+    in.ecx = 0x400;
+    try("MOV DR7, ECX of 400h", "0F 23 F9");
+    in.ebx = 0;
+    try("MOV DR0, EBX of 0", "0F 23 C3");
+    for (i = 0; i < 2; i++) {
+        static CONTEXT c;
+        BOOL ok;
+        c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+        GetThreadContext(GetCurrentThread(), &c);
+        c.Dr0 = i ? 0 : (DWORD)code + 16;
+        c.Dr6 = 0;
+        c.Dr7 = i ? 0 : 0x401;
+        c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+        ok = SetThreadContext(GetCurrentThread(), &c);
+        wsprintfA(line, "SetThreadContext, a breakpoint at +16 %s: %d\r\n", i ? "gone" : "set", ok);
+        put(line);
+        fill();
+        in.eax = 0;
+        try("NOP", "90");
+        try("MOV EAX, DR0", "0F 21 C0");
+        try("MOV EAX, DR7", "0F 21 F8");
+        try("MOV DR0, EAX of 0", "0F 23 C0");
+        try("NOP", "90");
+        c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+        GetThreadContext(GetCurrentThread(), &c);
+        wsprintfA(line, "GetThreadContext: Dr0 %s, Dr7 %08X\r\n",
+                  c.Dr0 == (DWORD)code + 16 ? "+16" : c.Dr0 ? "another" : "0", c.Dr7);
+        put(line);
+    }
 
     /* How long HLT takes, against an instruction that only faults. */
     for (i = 0; i < 6; i++) {

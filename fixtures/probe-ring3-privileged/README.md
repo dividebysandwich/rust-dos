@@ -47,22 +47,30 @@ operand size or a REP before some of them doesn't change that:
 - **CLTS** clears CR0's TS, which SMSW shows, and the system sets again
   soon after.
 - **Moves from DR0 to DR3** give 0 at first, and then what the program
-  wrote there. GetThreadContext doesn't show that value. Moves from DR4 to
-  DR7 leave the program's register as it was, and moves to DR6 and DR7
-  have no effect that the probe sees.
+  wrote there, in another thread too. GetThreadContext doesn't show that
+  value, and these moves don't give or change one that SetThreadContext
+  set. Moves from DR4 to DR7 leave the program's register as it was, and
+  moves to them have no effect that the probe sees: with an address in DR0
+  and a write to DR7 that turns its breakpoint on, the code there runs
+  without an exception.
 - **INVD, CLI and STI** go on. So does **HLT**, at once: it takes as long
   as CLI.
 
 These raise an access violation (C0000005) at the instruction: a move from
-a test register, RDMSR, WRMSR, RDPMC, WBINVD, INVLPG, LMSW, LGDT, LIDT,
+or to a test register, RDMSR, WRMSR, RDPMC, WBINVD, INVLPG, LMSW, LGDT, LIDT,
 LLDT and LTR.
 
 SMSW, SGDT, SIDT, SLDT, STR and RDTSC aren't kept from programs, and IN
 from the VGA's port 3DAh reads it.
 
 A Windows 3.1 program gets the same for those that `privi16.c` runs. WBINVD
-ends it.
+ends it. What it writes to DR1 is there at the next read but one: a read
+right behind the write gave 0, and one of DR0 after a write gave a value of
+the system's. rust-dos gives what was written.
 
-Not tried: whether a program sees what another wrote to DR0 to DR3, or a
-breakpoint that SetThreadContext put there. rust-dos has one set of these
-values for all programs, beside the threads' debug registers.
+Not tried: whether a program sees what another wrote to DR0 to DR3, and
+32-bit code that a Windows 3.1 program calls. rust-dos has one set of these
+values for all programs, beside the threads' debug registers. In the probe
+a breakpoint that SetThreadContext set for the running thread didn't stop
+the code either, which it does in rust-dos; whether that is Windows or 86Box
+isn't known.
