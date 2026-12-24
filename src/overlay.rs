@@ -203,8 +203,12 @@ impl Overlay {
     /// The upper folder's path for `path`, to write: an error when there
     /// is no upper folder.
     fn writable(&self, path: &str) -> io::Result<PathBuf> {
-        self.upper_path(path)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "the drive is read-only"))
+        let upper = self.upper_path(path).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::PermissionDenied, "the drive is read-only")
+        })?;
+        // The upper folder can be the program's own.
+        crate::own_files::check(&upper)?;
+        Ok(upper)
     }
 
     /// Whether `path` below is hidden: it, or a folder it's in, was
@@ -321,6 +325,11 @@ impl Overlay {
 
     /// The folder `path` in the upper folder, with the folders it's in.
     fn upper_dir(&self, path: &str) -> io::Result<()> {
+        // One that is there may be the program's own folder, in which most
+        // files can be made.
+        if self.upper_path(path).is_some_and(|dir| hostfs::is_dir(&dir)) {
+            return Ok(());
+        }
         hostfs::create_dir_all(self.writable(path)?)
     }
 
@@ -676,7 +685,11 @@ impl Backend for Overlay {
         self.upper_dir(parent(&to))?;
         // Nothing of it below: the upper folder's own rename.
         if self.lower_meta(&from).is_none() {
+            if [&source, &target].iter().any(|path| crate::own_files::protects_name(path)) {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
             hostfs::rename(&source, &target)?;
+            crate::own_files::forget_folders();
             self.moved(&from, &to);
             return self.unhide(&to);
         }

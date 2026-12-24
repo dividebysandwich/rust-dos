@@ -507,10 +507,13 @@ impl Host for Machine {
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {
         let (text, dir) = self.game_profile(id)?;
-        let text = match variant {
+        let (text, left_out) = match variant {
             Some(variant) => games::variant_profile(&dir, &text, variant)?,
-            None => text,
+            None => (text, Vec::new()),
         };
+        for warning in &left_out {
+            self.warn(&format!("{}.conf: {}", id, warning));
+        }
         let message = self.start_game(id, &text, &dir)?;
         if let Some(game) = self.game.as_mut() {
             game.choose_after = tool;
@@ -660,6 +663,21 @@ impl Host for Machine {
             n => format!("{} is imported; {} settings didn't come across (see the log)", name, n),
         };
         Ok((id, message))
+    }
+
+    fn outside_drives(&self, id: &str) -> Option<rust_dos::outside_drives::OutsideDrives> {
+        let (text, dir) = self.game_profile(id).ok()?;
+        rust_dos::outside_drives::find(id, &text, &dir, content::home().as_deref())
+    }
+
+    fn allow_drives(
+        &mut self,
+        asked: &rust_dos::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        let (text, dir) = self.game_profile(&asked.id)?;
+        let home = content::home();
+        let text = rust_dos::outside_drives::allow(&text, &dir, home.as_deref(), asked);
+        config::replace_file(&self.profile_file(&asked.id), text.as_bytes())
     }
 
     fn current_directory(&self) -> String {

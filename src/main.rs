@@ -186,6 +186,13 @@ fn known_good_command(args: args::KnownGoodArgs) -> i32 {
 }
 
 fn main() -> Result<ExitCode, String> {
+    // Libraries loaded by name come from the program's folder, Windows'
+    // and PATH, and not from the current folder, which can be a game's.
+    #[cfg(windows)]
+    // SAFETY: an empty wide string, which Windows copies.
+    unsafe {
+        windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW([0u16].as_ptr());
+    }
     let mut args = startup::parse_args(command_line::args());
     rust_dos::hostdirs::init_portable(args.portable)?;
     match args.command.take() {
@@ -196,6 +203,7 @@ fn main() -> Result<ExitCode, String> {
                 Ok(taken) => taken,
                 Err(code) => std::process::exit(code),
             };
+            config_file::keep_from_machine(None);
             let code = rust_dos::cli::run(rust_dos::cli::RunOptions {
                 command: run.command,
                 dir: run.dir.unwrap_or_else(|| std::path::PathBuf::from(".")),
@@ -309,7 +317,7 @@ fn main() -> Result<ExitCode, String> {
             .then(rust_dos::version_check::Check::start);
     // A game to launch: its profile, read now so its memory size is the
     // machine's.
-    let (startup_game, memory) = match game_to_launch(&args, &config, &settings) {
+    let (startup_game, memory, mut outside) = match game_to_launch(&args, &config, &settings) {
         Ok(found) => found,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
@@ -452,6 +460,10 @@ fn main() -> Result<ExitCode, String> {
         drives: mounted_drives(&cpu),
     };
     saved.report_sources(&mut cpu, None);
+    config_file::tell_left_out(&mut cpu, &config.left_out);
+    if let Some(source) = config.source.as_ref().filter(|_| config.kept_to.is_some()) {
+        config_file::tell_unused_library(&mut cpu, source);
+    }
     if let Some(source) = &config.source {
         // A game started with --game has metadata of its own.
         let show = settings.known_good_notice && startup_game.is_none();
@@ -605,7 +617,7 @@ fn main() -> Result<ExitCode, String> {
     // The save states, in `states` beside the configuration file: the slot
     // Ctrl+F1 saves to and Ctrl+F2 loads (Ctrl+F3 picks another), and the
     // results of the threads writing them.
-    let states_root = rust_dos::hostdirs::library_dir(saved.file.as_deref())
+    let states_root = config_file::own_library(saved.file.as_deref())
         .map(|dir| dir.join("states"))
         .or_else(|| config::user_dir().map(|dir| dir.join("states")));
     let mut slot: u8 = 1;
@@ -704,6 +716,7 @@ fn main() -> Result<ExitCode, String> {
                 game: &mut game,
                 choose: &mut choose,
                 confirm_launch: &mut confirm_launch,
+                outside: &mut outside,
                 autoinput: &mut autoinput,
                 autoinput_fast: &mut autoinput_fast,
                 padmap: &mut padmap,
@@ -2907,6 +2920,16 @@ fn main() -> Result<ExitCode, String> {
         let ended = [cpu.bus.glide.hint.take(), cpu.bus.file_trouble.ended.take()];
         for hint in ended.into_iter().flatten() {
             osd.show_until_key(hint);
+        }
+        // A game whose drives are outside its folder: the window asks.
+        if let Some(id) = outside.take() {
+            let asked = host!().outside_drives(&id);
+            if let Some(asked) = asked {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                ui.show_outside_drives(asked, true);
+            }
         }
         // A game launched with ways to start it: the window offers them.
         if let Some(id) = choose.take() {

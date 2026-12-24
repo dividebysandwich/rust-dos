@@ -166,6 +166,20 @@ pub trait Host {
         let _ = source;
         Err("Games are imported from the host's files".to_string())
     }
+    /// The drives left out of the game `id`'s profile, as they are outside
+    /// its own folder.
+    fn outside_drives(&self, id: &str) -> Option<crate::outside_drives::OutsideDrives> {
+        let _ = id;
+        None
+    }
+    /// Let the game use the drives of `asked`, which the player was shown.
+    fn allow_drives(
+        &mut self,
+        asked: &crate::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        let _ = asked;
+        Err("There are no game profiles here".to_string())
+    }
     /// Whether `disc_game` makes profiles: the Games page has a row for it.
     fn makes_disc_games(&self) -> bool {
         false

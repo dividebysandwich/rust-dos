@@ -328,8 +328,9 @@ impl Vhd {
     }
 }
 
-/// The file names a differencing image's header gives its parent: its
-/// name, then the last part of each path its locators hold.
+/// The names a differencing image's header gives its parent: its name,
+/// which can be a path, then the last part of it and of each path its
+/// locators hold.
 fn parent_names(file: &File, header: &[u8; 1024]) -> Vec<String> {
     let utf16 = |bytes: &[u8], big: bool| -> String {
         let units: Vec<u16> = bytes
@@ -341,7 +342,7 @@ fn parent_names(file: &File, header: &[u8; 1024]) -> Vec<String> {
             .collect();
         String::from_utf16_lossy(&units)
     };
-    let mut names = vec![utf16(&header[64..576], true)];
+    let mut paths = vec![utf16(&header[64..576], true)];
     for entry in header[576..768].chunks(24) {
         let (code, len, at) = (&entry[..4], be32(entry, 8) as usize, be64(entry, 16));
         let mut data = vec![0u8; len.min(4096)];
@@ -353,15 +354,85 @@ fn parent_names(file: &File, header: &[u8; 1024]) -> Vec<String> {
             b"MacX" => String::from_utf8_lossy(&data).trim_end_matches('\0').to_string(),
             _ => continue,
         };
-        names.push(path.rsplit(['/', '\\']).next().unwrap_or("").to_string());
+        paths.push(path);
     }
+    let name = paths[0].clone();
+    let last = paths.iter().filter_map(|path| path.rsplit(['/', '\\', ':']).next());
+    let names = std::iter::once(name.as_str()).chain(last);
     let mut unique: Vec<String> = Vec::new();
     for name in names {
-        if !name.is_empty() && !unique.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
-            unique.push(name);
+        if !name.is_empty() && !unique.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            unique.push(name.to_string());
         }
     }
     unique
+}
+
+/// The parent `name` of the image at `child`, from the child's folder.
+/// None for one on a share of another computer, unless the child is on it
+/// too: looking for it would sign in there.
+fn beside(child: &Path, name: &str) -> Option<PathBuf> {
+    // A path as Windows writes it, on another host.
+    let name = match cfg!(windows) {
+        true => name.to_string(),
+        false => name.replace('\\', "/"),
+    };
+    let parent = crate::mount::expand_host_path(&name, child.parent()?, None);
+    let same_share = crate::hostfs::share_of(child).is_some_and(|own| crate::hostfs::share_of(&parent) == Some(own));
+    (!crate::hostfs::is_share(&parent) || same_share).then_some(parent)
+}
+
+/// The dynamic disk header of the image in `file`, if it is a differencing
+/// one.
+fn differencing_header(file: &File) -> Option<[u8; 1024]> {
+    let file_len = file.len().ok()?;
+    let footer = footer(file, file_len)?;
+    if be32(&footer, 60) != DIFFERENCING {
+        return None;
+    }
+    Some(Vhd::dynamic(file, &footer, file_len, be64(&footer, 48)).ok()?.1)
+}
+
+/// The images that `find_parent` can take for the parent of the one at
+/// `path` by any of the names it gives, and for theirs: none for an image
+/// that isn't a differencing VHD. Those in the OS images folders, where it
+/// looks too, are the user's own and left out. For who mounts an image
+/// that came from elsewhere.
+pub(crate) fn parent_paths(path: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    // Images can name each other in a circle.
+    let mut seen = std::collections::HashSet::new();
+    let mut next = vec![path.to_path_buf()];
+    while let Some(child) = next.pop() {
+        let real = crate::config::resolved(&child).unwrap_or_else(|| child.clone());
+        if !seen.insert(real) {
+            continue;
+        }
+        let Ok((file, inner, _layer)) = crate::diskimage::open_file_read_only(&child) else {
+            continue;
+        };
+        let Some(header) = differencing_header(&file) else {
+            continue;
+        };
+        // An archive that stands for the image in it.
+        let whole = crate::archive::is_archive_name(&child) && crate::hostfs::is_file(&child);
+        let at = match whole {
+            true => child.join(crate::hostfs::layer_path(&inner)),
+            false => child,
+        };
+        let names = parent_names(&file, &header);
+        let parents = names.iter().filter_map(|name| beside(&at, name));
+        for parent in parents.filter(|parent| is_there(parent)) {
+            next.push(parent.clone());
+            found.push(parent);
+        }
+    }
+    found
+}
+
+/// Whether there is an image at `path`, on the host or in an archive.
+fn is_there(path: &Path) -> bool {
+    crate::hostfs::exists(path) || crate::archive::split(path).is_some()
 }
 
 /// The parent of the differencing image in `file`, at `path`, whose
@@ -375,8 +446,9 @@ fn find_parent(file: &File, header: &[u8; 1024], path: Option<&Path>) -> Result<
     let shown = names.first().cloned().unwrap_or_else(|| "its parent".to_string());
     let mut candidates: Vec<PathBuf> = Vec::new();
     for name in &names {
-        if let Some(dir) = path.and_then(Path::parent) {
-            candidates.push(dir.join(name));
+        candidates.extend(path.and_then(|path| beside(path, name)));
+        if name.contains(['/', '\\', ':']) {
+            continue;
         }
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
         candidates.extend(crate::os_images::find(name).or_else(|| crate::os_images::find(stem)));
@@ -391,7 +463,7 @@ fn find_parent(file: &File, header: &[u8; 1024], path: Option<&Path>) -> Result<
     }
     let mut other = None;
     for (i, candidate) in candidates.into_iter().enumerate() {
-        if path.is_some_and(|p| p == candidate) || !(crate::hostfs::exists(&candidate) || crate::archive::split(&candidate).is_some()) {
+        if path.is_some_and(|p| p == candidate) || !is_there(&candidate) {
             continue;
         }
         let Ok((image, layer)) = crate::diskimage::open_read_only(&candidate) else { continue };
@@ -639,6 +711,76 @@ mod tests {
         vhd.read_at(21 * 512, &mut sector).unwrap();
         assert!(sector.iter().all(|&b| b == 21));
         assert_eq!(std::fs::read(&parent).unwrap(), parent_before, "the parent isn't written");
+    }
+
+    /// A parent in another folder, as Virtual PC and Hyper-V name it: by a
+    /// path from the child's folder or a whole one. One that a game's
+    /// configuration names that way has to be in the game's folder.
+    #[test]
+    fn a_differencing_image_names_its_parent_by_a_path() {
+        let (parent, child) = parent_and_child("differencing-path");
+        let root = parent.parent().unwrap().to_path_buf();
+        let game = root.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        let base = root.join("base.vhd");
+        std::fs::rename(&parent, &base).unwrap();
+        std::fs::remove_file(&child).unwrap();
+        let child = game.join("child.vhd");
+        let id = image_id(&std::fs::read(&base).unwrap());
+        for name in ["..\\base.vhd".to_string(), base.display().to_string()] {
+            std::fs::write(&child, make_differencing(4 << 20, 1 << 20, id, &name)).unwrap();
+            // The player's own.
+            assert!(open_child(&child).is_ok(), "{name}");
+            // The wildcard matches the child too.
+            for text in ["[drives]\nD=child.vhd\n", "[drives]\nD=*.vhd\n"] {
+                let foreign = |root| crate::config::confine(text, &game, root, &[], None);
+                let notes = foreign(&game).notes;
+                assert_eq!(notes.len(), 1, "{name}: {text}");
+                assert!(notes[0].contains("base.vhd"), "{notes:?}");
+                assert!(foreign(&root).notes.is_empty(), "{name}: {text}");
+            }
+        }
+        // One on another computer isn't looked for.
+        let share = r"\\rust-dos.invalid\share\base.vhd";
+        std::fs::write(&child, make_differencing(4 << 20, 1 << 20, id, share)).unwrap();
+        let calls = crate::hostfs::SHARE_CALLS.get();
+        assert!(open_child(&child).err().unwrap().contains("isn't beside it"));
+        assert_eq!(crate::hostfs::SHARE_CALLS.get(), calls);
+    }
+
+    /// The parent is looked for by each name an image gives, so a missing
+    /// first one doesn't hide the next, whose own parent is elsewhere.
+    #[test]
+    fn a_configurations_image_is_checked_by_every_name_of_its_parent() {
+        let (parent, child) = parent_and_child("differencing-names");
+        let game = parent.with_file_name("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::remove_file(&child).unwrap();
+        let id = image_id(&std::fs::read(&parent).unwrap());
+        let middle = make_differencing(4 << 20, 1 << 20, id, "..\\parent.vhd");
+        let mut last = make_differencing(4 << 20, 1 << 20, image_id(&middle), "missing.vhd");
+        // A locator with the other name, at the end of the file.
+        let name: Vec<u8> = "middle.vhd"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let at = last.len() as u64;
+        let entry = 512 + 576;
+        last[entry..entry + 4].copy_from_slice(b"W2ru");
+        last[entry + 8..entry + 12].copy_from_slice(&(name.len() as u32).to_be_bytes());
+        last[entry + 16..entry + 24].copy_from_slice(&at.to_be_bytes());
+        last.extend_from_slice(&name);
+        // The footer stays at the end.
+        let footer = last[..512].to_vec();
+        last.resize(last.len().next_multiple_of(512), 0);
+        last.extend_from_slice(&footer);
+        std::fs::write(game.join("middle.vhd"), &middle).unwrap();
+        std::fs::write(game.join("last.vhd"), &last).unwrap();
+        assert!(open_child(&game.join("last.vhd")).is_ok());
+        let text = "[drives]\nD=last.vhd\n";
+        let notes = crate::config::confine(text, &game, &game, &[], None).notes;
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].contains("parent.vhd"), "{notes:?}");
     }
 
     #[test]
