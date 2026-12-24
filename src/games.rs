@@ -486,7 +486,7 @@ pub fn prepare_with_launcher(
 ) -> Result<Prepared, String> {
     let (text, left_out) = checked_profile(id, text, dir, home)?;
     let text = &*text;
-    let mut own = config::parse(text, dir, home);
+    let own = config::parse(text, dir, home);
     // First, as a [launch] with a mistake makes no commands: its errors
     // say why.
     if !own.errors.is_empty() {
