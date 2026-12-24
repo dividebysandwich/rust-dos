@@ -5,9 +5,10 @@
 GOG's release of version 1.1, patch 3 hotfix, with GOG's own files taken
 out (its launcher's DLLs and its support folder) and the `ic.ini` and
 `pipeline.ini` of that folder put beside `IC.exe`, as GOG's setup does.
-`files.json` has the XXH3-128 of `IC.exe`, the DLLs it loads from its
-folder, its archives of data and the two films that play as it starts.
-The game needs no disc and no registry keys.
+`files.json` has the XXH3-128 of `IC.exe`, the libraries it loads from
+its folder and `Locale`, the archives and loose files it takes its data,
+menus and texts from, and the films the scene plays. The game needs no
+disc and no registry keys.
 
 - `--arg game=DIR` is the C: drive of the built-in Windows 98 SE, under
   an overlay, with the game in
@@ -50,6 +51,11 @@ The game needs no disc and no registry keys.
 Build: main at 05f5a97a9, from power-on. Two runs of `toadforce-gl`
 were identical. `toadforce` ran once. The two setups give the same
 instruction counts, sound peaks, draws and flips at every stop.
+
+The host was Windows with a GeForce RTX 4060 Laptop GPU, driver 560.94.
+The pictures of `toadforce-gl`, and so their hashes, are that GPU's and
+driver's: another host gives others. Those of `toadforce` are the same
+on every host.
 
 The card's counts (`video.toadforce.commands`):
 
