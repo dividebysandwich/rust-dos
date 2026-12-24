@@ -42,8 +42,14 @@ without the lines of character sets that had no font.
   to z, are the same too.
 - At other sizes some of these characters differ. The Central European MS
   Sans Serif at 12 points has 51 of them a pixel wider or narrower, and
-  the Baltic MS Serif 19 pixels high has 87. In Small Fonts and in the two
-  smallest sizes of MS Serif the "1" is narrower in each code page.
+  the Baltic MS Serif 19 pixels high has 87. In Small Fonts over 3 pixels
+  high and in the two smallest sizes of MS Serif the "1" is narrower in
+  each code page.
+- The default character is 129 in MS Sans Serif, 127 in the Cyrillic one.
+  Some fonts differ in their break character (64 in two sizes of the
+  Central European and Baltic MS Sans Serif) and in their family, which
+  Courier and Fixedsys give in several forms. The built-in Windows keeps
+  32 and one family for each face.
 
 `the_other_code_pages_raster_fonts_are_windows_98s` replays the log.
 `table.py` writes the table in `src/win32/gdi32/raster_charsets.rs` from

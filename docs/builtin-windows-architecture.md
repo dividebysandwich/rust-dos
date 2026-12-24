@@ -704,8 +704,11 @@ All output goes through the emulated video hardware (`screen.rs`):
   one-pixel strokes (`gdi32/sans8.rs`): the printable ASCII characters, code
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
-  with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. Its sizes over 8 points are drawn from the
+  with accents built from them. Greek and Cyrillic letters there take the
+  glyph of the Latin letter they look like, or are drawn from outlines as
+  in the larger sizes. The raster fonts of code pages 1250, 1251, 1253, 1254
+  and 1257 have the sizes, metrics and widths of Windows 98 SE's own
+  (`gdi32/raster_charsets.rs`, `fixtures/probe-raster-charsets`). Its sizes over 8 points are drawn from the
   outlines of the bundled Liberation Sans, one bit a pixel, with columns
   beside the stems dropped or doubled where Windows' width differs
   (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.

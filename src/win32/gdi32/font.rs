@@ -237,8 +237,11 @@ impl System {
     /// Whether `fi` is one of the raster faces that the Japanese Windows
     /// 98 SE has in ANSI_CHARSET alone (fixtures/probe-japanese-faces).
     /// Small Fonts, System and Fixedsys have SHIFTJIS_CHARSET there too.
+    /// Courier is Western in the Baltic one as well
+    /// (fixtures/probe-raster-charsets).
     fn western_raster(&self, fi: usize) -> bool {
         self.japanese() && (SANS_FACE..=COURIER_FACE).contains(&fi)
+            || self.charset == nls::BALTIC_CHARSET && fi == COURIER_FACE
     }
 
     /// Whether this Windows has the face `fi` at all: another than the
@@ -2634,6 +2637,7 @@ fn realize_with(
         h if fi == FIXEDSYS_FACE && device_width > 0 && h > 0 => {
             let one = match charset {
                 nls::SHIFTJIS_CHARSET => FIXEDSYS_JAPANESE,
+                nls::RUSSIAN_CHARSET => 16,
                 _ => 15,
             };
             (h / one).max(1) * one
@@ -2720,10 +2724,14 @@ fn realize_with(
         Some(a) => cell - a,
         None => ((cell * 4 + 8) / 16).max(1),
     };
+    let own = size
+        .map(|(i, _)| raster(i, page))
+        .filter(|r| r.page != CodePage::WESTERN.number());
+    let default = own.map_or(0x80, |r| r.default);
     let chars = if charset == OEM_CHARSET {
         [1, 0xFF, 0xFE, 0x20]
     } else {
-        [0x20, 0xFF, 0x80, 0x20]
+        [0x20, 0xFF, default, 0x20]
     };
     Realized {
         face: Cow::Borrowed(face.name),
@@ -6983,13 +6991,14 @@ mod tests {
                 oem: CodePage::US_OEM,
             };
             let asked = Log::of(&logfont(of("height"), 0, 0, charset, 0, face));
-            // The Cyrillic Fixedsys comes for the height of the Western one.
-            let height = if face == "Fixedsys" { 15 } else { of("height") };
-            let f = super::realize(&asked, &sys, height, 0);
+            let f = super::realize(&asked, &sys, of("height"), 0);
             assert_eq!((f.face.as_ref(), f.charset), (face, charset), "{line}");
             let has = [f.height, f.ascent, f.internal_leading, f.average, f.max];
             let logged = ["height", "ascent", "internal", "average", "max"].map(of);
             assert_eq!(has, logged, "{line}");
+            if charset != ANSI_CHARSET {
+                assert_eq!(f.chars[2], of("default") as u8, "{line}");
+            }
             let widths = lines[i + 1..i + 9].iter().flat_map(|l| l.split_whitespace());
             for (b, w) in widths.enumerate().skip(0x20) {
                 assert_eq!(f.glyph(b as u8).advance, number(w), "{line}: {b:02X}");
