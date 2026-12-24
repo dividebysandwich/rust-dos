@@ -4332,7 +4332,7 @@ fn a_wizards_finish_button_takes_the_focus_from_next() {
         let r = results(&cpu, at, calls.len());
         [r[4], r[7]]
     };
-    let text = send(1, PSM_SETFINISHTEXTA, I(0), I(0));
+    let text = send(1, PSM_SETFINISHTEXTA, I(0), At(S_STATIC));
     assert_eq!(focus_after(0, text), [NEXT, FINISH]);
     let back = send(1, PSM_SETWIZBUTTONS, I(0), I(1));
     assert_eq!(focus_after(PSH_WIZARDHASFINISH, back), [NEXT, FINISH]);
