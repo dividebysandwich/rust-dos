@@ -5810,9 +5810,10 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }
 
-/// SHELL32's clips open by their numbers, from the module that ACM_OPEN
-/// names or that made the control, and give the control their size, as on
-/// Windows 98 SE (fixtures/probe-shell-avi). On main ACM_OPEN returned 0,
+/// SHELL32's clips open by their numbers and give the control their size.
+/// They come from the module that made the control, as on Windows 98 SE
+/// (fixtures/probe-shell-avi), or from the one that ACM_OPEN's wParam
+/// names, as Microsoft's reference of ACM_OPEN says. On main ACM_OPEN returned 0,
 /// and Delphi's TAnimate raised "Cannot open AVI.". It finds the resource
 /// itself too.
 #[test]

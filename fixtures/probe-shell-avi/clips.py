@@ -1,6 +1,7 @@
 """Prints the headers of the "AVI" resources of the DLLs given: the
-resource's id, the picture's size, the bits a pixel, the number of frames
-and the microseconds of a frame.
+resource's id, the picture's size, the bits a pixel, the compression, the
+number of frames, the microseconds of a frame and the resource's
+language.
 
     python clips.py SHELL32.DLL SETUPAPI.DLL
 """
@@ -35,12 +36,15 @@ for path in sys.argv[1:]:
         if name(kind) != "AVI":
             continue
         for number, languages in entries(ids):
-            for _, leaf in entries(languages):
+            for language, leaf in entries(languages):
                 rva, size = struct.unpack_from("<II", dll, base + leaf)
                 clip = dll[base + rva - address :][:size]
                 header = clip.index(b"avih") + 8
                 us, frames = (struct.unpack_from("<I", clip, header + n)[0] for n in (0, 16))
                 fmt = clip.index(b"strf") + 8
                 w, h = struct.unpack_from("<ii", clip, fmt + 4)
-                bits = struct.unpack_from("<H", clip, fmt + 14)[0]
-                print(f"{path} {name(number)}: {w}x{h}, {bits} bits, {frames} frames, {us} us")
+                bits, compression = struct.unpack_from("<HI", clip, fmt + 14)
+                print(
+                    f"{path} {name(number)}: {w}x{h}, {bits} bits, compression {compression}, "
+                    f"{frames} frames, {us} us, language {language:04X}"
+                )

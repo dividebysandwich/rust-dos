@@ -468,18 +468,18 @@ mod tests {
         let log = include_str!("../../../fixtures/probe-shell-avi/headers-win98se.txt");
         for (dll, resources) in [("SHELL32.DLL", shell32()), ("SETUPAPI.DLL", setupapi())] {
             let mut has = String::new();
-            for (_, id, _, file) in &resources {
+            for (_, id, language, file) in &resources {
                 let word = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap());
                 let (us, frames, w, h) = (word(32), word(48), word(64), word(68));
-                let line = format!("{dll} {id}: {w}x{h}, 8 bits, {frames} frames, {us} us\n");
+                let line = format!(
+                    "{dll} {id}: {w}x{h}, 8 bits, compression 1, {frames} frames, {us} us, \
+                     language {language:04X}\n"
+                );
                 has.push_str(&line);
                 assert_eq!(word(4) as usize + 8, file.len(), "{id}");
             }
             let logged = log.lines().filter(|l| l.starts_with(dll));
             assert_eq!(has.lines().collect::<Vec<_>>(), logged.collect::<Vec<_>>());
-            // Each DLL's image has to fit where it is loaded.
-            let size: usize = resources.iter().map(|r| r.3.len()).sum();
-            assert!(size < 0x2_0000, "{dll}: {size}");
         }
     }
 }

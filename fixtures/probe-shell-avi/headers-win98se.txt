@@ -1,10 +1,10 @@
-SHELL32.DLL 150: 80x50, 8 bits, 29 frames, 166666 us
-SHELL32.DLL 151: 48x50, 8 bits, 23 frames, 142857 us
-SHELL32.DLL 152: 48x45, 8 bits, 8 frames, 200000 us
-SHELL32.DLL 160: 272x60, 8 bits, 34 frames, 100000 us
-SHELL32.DLL 161: 272x60, 8 bits, 26 frames, 100000 us
-SHELL32.DLL 162: 272x60, 8 bits, 23 frames, 83333 us
-SHELL32.DLL 163: 304x60, 8 bits, 24 frames, 100000 us
-SHELL32.DLL 164: 304x60, 8 bits, 24 frames, 100000 us
-SETUPAPI.DLL 30: 272x60, 8 bits, 26 frames, 100000 us
-SETUPAPI.DLL 31: 272x60, 8 bits, 23 frames, 83333 us
+SHELL32.DLL 150: 80x50, 8 bits, compression 1, 29 frames, 166666 us, language 0409
+SHELL32.DLL 151: 48x50, 8 bits, compression 1, 23 frames, 142857 us, language 0409
+SHELL32.DLL 152: 48x45, 8 bits, compression 1, 8 frames, 200000 us, language 0409
+SHELL32.DLL 160: 272x60, 8 bits, compression 1, 34 frames, 100000 us, language 0409
+SHELL32.DLL 161: 272x60, 8 bits, compression 1, 26 frames, 100000 us, language 0409
+SHELL32.DLL 162: 272x60, 8 bits, compression 1, 23 frames, 83333 us, language 0409
+SHELL32.DLL 163: 304x60, 8 bits, compression 1, 24 frames, 100000 us, language 0409
+SHELL32.DLL 164: 304x60, 8 bits, compression 1, 24 frames, 100000 us, language 0409
+SETUPAPI.DLL 30: 272x60, 8 bits, compression 1, 26 frames, 100000 us, language 0409
+SETUPAPI.DLL 31: 272x60, 8 bits, compression 1, 23 frames, 83333 us, language 0409
