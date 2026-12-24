@@ -603,14 +603,14 @@ fn pair_width(widths: &[i32], pair: [u8; 2]) -> Option<i32> {
     font::japanese_width(widths.get(512..)?, pair)
 }
 
-/// Select `font` (0: the system font) on `hdc`.
-pub(super) fn select_font(cpu: &mut Cpu, hdc: u32, font: u32) {
+/// Select `font` (0: the system font) on `hdc`: the font it had.
+pub(super) fn select_font(cpu: &mut Cpu, hdc: u32, font: u32) -> u32 {
     let f = if font != 0 {
         font
     } else {
         gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT)
     };
-    dc::select_object(cpu, &[hdc, f]);
+    dc::select_object(cpu, &[hdc, f]).unwrap_or(0)
 }
 
 /// Draw `text` at (`x`, `y`) on `hdc`, in the highlight's colors when

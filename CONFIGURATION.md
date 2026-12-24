@@ -103,6 +103,91 @@ D:
 
 Mistakes in the file are printed as warnings; the emulator still starts.
 
+### Your own configuration file
+
+Your own file is the one beside the executable (in [portable
+mode](#portable-mode), the one in its data folder), or without it the
+per-user one. A few settings are read from there only, whichever file the
+others come from, so a game's configuration can't set them:
+
+* `print_command` and `open_with` of [`[printer]`](#printer) and `mt32lib`
+  of [`[sound]`](#sound), which start a program of your computer or load a
+  library;
+* `hostaccess` of [`[network]`](#network), and the numbers of
+  [`[phonebook]`](#phonebook) that may call this computer.
+
+In another file they do nothing, and with `--no-config` they are off.
+Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
+The libretro core's own file is the one in the frontend's system folder,
+unless that is in the game's folder.
+
+### Configurations that come with a game
+
+A game's folder or archive can have a configuration of its own. A
+`rust-dos.conf` found in the working directory, a [game
+package](GAME-PACKAGES.md) and an imported game can use only what is in
+their own folder or archive: the drives and `-overlay` folders of
+`[drives]`, and settings such as `docpath` and `soundfont`. The systems in
+your `os` folder are allowed by name, but not with `-inplace`. One that is
+a folder or a floppy image has to be mounted with `-ro` or `-overlay`,
+unless the game's changes are kept apart (`overlay=true`). `launcher=` in
+`[game]`, which reads another configuration, isn't used. A `.dosz` can go
+over another `.dosz` beside it; for an archive with another ending,
+Rust-DOS asks.
+
+Only what the configuration names itself is checked. A `MOUNT` command in
+its `[autoexec]` or in a batch file of the game mounts any folder without
+a question, and a link in a mounted folder leads to where it points. The
+`MOUNT` lines of a DOSBox configuration become drives as it is imported,
+so they are checked. The game profiles in a `games` folder beside a
+`rust-dos.conf` in the working directory keep to that directory as the
+file does. A game that you import there, or whose drives you allow, uses
+them until you close Rust-DOS; with `--config rust-dos.conf` they are
+always used. Save states and the list of installed games name folders of
+your computer too. While Rust-DOS runs with such a file, they are in
+`folders` beside your own configuration, in a folder for each working
+directory, and are there again when you start in the same one. If saves
+from an earlier version lie beside the file, a message says how to use
+them.
+
+A message over the picture and the log name each line that isn't used. If
+you trust the file, allow it:
+
+* For a `rust-dos.conf` in the working directory, name it:
+  `rust-dos --config rust-dos.conf`. A file named this way may use any
+  folder.
+* For a game's drives, answer the question that Rust-DOS asks as you
+  import the game or drop it onto the window. It lists each drive with its
+  full folder and whether the game may change files there. Leaving them
+  out is the default. A game whose C: was left out asks again when you
+  start it.
+* On the command line, `--import PATH` with `--hidden` lists the drives
+  and leaves them out; `--allow-outside-drives` allows them.
+* In a game's profile (`games/<name>.conf`), a line that was left out
+  starts with `#outside `. Take that away to use the line.
+
+DOSBox's own configuration (`dosbox.conf` and such files in the folder
+where DOSBox, DOSBox Staging or DOSBox-X keeps your settings) is yours:
+its drives are imported without a question.
+
+Your own files, and one named with `--config`, can mount any folder, a
+whole drive of your computer included: `C=C:\` in `[drives]` makes your
+C: the emulated C:, to read and write. A program can then change
+everything on that drive that you can, apart from Rust-DOS's own files.
+
+A batch file or shortcut that comes with a game and starts Rust-DOS
+itself is a program on your computer like any other, and nothing here
+limits it.
+
+Programs in the emulated machine can't change Rust-DOS's own files, even
+where a drive shows them: the executable, the libraries and
+`portable.ini` beside it, your configuration files, and what Rust-DOS
+keeps beside them: the profiles in the `games` folder, the records of
+installed games, the save states, the downloaded phone book and the
+prompt's history. The folder `states` beside a configuration file in
+use is Rust-DOS's, and so is `folders` beside your own: a game that is on
+a drive with them can't make or change files there.
+
 ## Portable mode
 
 In **Ctrl+F12 > Emulator > Portable mode**, choose **On** and restart.
@@ -1101,11 +1186,14 @@ card's gamma table, which games set brighter than DOSBox-X shows them.
   asking, from the driver (3.01.00) the Internet Archive keeps, into
   rust-dos's configuration directory, and Z: has it from then on while the
   card is a Voodoo Graphics, where they find it on the PATH (one beside the
-  game comes first). The [Voodoo2](#3dfx-voodoo2) has an overlay of its own.
-  A game that looks for it while it is missing says so on the screen. Such a
-  game runs without rust-dos's DPMI host: the overlay is a DOS/4G DLL whose
-  start-up only works with DOS/4GW as its own host, at level 0. Its accesses
-  to the Pentium II's memory type range registers, which it marks for 3dfx's
+  game comes first). A `GLIDE2X.OVL` of that driver that you copy into the
+  configuration directory yourself does the same, for instance where a Linux
+  distribution's package leaves the download out. The
+  [Voodoo2](#3dfx-voodoo2) has an overlay of its own. A game that looks for
+  it while it is missing says so on the screen. Such a game runs without
+  rust-dos's DPMI host: the overlay is a DOS/4G DLL whose start-up only
+  works with DOS/4GW as its own host, at level 0. Its accesses to the
+  Pentium II's memory type range registers, which it marks for 3dfx's
   Windows driver to catch, do nothing.
 * **Windows 95** [booted from a disk image](#booting-a-disk-image) finds
   the card as a "PCI Multimedia Video Device", which needs no driver:
@@ -1171,7 +1259,9 @@ Graphics driver's looks for a Voodoo Graphics and finds no card, as it
 did on a real PC. With the Voodoo2 in, the settings window's Emulator
 page downloads the overlay of 3dfx's last Voodoo2 driver (3.02.02,
 "DOS Glide for Voodoo2" in its readme) from the Internet Archive, after
-asking, and Z: has it while the card is a Voodoo2.
+asking, and Z: has it while the card is a Voodoo2. It is kept as
+`GLIDE2X-VOODOO2.OVL` in rust-dos's configuration directory, where you can
+also copy the driver's `GLIDE2X.OVL` under that name yourself.
 
 A `GLIDE2X.OVL` in the game's own folder comes before the one on Z:. When a
 game opens one that is for the other card, which rust-dos knows for 3dfx's
@@ -2783,11 +2873,12 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   notification over the picture and in a line under the box above the
   first DOS prompt. When the answer is slow to come, the line names the
   version the last check found, and the notification follows once the
-  answer is in. `true` (the default), `false`, or `never`. Deterministic
-  mode and the debug server never check. `never` is for a copy shipped
-  with a game and kept at one version: the check is off, the setting
-  leaves the settings window so it can't be turned back on there, and
-  saving the settings keeps the line. See [Shipping Rust-DOS with a
+  answer is in. `true` (the default), `false` (the default in a Linux
+  distribution's package, which the distribution updates), or `never`.
+  Deterministic mode and the debug server never check. `never` is for a
+  copy shipped with a game and kept at one version: the check is off, the
+  setting leaves the settings window so it can't be turned back on there,
+  and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
@@ -2858,8 +2949,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   an `AWE32ROM` directory there) and in the working directory, and the
   libretro core in the frontend's system directory. The settings
   window's Sound page downloads it from the copy the libretro PCem core
-  keeps, checked by its SHA-256. Without the ROM the card works and plays
-  the instruments programs load into its RAM; the ROM's are silent.
+  keeps, checked by its SHA-256 (a Linux distribution's package may leave
+  such downloads out). Without the ROM the card works and plays the
+  instruments programs load into its RAM; the ROM's are silent.
   `awe32ram` is the RAM in KB: `512` (the default, as the AWE32 came),
   `0`, `1024`, `2048`, `4096`, `8192`, `12288`, `16384` or `28672`.
 * `opl` is the FM synthesizer: `auto` (the default), `opl3`, `opl2` or
@@ -2918,7 +3010,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   have no package of it: build it from munt's source. The Windows
   downloads (`mt32emu-2.dll` beside `rust-dos.exe`) and the Flatpak come
   with it, under munt's LGPL 2.1. `mt32lib` gives the library's path if
-  the system doesn't find it. The MT-32's ROMs are not part of it:
+  it is somewhere else (only in [your own
+  file](#your-own-configuration-file)): on Windows Rust-DOS looks
+  beside `rust-dos.exe` and in Windows' system folder, on macOS beside the
+  program and in Homebrew's and MacPorts' folders, and on Linux in the
+  system's library folders. The MT-32's ROMs are not part of it:
   `mt32roms` is the directory with a control ROM and a PCM ROM of the same
   model, whatever the files are called. Without the setting rust-dos looks
   in `mt32-roms` in its configuration directory, in DOSBox's `mt32-roms`,
@@ -2939,15 +3035,15 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   `soundcanvas-roms` (for the Flatpak, set `sc55roms` to
   `~/.config/dosbox/soundcanvas-roms`). The settings window's Sound page
   can download them from the Internet Archive once you agree to it
-  (*Download the Sound Canvas ROMs...*), checks every file against the
-  known dumps, and puts them in `sc55-roms`. `sc55model` picks the module:
-  `auto` (the default: the SC-55 v1.21, which most games were written for,
-  if its ROMs are there, else the SC-55mkII, else any other found), a
-  model (`mk1`, `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`,
-  `rlp3237`) or a version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The
-  module needs a moment when it is switched on and after a GS reset (the
-  mkII 1.6 s), as the real one does. Text a game puts on the display
-  appears over the picture.
+  (*Download the Sound Canvas ROMs...*, which a Linux distribution's
+  package may leave out), checks every file against the known dumps, and
+  puts them in `sc55-roms`. `sc55model` picks the module: `auto` (the
+  default: the SC-55 v1.21, which most games were written for, if its ROMs
+  are there, else the SC-55mkII, else any other found), a model (`mk1`,
+  `mk2`, `st`, `sc155`, `sc155mk2`, `cm300`, `scb55`, `rlp3237`) or a
+  version of one (`mk1-v1.21`, `mk2-v1.01`, ...). The module needs a moment
+  when it is switched on and after a GS reset (the mkII 1.6 s), as the real
+  one does. Text a game puts on the display appears over the picture.
 * `host` sends the MIDI out of a MIDI port of the computer (ALSA,
   CoreMIDI or Windows MIDI): to a real MT-32 or Sound Canvas, or to a
   software synthesizer such as FluidSynth or munt's. `midiport` is a part
@@ -3138,6 +3234,11 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
   `02:00:5E:12:34:56`. See [Network card](#network-card).
+* `hostaccess` lets programs in the machine reach this computer itself,
+  by the network card and by the modem: `false` (the default) or `true`.
+  See [What programs can reach](#what-programs-can-reach). It is read at
+  the start, and only from [your own
+  file](#your-own-configuration-file).
 * `online` says where the rooms of `LAN JOIN` and `LAN LIST` without an
   address, and of the settings window's room browser, are: `false` (the
   default) on this network, where a room made in the browser is hosted in
@@ -3259,6 +3360,9 @@ message and the log say where it went.
   -print-to-default {file}` (with SumatraPDF's folder in the `PATH`).
 * `open_with` opens each file written with a program, such as `xdg-open`
   or a PDF viewer.
+
+`print_command` and `open_with` are read only from [your own
+file](#your-own-configuration-file).
 
 ### `[achievements]`
 
@@ -5105,7 +5209,9 @@ disk*.img`, or the same in `[drives]`) puts the first disk in the drive.
 **Ctrl+F4** changes every drive with a list to its next disk, as in DOSBox;
 files a program has open keep reading the disk they were opened on, and
 INT 13h's disk change line tells the program another disk went in. CD image
-lists work the same way.
+lists work the same way. A CD image that you change in the settings window
+or with `MOUNT`, or unmount, keeps its open files too, so an installer that
+asks for disc 2 and then for disc 1 again goes on where it was.
 
 ### New disk images
 
@@ -5582,8 +5688,10 @@ All of that is the job of the router in your own rust-dos:
 * **NAT:** the guest's TCP connections and UDP packets are made by
   rust-dos as ordinary connections of your computer. No administrator
   rights, network bridge or TAP device are needed. 10.0.2.2 stands for
-  your computer itself: a web server on your computer's port 8080 is
-  `http://10.0.2.2:8080/` in the guest.
+  your computer itself: with `hostaccess=true` in
+  [`[network]`](#network), a web server on your computer's port 8080 is
+  `http://10.0.2.2:8080/` in the guest
+  ([What programs can reach](#what-programs-can-reach)).
 
 What the router doesn't do:
 
@@ -5765,7 +5873,10 @@ default; set the game up for that port, at any speed.
 * **Hosts on the internet:** a number with a dot, a colon or a letter in
   it is a TCP address, port 23 unless given: `ATDT bbs.example.com` or
   `ATDT 192.0.2.7:5000`. With `modemlisten` another rust-dos, or
-  DOSBox's modem, can call this one.
+  DOSBox's modem, can call this one. To call a program on this computer,
+  give it a number in your [`[phonebook]`](#phonebook), such as
+  `555-0100 = localhost:2323 raw My other DOS`, or set `hostaccess`
+  ([What programs can reach](#what-programs-can-reach)).
 * **The phonebook:** a number in it calls a bulletin board on the
   internet instead of the other player, by telnet: `ATDT 555-0101` dials
   Level 29. Rust-DOS knows a few boards that are still running; the
@@ -5792,6 +5903,36 @@ default; set the game up for that port, at any speed.
   settings window's room browser shows which player the link goes to.
 * The BIOS (INT 14h) and DOS's `COM1`-`COM4` devices go through the
   ports too: `ECHO ATDT555 > COM2` dials.
+
+### What programs can reach
+
+A program in the machine can reach the internet and the other computers
+of your home network, as any program you run on this computer can:
+bulletin boards and friends' computers are what the modem and the network
+card are for. That includes devices such as your router with its settings
+page.
+
+It can't reach this computer itself, by any of its names and addresses,
+10.0.2.2 included: the network card's connections are refused, and the
+modem gets NO CARRIER. A web server or a database that you run for your
+own use often asks for no password, and a game you downloaded has no
+business there. Rust-DOS says so over the picture when a program tries,
+once until DOS is back at its prompt; the log has each port. Virtual
+machines and containers on this computer count as other computers. Packets
+for every computer of your network, such as one to 192.168.1.255, aren't
+sent.
+
+LAN rooms don't go by this: `LAN HOST`, `LAN JOIN` and `LAN LIST` work
+between two rust-dos on one computer as between two computers, also when
+a program runs them.
+
+To let programs reach a server on this computer, write `hostaccess=true`
+under [`[network]`](#network) in your own configuration file and start
+rust-dos again. For the modem alone, put the address in your own
+[`[phonebook]`](#phonebook) and dial its number. A game's configuration
+can do neither. Even then, programs don't reach the [debug
+server](docs/llm-debugging.md) of their own rust-dos, but that of another
+one on this computer can be among the services this opens.
 
 ### A relay on a server
 
@@ -5845,9 +5986,11 @@ each other's frames, as cards on one Ethernet would.
   the guest is 10.0.2.15, the router 10.0.2.2 and the name server
   10.0.2.3, which looks names up with the host's resolver. The guest's TCP
   connections and UDP traffic become the host's own, so it needs no
-  special rights, and no setting. 10.0.2.2 is the host itself: a server on
-  the host's port 8080 is `http://10.0.2.2:8080/` in the guest. The router
-  answers pings to its own addresses only.
+  special rights, and no setting. 10.0.2.2 is the host itself, for
+  programs that you let reach it with `hostaccess`
+  ([What programs can reach](#what-programs-can-reach)): a server on the
+  host's port 8080 is then `http://10.0.2.2:8080/` in the guest. The
+  router answers pings to its own addresses only.
 * **DOS:** load the Crynwr packet driver, `NE2000 0x60 10 0x300`
   (software interrupt, IRQ, ports), from the Crynwr packet driver
   collection or FreeDOS's `crynwr` package. Programs that use a packet

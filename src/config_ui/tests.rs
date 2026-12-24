@@ -30,6 +30,8 @@ fn drive_info(spec: &MountSpec) -> DriveInfo {
 struct FakeHost {
     /// The Glide overlays chosen (`glide_answer`).
     glide_files: Vec<crate::voodoo::overlay::GlideFile>,
+    outside: Option<crate::outside_drives::OutsideDrives>,
+    allowed: usize,
     /// Whether a game's profile keeps the choice.
     keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
@@ -127,6 +129,8 @@ impl FakeHost {
         z.mount = None;
         Self {
             glide_files: Vec::new(),
+            outside: None,
+            allowed: 0,
             keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
@@ -186,6 +190,19 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
+    fn outside_drives(&self, _id: &str) -> Option<crate::outside_drives::OutsideDrives> {
+        self.outside.clone()
+    }
+
+    fn allow_drives(
+        &mut self,
+        asked: &crate::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        assert_eq!(self.outside.take().as_ref(), Some(asked));
+        self.allowed += 1;
+        Ok(())
+    }
+
     fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
         self.glide_files.push(file);
         Ok(self.keeps_glide_file)
@@ -1392,6 +1409,7 @@ fn vrr_turns_on_at_once() {
 }
 
 #[test]
+#[cfg(feature = "vr")]
 fn the_headset_s_resolution_steps_in_tens_and_its_graphics_apply_at_the_next_start() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
@@ -2066,7 +2084,7 @@ fn portable_mode_switch_preserves_layout_and_leaves_this_session_alone() {
 fn version_check_never_leaves_the_window_and_the_switch_toggles_on_and_off() {
     use crate::version_check::Setting;
     let item = Item::VersionCheck;
-    let mut s = Settings::default();
+    let mut s = Settings { version_check: Setting::On, ..Settings::default() };
     assert!(item.shown(&s));
     item.step(&mut s, 1, &[], Frontend::DESKTOP);
     assert_eq!(s.version_check, Setting::Off);
@@ -3539,8 +3557,7 @@ fn the_sound_canvas_download_asks_first() {
     ui.settings.sound.sc55roms = Some(empty.clone());
     ui.show_page(Page::Sound);
     let Some(row) = ui.items().iter().position(|&i| i == Item::Sc55Download) else {
-        // A frontend without a window downloads nothing.
-        assert!(!ui.frontend.window);
+        assert!(!crate::DOWNLOADS);
         return;
     };
     ui.row = row;
@@ -3602,7 +3619,8 @@ fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
     let label = super::item::Item::VoodooGlideFile.label();
     assert!(ui.take_notice().unwrap().contains(label.trim()));
-    // Not downloaded yet: the question first, whose Esc goes back.
+    // Not there yet: the question before the download, whose Esc goes back,
+    // or in a build without downloads, where to put the file.
     let mut ui = asked(&host, false);
     keys(&mut ui, &mut host, &[UiKey::Enter, UiKey::Esc]);
     assert!(host.glide_files.is_empty() && ui.glide_download.is_none());
@@ -3610,7 +3628,82 @@ fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
 }
 
+/// A game's drives outside its folder: leaving them out is what Enter and
+/// Esc do, and they can be allowed only where the picture shows them all.
 #[test]
+fn drives_outside_a_games_folder_are_asked_about() {
+    let profile = |drives: &str| {
+        let dir = std::env::temp_dir();
+        let text = format!("[game]\nname=Doom\n[drives]\n{drives}");
+        crate::outside_drives::find("doom", &text, &dir, None).unwrap()
+    };
+    let (c, long) = (profile("#outside C=..\n"), "x".repeat(3000));
+    let shown = |ui: &mut ConfigUi, width, height| {
+        ui.draw(&mut Frame::new(width, height));
+        let rows = ui.hits.iter().filter(|hit| matches!(hit.target, Target::Row(_)));
+        rows.count()
+    };
+    let mut host = FakeHost::new();
+    host.outside = Some(c.clone());
+    for leave in [&[UiKey::Enter][..], &[UiKey::Esc], &[UiKey::Down, UiKey::Up, UiKey::Enter]] {
+        let mut ui = opened(&host);
+        ui.show_outside_drives(c.clone(), true);
+        assert_eq!(shown(&mut ui, 640, 400), 2);
+        keys(&mut ui, &mut host, leave);
+        // Without its C:, it doesn't start.
+        assert!(!ui.asks_outside_drives() && ui.is_open());
+        assert!(host.allowed == 0 && host.launched.is_empty());
+    }
+    let mut ui = opened(&host);
+    ui.show_outside_drives(c.clone(), true);
+    shown(&mut ui, 320, 200);
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!((host.allowed, host.launched.pop().as_deref()), (1, Some("doom")));
+
+    // Another drive is left out, and the game starts.
+    host.running = false;
+    let d = profile("#outside D=..\n");
+    host.outside = Some(d.clone());
+    let mut ui = opened(&host);
+    ui.show_outside_drives(d, true);
+    shown(&mut ui, 640, 480);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!((host.allowed, host.launched.pop().as_deref()), (1, Some("doom")));
+
+    // An ordinary configuration of six drives fits the window.
+    host.running = false;
+    let six: String = ('C'..='H').map(|c| format!("#outside {c}=\"../Old Games/{c}\"\n")).collect();
+    let mut ui = opened(&host);
+    ui.show_outside_drives(profile(&six), true);
+    keys(&mut ui, &mut host, &[UiKey::Down]);
+    assert_eq!(shown(&mut ui, 640, 480), 2);
+
+    // A longer list has to be read to its end first, whatever is pressed
+    // before a picture has shown it.
+    let hidden = profile(&format!("#outside D=../{long}\n"));
+    host.outside = Some(hidden.clone());
+    let mut ui = opened(&host);
+    ui.show_outside_drives(hidden.clone(), true);
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Down, UiKey::Up, UiKey::Up]);
+    assert_eq!(shown(&mut ui, 640, 400), 1);
+    keys(&mut ui, &mut host, &[UiKey::End, UiKey::Enter]);
+    assert_eq!((host.allowed, host.launched.pop().as_deref()), (1, Some("doom")));
+    host.running = false;
+    let mut ui = opened(&host);
+    ui.show_outside_drives(hidden, true);
+    let mut pages = 1;
+    while shown(&mut ui, 640, 400) == 1 {
+        ui.key(UiKey::Down, &mut host);
+        pages += 1;
+        assert!(pages < 20);
+    }
+    assert!(pages > 3, "{pages}");
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert_eq!(host.allowed, 2);
+}
+
+#[test]
+#[cfg(feature = "downloads")]
 fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
     use crate::voodoo::overlay::{GlideFile, Question};
     let mut host = FakeHost::new();
@@ -3646,6 +3739,37 @@ fn the_glide_box_can_be_left_while_the_cards_file_downloads() {
     assert!(ui.asks_glide_file() && host.glide_files.is_empty());
     keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
+}
+
+/// A Linux distribution's build (the `distro` feature) offers no download
+/// of files that aren't free, and says where the user puts them instead.
+#[test]
+#[cfg(not(feature = "downloads"))]
+fn a_build_without_downloads_offers_none() {
+    use crate::voodoo::overlay::{GlideFile, Question};
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.frontend.window = true;
+    for item in [Item::Awe32Download, Item::Sc55Download, Item::VoodooOverlay] {
+        assert!(!item.available(ui.frontend), "{item:?}");
+    }
+    // No ROMs are for this model: the message names a folder for them.
+    let error = crate::sc55::Sc55::open(None, "no-such-model", 48_000).err().unwrap();
+    assert!(error.contains("sc55-roms") && !error.contains("download"), "{error}");
+    let question = Question::sample(false);
+    let path = question.wanted.path().unwrap();
+    ui.show_glide_question(&question);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.asks_glide_file() && ui.glide_download.is_none() && host.glide_files.is_empty());
+    let error = ui.glide_box_error().unwrap();
+    assert!(error.ends_with(&path.display().to_string()), "{error}");
+    // Copied there with the box open: the same choice takes it.
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"overlay").unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    assert_eq!(host.glide_files.pop(), Some(GlideFile::Card));
+    assert!(!ui.is_open());
 }
 
 #[test]
@@ -3751,8 +3875,7 @@ fn the_scene_list_asks_rust_dos_com_only_when_told() {
     ui.settings.vr.scene = Some("/rooms/den.glb".into());
     ui.show_page(Page::Vr);
     let Some(row) = ui.items().iter().position(|&i| i == Item::VrScene) else {
-        // A frontend without a window has no scene.
-        assert!(!ui.frontend.window);
+        assert!(!cfg!(feature = "vr"));
         return;
     };
     ui.row = row;

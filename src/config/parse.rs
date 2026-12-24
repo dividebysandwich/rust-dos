@@ -824,6 +824,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             None => warn(format!("invalid variants '{}' (true or false)", value)),
                         },
                         "source" => {}
+                        "checked" if !value.is_empty() => {
+                            config.game_checked = Some(value.to_string());
+                        }
+                        "checked" => {}
                         "overlay" => match parse_bool(value) {
                             Some(on) => config.game_overlay = on,
                             None => warn(format!("invalid overlay '{}' (true or false)", value)),

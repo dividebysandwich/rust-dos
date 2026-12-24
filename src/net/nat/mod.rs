@@ -93,6 +93,9 @@ pub enum Action {
         id: u64,
         to: SocketAddr,
         data: Vec<u8>,
+        /// The guest's packet up to 8 bytes after its IP header, which
+        /// answers to it quote.
+        head: Vec<u8>,
     },
     UdpClose {
         id: u64,
@@ -129,6 +132,11 @@ pub enum Event {
         id: u64,
         from: SocketAddr,
         data: Vec<u8>,
+    },
+    /// A packet that the host didn't let out.
+    UdpRefused {
+        /// UdpSend's.
+        head: Vec<u8>,
     },
     /// The addresses of a name looked up; `found` false if it has none.
     Resolved {
@@ -280,7 +288,7 @@ impl Router {
         let payload = &frame[frame::HEADER..];
         match kind {
             ETHERTYPE_ARP => self.arp(payload),
-            ETHERTYPE_IPV4 => self.ipv4(payload, now),
+            ETHERTYPE_IPV4 => self.ipv4(payload, destination.is_broadcast(), now),
             _ => {}
         }
         self.poll(now);
@@ -299,7 +307,8 @@ impl Router {
         }
     }
 
-    fn ipv4(&mut self, ip: &[u8], now: u64) {
+    /// `broadcast` says that the frame was for every computer.
+    fn ipv4(&mut self, ip: &[u8], broadcast: bool, now: u64) {
         let Some(header) = packet::parse_ipv4(ip) else { return };
         let ip = &ip[..header.total_len];
         let body = &ip[header.header_len..];
@@ -313,8 +322,16 @@ impl Router {
                 }
             }
             PROTO_UDP => {
-                if let Some(udp) = packet::parse_udp(body) {
-                    self.udp(header.src, header.dst, udp, now);
+                // A damaged one is dropped (RFC 1122, 4.1.3.4).
+                if packet::udp_checksum_fits(header.src, header.dst, body)
+                    && let Some(udp) = packet::parse_udp(body)
+                {
+                    // No error is sent for a frame to every computer, or
+                    // to a source that isn't one computer (3.2.2).
+                    let one = !header.src.is_loopback() && header.src.octets()[0] < 224;
+                    let quoted = if broadcast || !one { 0 } else { header.header_len + 8 };
+                    let head = &ip[..quoted.min(ip.len())];
+                    self.udp(header.src, header.dst, udp, head, now);
                 }
             }
             PROTO_TCP => self.tcp(&header, ip),
@@ -322,7 +339,7 @@ impl Router {
         }
     }
 
-    fn udp(&mut self, src: Ipv4Addr, dst: Ipv4Addr, udp: packet::Udp, now: u64) {
+    fn udp(&mut self, src: Ipv4Addr, dst: Ipv4Addr, udp: packet::Udp, head: &[u8], now: u64) {
         let guest = SocketAddrV4::new(src, udp.src_port);
         if udp.dst_port == 67 {
             let lease = dhcp::Lease {
@@ -370,7 +387,7 @@ impl Router {
                 id
             }
         };
-        self.actions.push(Action::UdpSend { id, to, data: udp.payload.to_vec() });
+        self.actions.push(Action::UdpSend { id, to, data: udp.payload.to_vec(), head: head.to_vec() });
     }
 
     fn tcp(&mut self, header: &packet::Ipv4, ip: &[u8]) {
@@ -465,6 +482,12 @@ impl Router {
                 // The host itself is the router's address.
                 let src = if from.ip().is_loopback() { GATEWAY } else { *from.ip() };
                 let packet = packet::build_udp(src, from.port(), *guest.ip(), guest.port(), &data);
+                self.send_guest(ETHERTYPE_IPV4, &packet);
+            }
+            Event::UdpRefused { head } => {
+                let Some((guest, to)) = packet::addresses(&head) else { return };
+                let icmp = packet::port_unreachable(&head);
+                let packet = packet::build_ipv4(to, guest, PROTO_ICMP, &icmp);
                 self.send_guest(ETHERTYPE_IPV4, &packet);
             }
             Event::Resolved { token, addresses, found } => {
