@@ -5747,6 +5747,37 @@ mod tests {
         }
     }
 
+    /// The Latin letters of the Japanese faces are the bundled fonts' on a
+    /// computer with Windows' own Courier New, Arial and Times New Roman
+    /// too: narrowed, that Courier New gave the "0" of The Tower's money a
+    /// corner. Here the computer's fonts are another design, from which
+    /// Arial itself is drawn.
+    #[test]
+    fn the_computers_own_fonts_leave_the_japanese_faces_as_they_are() {
+        let asked = std::cell::Cell::new(0);
+        let mut own = |style: usize| {
+            asked.set(asked.get() + 1);
+            // Times New Roman's in place of each.
+            outlines::liberation(4 + style % 4)
+        };
+        let text = b"17300DBgq_~";
+        for (i, face) in japanese::FACES.iter().enumerate() {
+            for h in [12, 13, 14, 16] {
+                let log = Log::of(&logfont(-h, 0, 400, DEFAULT_CHARSET, 0, face.name));
+                let here = realize_with(&log, &japanese(), -h, 0, &mut own);
+                let bundled = super::realize(&log, &japanese(), -h, 0);
+                for &b in text {
+                    let shape = |f: &Realized| f.glyph(b).lit().collect::<Vec<_>>();
+                    assert_eq!(shape(&here), shape(&bundled), "{i} {h} {}", b as char);
+                }
+            }
+        }
+        assert_eq!(asked.get(), 0);
+        let arial = Log::of(&logfont(-13, 0, 400, 0, 0, "Arial"));
+        realize_with(&arial, &System::WESTERN, -13, 0, &mut own);
+        assert!(asked.get() > 0);
+    }
+
     /// The widths that an edit keeps give each double-byte character of a
     /// proportional face its own, and those of MS Gothic aren't asked for.
     #[test]
