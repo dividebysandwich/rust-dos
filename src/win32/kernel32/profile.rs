@@ -858,6 +858,7 @@ fn set_string(
         Some(e) if e.value.as_deref() == Some(value) => found.is_none(),
         Some(e) => {
             e.value = Some(value.to_vec());
+            e.spaces.clear();
             true
         }
         None => {
