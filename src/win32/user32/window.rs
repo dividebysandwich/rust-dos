@@ -1364,6 +1364,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if value as i32 == -1 || !user(cpu).is_window(hwnd) {
                     return Next::call(address_of(cpu, "DestroyWindow"), &[hwnd], 21);
                 }
+                crate::win32::ctl3d32::window_made(cpu, hwnd);
                 let style = t.var(C_STYLE);
                 if style & (WS_CHILD | WS_POPUP) != 0 {
                     let client = user(cpu).window(hwnd).map(|w| w.client).unwrap_or_default();

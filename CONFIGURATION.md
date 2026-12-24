@@ -2664,6 +2664,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   License 1.1, see THIRD-PARTY-NOTICES). A build without the `cjk-font`
   feature has no Unifont, and shows those characters as the font's
   default character.
+
+  With `ja-JP`, programs also have the Japanese Windows 98's MS Gothic,
+  MS P Gothic, MS UI Gothic, MS Mincho and MS P Mincho. Text in them
+  takes the room it takes there, with characters from the same places:
+  kana and ideographs as above, Latin letters from Liberation.
 * `windows_indeo3_dither` is how the built-in Windows' Indeo 3 codec puts a
   film in 8 bits, for a program that decompresses it through the codec
   (ICDecompress or ICDecompressEx) to 256 colours, such as A Fork in the

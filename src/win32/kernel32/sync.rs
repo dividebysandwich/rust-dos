@@ -734,10 +734,15 @@ fn waiters(win32: &Win32, object: u32) -> impl Iterator<Item = (usize, u32)> + '
 /// count and its trap, and the hand-over is kept for the first to reach
 /// its trap (`critical_section_wait`).
 ///
-/// Windows 98 SE differs in three things, which the probe shows too
-/// (#5012): a thread of a higher priority runs before
-/// LeaveCriticalSection returns, one that is suspended is passed over, and
-/// the leaving thread can get the section back before one that waits.
+/// If that thread's priority is higher than the leaving one's, it runs
+/// before LeaveCriticalSection returns, as there. Without that, it would
+/// wait for the next timer event or for the leaving thread to stop, and
+/// NBA Live 2000's sound threads kept each other waiting for a minute.
+///
+/// Windows 98 SE differs in more, which the probe shows too (#5012): a
+/// suspended thread is passed over, the leaving thread can get the section
+/// back before one that waits, and with two higher threads waiting the
+/// second is in before the call returns as well.
 pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let object = args[0];
     let handovers = cpu.bus.guest_read_32(object.wrapping_add(HANDOVERS));
@@ -751,12 +756,20 @@ pub(super) fn critical_section_wake(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
             .guest_write_32(object.wrapping_add(HANDOVERS), handovers.wrapping_add(1));
         return Some(0);
     };
+    let mine = (win32.processes[p].current_thread()).map_or(0, |thread| thread.priority);
     let threads = &mut win32.processes[p].threads;
     leave_line(threads, object, t);
-    let tib = threads[t].tib;
+    let (tid, tib) = (threads[t].id, threads[t].tib);
+    let higher = threads[t].priority > mine;
     thread::end_wait(win32, (p, t), 0);
     cpu.bus.guest_write_32(object.wrapping_add(OWNER), tib);
     cpu.bus.guest_write_32(object.wrapping_add(RECURSION), 1);
+    if higher {
+        cpu.set_eax(0);
+        if thread::give_way_to(cpu, tid) {
+            return None;
+        }
+    }
     Some(0)
 }
 

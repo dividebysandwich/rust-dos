@@ -36,7 +36,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 233;
+const WIN32_VERSION: u16 = 236;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -152,14 +152,16 @@ const WIN32_VERSION: u16 = 233;
 /// through 229 (`edit::rich::FORMATS_SAVED`). Whether a multimedia thread
 /// is in a timer's function is missing through 230. The buffer that a
 /// DirectDraw flip still to show takes off the screen is missing through 231
-/// (`ddraw::display::LEAVING_SAVED`). The order of the threads that wait
-/// for a critical section is missing through 232 (`thread::PLACE_SAVED`).
+/// (`ddraw::display::LEAVING_SAVED`). The 3D look that a program turned on
+/// with CTL3D32.DLL is missing through 233 (`ctl3d32::SAVED`). The order of
+/// the threads that wait for a critical section is missing through 235
+/// (`thread::PLACE_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 94] = [
+const WIN32_LOADS: [u16; 95] = [
     136,
     137,
     138,
@@ -253,6 +255,7 @@ const WIN32_LOADS: [u16; 94] = [
     230,
     231,
     232,
+    234,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1694,7 +1697,8 @@ mod tests {
         (230, 0x06B4_6D38_E152_6176), // a rich edit's character formats
         (231, 0xB231_2356_59BC_F0A5), // a multimedia thread in a timer's function
         (232, 0xA297_0BB8_A398_08A9), // the buffer a flip takes off the screen
-        (233, 0xB3C2_0310_2869_F664), // the order of the threads waiting for a critical section
+        (234, 0xFDCD_A60C_FBA2_563D), // a program's CTL3D32.DLL
+        (236, 0x5A12_C716_633E_8280), // the order of the threads waiting for a critical section
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

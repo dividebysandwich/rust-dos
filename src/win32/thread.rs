@@ -71,7 +71,7 @@ pub const APCS: u16 = 138;
 
 /// The first version of the W32 section with the order of the threads that
 /// wait for a critical section (`Wait::place`).
-pub const PLACE_SAVED: u16 = 233;
+pub const PLACE_SAVED: u16 = 236;
 
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
