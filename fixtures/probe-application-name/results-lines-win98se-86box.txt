@@ -1,0 +1,20 @@
+CreateProcessA BAT.BAT, "BAT.BAT a": error 0, ran: BAT.BAT 0=C:\CUR\BAT.BAT 1=a 
+CreateProcessA BAT.BAT, "BAT a": error 2, ran: nothing
+CreateProcessA BAT.BAT, "ONLY a": error 2, ran: nothing
+CreateProcessA BAT.BAT, "NONE a": error 2, ran: nothing
+CreateProcessA BAT.BAT, "NONE.BAT a": error 0, ran: nothing
+CreateProcessA BAT.BAT, "": error 2, ran: nothing
+CreateProcessA BAT.BAT, "  ": error 2, ran: nothing
+CreateProcessA BAT.BAT, null: error 0, ran: BAT.BAT 0=C:\CUR\BAT.BAT 1= 
+ShellExecuteExA INCUR.EXE in C:\NONE: hInstApp 2, ran: nothing
+ShellExecuteExA INWIN.EXE in C:\NONE: hInstApp 6719, ran: C:\WINDOWS\INWIN.EXE, line "C:\WINDOWS\INWIN.EXE" |, directory C:\
+ShellExecuteExA INCUR.EXE in C:\WINDOWS: hInstApp 2, ran: nothing
+CreateProcessA BAT.BAT, "ONLY.BAT a": error 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+_spawnl INCUR, argv[0] INCUR: started 0, ran: C:\CUR\INCUR.EXE, line INCUR a|, directory C:\CUR
+_spawnl ONLY, argv[0] ONLY: failed 2, ran: nothing
+_spawnl ONLY, argv[0] ONLY.BAT: started 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+_spawnl ONLY.BAT, argv[0] ONLY.BAT: started 0, ran: ONLY.BAT 0=C:\CUR\ONLY.BAT 1=a 
+_spawnl COMM, argv[0] COMM: failed 2, ran: nothing
+_spawnl COMM, argv[0] COMM.CMD: failed 2, ran: nothing
+_spawnl COMM.CMD, argv[0] COMM.CMD: failed 2, ran: nothing
+done

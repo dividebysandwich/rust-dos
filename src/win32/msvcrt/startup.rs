@@ -2371,24 +2371,33 @@ fn inherit_block(cpu: &mut Cpu) -> Vec<u8> {
 
 /// The full path of the program `name` for the _spawn and _exec
 /// functions: from the current directory, a name without an extension
-/// with ".COM" and then ".EXE". Those with a p in their name (`on_path`)
-/// look in PATH's directories next for a name without a path. None of them
-/// looks in the running program's directory or the system's
-/// (fixtures/probe-application-name, Windows 98 SE's MSVCRT.DLL).
+/// with ".COM", ".EXE" and ".BAT" in turn. A batch file then starts only
+/// if argv[0] has its extension (kernel32/process.rs, `spawn_in`). Those
+/// with a p in their name (`on_path`) look in PATH's directories next for
+/// a name without a path. None of them looks in the running program's
+/// directory or the system's (fixtures/probe-application-name, Windows 98
+/// SE's MSVCRT.DLL). Windows 98 SE's own PATH has the Windows directory
+/// (fixtures/probe-win98-environment) and the built-in DOS's doesn't, so
+/// that comes after PATH's: "_spawnlp" of NOTEPAD.EXE starts it there.
 fn find_program(cpu: &mut Cpu, name: &str, on_path: bool) -> Option<String> {
     use super::super::kernel32::files;
     let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
     let has_path = file.len() != name.len();
-    let extensions: &[&str] = if file.contains('.') { &[""] } else { &[".COM", ".EXE"] };
+    let extensions: &[&str] = if file.contains('.') {
+        &[""]
+    } else {
+        &[".COM", ".EXE", ".BAT"]
+    };
     let mut directories = vec![files::current_directory(cpu)];
     if on_path && !has_path {
         let path = files::expand(cpu, "%PATH%");
         directories.extend(path.split(';').filter(|d| !d.is_empty()).map(str::to_string));
+        directories.push(super::super::loader::WINDOWS_DIR.to_string());
     }
-    directories.iter().find_map(|directory| {
+    directories.chunks(1).find_map(|directory| {
         extensions
             .iter()
-            .find_map(|e| files::search(cpu, Some(directory), &format!("{name}{e}")))
+            .find_map(|e| files::search_in(cpu, directory, &format!("{name}{e}")))
     })
 }
 

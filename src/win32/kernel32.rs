@@ -1514,6 +1514,12 @@ pub mod files {
         path::search(cpu, dirs, name)
     }
 
+    /// `search` in the directories `dirs`, whose names can have a
+    /// semicolon.
+    pub fn search_in(cpu: &Cpu, dirs: &[String], name: &str) -> Option<String> {
+        path::search_in(cpu, dirs, name)
+    }
+
     /// Where ShellExecuteExA looks for `name`, from `directory`.
     pub fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
         path::search_from(cpu, directory, name)

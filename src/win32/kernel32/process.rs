@@ -15,6 +15,7 @@ const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
+const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 const CREATE_SUSPENDED: u32 = 4;
 const DETACHED_PROCESS: u32 = 8;
@@ -167,7 +168,6 @@ fn find_program(cpu: &mut Cpu, name: &str) -> Option<String> {
 /// DISK1 and starts the "setup.exe" there.
 fn program_given(cpu: &mut Cpu, name: &str) -> Result<String, u32> {
     const ERROR_ACCESS_DENIED: u32 = 5;
-    const ERROR_DLL_NOT_FOUND: u32 = 1157;
     let after_drive = name.as_bytes().get(1..).and_then(|n| n.strip_prefix(b":"));
     if name.is_empty() || after_drive.is_some_and(|n| !n.starts_with(b"\\") && !n.starts_with(b"/"))
     {
@@ -182,11 +182,20 @@ fn program_given(cpu: &mut Cpu, name: &str) -> Result<String, u32> {
             ERROR_FILE_NOT_FOUND
         });
     }
-    let file = path.rsplit('\\').next().unwrap_or(&path);
-    if file.split_once('.').is_none_or(|(_, extension)| extension.is_empty()) {
+    if !has_extension(&path) {
         return Err(ERROR_DLL_NOT_FOUND);
     }
     Ok(cpu.program_path(&path))
+}
+
+/// Whether the file at the DOS path `path` has an extension. CreateProcessA
+/// starts none without one: PLAIN as the program and "PLAIN." in the
+/// command line both give error 1157 for a program that is there
+/// (fixtures/probe-application-name).
+fn has_extension(path: &str) -> bool {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    file.split_once('.')
+        .is_some_and(|(_, extension)| !extension.is_empty())
 }
 
 /// The environment block at `at`: "NAME=value" strings, each ended by a
@@ -333,19 +342,22 @@ fn spawn_in(
     {
         return Err(ERROR_DIRECTORY);
     }
+    let given = match app {
+        Some(app) => Some((program_given(cpu, app)?, app)),
+        None => None,
+    };
     // The program, its command line and the arguments in that.
-    let (path, line, arguments, launch_name) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (given, line) {
+        // COMMAND.COM gets a batch file's line and runs what that names:
+        // BAT.BAT with "ONLY.BAT a" runs ONLY.BAT. "BAT a" and a line of
+        // blanks give error 2 (fixtures/probe-application-name, lines.c).
+        (Some((path, _)), Some(line)) if path.ends_with(".BAT") => {
+            let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
+            let command_line = found.command_line(line);
+            (found.path, command_line, found.args, found.name)
+        }
         // Given the program, Windows passes the line on as it is.
-        (Some(app), line) => {
-            let path = program_given(cpu, app)?;
-            // COMMAND.COM gets a batch file's line, so the name in that
-            // has to be there too.
-            if let Some(line) = line
-                && path.ends_with(".BAT")
-                && program_in_line(cpu, line).is_none()
-            {
-                return Err(ERROR_FILE_NOT_FOUND);
-            }
+        (Some((path, app)), line) => {
             let arguments = line.map_or("", arguments_in);
             let line = match line {
                 Some(line) => line.to_string(),
@@ -368,6 +380,9 @@ fn spawn_in(
                 program_after_blanks(cpu, name_on)
             };
             let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            if !has_extension(&found.path) {
+                return Err(ERROR_DLL_NOT_FOUND);
+            }
             let command_line = found.command_line(name_on);
             (found.path, command_line, found.args, found.name)
         }

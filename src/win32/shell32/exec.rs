@@ -404,10 +404,9 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
         .as_deref()
         .is_none_or(|v| v.eq_ignore_ascii_case("open"));
     if is_program(&path) && opens {
-        let line = match request.parameters.as_str() {
-            "" => format!("\"{}\"", path),
-            p => format!("\"{}\" {}", path, p),
-        };
+        // The blank is there without parameters too
+        // (fixtures/probe-application-name, on Windows 98 SE).
+        let line = format!("\"{}\" {}", path, request.parameters);
         return finish(cpu, &line, &request);
     }
     if extension(&path).is_some_and(|e| e.eq_ignore_ascii_case("lnk"))

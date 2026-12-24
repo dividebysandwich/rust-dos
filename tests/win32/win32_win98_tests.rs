@@ -1165,7 +1165,7 @@ fn a_program_started_without_a_command_line_gets_its_path() {
 #[test]
 fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
     // The names, and whether each is the command line.
-    const NAMES: [(&[u8], bool); 9] = [
+    const NAMES: [(&[u8], bool); 10] = [
         (b"R.EXE\0", false),
         (b"R.EXE\0", true),
         (b"DEEP\\R.EXE\0", false),
@@ -1175,10 +1175,11 @@ fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
         (b"C:R.EXE\0", false),
         (b"DEEP\0", false),
         (b"PLAIN\0", false),
+        (b"PLAIN.\0", true),
     ];
-    const INFO: u32 = 0x120;
-    const PROCESS: u32 = 0x170;
-    const FOLDER: u32 = 0x180;
+    const INFO: u32 = 0x140;
+    const PROCESS: u32 = 0x190;
+    const FOLDER: u32 = 0x1A0;
     let names = &["CreateProcessA", "Sleep", "SetCurrentDirectoryA", "GetLastError"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     let mut data = Vec::new();
@@ -1186,7 +1187,7 @@ fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
         data.extend_from_slice(name);
         data.resize(data.len().next_multiple_of(0x20), 0);
     }
-    data.resize(0x190, 0);
+    data.resize(0x1B0, 0);
     data[INFO as usize] = 68;
     data[FOLDER as usize..][..7].copy_from_slice(b"C:\\SUB\0");
     // The exit code is the low byte of the errors' sum.
@@ -1229,8 +1230,9 @@ fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
         ("SUB/DEEP/R.EXE", notes_its_command_line()),
     ];
     let base = boot_scratch("application_name", &files);
-    // R, ROOT.EXE, W.EXE and C:R.EXE aren't found, DEEP is a directory.
-    let errors = 4 * 2 + 5 + 1157;
+    // R, ROOT.EXE, W.EXE and C:R.EXE aren't found, DEEP is a directory,
+    // and PLAIN has no extension either way.
+    let errors = 4 * 2 + 5 + 2 * 1157;
     assert_eq!(run_in(&base, "T.EXE"), errors as u8, "the errors' sum");
     let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
     let lines: Vec<&str> = ran.lines().collect();
@@ -1238,30 +1240,41 @@ fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
 }
 
 /// ShellExecuteA and MSVCRT.DLL's _spawnl and _spawnlp don't look in the
-/// program's own directory: the current one comes first, _spawnl looks
-/// nowhere else, and _spawnlp goes on to PATH
-/// (fixtures/probe-application-name, on Windows 98 SE).
+/// program's own directory, C:\APP: the current one comes first, _spawnl
+/// looks nowhere else, and _spawnlp goes on to PATH, which has C:\ here,
+/// and to C:\WINDOWS, which Windows 98 SE's PATH has
+/// (fixtures/probe-application-name, on Windows 98 SE). The second
+/// current directory has a semicolon in its name, which separates the
+/// directories in PATH.
 #[test]
 fn shellexecute_and_spawn_skip_the_programs_own_directory() {
-    const FOLDER: u32 = 0x60;
+    for (test, folder) in [("spawn_names", "SUB"), ("spawn_names_semicolon", "S;B")] {
+        shellexecute_and_spawn_in(test, folder);
+    }
+}
+
+fn shellexecute_and_spawn_in(test: &str, folder: &str) {
+    const FOLDER: u32 = 0x80;
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.DLL", &["SetCurrentDirectoryA", "Sleep"]),
         ("SHELL32.DLL", &["ShellExecuteA"]),
         ("MSVCRT.DLL", &["_spawnl", "_spawnlp"]),
     ];
     let mut data = Vec::new();
-    for name in [&b"R.EXE\0"[..], b"ROOT.EXE\0", b"W.EXE\0", b"C:\\SUB\0"] {
-        data.extend_from_slice(name);
+    let current = format!("C:\\{folder}");
+    for name in ["R.EXE", "OWN.EXE", "W.EXE", "P.EXE", current.as_str()] {
+        data.extend_from_slice(name.as_bytes());
+        data.push(0);
         data.resize(data.len().next_multiple_of(0x20), 0);
     }
-    let (r, root, w) = (0, 0x20, 0x40);
+    let (r, own, w, p) = (0, 0x20, 0x40, 0x60);
     let (spawnl, spawnlp) = (3, 4);
     // The exit code has a bit for each call that started its program.
     let caller = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
         a.push(l.at(FOLDER) as i32)?;
         a.call(l.import(0))?;
-        for (bit, name) in [(1, r), (2, root)] {
+        for (bit, name) in [(1, r), (2, own)] {
             let mut failed = a.create_label();
             for argument in [1, 0, 0, l.at(name) as i32, 0, 0] {
                 a.push(argument)?;
@@ -1277,10 +1290,11 @@ fn shellexecute_and_spawn_skip_the_programs_own_directory() {
         }
         let calls = [
             (4, spawnl, r),
-            (8, spawnl, root),
+            (8, spawnl, own),
             (0x10, spawnl, w),
-            (0x20, spawnlp, root),
+            (0x20, spawnlp, own),
             (0x40, spawnlp, w),
+            (0x80, spawnlp, p),
         ];
         for (bit, function, name) in calls {
             let mut failed = a.create_label();
@@ -1299,18 +1313,77 @@ fn shellexecute_and_spawn_skip_the_programs_own_directory() {
         a.mov(eax, ebx)?;
         a.ret()
     });
+    let current_r = format!("{folder}/R.EXE");
+    let files = [
+        ("APP/T.EXE", caller),
+        ("APP/R.EXE", notes_its_command_line()),
+        ("APP/OWN.EXE", notes_its_command_line()),
+        ("WINDOWS/W.EXE", notes_its_command_line()),
+        ("P.EXE", notes_its_command_line()),
+        (current_r.as_str(), notes_its_command_line()),
+    ];
+    let base = boot_scratch(test, &files);
+    let code = run_in(&base, "APP\\T.EXE");
+    // ShellExecuteA and _spawnl of R, _spawnlp of W and P.
+    assert_eq!(code, 0xC5, "{folder}: the calls that started a program");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let line = format!("\"C:\\{folder}\\R.EXE\" ");
+    assert_eq!(ran.lines().next(), Some(line.as_str()));
+}
+
+/// _spawnl of a name without an extension finds the batch file of that
+/// name, which starts if argv[0] names it with its extension, as
+/// COMMAND.COM runs what the command line names: B.BAT with argv[0] C.BAT
+/// runs C.BAT, and argv[0] "B" or "argv0" starts nothing
+/// (fixtures/probe-application-name, lines.c, on Windows 98 SE).
+#[test]
+fn a_batch_file_starts_only_with_a_line_that_names_one() {
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.DLL", &["_spawnl"])];
+    let mut data = Vec::new();
+    for text in ["B", "one", "B.BAT", "argv0", "C.BAT"] {
+        data.extend_from_slice(text.as_bytes());
+        data.push(0);
+        data.resize(data.len().next_multiple_of(0x10), 0);
+    }
+    let (name, one, full, argv0, other) = (0, 0x10, 0x20, 0x30, 0x40);
+    // The exit code has a bit for each call that started the batch file.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let calls = [
+            (1, name, full),
+            (2, name, name),
+            (4, full, argv0),
+            (8, full, other),
+        ];
+        for (bit, path, first) in calls {
+            let mut failed = a.create_label();
+            // (_P_WAIT, path, first, "one", NULL).
+            a.push(0)?;
+            for argument in [one, first, path] {
+                a.push(l.at(argument) as i32)?;
+            }
+            a.push(0)?;
+            a.call(l.import(0))?;
+            a.add(esp, 20)?;
+            a.cmp(eax, -1)?;
+            a.je(failed)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut failed)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
     let files = [
         ("T.EXE", caller),
-        ("R.EXE", notes_its_command_line()),
-        ("ROOT.EXE", notes_its_command_line()),
-        ("WINDOWS/W.EXE", notes_its_command_line()),
-        ("SUB/R.EXE", notes_its_command_line()),
+        ("B.BAT", b"@echo B %1>>C:\\RAN.TXT\r\n".to_vec()),
+        ("C.BAT", b"@echo C %1>>C:\\RAN.TXT\r\n".to_vec()),
     ];
-    let base = boot_scratch("shell_and_spawn_names", &files);
-    let code = run_in(&base, "T.EXE");
-    assert_eq!(code, 0x45, "ShellExecuteA R, _spawnl R and _spawnlp W start");
+    let base = boot_scratch("batch_line", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 9, "the calls that started one");
     let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
-    assert_eq!(ran.lines().next(), Some("\"C:\\SUB\\R.EXE\" "));
+    let ran: Vec<&str> = ran.lines().map(str::trim_end).collect();
+    assert_eq!(ran, ["B one", "C one"]);
 }
 
 /// What a setup program leaves for the next boot: WININIT.INI's renames
