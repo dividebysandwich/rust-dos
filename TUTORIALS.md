@@ -236,6 +236,7 @@ Each tutorial links to the settings it uses in
 | A DOS game with a 3dfx version | [With a 3dfx card](#a-dos-game-with-a-3dfx-card) | Nothing, or 3dfx's `GLIDE2X.OVL`, which the settings window downloads |
 | A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
 | A Windows game on CD that the almanac has | [With the almanac's settings](#a-windows-game-from-its-cd-image-with-the-almanacs-settings) | An image of the CD |
+| A DOS or Windows game whose installer is a file you downloaded, with no CD | [Its installer is a file](#a-game-whose-installer-is-a-file) | An empty folder to install it into |
 | A Windows game already installed on your PC, from GOG or anywhere else | [Installed on your PC](#a-windows-game-installed-on-your-pc) | Its registry keys, for some games |
 | A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
 | A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
@@ -794,6 +795,145 @@ played, for the next player.
 See: [making a game's configuration](CONFIGURATION.md#making-a-games-configuration),
 [the almanac](docs/compatibility.md#the-almanac-first),
 [running the setup on first start](CONFIGURATION.md#running-the-setup-on-first-start).
+
+## A game whose installer is a file
+
+Some games come as an installer in a file or a folder, with no CD: a
+download such as `dxball19.exe`, or an unpacked zip with an
+`INSTALL.BAT` in it. The emulator needs two folders for these, each
+mounted as a drive:
+
+- **C:** is the folder the game gets installed into. It starts empty.
+- **D:** is the folder that holds the installer.
+
+The installer runs from D: and copies the game to C:, as it would from
+a CD. The example is DX-Ball, a Windows game whose installer is the one
+file `dxball19.exe`.
+
+1. **Make the two folders** and put the installer in its own:
+
+   ```
+   D:\Games\DX-Ball\
+   ├── installer\            becomes drive D:
+   │   └── dxball19.exe      the file you downloaded
+   └── installed\            becomes drive C:: create it empty
+   ```
+
+   If the installer came in a zip, unpack all of it into `installer`.
+   Keep the two folders beside each other, as here, and not one inside
+   the other. On Linux and macOS, use folders such as
+   `~/game-files/dx-ball/installer`.
+
+2. **Write the game's profile**, `games/dxball.conf` in the
+   configuration folder ([Before you
+   start](#before-you-start-commands-files-and-drives) says where that
+   is):
+
+   ```ini
+   # games/dxball.conf
+   [game]
+   name=DX-Ball
+   windows=builtin
+
+   [emulator]
+   machine=svga_voodoo3
+   cpu=pentium_ii
+   windows_version=98se
+
+   [drives]
+   C=D:\Games\DX-Ball\installed
+   D=D:\Games\DX-Ball\installer -ro
+
+   [launch]
+   game=C:\Program Files\DX-Ball\DXBall.exe
+   installer=D:\dxball19.exe
+   ```
+
+   - The left side of each `[drives]` line is the emulator's drive
+     letter, and the right side is the folder on your computer. The two
+     `D:` in the second line are different drives.
+   - `D=` names the folder, not the installer file in it. `-ro` makes
+     the drive read-only, so the installer can't change your download.
+     Leave `-ro` out if an installer says it can't write to its own
+     folder.
+   - `installer=` and `game=` are paths inside the emulator. `game=` is
+     where the installer puts the game's program. If you don't know that
+     yet, use [the settings
+     window](#without-writing-a-profile-first), below.
+
+3. **Start it:**
+
+   ```sh
+   rust-dos --game dxball
+   ```
+
+   `C:\Program Files\DX-Ball\DXBall.exe` isn't there the first time, so
+   the installer runs. Keep the folder it offers. The game starts when
+   the installer ends, and from then on the same command starts the game
+   directly.
+
+The game is now in `D:\Games\DX-Ball\installed`, with its saved games.
+With `overlay=true` under `[game]`, as other tutorials have it, the
+install would go to the profile's `saves` folder instead, and
+`installed` would stay empty.
+
+**To delete the installer afterwards**, first remove the `D=` and
+`installer=` lines from the profile. Rust-DOS doesn't start a game when
+the folder of one of its drives is missing.
+
+### A DOS installer
+
+A DOS game takes the same two drives, without the `windows=` line and
+the Windows settings. For the shareware version of Quake, unpacked from
+its zip into `installer`:
+
+```ini
+# games/quake.conf
+[game]
+name=Quake
+
+[drives]
+C=D:\Games\Quake\installed
+D=D:\Games\Quake\installer -ro
+
+[launch]
+game=C:\QUAKE_SW\QUAKE.EXE
+installer=D:\INSTALL.BAT
+```
+
+A DOS installer may ask which drive to install to: answer `C`.
+
+### Without writing a profile first
+
+You can mount both folders by hand, run the installer and make the
+profile from what it installed:
+
+1. Make the two folders as in step 1 above. Start Rust-DOS and press
+   **Ctrl+F12**. On **Drives**, select **C:**, press **Enter** and
+   choose the `installed` folder.
+2. Choose **+ Mount a drive**, take **D:** as the drive and the
+   `installer` folder as the path, and mount it. Close the window with
+   **Esc**.
+3. At the prompt, type `D:`, then `DIR` to see the installer's name,
+   then that name, such as `DXBALL19`.
+4. When a Windows installer ends, Rust-DOS opens **Games** and lists
+   what it installed under **Installed in Windows**. Select the game
+   and press **A** to make its profile. If the list isn't there, type
+   `WIN` at the prompt.
+
+   After a DOS installer, go to the game's folder on C: and start the
+   game once to see that it runs. Then choose **+ New game from the
+   current settings** on **Games** ([Add a game](#add-a-game)).
+
+The profile can have a `D=` line for the installer's folder. Remove it
+before you delete that folder.
+
+If a Windows installer doesn't run, [getting the game
+installed](CONFIGURATION.md#getting-the-game-installed) has other ways.
+
+See: [`[drives]`](CONFIGURATION.md#drives),
+[`[launch]`](CONFIGURATION.md#launch),
+[mounting drives](CONFIGURATION.md#mounting-drives).
 
 ## A Windows game installed on your PC
 
