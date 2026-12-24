@@ -101,6 +101,8 @@ takes. It covers:
   color and two sets of texture coordinates transformed and 1922
   triangles made screen vertices, for a rasterizer that only counts
   them;
+- `direct3d/clip_status`: the extents of a 4096-vertex transformed range
+  that a draw uses 64 vertices of, for the clip status;
 - `direct3d/com_lookup`: every vtable of the built-in DLL with the
   most of them looked up by its address, as each COM call looks up
   its interface (`com::interface_of`);

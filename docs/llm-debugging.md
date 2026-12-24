@@ -1502,20 +1502,18 @@ see "Deterministic runs"). A load puts in the hardware settings the state
 was saved with, then the machine, which mounts the drives as the state had
 them and unmounts the others; a state of another `memsize` brings its memory
 size as well. A booted system's disk comes back from what the state file
-keeps beside it. The changes of a disk with a delta file (a hard disk
-image's, by default; `a.C.rdelta`) go back only over the image they were
-made over, into its delta file; a load over an image that is gone or changed
-is refused. A copy of a whole disk (`a.C.img`, from `-inplace`) goes into
-the image the running machine has in that drive, which keeps it: a load
-never writes the image the state was saved with when this machine mounts
-another (see CONFIGURATION.md's "Booting a disk image"). The speed isn't one
-of the hardware settings: the machine goes on at the speed it runs at
-(`--cycles`, the configuration's, or the last `/api/speed`), whatever the
-state was saved at. A fixed speed and `max` keep their rate, and `auto`
-starts its search from the state's. In deterministic mode the machine takes
-the state's speed instead (see "Deterministic runs"). Breakpoints,
-watchpoints and `break_on` stops stay, and keys held down through
-`/api/input` or the window go up.
+keeps beside it. What the state has of a disk, the changes of a delta file
+(a hard disk image's, by default; `a.C.rdelta`) or a copy of all of it
+(`a.C.img`, from `-inplace`), goes only into the file that the saving run
+wrote to, or into a delta file without changes. With another file behind the
+drive, or changes over an image that is gone or changed, the load is refused
+(see CONFIGURATION.md's "Booting a disk image"). The speed isn't one of the
+hardware settings: the machine goes on at the speed it runs at (`--cycles`,
+the configuration's, or the last `/api/speed`), whatever the state was saved
+at. A fixed speed and `max` keep their rate, and `auto` starts its search
+from the state's. In deterministic mode the machine takes the state's speed
+instead (see "Deterministic runs"). Breakpoints, watchpoints and `break_on`
+stops stay, and keys held down through `/api/input` or the window go up.
 
 When the state's hardware settings, media or deterministic start time
 differ from the running machine's, the state is loaded all the same and
@@ -2256,9 +2254,11 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes
   that came in one call, and `run_writes` the writes in those runs. Each
-  triangle the built-in Glide draws is a run, and so is each row of its
-  grLfbWriteRegion, except a 16-bit pixel alone in its dword at either
-  end of the row, which is a bus write of its own. A run is split after
+  row of the built-in Glide's grLfbWriteRegion is a run, except a 16-bit
+  pixel alone in its dword at either end of the row, which is a bus
+  write of its own. So is each triangle it draws, unless
+  `whole_triangles` counts it: a Banshee or Voodoo3 with no swap waiting
+  takes a triangle whole, with no register writes. A run is split after
   each write that the machine has to act on first, such as one that
   waits for a full FIFO. The bus reads the held swap and the emulated
   time once for a run.
