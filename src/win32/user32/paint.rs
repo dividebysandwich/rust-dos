@@ -1697,7 +1697,17 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 };
                 // The window's own client area, in the DC's coordinates.
                 let own = user(cpu).screen_client(hwnd).offset(-origin.0, -origin.1);
-                if erase && !vis.and_rect(&own).is_empty() {
+                // A window that only its own children cover there gets the
+                // message too, with nothing to draw on
+                // (fixtures/probe-shown-child-erase).
+                let state = user(cpu);
+                let under = |state: &State| {
+                    let flags = fix_flags(state, hwnd, DCX_USESTYLE) & !DCX_CLIPCHILDREN;
+                    visible_region(state, hwnd, flags).and(&region)
+                };
+                let reaches = !vis.and_rect(&own).is_empty()
+                    || clips_children(state, hwnd) && !iconic && !under(state).is_empty();
+                if erase && reaches {
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
