@@ -146,7 +146,7 @@ static APIS: &[Api16] = &[
     rust("GetDCOrg", 79, "w", get_dc_org),
     win32("GetDeviceCaps", 80, "ws", G, "GetDeviceCaps", b'w'),
     win32("GetMapMode", 81, "w", G, "GetMapMode", b'w'),
-    rust("GetObject", 82, "wsp", get_object),
+    rust("GetObject", 82, "wsS", get_object),
     win32("GetPixel", 83, "wss", G, "GetPixel", b'w'),
     win32("GetPolyFillMode", 84, "w", G, "GetPolyFillMode", b'w'),
     win32("GetROP2", 85, "w", G, "GetROP2", b'w'),
@@ -489,7 +489,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32]) -> Option<u32> {
             let y = super::read_32(cpu, d(1) + 4);
             Some(x & 0xFFFF | y << 16)
         }
-        P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3), d(4))),
+        P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3), d(4), d(5))),
         // GetFontData copied nothing, or failed.
         P_NO_DATA => Some(if value == u32::MAX { value } else { 0 }),
         P_TEXTMETRIC => {
@@ -800,30 +800,41 @@ fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetObject: GDI32's into 128 bytes, then the structure it wrote (told
-/// by its size) as the 16-bit one.
+/// by its size) as the 16-bit one. The program's buffer goes to the end
+/// of its segment at most, whatever size it gives. A negative size gets
+/// the structure alone, as zeros up to it would go over what follows the
+/// buffer. The probe (fixtures/probe-win16-dib-object) passed neither.
 fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let to = super::linear(cpu, args[2]);
+    let max = args[1].min(super::segment_room(cpu, args[2]));
+    let filled = if (args[1] as i32) < 0 { 0 } else { max };
     let buf = thunk::scratch32(cpu, 128);
     go_at(
         cpu,
         buf,
         "GetObjectA",
         &[args[0], 128, buf],
-        vec![P_OBJECT, buf, args[2], args[1], args[0]],
+        vec![P_OBJECT, buf, to, max, args[0], filled],
     )
 }
 
 /// GDI32's GetObject wrote `size` bytes for the object `handle` at `buf`:
 /// as the 16-bit structure at `to`, `max` bytes of it at most. How many:
-/// 0 without a buffer, and for a bitmap all of `max`, with zeros after
-/// the structure (Windows 98 SE, fixtures/probe-win16-dib-object). A
-/// negative `max`, which the probe didn't pass, gets the structure alone:
-/// zeros up to it would go over what follows the program's buffer.
-fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) -> u32 {
+/// 0 without a buffer, and for a bitmap `filled` when the structure is
+/// shorter, with zeros after it (Windows 98 SE,
+/// fixtures/probe-win16-dib-object).
+fn object16(
+    cpu: &mut Cpu,
+    size: u32,
+    buf: u32,
+    to: u32,
+    max: u32,
+    handle: u32,
+    filled: u32,
+) -> u32 {
     if to == 0 {
         return 0;
     }
-    // How many bytes of the buffer a bitmap fills.
-    let filled = if (max as i32) < 0 { 0 } else { max as usize };
     let mut b = Vec::new();
     match size {
         // LOGPEN.
@@ -842,11 +853,12 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) 
         // BITMAP: the bits' pointer isn't one 16-bit code can use.
         24 => {
             b = bitmap16(cpu, buf, 0);
-            b.resize(b.len().max(filled), 0);
+            b.resize(b.len().max(filled as usize), 0);
         }
-        // DIBSECTION, as Windows 98 SE gives it: the 16-bit BITMAP with
-        // the 16:16 pointer to the bits, the BITMAPINFOHEADER, the masks,
-        // which are 0 without BI_BITFIELDS, and zeros.
+        // DIBSECTION, as Windows 98 SE gives a BI_RGB one: the 16-bit
+        // BITMAP with the 16:16 pointer to the bits, the BITMAPINFOHEADER
+        // and zeros. A BI_BITFIELDS one gets its masks after the header,
+        // where GDI32's has them, which isn't measured.
         84 => {
             const BI_BITFIELDS: u32 = 3;
             let bits = super::misc::wing_bits(cpu, handle);
@@ -855,7 +867,7 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) 
             if r32(cpu, buf + 24 + 16) == BI_BITFIELDS {
                 b.extend(super::peek(cpu, buf + 64, 12).unwrap_or(vec![0; 12]));
             }
-            b.resize(b.len().max(filled), 0);
+            b.resize(b.len().max(filled as usize), 0);
         }
         // LOGFONTA, to the end of its face name.
         60 => {

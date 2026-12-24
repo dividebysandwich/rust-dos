@@ -139,6 +139,12 @@ fn get_object_gives_a_wing_bitmap_as_a_16_bit_one() {
     code.emit(&[0x8E, 0xC7]) // mov es,di
         .emit(&[0x26, 0x81, 0x3E, 0xFE, 0x17, 0, 0]); // cmp word es:[17FEh],0
     or_fail(&mut code, 23);
+    // A size past the end of the buffer's segment stops there, 16 bytes
+    // on, and leaves the memory after the segment alone.
+    code.emit(&[0x56]).push(0x40).emit(&[0x57]).push(0x17F0); // push si; push di
+    code.call("GDI", GET_OBJECT);
+    code.emit(&[0x3D, 0x10, 0x00]); // cmp ax,10h
+    or_fail(&mut code, 25);
     // A negative size isn't one to fill: nothing after the header changes.
     set_word(&mut code, GOT + 54, 0x5555);
     get_object(&mut code, 0xFFFF);
