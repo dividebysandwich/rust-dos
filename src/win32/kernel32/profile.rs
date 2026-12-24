@@ -939,7 +939,9 @@ fn struct_of(text: &[u8], size: usize) -> Option<(Vec<u8>, bool)> {
         _ => (c & 0xDF).wrapping_sub(0x37),
     };
     let mut bytes: Vec<u8> = text
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| digit(p[0]) << 4 | digit(p[1]) & 0xF)
         .collect();
     let sum = bytes.pop()?;
