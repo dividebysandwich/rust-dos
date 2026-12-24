@@ -1182,7 +1182,7 @@ impl Item {
             GusDrive => gus.drive.map_or("none".to_string(), |d| format!("{}:", drive_letter(d))),
             UltraDir => match &gus.ultradir {
                 Some(dir) => dir.clone(),
-                None => format!("{} (default)", gus.ultradir()),
+                None => format!("{} (default)", crate::ultrasnd::installed(gus.clone()).ultradir()),
             },
             Midi => match s.sound.midisynth {
                 MidiSynth::Auto => "auto",
