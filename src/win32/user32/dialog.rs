@@ -3153,10 +3153,8 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The first control of `dlg` with WS_TABSTOP that can take the focus, or
 /// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
-/// the first control there, as Windows 98 SE does (#3862). The property
-/// sheet takes a wizard page's focus from this, so a page with no tab
-/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
-/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+/// the first control there, as Windows 98 SE does (#3862), where a property
+/// sheet gives another control the focus (`propsheet::page_focus`).
 pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
     next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
 }

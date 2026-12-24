@@ -63,7 +63,13 @@ same with 3.10.
   button, and the page that is shown gets the WM_COMMAND.
 - Tab from the page's default push button to an edit control leaves the
   button the look, and Enter presses it.
+- A click on another tab leaves the tabs without the focus, unless they had
+  it.
+- Any answer to PSN_APPLY but 0 and PSNRET_INVALID_NOCHANGEPAGE refuses it
+  and shows the page.
 - A wizard gives its own default button the focus when a page's first
-  control is a push button or the page has only a static control.
+  control is a push button or the page has only a static control. If Next
+  has the focus as PSM_SETWIZBUTTONS puts Finish in its place, Finish gets
+  it.
 
 The logs named `-rust-dos.txt` are rust-dos's. @RUST@

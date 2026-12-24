@@ -4094,7 +4094,8 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
 /// is a default one. OK keeps its look beside one that the template made a
 /// default button, and loses it to a plain one, which is the sheet's
 /// default button until another page is shown. Then the focus goes to that
-/// page's edit control and Enter presses OK again
+/// page's edit control and Enter presses OK again. A click on the first
+/// page's tab gives its button the focus once more
 /// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
 #[test]
 fn a_focused_button_of_a_sheets_page_is_a_default_one() {
@@ -4103,8 +4104,10 @@ fn a_focused_button_of_a_sheets_page_is_a_default_one() {
     const TEMPLATES: [u32; 2] = [PSH_HEADER + 0x180, PSH_HEADER + 0x200];
     const PSH_MODELESS: u32 = 0x0400;
     const PSM_SETCURSEL: u32 = 0x0465;
+    const PSM_GETTABCONTROL: u32 = 0x0474;
     const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
     const DM_GETDEFID: u32 = 0x0400;
+    const WM_LBUTTONDOWN: u32 = 0x0201;
     const WM_GETDLGCODE: u32 = 0x0087;
     const PUSH: u32 = 0x2020;
     const DEFAULT: u32 = 0x2010;
@@ -4128,6 +4131,9 @@ fn a_focused_button_of_a_sheets_page_is_a_default_one() {
         send(3, WM_GETDLGCODE, I(0), I(0)),
         send(4, WM_GETDLGCODE, I(0), I(0)),
         send(1, DM_GETDEFID, I(0), I(0)),
+        send(1, PSM_GETTABCONTROL, I(0), I(0)),
+        send(16, WM_LBUTTONDOWN, I(1), I(0x0005_0005)),
+        call("GetFocus", &[]),
     ];
     let base = data_address(&calls);
     // The style, and on the first page and the second: the codes of the
@@ -4162,7 +4168,45 @@ fn a_focused_button_of_a_sheets_page_is_a_default_one() {
         assert_ne!(r[11], 0, "{style}: the second page has the edit control");
         assert_eq!(r[12], r[11], "{style}: the edit control has the focus");
         assert_eq!([r[13], r[14], r[15] & 0xFFFF], second, "{style}: second");
+        assert_eq!(r[18], r[3], "{style}: a click shows the first page");
     }
+}
+
+/// A wizard's default button has the focus in place of a push button of
+/// the page, and Finish gets it from Next as it takes its place. Enter on
+/// a page that starts with a Browse button goes on then
+/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+#[test]
+fn a_wizards_default_button_has_the_focus_before_the_pages() {
+    use Arg::*;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSWIZB_FINISH: u32 = 4;
+    const NEXT: u32 = 0x3024;
+    const FINISH: u32 = 0x3025;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetDlgItem", &[Res(1), I(NEXT)]),
+        call("GetFocus", &[]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(PSWIZB_FINISH)),
+        call("GetDlgItem", &[Res(1), I(FINISH)]),
+        call("GetFocus", &[]),
+    ];
+    let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    put(&mut d, TEMPLATE + 8, &[1, 0]);
+    put32(&mut d, TEMPLATE + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP);
+    put(&mut d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, 0x55, 0]);
+    put(&mut d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
+    let (cpu, at) = run("wizard_default_focus", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[2], 0, "the wizard has a Next button");
+    assert_eq!(r[3], r[2], "Next has the focus");
+    assert_ne!(r[5], 0);
+    assert_eq!(r[6], r[5], "Finish has the focus");
 }
 
 /// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
