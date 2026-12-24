@@ -810,7 +810,7 @@ pub struct Win32 {
     pub(crate) turn_due: Option<u64>,
     /// What programs wrote to DR0 to DR3 with a MOV, which Windows 98
     /// keeps beside the threads' debug registers (`seh::pass_over`). A
-    /// state doesn't keep them.
+    /// state doesn't keep them: they are 0 after a load.
     pub(crate) written_dr: [u32; 4],
     /// The emulated time and the instructions each thread has had, by its
     /// id (0 for the idle loop), and where the running one's share began
