@@ -5560,6 +5560,7 @@ fn section_program(
         "EnterCriticalSection",
         "LeaveCriticalSection",
         "Sleep",
+        "GetTickCount",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     // The threads' handles are at 28h.
@@ -5683,6 +5684,36 @@ fn a_critical_section_goes_to_the_thread_that_came_first() {
 #[test]
 fn a_thread_of_a_higher_priority_let_into_a_critical_section_runs_at_once() {
     assert_eq!(section_waiters("section_higher", 1), 0x40 | 0b01_00_10);
+}
+
+/// Two threads of a higher priority wait for a critical section that the
+/// main thread leaves. The first runs at once, lets the second in and
+/// ends. The main thread goes on then, though the second is ready and of a
+/// higher priority (#2785), but only to the end of its turn of 20 ms: it
+/// never waits here, and the second one is in and out within that time.
+#[test]
+fn a_second_thread_let_into_a_critical_section_waits_one_turn_at_most() {
+    let elapsed = section_program("section_second", |a, l, f| {
+        for number in 0..2 {
+            section_waiter(a, l, f, number, 1)?;
+        }
+        for number in 0..2 {
+            section_waiter_comes(a, l, f, number)?;
+        }
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        a.push(l.data)?;
+        a.call(f("LeaveCriticalSection"))?;
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.cmp(dword_ptr(l.at(0x24)), 4)?;
+        a.jb(spin)?;
+        a.call(f("GetTickCount"))?;
+        a.sub(eax, ebx)?;
+        a.ret()
+    });
+    // A turn, and the millisecond that GetTickCount counts in.
+    assert!(elapsed <= 21, "{elapsed} ms");
 }
 
 /// A thread that is suspended when the section it came to first is left
