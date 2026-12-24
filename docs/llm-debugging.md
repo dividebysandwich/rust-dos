@@ -94,6 +94,20 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   `mktemp` for every run keeps the loop from reading a port left there by
   an earlier run, or one written by another run of the same script, and
   from failing to find the file before the shell creates it.
+- **Address:** open the server by IP address or as `localhost`:
+  `http://127.0.0.1:<port>/`, or `http://192.168.1.20:<port>/` from
+  another computer when it listens on that address. A computer's name
+  gets 403, in a browser and in scripts, and so do `0.0.0.0` and a
+  request without a `Host` header. If only a name leads there, find its
+  address first, or send `-H 'Host: localhost'` with curl.
+- **Web pages:** the server answers its own page and programs such as
+  curl. It refuses changes and sockets that a browser asks for another
+  web page (403, with the reason in `error`), and no other page can show
+  its pages in a frame. On `127.0.0.1` and `localhost`, a link on another
+  page is refused too: type or paste the address. At other addresses,
+  browsers don't tell where a link or a picture comes from, and those
+  open. A script that sends an `Origin` header has to send the server's
+  own, `http://127.0.0.1:<port>`.
 - **Output:** the emulator log doesn't go to stdout. It goes to
   `rust-dos.log` in the per-user config directory, replaced on every start.
   Read it through `/api/log` instead, which can filter it. When running
@@ -338,36 +352,48 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   a plan). `peak_reset` is `on_request` in a build that works this way.
   Builds from before the parameter set the peak back to 0 at every read, and
   their `audio` has no `peak_reset`.
-- **Find what ran the sound device dry with `/api/underruns`.** The queue
-  is looked at once a video frame. `dry_checks` counts the looks that found
-  it empty (`audio.underruns` of `/api/status`), and `events` the stretches
-  of them in a row. A dry check fills the queue up to its target, with
-  silence if it has to, so each check after the first in a stretch means
-  the device played all of that and ran out again: three in a row are
-  three gaps with the target's length of sound or silence between them,
-  and one event. A check while the machine is paused or in the settings
-  window counts as neither and ends a stretch. The first check after the
-  start finds the queue empty, so `events` starts at 1.
+- **Find what ran the sound device dry with `/api/underruns`.** The queue is
+  looked at once a video frame, and in a protected-mode program at
+  `cycles=auto` also every 10 ms of the host's time in a frame that takes
+  longer. `dry_checks` counts the looks that found it empty
+  (`audio.underruns` of `/api/status`), and `events` the stretches of them
+  in a row. A dry check fills the queue up to its target, with silence if it
+  has to, so each check after the first in a stretch means the device played
+  all of that and ran out again: three in a row are three gaps with the
+  target's length of sound or silence between them, and one event. A check
+  while the machine is paused or in the settings window counts as neither
+  and ends a stretch. The first check after the start finds the queue empty,
+  so `events` starts at 1.
 
-  The other way the sound breaks up is a skip: a frame after a stall
-  brings more than two frames' sound beyond the target, and the oldest
-  of it is dropped. `drops` counts the checks that dropped sound and
-  `dropped_ms` how much (in `/api/status`, `audio.drops` and
-  `audio.dropped_frames`). They leave out what fast forward and
-  `--unpaced` drop: those bring more sound than plays on purpose, and the
-  device gets silence for it. Gaps and skips don't show in `/ws/audio`
-  or recordings, which get the sound before the queue. The log has an
-  `[AUDIO]` line about new gaps and drops at most once a second, and the
-  sound overlay (Ctrl+Shift+A) shows the counts on the picture.
+  The other way the sound breaks up is a skip: a frame after a stall brings
+  sound that leaves more than 83 ms beyond the target queued, or more than
+  150 ms in all, and the oldest of it is dropped. (Two frames' sound beyond
+  the target always stays.) What stays plays up to 0.5% faster, which takes
+  5 ms a second out of the queue. `drops` counts the checks that dropped
+  sound and `dropped_ms` how much (in `/api/status`, `audio.drops` and
+  `audio.dropped_frames`). They leave out what fast forward and `--unpaced`
+  drop: those bring more sound than plays on purpose, and the device gets
+  silence for it. Gaps and skips don't show in `/ws/audio` or recordings,
+  which get the sound before the queue. The log has an `[AUDIO]` line about
+  new gaps and drops at most once a second, and the sound overlay
+  (Ctrl+Shift+A) shows the counts on the picture.
 
-  The first check of a stretch after the device played sound keeps the
-  queue 10 ms longer from then on, up to 60 ms over `blocksize` and
-  `prebuffer`, and a minute without a dry check takes 10 ms of that off
-  again. `queue_growth_ms` is what it keeps on top now (in `/api/status`,
-  `audio.queue_growth_frames`), and each record's `target_ms` includes
-  it. So stalls of the host come with fewer gaps after the first, and a
-  count of dry checks over a run reads a little lower than it did with a
-  fixed queue; compare counts of runs of one build only.
+  The first dry check after a frame without one, once the device has played
+  sound, keeps the queue 10 ms longer from then on, up to 60 ms over
+  `blocksize` and `prebuffer`, and a minute without a dry check takes 10 ms
+  of that off again. `queue_growth_ms` is what it keeps on top now (in
+  `/api/status`, `audio.queue_growth_frames`), and each record's `target_ms`
+  includes it. So stalls of the host come with fewer gaps after the first,
+  and a count of dry checks over a run reads a little lower than it did with
+  a fixed queue; compare counts of runs of one build only.
+
+  At `cycles=auto`, `held_batches` counts the frames that ran slower than
+  the speed `auto` set, because the queue was short and the host couldn't
+  run them in time (`src/soundguard.rs`), and `held_ms` the emulated time
+  their programs lost to it. `look_wait_ms` is the longest one of the checks
+  inside a frame waited after it was due, `look_wait_emulated_ns` when that
+  was, and `look_late_ms` how much of such a wait was the helper thread's at
+  most.
 
   `audio_driver` says what the counts ran on. Measure underruns on a real
   sound device, muted (on Windows, `SDL_AUDIO_DRIVER=wasapi` and `--mute`),

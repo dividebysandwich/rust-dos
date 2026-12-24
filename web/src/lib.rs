@@ -392,6 +392,13 @@ impl Machine {
         own_warnings(&config::parse(text, Path::new("/"), None), archive)
     }
 
+    /// The commands that the override `text` runs when the machine starts,
+    /// as `new` takes them: its `[autoexec]` and its `[launch]`. The page
+    /// shows them to a player who came by a link on another site.
+    pub fn config_commands(text: &str) -> Vec<String> {
+        config::parse(from_first_section(text), Path::new("/"), None).autoexec
+    }
+
     /// The selected fixed display ratio, or `none` for native pixels.
     pub fn aspect(&self) -> String {
         self.settings.aspect.name().to_string()
@@ -2930,6 +2937,24 @@ mod tests {
         let warnings = Machine::config_warnings("memsize=16\ndeltree c:\n[emulator]\n", false);
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].starts_with("line 1: "), "{warnings:?}");
+    }
+
+    /// The page shows what `config_commands` gives before it runs: nothing
+    /// may run that it leaves out.
+    #[test]
+    fn the_commands_shown_are_those_that_run() {
+        for text in [
+            "[autoexec]\nCD KEEN\n# a note\n\nKEEN4E\n[sound]\nsbtype=sb2\n",
+            "[launch]\ngame=C:\\KEEN\\KEEN4E.EXE\nargs=/x\n",
+            "[autoexec]\nECHO hi\r[sound]\nDIR\n",
+            "\u{feff}[autoexec]\nVER\n\u{feff}[sound]\nDIR\n[autoexec\u{2028}]\nMEM\n",
+            "DIR\n[emulator]\nmemsize=8\n",
+        ] {
+            let m = Machine::new("", vec![text.to_string()], vec![]);
+            assert_eq!(m.autoexec[1], Machine::config_commands(text), "{text:?}");
+        }
+        let launch = Machine::config_commands("[launch]\ngame=C:\\KEEN\\KEEN4E.EXE\nargs=/x\n");
+        assert_eq!(launch, ["C:", "CD \\KEEN", "KEEN4E.EXE /x"]);
     }
 
     #[test]

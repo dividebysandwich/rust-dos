@@ -3089,7 +3089,9 @@ fn text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
         last,
         default,
         break_char,
-        // FFh in a TrueType font (fixtures/probe-rasterizer-caps).
+        // FFh in a TrueType font: logged in the TEXTMETRIC that
+        // GetOutlineTextMetrics fills and in the lists' lfItalic
+        // (fixtures/probe-rasterizer-caps).
         match (f.italic, f.truetype_face) {
             (false, _) => 0,
             (true, false) => 1,
@@ -5137,7 +5139,7 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     // ntmFlags is at 56.
     ntm.resize(TEXTMETRICA_SIZE, 0);
     // A list has 1Eh as the first character of these fonts, and
-    // GetTextMetrics 1Fh, but both 1Fh for a symbol font
+    // GetTextMetrics 1Fh. For a symbol font the list has 1Fh
     // (fixtures/probe-rasterizer-caps).
     if is_truetype && charset != SYMBOL_CHARSET {
         ntm[44] = 0x1E;

@@ -63,7 +63,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "d956cc0bf6a38fbd602a75f8",
+     "hash": "22bc3f1601886b60030f3fb9",
      "label": "video-message",
      "timeout_ms": 30000
     }
