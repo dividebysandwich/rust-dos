@@ -707,9 +707,9 @@ fn two_flips_before_one_retrace_count_as_two_frames() {
     assert_eq!(frames_of_two_flips(cpu, data), (2, true));
 }
 
-/// An S3 goes over to a flip's surface at the retrace. A flip made as one
-/// has begun shows from the next, and a second flip waits for it, so that
-/// both show.
+/// On an S3 a second flip waits until the last is a frame old
+/// (`fixtures/probe-flip-pending`), so that one made as a retrace has begun
+/// shows as well.
 #[test]
 fn a_flip_waits_for_one_made_in_the_retrace_to_show_on_an_s3() {
     let (program, data) = flipping_program(2);

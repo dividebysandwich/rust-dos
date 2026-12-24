@@ -54,13 +54,18 @@ mean time. `8876021C` is `DDERR_WASSTILLDRAWING`.
     after it still takes. A flip chain in system memory. Then a scene and
     two calls of `Clear`, each call timed on its own, without a flip before
     them and after one.
+12. Only with `rest`: a flip, then one call over and over until it goes
+    through, at once or with 0.1 ms of work between two. A flip, the chain
+    released and a new one made, then `Lock` or a flip. `Clear` of the Z
+    buffer alone, then of the target, without a flip before them and after
+    one.
 
 A fault ends the log with its address. `flippend rgb` takes the software
 Direct3D device, `flippend sync` runs only parts 8 and 9, `flippend more`
-only part 10 and `flippend draw` only part 11. The `run=` line of WIN.INI
-passes no arguments, so the program also goes by its own name: `SYNC.EXE`,
-`MORE.EXE`, `DRAW.EXE`, or `DRAWRGB.EXE` for part 11 with the software
-device.
+only part 10, `flippend draw` only part 11 and `flippend rest` only part
+12. The `run=` line of WIN.INI passes no arguments, so the program also goes
+by its own name: `SYNC.EXE`, `MORE.EXE`, `DRAW.EXE`, `REST.EXE`, or
+`DRAWRGB.EXE` and `RESTRGB.EXE` for the last two with the software device.
 
 ## Results
 
@@ -68,6 +73,14 @@ Windows 98 SE 4.10.2222 A with DirectX 9.0c in 86Box 6.0 (build 9001), on
 the standard machine of `tools/guest_probe.py`:
 
 - `results-virge-86box.txt`: its S3 ViRGE, `S3V.dll` 4.10.0.1681.
+- `results-trio64-86box.txt`: an S3 Trio64 PCI (`--set
+  Video.gfxcard=s3_trio64_pci`), the chip of rust-dos's `svga_s3`, with
+  Windows' own driver for it, `S3.dll` 4.10.0.1686. Windows installs that at
+  the first start with the card, so the probe ran from the second. It has no
+  3D device and no textures in video memory, where the plain surface stands
+  in for the texture. This run is with 4 MB (`--set "S3 Trio64
+  PCI.memory=4"`), as `svga_s3` has, and one with the 2 MB that is 86Box's
+  default gave the same answers. The other parts ran with 2 MB.
 - `results-voodoo3-86box.txt`: a Voodoo3 3000 PCI with 3dfx's driver
   1.07.00, `3dfx32v3.dll` 4.12.1.666, at 75 Hz.
 
@@ -171,18 +184,51 @@ one:
 - **A flip with `DDFLIP_WAIT` made as a retrace begins** returns in 75 us,
   where one that doesn't wait is refused (part 10). `Lock` then waits 16.5
   ms, a whole frame, so a program that waits for the retrace, flips and
-  draws shows a frame every second retrace.
+  draws gets one frame done every second retrace.
 - **A call before the retrace doesn't let the flip be done sooner:** `Lock`
   and the second flip are refused in that retrace and as it ends, whether
   the program asked before it or not, and whatever it asked. The flip is
-  done sooner only for a call that waits as the retrace goes by.
+  done sooner only for a call that waits as the retrace goes by, or for a
+  program that asks without a pause (part 12). I take it that the driver
+  has to look during the retrace, and finds the flip done when it looks
+  again after it. The probe has no round with those two calls alone.
 - **A wait that began at a frame's start** ends after the retrace has: the
   next one's end is a whole frame away. The next retrace begins 16.36 ms
   after the frame does and ends 0.07 ms later, and `Lock`, `Blt` and a flip
   that wait take 16.44 ms.
-- **A flip of a chain in system memory** takes 35.7 ms and leaves nothing
-  pending: `GetFlipStatus`, `Lock` and `Blt` of both buffers go through at
-  once.
+- **A flip of a chain in system memory** takes 35.7 ms wherever in the
+  frame it is made, and leaves nothing pending: `GetFlipStatus`, `Lock` and
+  `Blt` of both buffers go through at once, and so does the next flip.
+
+`results-virge-86box-rest.txt` and `results-virge-86box-rest-rgb.txt` have
+part 12, for the S3 cards only:
+
+- **A program that asks without a pause** gets the buffer or the next flip
+  after 7.7 to 9.5 ms on average, so with the retrace and not after a whole
+  frame. With 0.1 ms between two calls it is 9.4 to 11.3 ms: some rounds
+  miss the retrace.
+- **Releasing the chain waits for the flip,** and the new chain's back
+  buffer is held at once.
+- **`Clear` of the Z buffer alone** doesn't wait for a flip.
+
+**The Trio64 does as the ViRGE does with one back buffer.** Parts 8 to 12
+(`results-trio64-86box-sync.txt`, `-more`, `-draw-rgb` and `-rest-rgb`) and
+the first section of `results-trio64-86box.txt` have the same answers to the
+same calls, apart from what the card lacks. The rest of that file differs:
+
+- **With two back buffers** it refuses no flip and holds nothing, and each
+  flip takes 35.7 ms, as one of a chain in system memory does on both cards
+  (part 11). So I take it that this chain is in system memory, though the
+  card has room for it.
+- **`BltFast` to the buffer still on the screen** waits after that, 8.4 ms
+  on average, with `DDBLTFAST_DONOTWAIT` and through the first interface
+  with a flag of 0 too. In the first section `DDBLTFAST_DONOTWAIT` has it
+  refused, as on the ViRGE.
+- **After a scene no flip is refused.** Its scenes are drawn by the software
+  device and take 90 to 100 ms, so the last flip has long shown.
+
+rust-dos's `svga_s3` has such a chain in video memory, and does for it and
+for `BltFast` as the ViRGE.
 
 The same probe on rust-dos's built-in Windows 98 SE, with `--deterministic
 --cycles 150000`: `results-CARD-rust-dos-main.txt` before the change that
@@ -211,14 +257,30 @@ still does otherwise:
   retrace before it has shown.
 - After a flip and `FlipToGDISurface` the ToadForce doesn't hold the back
   buffer, which both real cards do.
-- The S3 (`svga_s3`) is a Trio64, set beside the ViRGE, and its Direct3D
-  devices are software. A scene waits in `BeginScene`, not `EndScene`: it is
-  drawn call by call, and must not start on the picture still shown. The
-  first flip after a mode change is made at once. The second flip is refused
-  beside another thread's `Lock` too. With none pending, a flip that doesn't
-  wait is made in the retrace and right after a blit, a `Clear` or a scene,
-  where the ViRGE's driver refuses most. A flip of a chain in system memory
-  returns at once, and the next one waits for the display to show it.
+- Only `svga_s3` and `svga_s3virge` hold the buffer still on the screen, and
+  make a flip with `DDFLIP_NOVSYNC` as any other. The plain `svga`, the
+  ViRGE/VX, the Vérité and the ATI 3D RAGEs refuse a second flip until the
+  first shows, but hold nothing: no card like them was probed.
+- On the S3 (`svga_s3`) a scene waits in `BeginScene`, not `EndScene`: it is
+  drawn call by call, and must not start on the picture still shown. What a
+  program does within a scene therefore comes after the wait, not during it.
+- The S3 makes some flips that the real cards refuse. With none pending, one
+  that doesn't wait is made in the retrace, and holds its buffer for a frame
+  from there, where the real cards refuse it 24 times of 24 and hold
+  nothing. It is made right after a blit or a `Clear` too (refused 24 of
+  24), after a scene (21 of 24 on the ViRGE) and after a mode change. One
+  with `DDFLIP_WAIT` in the retrace returns at once, not as it ends.
+- While another thread's `Lock` waits on the S3, a flip that doesn't wait is
+  refused, and one that does can go first. The `Lock` then waits for that
+  flip as well, for up to two frames.
+- A flip of a chain in system memory returns at once, and the next one waits
+  until the display has shown it. That pace is the emulator's own: the real
+  cards take 35.7 ms for each, whatever the display does.
+- Releasing a chain on the S3 doesn't wait for its flip, and the new
+  chain's back buffer isn't held.
+- The retrace is longer here: the S3 at 800x600 has 0.7 ms from its start to
+  the next picture, and 86Box 0.07 ms. So a program that asks for a flip
+  with pauses finds the retrace more often.
 - Flips with `DDFLIP_NOVSYNC` are held to the display's rate, the frame
   rate cap of the emulator's own.
 - The Voodoo3's driver makes a flip at the retrace wait 4 to 12 ms after

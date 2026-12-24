@@ -423,7 +423,7 @@ fn clear_with(
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    if let Some(held) = super::device::held(cpu, v.device) {
+    if let Some(held) = super::device::clear_held(cpu, v.device, flags) {
         return held;
     }
     // The device is lent, not copied: neither `missing_buffer`, the

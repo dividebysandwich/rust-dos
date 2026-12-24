@@ -2142,7 +2142,7 @@ const DDGBS_ISBLTDONE: u32 = 0x2;
 
 /// GetBltStatus(this, flags): every blit is done when Blt returns. For
 /// DDGBS_CANBLT it says of a surface that a flip holds what a blit to it
-/// would, on the ViRGE (`fixtures/probe-flip-pending`) and here.
+/// would, as S3's drivers do (`fixtures/probe-flip-pending`).
 pub fn get_blt_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(surface_of(cpu, args[0]));
     match args[1] {
@@ -2231,17 +2231,20 @@ pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// memory (`fixtures/probe-flip-pending`). The ToadForce, whose card wasn't
 /// probed, holds the buffer that is still on the screen and the front one,
 /// which the flip has yet to show. A surface in system memory is the
-/// program's own. The ViRGE's driver holds the buffer that is still on the
-/// screen, from blits to it and 3D drawing too (`drawing_held`), and so
-/// does an S3 here.
+/// program's own. S3's drivers hold the buffer that is still on the screen,
+/// from blits to it and 3D drawing too (`drawing_held`). The other cards,
+/// which weren't probed, hold none.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let (memory, bits) = state(cpu).surface(id).map(|s| (s.memory, s.bits))?;
     if memory != MEM_VIDEO {
         return None;
     }
-    if !display::flips_always_wait(cpu) {
+    if display::flips_as_s3(cpu) {
         let (leaving, until) = display::leaving(cpu)?;
         return (bits == leaving).then_some(until);
+    }
+    if !display::flips_always_wait(cpu) {
+        return None;
     }
     let (leaving, until) = display::leaving(cpu)?;
     if display::flips_hold_video_memory(cpu) {
@@ -2257,11 +2260,10 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
 
 /// What a blit to surface `id`, or 3D drawing on it, comes to while a flip
 /// of the primary surface holds it, with `wait` for one that waits. None if
-/// it can go ahead. The Voodoo3's driver takes them at once, and the
-/// ToadForce does here. On the other cards they are held as Lock is
-/// (`held_by_flip`).
+/// it can go ahead. An S3 holds them as it does Lock (`held_by_flip`). The
+/// Voodoo3's driver takes them at once, and the other cards do here.
 pub fn drawing_held(cpu: &mut Cpu, id: u32, wait: bool) -> Option<Option<u32>> {
-    if display::flips_always_wait(cpu) {
+    if !display::flips_as_s3(cpu) {
         return None;
     }
     let until = held_by_flip(cpu, id)?;
@@ -2280,6 +2282,7 @@ pub fn drawing_held(cpu: &mut Cpu, id: u32, wait: bool) -> Option<Option<u32>> {
 /// before this one runs.
 fn still_to_show(cpu: &mut Cpu, until: u64, wait: bool) -> Option<u32> {
     if !wait && !display::flip_poll_failed(cpu) {
+        display::flip_refused(cpu);
         return Some(super::DDERR_WASSTILLDRAWING);
     }
     let until = display::flip_awaited(cpu, until);
@@ -2695,12 +2698,10 @@ pub fn flip_waiting(cpu: &mut Cpu, args: &[u32], always_waits: bool) -> Option<u
     // A flip shown at a frame waits until the display has the picture of
     // the last, whatever its flags on a card that refuses none. On the
     // others it does so only if the last is still to show, and fails or
-    // waits as its flags say, unless it is a copy: the ViRGE's driver
-    // takes two frames to make that and refuses none.
-    let always_waits = always_waits || copies && !display::flips_always_wait(cpu);
-    // The ViRGE's driver flips at the retrace with DDFLIP_NOVSYNC too
-    // (`fixtures/probe-flip-pending`).
-    let vsync = flags & DDFLIP_NOVSYNC == 0 || !display::flips_always_wait(cpu);
+    // waits as its flags say, unless it is a copy: with S3's drivers that
+    // is done when Flip returns, and none is refused.
+    let always_waits = always_waits || copies && display::flips_as_s3(cpu);
+    let vsync = flags & DDFLIP_NOVSYNC == 0 || display::flips_as_s3(cpu);
     let pending = display::flip_pending(cpu);
     if primary
         && vsync
@@ -2845,9 +2846,9 @@ fn copy_flip(cpu: &mut Cpu, front: u32, next: u32) {
 }
 
 /// FlipToGDISurface(this): the picture at the start of video memory,
-/// GDI's, is shown again. Where that takes a flip, the ViRGE's driver
-/// makes it as any other: it waits for the last one, and holds the buffer
-/// that it takes off the screen (`fixtures/probe-flip-pending`).
+/// GDI's, is shown again. Where that takes a flip, S3's drivers make it as
+/// any other: it waits for the last one, and holds the buffer that it takes
+/// off the screen (`fixtures/probe-flip-pending`).
 pub fn flip_to_gdi_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, dd) = hr!(super::directdraw::ddraw_of(cpu, args[0]));
     if super::directdraw::is_card(cpu, dd) {
@@ -2870,8 +2871,8 @@ pub fn flip_to_gdi_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if let Some(g) = gdi
             && g != front
         {
-            let refuses = !display::flips_always_wait(cpu);
-            if refuses && let Some(until) = display::flip_pending(cpu) {
+            let waits = display::flips_as_s3(cpu);
+            if waits && let Some(until) = display::flip_pending(cpu) {
                 return still_to_show(cpu, until, true);
             }
             let a = state(cpu).surface(front).map(|s| (s.memory, s.bits));
@@ -2883,7 +2884,7 @@ pub fn flip_to_gdi_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if let Some(s) = surface(cpu, g) {
                     (s.memory, s.bits) = a;
                 }
-                if refuses {
+                if waits {
                     display::flipped(cpu, a.1, false);
                 }
             }

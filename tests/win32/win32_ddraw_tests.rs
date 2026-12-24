@@ -862,11 +862,14 @@ fn surface7_flip_waits_for_the_last_flip_unless_told_not_to() {
     }
 }
 
-/// The display cards of the flip queue's tests: the S3, and those that
-/// queue flips.
+/// The display cards of the flip queue's tests: a plain SVGA, for those
+/// that refuse the second flip and hold nothing, the two S3s, and those
+/// that queue flips.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum FlipCard {
+    Svga,
     S3,
+    Virge,
     Voodoo3,
     ToadForce,
 }
@@ -876,7 +879,9 @@ fn machine_with_card(test: &str, program: Vec<u8>, card: FlipCard) -> Box<Cpu> {
     machine_made(&format!("{test}_{card:?}"), program, |base| {
         let mut cpu = Cpu::new(base);
         let adapter = match card {
-            FlipCard::S3 => return cpu,
+            FlipCard::Svga => return cpu,
+            FlipCard::S3 => Adapter::S3,
+            FlipCard::Virge => Adapter::S3Virge,
             FlipCard::Voodoo3 => Adapter::Voodoo3,
             FlipCard::ToadForce => Adapter::ToadForce,
         };
@@ -1003,17 +1008,19 @@ fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
 /// (`display::picture_pending`). The Voodoo3's driver lets go of the
 /// surfaces when the retrace has begun or up to 0.5 ms later. The ViRGE's
 /// still refuses them then, until a frame after the flip was made, and so
-/// does the S3 here, also if the program asked for the flip before the wait
+/// do the S3s here, also if the program asked for the flip before the wait
 /// (`fixtures/probe-flip-pending`).
 #[test]
 fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
-    use FlipCard::{S3, ToadForce, Voodoo3};
+    use FlipCard::{S3, Svga, ToadForce, Virge, Voodoo3};
     let (held, busy) = (DDERR_WASSTILLDRAWING, DDERR_NOTLOCKED);
     for until in [DDWAITVB_BLOCKEND, DDWAITVB_BLOCKBEGIN] {
         shown_after(until, Voodoo3, [0; 7]);
         shown_after(until, ToadForce, [0; 7]);
         shown_after(until, S3, [0, held, 0, held, held, busy, held]);
+        shown_after(until, Virge, [0, held, 0, held, held, busy, held]);
     }
+    shown_after(DDWAITVB_BLOCKEND, Svga, [0, held, 0, 0, 0, 0, 0]);
 }
 
 fn shown_after(until: u32, card: FlipCard, answers: [u32; 7]) {
@@ -1088,27 +1095,38 @@ fn a_flip_made_in_the_retrace_holds_lock_for_a_frame_on_the_voodoo3() {
 
 /// The ViRGE's driver takes one flip and refuses the next until it has
 /// shown. It holds Lock of the buffer still on the screen as well, here
-/// the back buffer.
+/// the back buffer. The plain SVGA doesn't: no such card was probed.
 #[test]
 fn a_card_without_a_queue_refuses_the_second_flip() {
-    let (program, data) = flip_queue_program();
-    let mut cpu = machine_with_card("flip_queue", program, FlipCard::S3);
-    let mut times = Vec::new();
-    run_flip_queue(&mut cpu, data, 9, &mut times);
     let refused = DDERR_WASSTILLDRAWING;
-    let got = results(&mut cpu, data, 15)[7..].to_vec();
-    assert_eq!(
-        got,
-        [0, refused, refused, refused, refused, refused, refused, 0]
-    );
-    assert_eq!(in_frames(&mut cpu, &times), [0, 0, 0, 0, 0, 0, 0, 1]);
+    let cards = [
+        (FlipCard::S3, [refused, 0], 1),
+        (FlipCard::Svga, [0, DDERR_SURFACEBUSY], 0),
+    ];
+    for (card, locks, last) in cards {
+        let (program, data) = flip_queue_program();
+        let mut cpu = machine_with_card("flip_queue", program, card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 9, &mut times);
+        let got = results(&mut cpu, data, 15)[7..].to_vec();
+        assert_eq!(got[..6], [0, refused, refused, refused, refused, refused]);
+        assert_eq!(got[6..], locks, "{card:?}");
+        let frames = [0, 0, 0, 0, 0, 0, 0, last];
+        assert_eq!(in_frames(&mut cpu, &times), frames, "{card:?}");
+    }
 }
 
 /// The ViRGE's driver lets a call that waits go on as the next retrace
-/// ends, sooner than a frame after the flip (`fixtures/probe-flip-pending`).
-/// Here the flip is made in the middle of a frame.
+/// ends, sooner than a frame after the flip, and so does one made over and
+/// over with work in between (`fixtures/probe-flip-pending`). Here the flip
+/// is made in the middle of a frame.
 #[test]
 fn a_call_that_waits_for_a_flip_goes_on_after_the_retrace_on_the_s3() {
+    lock_after_a_flip_in_mid_frame(true);
+    lock_after_a_flip_in_mid_frame(false);
+}
+
+fn lock_after_a_flip_in_mid_frame(waits: bool) {
     const SLEEP: usize = 3;
     let mut d = flip_chain_data();
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
@@ -1126,8 +1144,18 @@ fn a_call_that_waits_for_a_flip_goes_on_after_the_retrace_on_the_s3() {
         a.call(l.import(SLEEP))?;
         c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
         a.inc(dword_ptr(l.at(POLLS)))?;
-        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(waits.into()), Arg::I(0)];
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        a.mov(ecx, 1500)?;
+        let mut busy = a.create_label();
+        a.set_label(&mut busy)?;
+        a.dec(ecx)?;
+        a.jnz(busy)?;
+        // Its last result is the one kept.
         c.com(a, l, BACK, S_LOCK, &lock)?;
+        a.cmp(eax, DDERR_WASSTILLDRAWING as i32)?;
+        a.je(again)?;
         a.inc(dword_ptr(l.at(POLLS)))?;
         finish(a, l)
     });
@@ -1144,7 +1172,7 @@ fn a_call_that_waits_for_a_flip_goes_on_after_the_retrace_on_the_s3() {
     );
     assert!(
         (95..105).contains(&at(2)),
-        "Lock after {}% of a frame",
+        "Lock ({waits}) after {}% of a frame",
         at(2)
     );
 }
@@ -1241,8 +1269,12 @@ fn the_s3_holds_blits_to_the_buffer_still_on_the_screen() {
     let no = DDERR_WASSTILLDRAWING;
     let s3 = [0, 0, 0, no, 0, no, no, 0, 0, 0, 0, 0, 0, no, 0];
     let frames = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 4];
+    // The second flip shows at once, and the third is refused for the first.
+    let svga = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, no, 0, 0, 0, 0];
     let cards = [
         (FlipCard::S3, s3, Some(frames)),
+        (FlipCard::Virge, s3, Some(frames)),
+        (FlipCard::Svga, svga, Some([0; 14])),
         (FlipCard::Voodoo3, [0; 15], None),
         (FlipCard::ToadForce, [0; 15], None),
     ];
@@ -1311,11 +1343,13 @@ fn beside_the_chain_program() -> (Vec<u8>, u32) {
 /// refused, and of a texture waits, without DDLOCK_WAIT too. GetDC of the
 /// back buffer waits as well (`fixtures/probe-flip-pending`). The ToadForce
 /// holds the chain's buffers alone, and the S3 only the back buffer, which
-/// is the one still on the screen (`held_by_flip`).
+/// is the one still on the screen. The plain SVGA holds none
+/// (`held_by_flip`).
 #[test]
 fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
     let refused = DDERR_WASSTILLDRAWING;
     let cards = [
+        (FlipCard::Svga, ([0, 0, 0, 0, refused, 0], [0; 6])),
         (FlipCard::S3, ([0, 0, 0, 0, refused, 0], [0, 0, 0, 0, 0, 1])),
         (
             FlipCard::Voodoo3,
@@ -2189,7 +2223,7 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
 #[test]
 fn a_flip_chain_in_system_memory_shows_every_frame() {
     let (program, data) = system_flip_chain_program();
-    let mut cpu = machine("system_flip_chain", program);
+    let mut cpu = machine_with_card("system_flip_chain", program, FlipCard::S3);
     run_until_done(&mut cpu, data);
     // The calls after CreateWindowExA's all succeed: 5 to make the chain
     // and find the back buffer, 3 a frame, GetFlipStatus, and the front
@@ -7279,14 +7313,7 @@ fn capped_rate(test: &str, present: Present, fps: Option<u32>) -> (f64, u32) {
 /// `capped_rate` under the cap `cap`.
 fn capped_rate_under(test: &str, present: Present, cap: rust_dos::frame_cap::Cap) -> (f64, u32) {
     let (program, data) = capped_program(present);
-    // An S3 flips at the retrace with DDFLIP_NOVSYNC too.
-    let card = match present {
-        Present::Flip(flags) | Present::FlipEvery(flags, _) if flags & DDFLIP_NOVSYNC != 0 => {
-            FlipCard::ToadForce
-        }
-        _ => FlipCard::S3,
-    };
-    let mut cpu = machine_with_card(test, program, card);
+    let mut cpu = machine(test, program);
     cpu.bus.set_fps_cap(cap);
     let run_until = |cpu: &mut Cpu, done: &dyn Fn(&Cpu) -> bool| {
         for _ in 0..200_000 {

@@ -50,7 +50,7 @@ pub(super) fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(view) = viewport::view_of(cpu, at) else {
         return Some(BAD_VALUE);
     };
-    if let Some(held) = d3d::held(cpu, view.device) {
+    if let Some(held) = d3d::clear_held(cpu, view.device, flags) {
         return held;
     }
     let camera = viewport::camera_of(cpu, at);
