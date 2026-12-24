@@ -8,18 +8,19 @@
 static HANDLE out;
 static char text[512];
 static CRITICAL_SECTION section;
-static DWORD per_us;
+static DWORD per_ms;
 
 static DWORD now(void)
 {
-    DWORD low;
-    __asm__ __volatile__("rdtsc" : "=a"(low) : : "edx");
-    return low;
+    /* In units of 64 cycles, so that it doesn't wrap within a case. */
+    DWORD low, high;
+    __asm__ __volatile__("rdtsc" : "=a"(low), "=d"(high));
+    return high << 26 | low >> 6;
 }
 
 static DWORD us(DWORD ticks)
 {
-    return ticks / per_us;
+    return ticks / per_ms * 1000 + ticks % per_ms * 1000 / per_ms;
 }
 
 static void line(const char *format, ...)
@@ -44,10 +45,10 @@ static void calibrate(void)
     start = now();
     while (GetTickCount() - from < 1000)
         ;
-    per_us = (now() - start) / ((GetTickCount() - from) * 1000);
-    if (!per_us)
-        per_us = 1;
-    line("time stamp counter: %d per microsecond", per_us);
+    per_ms = (now() - start) / (GetTickCount() - from);
+    if (!per_ms)
+        per_ms = 1;
+    line("time stamp counter: %d per microsecond", per_ms * 64 / 1000);
 }
 
 static void spin_us(DWORD time)

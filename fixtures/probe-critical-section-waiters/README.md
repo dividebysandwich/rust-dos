@@ -39,14 +39,24 @@ black after its licence screens (#5183).
 - `another process`: a program suspends and resumes the main thread of
   another one, which waits for that one's own section.
 
-It writes `C:\PRB\PRB.TXT`. `build.sh` builds `CRITSEC.EXE` with MinGW's
-compiler, without a C runtime.
+`turns.c` logs how long a thread keeps a section that it leaves and enters
+again (`loop`), who gets in first when it does so once (`again`), and how
+long the next owner takes to be in when the leaving thread stops while the
+main thread spins (`next owner`).
+
+`longest.c` runs three or four threads for 10 s with different priorities,
+holds, work outside the section and pauses. The log has how often each went
+round, and its longest time for one round: whether any is kept out.
+
+Each program writes `C:\PRB\PRB.TXT`. `build.sh` builds the three with
+MinGW's compiler, without a C runtime.
 
 ## The run
 
 Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 through
 `tools/guest_probe.py`, on its standard Windows machine, from a copy of
-an installed disk image. Its log is `results-win98se-86box.txt`.
+an installed disk image. The logs are `results-win98se-86box.txt`,
+`turns-win98se-86box.txt` and `longest-win98se-86box.txt`.
 
 ## Results
 
@@ -86,18 +96,29 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
   50 times, and one of priority -1, 0 or 1 didn't. In the crowds of threads
   that come back, a waiting thread was passed over in 6,569 of 6,741
   entries at equal priorities.
+- Threads that leave the section and enter it again keep it for whole turns
+  of 20 ms, with tens of thousands of entries, while an equal one waits.
+- When a thread left the section once and entered it again, while one of
+  priority 0 had waited for 10 or 50 ms: one of priority -1 or 0 got in
+  after it (159 of 160 times), one of priority 2 before it (80 of 80). One
+  of priority 1 got in before it too, unless it had run for 50 ms.
+- The next owner is in 17 us after the leaving thread stops, for nearly
+  every round and pair of priorities, while the main thread spins.
+LONGWIN
 
 ## The built-in Windows
 
-`results-rust-dos.txt` is its log. The threads that wait get in in the
-order they came there too, and no thread is kept out. It differs in three
-things (#5012):
+`results-rust-dos.txt`, `turns-rust-dos.txt` and `longest-rust-dos.txt` are
+its logs. The threads that wait get in in the order they came there too, one
+of a higher priority than the leaving one is in before LeaveCriticalSection
+returns, and no thread is kept out. It differs in this (#5012):
 
-- A thread of a higher priority that gets in doesn't run before
-  LeaveCriticalSection returns. It runs at the next timer event, or when
-  the leaving thread stops or its turn of 20 ms ends.
+- With two threads of a higher priority waiting, only the first is in
+  before LeaveCriticalSection returns.
 - A suspended thread gets the section like any other, and nobody else is
   in until it is resumed.
 - A thread that leaves the section and enters it again never gets it back
   before one that waits. So the numbers of entries are smaller, by far
-  where a thread enters without a pause.
+  where three equal threads come back and the main thread spins.
+- When the leaving thread stops, a lower one that a timer event had
+  interrupted goes on first, so the next owner can be in up to 20 ms later.
