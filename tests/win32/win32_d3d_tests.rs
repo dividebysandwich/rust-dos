@@ -8187,6 +8187,99 @@ fn a_retained_pick_and_the_lists_find_what_is_there() {
     assert!((place(36) - 0.909_088).abs() < 1e-6, "{}", place(36));
 }
 
+// Windows 98 SE, places-win98se.txt in fixtures/probe-d3drm-places: a frame
+// under one that is turned, stretched and moved gets its place and turn in
+// the spaces of other frames and of its own, and moves by its velocity and
+// rotation.
+#[test]
+fn retained_frames_go_where_other_frames_say_like_windows() {
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const C: u32 = 0x60;
+    const WORLD: u32 = 0x5c;
+    const IID_FRAME3: u32 = 0x700;
+    const TURNED: u32 = 0x710;
+    const NONE: u32 = 0x750;
+    const QUATERNION: u32 = 0x790;
+    const READS: u32 = 0xa00;
+    let turned = [
+        0., 2., 0., 0., -2., 0., 0., 0., 0., 0., 2., 0., 1., 2., 3., 1.,
+    ];
+    let none: [f32; 16] = std::array::from_fn(|i| if i % 5 == 0 { 1. } else { 0. });
+    let quaternion = [0.866_025_4, 0., 0.5, 0.];
+    let real = |v: f32| Arg::I(v.to_bits());
+    let along = |v: [f32; 6]| v.map(real);
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let frame3 = [0xff6b_7f70u32, 0x11d1_a40e, 0x0000_f991, 0x668e_75f8];
+        let floats = turned.iter().chain(&none).chain(&quaternion);
+        let words = frame3.into_iter().chain(floats.map(|v| v.to_bits()));
+        for (i, word) in words.enumerate() {
+            a.mov(dword_ptr(l.at(IID_FRAME3 + 4 * i as u32)), word)?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(A)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(A), Arg::At(B)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(C)])?;
+        c.com(a, l, A, 14, &[Arg::I(0), Arg::At(TURNED)])?;
+        let args = [Arg::At(IID_FRAME3), Arg::At(WORLD)];
+        c.com(a, l, B, QUERY_INTERFACE, &args)?;
+        let mut reads = 0;
+        let mut read = |a: &mut CodeAssembler, c: &mut Calls| {
+            reads += 64;
+            c.com(a, l, WORLD, 29, &[Arg::I(0), Arg::At(READS + reads - 64)])
+        };
+        let [x, y, z] = [4., 5., 6.].map(real);
+        c.com(a, l, B, 61, &[Arg::Val(A), x, y, z])?;
+        read(a, c)?;
+        for reference in [A, B] {
+            let mut args = vec![Arg::Val(reference)];
+            args.extend(along([1., 0., 0., 0., 1., 0.]));
+            c.com(a, l, B, 60, &args)?;
+            read(a, c)?;
+        }
+        c.com(a, l, B, 81, &[Arg::Val(A), Arg::At(QUATERNION)])?;
+        read(a, c)?;
+        let [x, y, z] = [-3., 1., 10.].map(real);
+        c.com(a, l, C, 61, &[Arg::I(0), x, y, z])?;
+        c.com(a, l, B, 36, &[Arg::Val(C), Arg::I(0), Arg::I(0)])?;
+        read(a, c)?;
+        c.com(a, l, B, 14, &[Arg::I(0), Arg::At(NONE)])?;
+        let [x, y, z, angle] = [0., 3., 0., 0.25].map(real);
+        c.com(a, l, B, 62, &[Arg::Val(A), x, y, z, angle])?;
+        let [x, y, z] = [1., 2., 3.].map(real);
+        c.com(a, l, B, 66, &[Arg::Val(A), x, y, z, Arg::I(0)])?;
+        c.com(a, l, B, 37, &[real(1.)])?;
+        read(a, c)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_places", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let there = [-9., 10., 15.];
+    #[rustfmt::skip]
+    let expected = [
+        ("position", [[0., 2., 0.], [-2., 0., 0.], [0., 0., 2.], there]),
+        ("orientation", [[0., 0., -2.], [-2., 0., 0.], [0., 2., 0.], there]),
+        ("orientation by itself", [[-2., 0., 0.], [0., 0., 2.], [0., 2., 0.], there]),
+        ("quaternion", [[0., 1., 1.7321], [-2., 0., 0.], [0., -1.7321, 1.], there]),
+        ("look at", [
+            [-0.64018, 0., -0.76822], [0.58021, 0.65542, -0.48351],
+            [0.50351, -0.75526, -0.41959], there,
+        ]),
+        ("move", [
+            [0., 1.9378, -0.49481], [-2., 0., 0.], [0., 0.49481, 1.9378], [-3., 4., 9.],
+        ]),
+    ];
+    for (i, (what, rows)) in expected.iter().enumerate() {
+        let read = |k: usize| peek(&cpu, base + READS + 64 * i as u32 + 4 * k as u32);
+        let got: [f32; 16] = std::array::from_fn(|k| f32::from_bits(read(k)));
+        let near = |k: usize| k % 4 == 3 || (got[k] - rows[k / 4][k % 4]).abs() < 1e-3;
+        assert!((0..16).all(near), "{what}: {got:?}");
+    }
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-places. The scene's fog goes
 // linearly from its start to its end along the camera's axis: a square 10
 // away is half the fog's color from 5 to 15, all of it once it has moved
