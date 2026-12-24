@@ -66,6 +66,7 @@ fn write(cpu: &Cpu, w: &mut Writer) {
 /// tells.
 pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     let before = save(cpu);
+    let discs = cpu.bus.disk.files_on_discs();
     let loaded = load_sections(cpu, data);
     if loaded.is_err() {
         // Folders a debugger load asked for are the failed state's, not
@@ -75,6 +76,7 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.bus.disk.overlays_from_state.clear();
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
+        cpu.bus.disk.held_discs = discs;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
     if loaded.is_ok() {
