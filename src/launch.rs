@@ -336,9 +336,7 @@ impl Launch {
         ];
         for (key, value) in given {
             if let Some(value) = value {
-                // A shortcut's arguments can hold line breaks, which would
-                // end the value here.
-                let value = value.replace(|c: char| c.is_control(), " ");
+                let value = crate::config::on_its_line(value);
                 text.push_str(&format!("{}={}\n", key, value));
             }
         }

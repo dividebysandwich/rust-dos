@@ -120,6 +120,18 @@ fn with_key(line: &str, key: &str) -> String {
     format!("{}{}{}{}", &line[..indent], key, &line[eq - gap..eq], &line[eq..])
 }
 
+/// `value` without line breaks, for a line of a configuration file. A
+/// shortcut's arguments, and on Linux and macOS a file's name, can hold
+/// some, and what follows one would be read as another line.
+pub fn on_its_line(value: &str) -> String {
+    value.replace(['\r', '\n'], " ")
+}
+
+/// The value of a `[drives]` line for `spec`.
+fn drive_value(spec: &MountSpec, home: Option<&Path>) -> String {
+    on_its_line(&mount_spec_value(spec, home))
+}
+
 /// `line` (`key=value`) with a new value, keeping the key as written and
 /// the spacing around the '='.
 fn with_value(line: &str, value: &str) -> String {
@@ -216,14 +228,14 @@ fn set_drive(lines: &mut Vec<String>, drive: u8, spec: Option<&MountSpec>, home:
         })
         .collect();
     match (existing.last(), spec) {
-        (Some(&i), Some(spec)) => lines[i] = with_value(&lines[i], &mount_spec_value(spec, home)),
+        (Some(&i), Some(spec)) => lines[i] = with_value(&lines[i], &drive_value(spec, home)),
         (Some(_), None) => {
             for &i in existing.iter().rev() {
                 lines.remove(i);
             }
         }
         (None, Some(spec)) => {
-            let line = format!("{}={}", crate::disk::drive_key(drive), mount_spec_value(spec, home));
+            let line = format!("{}={}", crate::disk::drive_key(drive), drive_value(spec, home));
             let at = match layout.iter().rposition(is_drive) {
                 Some(last) => last + 1,
                 None => insertion_point(lines, Section::Drives, None),

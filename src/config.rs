@@ -56,8 +56,8 @@ pub use confine::{
 };
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
-    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
-    with_autoexec, with_entries, with_gamepad, with_keys_of,
+    on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
+    update_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};

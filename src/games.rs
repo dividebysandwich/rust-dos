@@ -1149,7 +1149,7 @@ pub fn set_game_value(text: &str, key: &str, value: Option<&str>) -> String {
 /// The profile `text` with `key=value` in its `[game]` section: in place
 /// of one there was, or (`add`) after the others.
 fn set_game_key(text: &str, key: &str, value: &str, add: bool) -> String {
-    let line = format!("{}={}", key, value);
+    let line = format!("{}={}", key, config::on_its_line(value));
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     let header = |l: &str| l.trim().starts_with('[');
     let Some(start) = lines.iter().position(|l| l.trim().eq_ignore_ascii_case("[game]")) else {
