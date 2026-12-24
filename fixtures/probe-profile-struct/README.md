@@ -10,8 +10,9 @@ calls them at its start.
 write makes. It then writes strings and sections too, to files with empty
 lines, comments and spaces. `sh build.sh` builds `PRFSTR.EXE` with
 MinGW, without the C library. It logs to `C:\PRFSTR\OUT.TXT`. Its last
-call reads into a NULL buffer, which ended the program with a page fault
-in each run but one, where it returned 0. So the log has no "done" line. `tools/guest_probe.py` runs it:
+call reads into a NULL buffer. In some runs that ends the program with a
+page fault, before the "done" line. In the logged one it returned 0.
+`tools/guest_probe.py` runs it:
 
 ```sh
 python tools/guest_probe.py --kind windows --image W98SE.img \
@@ -26,11 +27,11 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
 - **The value** is two upper-case hexadecimal digits a byte, and then
   two of the low byte of the bytes' sum. A structure of 0 bytes is `00`.
 - **No structure** (NULL) removes the key whatever the size, and with no
-  key the section goes, whatever the structure and size. Some of these
-  calls with a size other than 0 fail and change nothing: here those with
-  1 byte, and one of 300 bytes. Two earlier runs, whose logs aren't kept,
-  failed for 1 byte too, and one of them for 3 and 16 bytes and not for
-  300. rust-dos never fails them. With no section the call fails.
+  key the section goes, whatever the structure and size. But these calls
+  can also fail and change nothing if the size isn't 0. How many do
+  differs from run to run: here all but the first, in three earlier runs,
+  whose logs aren't kept, only a few. rust-dos never fails them. With no
+  section the call fails.
 - **A read** wants a value of exactly the asked size. Then it writes the
   bytes, and only after that checks the sum: with a wrong one the call
   fails and the bytes are in the buffer. With another size nothing is
@@ -60,6 +61,8 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
     last section of a file those go as well when no lines are written. It
     puts a new section at the file's very end after a line end and an empty
     line, whatever is there, with no end after its last line.
+  - A value that is written takes the old one's quotes and the spaces
+    behind it away, also when the key has that value already.
   - A last line without an end gets none from the other writes, unless the
     section it is in is removed.
 - **Files with other line ends** come out broken: with "\n" alone the first

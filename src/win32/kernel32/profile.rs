@@ -736,8 +736,8 @@ pub(super) fn get_private_profile_section_names_a(cpu: &mut Cpu, args: &[u32]) -
     put_section_names(cpu, &sections, to, size)
 }
 
-/// Write the profile `file` back if `change` changed its sections or
-/// the file does not exist. Windows 98 creates an empty profile even
+/// Write the profile `file` back if `change` changed its text or the
+/// file does not exist. Windows 98 creates an empty profile even
 /// when asked to delete a section or key that is not there. Return
 /// FALSE with DOS's error if the file can't be written, or with
 /// ERROR_SHARING_VIOLATION if a program has it open without sharing it
@@ -770,8 +770,11 @@ fn store(
     if !change(&mut sections) && !matches!(text, Err(ERROR_FILE_NOT_FOUND)) {
         return Some(TRUE);
     }
-    // A new file's name keeps the case it is given, as on Windows 9x.
     let data = unparse(&sections);
+    if text.is_ok_and(|text| text == data) {
+        return Some(TRUE);
+    }
+    // A new file's name keeps the case it is given, as on Windows 9x.
     let written = cpu
         .bus
         .disk
@@ -816,10 +819,11 @@ fn position(sections: &[Section], name: &[u8]) -> Option<usize> {
 }
 
 /// Set `key` of `section` to `value`, or remove it (no value) or the
-/// section (no key). Whether that changed anything. The names are
+/// section (no key). Whether there was anything to do. The names are
 /// looked up as reads look them up (`find`, `value_of`); a key that
 /// isn't there goes in without the spaces after it, as Windows 98
-/// writes it (fixtures/probe-profile-key-spaces).
+/// writes it (fixtures/probe-profile-key-spaces). The key's own value
+/// is written like another (fixtures/probe-profile-struct).
 fn set_string(
     sections: &mut Vec<Section>,
     section: &[u8],
@@ -855,7 +859,6 @@ fn set_string(
     let i = section_index(sections, section);
     let entries = &mut sections[i].entries;
     match entries.iter_mut().find(|e| same(&e.key, name)) {
-        Some(e) if e.value.as_deref() == Some(value) => found.is_none(),
         Some(e) => {
             e.value = Some(value.to_vec());
             e.spaces.clear();
@@ -1331,6 +1334,9 @@ mod tests {
                 "[a]\n\n; one\n\nk=1\n\n; two\n\n[b]\nk=1\n",
                 &[("a", ":k=2|", "[a]\nk=2\n\n[b]\nk=1\n")],
             ),
+            ("[a]\nk = 1 \nl=2 \n", &[("a", "k=1", "[a]\nk=1\nl=2 \n")]),
+            ("[a]\nk=\"1\" \nl=2 \n", &[("a", "k=1", "[a]\nk=1\nl=2 \n")]),
+            ("[a]\nk=1 \nl=2 \n", &[("a", "K=1 ", "[a]\nk=1 \nl=2 \n")]),
         ];
         for &(old, writes) in files {
             let mut text = old.replace('\n', "\r\n");

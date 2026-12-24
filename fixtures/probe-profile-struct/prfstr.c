@@ -378,6 +378,13 @@ void start(void)
         lines("c", "");
         fresh("[a]\r\n\r\n; one\r\n\r\nk=1\r\n\r\n; two\r\n\r\n[b]\r\nk=1\r\n");
         lines("a", "k=2|");
+        /* The value that the key has already. */
+        fresh("[a]\r\nk = 1 \r\nl=2 \r\n");
+        string("a", "k", "1");
+        fresh("[a]\r\nk=\"1\" \r\nl=2 \r\n");
+        string("a", "k", "1");
+        fresh("[a]\r\nk=1 \r\nl=2 \r\n");
+        string("a", "K", "1 ");
     }
 
     put("-- wide\r\n");
