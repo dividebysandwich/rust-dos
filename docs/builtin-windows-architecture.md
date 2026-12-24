@@ -708,7 +708,8 @@ All output goes through the emulated video hardware (`screen.rs`):
   glyph of the Latin letter they look like, or are drawn from outlines as
   in the larger sizes. The raster fonts of code pages 1250, 1251, 1253, 1254
   and 1257 have the sizes, metrics and widths of Windows 98 SE's own
-  (`gdi32/raster_charsets.rs`, `fixtures/probe-raster-charsets`). Its sizes over 8 points are drawn from the
+  (`gdi32/raster_charsets.rs`, `fixtures/probe-raster-charsets`). MS Sans
+  Serif's sizes over 8 points are drawn from the
   outlines of the bundled Liberation Sans, one bit a pixel, with columns
   beside the stems dropped or doubled where Windows' width differs
   (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.
