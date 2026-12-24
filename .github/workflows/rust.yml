@@ -222,7 +222,7 @@ jobs:
           else
             echo 'needed=false' >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(Cargo\.(toml|lock)$|(crates|vendor)/.*Cargo\.toml$|build\.rs$|src/voodoo/overlay\.rs$|src/config_ui/(glide|glide_box|item|sc55)\.rs$|crates/sc55/src/(download|lib)\.rs$|crates/soundblaster/src/awe32/rom\.rs$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
+          if grep -Eq '^(Cargo\.(toml|lock)$|(crates|vendor)/.*Cargo\.toml$|build\.rs$|src/voodoo/overlay\.rs$|src/config_ui/(glide|glide_box|item|sc55)\.rs$|crates/sc55/src/(download|lib)\.rs$|crates/soundblaster/src/awe32/rom\.rs$|crates/gus/src/builtin\.rs$|src/(ultrasnd|sound)\.rs$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
             echo 'distro=true' >> "$GITHUB_OUTPUT"
           else
             echo 'distro=false' >> "$GITHUB_OUTPUT"
@@ -396,12 +396,13 @@ jobs:
       # the program build, that nothing offers a download, and that the
       # settings window works without the features left out. The dev profile
       # compiles sooner, and these tests run no guest code. It runs only for
-      # changes to the manifests, the downloads or this file.
+      # changes to the manifests, the downloads, the Ultrasound's
+      # patches or this file.
       - name: Check the build for Linux distributions (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.distro == 'true'
         run: >-
           cargo test --profile dev --locked --no-default-features --features distro
-          --lib --bin rust-dos -- config_ui:: voodoo::overlay::
+          --lib --bin rust-dos -- config_ui:: voodoo::overlay:: ultrasnd::
 
       - name: Check SDL renderer without OpenGL (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.needed == 'true'
