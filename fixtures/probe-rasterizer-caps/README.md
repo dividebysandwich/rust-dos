@@ -67,3 +67,13 @@ What rust-dos does differently:
   `C:\WINDOWS\FONTS` shows, whose tables and names are Liberation's.
 - The last name of `GetOutlineTextMetrics` is the font's full name, where
   Windows gives the font file's unique one ("Monotype:Arial Regular:...").
+- With them it also gives Liberation's own font box, smallest size to use
+  (8 pixels to the em, Arial's 9), slope of the caret in the bold italic
+  Arial and in Times New Roman Italic, strike-out position of Times New
+  Roman (a pixel lower at 24), and licence bits and one PANOSE digit of
+  Courier New.
+- The three faces have no Hebrew and Arabic character sets (B1h and B2h
+  in the lists).
+- The English Windows' 32-bit lists give a tmMaxCharWidth 12 larger than
+  its 16-bit ones and than the Japanese Windows' (98 and 86 for Arial).
+  rust-dos gives the smaller one in all of them.

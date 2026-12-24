@@ -140,13 +140,15 @@ enum Sets {
     Wgl4,
 }
 
+/// In the order Windows 98 SE lists them in
+/// (fixtures/probe-rasterizer-caps).
 const WGL4: [u8; 6] = [
     ANSI_CHARSET,
-    nls::EASTEUROPE_CHARSET,
-    nls::RUSSIAN_CHARSET,
     nls::GREEK_CHARSET,
     nls::TURKISH_CHARSET,
     nls::BALTIC_CHARSET,
+    nls::EASTEUROPE_CHARSET,
+    nls::RUSSIAN_CHARSET,
 ];
 
 /// A face GDI has: its name, pitch and family, character sets, the cell
@@ -2814,7 +2816,12 @@ fn text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
         last,
         default,
         break_char,
-        f.italic as u8,
+        // FFh in a TrueType font (fixtures/probe-rasterizer-caps).
+        match (f.italic, f.truetype_face) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 0xFF,
+        },
         f.underline as u8,
         f.strike as u8,
         pitch,
@@ -3932,7 +3939,8 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     let up = |t: &[u8], at| lh(scaled(int(t, at), ppem));
     // Liberation's post tables give the underline's lower edge where the
     // fonts they stand for give the upper one: with its thickness taken off,
-    // each of the twelve has the other's figure.
+    // each of the five that fixtures/probe-rasterizer-caps logged has the
+    // other's figure.
     let raised = match &f.kern {
         Some((KernFont::Outline(o), _)) if o.is_liberation() => int(post, 10),
         _ => 0,
@@ -4020,8 +4028,9 @@ fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
     b
 }
 
-/// otmItalicAngle: tenths of a degree, rounded down, of the 16.16 degrees
-/// of the `post` table. Times New Roman Italic's -16.33 give -164.
+/// otmItalicAngle: tenths of a degree of the 16.16 degrees of the `post`
+/// table. Times New Roman Italic's -16.33 give -164 on Windows 98 SE, the
+/// only logged one that needs rounding, so it is rounded down.
 fn italic_angle(post: &[u8]) -> i32 {
     let angle = post
         .get(4..8)
@@ -4575,9 +4584,16 @@ fn added_face_has(files: &[AddedFile], name: &str, charset: Option<u8>) -> bool 
     })
 }
 
+/// The faces in the order Windows 98 SE lists them in
+/// (fixtures/probe-rasterizer-caps): MS Serif comes before MS Sans Serif,
+/// and Courier New before Times New Roman.
+const LISTED: [usize; 10] = [0, 1, 2, 4, 3, 5, 6, 7, 9, 8];
+const _: () = assert!(LISTED.len() == FACES.len());
+
 /// The faces whose name is `family`, or all of them with none.
 fn faces_named(family: Option<&str>) -> Vec<usize> {
-    (0..FACES.len())
+    LISTED
+        .into_iter()
         .filter(|&i| family.is_none_or(|f| f.eq_ignore_ascii_case(FACES[i].name)))
         .collect()
 }
@@ -4698,7 +4714,7 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
         };
         // lfHeight is the cell's height.
         let mut b = logfont(0, 0, t.weight, item as u8, t.pitch_family, &t.face);
-        b[20] = t.italic as u8;
+        b[20] = if t.italic { 0xFF } else { 0 };
         let Some(f) = realize_added_truetype(files, &Log::of(&b), &sys, -ENUM_PPEM, 0) else {
             return Next::Done(1);
         };
@@ -4739,17 +4755,18 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
         });
         if let Some(style) = style_of {
             (f.height, f.ascent) = truetype::listed_height(style, ENUM_PPEM);
+            f.descent = f.height - f.ascent;
             f.internal_leading = f.height - ENUM_PPEM;
         }
         b[0..4].copy_from_slice(&f.height.to_le_bytes());
         (b, f)
     };
     let charset = f.charset;
-    // OUT_STRING_PRECIS, CLIP_STROKE_PRECIS and PROOF_QUALITY for a
+    // OUT_STRING_PRECIS, CLIP_STROKE_PRECIS and DRAFT_QUALITY for a
     // raster font; OUT_STROKE_PRECIS, CLIP_STROKE_PRECIS and
     // DRAFT_QUALITY for a TrueType one.
     let is_truetype = truetype.is_some() || style_of.is_some();
-    let precision = if is_truetype { [3, 2, 1] } else { [1, 2, 2] };
+    let precision = if is_truetype { [3, 2, 1] } else { [1, 2, 1] };
     log_bytes[24..27].copy_from_slice(&precision);
     log_bytes[4..8].copy_from_slice(&f.average_width().to_le_bytes());
     let mut elf = log_bytes;
@@ -4790,21 +4807,24 @@ pub fn enum_callback(cpu: &mut Cpu, t: &mut Task, at: usize) -> Next {
     // ntmFlags is at 56.
     ntm.resize(TEXTMETRICA_SIZE, 0);
     // A list has 1Eh as the first character of these fonts, and
-    // GetTextMetrics 1Fh (fixtures/probe-rasterizer-caps).
-    if is_truetype {
+    // GetTextMetrics 1Fh, but both 1Fh for a symbol font
+    // (fixtures/probe-rasterizer-caps).
+    if is_truetype && charset != SYMBOL_CHARSET {
         ntm[44] = 0x1E;
     }
     // ntmFlags (NTM_ITALIC, NTM_BOLD, else NTM_REGULAR), ntmSizeEM,
     // ntmCellHeight, ntmAvgWidth, then the FONTSIGNATURE. A TrueType
-    // font's sizes are in its design units.
+    // font's sizes are in its design units, and a raster font has 0 in all
+    // four.
     let flags: u32 = match (f.italic, f.weight >= 600) {
+        _ if !is_truetype => 0,
         (false, false) => 0x40,
         (italic, bold) => italic as u32 | (bold as u32) << 5,
     };
     let (em, cell, average) = match (&truetype, style_of) {
         (Some(t), _) => t.design_sizes(),
         (None, Some(style)) => truetype::design_sizes(style),
-        (None, None) => (f.height - f.internal_leading, f.height, f.average_width()),
+        (None, None) => (0, 0, 0),
     };
     for v in [flags, em as u32, cell as u32, average as u32] {
         ntm.extend_from_slice(&v.to_le_bytes());
@@ -5010,9 +5030,9 @@ mod tests {
 
     /// Arial 24 pixels to the em: what Windows 98 SE gives for its own
     /// Arial (fixtures/probe-rasterizer-caps), in 32 and in 16 bits, but
-    /// the font box and the names, which are the font file's own.
-    /// Liberation Sans has Arial's figures for the rest, once the
-    /// underline is moved up by its thickness.
+    /// the font box, the names and the smallest size to use (index 18),
+    /// which are the font file's own. Liberation Sans has Arial's figures
+    /// for the rest, once the underline is moved up by its thickness.
     #[test]
     fn arials_outline_text_metrics_are_windows_98s() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -5129,6 +5149,7 @@ mod tests {
             resume: (0, 0),
         };
         let mut listed = Vec::new();
+        let mut metrics = Vec::new();
         for at in 0..4 {
             let Next::Call { args, .. } = enum_callback(&mut cpu, &mut task, at) else {
                 panic!("no call for font {at}");
@@ -5139,6 +5160,8 @@ mod tests {
             assert_eq!(b[188 + 44], 0x1E);
             let name = b[60..124].split(|&c| c == 0).next().unwrap();
             let int = |at: usize| i32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+            // tmHeight to tmAveCharWidth, tmWeight and tmItalic.
+            metrics.push(([0, 1, 2, 3, 4, 5, 7].map(|i| int(188 + 4 * i)), b[188 + 48]));
             listed.push((
                 int(0),
                 int(16),
@@ -5153,6 +5176,16 @@ mod tests {
                 (36, 700, 0, "Arial Bold".into()),
                 (36, 700, 0xFF, "Arial Bold Italic".into()),
                 (36, 400, 0xFF, "Arial Italic".into()),
+            ]
+        );
+        let sizes = |average, weight| [36, 29, 7, 4, 1, average, weight];
+        assert_eq!(
+            metrics,
+            [
+                (sizes(14, 400), 0),
+                (sizes(15, 700), 0),
+                (sizes(15, 700), 0xFF),
+                (sizes(14, 400), 0xFF),
             ]
         );
     }
