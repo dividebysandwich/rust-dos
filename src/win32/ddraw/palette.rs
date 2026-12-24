@@ -348,8 +348,9 @@ fn realize(cpu: &mut Cpu, id: u32) {
 
 /// Show the palette at the interface `pal`, the primary surface's. In
 /// exclusive mode, in an 8-bit mode DirectDraw set or on a desktop of
-/// 256 colours, all of it goes in the DAC, and GDI's next RealizePalette
-/// puts the system palette back even for the palette it realized last.
+/// 256 colours, all of it goes in the DAC, until a RealizePalette that
+/// changes a color of the system palette puts that one there
+/// (fixtures/probe-ddraw-exclusive-palette).
 /// Below exclusive mode on a palette device (a desktop of 256 colours,
 /// or a mode kept after exclusive mode ended) it shares the screen with
 /// GDI, which realizes its entries in the foreground, in the entries of
@@ -375,7 +376,6 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
     };
     if super::display::owns_display(cpu) || palette::palette_device(cpu) {
         crate::win32::screen::set_colors(cpu, 0, &colors);
-        crate::win32::gdi32::gdi(cpu).last_realized = 0;
     }
 }
 

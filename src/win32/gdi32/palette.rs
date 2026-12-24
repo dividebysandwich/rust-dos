@@ -1276,14 +1276,11 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
             .filter(|&(i, m)| palette.mapping.get(i) != Some(m))
             .count() as u32
     };
-    // In a mode DirectDraw set, its palette may have put other colors in
-    // the DAC: all of the system palette goes there.
-    let differs = |i: &usize| system[*i] != before[*i];
-    let shown = if crate::win32::ddraw::owns_display(cpu) {
-        Some((0, 255))
-    } else {
-        (0..256).find(differs).zip((0..256).rev().find(differs))
-    };
+    // Windows 98 SE puts the whole system palette in the DAC when a color
+    // of it changes, over the colors a DirectDraw palette put there, and
+    // leaves the DAC alone when none does, in exclusive mode or not
+    // (fixtures/probe-ddraw-exclusive-palette).
+    let shown = system.iter().zip(&before).any(|(&new, &old)| rgb(new) != rgb(old));
     let state = gdi(cpu);
     state.system_use = uses;
     state.system_owner = owners;
@@ -1296,8 +1293,8 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         palette.mapping = mapping;
         palette.nearest.0 = nearest;
     }
-    if let Some((first, last)) = shown {
-        show_system_entries(cpu, first, last);
+    if shown {
+        show_system_palette(cpu);
     }
     (changed, primary)
 }

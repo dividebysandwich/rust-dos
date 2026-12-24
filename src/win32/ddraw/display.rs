@@ -404,6 +404,12 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
+    // The DAC has the system palette's colors in a mode of 256 colours
+    // before the program sets a palette of its own, on Windows 98 SE
+    // (fixtures/probe-ddraw-exclusive-palette).
+    if owner != GLIDE {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+    }
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
