@@ -2853,15 +2853,23 @@ fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The 16:16 pointer to the bits of the DIB section `bitmap`, or 0 for a
 /// bitmap that isn't one. The first call makes the selectors, for one
 /// that WinG didn't make too: a bitmap compatible with WinG's DC has a
-/// pointer on Windows 98 SE (fixtures/probe-win16-wing-palette).
+/// pointer on Windows 98 SE (fixtures/probe-win16-wing-palette). For a
+/// deleted bitmap, a null handle or a palette Windows gives the pointer of
+/// an earlier call; here it is 0, a choice made so that no program gets
+/// the address of memory that is gone.
 pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
-    let made = &cpu.bus.win32.win16.wing_bitmaps;
-    if let Some(b) = made.iter().find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
-        return b.1;
-    }
     let Some((bits, size)) = crate::win32::dib_section_bits(cpu, bitmap) else {
         return 0;
     };
+    let made = cpu.bus.win32.win16.wing_bitmaps.clone();
+    for b in made.into_iter().filter(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
+        if super::linear(cpu, b.1) == bits {
+            return b.1;
+        }
+        // A deleted bitmap's that had this handle: `bitmap_freed` leaves
+        // none, but a state saved before it did can hold one.
+        cpu.bus.win32.win16.wing_bitmaps.retain(|x| *x != b);
+    }
     let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
     let Some(block) = super::global::create_block(cpu, 0, bits, size, owner, false, true) else {
         return 0;

@@ -802,9 +802,10 @@ fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetObject: GDI32's into 128 bytes, then the structure it wrote (told
 /// by its size) as the 16-bit one. A bitmap's fills the size the program
 /// gives, so a negative one, or one past the end of the buffer's segment,
-/// ends the program with a general protection fault (Windows 98 SE,
-/// fixtures/probe-win16-dib-object). Those sizes aren't measured for the
-/// other objects, which get their structure alone.
+/// ends the program (Windows 98 SE, fixtures/probe-win16-dib-object,
+/// which tries a monochrome bitmap and doesn't show that it is by a
+/// general protection fault, as here). Those sizes aren't measured for
+/// the other objects, which get their structure alone.
 fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let to = super::linear(cpu, args[2]);
     let room = super::segment_room(cpu, args[2]);

@@ -105,9 +105,12 @@ fn create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// WinGGetDIBPointer(bitmap, info): the address of a WinG bitmap's bits,
-/// or 0 for a handle that isn't a DIB section. `info`, unless it is
+/// or 0 for a bitmap that isn't a DIB section. `info`, unless it is
 /// null, gets the header (`info_header`) and 4 bytes of 0, one colour,
-/// as on Windows 98 SE (fixtures/probe-win16-wing-palette).
+/// as on Windows 98 SE (fixtures/probe-win16-wing-palette). There a
+/// deleted bitmap, a null handle or a palette gives the pointer and the
+/// header of an earlier call; here they give 0, a choice made so that no
+/// program gets the address of memory that is gone.
 fn get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, info) = (args[0], args[1]);
     if info != 0 {
@@ -153,7 +156,8 @@ fn create_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// The 16-bit WING's. On a display that is no palette device the static
 /// colours at its ends are PC_NOCOLLAPSE too, where WING32's aren't
-/// (Windows 98 SE at 16 bits a pixel, fixtures/probe-win16-wing-palette).
+/// (Windows 98 SE at 16 bits a pixel, and WING32's at 24 too,
+/// fixtures/probe-win16-wing-palette).
 pub(crate) fn create_halftone_palette16(cpu: &mut Cpu) -> u32 {
     let colors = palette::wing_halftone_colors();
     let flagged = if palette::palette_device(cpu) {

@@ -236,7 +236,8 @@ fn wing_s_dc_makes_dib_sections_and_a_deep_screen_has_the_stock_palette() {
 
 /// DeleteObject frees the selectors of a WinG bitmap's bits: a program
 /// can make and delete more bitmaps than there are selectors, and
-/// WinGGetDIBPointer doesn't know a deleted one (#5263).
+/// WinGGetDIBPointer doesn't know a deleted one (#5263): it gives 0, where
+/// Windows 98 SE gives an earlier call's pointer.
 #[test]
 fn deleted_wing_bitmaps_free_their_selectors() {
     const BITS: u16 = INFO + 0x40;

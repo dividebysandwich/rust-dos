@@ -131,13 +131,18 @@ a palette: WinGGetDIBPointer gives a pointer
  header: size 40, 37 by 5, planes 1, bits 8, compression 0, image 200
  resolution 3000 2000, used 256, important 0
  colour 0 55555555
--- realizing, in front 0, palette device 1
+-- realizing, in front 1, palette device 1
 WinG's
  in front: 255 changed, 256 entries at their own index, others from -1 to -1
  another palette, 236 colours: 236 changed, 0 entries at their own index, others from 0 to 255
  in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1
  in front again: 0 changed, 256 entries at their own index, others from -1 to -1
 GDI's
+ in front: 255 changed, 256 entries at their own index, others from -1 to -1
+ another palette, 236 colours: 0 changed, 0 entries at their own index, others from 0 to 255
+ in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1
+ in front again: 0 changed, 256 entries at their own index, others from -1 to -1
+WinG's without flags
  in front: 255 changed, 256 entries at their own index, others from -1 to -1
  another palette, 236 colours: 0 changed, 0 entries at their own index, others from 0 to 255
  in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1

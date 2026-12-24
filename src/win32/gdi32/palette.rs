@@ -703,13 +703,12 @@ pub fn create_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CreateHalftonePalette(hdc): a palette of the halftone colors for no DC
 /// and for a DC of a palette device. For a DC of another device it is the
 /// default palette, the stock one of 20 colors, and for a handle that
-/// isn't a DC there is none (Windows 98 SE at 8 and at 16 bits a pixel,
-/// fixtures/probe-win16-wing-palette).
+/// isn't a DC there is none, with the last error as it was (Windows 98 SE
+/// at 8, 16 and 24 bits a pixel, fixtures/probe-win16-wing-palette).
 pub fn create_halftone_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
     if args[0] != 0 {
         if gdi(cpu).dc(args[0]).is_none() {
-            set_error(cpu, ERROR_INVALID_HANDLE);
             return Some(0);
         }
         if !palette_device(cpu) {
@@ -733,9 +732,12 @@ pub fn wing_halftone_colors() -> [u32; 256] {
 }
 
 /// A new palette of the halftone colors `colors`. The entries `flagged` are
-/// PC_NOCOLLAPSE: with those between the static ones at its ends, realizing
-/// it keeps each at its index, as Windows 98 SE has both GDI's and WinG's
-/// at 8 bits a pixel (fixtures/probe-win16-wing-palette).
+/// PC_NOCOLLAPSE, as Windows 98 SE has them in both GDI's and WinG's at 8
+/// bits a pixel, where realizing either keeps each entry at its index
+/// (fixtures/probe-win16-wing-palette). The flag puts a color in an unused
+/// entry of the system palette and doesn't match it to one there (Windows
+/// GDI documentation, PALETTEENTRY, peFlags), so the indices stay right
+/// also when a palette in front holds the same colors at other ones.
 pub fn add_halftone(cpu: &mut Cpu, colors: &[u32; 256], flagged: std::ops::Range<usize>) -> u32 {
     super::init(cpu);
     let mut kind = palette_of(colors);
@@ -1456,7 +1458,8 @@ mod tests {
     /// A halftone palette realized in the background takes the entries of
     /// the system palette with its own indices, also where the palette in
     /// front holds its colors at others. Without PC_NOCOLLAPSE it would
-    /// share those entries, and its indices would be mixed up.
+    /// share those entries, and its indices would be mixed up. That is what
+    /// the flag is documented to do; the probe didn't try this case.
     #[test]
     fn a_halftone_palette_is_an_identity_palette() {
         for colors in [HALFTONE, wing_halftone_colors()] {

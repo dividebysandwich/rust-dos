@@ -187,6 +187,10 @@ static void realizing(HINSTANCE instance, HINSTANCE wing, HMODULE gdi) {
         WORD version, count;
         PALETTEENTRY entries[236];
     } full = {0x300, 236};
+    static struct {
+        WORD version, count;
+        PALETTEENTRY entries[256];
+    } plain;
     WNDCLASS wc;
     MSG msg;
     HWND window;
@@ -202,10 +206,14 @@ static void realizing(HINSTANCE instance, HINSTANCE wing, HMODULE gdi) {
     window = CreateWindow("WingPal", "", WS_POPUP | WS_VISIBLE, 0, 0, 300, 100, NULL, NULL,
                           instance, NULL);
     SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-    SetFocus(window);
     until = GetTickCount() + 3000;
-    while (GetTickCount() < until)
+    while (GetTickCount() < until) {
         while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessage(&msg);
+        if (GetFocus() != window) {
+            SetActiveWindow(window);
+            SetFocus(window);
+        }
+    }
     dc = GetDC(window);
     wsprintf(full_name, "-- realizing, in front %d, palette device %d", GetFocus() == window,
              (GetDeviceCaps(dc, RASTERCAPS) & RC_PALETTE) != 0);
@@ -218,10 +226,17 @@ static void realizing(HINSTANCE instance, HINSTANCE wing, HMODULE gdi) {
         full.entries[i].peFlags = PC_NOCOLLAPSE;
     }
     all = CreatePalette((LOGPALETTE FAR *)&full);
-    for (n = 0; n < 2; n++) {
-        ours = n ? CreateHalftonePaletteOf(gdi, dc)
-                 : ((Palette)GetProcAddress(wing, MAKEINTRESOURCE(1007)))();
-        put(n ? "GDI's" : "WinG's");
+    for (n = 0; n < 3; n++) {
+        ours = n == 1 ? CreateHalftonePaletteOf(gdi, dc)
+                      : ((Palette)GetProcAddress(wing, MAKEINTRESOURCE(1007)))();
+        if (n == 2) {
+            plain.version = 0x300;
+            plain.count = GetPaletteEntries(ours, 0, 256, plain.entries);
+            for (i = 0; i < 256; i++) plain.entries[i].peFlags = 0;
+            DeleteObject(ours);
+            ours = CreatePalette((LOGPALETTE FAR *)&plain);
+        }
+        put(n == 2 ? "WinG's without flags" : n ? "GDI's" : "WinG's");
         realize(dc, " in front", ours, FALSE);
         realize(dc, " another palette, 236 colours", all, FALSE);
         realize(dc, " in the background behind it", ours, TRUE);

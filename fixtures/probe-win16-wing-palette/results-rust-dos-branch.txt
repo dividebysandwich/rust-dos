@@ -138,4 +138,9 @@ GDI's
  another palette, 236 colours: 236 changed, 0 entries at their own index, others from 0 to 255
  in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1
  in front again: 236 changed, 256 entries at their own index, others from -1 to -1
+WinG's without flags
+ in front: 256 changed, 256 entries at their own index, others from -1 to -1
+ another palette, 236 colours: 236 changed, 0 entries at their own index, others from 0 to 255
+ in the background behind it: 0 changed, 256 entries at their own index, others from -1 to -1
+ in front again: 236 changed, 256 entries at their own index, others from -1 to -1
 done

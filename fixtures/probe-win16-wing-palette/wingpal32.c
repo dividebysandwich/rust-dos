@@ -65,6 +65,18 @@ static void ask(Pointer pointer, const char *name, HANDLE bitmap, void *bits) {
     put(line);
 }
 
+/* CreateHalftonePalette for no DC and for a handle that isn't one. */
+static void contexts(void) {
+    char line[200];
+    HPALETTE p;
+    palette("GDI32's halftone palette of no DC", CreateHalftonePalette(NULL), a);
+    SetLastError(1234);
+    p = CreateHalftonePalette((HDC)3);
+    wsprintfA(line, "CreateHalftonePalette of a handle that isn't a DC: %s, last error %d",
+              p ? "a palette" : "0", GetLastError());
+    put(line);
+}
+
 static void more(HMODULE wing, Pointer pointer, HDC dc) {
     void *bits = NULL, *first = NULL;
     HBITMAP bitmap, old, other;
@@ -116,6 +128,7 @@ static void other_depth(HMODULE wing) {
     palette("GDI32's halftone palette", CreateHalftonePalette(screen), b);
     palette("WING32's halftone palette",
             ((Palette)GetProcAddress(wing, "WinGCreateHalftonePalette"))(), a);
+    contexts();
     ReleaseDC(NULL, screen);
     if (GetFileAttributesA("C:\\PRB\\WINGPAL.EXE") != 0xFFFFFFFF) {
         WinExec("C:\\PRB\\WINGPAL.EXE x", SW_SHOWNOACTIVATE);
@@ -134,6 +147,55 @@ static void other_depth(HMODULE wing) {
     ChangeDisplaySettingsA(NULL, 0);
 }
 
+/* The palettes in a copy of this program started at `bits` a pixel, which
+   loads WING32.DLL there. */
+static void copy_at(int bits) {
+    static DEVMODEA mode;
+    static STARTUPINFOA startup;
+    PROCESS_INFORMATION process;
+    char line[200];
+    HDC screen;
+    DWORD code = 0;
+    LONG result;
+    mode.dmSize = sizeof mode;
+    mode.dmBitsPerPel = bits;
+    mode.dmPelsWidth = 640;
+    mode.dmPelsHeight = 480;
+    mode.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+    result = ChangeDisplaySettingsA(&mode, 0);
+    screen = GetDC(NULL);
+    wsprintfA(line, "== a copy at %d bits: %d, display: %d bits", bits, result,
+              GetDeviceCaps(screen, BITSPIXEL));
+    put(line);
+    ReleaseDC(NULL, screen);
+    if (result) return;
+    startup.cb = sizeof startup;
+    wsprintfA(line, "C:\\PRB\\WINGPA32.EXE copy");
+    if (CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) {
+        WaitForSingleObject(process.hProcess, 20000);
+        GetExitCodeProcess(process.hProcess, &code);
+    }
+    SetFilePointer(out, 0, NULL, FILE_END);
+    wsprintfA(line, "the copy's exit code %d", code);
+    put(line);
+    ChangeDisplaySettingsA(NULL, 0);
+}
+
+static void copy(void) {
+    HDC screen = GetDC(NULL);
+    HMODULE wing = LoadLibraryA("WING32.DLL");
+    out = CreateFileA("C:\\PRB\\WINGPA32.TXT", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                      NULL, OPEN_EXISTING, 0, NULL);
+    SetFilePointer(out, 0, NULL, FILE_END);
+    palette("GDI32's halftone palette", CreateHalftonePalette(screen), b);
+    if (wing)
+        palette("WING32's halftone palette",
+                ((Palette)GetProcAddress(wing, "WinGCreateHalftonePalette"))(), a);
+    contexts();
+    CloseHandle(out);
+    ExitProcess(7);
+}
+
 void start(void) {
     char line[200];
     HMODULE wing;
@@ -142,7 +204,10 @@ void start(void) {
     void *bits = NULL, *again;
     int i;
     HDC screen = GetDC(NULL), dc;
-    out = CreateFileA("C:\\PRB\\WINGPA32.TXT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    const char *command = GetCommandLineA();
+    if (command[lstrlenA(command) - 1] == 'y') copy();
+    out = CreateFileA("C:\\PRB\\WINGPA32.TXT", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                      NULL, CREATE_ALWAYS, 0, NULL);
     wsprintfA(line, "display: %d bits", GetDeviceCaps(screen, BITSPIXEL));
     put(line);
     palette("GDI32's halftone palette", CreateHalftonePalette(screen), b);
@@ -177,7 +242,11 @@ void start(void) {
                   *(DWORD *)&got.colors[1]);
         put(line);
         more(wing, pointer, dc);
+        contexts();
         other_depth(wing);
+        copy_at(16);
+        copy_at(24);
+        copy_at(32);
     }
     put("done");
     CloseHandle(out);
