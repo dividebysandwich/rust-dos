@@ -1,0 +1,128 @@
+# Which flip chains the Voodoo3's driver queues
+
+`fixtures/probe-flip-pending` found that 3dfx's driver refuses no flip, and
+that after one `Lock` waits for every surface in video memory. Its chain
+has `DDSCAPS_3DDEVICE` and 16 bits. This probe shows that the driver does so
+for such a chain alone, and what it does with the others, the usual ones
+of 2D games: with two back buffers, a game that needs 1.2 refreshes for a
+frame shows one every 1.2 refreshes (#5214).
+
+`chains.c` sets 800x600 at 16, 8 and 32 bits in exclusive mode. In each it
+makes chains with one and two back buffers, with and without
+`DDSCAPS_3DDEVICE`, one after the other, and beside them a plain surface
+and a texture in video memory and a surface in system memory. After one to
+three flips it makes a call and times it: `Lock` and `GetDC` of each buffer
+and surface, `Blt` and `BltFast`, `GetFlipStatus` and a further `Flip`.
+Each line has 24 rounds spread over the frame, and gives the shortest,
+longest and mean time. `8876021C` is `DDERR_WASSTILLDRAWING`. As `MORE.EXE`
+it makes chains in system memory instead, and primary surfaces with a back
+buffer attached by `AddAttachedSurface`.
+
+`pace.c` measures how fast a program flips that draws each frame in 1, 70
+or 150 locks, as the credits of Enemy Infestation do. The work of a frame
+takes 0.2 to 3.1 refreshes. It uses chains without `DDSCAPS_3DDEVICE`, at 8
+and 16 bits, through `IDirectDraw` and `IDirectDraw7`.
+
+## Results
+
+Windows 98 SE 4.10.2222 A in 86Box 6.0 (build 9001), on the standard
+machine of `tools/guest_probe.py` with a Voodoo3 3000 PCI at 75 Hz:
+
+- `results-chains-86box.txt` and `results-chains-more-86box.txt`: DirectX
+  7, 3dfx's driver `3dfx32v3.dll` 4.12.1.666.
+- `results-pace-86box.txt`: the same machine.
+- `results-pace-86box-dx90c.txt`: DirectX 9.0c with driver 4.11.1.1151, at
+  120 Hz. Its first part measured the refresh as 9.1 ms instead of 8.4, so
+  a whole refresh reads as 0.91 there.
+
+With one flip still to show:
+
+| | `3DDEVICE`, 16 bits | `3DDEVICE`, 8 or 32 bits | without it |
+|---|---|---|---|
+| `Flip(20h)` | made at once | refused | refused |
+| `Flip(0)` through `IDirectDraw7` | made at once | waits for the frame | waits for the frame |
+| `Flip(0)` through `IDirectDraw` | not tried | not tried | refused |
+| `GetFlipStatus`, both flags | done | still drawing | still drawing |
+| `Lock`, `GetDC` of the front buffer | wait | wait | wait |
+| of the buffer still on the screen | wait | wait | wait |
+| of the other back buffer, if there are two | wait | wait | at once |
+| of a plain surface in video memory | wait | at once | at once |
+| of a texture (16 and 32 bits) | waits | waits | waits |
+| of a surface in system memory (`Lock`) | at once | at once | at once |
+| `Blt`, `BltFast` to each buffer | at once | at once | at once |
+
+- **The queue** of three flips is there for 16-bit chains made with
+  `DDSCAPS_3DDEVICE` alone.
+- **What decides is the chain** and not what came before it: the four kinds
+  follow each other in one mode, and each mode follows another in the same
+  program. The two DirectX and driver versions of `pace.c` give the same,
+  and so do its two interfaces but for the flags' meaning.
+- **`Lock` of a texture** waits with `DDLOCK_DONOTWAIT` too. Of the other
+  surfaces it is refused then.
+- **A flip made as a retrace begins** is still to show for a whole frame, for
+  the next flip as for `Lock`.
+- **After a flip with `DDFLIP_NOVSYNC`** the held surfaces take 0.1 ms, and a
+  flip right after it is refused.
+- **A flip of a chain in system memory** copies the picture before it
+  returns. Nothing is pending after it: no call waits or is refused.
+- **`AddAttachedSurface`** doesn't take a back buffer for the primary surface
+  through `IDirectDraw7` (`8876000A`, `DDERR_CANNOTATTACHSURFACE`), so a
+  chain made that way through an older interface is not in the logs.
+
+The pace of a chain without `DDSCAPS_3DDEVICE`, in refreshes a frame:
+
+| The work | one back buffer | two back buffers |
+|---|---|---|
+| 0.5 | 1.00 | 1.00 |
+| 0.9 | 1.00 | 1.00 |
+| 1.2 | 2.00 | 1.22 |
+| 2.1 | 3.00 | 2.12 |
+| 2.9 | 3.00 | 2.92 |
+
+- With one back buffer the first `Lock` of a frame waits until the last
+  flip has shown, and the others don't, so each frame takes whole refreshes.
+  With two, `Lock` never waits, and `Flip` does if the last is still to show.
+- Through `IDirectDraw`, `Flip(0)` with two back buffers and 0.5 refreshes of
+  work was refused 30 times in 90. The program goes on and draws over the
+  same buffer.
+
+## The built-in Windows
+
+With `machine=svga_voodoo3` it does what the table says. What it still does
+otherwise than the Voodoo3's driver:
+
+- The queue holds one flip, and `Flip` waits where the driver takes three
+  (`fixtures/probe-flip-pending`).
+- After a flip with `DDFLIP_NOVSYNC` nothing is held or refused.
+- A flip after one that copied from system memory waits until the display
+  has shown that copy.
+
+A chain whose back buffer was attached to the primary surface goes by the
+front buffer's caps. That is a judgement, as is the Banshee, which does as
+the Voodoo3. The ToadForce does as before for every chain, since no GeForce
+was probed.
+
+## Running
+
+Both build with MinGW-w64:
+
+```sh
+i686-w64-mingw32-gcc-win32 -O1 -Wall -Wextra -mwindows -static-libgcc \
+    -o chains.exe chains.c -lddraw
+i686-w64-mingw32-gcc-win32 -O1 -Wall -Wextra -mwindows -static-libgcc \
+    -o pace.exe pace.c -lddraw
+```
+
+Then, with an image that has the driver installed:
+
+```sh
+rust-dos-lock shared --name guest-probe-chains -- \
+    python tools/guest_probe.py --kind windows --image IMAGE \
+    --set Video.gfxcard=voodoo3_3k_pci \
+    --put chains.exe='C:\PRB\CHAINS.EXE' \
+    --run 'C:\PRB\CHAINS.EXE' --log 'C:\PRB\CHAINS.TXT' --done done \
+    --timeout 1500 --out results-chains-86box.txt
+```
+
+It takes about 14 minutes. For the other chains put the program there as
+`MORE.EXE`. `pace.exe` writes `C:\PRB\PACE.TXT` and takes about 4 minutes.
