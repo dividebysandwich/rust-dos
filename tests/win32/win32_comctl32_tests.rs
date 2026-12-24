@@ -4244,12 +4244,14 @@ fn a_wizards_buttons_take_the_focus_from_a_push_button() {
 }
 
 /// A text that can't be read leaves the one that is there, and the rest of
-/// the message still happens. A string that the program doesn't have empties
-/// the title (fixtures/probe-propsheet-null-text). Before, the first ended
-/// the program with an access violation.
+/// the message still happens. A string that the program doesn't have counts
+/// as an empty one: the title is empty, or has only the words that
+/// PSH_PROPTITLE adds (fixtures/probe-propsheet-null-text). Before, the first
+/// ended the program with an access violation.
 #[test]
 fn a_sheet_keeps_its_texts_when_a_message_brings_none() {
     use Arg::*;
+    const PSH_PROPTITLE: u32 = 0x0001;
     const PSH_WIZARD: u32 = 0x0020;
     const PSH_MODELESS: u32 = 0x0400;
     const PSM_SETTITLEA: u32 = 0x046F;
@@ -4271,6 +4273,10 @@ fn a_sheet_keeps_its_texts_when_a_message_brings_none() {
         call("GetWindowTextLengthA", &[Res(1)]),
         send(1, PSM_SETTITLEA, I(0), I(0x10)),
         call("GetWindowTextLengthA", &[Res(1)]),
+        send(1, PSM_SETTITLEA, I(PSH_PROPTITLE), I(0x10)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+        send(1, PSM_SETTITLEA, I(PSH_PROPTITLE), I(0x7FFF_0000)),
+        call("GetWindowTextLengthA", &[Res(1)]),
     ];
     let d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
     let (cpu, at) = run("sheet_null_text", &d, &calls);
@@ -4278,6 +4284,7 @@ fn a_sheet_keeps_its_texts_when_a_message_brings_none() {
     assert!(r[3] != 0 && r[6] == r[3], "the button keeps its text");
     assert_ne!(r[7] & WS_VISIBLE, 0, "and shows");
     assert_eq!([r[11], r[13]], ["Static".len() as u32, 0]);
+    assert!(r[15] != 0 && r[17] == r[15], "an empty text gets its frame");
 }
 
 /// On a sheet with tabs, PSM_SETWIZBUTTONS makes Cancel the default button

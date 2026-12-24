@@ -418,8 +418,8 @@ fn set_text(cpu: &Cpu, hwnd: u32, text: &[u8]) -> Vec<Op> {
 }
 
 /// The text at `at` that a message brings, or None if it can't be read.
-/// Windows 98 SE's sheets then keep the text they have, and do the rest of
-/// what the message says (fixtures/probe-propsheet-null-text).
+/// Windows 98 SE's sheets then keep the text they have. PSM_SETFINISHTEXT
+/// still changes the buttons (fixtures/probe-propsheet-null-text).
 fn message_text(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
     match crate::win32::kernel32::bad_string_ptr(cpu, at, 0x1_0000) {
         true => None,
@@ -2633,7 +2633,7 @@ pub fn dlg_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         PSM_SETTITLEA => {
             let text = match lp {
                 0 => None,
-                // No such string empties the title.
+                // No such string counts as an empty one.
                 1..0x1_0000 => Some(load_string(cpu, sheet.instance, lp).unwrap_or_default()),
                 _ => message_text(cpu, lp),
             };

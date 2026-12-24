@@ -27,6 +27,14 @@ static const struct { const char *name; DWORD flags; UINT message; WPARAM wp; LP
     { "PSM_SETTITLE, null, PSH_PROPTITLE", 0, PSM_SETTITLEA, PSH_PROPTITLE, 0 },
     { "PSM_SETTITLE, 00000010 (no such string)", 0, PSM_SETTITLEA, 0, 0x10 },
     { "PSM_SETTITLE, 7FFF0000", 0, PSM_SETTITLEA, 0, 0x7FFF0000 },
+    { "PSM_SETTITLE, a text, PSH_PROPTITLE", 0, PSM_SETTITLEA, PSH_PROPTITLE, (LPARAM)"New" },
+    { "PSM_SETTITLE, an empty text, PSH_PROPTITLE", 0, PSM_SETTITLEA, PSH_PROPTITLE, (LPARAM)"" },
+    { "PSM_SETTITLE, 00000010 (no such string), PSH_PROPTITLE", 0, PSM_SETTITLEA, PSH_PROPTITLE, 0x10 },
+    { "PSM_SETTITLE, 7FFF0000, PSH_PROPTITLE", 0, PSM_SETTITLEA, PSH_PROPTITLE, 0x7FFF0000 },
+    { "PSM_SETTITLE, a text, a wizard", PSH_WIZARD, PSM_SETTITLEA, 0, (LPARAM)"New" },
+    { "PSM_SETTITLE, null, a wizard", PSH_WIZARD, PSM_SETTITLEA, 0, 0 },
+    { "PSM_SETTITLE, 00000010 (no such string), a wizard", PSH_WIZARD, PSM_SETTITLEA, 0, 0x10 },
+    { "PSM_SETTITLE, 7FFF0000, a wizard", PSH_WIZARD, PSM_SETTITLEA, 0, 0x7FFF0000 },
 };
 #define CASES (sizeof cases / sizeof cases[0])
 
@@ -70,12 +78,15 @@ static void look(HWND sheet, const char *when)
 {
     char b[400], title[100] = "", text[100] = "";
     HWND finish = GetDlgItem(sheet, 0x3025), next = GetDlgItem(sheet, 0x3024), focus = GetFocus();
+    HWND back = GetDlgItem(sheet, 0x3023);
     GetWindowTextA(sheet, title, sizeof title);
     if (finish)
         GetWindowTextA(finish, text, sizeof text);
-    sprintf(b, "  %s: title [%s], Finish [%s] shown %d enabled %d, Next shown %d, focus %04X", when, title, text,
+    sprintf(b, "  %s: title [%s], Finish [%s] shown %d enabled %d, Next shown %d, Back shown %d, default %04X, focus %04X", when, title, text,
             finish ? !!(GetWindowLongA(finish, GWL_STYLE) & WS_VISIBLE) : -1, finish ? !!IsWindowEnabled(finish) : -1,
-            next ? !!(GetWindowLongA(next, GWL_STYLE) & WS_VISIBLE) : -1, focus ? GetDlgCtrlID(focus) & 0xFFFF : 0);
+            next ? !!(GetWindowLongA(next, GWL_STYLE) & WS_VISIBLE) : -1,
+            back ? !!(GetWindowLongA(back, GWL_STYLE) & WS_VISIBLE) : -1,
+            (unsigned)LOWORD(SendMessageA(sheet, DM_GETDEFID, 0, 0)), focus ? GetDlgCtrlID(focus) & 0xFFFF : 0);
     say(b);
 }
 
@@ -106,6 +117,7 @@ static void run(int n)
     head.nPages = 1;
     head.ppsp = &page;
     sheet = (HWND)PropertySheetA(&head);
+    SetForegroundWindow(sheet);
     pump(500);
     look(sheet, "before");
     r = SendMessageA(sheet, cases[n].message, cases[n].wp, cases[n].lp);
@@ -126,6 +138,8 @@ int main(int argc, char **argv)
         run(atoi(argv[1]));
         return 0;
     }
+    /* So that each sheet can come to the front. */
+    SystemParametersInfoA(0x2001 /* SPI_SETFOREGROUNDLOCKTIMEOUT */, 0, 0, 0);
     GetModuleFileNameA(NULL, self, sizeof self);
     for (i = 0; i < CASES; i++) {
         STARTUPINFOA si;
