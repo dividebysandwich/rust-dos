@@ -17,12 +17,13 @@ use std::ops::Range;
 /// both of `size`, or Windows' cursor set a pixel, as a band from the
 /// first such row to the last: in `pixels`, row after row, each pixel
 /// `screen`'s colour, opaque where its colour differs from `base`'s or
-/// the cursor set it, and clear (alpha 0) elsewhere. A row whose pixels differ in alpha alone would draw nothing
-/// and doesn't count. Only the rows in `candidates` are compared: the
-/// caller passes those where something may be drawn over the picture,
-/// and every other row of `screen` must be `base`'s. The band's first
-/// row and its number of rows, or None where the frames aren't of
-/// `size` or there is no such pixel, `pixels` then left as it was.
+/// the cursor set it, and clear (alpha 0) elsewhere. A row whose pixels
+/// differ in alpha alone would draw nothing and doesn't count. Only the
+/// rows in `candidates` are compared: the caller passes those where
+/// something may be drawn over the picture, and every other row of
+/// `screen` must be `base`'s. The band's first row and its number of
+/// rows, or None where the frames aren't of `size` or there is no such
+/// pixel, `pixels` then left as it was.
 pub fn band(
     screen: &Frame,
     base: &Frame,
