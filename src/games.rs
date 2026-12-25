@@ -509,6 +509,7 @@ pub fn prepare_with_launcher(
     } else {
         None
     };
+    let player = base.almanac;
     let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
@@ -518,6 +519,11 @@ pub fn prepare_with_launcher(
     // The profile's renderer is its own lines' alone, which replaces the
     // configuration's (`Config::renderer`).
     settings.renderer = own.renderer_over(base.renderer);
+    // A game's profile, which can come from anywhere, turns the almanac off
+    // for itself and never on.
+    if settings.almanac.is_on() {
+        settings.almanac = player;
+    }
     // `base_text` has no `[phonebook]`, which isn't among the settings
     // `update_text` writes: the base's numbers go after the profile's
     // own, as the first line of a number is the one dialed.
@@ -984,7 +990,7 @@ fn confined_profile(
         format!("{note}; take {allow} away from its line in the profile to use it")
     };
     warnings.extend(confined.notes.into_iter().map(note));
-    mark_checked(&confined.text, dir, home)
+    mark_checked(&crate::almanac_note::imported(&confined.text, dir), dir, home)
 }
 
 /// The files beside the archive `package` where its DOSBox configuration
@@ -1327,6 +1333,7 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
             let mut warnings = Vec::new();
             let moved = profile_moved(&text, from, dir, home);
             let moved = confined_profile(&moved, dir, from, &[], home, &mut warnings);
+            let moved = known_good_noted(moved, dir, source);
             let mut text = set_game_value(&moved, "uuid", None);
             // The Games page lists a profile by its `name=`, and by its id
             // without one: the name the import reports, from the file's.
@@ -1371,6 +1378,7 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
             confined_profile(&text, dir, &root, &[], home, &mut imported.warnings)
         }
     };
+    let text = known_good_noted(text, dir, source);
     allow_kept(dir, used_by(&text, dir, home));
     let text = config::output_text(dir, with_uuid(&text));
     hostfs::create_dir_all(dir)
@@ -1381,17 +1389,34 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
 }
 
 /// Put the metadata (metadata.rs) of the imported `source` beside its
-/// profile `conf`: a package's or a folder's `rust-dos.meta` at its root,
-/// or the file beside a configuration file, with its name.
+/// profile `conf`.
 fn bring_metadata(conf: &Path, source: &Path) -> Result<(), String> {
+    metadata::bring(conf, metadata_of(source)?.as_deref())
+}
+
+/// The metadata of the imported `source`: a package's or a folder's
+/// `rust-dos.meta` at its root, or the file beside a configuration file,
+/// with its name.
+fn metadata_of(source: &Path) -> Result<Option<String>, String> {
     let packed = hostfs::is_dir(source) || crate::archive::is_archive_name(source);
     let file = if packed {
         package_entry(source, metadata::PACKAGE_METADATA).map(|name| source.join(name))
     } else {
         Some(metadata::path_of(source)).filter(|file| hostfs::is_file(file))
     };
-    let text = file.map(|file| read_package_file(&file)).transpose()?;
-    metadata::bring(conf, text.as_deref())
+    file.map(|file| read_package_file(&file)).transpose()
+}
+
+/// The profile `text`, just made from `source` for the games folder `dir`,
+/// with a note of its settings where the metadata there calls them known
+/// good, so that the almanac isn't asked while it has them: the copy of the
+/// metadata beside the profile doesn't check them (`known_good::check`).
+fn known_good_noted(text: String, dir: &Path, source: &Path) -> String {
+    let meta = metadata_of(source).ok().flatten();
+    if meta.is_some_and(|meta| metadata::parse(&meta).0.known_good) {
+        return crate::almanac_note::unchanged(&text, dir);
+    }
+    text
 }
 
 /// The profile `text`, whose relative paths are from the folder `from`,
@@ -1677,7 +1702,8 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
     };
     let (text, name, mut warnings) = package_profile(&package, &source, None, os)?;
     let beside = images_beside(&package);
-    let mut text = confined_profile(&text, dir, &package, &beside, None, &mut warnings);
+    let text = confined_profile(&text, dir, &package, &beside, None, &mut warnings);
+    let mut text = known_good_noted(text, dir, &package);
     // Made again, it is the same profile to the almanac, and keeps what
     // the player said of the game where the package says nothing.
     if let Some((_, before)) = &remade {
@@ -1709,6 +1735,14 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
                 text = set_game_key(&text, key, &value, false);
             }
         }
+    }
+    // So does "Never for this game".
+    if let Some((_, before)) = made_before
+        && crate::almanac_note::Note::of_profile(before).never
+    {
+        let mut note = crate::almanac_note::Note::of_profile(&text);
+        note.never = true;
+        text = note.into_profile(&text);
     }
     let kept = config::parse(&text, dir, None);
     let boots = boots_of(&kept);
@@ -1901,6 +1935,7 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         }
         None => without_sections(&own, &["game", "gamepad", "drives", "autoexec"]),
     };
+    let settings = config::keep_package_almanac(&settings);
     // A path among them is from the package's root too.
     let settings = match package.parent().filter(|_| dosbox.is_none()) {
         Some(beside) => profile_moved(&settings, &package, beside, None),
@@ -3968,6 +4003,46 @@ mod tests {
         std::fs::write(folder.join("rust-dos.meta"), "[game]\ntitle=Descent\n").unwrap();
         let (id, _, _) = import(&games, &folder, None).unwrap();
         assert_eq!(title(&id).as_deref(), Some("Descent"));
+    }
+
+    /// A package that turned the lookup in the almanac off under the
+    /// setting's old name isn't looked up either.
+    #[test]
+    fn a_packages_old_almanac_switch_counts() {
+        let root = crate::test_dir::path("games-package-almanac");
+        let games = root.join("games");
+        let package = root.join("Oni");
+        std::fs::create_dir_all(&games).unwrap();
+        std::fs::create_dir_all(&package).unwrap();
+        let conf = "[game]\nname=Oni\n[emulator]\nalmanac_auto=false\n[autoexec]\nONI\n";
+        std::fs::write(package.join("rust-dos.conf"), conf).unwrap();
+        let (id, _, _) = add_package(&games, &package).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+        let now = config::parse(&text, &games, None).almanac;
+        assert_eq!(now, Some(crate::almanac_note::Setting::Off), "{text}");
+    }
+
+    /// A profile made from a configuration that its metadata calls known
+    /// good has a note of its settings, which keeps the almanac from being
+    /// asked. One with other metadata has none.
+    #[test]
+    fn an_import_notes_known_good_settings() {
+        use crate::almanac_note::{Note, hash};
+        let root = crate::test_dir::path("games-known-good-note");
+        let games = root.join("games");
+        std::fs::create_dir_all(&games).unwrap();
+        let conf = "[game]\nname=Oni\n[emulator]\ncpu=pentium_ii\n\
+                    [drives]\nC=.\n[autoexec]\nONI\n";
+        std::fs::write(root.join("Oni.conf"), conf).unwrap();
+        let noted = |meta: &str| {
+            std::fs::write(root.join("Oni.meta"), meta).unwrap();
+            let (id, _, _) = import(&games, &root.join("Oni.conf"), None).unwrap();
+            let text = std::fs::read_to_string(games.join(format!("{id}.conf"))).unwrap();
+            (Note::of_profile(&text).package, hash(&text, &games))
+        };
+        let (package, now) = noted("[configuration]\nknown_good=true\n");
+        assert_eq!(package, Some(now));
+        assert_eq!(noted("[game]\ntitle=Oni\n").0, None);
     }
 
     #[test]

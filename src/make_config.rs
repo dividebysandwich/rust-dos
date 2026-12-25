@@ -70,9 +70,11 @@ impl Profile {
         let mut out = Vec::new();
         if self == Profile::Exo {
             // As the configurations of collections in this layout have
-            // them: the collection's menu starts the game, so it neither
-            // asks about updates nor takes the screen.
+            // them: the collection's menu starts the game, so it
+            // asks neither about updates nor about settings, and doesn't
+            // take the screen.
             out.push(Setting::new("emulator", "version_check", "never"));
+            out.push(Setting::new("emulator", "almanac", "never"));
             out.push(Setting::new("emulator", "fullscreen", "false"));
         }
         if platform.starts_with("win") {

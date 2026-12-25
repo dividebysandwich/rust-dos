@@ -4726,6 +4726,240 @@ fn a_palette_selected_on_a_deep_desktop_realizes_in_the_background_in_an_8_bit_m
     assert_eq!(vram[19 * 640 + 19], 10);
 }
 
+/// A palette's entry.
+fn entry([r, g, b]: [u8; 3], flags: u8) -> [u8; 4] {
+    [r, g, b, flags]
+}
+
+/// Full screen at 640x480x8. With `second`, a palette of G_COLOR
+/// realized in the window's DC, a DirectDraw palette on the primary
+/// surface, and then another palette, whose entries are `second` (red,
+/// green, blue and flags), realized in the foreground in the window's
+/// DC, or with `background` in a memory DC.
+fn palettes_in_mode_program(second: Option<&[[u8; 4]]>, background: bool) -> (Vec<u8>, u32) {
+    const LOGPAL: u32 = 0xA40;
+    let mut d = screen_data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    for i in 0..256u32 {
+        put(&mut d, ENTRIES + 4 * i, &[i as u8, 0x40, 255 - i as u8, 0]);
+    }
+    // LOGPALETTEs: version 0x300, and the count.
+    let first = [entry(G_COLOR, PC_NOCOLLAPSE)];
+    for (at, entries) in [(G_LOGPAL, &first[..]), (LOGPAL, second.unwrap_or(&first))] {
+        put32(&mut d, at, (entries.len() as u32) << 16 | 0x300);
+        put(&mut d, at + 4, entries.as_flattened());
+    }
+    let dlls = [
+        GDI_USER32,
+        ("DDRAW.DLL", &["DirectDrawCreate"][..]),
+        DEEP_GDI32,
+    ];
+    program(&dlls, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut window = vec![Arg::I(0), Arg::At(CLASS), Arg::At(CLASS)];
+        window.extend([WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, 0, 0, BASE, 0].map(Arg::I));
+        c.api(a, l, G_CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, G_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        if second.is_none() {
+            return finish(a, l);
+        }
+        c.api(a, l, G_GET_DC, &[Arg::Val(HWND)])?;
+        a.mov(dword_ptr(l.at(G_HDC)), eax)?;
+        c.api(a, l, D_CREATE_DC, &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(D_MEMORY_DC)), eax)?;
+        for (logical, handle) in [(G_LOGPAL, G_HPAL), (LOGPAL, D_HPAL)] {
+            c.api(a, l, G_CREATE_PALETTE, &[Arg::At(logical)])?;
+            a.mov(dword_ptr(l.at(handle)), eax)?;
+        }
+        let select = [Arg::Val(G_HDC), Arg::Val(G_HPAL), Arg::I(0)];
+        c.api(a, l, G_SELECT_PALETTE, &select)?;
+        c.api(a, l, G_REALIZE_PALETTE, &[Arg::Val(G_HDC)])?;
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+        let palette = [caps, Arg::At(ENTRIES), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_PALETTE, &palette)?;
+        c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::Val(PALETTE)])?;
+        let dc = if background { D_MEMORY_DC } else { G_HDC };
+        let select = [Arg::Val(dc), Arg::Val(D_HPAL), Arg::I(background as u32)];
+        c.api(a, l, G_SELECT_PALETTE, &select)?;
+        c.api(a, l, G_REALIZE_PALETTE, &[Arg::Val(dc)])?;
+        finish(a, l)
+    })
+}
+
+/// What Windows 98 SE has in the DAC in DirectDraw's 8-bit mode
+/// (fixtures/probe-ddraw-exclusive-palette, #2120).
+#[test]
+fn the_dac_has_gdis_colors_once_the_system_palette_changes() {
+    const PURPLE: [u8; 3] = [0x80, 0, 0x80];
+    let run = |second: Option<&[[u8; 4]]>, background| {
+        let (program, data) = palettes_in_mode_program(second, background);
+        let mut cpu = machine("palettes_in_mode", program);
+        run_until_done(&mut cpu, data);
+        cpu
+    };
+    // The mode set: the system palette, with its static purple, and not
+    // the VGA's colors.
+    let cpu = run(None, false);
+    let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
+    assert_eq!(dac, purple, "after SetDisplayMode");
+    // A palette in the background that only shares an entry leaves
+    // DirectDraw's colors. It is Montezuma's Return's launcher, which
+    // paints behind the game.
+    let shared = entry(G_COLOR, 0);
+    let cpu = run(Some(&[shared]), true);
+    for i in [5, 10, 100] {
+        let own = [i as u8, 0x40, 255 - i as u8];
+        let (dac, own) = dac_entry(&cpu, i, own);
+        assert_eq!(dac, own, "entry {i} after the background's");
+    }
+    // One that changes a color puts all of the system palette there, and
+    // so does a new one in the foreground of the color there was.
+    for second in [D_COLOR, G_COLOR] {
+        let cpu = run(Some(&[entry(second, PC_NOCOLLAPSE)]), false);
+        let (dac, color) = dac_entry(&cpu, 10, second);
+        assert_eq!(dac, color, "the game's own color");
+        let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
+        assert_eq!(dac, purple, "an entry that kept its color");
+    }
+    // So does one in the background that takes a free entry, even with
+    // the color the entry had: black, as no palette has had it yet.
+    let cpu = run(Some(&[shared, entry([0; 3], PC_NOCOLLAPSE)]), true);
+    for (i, color) in [(5, PURPLE), (10, G_COLOR), (11, [0; 3])] {
+        let (dac, color) = dac_entry(&cpu, i, color);
+        assert_eq!(dac, color, "entry {i} after a free entry was taken");
+    }
+}
+
+/// What a program does to its primary surface that has a palette.
+#[derive(Clone, Copy, Debug)]
+enum Primary {
+    /// Sets another 8-bit mode, so the surface is lost, with its palette
+    /// still set.
+    Lost,
+    /// Sets another 8-bit mode and releases the lost surface.
+    LostAndReleased,
+    /// Sets another 8-bit mode and the first one again, and releases the
+    /// lost surface, whose size is the mode's.
+    BackAndReleased,
+    /// Sets a mode of 16 bits a pixel, and the 8-bit one again.
+    Deep,
+    /// RestoreDisplayMode, to a desktop of more colours, and the 8-bit
+    /// mode again.
+    Restored,
+    /// SetPalette(NULL).
+    Bare,
+    Released,
+}
+
+/// Full screen at 640x480x8 with a DirectDraw palette on the primary
+/// surface, and then what `then` says.
+fn primary_palette_program(then: Primary) -> (Vec<u8>, u32) {
+    let mut d = data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    for i in 0..256u32 {
+        put(&mut d, ENTRIES + 4 * i, &[i as u8, 0x40, 255 - i as u8, 0]);
+    }
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 640, 480))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+        let palette = [caps, Arg::At(ENTRIES), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_PALETTE, &palette)?;
+        c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::Val(PALETTE)])?;
+        let another = [Arg::I(800), Arg::I(600), Arg::I(8)];
+        match then {
+            Primary::Lost => c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?,
+            Primary::LostAndReleased => {
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
+                c.com(a, l, FRONT, S_RELEASE, &[])?;
+            }
+            Primary::BackAndReleased => {
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                c.com(a, l, FRONT, S_RELEASE, &[])?;
+            }
+            Primary::Deep => {
+                let deep = [Arg::I(640), Arg::I(480), Arg::I(16)];
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &deep)?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            }
+            Primary::Restored => {
+                c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            }
+            Primary::Bare => c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::I(0)])?,
+            Primary::Released => c.com(a, l, FRONT, S_RELEASE, &[])?,
+        }
+        finish(a, l)
+    })
+}
+
+/// The DAC has the palette of the primary surface as long as the surface
+/// has it, and then the system palette's colors, on Windows 98 SE
+/// (fixtures/probe-ddraw-exclusive-palette). Another 8-bit mode leaves
+/// the DAC alone, and so does the release of the surface it lost; one
+/// set from a mode of more colors has the system palette's.
+#[test]
+fn the_dac_has_the_primarys_palette_while_it_has_one() {
+    let own = |i: usize| [i as u8, 0x40, 255 - i as u8];
+    for (then, dac_5, dac_249) in [
+        (Primary::Lost, own(5), own(249)),
+        (Primary::LostAndReleased, own(5), own(249)),
+        (Primary::BackAndReleased, own(5), own(249)),
+        (Primary::Deep, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Restored, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Bare, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Released, [0x80, 0, 0x80], [0xFF, 0, 0]),
+    ] {
+        let (program, data) = primary_palette_program(then);
+        let mut cpu = machine("primary_palette", program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 8)[1..], [0; 7], "{then:?}");
+        for (i, color) in [(5, dac_5), (249, dac_249)] {
+            let (dac, want) = dac_entry(&cpu, i, color);
+            assert_eq!(dac, want, "{then:?}, entry {i}");
+        }
+    }
+}
+
+/// A program without a window sets an 8-bit mode on a desktop of 256
+/// colours that isn't on the screen yet: the DAC gets the system palette,
+/// and doesn't keep the text screen's colours. What Windows does there
+/// hasn't been probed.
+#[test]
+fn the_dac_doesnt_keep_the_text_screens_colors_in_an_8_bit_mode() {
+    let (program, data) = program(&[USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("mode_from_text_screen", program);
+    cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    // Marks the text screen's colors.
+    cpu.bus.vga.palette[5 * 3..6 * 3].copy_from_slice(&[1, 2, 3]);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 2), [0; 2]);
+    let (dac, purple) = dac_entry(&cpu, 5, [0x80, 0, 0x80]);
+    assert_eq!(dac, purple);
+}
+
 const DD_QUERY_INTERFACE: u32 = 0;
 /// Where the program that leaves exclusive mode keeps the IDirectDraw2
 /// it asks for, and IID_IDirectDraw2.
