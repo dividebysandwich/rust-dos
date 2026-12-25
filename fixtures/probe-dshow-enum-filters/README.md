@@ -108,7 +108,19 @@ A value of 9 is one that the method hadn't written yet.
   the program has moved the window.
 - The renderer's pin disconnects also in the case in which Windows says
   that the graph isn't stopped, and a renderer that the program removed
-  can't be added again (E_INVALIDARG).
+  can't be added again (E_INVALIDARG). Run without a renderer fails here,
+  since the graph has nothing else to run.
+- Once the renderer's pin is disconnected, get_FullScreenMode gives
+  VFW_E_NOT_CONNECTED on the graph too, where Windows gives S_OK and
+  OAFALSE. SetPalette and SetColorKey then give
+  VFW_E_NOT_OVERLAY_CONNECTION, where Windows gives VFW_E_NOT_CONNECTED,
+  and GetVideoPosition and GetClipList give that, where Windows still
+  answers.
+- The default colour key is another one on displays with 24 and 32 bits per
+  pixel.
+- The film's window hasn't WS_CLIPCHILDREN.
+- rust-dos has no filter that the probe could add, so the cases with one
+  aren't in its log.
 - A renderer that left the graph has no window any more, so
   GetWindowHandle gives VFW_E_NOT_CONNECTED where Windows gives the
   window it keeps.

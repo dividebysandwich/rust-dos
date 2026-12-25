@@ -176,14 +176,43 @@ the window before and while the film plays
   paused: the window 60,88 388,355, its client area 64,111 384,351, style 14CF0000, the film at 0: 0
   RemoveFilter of the renderer while paused = 80040224
   the graph has: "Video Renderer" "MPEG Video Decoder"
+the renderer's methods once its pin alone is disconnected
+  Disconnect = 0
+  disconnected, the graph's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 9
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  disconnected, the filter's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 9
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  IOverlay, disconnected
+  GetDefaultColorKey = 0: type 3, index 0, 100010 to 100010; into 0 = 80004003
+  GetPalette = 80040220: 21845, untouched; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 80040209: 9,9 9,9 to 9,9 9,9; into 0 = 80004003
+  GetClipList = 80040209: untouched; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 100010
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+  Advise = 80004001
+  Advise again = 80004001
+  SetColorKey while it is told = 8004021B
+  Unadvise = 80040239
+the renderer removed and added again
+  RemoveFilter = 0
+  AddFilter = 0
+  the graph has: "Video Renderer" "MPEG Video Decoder"
+  added again, the graph's: get_WindowStyle 80004002, put_Caption 80004002, put_Visible 80004002, put_AutoShow 80004002, put_Left 80004002, put_Owner 80004002, get_FullScreenMode 80004002 9
+    get_VideoWidth 80004002 9, get_SourceWidth 80004002 9, put_DestinationWidth 80004002, SetDefaultDestinationPosition 80004002
+  added again, the filter's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 9
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
 the renderer's overlay, a window over a part
   IOverlay, covered in part
   GetDefaultColorKey = 0: type 3, index 0, 100010 to 100010; into 0 = 80004003
   GetPalette = 80040220: 21845, untouched; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 114,133 434,373; into 0 = 80004003
-  GetClipList = 0: 1 rectangles of type 1, header 32, bound 114,133 434,373; 0,0 320,240 to 114,133 434,373; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 24,43 346,286; into 0 = 80004003
+  GetClipList = 0: 2 rectangles of type 1, header 32, bound 24,43 346,286; 0,0 320,240 to 24,43 346,286; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 100010
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
@@ -237,8 +266,8 @@ the renderer's IOverlay there
   GetPalette = 80040220: 21845, untouched; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 48,67 368,307; into 0 = 80004003
-  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 48,67 368,307; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 92,111 412,351; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 92,111 412,351; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 100010
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
@@ -252,8 +281,8 @@ the renderer's IOverlay there
   GetPalette = 80040220: 21845, untouched; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 48,67 368,307; into 0 = 80004003
-  GetClipList = 0: 1 rectangles of type 1, header 32, bound 48,67 368,307; 0,0 320,240 to 48,67 368,307; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 92,111 412,351; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 92,111 412,351; 0,0 320,240 to 92,111 412,351; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 100010
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
