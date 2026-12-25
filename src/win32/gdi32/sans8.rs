@@ -19,12 +19,13 @@
 //! ascenders 8 high (rows 3 to 10), the small letters 6 (rows 5 to 10),
 //! and descenders in rows 11 and 12.
 //!
-//! A letter with an accent is its letter's glyph with the mark drawn
-//! above or below it, or beside the ascender for the caron of ď, ľ, ť
-//! and Ľ. Greek and Cyrillic letters that look like a Latin one take its
-//! glyph, and `sans` draws the others. Characters these don't cover (most
-//! symbols), and letters too wide for the width Windows 98 gives them (Š
-//! and Ž have 3 columns in code page 1252), keep the squeezed ROM glyph.
+//! A letter with an accent is its letter's glyph with the mark drawn above
+//! or below it, or beside the ascender for the caron of ď, ľ, ť and Ľ.
+//! Greek and Cyrillic letters that look like a Latin one take its glyph,
+//! five with thin strokes have one of their own, and `sans` draws the
+//! others. Characters these don't cover (most symbols), and letters too
+//! wide for the width Windows 98 gives them (Š and Ž have 3 columns in code
+//! page 1252), keep the squeezed ROM glyph.
 
 use crate::win32::convert::{
     ACUTE, BREVE, CARON, CEDILLA, CIRCUMFLEX, DIAERESIS, DOT_ABOVE, DOUBLE_ACUTE, GRAVE, MACRON,
@@ -1058,6 +1059,56 @@ pub(super) const GLYPHS: &[(char, usize, &[&str])] = &[
         ".#.",
         ".#.",
         ".#.",
+    ]),
+    ('ф', 3, &[
+        "...#...",
+        "...#...",
+        ".#####.",
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        ".#####.",
+        "...#...",
+        "...#...",
+    ]),
+    ('φ', 3, &[
+        "...#...",
+        "...#...",
+        ".#####.",
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        ".#####.",
+        "...#...",
+        "...#...",
+    ]),
+    ('τ', 5, &[
+        "#####",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..#..",
+        "..##.",
+    ]),
+    ('ψ', 5, &[
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        ".#.#.#.",
+        "..###..",
+        "...#...",
+        "...#...",
+    ]),
+    ('ω', 5, &[
+        ".#...#.",
+        "#.....#",
+        "#..#..#",
+        "#..#..#",
+        "#..#..#",
+        ".##.##.",
     ]),
 ];
 

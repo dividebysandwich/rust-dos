@@ -1,0 +1,78 @@
+== before the launcher realizes a palette
+launcher: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 255 bpp 16
+first game, mode: 00000000 dac 200020 0F3F17 1F3F27 system 800080 3FFF5F 7FFF9F changed 255 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 3FFF5F 7FFF9F changed 0 bpp 8
+launcher realizes with entries free: 000000B5 dac 010000 190000 320000 system 800080 3FFF5F 7FFF9F changed 0 bpp 8
+launcher realizes with entries free: 256 of DirectDraw's entries, others from -1 to -1
+launcher realizes again: 00000000 dac 010000 190000 320000 system 800080 3FFF5F 7FFF9F changed 0 bpp 8
+launcher realizes again: 256 of DirectDraw's entries, others from -1 to -1
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+game realizes a new palette of the same colours: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes a new palette of the same colours: 1 of DirectDraw's entries, others from 1 to 255
+game realizes the first again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes the first again: 256 of DirectDraw's entries, others from -1 to -1
+game realizes it once more: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes it once more: 256 of DirectDraw's entries, others from -1 to -1
+SetPalette(NULL): 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+primary released: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+primary: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+the same mode again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 887601C2 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+Restore: 8876024B dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+three entries realized: 00000003 dac 200020 000019 000032 system 800080 000064 0000C8 changed 3 bpp 8
+AnimatePalette of the first and the third: 00000001 dac 010000 190000 320000 system 800080 000064 0000C8 changed 2 bpp 8
+AnimatePalette of the first and the third: 253 of DirectDraw's entries, others from 10 to 12
+launcher realizes yellow, most entries free: 000000EC dac 200020 181800 313100 system 800080 616100 C5C500 changed 233 bpp 8
+launcher realizes yellow, most entries free: 1 of DirectDraw's entries, others from 1 to 255
+launcher realizes yellow again: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+launcher realizes yellow again: 256 of DirectDraw's entries, others from -1 to -1
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 236 bpp 16
+== mode sets over other colours in the DAC
+320x200: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 255 bpp 8
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+the same mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+the same mode: 256 of the greys
+lost: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+released after the same mode: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
+released after the same mode: 0 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+another 8-bit mode: 0 of the greys
+lost: 887601C2 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+released after another mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+released after another mode: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+its own mode after a high-colour one: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
+its own mode after a high-colour one: 0 of the greys
+lost: 887601C2 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
+released in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+released in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+restored in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+restored in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+lost in its own mode after another 8-bit one: 887601C2 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+released there: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+released there: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 236 bpp 16
+its own mode after RestoreDisplayMode: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 236 bpp 8
+lost: 887601C2 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 616100 C5C500 changed 0 bpp 8
+DDSCL_NORMAL: 00000000 dac 200020 181800 313100 system 800080 616100 C5C500 changed 0 bpp 8
+the same mode in DDSCL_NORMAL: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+the same mode in DDSCL_NORMAL: 256 of the greys
+lost: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 616100 C5C500 changed 0 bpp 8
+another in DDSCL_NORMAL: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 236 bpp 16
+another in DDSCL_NORMAL: 9 of the greys
+a high-colour mode in DDSCL_NORMAL: 887600E1 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 0 bpp 16
+an 8-bit mode after it: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 0 bpp 16
+an 8-bit mode after it: 9 of the greys
+RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 0 bpp 16
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 FF0066 3333FF changed 0 bpp 16
+done
