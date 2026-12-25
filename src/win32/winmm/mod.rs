@@ -320,7 +320,7 @@ fn device_id(id: u32) -> Result<u32, u32> {
 /// are small.
 fn no_device(cpu: &Cpu, id: u32) -> u32 {
     let s = &cpu.bus.win32.winmm;
-    let given = (0x1000..=s.last_handle).contains(&id) && id % 4 == 0;
+    let given = (0x1000..=s.last_handle).contains(&id) && id.is_multiple_of(4);
     if given || wave::was_handle(&s.wave, id) {
         MMSYSERR_INVALHANDLE
     } else {
