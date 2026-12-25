@@ -1905,6 +1905,64 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The start of a sound that Hugo: Wild River streams from its data file
+/// (SFX32DIRX.DLL, 34601830), for a slot of 50h bytes: EDI is the slot's
+/// offset, and [ESI+478h] the slots. The buffer holds two seconds, and a
+/// fill (34601550) writes half a second of it. The game makes the first
+/// two fills before it clears the slot's loop flag (+19h, at 34601C39) and
+/// sets it for a sound that loops.
+///
+/// So those two fills go by the flag of the slot's last sound. After a
+/// looping one, such as the cart's in the mine, a sound shorter than the
+/// second that they write starts again at its end. A fill takes all it
+/// still needs from the sound's start in one read. For a sound shorter
+/// than a quarter of a second, the first fill's goes past the sound's end
+/// and leaves its position (+40h) past its length (+44h). The second fill
+/// then asks the game's heap for the negative rest, gets 0 and copies from
+/// there: a page fault at 346016B9. One shorter than a third of a second
+/// ends the game there too, in the third fill, as it plays. A game left
+/// alone ends so within a minute or two, with a sound of 0.2 s.
+///
+/// The fix clears the flag with the slot's streaming flag (+1Ah), before
+/// the fills. The sound then gets its own flag as before. The room comes
+/// from the load of ECX that follows, whose value EAX already has.
+///
+/// Offsets are RVAs: the DLL loads at 34600000h. SFX32DIRX.DLL of 53248
+/// bytes, from the Finnish CD (Hugo Classic 4), SHA-256
+/// 0d17427a38d442cf434637b895a5543b47f85a7ecd35f520ab14769c842cf3ac.
+const HUGO_STREAM_LOOP: CodePatch = CodePatch {
+    checks: &[
+        // mov eax,[esi+478h] before the streaming flag.
+        Bytes {
+            at: 0x1B31,
+            bytes: &[0x8B, 0x86, 0x78, 0x04, 0x00, 0x00],
+        },
+        // mov eax,[esi+478h] / mov byte [edi+eax+19h],0: the clearing
+        // that comes too late.
+        Bytes {
+            at: 0x1C33,
+            bytes: &[
+                0x8B, 0x86, 0x78, 0x04, 0x00, 0x00, 0xC6, 0x44, 0x07, 0x19, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // mov byte [edi+eax+1Ah],1 / mov ecx,[esi+478h], to
+        // mov word [edi+eax+19h],100h / mov ecx,eax / a two-byte nop.
+        Bytes {
+            at: 0x1B37,
+            bytes: &[
+                0xC6, 0x44, 0x07, 0x1A, 0x01, 0x8B, 0x8E, 0x78, 0x04, 0x00, 0x00,
+            ],
+        },
+        &[
+            0x66, 0xC7, 0x44, 0x07, 0x19, 0x00, 0x01, 0x8B, 0xC8, 0x66, 0x90,
+        ],
+    )],
+    data: &[],
+};
+
 /// The handler that closes InventorLabs' light bulb experiment, in
 /// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
@@ -2349,6 +2407,16 @@ pub const FIXES: &[Fix] = &[
             program: "LEGO1.DLL",
             size: 1_134_080,
             code: &LEGO_ISLAND_READ_TWICE,
+        },
+    },
+    Fix {
+        name: "hugo-stream-loop",
+        game: "Hugo: Wild River",
+        reason: "a short sound after a looping one can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "SFX32DIRX.DLL",
+            size: 53_248,
+            code: &HUGO_STREAM_LOOP,
         },
     },
     Fix {
