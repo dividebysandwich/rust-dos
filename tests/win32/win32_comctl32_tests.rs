@@ -5811,9 +5811,11 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }
 
-/// A clip of 100 ms a frame plays at that pace, and with ACS_TIMER at the
-/// ticks of window timers, a frame every 110 ms, as on Windows 98 SE
-/// (fixtures/probe-window-timers, tmmore.c).
+/// With ACS_TIMER a clip of 100 ms a frame plays at the ticks of window
+/// timers, a frame every 110 ms, as on Windows 98 SE
+/// (fixtures/probe-window-timers, tmmore.c). Without it the clip doesn't
+/// wait for the ticks there either: it takes the 100 ms here, and some 14
+/// ms more in the probe, which doesn't show why.
 #[test]
 fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
     use Arg::*;
