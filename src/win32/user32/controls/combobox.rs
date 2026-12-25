@@ -32,9 +32,10 @@ use super::super::sysparams::{
     self, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
 };
 use super::super::window::{
-    HWND_TOP, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, WS_BORDER, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_CLIENTEDGE,
-    WS_EX_NOPARENTNOTIFY, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_HSCROLL, WS_VISIBLE, WS_VSCROLL,
+    HWND_TOP, SW_HIDE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, WS_BORDER, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED,
+    WS_EX_CLIENTEDGE, WS_EX_NOPARENTNOTIFY, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_HSCROLL,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use super::super::{address_of, bytes_at, make_long, read_words, user, write_words};
 use super::edit::{
@@ -697,6 +698,14 @@ impl Ctx {
             return;
         }
         self.roll_up(cpu, false, true);
+        // With the button held the combo box has the capture, and lets it
+        // go too (fixtures/probe-capture-hidden, `nextwin.c`).
+        if self.c.state & CBF_CAPTURE != 0 {
+            self.c.state &= !CBF_CAPTURE;
+            if user(cpu).input.capture == self.hwnd {
+                self.out.call(cpu, "ReleaseCapture", &[]);
+            }
+        }
         if self.c.kind() == CBS_DROPDOWNLIST {
             self.out.send(cpu, self.c.list, LB_CARETOFF, 0, 0);
         }
@@ -925,7 +934,13 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
         WM_WINDOWPOSCHANGED | WM_SIZE => {
-            if list != 0 && c.c.state & CBF_NORESIZE == 0 {
+            // A hide without another size doesn't lay it out: the open
+            // list stays until the focus goes, and the owner hears that
+            // it closes (fixtures/probe-capture-hidden, `nextwin.c`).
+            let kept = SWP_HIDEWINDOW | SWP_NOSIZE;
+            let hides =
+                msg == WM_WINDOWPOSCHANGED && cpu.bus.guest_read_32(lp + 24) & kept == kept;
+            if list != 0 && !hides && c.c.state & CBF_NORESIZE == 0 {
                 c.size(cpu, msg == WM_SIZE);
             }
             1
