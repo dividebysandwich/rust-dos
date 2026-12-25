@@ -961,11 +961,13 @@ impl Win32 {
 
     /// Make again what a state doesn't keep and the section's code
     /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
-    /// is looked up again when it is next needed. The WebBrowser
-    /// controls' frames of an older state get the keys they have now.
+    /// is looked up again when it is next needed. In an older state, the
+    /// WebBrowser controls' frames get the keys they have now, and the
+    /// windows the paint flags.
     pub fn after_load(&mut self) {
         self.last_words = LastWords::default();
         self.d3d8.after_load();
+        user32::paint::after_load(&mut self.user);
         self.win16.thhook_table = 0;
         for process in &mut self.processes {
             shdocvw::after_load(&mut process.shdocvw.0);

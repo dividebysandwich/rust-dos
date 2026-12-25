@@ -22377,20 +22377,24 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
-/// An erase BeginPaint asked for and the window didn't do stays asked for,
-/// as Diablo's STORM.DLL needs: its menus' controls draw only when fErase
-/// is set, which it gets by taking the class brush away for BeginPaint, and
-/// their animations invalidate without an erase. A window of a class
+/// A window that didn't do its last erase reports fErase from every
+/// BeginPaint, as Diablo's STORM.DLL needs: its menus' controls draw only
+/// when fErase is set, which it gets by taking the class brush away for
+/// BeginPaint, and their animations invalidate without an erase. The
+/// WM_ERASEBKGND isn't sent again: the player control in LEGO Creator:
+/// Knights' Kingdom invalidates its window in it, which would never end.
+/// Windows 98 SE does so (fixtures/probe-erase-again). A window of a class
 /// without a brush, whose WM_ERASEBKGND goes to DefWindowProcA and returns
 /// 0, invalidated with an erase, reports fErase from its first BeginPaint
-/// (bit 0). An erase sent outside BeginPaint, as at a show, isn't kept:
-/// ReactOS keeps only IntBeginPaint's. After InvalidateRect without an
-/// erase the window gets WM_ERASEBKGND again and reports fErase again (bits
-/// 1 and 2). A BeginPaint with nothing to paint doesn't end the erase: the
-/// next one sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5).
-/// Validated with nothing left to paint, it no longer does (bit 3).
+/// (bit 0). After InvalidateRect without an erase it reports fErase again
+/// (bit 1) and gets no WM_ERASEBKGND (bit 2). A BeginPaint with nothing to
+/// paint reports it too (bit 6), and so does the next one (bits 4 and 5),
+/// and one after the window was validated (bit 3). Minimized and
+/// invalidated with an erase, the window has nothing to erase on, and
+/// fErase is 0 (bit 7). ScrollWindowEx with SW_ERASE sends no
+/// WM_ERASEBKGND (bit 8), but the next BeginPaint does (bits 9 and 10).
 #[test]
-fn begin_paint_keeps_an_erase_the_window_did_not_do() {
+fn begin_paint_reports_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
     let names: &[&str] = &[
         "RegisterClassA",
@@ -22400,6 +22404,8 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         "EndPaint",
         "InvalidateRect",
         "ValidateRect",
+        "ShowWindow",
+        "ScrollWindowEx",
     ];
     let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
     let mut d = Data::default();
@@ -22467,35 +22473,54 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         a.mov(dword_ptr(l.at(erases)), 0)?;
         invalidate(a)?;
         paint(a, 1, 1)?;
-        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
         bit_if_equal(a, 2)?;
-        // Nothing to paint: whether this one erases isn't checked.
-        paint(a, 0, 6)?;
-        a.mov(dword_ptr(l.at(erases)), 0)?;
+        paint(a, 1, 6)?;
         invalidate(a)?;
         paint(a, 1, 5)?;
-        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
         bit_if_equal(a, 4)?;
         a.push(0)?;
         a.push(esi)?;
         a.call(f("ValidateRect"))?;
         invalidate(a)?;
-        paint(a, 0, 3)?;
-        a.mov(eax, ebx)?;
+        paint(a, 1, 3)?;
+        const SW_INVALIDATE_ERASE: i32 = 6;
+        for value in [SW_INVALIDATE_ERASE, 0, 0, 0, 0, 10, 0] {
+            a.push(value)?;
+        }
+        a.push(esi)?;
+        a.call(f("ScrollWindowEx"))?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
+        bit_if_equal(a, 8)?;
+        paint(a, 1, 9)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 10)?;
+        a.push(6)?; // SW_MINIMIZE
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("InvalidateRect"))?;
+        paint(a, 0, 7)?;
+        // The first bit that isn't set.
+        a.not(ebx)?;
+        a.bsf(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("keep_erase", exe).0 & 0x3F, 0x3F);
+    assert_eq!(run("keep_erase", exe).0, 11, "the bits 0 to 10 are set");
 }
 
-/// An erase sent outside BeginPaint, as at a show, isn't kept when the
-/// window doesn't do it: ReactOS keeps only the erase IntBeginPaint sends,
-/// and Wine's comctl32 trackbar sequences, recorded on Windows, show a
+/// An erase sent outside BeginPaint, as at a show, counts for fErase as
+/// one of BeginPaint's does (fixtures/probe-erase-again), and isn't sent
+/// again: Wine's comctl32 trackbar sequences, recorded on Windows, show a
 /// trackbar's later BeginPaints without WM_ERASEBKGND. A visible popup of
 /// a class without a brush is erased once at its show (bit 2), and after
 /// its first BeginPaint and an InvalidateRect without an erase, the next
-/// BeginPaint sends no WM_ERASEBKGND (bit 0) and reports fErase 0 (bit 1).
+/// BeginPaint sends no WM_ERASEBKGND (bit 0) and reports fErase 1 (bit 1).
 #[test]
-fn begin_paint_does_not_keep_an_erase_from_a_show() {
+fn begin_paint_reports_an_undone_erase_from_a_show() {
     const WM_ERASEBKGND: i32 = 0x0014;
     let names: &[&str] = &[
         "RegisterClassA",
@@ -22558,7 +22583,7 @@ fn begin_paint_does_not_keep_an_erase_from_a_show() {
         a.push(esi)?;
         a.call(f("InvalidateRect"))?;
         paint(a)?;
-        a.cmp(dword_ptr(l.at(ps + 4)), 0)?;
+        a.cmp(dword_ptr(l.at(ps + 4)), 1)?;
         bit_if_equal(a, 1)?;
         a.cmp(dword_ptr(l.at(erases)), 0)?;
         bit_if_equal(a, 0)?;

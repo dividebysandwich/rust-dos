@@ -1,0 +1,52 @@
+again and again
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  nothing to paint: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+ValidateRect
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+hidden, and shown without a redraw
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+hidden, and shown without a redraw
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  hidden: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+a child, its parent hidden
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,50,40
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,50,40
+covered
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  covered, invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+covered
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  covered, invalidated TRUE: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+minimized
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  minimized: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  invalidated TRUE: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+RDW_ERASENOW, GetUpdateRect and its own WM_ERASEBKGND
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  RDW_ERASENOW, gives 1: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+  GetUpdateRect, gives 0: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+done
