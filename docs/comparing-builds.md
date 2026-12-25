@@ -163,6 +163,9 @@ why.
   draws differently. For such a program,
   `voodoo_readback=exact` gives a Voodoo card's reads the software
   rasterizer's pixels, which costs its drawing.
+- **What differs in every run's saved states:** the last section, `OWNS`,
+  has a code that only the run that saved the state can make
+  (`savestate/owners.rs`). Compare two runs' states without that section.
 - **What asks for a picture costs a read-back:** a screenshot, the
   screen stream, `/api/frame/hash`, and a `wait_frame` for as long as
   it waits. All of them show OpenGL's picture. A frame hash is of the

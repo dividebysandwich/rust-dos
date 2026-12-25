@@ -121,7 +121,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
 
         match section {
             Section::Autoexec => config.autoexec.push(line.to_string()),
-            Section::Unknown => {}
+            Section::Unknown | Section::Almanac => {}
             Section::None => warn("setting outside of a section".to_string()),
             Section::Emulator
             | Section::Drives
@@ -587,9 +587,23 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "guest_mounts" => match value.to_ascii_lowercase().as_str() {
+                            "inside" => config.guest_mounts_anywhere = false,
+                            "anywhere" => config.guest_mounts_anywhere = true,
+                            _ => {
+                                warn(format!("invalid guest_mounts '{value}' (inside or anywhere)"))
+                            }
+                        },
                         "run_lock" => match parse_run_lock(value, base_dir, home) {
                             Ok(setting) => config.run_lock = setting,
                             Err(e) => warn(e),
+                        },
+                        "almanac" => match crate::almanac_note::Setting::parse(value) {
+                            Some(setting) => config.almanac = Some(setting),
+                            None => warn(format!(
+                                "invalid almanac '{}' (ask, apply, off or never)",
+                                value
+                            )),
                         },
                         "almanac_auto" => match parse_bool(value) {
                             Some(on) => config.almanac_auto = Some(on),
@@ -828,6 +842,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             config.game_checked = Some(value.to_string());
                         }
                         "checked" => {}
+                        "parents" => {
+                            let whole = |path| crate::mount::expand_host_path(path, base_dir, home);
+                            let paths = value.split('|').filter(|path| !path.is_empty());
+                            config.game_parents = paths.map(whole).collect();
+                        }
                         "overlay" => match parse_bool(value) {
                             Some(on) => config.game_overlay = on,
                             None => warn(format!("invalid overlay '{}' (true or false)", value)),

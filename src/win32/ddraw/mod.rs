@@ -830,6 +830,10 @@ static VTABLES: &[Vtable] = &[
 /// window of exclusive mode gave up the screen to another program's
 /// (`DirectDraw::deactivated`). An older state's objects have kept it.
 pub const DEACTIVATED_SAVED: u16 = 145;
+/// The W32 section's version that saves the mode a DirectDraw object set
+/// (`DirectDraw::own_mode`). A program loaded from an older state while
+/// its window is away comes back in the desktop's mode.
+pub const OWN_MODE_SAVED: u16 = 240;
 
 /// The vtables' places.
 pub const V_DD1: usize = 0;

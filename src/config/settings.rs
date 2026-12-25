@@ -166,9 +166,9 @@ pub struct Settings {
     /// Ask rust-dos.com at startup whether there is a newer version; never
     /// in a copy shipped with a game, whose settings window leaves it out.
     pub version_check: crate::version_check::Setting,
-    /// Ask almanac.rust-dos.com for a program's settings as it starts from
-    /// the prompt, and play it with them (almanac.rs).
-    pub almanac_auto: bool,
+    /// Whether the start of a game looks it up in almanac.rust-dos.com
+    /// (almanac.rs, almanac_note.rs).
+    pub almanac: crate::almanac_note::Setting,
     /// Rewind with held Alt+F11, and the memory in MB its states may take.
     pub rewind: bool,
     pub rewind_memory: usize,
@@ -287,7 +287,7 @@ impl Default for Settings {
             } else {
                 crate::version_check::Setting::On
             },
-            almanac_auto: false,
+            almanac: crate::almanac_note::Setting::DEFAULT,
             rewind: false,
             rewind_memory: 256,
             rewind_interval_ms: 2000,
@@ -470,7 +470,11 @@ impl Settings {
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
             win32_setup_list: config.win32_setup_list.unwrap_or(default.win32_setup_list),
             version_check: config.version_check.unwrap_or(default.version_check),
-            almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
+            almanac: config
+                .almanac
+                .or((config.almanac_auto == Some(true))
+                    .then_some(crate::almanac_note::Setting::Apply))
+                .unwrap_or(default.almanac),
             rewind: config.rewind.unwrap_or(default.rewind),
             rewind_memory: config.rewind_memory.unwrap_or(default.rewind_memory),
             rewind_interval_ms: config.rewind_interval.unwrap_or(default.rewind_interval_ms),
@@ -777,7 +781,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
         (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
-        (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
+        (Emulator, "almanac", Some(settings.almanac.name().to_string())),
         (Emulator, "rewind", yes_no(settings.rewind)),
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
         (Emulator, "rewind_interval", Some((f64::from(settings.rewind_interval_ms) / 1000.0).to_string())),

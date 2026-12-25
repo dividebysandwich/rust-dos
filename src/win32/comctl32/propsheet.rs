@@ -42,6 +42,7 @@ use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::gdi32::Rect;
 use crate::win32::nls;
+use crate::win32::stubs::ResourceType;
 use crate::win32::user32::message::{
     SC_CLOSE, WM_COMMAND, WM_DESTROY, WM_GETDLGCODE, WM_INITDIALOG, WM_KEYDOWN, WM_NOTIFY,
     WM_SYSCOMMAND,
@@ -748,13 +749,17 @@ fn push32(b: &mut Vec<u8>, v: u32) {
 /// covers all MFC reads, but a layout of their own: at 20,20, with no
 /// caption, and the wizard 46 units high, which COMCTL32 grows to fit
 /// the pages.
-pub(super) fn resources() -> Vec<(u16, u16, u16, Vec<u8>)> {
+pub(super) fn resources() -> Vec<(ResourceType, u16, u16, Vec<u8>)> {
+    const DIALOG: u16 = RT_DIALOG as u16;
     const IDD_PROPSHEET: u16 = 1006;
     const IDD_WIZARD: u16 = 1020;
     const LANG_ENGLISH_US: u16 = 0x0409;
     [(IDD_PROPSHEET, 0), (IDD_WIZARD, PSH_WIZARD)]
         .into_iter()
-        .map(|(id, flags)| (RT_DIALOG as u16, id, LANG_ENGLISH_US, sheet_template(flags)))
+        .map(|(id, flags)| {
+            let kind = ResourceType::Number(DIALOG);
+            (kind, id, LANG_ENGLISH_US, sheet_template(flags))
+        })
         .collect()
 }
 
