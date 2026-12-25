@@ -3888,7 +3888,7 @@ EI.EXE
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer` or `patch`, it needs its extension, as the commands look for that file. |
 | `folder` | The folder that is current while the game runs, a full DOS path (below). `game` says which program to start; `folder` says where the game looks for its files, as a DOS program opens a file by its name alone (`PREH.SQZ`) and DOS looks for that name in the current folder, not in the folder the program is in. Without `folder`, the commands make `game`'s own folder the current one, which is right for most games. With it, they make `folder` the current one and start `game` by its full path from there. Only a game whose program is in one folder and whose files are in another needs it (example below). |
 | `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `installer_args` | What follows the installer on its command line, such as `/S`. |
@@ -3978,7 +3978,10 @@ that is installed already runs at the next start.
 
 - **How rust-dos knows.** It lists the patches it has started in
   `RDPATCH.TXT`, in the folder of the game's program. `EDIT RDPATCH.TXT` at
-  the prompt there shows it and changes it.
+  the prompt there shows it and changes it. rust-dos knows a patch by its
+  `patch` line: a newer patch that you put in the place of the old one,
+  under the same name, doesn't run until you delete the line in
+  `RDPATCH.TXT`, and a `patch` line whose arguments you change runs again.
 - **To run a patch again**, for example one you cancelled by mistake, delete
   its line in `RDPATCH.TXT`. rust-dos can't see whether a patch did its
   work, so it doesn't start one a second time by itself. To run all of them
@@ -3988,11 +3991,13 @@ that is installed already runs at the next start.
   a program that only a patch adds.
 - **If you install the game again** after its program was deleted, its
   patches run again.
-- **If a patch's file is missing**, rust-dos says so and starts the game
-  without it. The patch runs at the first start that finds its file.
+- **If a patch's file is missing or can't be loaded**, rust-dos says so and
+  starts the game without it. The patch runs at the first start that finds
+  and loads its file.
 - **A patch that has to run in the game's folder**, as many for DOS games
-  do, or one that is only files to copy, needs a small batch file beside it.
-  Name that in `patch`. For a game in `C:\GAME`, this `E:\APPLY.BAT` does it:
+  do, one that is only files to copy, or one whose command has a `<`, `>` or
+  `|`, needs a small batch file beside it. Name that in `patch`. For a game
+  in `C:\GAME`, this `E:\APPLY.BAT` does it:
 
   ```
   COPY E:\PATCH.* C:\GAME
@@ -6910,7 +6915,8 @@ as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that folder as its
 `folder`, so the game runs where the lines ran it. The lines before that
 pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program`
 too. Commands that start the game in another way, from a CD's menu program,
-with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
+with `GOTO` and `CHOICE`, with `BOOT`, or with an installer whose arguments
+name files of another folder than its own, stay as they are, and
 `make-config` says so. Commands that test for one program and start another
 on the same drive are a mistake, and `make-config` stops with both paths:
 give the right one with `--game-program`, and with `--game-folder` the

@@ -112,7 +112,9 @@ fn plays_through(cpu: &mut Cpu, drive: &str) {
     let list = read(&mut cpu.bus.disk, LIST).expect(drive);
     assert!(list.starts_with("rust-dos wrote this file."), "{drive}: {list}");
     assert!(
-        list.ends_with("\r\n\r\nD:\\P1.BAT\r\n\"D:\\MY PATCHES\\P 2.BAT\" /S\r\n"),
+        list.ends_with(
+            "\r\n\r\nGAME.BAT: D:\\P1.BAT\r\nGAME.BAT: \"D:\\MY PATCHES\\P 2.BAT\" /S\r\n"
+        ),
         "{drive}: {list}"
     );
     // Then only played.
@@ -122,7 +124,7 @@ fn plays_through(cpu: &mut Cpu, drive: &str) {
     assert_eq!(start(cpu, &more), ["P3", "GAME /G"], "{drive}");
     assert_eq!(start(cpu, &more), ["GAME /G"], "{drive}");
     // One whose line the player deletes from the list runs again.
-    let list = read(&mut cpu.bus.disk, LIST).unwrap().replace("D:\\P1.BAT\r\n", "");
+    let list = read(&mut cpu.bus.disk, LIST).unwrap().replace("GAME.BAT: D:\\P1.BAT\r\n", "");
     cpu.bus
         .disk
         .long_name_call(|disk| disk.write_whole_file(LIST, list.as_bytes(), None))
@@ -178,6 +180,79 @@ fn a_missing_patch_leaves_the_game_to_start() {
     }
     fs::write(base.join("d/LATER.BAT"), "@ECHO LATER>>C:\\RAN.TXT\r\n").unwrap();
     assert_eq!(start(&mut cpu, patches), ["LATER", "GAME /G"]);
+}
+
+/// Two programs in one folder, each started by a configuration of its own
+/// with the same patches: these run once, and a start of the program that
+/// isn't there yet doesn't make them run again.
+#[test]
+fn programs_in_one_folder_share_their_patches() {
+    let base = scratch("shared");
+    fs::create_dir(base.join("c/My Game")).unwrap();
+    let mut cpu = machine(&base);
+    assert_eq!(start(&mut cpu, PATCHES), FIRST);
+    let other = "game=C:\\My Game\\OTHER.BAT\ninstaller=\ninstaller_args=\n";
+    let other = format!("{other}{PATCHES}");
+    assert_eq!(start(&mut cpu, &other), Vec::<String>::new());
+    assert_eq!(start(&mut cpu, PATCHES), ["GAME /G"]);
+    let program = b"@ECHO OTHER %1>>C:\\RAN.TXT\r\n";
+    cpu.bus
+        .disk
+        .long_name_call(|disk| disk.write_whole_file("C:\\MY GAME\\OTHER.BAT", program, None))
+        .unwrap();
+    assert_eq!(start(&mut cpu, &other), ["OTHER /G"]);
+}
+
+/// Two lines that differ in the case of their arguments are two patches,
+/// as the program they start may tell them apart.
+#[test]
+fn arguments_in_another_case_are_another_patch() {
+    let base = scratch("case");
+    fs::create_dir(base.join("c/My Game")).unwrap();
+    let mut cpu = machine(&base);
+    let patches = "patch=D:\\P1.BAT -a\npatch=D:\\P1.BAT -A\n";
+    assert_eq!(start(&mut cpu, patches), ["INSTALL /Q", "P1 -a", "P1 -A", "GAME /G"]);
+    assert_eq!(start(&mut cpu, patches), ["GAME /G"]);
+}
+
+/// A patch that can't be loaded, here one with a header that is longer
+/// than its file, is told of and not noted: a good copy in its place runs.
+#[test]
+fn a_patch_that_cannot_be_loaded_runs_later() {
+    let base = scratch("unloadable");
+    fs::create_dir(base.join("c/My Game")).unwrap();
+    let mut bad = [0u8; 0x40];
+    bad[..2].copy_from_slice(b"MZ");
+    bad[8..10].copy_from_slice(&[0xFF, 0xFF]);
+    fs::write(base.join("d/BAD.EXE"), bad).unwrap();
+    let mut cpu = machine(&base);
+    let patches = "patch=D:\\BAD.EXE\npatch=D:\\P1.BAT\n";
+    assert_eq!(start(&mut cpu, patches), ["INSTALL /Q", "P1", "GAME /G"]);
+    let shown = screen(&cpu);
+    assert!(shown.contains("D:\\BAD.EXE can't be started"), "{shown}");
+    let list = read(&mut cpu.bus.disk, LIST).unwrap();
+    assert!(!list.contains("BAD.EXE") && list.contains("P1.BAT"), "{list}");
+}
+
+/// A disk too full for a longer list keeps the one it had, so that the
+/// patches in it don't run again.
+#[test]
+fn a_full_disk_keeps_its_list() {
+    let base = scratch("full");
+    let image = DiskImage::blank_hard_disk("full.img", 8 << 20, None).unwrap();
+    let mut cpu = machine(&base);
+    cpu.bus.mount_disk_image(2, image, MountOptions::default()).unwrap();
+    cpu.bus.disk.long_name_call(|disk| disk.create_directory("C:\\MY GAME")).unwrap();
+    let first = "patch=D:\\P1.BAT\n";
+    assert_eq!(start(&mut cpu, first), ["INSTALL /Q", "P1", "GAME /G"]);
+    let (sectors, free, bytes, _) = cpu.bus.disk.get_disk_free_space32(3).unwrap();
+    let cluster = (sectors * bytes) as usize;
+    let rest = vec![0; free as usize * cluster];
+    cpu.bus.disk.write_whole_file("C:\\FULL.DAT", &rest, None).unwrap();
+    // The new list takes more clusters than the old one and RAN.TXT had.
+    let more = format!("{first}patch=D:\\P3.BAT {}\n", "x".repeat(4 * cluster));
+    assert_eq!(start(&mut cpu, &more), ["GAME /G"]);
+    assert_eq!(start(&mut cpu, first), ["GAME /G"]);
 }
 
 /// A file of the game's by the list's name stays as it is.

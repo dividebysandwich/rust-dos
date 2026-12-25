@@ -190,8 +190,9 @@ pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<St
 }
 
 /// The installer, its arguments and the patches of the section `lines`,
-/// those that read, whatever else is wrong with it.
-pub(crate) fn setup_of(lines: &[(String, String)]) -> Launch {
+/// whatever else is wrong with it. An error for a `patch=` line that
+/// doesn't read, which the section that takes this one's place would lose.
+pub(crate) fn setup_of(lines: &[(String, String)]) -> Result<Launch, String> {
     let mut launch = Launch::default();
     for (key, value) in lines {
         match key.as_str() {
@@ -199,11 +200,15 @@ pub(crate) fn setup_of(lines: &[(String, String)]) -> Launch {
             "installer_args" => {
                 launch.installer_args = Some(value.clone()).filter(|v| !v.is_empty());
             }
-            "patch" => launch.patches.extend(patch(value).ok()),
+            "patch" if value.is_empty() => {}
+            "patch" => match patch(value) {
+                Ok(patch) => launch.patches.push(patch),
+                Err(e) => return Err(format!("[launch] patch: {}", e)),
+            },
             _ => {}
         }
     }
-    launch
+    Ok(launch)
 }
 
 /// `value` as a DOS path to a file: with its drive and a backslash after
@@ -225,6 +230,10 @@ pub fn dos_path(value: &str) -> Result<String, String> {
 /// `.BAT` that a space or the end of the line follows, and the rest is its
 /// arguments. Quotes around the path say where it ends too, for a folder
 /// named like a program (`"D:\OLD.EXE FILES\PATCH.EXE" /S`).
+///
+/// A redirection or a pipe among the arguments is an error: the command
+/// line takes it for `PATCHONCE`'s own, so the patch would run without it
+/// and be noted without it.
 fn patch(value: &str) -> Result<Patch, String> {
     let value = value.trim();
     let (path, args) = match value.strip_prefix('"') {
@@ -251,6 +260,13 @@ fn patch(value: &str) -> Result<Patch, String> {
         ));
     }
     let args = args.trim();
+    if crate::exec::take_redirections(args).0 != args {
+        return Err(format!(
+            "'{}' has a '<', '>' or '|' in its arguments: put the command in a batch file beside \
+             the patch and name that",
+            value
+        ));
+    }
     Ok(Patch { program, args: (!args.is_empty()).then(|| args.to_string()) })
 }
 
@@ -400,13 +416,12 @@ fn command_name(name: &str) -> String {
     if whole { name.to_string() } else { format!("\"{}\"", name) }
 }
 
-/// The command lines that run the program `path`, a full DOS path, with
-/// `args` from its own folder, as they are typed at the prompt: to its
-/// drive, to its folder, and the program.
-pub(crate) fn from_its_folder(path: &str, args: &str) -> [String; 3] {
+/// How the program `path`, a full DOS path, is started from its own
+/// folder, as typed at the prompt: the lines that go to its drive and to
+/// its folder, and its name.
+pub(crate) fn from_its_folder(path: &str) -> [String; 3] {
     let (drive, folder, name) = split(path);
-    let program = format!("{}{} {}", call(name), command_name(name), args);
-    [drive.to_string(), format!("CD {}", quoted(folder)), program.trim_end().to_string()]
+    [drive.to_string(), format!("CD {}", quoted(folder)), command_name(name)]
 }
 
 /// `split`, for a path that may be empty.
@@ -426,6 +441,16 @@ pub(crate) fn split(path: &str) -> (&str, &str, &str) {
 }
 
 impl Launch {
+    /// Whether this starts what `other` does: the same program in the same
+    /// folder with the same arguments. What sets the game up before, the
+    /// installer and the patches, may differ.
+    pub fn starts_as(&self, other: &Launch) -> bool {
+        self.game == other.game
+            && self.folder == other.folder
+            && self.args == other.args
+            && self.exit == other.exit
+    }
+
     /// Take the patches of `had`, the section this one replaces, and the
     /// installer's arguments if both have the same installer.
     pub fn keep_setup(&mut self, had: &Launch) {
@@ -462,27 +487,33 @@ impl Launch {
                 None => run,
             });
         }
-        let (drive, folder, name) = split(&self.game);
         // The game runs in its own folder, by its name, unless `folder`
         // names another: there, by its full path.
-        let (drive, folder, program) = match self.runs_elsewhere() {
-            Some(other) => {
-                let (drive, folder) = other.split_at(2);
-                (drive, folder, self.game.as_str())
+        let (drive, folder) = match self.runs_elsewhere() {
+            Some(other) => other.split_at(2),
+            None => {
+                let (drive, folder, _) = split(&self.game);
+                (drive, folder)
             }
-            None => (drive, folder, name),
         };
         lines.push(drive.to_string());
         lines.push(format!("CD {}", quoted(&literal(folder))));
-        let program = format!("{}{}", call(name), program_line(program));
-        lines.push(match &self.args {
-            Some(args) => format!("{} {}", program, args),
-            None => program,
-        });
+        lines.push(self.game_command());
         if self.exit {
             lines.push("EXIT".to_string());
         }
         lines
+    }
+
+    /// The line of `commands` that starts the game.
+    pub fn game_command(&self) -> String {
+        let (_, _, name) = split(&self.game);
+        let program = if self.runs_elsewhere().is_some() { &self.game } else { name };
+        let program = format!("{}{}", call(name), program_line(program));
+        match &self.args {
+            Some(args) => format!("{} {}", program, args),
+            None => program,
+        }
     }
 
     /// The folder the game runs in, from `folder`, when it isn't the one
@@ -824,6 +855,7 @@ mod tests {
             (r"D:\My Patches\Patch 1.exe /S", r"D:\MY PATCHES\PATCH 1.EXE", Some("/S")),
             (r"D:\V1.2 UP.BAT C:\GAME", r"D:\V1.2 UP.BAT", Some(r"C:\GAME")),
             (r#""D:\OLD.EXE FILES\P.COM" x"#, r"D:\OLD.EXE FILES\P.COM", Some("x")),
+            (r#"D:\PATCH.EXE "A>B""#, r"D:\PATCH.EXE", Some(r#""A>B""#)),
         ] {
             let expected = Patch { program: program.into(), args: args.map(str::to_string) };
             assert_eq!(patch(value), Ok(expected), "{value}");
@@ -835,6 +867,9 @@ mod tests {
             (r"D:\PATCH.ZIP", "extension"),
             (r#""D:\PATCH.EXE"#, "lacks the quote"),
             (r#""D:\PATCH.EXE"/S"#, "needs a space"),
+            (r"D:\PATCH.EXE <D:\KEYS.TXT", "batch file"),
+            (r"D:\PATCH.EXE /S >NUL", "batch file"),
+            (r"D:\PATCH.EXE /S | MORE", "batch file"),
         ] {
             let (launch, _, errors) =
                 parse(&lines(&[("game", r"C:\GAME\GAME.EXE"), ("patch", value)]));

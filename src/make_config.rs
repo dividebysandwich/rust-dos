@@ -710,8 +710,8 @@ pub enum LaunchFit {
     /// `[launch]` after it would run into.
     OwnCommands,
     /// The launch, with the installer the profile gives it, wouldn't read
-    /// as a `[launch]` (`launch_problem`): why. The profile stays as it
-    /// is.
+    /// as a `[launch]` (`launch_problem`), or a `patch=` line that it
+    /// would keep doesn't: why. The profile stays as it is.
     Unreadable(String),
 }
 
@@ -726,9 +726,9 @@ const FROM_ALMANAC: &str =
 /// `[autoexec]` has nothing that starts a program, and in place of the
 /// lines that only run the installer (`installer_only`), or of a
 /// `[launch]` that `with_launch` wrote, whose installer it takes when
-/// `launch` has none. Another `[launch]` there already, even one with a
-/// mistake, stays, and so do commands that start the game in a way of
-/// their own.
+/// `launch` has none, and whose patches, which the player may have added,
+/// it keeps. Another `[launch]` there already, even one with a mistake,
+/// stays, and so do commands that start the game in a way of their own.
 pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
     put_launch(text, launch, true)
 }
@@ -745,9 +745,13 @@ fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
     let mut launch = launch.clone();
     let fetched = without_fetched_launch(text);
     let text = match &fetched {
-        Some((rest, had)) => {
+        Some(rest) => {
+            let had = match launch_setup(text) {
+                Ok(had) => had,
+                Err(problem) => return LaunchFit::Unreadable(problem),
+            };
             launch.installer = launch.installer.or(had.installer.clone());
-            launch.keep_setup(had);
+            launch.keep_setup(&had);
             rest.as_str()
         }
         None if text
@@ -801,10 +805,9 @@ fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
 }
 
 /// `text` without the `[launch]` that `with_launch` wrote into it, which
-/// holds `FROM_ALMANAC`, and what that section has of the installer and
-/// the patches, which the player may have added to it. None when `text`
-/// has no such section, or has another `[launch]` too.
-fn without_fetched_launch(text: &str) -> Option<(String, Launch)> {
+/// holds `FROM_ALMANAC`. None when `text` has no such section, or has
+/// another `[launch]` too.
+fn without_fetched_launch(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let is_header = |l: &str| l.trim().starts_with('[') && l.trim().ends_with(']');
     let launches: Vec<usize> = (0..lines.len())
@@ -820,21 +823,26 @@ fn without_fetched_launch(text: &str) -> Option<(String, Launch)> {
     if !section.iter().any(|l| l.trim() == FROM_ALMANAC) {
         return None;
     }
-    let had = section
-        .iter()
-        .filter(|l| !l.trim_start().starts_with(['#', ';']))
-        .filter_map(|l| l.split_once('='))
-        .map(|(key, value)| (key.trim().to_ascii_lowercase(), value.trim().to_string()))
-        .collect::<Vec<_>>();
-    let had = launch::setup_of(&had);
     let mut kept = lines[..at].to_vec();
     kept.extend(&lines[end..]);
-    Some((kept.join("\n"), had))
+    Some(kept.join("\n"))
+}
+
+/// What the `[launch]` of `text` has of the installer and the patches, for
+/// the section that takes its place, whatever else is wrong with it. An
+/// error for a `patch=` line that doesn't read (`launch::setup_of`).
+pub fn launch_setup(text: &str) -> Result<Launch, String> {
+    let lines: Vec<(String, String)> = entries(text)
+        .into_iter()
+        .filter(|s| s.section == "launch")
+        .map(|s| (s.key.to_ascii_lowercase(), s.value))
+        .collect();
+    launch::setup_of(&lines)
 }
 
 /// What keeps `launch` from reading back as a `[launch]` section, as
 /// `launch::parse` says it: a program without its extension, given an
-/// installer, whose install test can't find the file. None when it
+/// installer or a patch, whose commands can't find the file. None when it
 /// reads.
 pub fn launch_problem(launch: &Launch) -> Option<String> {
     let lines: Vec<(String, String)> = launch
@@ -985,6 +993,15 @@ fn program_and_args(line: &str) -> (String, &str) {
     }
 }
 
+/// Whether the argument `word` looks like a file named from the current
+/// drive or folder: `ANSWERS.INI` or `\SETUP\A.INI`, and no switch or full
+/// path.
+fn names_from_here(word: &str) -> bool {
+    !word.starts_with(['/', '-'])
+        && word.as_bytes().get(1) != Some(&b':')
+        && word.contains(['.', '\\'])
+}
+
 /// Whether `line` only changes the drive or folder, or the screen: the
 /// lines between an install test and the program, or before the test.
 fn positions(line: &str) -> bool {
@@ -1097,12 +1114,12 @@ fn walk(folder: &str, path: &str) -> String {
 /// <installer>` with the installer's arguments, the changes of drive and
 /// folder to the program (or to the folder it runs in, `[launch]`'s
 /// `folder`), the program (or `CALL` of a batch file) with its arguments,
-/// and maybe `EXIT`. None for lines
-/// that start the game another way: a menu (`GOTO`, `CHOICE`, labels),
-/// `BOOT`, a CD's own menu program run in place of the program the
-/// install test looks for. An error when the program the lines start
-/// isn't the one they test for, on the same drive, which is a mistake in
-/// them.
+/// and maybe `EXIT`. None for lines that start the game another way: a
+/// menu (`GOTO`, `CHOICE`, labels), `BOOT`, a CD's own menu program run in
+/// place of the program the install test looks for, or an installer whose
+/// arguments name files of another folder than its own. An error when the
+/// program the lines start isn't the one they test for, on the same drive,
+/// which is a mistake in them.
 pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     let meaningful: Vec<&String> = lines
         .iter()
@@ -1191,7 +1208,16 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
             if installer.is_empty() || (!run.starts_with('"') && builtin(&installer)) {
                 return Ok(None);
             }
-            tested = Some((place.path(&path), place.path(&installer)));
+            let installer = place.path(&installer);
+            // `[launch]` runs the installer from its own folder, where a
+            // file that its arguments name from another one isn't.
+            let own = installer.rsplit_once('\\').map_or("", |(own, _)| own);
+            if own != place.folder().trim_end_matches('\\')
+                && quoted_words(installer_args).iter().any(|word| names_from_here(word))
+            {
+                return Ok(None);
+            }
+            tested = Some((place.path(&path), installer));
             given = (!installer_args.is_empty()).then(|| installer_args.to_string());
             continue;
         }
@@ -2240,6 +2266,39 @@ mod tests {
             let launch = config.launch.expect("a [launch]");
             assert_eq!(launch.patches.len(), 2, "{text}");
             assert_eq!(launch.installer_args.as_deref(), args, "{text}");
+        }
+    }
+
+    /// A `patch=` line with a mistake isn't lost to a fetch: the profile
+    /// stays as it is, and the fetch says what to mend.
+    #[test]
+    fn a_fetch_leaves_a_patch_that_does_not_read() {
+        let LaunchFit::Added(first) = with_launch("", &ei(None)) else {
+            panic!("no launch");
+        };
+        let text = first.trim_end().to_string() + "\npatch=D:\\P1\n";
+        match with_launch(&text, &ei(None)) {
+            LaunchFit::Unreadable(problem) => assert!(problem.contains("D:\\P1"), "{problem}"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// An installer started from another folder than its own reads its
+    /// files there, which `[launch]`, running it from its own, can't say.
+    #[test]
+    fn an_installer_with_files_of_another_folder_stays_in_autoexec() {
+        for (args, stays) in [
+            ("ANSWERS.INI", true),
+            ("/S \\SETUP\\A.INI", true),
+            ("/S -q C:\\GAME SB16", false),
+        ] {
+            let test = format!("IF NOT EXIST C:\\GAME\\GAME.EXE D:\\SETUP.EXE {args}");
+            let split = |at: &str| {
+                let lines = autoexec(&format!("{at}\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
+                split_autoexec(&lines).unwrap()
+            };
+            assert_eq!(split("C:").is_none(), stays, "{args}");
+            assert!(split("D:").is_some(), "{args}");
         }
     }
 

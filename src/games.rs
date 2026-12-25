@@ -362,10 +362,11 @@ pub fn launch_profile_text(
 
 /// Of the profiles `profiles` (each its id and text, in the games folder
 /// `dir`), the one that starts what the new profile `new` would: the same
-/// `[launch]`, and each of its drives among the profile's, the same
-/// letter, options and folder, however the folder is spelt (`~/`, a
-/// relative path, case where the host ignores it). A setup run again, or
-/// a program added twice, gets that one instead of a second.
+/// program in its `[launch]`, whatever installs and patches it there, and
+/// each of its drives among the profile's, the same letter, options and
+/// folder, however the folder is spelt (`~/`, a relative path, case where
+/// the host ignores it). A setup run again, or a program added twice, gets
+/// that one instead of a second.
 pub fn same_launch<'a>(
     profiles: &'a [(GameEntry, String)],
     new: &str,
@@ -383,7 +384,7 @@ pub fn same_launch<'a>(
         .iter()
         .find(|(_, text)| {
             let have = config::parse(text, dir, home);
-            have.launch.as_ref() == Some(launch)
+            have.launch.as_ref().is_some_and(|have| have.starts_as(launch))
                 && new.drives.iter().all(|d| {
                     have.drives
                         .iter()
@@ -405,6 +406,8 @@ pub struct Prepared {
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
     pub autoexec: Vec<String>,
+    /// The one of them that starts the game, if `[launch]` made them.
+    pub game_command: Option<String>,
     /// The disk images that its BOOT lines name, which it may use too.
     /// Those outside its folder were left out with their lines
     /// (`config::confine`), unless the player allowed them.
@@ -569,6 +572,7 @@ pub fn prepare_with_launcher(
         base: base.clone(),
         settings,
         drives: own.drives,
+        game_command: own.launch.as_ref().map(|launch| launch.game_command()),
         autoexec: own.autoexec,
         achievements: own.game_achievements,
         overlay: own.game_overlay,
@@ -2187,7 +2191,7 @@ pub struct ActiveGame {
     pub programs_before: u64,
     /// The keys it presses once its program has started (`input=`), until
     /// the front end takes them (`take_input`).
-    pub input: Option<Vec<crate::autoinput::Step>>,
+    pub input: Option<GameKeys>,
     /// Its gamepad mapping (`[gamepad]`), which the first pad plays with.
     pub pad: Option<crate::padmap::PadMapping>,
     /// It is a tool of the game's (its setup program, say): when it ends,
@@ -2201,6 +2205,19 @@ pub struct ActiveGame {
     /// What it did with the LAN its profile names (`start_lan`), which its
     /// end undoes (`end_lan`).
     pub lan: Option<GameLan>,
+}
+
+/// The keys a game's profile presses (`input=`), kept until its program has
+/// started.
+#[derive(Clone, Debug)]
+pub struct GameKeys {
+    steps: Vec<crate::autoinput::Step>,
+    /// The command that starts the game, if `[launch]` made it, as the
+    /// batch file has it. The installer and the patches run before it, and
+    /// get no keys.
+    command: Option<String>,
+    /// `Cpu::programs_loaded` when that command was last seen waiting.
+    loaded: u64,
 }
 
 /// What the settings window shows of where a running game's settings come
@@ -2427,16 +2444,32 @@ impl ActiveGame {
 
     /// The keys to press, once the game's program has started.
     pub fn take_input(&mut self, cpu: &Cpu) -> Option<crate::autoinput::AutoInput> {
-        if cpu.programs_loaded > self.programs_before { self.input.take().map(crate::autoinput::AutoInput::new) } else { None }
+        let keys = self.input.as_mut()?;
+        if let Some(command) = &keys.command
+            && cpu.batch.pending_lines().contains(command)
+        {
+            keys.loaded = cpu.programs_loaded;
+        }
+        if cpu.programs_loaded <= self.programs_before.max(keys.loaded) {
+            return None;
+        }
+        self.input.take().map(|keys| crate::autoinput::AutoInput::new(keys.steps))
     }
 
-    /// The keys a profile presses (`Prepared::input`), and what in them
+    /// The keys a profile presses (`Prepared::input`) once the program that
+    /// `command` starts (`Prepared::game_command`) runs, and what in them
     /// couldn't be read.
-    pub fn input_steps(input: Option<&str>) -> (Option<Vec<crate::autoinput::Step>>, Vec<String>) {
+    pub fn game_keys(
+        input: Option<&str>,
+        command: Option<&str>,
+    ) -> (Option<GameKeys>, Vec<String>) {
         match input {
             Some(text) => {
                 let (steps, warnings) = crate::autoinput::parse(text);
-                ((!steps.is_empty()).then_some(steps), warnings)
+                let command = command
+                    .map(|c| crate::dosstr::from_bytes(&crate::dosstr::to_bytes(c)));
+                let keys = GameKeys { steps, command, loaded: 0 };
+                ((!keys.steps.is_empty()).then_some(keys), warnings)
             }
             None => (None, Vec::new()),
         }
@@ -3187,6 +3220,13 @@ mod tests {
             Some("same")
         );
         assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
+        // The player had its installer and a patch added.
+        let set_up = "[launch]\ninstaller=D:\\SETUP.EXE\npatch=D:\\P.EXE\n";
+        let set_up = [profile("set-up", &new.replace("[launch]\n", set_up))];
+        assert_eq!(
+            same_launch(&set_up, new, dir, home).map(|e| e.id.as_str()),
+            Some("set-up")
+        );
     }
 
     /// A profile made for a program a setup installed: `windows=builtin` in
@@ -3984,6 +4024,45 @@ mod tests {
         assert!(install.done(&cpu), "a batch file that only copied has installed it");
         cpu.programs_loaded += 1;
         assert!(game.done(&cpu));
+    }
+
+    /// The installer and the patches of `[launch]` run before the game,
+    /// and the profile's keys are the game's: ESC would cancel a patch,
+    /// which doesn't run a second time.
+    #[test]
+    fn the_keys_wait_for_the_game_after_its_patches() {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.load_shell();
+        let text = "[game]\nname=X\ninput=(ESC)\n[launch]\npatch=D:\\P.EXE\n\
+                    game=C:\\X\\X.EXE\nargs=\u{e9}\n";
+        let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
+        let command = prepared.game_command.as_deref();
+        assert_eq!(command, Some("X.EXE \u{e9}"));
+        let (input, _) = ActiveGame::game_keys(prepared.input.as_deref(), command);
+        let mut game = ActiveGame {
+            id: "x".into(),
+            name: "X".into(),
+            base: Settings::default(),
+            below: Settings::default(),
+            saved: Settings::default(),
+            replaced: Vec::new(),
+            programs_before: cpu.programs_loaded,
+            input,
+            pad: None,
+            choose_after: false,
+            installs: false,
+            saves_lock: None,
+            lan: None,
+        };
+        // The patch runs, with the game's command still to come.
+        cpu.queue_batch_lines([command.unwrap()]);
+        cpu.programs_loaded += 1;
+        assert!(game.take_input(&cpu).is_none(), "the patch");
+        // The command went to the shell, and the game isn't loaded yet.
+        cpu.batch.clear();
+        assert!(game.take_input(&cpu).is_none(), "the prompt");
+        cpu.programs_loaded += 1;
+        assert!(game.take_input(&cpu).is_some(), "the game");
     }
 
     #[test]

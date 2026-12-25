@@ -434,7 +434,8 @@ pub(crate) fn one(
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
-    // The [launch] that --game-program replaces.
+    // What the [launch] that --game-program replaces has of the installer
+    // and the patches.
     let mut replaced = None;
     let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
@@ -464,14 +465,19 @@ pub(crate) fn one(
             )
             .into());
         }
+        // --game-program keeps the patches, also those of a [launch] with a
+        // mistake, such as one that lacks its game=.
+        if has_launch && make.game_program.is_some() {
+            let had = make_config::launch_setup(&text).map_err(|e| {
+                format!("{}: its [launch] can't be read ({}): fix that line", path.display(), e)
+            })?;
+            replaced = Some(had);
+        }
         match (parsed.launch, &make.game_program) {
             // A [launch] there already, as make-config writes it: it, after
             // the [autoexec] lines as they are.
             (Some(launch), None) => from_existing = Some(Ok(Split { setup: lines, launch })),
-            (Some(launch), Some(_)) => {
-                game.setup = lines;
-                replaced = Some(launch);
-            }
+            (Some(_), Some(_)) => game.setup = lines,
             (None, _) => {
                 // Do not turn the old installer into the game's program.
                 // Keep any commands that set the machine up before it.
@@ -568,6 +574,11 @@ pub(crate) fn one(
             };
             if let Some(had) = &replaced {
                 launch.keep_setup(had);
+            }
+            // A program without its extension can't take an installer or
+            // patches, and rust-dos doesn't start with such a [launch].
+            if let Some(problem) = make_config::launch_problem(&launch) {
+                return Err(problem.into());
             }
             (Start::Launch(launch), Outcome::Launch)
         }
