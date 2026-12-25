@@ -1,0 +1,26 @@
+again and again
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  nothing to paint: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+ValidateRect
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+hidden, and shown without a redraw
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+hidden, and shown without a redraw
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated TRUE, gives 0: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  hidden: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+done

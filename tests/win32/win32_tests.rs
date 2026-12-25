@@ -22237,7 +22237,9 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
 /// (bit 0). After InvalidateRect without an erase it reports fErase again
 /// (bit 1) and gets no WM_ERASEBKGND (bit 2). A BeginPaint with nothing to
 /// paint reports it too (bit 6), and so does the next one (bits 4 and 5),
-/// and one after the window was validated (bit 3).
+/// and one after the window was validated (bit 3). Minimized and
+/// invalidated with an erase, the window has nothing to erase on, and
+/// fErase is 0 (bit 7).
 #[test]
 fn begin_paint_reports_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
@@ -22249,6 +22251,7 @@ fn begin_paint_reports_an_erase_the_window_did_not_do() {
         "EndPaint",
         "InvalidateRect",
         "ValidateRect",
+        "ShowWindow",
     ];
     let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
     let mut d = Data::default();
@@ -22328,10 +22331,18 @@ fn begin_paint_reports_an_erase_the_window_did_not_do() {
         a.call(f("ValidateRect"))?;
         invalidate(a)?;
         paint(a, 1, 3)?;
+        a.push(6)?; // SW_MINIMIZE
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("InvalidateRect"))?;
+        paint(a, 0, 7)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("keep_erase", exe).0 & 0x7F, 0x7F);
+    assert_eq!(run("keep_erase", exe).0 & 0xFF, 0xFF);
 }
 
 /// An erase sent outside BeginPaint, as at a show, counts for fErase as

@@ -6,7 +6,7 @@ static HANDLE out;
 static char line[512];
 static HWND hwnd;
 static int answer, in_erase, in_paint, partly, painting, armed;
-static int paints, erases, timers, before_timer;
+static int paints, erases, timers, before_timer, ask_defproc;
 static char first[64];
 
 /* 0 nothing, 1 InvalidateRect(FALSE), 2 InvalidateRect(TRUE) */
@@ -24,7 +24,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         erases++;
         if (painting)
             again(in_erase);
-        return answer;
+        return ask_defproc ? DefWindowProcA(w, m, wp, lp) : answer;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         char t[16];
@@ -123,6 +123,21 @@ static void begin(const char *name, int kept)
         InvalidateRect(hwnd, NULL, TRUE);
         paint("invalidated TRUE");
     }
+}
+
+/* A window that did its first erases. */
+static void done(const char *name)
+{
+    begin(name, 0);
+    answer = 1;
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE, gives 1");
+}
+
+static void then_false(void)
+{
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
 }
 
 /* Shows a window and draws nothing. */
@@ -235,6 +250,185 @@ static void part2(void)
     DestroyWindow(hwnd);
 }
 
+/* One undone erase after the window did the ones before, by who sent it,
+ * and one that is done after an undone one. */
+static void part3(void)
+{
+    RECT part = { 10, 10, 40, 40 };
+    HWND cover;
+    HBRUSH brush;
+    HRGN region;
+    HDC dc;
+    int i, n;
+
+    done("BeginPaint's erase undone");
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE, gives 0");
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("RDW_ERASENOW's erase undone");
+    answer = 0;
+    n = erases;
+    RedrawWindow(hwnd, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW);
+    sent("RDW_ERASENOW", n);
+    paint("then");
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("GetUpdateRect's erase undone");
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    n = erases;
+    GetUpdateRect(hwnd, NULL, TRUE);
+    sent("GetUpdateRect", n);
+    paint("then");
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("GetUpdateRgn's erase undone");
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    region = CreateRectRgn(0, 0, 0, 0);
+    n = erases;
+    GetUpdateRgn(hwnd, region, TRUE);
+    sent("GetUpdateRgn", n);
+    DeleteObject(region);
+    paint("then");
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("ScrollWindowEx's erase undone");
+    answer = 0;
+    n = erases;
+    ScrollWindowEx(hwnd, 0, 10, NULL, NULL, 0, NULL, SW_INVALIDATE | SW_ERASE);
+    sent("ScrollWindowEx", n);
+    paint("then");
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("the program's own WM_ERASEBKGND undone");
+    answer = 0;
+    dc = GetDC(hwnd);
+    SendMessageA(hwnd, WM_ERASEBKGND, (WPARAM)dc, 0);
+    ReleaseDC(hwnd, dc);
+    then_false();
+    DestroyWindow(hwnd);
+
+    begin("the program's own WM_ERASEBKGND done", 1);
+    answer = 1;
+    dc = GetDC(hwnd);
+    SendMessageA(hwnd, WM_ERASEBKGND, (WPARAM)dc, 0);
+    ReleaseDC(hwnd, dc);
+    then_false();
+    DestroyWindow(hwnd);
+
+    begin("RDW_ERASENOW's erase done", 1);
+    answer = 1;
+    n = erases;
+    RedrawWindow(hwnd, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW);
+    sent("RDW_ERASENOW", n);
+    paint("then");
+    DestroyWindow(hwnd);
+
+    begin("the show's erase done", 1);
+    answer = 1;
+    ShowWindow(hwnd, SW_HIDE);
+    n = erases;
+    ShowWindow(hwnd, SW_SHOWNA);
+    sent("the show", n);
+    paint("shown");
+    DestroyWindow(hwnd);
+
+    begin("RDW_VALIDATE | RDW_NOERASE of an update region", 1);
+    InvalidateRect(hwnd, NULL, FALSE);
+    RedrawWindow(hwnd, NULL, 0, RDW_VALIDATE | RDW_NOERASE);
+    then_false();
+    DestroyWindow(hwnd);
+
+    begin("RDW_VALIDATE | RDW_NOERASE of a part of one", 1);
+    InvalidateRect(hwnd, NULL, FALSE);
+    RedrawWindow(hwnd, &part, 0, RDW_VALIDATE | RDW_NOERASE);
+    paint("the rest");
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("RDW_VALIDATE | RDW_NOERASE of an erase that waits");
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    RedrawWindow(hwnd, &part, 0, RDW_VALIDATE | RDW_NOERASE);
+    paint("the rest");
+    then_false();
+    DestroyWindow(hwnd);
+
+    for (i = 0; i < 2; i++) {
+        if (i)
+            begin("covered, its last erase undone", 1);
+        else
+            done("covered, its last erase done");
+        cover = CreateWindowExA(WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 10, 10, 200,
+                                200, 0, 0, 0, 0);
+        answer = 0;
+        InvalidateRect(hwnd, NULL, TRUE);
+        paint("invalidated TRUE");
+        ShowWindow(cover, SW_HIDE);
+        paint("uncovered");
+        then_false();
+        DestroyWindow(cover);
+        DestroyWindow(hwnd);
+    }
+
+    for (i = 0; i < 2; i++) {
+        if (i)
+            begin("minimized, its last erase undone", 1);
+        else
+            done("minimized, its last erase done");
+        answer = 0;
+        ShowWindow(hwnd, SW_MINIMIZE);
+        InvalidateRect(hwnd, NULL, TRUE);
+        paint("invalidated TRUE");
+        answer = 1;
+        ShowWindow(hwnd, SW_RESTORE);
+        paint("restored, would give 1");
+        then_false();
+        DestroyWindow(hwnd);
+    }
+
+    begin("hidden, not painted, and shown without a redraw", 1);
+    ShowWindow(hwnd, SW_HIDE);
+    n = erases;
+    SetWindowPos(hwnd, 0, 0, 0, 0, 0, SHOW_ONLY);
+    sent("the show", n);
+    then_false();
+    DestroyWindow(hwnd);
+
+    done("the same, once erased before");
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE, gives 0");
+    ShowWindow(hwnd, SW_HIDE);
+    n = erases;
+    SetWindowPos(hwnd, 0, 0, 0, 0, 0, SHOW_ONLY);
+    sent("the show", n);
+    then_false();
+    DestroyWindow(hwnd);
+
+    begin("DefWindowProc's erase", 1);
+    ask_defproc = 1;
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("with a class brush");
+    then_false();
+    brush = (HBRUSH)SetClassLongA(hwnd, GCL_HBRBACKGROUND, 0);
+    then_false();
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("without one, invalidated TRUE");
+    SetClassLongA(hwnd, GCL_HBRBACKGROUND, (LONG)brush);
+    then_false();
+    ask_defproc = 0;
+    DestroyWindow(hwnd);
+}
+
 void start(void)
 {
     static WNDCLASSA c;
@@ -253,6 +447,7 @@ void start(void)
             in_paint = 0;
         }
     part2();
+    part3();
     lstrcpyA(line, "done\r\n");
     put();
     CloseHandle(out);

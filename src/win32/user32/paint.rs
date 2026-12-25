@@ -59,14 +59,17 @@ pub const RDW_CLIPPED_CHILDREN: u32 = 0x8000_0000;
 pub const PAINT_ERASE: u32 = 0x01;
 pub const PAINT_FRAME: u32 = 0x02;
 pub const PAINT_INTERNAL: u32 = 0x04;
-/// The window didn't do its last erase: its WM_ERASEBKGND returned 0,
-/// whoever sent it. Every BeginPaint reports that as fErase, also with
-/// nothing to paint, until a WM_ERASEBKGND returns nonzero. Validating the
-/// window or hiding it doesn't end it, and no erase is sent again for it
-/// (fixtures/probe-erase-again on Windows 98 SE). Diablo's STORM.DLL
-/// relies on fErase: it draws a control only when that is set, which it
-/// gets by taking the class brush away for BeginPaint, and the menus'
-/// animations invalidate without an erase.
+/// The window didn't do the last erase that USER asked it for: its
+/// WM_ERASEBKGND returned 0 to BeginPaint, to a show, to RDW_ERASENOW, or to
+/// GetUpdateRect or GetUpdateRgn. Every BeginPaint reports that as fErase,
+/// also with nothing to paint, until such a WM_ERASEBKGND returns nonzero or
+/// one is due that has nothing to erase on. Validating the window doesn't
+/// end it, and hiding it only does for a program made for Windows 3.x. No
+/// erase is sent again for it, and a WM_ERASEBKGND that a program sends
+/// itself doesn't count (fixtures/probe-erase-again on Windows 98 SE).
+/// Diablo's STORM.DLL relies on fErase: it draws a control only when that
+/// is set, which it gets by taking the class brush away for BeginPaint, and
+/// the menus' animations invalidate without an erase.
 pub const PAINT_DELAYED_ERASE: u32 = 0x08;
 /// `PAINT_DELAYED_ERASE` in the states of older versions, from 1.9.5 on, for
 /// an erase that BeginPaint sent (`after_load`).
@@ -879,12 +882,18 @@ fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
 }
 
 /// What a window that is hidden needs painted goes: a window shows
-/// whole. That it didn't do its last erase stays.
-fn clear_updates(state: &mut State, hwnd: u32) {
-    for h in super::window::pre_order(state, hwnd) {
-        if let Some(w) = state.window_mut(h) {
+/// whole. That it didn't do its last erase stays, but for a window of a
+/// program made for Windows 3.x (`erase16.c` of fixtures/probe-erase-again,
+/// marked for 3.0 and for 4.0).
+fn clear_updates(cpu: &mut Cpu, hwnd: u32) {
+    for h in super::window::pre_order(user(cpu), hwnd) {
+        let mut kept = PAINT_BEGUN | PAINT_IN_DISPATCH;
+        if !super::window::thread_expects_win3(cpu, h) {
+            kept |= PAINT_DELAYED_ERASE;
+        }
+        if let Some(w) = user(cpu).window_mut(h) {
             w.update = Region::new();
-            w.paint &= PAINT_DELAYED_ERASE | PAINT_BEGUN | PAINT_IN_DISPATCH;
+            w.paint &= kept;
         }
     }
 }
@@ -1178,11 +1187,11 @@ pub fn moved(
     if now_visible && !user(cpu).desktop {
         ensure_desktop(cpu);
     }
+    if !now_visible {
+        clear_updates(cpu, hwnd);
+    }
     let state = user(cpu);
     let new = state.screen_rect(hwnd);
-    if !now_visible {
-        clear_updates(state, hwnd);
-    }
     // The kept screens of the windows above are stale where it was and
     // where it is, if it moved, showed, hid or changed its place among
     // the windows; its own go when it moves. Its children's moves change
@@ -1680,9 +1689,10 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 // with no client area has nothing to erase, ever.
                 let iconic = w.style & WS_MINIMIZE != 0;
                 let empty = state.screen_client(hwnd).is_empty();
-                let erase = w.paint & PAINT_ERASE != 0 && !empty;
-                if empty && let Some(w) = state.window_mut(hwnd) {
-                    w.paint &= !PAINT_ERASE;
+                let due = w.paint & PAINT_ERASE != 0;
+                let erase = due && !empty;
+                if empty && due && let Some(w) = state.window_mut(hwnd) {
+                    w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE);
                 }
                 if !erase && !keep {
                     return None;
@@ -1721,9 +1731,12 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
-                // Nothing to erase on: done, as if the window had.
+                // Nothing to erase on: a due erase is done, as if the
+                // window had done it. BeginPaint in a window that is
+                // covered or minimized gives fErase 0 then, also after an
+                // undone erase.
                 t.step = STEP_ERASED;
-                return erase_done(cpu, t, 0, keep, true);
+                return erase_done(cpu, t, 1, keep, !due);
             }
             STEP_ERASED => return erase_done(cpu, t, value, keep, false),
             _ => return None,
@@ -1732,7 +1745,7 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
 }
 
 /// The window erased, its WM_ERASEBKGND returning `value`, or `skipped`
-/// when none was sent (`PAINT_DELAYED_ERASE`). None: the erasing is over.
+/// when no erase was due (`PAINT_DELAYED_ERASE`). None: the erasing is over.
 fn erase_done(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool, skipped: bool) -> Option<Next> {
     let hwnd = t.var(V_CUR);
     if !skipped && let Some(w) = user(cpu).window_mut(hwnd) {
@@ -4187,7 +4200,7 @@ mod tests {
     /// A window that didn't do its last erase keeps that flag when it
     /// hides, and so do its children, while what they had to paint goes.
     /// Without it, a window shown again with SWP_NOREDRAW would report
-    /// fErase 0.
+    /// fErase 0, as one of a program made for Windows 3.x does.
     #[test]
     fn a_hidden_window_still_has_not_done_its_erase() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -4211,11 +4224,22 @@ mod tests {
             .new_window(window(WS_VISIBLE | super::super::window::WS_CHILD, top))
             .expect("a window");
         state.window_mut(top).unwrap().children.push(child);
-        clear_updates(state, top);
-        for h in [top, child] {
-            let w = state.window(h).unwrap();
-            assert!(w.update.is_empty());
-            assert_eq!(w.paint, PAINT_DELAYED_ERASE);
+        for (version, kept) in [(0x4_0000, PAINT_DELAYED_ERASE), (0x3_000A, 0)] {
+            cpu.bus.win32.processes = vec![crate::win32::Process {
+                id: 7,
+                subsystem_version: version,
+                ..Default::default()
+            }];
+            for h in [top, child] {
+                let w = user(&mut cpu).window_mut(h).unwrap();
+                (w.pid, w.paint, w.update) = (7, paint, Region::from_rect(all));
+            }
+            clear_updates(&mut cpu, top);
+            for h in [top, child] {
+                let w = user(&mut cpu).window(h).unwrap();
+                assert!(w.update.is_empty());
+                assert_eq!(w.paint, kept);
+            }
         }
     }
 
