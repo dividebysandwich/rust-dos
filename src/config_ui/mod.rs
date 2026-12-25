@@ -16,6 +16,8 @@ mod badge;
 mod disc_game;
 pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
 use disc_game::{DiscRow, DiscView};
+mod installer_game;
+use installer_game::{InstallerField, InstallerView};
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
@@ -411,6 +413,10 @@ pub(super) enum Pick {
     OverlayPath,
     /// The folder with a game's disc images, to make its profile from.
     DiscFolder,
+    /// A game's installer, to make its profile from, and the folder it
+    /// installs into.
+    InstallerFile,
+    InstallFolder,
 }
 
 struct Status {
@@ -470,6 +476,8 @@ enum Target {
     AlmanacRow(usize),
     /// A line of the profile made from a game's disc images.
     DiscRow(DiscRow),
+    /// A control of the profile made from an installer file.
+    InstallerField(InstallerField),
     /// A value of the popup list, and the rest of it.
     PopupRow(usize),
     Popup,
@@ -637,8 +645,10 @@ pub struct ConfigUi {
     almanac: Option<AlmanacView>,
     /// A game's profile being made from its disc images (disc_game.rs).
     disc_game: Option<DiscView>,
-    /// Whether the host makes them (`Host::makes_disc_games`): the Games
-    /// page has a row for it.
+    /// One being made from an installer file (installer_game.rs).
+    installer_game: Option<InstallerView>,
+    /// Whether the host makes both (`Host::makes_disc_games`): the Games
+    /// page has a row for each.
     disc_games: bool,
     /// The sound visualizer while it shows (sound_viz.rs).
     sound_viz: Option<sound_viz::SoundViz>,
@@ -759,6 +769,7 @@ impl ConfigUi {
             phone_catalog: phonebook::Catalog::default(),
             almanac: None,
             disc_game: None,
+            installer_game: None,
             disc_games: false,
             sound_viz: None,
             hotkeys: crate::hotkeys::HotkeySettings::default().table(),
@@ -980,6 +991,7 @@ impl ConfigUi {
         self.phonebook = None;
         self.almanac = None;
         self.disc_game = None;
+        self.installer_game = None;
         self.help = None;
         self.put_away_manual();
         self.manual = None;

@@ -101,6 +101,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("sound", "ultradir"),
     ("sound", "mt32roms"),
     ("sound", "mt32lib"),
+    ("emulator", "guest_mounts"),
     ("sound", "sc55roms"),
     ("printer", "docpath"),
     ("printer", "fontpath"),

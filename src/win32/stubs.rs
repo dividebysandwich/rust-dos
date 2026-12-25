@@ -149,7 +149,13 @@ pub type Init = fn(&mut crate::bus::Bus, &mut super::Process) -> Option<()>;
 pub type Term = fn(&mut crate::bus::Bus, &mut super::Process);
 
 /// A DLL's `resources`: each one's type, name, language and data.
-pub type Resources = fn() -> Vec<(u16, u16, u16, Vec<u8>)>;
+pub type Resources = fn() -> Vec<(ResourceType, u16, u16, Vec<u8>)>;
+
+/// A resource type: Windows' own have numbers, others may have names.
+pub enum ResourceType {
+    Number(u16),
+    Named(&'static str),
+}
 
 /// The built-in DLLs. Append only (see the module's notes).
 pub static DLLS: &[&Dll] = &[
@@ -293,18 +299,33 @@ pub fn reads_clock(id: u32) -> bool {
 /// `screen::api_settles`: a bit for every id, worked out once.
 fn settles(id: u32) -> bool {
     static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
-    let bits = BITS.get_or_init(|| {
-        let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
-        for (d, dll) in DLLS.iter().enumerate() {
-            for (a, api) in dll.apis.iter().enumerate() {
-                if super::screen::api_settles(dll.name, api.name) {
-                    let id = self::id(d, a) as usize;
-                    bits[id >> 6] |= 1 << (id & 63);
-                }
+    has_bit(BITS.get_or_init(|| bits(super::screen::api_settles)), id)
+}
+
+/// Whether the function of the id `id` takes the system's lock
+/// (`ddraw::system_lock::takes`): a bit for every id, worked out once.
+fn takes_system_lock(id: u32) -> bool {
+    static BITS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
+    has_bit(BITS.get_or_init(|| bits(super::ddraw::system_lock::takes)), id)
+}
+
+/// A bit for the id of every built-in DLL's function, on where `pick`
+/// holds for the DLL's name and the function's.
+fn bits(pick: impl Fn(&str, &str) -> bool) -> Vec<u64> {
+    let mut bits = vec![0u64; (DLLS.len() << API_BITS) / 64];
+    for (d, dll) in DLLS.iter().enumerate() {
+        for (a, api) in dll.apis.iter().enumerate() {
+            if pick(dll.name, api.name) {
+                let id = self::id(d, a) as usize;
+                bits[id >> 6] |= 1 << (id & 63);
             }
         }
-        bits
-    });
+    }
+    bits
+}
+
+/// Whether the bit of the id `id` is on in `bits`.
+fn has_bit(bits: &[u64], id: u32) -> bool {
     bits.get(id as usize >> 6)
         .is_some_and(|word| word >> (id & 63) & 1 != 0)
 }
@@ -750,7 +771,10 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
         assert_eq!(at, RM_TEXT2);
     }
     for (kind, name, language, data) in dll.resources.map(|r| r()).unwrap_or_default() {
-        b.resource(kind, name, language, &data);
+        match kind {
+            ResourceType::Number(kind) => b.resource(kind, name, language, &data),
+            ResourceType::Named(kind) => b.named_resource(kind, name, language, &data),
+        };
     }
     b
 }
@@ -771,6 +795,14 @@ pub fn call(cpu: &mut Cpu, id: u32) {
         super::fatal(cpu, &unknown_message(id, module.as_deref()), None);
         return;
     };
+    if super::ddraw::system_lock::held(cpu) && takes_system_lock(id) {
+        if super::ddraw::system_lock::held_by_another(cpu) {
+            super::ddraw::system_lock::wait(cpu);
+            return;
+        }
+        let tid = super::user32::current_tid(cpu);
+        super::ddraw::system_lock::turn_ended(&mut cpu.bus.win32, tid);
+    }
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
     // A game fix waiting for code a copy protection decrypts
