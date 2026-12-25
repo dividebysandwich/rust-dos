@@ -1300,7 +1300,7 @@ fn derived_width(r: &Raster, c: u16) -> i32 {
 }
 
 /// The Latin letter that the Greek or Cyrillic letter `c` looks like.
-fn look_alike(c: u16) -> Option<u16> {
+pub(super) fn look_alike(c: u16) -> Option<u16> {
     const TWINS: [(&str, &str); 4] = [
         ("АВЕЅІЈКМНОРСТХ", "ABESIJKMHOPCTX"),
         ("аеорсухѕіј", "aeopcyxsij"),
@@ -1533,7 +1533,8 @@ fn raster_for_unknown(log: &Log, japanese: bool) -> Option<(usize, u8)> {
         return (size && any && !fixed).then_some((SYSTEM_FACE, ANSI_CHARSET));
     }
     let own_width = |&(fi, charset): &(usize, u8)| {
-        let own = raster_of(fi, charset, CodePage::WESTERN, log.height).map(|(i, _)| RASTERS[i].average);
+        let own = raster_of(fi, charset, CodePage::WESTERN, log.height)
+            .map(|(i, _)| RASTERS[i].average);
         log.width == 0 || own == Some(log.width)
     };
     let terminal = || {
@@ -1957,16 +1958,16 @@ fn sans8_rows(c: u16, body: i32) -> Option<[u64; sans8::HEIGHT]> {
     sans8::glyph(c, body).or_else(|| sans8::glyph(look_alike(c)?, body))
 }
 
-/// The glyph drawn for the byte `b` of the code page `page` in the
-/// raster size `r`, `w` wide, if the size has drawn glyphs and the
-/// character has one: `sans8`'s for MS Sans Serif's 8-point size, and
-/// for System's 16-pixel size `system16`'s where it moves on as far as
-/// `w`. The bar for a character VGASYS.FON lacks is another code page's
-/// too where that font gives the character the bar's width. Its rows are stretched to the key's cell and
-/// width by whole numbers, and made bold as `raster_glyphs` does. A
-/// character stretched past the 60 columns `raster_glyphs` gives a
-/// glyph has none: its ROM glyph squeezed into them keeps all its
-/// strokes, where the drawn one would lose its right side.
+/// The glyph drawn for the byte `b` of the code page `page` in the raster
+/// size `r`, `w` wide, if the size has drawn glyphs and the character has
+/// one: `sans8`'s for MS Sans Serif's 8-point size, and for System's
+/// 16-pixel size `system16`'s where it moves on as far as `w`. The bar for
+/// a character VGASYS.FON lacks is another code page's too where that font
+/// gives the character the bar's width. Its rows are stretched to the key's
+/// cell and width by whole numbers, and made bold as `raster_glyphs` does.
+/// A character stretched past the 60 columns `raster_glyphs` gives a glyph
+/// has none: its ROM glyph squeezed into them keeps all its strokes, where
+/// the drawn one would lose its right side.
 fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Vec<u64>> {
     if b < 0x20 || w - 1 > 60 {
         return None;
@@ -2069,11 +2070,11 @@ fn stretched(
     (out, stride)
 }
 
-/// The glyphs of a raster size (in RASTERS): each byte's ROM glyph, its lit columns
-/// squeezed or stretched to the character's width less the column
-/// between characters, or the glyph `outline_rows` or `drawn_rows` gives.
-/// A bold face's widths have its extra column in them; a font made bold
-/// moves on a column more.
+/// The glyphs of a raster size (in RASTERS): each byte's ROM glyph, its lit
+/// columns squeezed or stretched to the character's width less the column
+/// between characters, or the glyph `outline_rows` or `drawn_rows` gives. A
+/// bold face's widths have its extra column in them; a font made bold moves
+/// on a column more.
 fn raster_glyphs(key: Key, i: usize) -> Glyphs {
     let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
     let r = raster(i, page);
@@ -6935,6 +6936,19 @@ mod tests {
         }
     }
 
+    /// The lit rows of the byte `b`'s glyph, from its first lit column to
+    /// its last.
+    fn picture(f: &Realized, b: u8) -> Vec<String> {
+        let g = f.glyph(b);
+        let lit: Vec<u64> = g.rows.iter().copied().filter(|&r| r != 0).collect();
+        let left = lit.iter().map(|r| r.trailing_zeros()).min().unwrap_or(0);
+        let width = 64 - lit.iter().fold(0, |a, r| a | r).leading_zeros() - left;
+        let on = |r: u64, x: u32| if r >> (x + left) & 1 != 0 { '#' } else { '.' };
+        lit.iter()
+            .map(|&r| (0..width).map(|x| on(r, x)).collect())
+            .collect()
+    }
+
     /// The Cyrillic letters of MS Sans Serif's sizes keep their strokes: te
     /// was a stump three columns wide at 10 and 12 points, and the letters
     /// of the 8-point size had stems of two pixels beside Latin ones of one.
@@ -6943,18 +6957,7 @@ mod tests {
         for height in [-11, -13] {
             let log = Log::of(&logfont(height, 0, 400, 204, 0, "MS Sans Serif"));
             let f = super::realize(&log, &RUSSIAN, height, 0);
-            let rows = |b: u8| {
-                let g = f.glyph(b);
-                let lit: Vec<u64> = g.rows.iter().copied().filter(|&r| r != 0).collect();
-                let left = lit.iter().map(|r| r.trailing_zeros()).min().unwrap_or(0);
-                let width = 64 - lit.iter().fold(0, |a, r| a | r).leading_zeros() - left;
-                lit.iter()
-                    .map(|r| {
-                        let on = |x: &u32| if r >> (x + left) & 1 != 0 { '#' } else { '.' };
-                        (0..width).map(|x| on(&x)).collect::<String>()
-                    })
-                    .collect::<Vec<_>>()
-            };
+            let rows = |b: u8| picture(&f, b);
             // Te is a bar over one stem that isn't at its end.
             let te = rows(0xF2);
             assert!(te[0].len() >= 4 && !te[0].contains('.'), "{height} {te:?}");
@@ -6964,6 +6967,67 @@ mod tests {
             // Pe has two stems of one pixel, and the small a is Latin's.
             assert!(rows(0xEF)[1..].iter().all(|r| r.matches('#').count() == 2));
             assert_eq!(rows(0xE0), rows(b'a'), "{height}");
+        }
+    }
+
+    /// MS Serif's sizes of 10, 11 and 13 pixels and Small Fonts' have the
+    /// letters of the other code pages drawn for them, in their widths less
+    /// a column. They were VGA glyphs squeezed into 3 to 5 columns.
+    #[test]
+    fn small_letters_of_the_other_code_pages_are_drawn() {
+        let on = |charset| System {
+            charset,
+            oem: CodePage::US_OEM,
+        };
+        let faces = [
+            ("MS Serif", &[10, 11, 13][..]),
+            ("Small Fonts", &[8, 10, 11]),
+        ];
+        // The letters that have too few columns for their strokes there.
+        let lacks = |c: char, w: i32| match w - 1 {
+            ..=1 => true,
+            2 => "ЇїяΐϊΪξŠšťľÎîřĪīĶķØø".contains(c),
+            3 => "ыюωψώÆæĐØ".contains(c),
+            4 => "ЖжюΨďÆæ".contains(c),
+            _ => false,
+        };
+        for charset in [
+            nls::RUSSIAN_CHARSET,
+            nls::GREEK_CHARSET,
+            nls::EASTEUROPE_CHARSET,
+            nls::BALTIC_CHARSET,
+        ] {
+            for (face, height) in faces.iter().flat_map(|f| f.1.iter().map(|&h| (f.0, h))) {
+                let log = Log::of(&logfont(height, 0, 400, charset, 0, face));
+                let f = super::realize(&log, &on(charset), height, 0);
+                assert_eq!((f.face.as_ref(), f.height), (face, height));
+                let set = small::set_of(face == "MS Serif", height).unwrap();
+                for b in 0xC0..=0xFF {
+                    let c = f.page.char(b);
+                    let (letter, w) = (char::from_u32(c.into()).unwrap(), f.advance(b));
+                    if !letter.is_alphabetic() || lacks(letter, w) {
+                        continue;
+                    }
+                    let drawn = set.glyph(c, w - 1, height, f.ascent);
+                    assert!(drawn.is_some(), "{face} {height} {letter} {w}");
+                    assert_eq!(drawn, Some(f.glyph(b).rows.clone()), "{letter}");
+                    let all = f.glyph(b).rows.iter().fold(0, |a, r| a | r);
+                    assert!(all != 0 && all >> (w - 1) == 0, "{face} {height} {letter}");
+                }
+            }
+            if charset != nls::RUSSIAN_CHARSET {
+                continue;
+            }
+            for (height, bar) in [(10, "###"), (11, "###"), (13, "#####")] {
+                let log = Log::of(&logfont(height, 0, 400, charset, 0, "MS Serif"));
+                let f = super::realize(&log, &on(charset), height, 0);
+                // Te has its bar, pe two stems, and the small a is Latin's.
+                assert_eq!(picture(&f, 0xF2)[0], bar, "{height}");
+                let pe = picture(&f, 0xEF);
+                let stems = |r: &String| r.starts_with('#') && r.ends_with('#');
+                assert!(pe[1..].iter().all(|r| stems(r) && r.contains('.')), "{pe:?}");
+                assert_eq!(picture(&f, 0xE0), picture(&f, b'a'), "{height}");
+            }
         }
     }
 
