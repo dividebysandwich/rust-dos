@@ -326,6 +326,11 @@ server hands it games, and its size limits.
 * Gamepads work as joysticks once a button is pressed on them. On phones
   and tablets, *Touch* shows a D-pad and buttons, a finger moves the mouse
   like a trackpad, and *Keyboard* shows a PC keyboard.
+* Clicking the page's name, *Rust-DOS* in the bar, opens *Theme*: the
+  default look, or Turbo Vision, the look of DOS programs in text mode,
+  for everything around the DOS screen. The browser remembers it.
+  `?theme=tv` picks it from the page address (see
+  [web/README.md](web/README.md#themes)).
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 

@@ -16,6 +16,7 @@
 // ?emulator.cycles=3000&sound.sbtype=sb2. A .zip archive dropped on the
 // page with a rust-dos.conf restarts the machine with it, as if the
 // address named it with ?zip=, for the rest of the visit (dropped.js).
+// ?theme=tv gives the page the look of Turbo Vision (theme-tv.css).
 // Files from another site get a C: apart from the page's, and they and
 // the commands of a link on another site wait for Start (sources.js).
 //
@@ -448,6 +449,135 @@ function setSound(muted, announce) {
 }
 
 // ---------------------------------------------------------------------
+// The theme
+// ---------------------------------------------------------------------
+
+/// The page's looks by the names ?theme= gives them, each with the style
+/// sheet it adds to style.css. The default adds, and downloads, nothing.
+const THEMES = new Map([['default', null], ['tv', 'theme-tv.css']]);
+const THEME_KEY = 'rust-dos.theme';
+const themeAsked = params.get('theme');
+let theme = 'default';
+
+/// What the player picked in this tab in place of the address's ?theme=,
+/// which a reload (Save and restart is one) would bring back otherwise.
+const themePickKey = `${THEME_KEY}.instead-of.${themeAsked}`;
+
+function themePick() {
+  try {
+    return themeAsked === null ? null : sessionStorage.getItem(themePickKey);
+  } catch {
+    return null;
+  }
+}
+
+/// The theme to show: the tab's pick, else the address's, else the one the
+/// browser remembers. A name the page doesn't know gives the default.
+function themeToShow(pick, asked, kept) {
+  const name = pick ?? asked ?? kept;
+  return THEMES.has(name) ? name : 'default';
+}
+
+function showTheme(name) {
+  if (name === theme) {
+    return;
+  }
+  theme = name;
+  document.getElementById('theme-sheet')?.remove();
+  const sheet = THEMES.get(name);
+  if (sheet) {
+    const link = document.createElement('link');
+    link.id = 'theme-sheet';
+    link.rel = 'stylesheet';
+    link.href = sheet;
+    // The on-screen keyboard's height isn't the stage's, which layout
+    // follows by itself.
+    link.addEventListener('load', () => layout());
+    link.addEventListener('error', () => {
+      if (link.isConnected) {
+        toast(`${sheet} couldn't be loaded, so the page has its default look.`, 'warn');
+        showTheme('default');
+        markTheme();
+      }
+    });
+    document.head.append(link);
+  } else {
+    layout();
+  }
+  orderButtons();
+}
+
+/// Where a theme stacks a dialog's buttons, as theme-tv.css does at this
+/// width, the main one is on top: the buttons then go in the reverse
+/// order, on the page too, so that Tab follows what is seen.
+const stacksButtons = matchMedia('(max-width: 560px)');
+
+function orderButtons() {
+  const stacked = theme !== 'default' && stacksButtons.matches;
+  const focused = document.activeElement;
+  for (const actions of document.querySelectorAll('.dialog-actions')) {
+    if (actions.classList.contains('stacked') !== stacked) {
+      actions.classList.toggle('stacked', stacked);
+      actions.append(...[...actions.children].reverse());
+      // A button that is moved loses the focus.
+      if (actions.contains(focused)) {
+        focused.focus();
+      }
+    }
+  }
+}
+stacksButtons.addEventListener('change', orderButtons);
+
+showTheme(themeToShow(themePick(), themeAsked, remembered(THEME_KEY, 'default')));
+
+/// Mark the theme that shows in the Theme dialog.
+function markTheme() {
+  for (const choice of $('theme-choice').querySelectorAll('input')) {
+    choice.checked = choice.value === theme;
+  }
+}
+
+function openTheme() {
+  markTheme();
+  $('theme-note').textContent = themeAsked === null
+    ? 'This browser remembers the theme.'
+    : "This browser remembers the theme. The page's address asks for one too, with ?theme=, and opens with that one in a new tab.";
+  openDialog($('theme'));
+}
+$('open-theme').addEventListener('click', openTheme);
+$('open-theme-too').addEventListener('click', openTheme);
+$('theme-choice').addEventListener('change', (event) => {
+  const name = event.target.value;
+  remember(THEME_KEY, name);
+  if (themeAsked !== null) {
+    try {
+      sessionStorage.setItem(themePickKey, name);
+    } catch {
+      // The pick then lasts until the page is loaded again.
+    }
+  }
+  showTheme(name);
+});
+
+// The bar's buttons as a menu, which a theme's narrow bar has.
+$('open-menu').addEventListener('click', () => {
+  for (const item of $('menu').querySelectorAll('button')) {
+    item.textContent = $(item.dataset.for).textContent;
+  }
+  openDialog($('menu'));
+});
+$('menu').addEventListener('click', (event) => {
+  const item = event.target.closest('button');
+  // A click beside the menu is one on the dialog itself.
+  if (item || event.target === $('menu')) {
+    $('menu').close();
+  }
+  if (item) {
+    $(item.dataset.for).click();
+  }
+});
+
+// ---------------------------------------------------------------------
 // The screen
 // ---------------------------------------------------------------------
 
@@ -457,11 +587,14 @@ function setSound(muted, announce) {
 function layout() {
   const stage = $('stage');
   const style = getComputedStyle(stage);
-  // The on-screen keyboard takes the bottom of the stage.
-  const keyboard = $('osk').hidden ? 0 : $('osk').offsetHeight + parseFloat(style.rowGap || '0');
+  // The on-screen keyboard takes the bottom of the stage, and so do the
+  // touch controls where a theme has them below the picture, not over it.
+  const below = [$('osk'), $('touch')]
+    .filter((part) => !part.hidden && getComputedStyle(part).gridRowStart !== '1')
+    .reduce((height, part) => height + part.offsetHeight + parseFloat(style.rowGap || '0'), 0);
   const room = {
     width: stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-    height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - keyboard,
+    height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - below,
   };
   const ratios = { '4:3': 4 / 3, '5:4': 5 / 4, '16:10': 16 / 10, '16:9': 16 / 9 };
   const aspect = machine?.aspect() ?? 'none';
@@ -1690,6 +1823,7 @@ function showTouch(shown) {
   $('touch').hidden = !shown;
   $('touch-toggle').setAttribute('aria-pressed', String(shown));
   remember(TOUCH_KEY, shown ? 'on' : 'off');
+  layout();
   if (!shown) {
     setDirections(new Set());
     touchPad.buttons.clear();
@@ -3117,7 +3251,12 @@ function openDialog(dialog) {
 
 // A closed dialog gives the keyboard back to DOS.
 for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.addEventListener('close', () => document.activeElement?.blur());
+  dialog.addEventListener('close', () => {
+    // The menu's Drives has opened its own dialog by now.
+    if (!document.querySelector('dialog[open]')) {
+      document.activeElement?.blur();
+    }
+  });
 }
 
 function openDrives() {
@@ -3497,7 +3636,7 @@ async function restoreGame(plan) {
 
 /// Ask the player: `title`, `text`, and the lines `list`, with `ok` the
 /// button that goes ahead. True if it was clicked.
-function ask(title, text, list, ok, shown = 8) {
+function ask(title, text, list, ok, { shown = 8, loses = false } = {}) {
   const dialog = $('ask');
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
@@ -3506,6 +3645,8 @@ function ask(title, text, list, ok, shown = 8) {
     ...(list.length > shown ? [Object.assign(document.createElement('li'), { textContent: `and ${list.length - shown} more` })] : []),
   );
   $('ask-ok').textContent = ok;
+  // For themes: whether the answer loses files the player has.
+  $('ask-ok').classList.toggle('loses', loses);
   dialog.returnValue = '';
   openDialog(dialog);
   return new Promise((resolve) => {
@@ -3572,7 +3713,7 @@ async function importFromPage(name, bytes) {
     ];
     if (replaced.length) {
       const text = `${name} replaces ${replaced.length === 1 ? 'this file or save state' : `these ${replaced.length} files and save states`} with its own, and what is there now is lost.`;
-      if (!(await ask('Replace files and save states?', text, replaced, 'Replace'))) {
+      if (!(await ask('Replace files and save states?', text, replaced, 'Replace', { loses: true }))) {
         return;
       }
     }
@@ -3585,7 +3726,7 @@ async function importFromPage(name, bytes) {
         contents.elsewhere.length ? "files for a directory that this page doesn't have" : '',
       ].filter(Boolean);
       const text = `${name} adds or changes ${has.join(' and ')}. Import it only if you made it, or trust who did.`;
-      if (!(await ask('Import more than saved games?', text, more, 'Import', 500))) {
+      if (!(await ask('Import more than saved games?', text, more, 'Import', { shown: 500 }))) {
         return;
       }
     }
@@ -3623,7 +3764,7 @@ $('restore-game').addEventListener('click', async () => {
     const text = lines.length
       ? `The files of ${names} that changed are put back as the archive or the server has them${made ? ', the files the game made are deleted' : ''}, and the machine restarts.`
       : `The files of ${names} are as the archive or the server has them. The machine restarts, and copies any that are missing.`;
-    if (await ask('Restore game files?', text, lines, 'Restore and restart')) {
+    if (await ask('Restore game files?', text, lines, 'Restore and restart', { loses: true })) {
       await restoreGame(plan);
     }
   } catch (error) {
