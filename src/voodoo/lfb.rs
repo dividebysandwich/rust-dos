@@ -2,6 +2,10 @@
 //! depth) straight into the frame buffer in the formats lfbMode selects,
 //! with or without the pixel pipeline, and reading them back. From
 //! DOSBox-X's `lfb_w` and `lfb_r` (voodoo_emu.cpp).
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::raster;
 use super::regs::*;

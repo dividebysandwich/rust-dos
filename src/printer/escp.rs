@@ -9,6 +9,9 @@
 //! tab goes to the next stop rather than the last, FS commands that are
 //! ESC ones do what those do, ESC @ leaves the page as it is, and the
 //! dots of every bit image mode have the size of its density.
+//!
+//! DOSBox-X's printer.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 use super::font::{Face, Fonts, Style};
 use super::page::{BLACK, FULL, Page};

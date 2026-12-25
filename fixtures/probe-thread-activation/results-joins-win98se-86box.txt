@@ -1,0 +1,352 @@
+== b in front, B attaches to A
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  B attaches: =1 own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  B detaches: =1 |back
+    front b, A: active none focus none, B: active b focus b
+  B makes b2: b:NCACTIVATE(0) b:ACTIVATE(0) ?:NCACTIVATE(1) ?:ACTIVATE(1) b:KILLFOCUS(?) ?:SETFOCUS(b) |back
+    front b2, A: active none focus none, B: active b2 focus b2
+== own in front, B attaches to A
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active b focus b
+  B attaches: =1 own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  B detaches: =1 |back
+    front b, A: active none focus none, B: active b focus b
+  B makes b2: b:NCACTIVATE(0) b:ACTIVATE(0) ?:NCACTIVATE(1) ?:ACTIVATE(1) b:KILLFOCUS(?) ?:SETFOCUS(b) |back
+    front b2, A: active none focus none, B: active b2 focus b2
+== b in front, A attaches to B
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  A attaches: =1 own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  A detaches: =1 |back
+    front b, A: active none focus none, B: active b focus b
+== own in front, A attaches to B
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active b focus b
+  A attaches: =1 own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  A detaches: =1 |back
+    front b, A: active none focus none, B: active b focus b
+== B has no window, attaches and detaches, then makes one
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B attaches: =1 |back
+    front own, A: active own focus own, B: active own focus own
+  B detaches: =1 |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+== a child of own, destroyed, then an unowned window
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes the child: |back
+    front own, A: active own focus own, B: active own focus own
+  B destroys the child: child:DESTROY(0) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+== a child of own with the focus, destroyed, then an unowned window
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes the child: |back
+    front own, A: active own focus own, B: active own focus own
+  B SetFocus(child): own:KILLFOCUS(child)sent child:SETFOCUS(own) =own |back
+    front own, A: active own focus child, B: active own focus child
+  B destroys the child: child:KILLFOCUS(own) own:SETFOCUS(child)sent child:DESTROY(0) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+== an owned window, destroyed, then an unowned window
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b, owned: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?)sent ?:SETFOCUS(own) |back
+    front b, A: active b focus b, B: active b focus b
+  B destroys b: b:NCACTIVATE(0) b:ACTIVATE(0) b:ACTIVATEAPP(0) b:KILLFOCUS(none) b:DESTROY(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b2: ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) ?:SETFOCUS(none) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(none) |back
+    front b2, A: active none focus none, B: active b2 focus b2
+== a hidden owned window, destroyed, then an unowned window
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b2, hidden and owned: |back
+    front own, A: active own focus own, B: active own focus own
+  B destroys b2: b2:DESTROY(0) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+== a dialog that own owns, ended, then an unowned window
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B DialogBoxIndirectParam: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(box)sent box seen at once own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent own:SETFOCUS(box)sent =7 |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+== b in front, then a hidden window that own owns
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  B makes b2, hidden and owned: |back own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent
+    front b, A: active b focus b, B: active b focus b
+  B destroys b2: b2:DESTROY(0) |back
+    front b, A: active none focus none, B: active b focus b
+== own in front, b behind, then a hidden window that own owns
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active b focus b
+  B makes b2, hidden and owned: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  B destroys b2: b2:DESTROY(0) |back
+    front b, A: active none focus none, B: active b focus b
+== a detach without an attach while an owned window joins the threads
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b2, hidden and owned: |back
+    front own, A: active own focus own, B: active own focus own
+  B detaches: =1 |back
+    front own, A: active own focus own, B: active none focus none
+  B shows b2: b2:ACTIVATEAPP(1) b2:NCACTIVATE(0) b2:ACTIVATE(1) b2:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b2 focus b2
+== a child moves into own with SetParent, and back
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  B makes the child in b: |back
+    front own, A: active own focus own, B: active b focus b
+  B SetParent(child, own): =b |back own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent
+    front b, A: active b focus b, B: active b focus b
+  B SetFocus(child): b:NCACTIVATE(0) b:ACTIVATE(0) b:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent b:KILLFOCUS(own)sent own:SETFOCUS(b)sent own:KILLFOCUS(child)sent child:SETFOCUS(own) =own |back
+    front own, A: active own focus child, B: active own focus child
+  B SetParent(child, b): child:KILLFOCUS(own) own:SETFOCUS(child)sent =own |back
+    front own, A: active own focus own, B: active none focus none
+== a child made in own moves to b with SetParent
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  B makes the child in own: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  B SetParent(child, b): =own |back
+    front b, A: active none focus none, B: active b focus b
+== b gets the owner own with SetWindowLong, and loses it
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  B SetWindowLong(b, own): =none own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  A SetForegroundWindow(own): b:NCACTIVATE(0)sent b:ACTIVATE(0)sent b:ACTIVATEAPP(0)sent own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) b:KILLFOCUS(own)sent own:SETFOCUS(b) |back
+    front own, A: active own focus own, B: active own focus own
+  B SetWindowLong(b, 0): =own |back
+    front own, A: active own focus own, B: active none focus none
+== b, made with the owner own, loses it with SetWindowLong
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b, owned: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?)sent ?:SETFOCUS(own) |back
+    front b, A: active b focus b, B: active b focus b
+  B SetWindowLong(b, 0): =own |back
+    front b, A: active none focus none, B: active b focus b
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) b:NCACTIVATE(0) b:ACTIVATE(0) b:ACTIVATEAPP(0) b:KILLFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B destroys b: b:DESTROY(0) |back
+    front own, A: active own focus own, B: active none focus none
+== the owner goes
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  A makes own2: own:NCACTIVATE(0) own:ACTIVATE(0) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?) ?:SETFOCUS(own) |back
+    front own2, A: active own2 focus own2, B: active none focus none
+  B makes b, owned by own2: own2:NCACTIVATE(0)sent own2:ACTIVATE(0)sent own2:ACTIVATEAPP(0)sent own:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) own2:KILLFOCUS(?)sent ?:SETFOCUS(own2) |back
+    front b, A: active b focus b, B: active b focus b
+  A destroys own2: own2:DESTROY(0) |back
+    front b, A: active b focus b, B: active b focus b
+    b is a window: -2114379516
+== thread B ends with its owned window
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b, owned: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?)sent ?:SETFOCUS(own) |back
+    front b, A: active b focus b, B: active b focus b
+  B ends: |back
+    front ?, A: active none focus none, B: no answer
+== three threads: c, of C, has the owner b, of B, which has own
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b, owned: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?)sent ?:SETFOCUS(own) |back
+    front b, A: active b focus b, B: active b focus b, C: active none focus none
+  C makes c, owned: b:NCACTIVATE(0)sent b:ACTIVATE(0)sent b:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) b:KILLFOCUS(?)sent ?:SETFOCUS(b) |back
+    front c, A: active c focus c, B: active c focus c, C: active c focus c
+  C destroys c: c:NCACTIVATE(0) c:ACTIVATE(0) c:ACTIVATEAPP(0) c:KILLFOCUS(none) c:DESTROY(0) |back b:ACTIVATEAPP(1) b:NCACTIVATE(1) b:ACTIVATE(1) b:SETFOCUS(none)
+    front b, A: active b focus b, B: active b focus b, C: active none focus none
+  B destroys b: b:NCACTIVATE(0) b:ACTIVATE(0) b:ACTIVATEAPP(0) b:KILLFOCUS(none) b:DESTROY(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none, C: active none focus none
+== three threads, joined the other way round
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) ?:SETFOCUS(none) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(none) |back
+    front b, A: active none focus none, B: active b focus b, C: active none focus none
+  C makes c, owned: b:NCACTIVATE(0)sent b:ACTIVATE(0)sent b:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) b:KILLFOCUS(?)sent ?:SETFOCUS(b) |back
+    front c, A: active none focus none, B: active c focus c, C: active c focus c
+  B makes b2, hidden and owned by own: |back
+    front c, A: active c focus c, B: active c focus c, C: active c focus c
+  B destroys b2: b2:DESTROY(0) |back
+    front c, A: active none focus none, B: active c focus c, C: active c focus c
+== A attaches to B and then to C
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) ?:SETFOCUS(none) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(none) |back
+    front b, A: active none focus none, B: active b focus b, C: active none focus none
+  C makes c: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front b, A: active none focus none, B: active b focus b, C: active c focus c
+  A attaches to B: =1 |back
+    front b, A: active b focus b, B: active b focus b, C: active c focus c
+  A attaches to C: =1 b:NCACTIVATE(0)sent b:ACTIVATE(0)sent b:ACTIVATEAPP(0)sent b:KILLFOCUS(none)sent |back
+    front c, A: active c focus c, B: active c focus c, C: active c focus c
+  A detaches from B: =1 |back
+    front c, A: active c focus c, B: active none focus none, C: active c focus c
+  A detaches from C: =1 |back
+    front c, A: active none focus none, B: active none focus none, C: active c focus c
+== A's own2 is activated after b, B attaches to A
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  A makes own2: own:NCACTIVATE(0) own:ACTIVATE(0) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?) ?:SETFOCUS(own) |back
+    front own2, A: active own2 focus own2, B: active b focus b
+  B attaches: =1 own2:NCACTIVATE(0)sent own2:ACTIVATE(0)sent own2:ACTIVATEAPP(0)sent own:ACTIVATEAPP(0)sent own2:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  B detaches: =1 |back
+    front b, A: active none focus none, B: active b focus b
+  A destroys own2: own2:DESTROY(0) |back
+    front b, A: active none focus none, B: active b focus b
+== A's own2 is activated after b, A attaches to B
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  A makes own2: own:NCACTIVATE(0) own:ACTIVATE(0) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?) ?:SETFOCUS(own) |back
+    front own2, A: active own2 focus own2, B: active b focus b
+  A attaches: =1 own2:NCACTIVATE(0)sent own2:ACTIVATE(0)sent own2:ACTIVATEAPP(0)sent own:ACTIVATEAPP(0)sent own2:KILLFOCUS(none)sent |back
+    front b, A: active b focus b, B: active b focus b
+  A detaches: =1 |back
+    front b, A: active none focus none, B: active b focus b
+  A destroys own2: own2:DESTROY(0) |back
+    front b, A: active none focus none, B: active b focus b
+== C, the newer thread, makes c, then B makes b, and B attaches to C
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  C makes c: ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) ?:SETFOCUS(none) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(none) |back
+    front c, A: active none focus none, B: active none focus none, C: active c focus c
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front c, A: active none focus none, B: active b focus b, C: active c focus c
+  B attaches to C: =1 b:NCACTIVATE(0)sent b:ACTIVATE(0)sent b:ACTIVATEAPP(0)sent b:KILLFOCUS(none)sent |back
+    front c, A: active none focus none, B: active c focus c, C: active c focus c
+  B detaches from C: =1 |back
+    front c, A: active none focus none, B: active none focus none, C: active c focus c
+== the same, and C attaches to B
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  C makes c: ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) ?:SETFOCUS(none) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(none) |back
+    front c, A: active none focus none, B: active none focus none, C: active c focus c
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front c, A: active none focus none, B: active b focus b, C: active c focus c
+  C attaches to B: =1 b:NCACTIVATE(0)sent b:ACTIVATE(0)sent b:ACTIVATEAPP(0)sent b:KILLFOCUS(none)sent |back
+    front c, A: active none focus none, B: active c focus c, C: active c focus c
+  C detaches from B: =1 |back
+    front c, A: active none focus none, B: active none focus none, C: active c focus c
+== ShowCursor's count, the threads joined by B's window
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(FALSE): =-1 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(FALSE): =-2 |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b2, hidden and owned: |back
+    front own, A: active own focus own, B: active own focus own
+  B ShowCursor(FALSE): =-3 |back
+    front own, A: active own focus own, B: active own focus own
+  A ShowCursor(FALSE): =-4 |back
+    front own, A: active own focus own, B: active own focus own
+  B destroys b2: b2:DESTROY(0) |back
+    front own, A: active own focus own, B: active none focus none
+  B ShowCursor(FALSE): =-2 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(TRUE): =-2 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(TRUE): =-1 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(TRUE): =0 |back
+    front own, A: active own focus own, B: active none focus none
+== ShowCursor's count, A attached to B
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(TRUE): =1 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(FALSE): =0 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(FALSE): =-1 |back
+    front own, A: active own focus own, B: active none focus none
+  A attaches: =1 |back
+    front own, A: active own focus own, B: active own focus own
+  B ShowCursor(FALSE): =-2 |back
+    front own, A: active own focus own, B: active own focus own
+  A ShowCursor(FALSE): =-3 |back
+    front own, A: active own focus own, B: active own focus own
+  A detaches: =1 |back
+    front own, A: active own focus own, B: active none focus none
+  B ShowCursor(TRUE): =0 |back
+    front own, A: active own focus own, B: active none focus none
+  A ShowCursor(TRUE): =-1 |back
+    front own, A: active own focus own, B: active none focus none
+== A sleeps while B makes an owned window
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b, owned: A:awake own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent ?:ACTIVATEAPP(1) ?:NCACTIVATE(1) ?:ACTIVATE(1) own:KILLFOCUS(?)sent ?:SETFOCUS(own) |late
+    front b, A: active b focus b, B: active b focus b
+    after that:
+    front b, A: active b focus b, B: active b focus b
+== A sleeps while B makes a hidden owned window and shows it
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b2, hidden and owned: |back
+    front own, A: active own focus own, B: active own focus own
+    after that: A:awake
+    front own, A: active own focus own, B: active own focus own
+  B shows b2: A:awake own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent b2:ACTIVATEAPP(1) b2:NCACTIVATE(1) b2:ACTIVATE(1) own:KILLFOCUS(b2)sent b2:SETFOCUS(own) |late
+    front b2, A: active b2 focus b2, B: active b2 focus b2
+    after that:
+    front b2, A: active b2 focus b2, B: active b2 focus b2
+== A sleeps while B shows a message box that own owns
+  A SetForegroundWindow(own): own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active none focus none
+  B MessageBox: A:awake own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(button)sent box seen late own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent own:SETFOCUS(box)sent =1 |late
+    front own, A: active own focus own, B: active none focus none
+    after that:
+    front own, A: active own focus own, B: active none focus none
+== A sleeps while B, which has b, makes a hidden owned window
+  A SetForegroundWindow(own): |back
+    front own, A: active own focus own, B: active none focus none
+  B makes b: ?:ACTIVATEAPP(1) ?:NCACTIVATE(0) ?:ACTIVATE(1) ?:SETFOCUS(none) |back
+    front own, A: active own focus own, B: active b focus b
+  B makes b2, hidden and owned: |back
+    front b, A: active b focus b, B: active b focus b
+    after that: A:awake own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(none)sent
+    front b, A: active b focus b, B: active b focus b
+done

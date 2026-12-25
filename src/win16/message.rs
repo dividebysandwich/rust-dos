@@ -794,8 +794,9 @@ fn to32(
             (msg, sx(lo(lp)), sx(hi(lp)))
         }
         EM_SETSEL if msg16 != msg => {
-            // Win32's EM_SETSEL scrolls the caret into view whatever
-            // wParam is, so Windows 3.1's "don't scroll" isn't kept.
+            // The edit control scrolls the caret into view for a 16-bit
+            // program whatever wParam is, so Windows 3.1's "don't scroll"
+            // isn't kept.
             let pos = |v: u32| if v == 0xFFFF { u32::MAX } else { v };
             data.push(FIX_NONE);
             (msg, pos(lo(lp)), pos(hi(lp)))

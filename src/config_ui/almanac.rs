@@ -326,6 +326,8 @@ impl ConfigUi {
         };
         let usable = recommendation.usable();
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
+        // For F2 to save them, also those the program started with.
+        host.settings_chosen(&almanac::keys_of(&usable));
         // The memory these settings give, so the next change made by hand
         // doesn't report the recommendation's CPU's default as its own.
         self.memory_mb = self.settings.memory_mb();

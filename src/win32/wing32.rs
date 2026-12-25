@@ -105,30 +105,67 @@ fn create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// WinGGetDIBPointer(bitmap, info): the address of a WinG bitmap's bits,
-/// with its BITMAPINFOHEADER copied to `info` when that isn't null; 0
-/// for a handle that isn't a DIB section.
+/// or 0 for a bitmap that isn't a DIB section. `info`, unless it is
+/// null, gets the header (`info_header`) and 4 bytes of 0, one colour,
+/// as on Windows 98 SE (fixtures/probe-win16-wing-palette). There a
+/// deleted bitmap, a null handle or a palette gives the pointer and the
+/// header of an earlier call; here they give 0, a choice made so that no
+/// program gets the address of memory that is gone.
 fn get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, info) = (args[0], args[1]);
-    gdi32::init(cpu);
-    let Some(dib) = gdi32::gdi(cpu).bitmap(handle).and_then(|b| b.dib.clone()) else {
-        return Some(0);
-    };
     if info != 0 {
-        let header = &dib.header[..dib.header.len().min(BITMAPINFOHEADER_SIZE as usize)];
-        for (i, &byte) in header.iter().enumerate() {
+        let header = info_header(cpu, handle);
+        for (i, byte) in header.into_iter().chain([0; 4]).enumerate() {
             cpu.bus.guest_write_8(info + i as u32, byte);
         }
         if cpu.bus.guest_faulted() {
             return None;
         }
     }
-    Some(dib.bits)
+    let dib = gdi32::gdi(cpu).bitmap(handle).and_then(|b| b.dib.as_ref());
+    Some(dib.map_or(0, |dib| dib.bits))
 }
 
-/// WinGCreateHalftonePalette(): a palette of the halftone colours,
-/// GDI's.
+/// What WinGGetDIBPointer, WING32's and the 16-bit WING's, writes as the
+/// BITMAPINFOHEADER of the bitmap `handle`: all 0 for one that isn't a
+/// DIB section.
+pub(crate) fn info_header(cpu: &mut Cpu, handle: u32) -> [u8; BITMAPINFOHEADER_SIZE as usize] {
+    let mut header = [0; BITMAPINFOHEADER_SIZE as usize];
+    gdi32::init(cpu);
+    if let Some(dib) = gdi32::gdi(cpu).bitmap(handle).and_then(|b| b.dib.as_ref()) {
+        let n = dib.header.len().min(header.len());
+        header[..n].copy_from_slice(&dib.header[..n]);
+    }
+    header
+}
+
+/// The address and the size of the bits of the DIB section `handle`.
+pub(crate) fn dib_section_bits(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    gdi32::init(cpu);
+    let bitmap = gdi32::gdi(cpu).bitmap(handle)?;
+    let dib = bitmap.dib.as_ref()?;
+    Some((dib.bits, bitmap.stride * bitmap.height as u32))
+}
+
+/// WinGCreateHalftonePalette(): a new palette of WinG's halftone colours
+/// (`palette::wing_halftone_colors`).
 fn create_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    palette::create_halftone_palette(cpu, &[0])
+    let colors = palette::wing_halftone_colors();
+    Some(palette::add_halftone(cpu, &colors, 10..246))
+}
+
+/// The 16-bit WING's. On a display that is no palette device the static
+/// colours at its ends are PC_NOCOLLAPSE too, where WING32's aren't
+/// (Windows 98 SE at 16 bits a pixel, and WING32's at 24 too,
+/// fixtures/probe-win16-wing-palette).
+pub(crate) fn create_halftone_palette16(cpu: &mut Cpu) -> u32 {
+    let colors = palette::wing_halftone_colors();
+    let flagged = if palette::palette_device(cpu) {
+        10..246
+    } else {
+        0..256
+    };
+    palette::add_halftone(cpu, &colors, flagged)
 }
 
 /// WinGCreateHalftoneBrush(hdc, color, dither): a brush of `color`. WinG
@@ -169,7 +206,45 @@ fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::APIS;
+    use super::*;
+
+    const INFO: u32 = 0x5000;
+
+    /// WinGGetDIBPointer writes the header and one colour of 0, also for
+    /// a bitmap that has no bits to point at, as on Windows 98 SE
+    /// (fixtures/probe-win16-wing-palette).
+    #[test]
+    fn get_dib_pointer_writes_the_header() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.processes.push(Default::default());
+        crate::win32::process(&mut cpu).tib = 0x2000;
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let header: [u32; 10] = [40, 37, -5i32 as u32, 0x0008_0001, 0, 0, 0, 0, 0, 0];
+        for (i, v) in header.into_iter().enumerate() {
+            cpu.bus.guest_write_32(INFO + 4 * i as u32, v);
+        }
+        let dc = create_dc(&mut cpu, &[]).unwrap();
+        let wing = create_bitmap(&mut cpu, &[dc, INFO, 0]).unwrap();
+        let mono = bitmap::create_bitmap(&mut cpu, &[37, 5, 1, 1, 0]).unwrap();
+        let mut got = |handle: u32| {
+            for i in 0..12 {
+                cpu.bus.guest_write_32(INFO + 4 * i, 0x5555_5555);
+            }
+            let bits = get_dib_pointer(&mut cpu, &[handle, INFO]).unwrap();
+            let words: Vec<u32> = (0..12)
+                .map(|i| cpu.bus.guest_read_32(INFO + 4 * i))
+                .collect();
+            (bits != 0, words)
+        };
+        let mut want = header.to_vec();
+        want[5] = 200; // biSizeImage
+        want[8] = 256; // biClrUsed
+        want.extend([0, 0x5555_5555]);
+        assert_eq!(got(wing), (true, want));
+        let mut nothing = vec![0; 11];
+        nothing.push(0x5555_5555);
+        assert_eq!(got(mono), (false, nothing));
+    }
 
     /// WinG's WING32.DLL numbers its exports 1 to 10 by the alphabetical
     /// order of their names, and a program that imports one by ordinal

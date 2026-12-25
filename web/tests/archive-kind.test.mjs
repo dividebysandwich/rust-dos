@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-import { archiveKind, kindNotice } from '../www/zip.js';
+import { archiveKind, kindNotice, zipNames } from '../www/zip.js';
 
 const bytes = (...values) => new Uint8Array(values);
 const padded = (head, length) => {
@@ -48,6 +48,7 @@ function archiveFilesWith(globals) {
   return vm.runInNewContext(`${source.slice(start, end)}\narchiveFiles`, {
     archiveKind,
     kindNotice,
+    zipNames,
     console: { info() {} },
     performance,
     setTimeout,
@@ -78,6 +79,17 @@ test('what neither reader takes is not a zip or 7z archive', async () => {
     toast: () => {},
   });
   await assert.rejects(archiveFiles('game.zip', padded([0x4d, 0x5a], 64)), /not a zip or 7z archive/);
+});
+
+test('why a zip with other bytes in front is refused is told', async () => {
+  const archiveFiles = archiveFilesWith({
+    zipNames: () => ['BIG.DAT'],
+    unzip: async () => {
+      throw new Error('its files take too much');
+    },
+    toast: () => {},
+  });
+  await assert.rejects(archiveFiles('game.exe', padded([0x4d, 0x5a], 64)), /its files take too much/);
 });
 
 test('a 7z is unpacked even in a tab that draws no frames', { timeout: 2000 }, async () => {
