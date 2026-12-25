@@ -79,9 +79,9 @@ impl Voodoo {
         let mask = *self.fbi.mask;
         let (first, last) = (addr & !3, addr.wrapping_add(len - 1) & !3);
         if !self.banshee_memory_quiet() {
-            self.gpu_sync(first & mask, (first & mask) + 4);
+            self.gpu_sync_read(first & mask, (first & mask) + 4);
             if last != first {
-                self.gpu_sync(last & mask, (last & mask) + 4);
+                self.gpu_sync_read(last & mask, (last & mask) + 4);
             }
         }
         let value = blit2d::read(&self.fbi.ram, addr, len, mask);

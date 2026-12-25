@@ -1232,7 +1232,7 @@ impl Voodoo {
     /// renderer (`gpu_behind`), only the rows there are read back.
     pub(crate) fn catch_up_in(&self, range: Option<(u32, u32)>) {
         match range {
-            Some((start, end)) => self.gpu_catch_up_hot(start, end),
+            Some((start, end)) => self.gpu_catch_up_read(start, end),
             None => self.gpu_catch_up(),
         }
         self.catch_up_workers();

@@ -177,6 +177,18 @@ pub struct Gpu {
     batches: u64,
 }
 
+/// What needs rows of the 3D buffers back from the GPU
+/// (`Voodoo::gpu_catch_up_rows`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    /// A read by the program.
+    Read,
+    /// Its writes, and what the card's 2D engine reads and writes.
+    Other,
+    /// The emulator itself.
+    Host,
+}
+
 /// The program's waits for the GPU to give back rows of the colour
 /// buffers, in the frame it draws (`Voodoo::gpu_wait`), and how long the
 /// buffers stay with software when there are too many of them.
@@ -218,9 +230,11 @@ const MANY_READS: u32 = 3;
 /// back: two bands of tiles.
 const FEW_ROWS: u32 = 64;
 
-/// Frames after a read of a whole buffer that go to the GPU in batches.
-/// The next such read starts them again.
-const WHOLE_FRAMES: u32 = 30;
+/// Frames that go to the GPU in batches once a program read a whole
+/// buffer, the one it read included. In the first half of them, the first
+/// read of a buffer brings back all of it. In the second half its reads
+/// are counted again, and a frame it still reads whole starts them anew.
+pub(crate) const WHOLE_FRAMES: u32 = 30;
 
 /// The jobs of a batch (`Voodoo::gpu_batch`): MechWarrior 3's frames in a
 /// fight have about 1500.
@@ -805,7 +819,13 @@ impl Voodoo {
     /// anything there is behind or not.
     pub(crate) fn gpu_catch_up_hot(&self, start: u32, end: u32) {
         self.gpu.borrow_mut().tracker.touch(start, end);
-        self.gpu_catch_up_rows(Some((start, end)), true);
+        self.gpu_catch_up_rows(Some((start, end)), Access::Other);
+    }
+
+    /// `gpu_catch_up_hot` for a read by the program.
+    pub(crate) fn gpu_catch_up_read(&self, start: u32, end: u32) {
+        self.gpu.borrow_mut().tracker.touch(start, end);
+        self.gpu_catch_up_rows(Some((start, end)), Access::Read);
     }
 
     /// The same for the rows of the buffers that bytes `start..end` of
@@ -817,7 +837,7 @@ impl Voodoo {
     /// the memory first, and the rows read back go over them, not the
     /// other way round.
     pub(crate) fn gpu_catch_up_in(&self, range: Option<(u32, u32)>) {
-        self.gpu_catch_up_rows(range, false);
+        self.gpu_catch_up_rows(range, Access::Host);
     }
 
     /// What the program's read or write of bytes `start..end`, some of
@@ -840,14 +860,20 @@ impl Voodoo {
     /// cockpit in. That leaves the frames to the GPU too, but the emulated
     /// CPU would stand still while the GPU gets the frame, draws it and
     /// sends it back. So the next frames go to the GPU in batches as the
-    /// program builds them (`gpu_batch`), as the workers would get them.
+    /// program builds them (`gpu_batch`), as the workers would get them,
+    /// and the first read of one brings back the whole buffer, for one
+    /// trip to the GPU a frame (`WHOLE_FRAMES`).
     ///
     /// What the program reads stays hot, which would leave its frames to
     /// software for good after two waits in one of them. So the colour
     /// buffers go back to the GPU on trial (`Waits::cool`). The auxiliary
     /// buffer turns hot at the first wait and stays so while it is read,
     /// and the colour buffers the program reads stay hot with it.
-    fn gpu_wait(&self, start: u32, end: u32) -> ((u32, u32), bool) {
+    ///
+    /// Only the program's reads leave whole frames to the GPU. A program
+    /// that writes or blits as much into each frame turns the buffer hot,
+    /// and its next frames don't wait at all.
+    fn gpu_wait(&self, start: u32, end: u32, access: Access) -> ((u32, u32), bool) {
         let asked = (start, end);
         let Some(key) = self.mirror_layout() else {
             return (asked, true);
@@ -876,17 +902,21 @@ impl Voodoo {
         let more = !waits.drawn && waits.buffer == Some(at);
         waits.reads = if more { waits.reads + 1 } else { 1 };
         waits.rows += bottom - top;
-        let many = waits.reads >= MANY_READS || waits.rows > FEW_ROWS;
+        let counted = waits.reads >= MANY_READS || waits.rows > FEW_ROWS;
+        // Only counted reads start `whole` again: a program that goes over
+        // to a few rows a frame gets those alone after a while.
+        let read = access == Access::Read;
+        let many = counted || read && waits.whole > WHOLE_FRAMES / 2;
         waits.buffer = Some(at);
         let drawn = std::mem::take(&mut waits.drawn);
         let again = std::mem::replace(&mut waits.waited, true) && drawn;
         // Every job that tests depth in hot rows is drawn here, over the
         // colours of the jobs before it.
         let depth = gpu.tracker.aux_hot(&key);
-        let often = again || depth || waits.flushed > 0;
+        let often = again || depth || waits.flushed > 0 || counted && !read;
         if often {
             waits.turn_hot();
-        } else if many {
+        } else if counted {
             waits.whole = WHOLE_FRAMES;
         }
         let hot = often || gpu.tracker.hot_in(first, last);
@@ -896,17 +926,18 @@ impl Voodoo {
         (asked, hot)
     }
 
-    /// `gpu_catch_up_in`, for the program if `program` (`gpu_wait`).
-    fn gpu_catch_up_rows(&self, range: Option<(u32, u32)>, program: bool) {
+    /// `gpu_catch_up_in`, for `access`: the program's count as waits
+    /// (`gpu_wait`).
+    fn gpu_catch_up_rows(&self, range: Option<(u32, u32)>, access: Access) {
         if !self.gpu_behind.get() {
             return;
         }
         let (range, hot) = match range {
-            Some((start, end)) if program => {
+            Some((start, end)) if access != Access::Host => {
                 if !self.gpu.borrow().tracker.buffers_in(start, end) {
                     return;
                 }
-                let (rows, hot) = self.gpu_wait(start, end);
+                let (rows, hot) = self.gpu_wait(start, end, access);
                 (Some(rows), hot)
             }
             _ => (range, false),
@@ -1407,6 +1438,14 @@ impl Voodoo {
         self.gpu_sync_cooling(start, end);
     }
 
+    /// `gpu_sync` for a read by the program: one that reads its frames
+    /// whole leaves them to the GPU all the same (`gpu_wait`).
+    #[inline]
+    pub(crate) fn gpu_sync_read(&self, start: u32, end: u32) {
+        self.gpu.borrow_mut().tracker.touch(start, end);
+        self.gpu_sync_rows(start, end, Access::Read);
+    }
+
     /// `gpu_sync` without keeping the hot bytes there hot: what only the
     /// GPU has is read back as there, and what was hot already cools
     /// at the end of the period unless the program reads it. For a 2D
@@ -1415,7 +1454,13 @@ impl Voodoo {
     /// buffers again (`mirror_sync`).
     #[inline]
     pub(crate) fn gpu_sync_cooling(&self, start: u32, end: u32) {
-        self.gpu_sync_buffers(start, end);
+        self.gpu_sync_rows(start, end, Access::Other);
+    }
+
+    /// What `gpu_sync` reads back, for `access`.
+    #[inline]
+    fn gpu_sync_rows(&self, start: u32, end: u32, access: Access) {
+        self.gpu_sync_buffers(start, end, access);
         if self.gpu.borrow().tracker.any_gpu() {
             self.read_back(start, end, true);
         }
@@ -1424,9 +1469,9 @@ impl Voodoo {
     /// The rows of the 3D buffers within bytes `start..end` that are
     /// behind the renderer, read back (`gpu_sync`).
     #[inline]
-    fn gpu_sync_buffers(&self, start: u32, end: u32) {
+    fn gpu_sync_buffers(&self, start: u32, end: u32, access: Access) {
         if self.gpu_behind.get() && self.gpu.borrow().tracker.buffers_in(start, end) {
-            self.gpu_catch_up_rows(Some((start, end)), true);
+            self.gpu_catch_up_rows(Some((start, end)), access);
         }
     }
 
@@ -1526,14 +1571,28 @@ impl Voodoo {
         let end = u64::from(start) + u64::from(rows - 1) * u64::from(pitch) + u64::from(len);
         let end = end.min(self.fbi.ram.bytes() as u64) as u32;
         if start < end {
-            self.gpu_sync_buffers(start, end);
+            self.gpu_sync_buffers(start, end, Access::Other);
         }
+    }
+
+    /// `len` bytes from byte `addr` on (which wrap at the memory's end)
+    /// are about to be read here for the program (`gpu_sync_read`).
+    #[inline]
+    pub(crate) fn gpu_sync_bytes_read(&self, addr: u32, len: usize) {
+        self.gpu_sync_run(addr, len, Self::gpu_sync_read);
     }
 
     /// `len` bytes from byte `addr` on (which wrap at the memory's end)
     /// are about to be read or written here (`gpu_sync`).
     #[inline]
     pub(crate) fn gpu_sync_bytes(&self, addr: u32, len: usize) {
+        self.gpu_sync_run(addr, len, Self::gpu_sync);
+    }
+
+    /// `sync` for `len` bytes from byte `addr` on, which wrap at the
+    /// memory's end, if anything there can be newer on the GPU or hot.
+    #[inline]
+    fn gpu_sync_run(&self, addr: u32, len: usize, sync: impl Fn(&Self, u32, u32)) {
         let quiet = {
             let tracker = &self.gpu.borrow().tracker;
             !tracker.any_gpu() && !tracker.any_hot()
@@ -1544,9 +1603,9 @@ impl Voodoo {
         let start = addr & *self.fbi.mask;
         let end = start as u64 + len as u64;
         if end > *self.fbi.mask as u64 + 1 {
-            self.gpu_sync(0, self.fbi.ram.bytes() as u32);
+            sync(self, 0, self.fbi.ram.bytes() as u32);
         } else {
-            self.gpu_sync(start, end as u32);
+            sync(self, start, end as u32);
         }
     }
 

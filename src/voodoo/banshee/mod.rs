@@ -810,7 +810,7 @@ impl Voodoo {
                 self.catch_up_workers();
             }
             let at = addr & *self.fbi.mask;
-            self.gpu_sync(at, at + 4);
+            self.gpu_sync_read(at, at + 4);
             return blit2d::read(&self.fbi.ram, addr, 4, *self.fbi.mask);
         }
         match offset & 0x1F0_0000 {
@@ -897,7 +897,7 @@ impl Voodoo {
             self.read_waits.set(self.read_waits.get() + 1);
             self.catch_up_workers();
         }
-        self.gpu_sync_bytes(addr, data.len());
+        self.gpu_sync_bytes_read(addr, data.len());
         let mask = *self.fbi.mask;
         let start = (addr & mask) as usize;
         if start + data.len() <= self.fbi.ram.bytes() {
@@ -1065,7 +1065,7 @@ impl Voodoo {
     /// first, as for a program's read: the drawing queued before is done,
     /// and what only the GPU has there is read back, so that a buffer of
     /// the 3D engine's with more than a few rows blitted from it a frame
-    /// is drawn in software, as one the program reads is (`gpu_wait`). A
+    /// is drawn in software, as one the program writes is (`gpu_wait`). A
     /// command whose bytes can't be bounded reads back all of the memory
     /// without it turning hot: the engine reads little of it, and every
     /// 3D buffer hot would send all the drawing to software for a second.
