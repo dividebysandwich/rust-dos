@@ -8,8 +8,9 @@
 #include <d3d.h>
 #include "../probe-d3drm-scene/guard.h"
 
-static struct { GUID *guid; char *text, *name; void *hal, *hel; GUID was; char first[16]; } seen[16];
-static int count;
+static struct { GUID *guid; char *text, *name; void *hal, *hel; GUID was; char first[40], said[90]; } seen[32], old[8];
+/* From `start` on are those of the last list. */
+static int count, start;
 
 /* The module or the kind of memory that holds an address. */
 static const char *holder(void *p) {
@@ -28,11 +29,12 @@ static const char *holder(void *p) {
   return (char *)p > (char *)&m - 0x10000 && (char *)p < (char *)&m + 0x10000 ? "stack" : "memory";
 }
 static void keep(GUID *g, char *text, char *name, void *hal, void *hel) {
-  if (count >= 16) return;
+  if (count >= 32) return;
   seen[count].guid = g; seen[count].text = text; seen[count].name = name;
   seen[count].hal = hal; seen[count].hel = hel;
   if (g) seen[count].was = *g;
-  if (name) lstrcpynA(seen[count].first, name, 16);
+  if (name) lstrcpynA(seen[count].first, name, 40);
+  if (text) lstrcpynA(seen[count].said, text, 90);
   ++count;
 }
 static HRESULT CALLBACK device(GUID *g, char *text, char *name, D3DDEVICEDESC *hal, D3DDEVICEDESC *hel, void *c) {
@@ -54,14 +56,19 @@ static void after(const char *when) {
   int i, k;
   line(" %s", when);
   for (i = 0; i < count; ++i) {
-    int same = -1;
-    for (k = 0; k < i; ++k)
-      if (seen[k].guid && seen[k].guid == seen[i].guid) same = k;
-    line("  %d guid in %s, as %d; text in %s, name in %s, hal in %s, hel in %s", i, holder(seen[i].guid), same,
-         holder(seen[i].text), holder(seen[i].name), holder(seen[i].hal), holder(seen[i].hel));
+    /* The one before with the same pointer. */
+    int guid = -1, text = -1, name = -1;
+    for (k = 0; k < i; ++k) {
+      if (seen[k].guid && seen[k].guid == seen[i].guid) guid = k;
+      if (seen[k].text == seen[i].text) text = k;
+      if (seen[k].name == seen[i].name) name = k;
+    }
+    line("  %d guid in %s, as %d; text in %s, as %d; name in %s, as %d; hal in %s, hel in %s", i, holder(seen[i].guid),
+         guid, holder(seen[i].text), text, holder(seen[i].name), name, holder(seen[i].hal), holder(seen[i].hel));
     TRY("   guid", line("   guid %08lx still %d", seen[i].guid ? seen[i].guid->Data1 : 0,
         seen[i].guid ? !memcmp(seen[i].guid, &seen[i].was, 16) : -1));
-    TRY("   name", line("   name still %d", seen[i].name ? !strncmp(seen[i].name, seen[i].first, 15) : -1));
+    TRY("   name", line("   name still %d", seen[i].name ? !strncmp(seen[i].name, seen[i].first, 39) : -1));
+    TRY("   text", line("   text still %d", seen[i].text ? !strncmp(seen[i].text, seen[i].said, 89) : -1));
   }
 }
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
@@ -70,32 +77,41 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HMODULE dll = LoadLibraryA("ddraw");
   static const IID *const iid[] = {&IID_IDirect3D, &IID_IDirect3D2, &IID_IDirect3D3};
   IDirectDraw *dd = NULL;
-  GUID *before[16];
-  int v, i;
+  int v, i, n;
   (void)a; (void)b; (void)c; (void)d;
   guard_start("C:\\ENUMPTR.TXT");
   make = (void *)GetProcAddress(dll, "DirectDrawCreate");
   list = (void *)GetProcAddress(dll, "DirectDrawEnumerateA");
   line("screens=%08lx", list(screen, NULL));
   after("after the list");
+  count = 0;
   line("create=%08lx", make(NULL, &dd, NULL));
   for (v = 0; v < 3; ++v) {
     IUnknown *d3d = NULL;
     HRESULT hr = IDirectDraw_QueryInterface(dd, iid[v], (void **)&d3d);
     line("IDirect3D%d=%08lx", v + 1, hr);
     if (hr) continue;
-    count = 0;
+    start = count;
     line(" list=%08lx", list_devices(d3d, v));
     after("after the list");
-    for (i = 0; i < count; ++i) before[i] = seen[i].guid;
-    count = 0;
+    /* A second list, whose pointers aren't kept. */
+    n = count - start;
+    for (i = 0; i < n && i < 8; ++i) old[i] = seen[start + i];
+    count = start;
     list_devices(d3d, v);
-    for (i = 0; i < count; ++i) line(" again %d in the same place=%d", i, before[i] == seen[i].guid);
+    for (i = 0; i < n && i < 8; ++i)
+      line(" again %d in the same place: guid %d, text %d, name %d", i, old[i].guid == seen[start + i].guid,
+           old[i].text == seen[start + i].text, old[i].name == seen[start + i].name);
     IUnknown_Release(d3d);
     after("after its release");
   }
   IDirectDraw_Release(dd);
   after("after DirectDraw's release");
+  line("free=%d, D3DIM is there=%d", FreeLibrary(dll), GetModuleHandleA("d3dim") != NULL);
+  after("after the DLL is freed");
+  dll = LoadLibraryA("ddraw");
+  line("DDRAW again=%d, D3DIM is there=%d", dll != NULL, GetModuleHandleA("d3dim") != NULL);
+  after("after it is loaded again");
   line("done");
   ExitProcess(0);
 }
