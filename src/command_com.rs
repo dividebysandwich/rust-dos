@@ -364,7 +364,9 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
 fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {
     let base = psp as u32 * 16;
     let bus = &mut cpu.bus;
-    let mut name = crate::dosstr::to_bytes(path);
+    // As INT 21h reads a name (`read_asciiz_string`), or it doesn't find a
+    // disk image's name with a letter beyond ASCII (#5348).
+    let mut name = path.as_bytes().to_vec();
     name.truncate(127);
     name.push(0);
     bus.guest_write_bytes(base + PATH as u32, &name);

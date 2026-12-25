@@ -3,6 +3,8 @@
 //! variables put in, programs they start run before the next line, and
 //! chaining, CALL, labels and Ctrl+C behave as in DOS.
 
+use crate::fatimage;
+
 use rust_dos::cpu::Cpu;
 use rust_dos::exec::{self, NoHook, StopReason};
 use rust_dos::shell::{self, ShellWait};
@@ -1169,6 +1171,34 @@ fn a_batch_file_started_with_a_redirection_makes_its_output_file() {
     assert_eq!(fs::read(dir.join("BATOUT.TXT")).unwrap(), b"");
     let screen = screen(&cpu);
     assert!(screen.contains("from the batch"), "{}", screen);
+}
+
+/// A secondary COMMAND.COM starts a program from a disk image's folder with
+/// a letter beyond ASCII in its name, and one with such a name of its own,
+/// as Windows 98 SE's does (fixtures/probe-dos-command-line).
+#[test]
+fn command_c_starts_programs_with_a_letter_beyond_ascii_in_their_path() {
+    let dir = scratch("command_c_beyond_ascii", &[]);
+    let hi = prints(b"hi$");
+    let files: [(&str, &[u8]); 2] = [("CAF_.COM", &hi), ("_T\\CHILD.COM", &hi)];
+    let mut bytes = fatimage::image(fatimage::FLOPPY_1440, None, &[], &files);
+    for (name, letter) in [(b"CAF_    COM", 3), (b"_T         ", 0)] {
+        let at = bytes.windows(11).position(|entry| entry == name).unwrap();
+        bytes[at + letter] = 0x90;
+    }
+    let image = fatimage::write(&fatimage::scratch("command_c_beyond_ascii"), "a.img", &bytes);
+    let mut cpu = machine(&dir);
+    cpu.bus.mount_drive(0, &image, MountOptions::default(), true).unwrap();
+    cpu.queue_batch_lines([
+        "@A:",
+        "@COMMAND /C CAF\u{90} >C:\\NAME.TXT",
+        "@CD \u{90}T",
+        "@COMMAND /C CHILD >C:\\FOLDER.TXT",
+    ]);
+    run_batch_files(&mut cpu);
+    for out in ["NAME.TXT", "FOLDER.TXT"] {
+        assert_eq!(fs::read(dir.join(out)).unwrap(), b"hi", "{out}: {}", screen(&cpu));
+    }
 }
 
 /// A .COM program that copies up to 20 bytes of standard input to standard

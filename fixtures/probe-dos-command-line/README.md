@@ -92,7 +92,8 @@ the path in 8.3 names, from COMMAND.COM and from EXEC.
 - In a host folder, the 8.3 names are ASCII only (`CAF~1.EXE`), so the
   lines with such characters in a name start nothing there. On a disk
   image COMMAND.COM starts `CAFÉ.EXE` and `ÉT\CHILD.EXE`. It doesn't find
-  `Café.exe`, and EXEC finds none of these names (#5348).
+  `Café.exe`, and EXEC finds none of these names. The path after a DOS
+  program's environment has such characters in UTF-8 (#5348).
 - A Win32 program gets characters beyond ASCII, in its 8.3 path and in its
   arguments, as DOS has them, in the OEM code page (#5346).
 - A COMMAND.COM without a command doesn't read its lines from a file that
