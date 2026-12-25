@@ -51,6 +51,20 @@
  *   Z as z, with the setup's window in place of the third program's;
  *   i and j as r, with SetFocus (i) or SetActiveWindow (j) for the third
  *     window.
+ * More inputs:
+ *   d and i: a dialog (d) or a message box (i) that the setup's window owns
+ *     ends by a key, in place of the first window, and then as s;
+ *   A as h, with SetWindowPos(SWP_HIDEWINDOW); P as s, with a click in the
+ *     thread's other window, "back", before the setup's click;
+ *   W as s, with 16 seconds before the second window;
+ *   I as R, with a click in the setup's window after the box;
+ *   y as e, with the click as in s, and then the thread's input joined with
+ *     the first thread's; z the same, and parted again.
+ * More steps:
+ *   2 and 3 as w, where the setup calls SetWindowPos(SWP_SHOWWINDOW) (2), or
+ *     raises a window that shows already (3); the third window as with y;
+ *   6 as r and B, and then the setup calls SetActiveWindow for its other
+ *     window.
  * The cases nd0 and kd0 have dialogs instead: DialogBox ends, and
  * CreateDialog's WM_INITDIALOG gives a button the focus and returns FALSE,
  * as MFC's CDialog::DoModal does. */
@@ -126,6 +140,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             WS_POPUP | WS_VISIBLE, 400, 60, 150, 200, NULL, NULL, wc.hInstance, NULL);
     if (msg == WM_APP + 3)
         return SetForegroundWindow((HWND)wp);
+    if (msg == WM_APP + 4)
+        return SetWindowPos((HWND)wp, HWND_TOP, 0, 0, 0, 0,
+            SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE);
+    if (msg == WM_APP + 5)
+        return SetActiveWindow((HWND)wp) != NULL;
     if (msg == WM_APP + 2)
         return DestroyWindow((HWND)wp);
     return DefWindowProcA(w, msg, wp, lp);
@@ -211,6 +230,7 @@ static void dialogs(const char *name)
 }
 
 static volatile LONG gone, leave;
+static DWORD main_thread;
 
 /* The second thread of G, H, J and L, with the first window. */
 static DWORD WINAPI holder(void *name)
@@ -231,6 +251,19 @@ static DWORD WINAPI end_box(void *unused)
     Sleep(500);
     key(VK_RETURN);
     return 0;
+}
+
+/* A dialog or a message box of the setup's window. */
+static void of_setup(const char *name, HWND setup)
+{
+    DWORD id;
+    if (name[0] == 'd') {
+        DialogBoxIndirectParamA(wc.hInstance, &dialog.t, setup, (DLGPROC)first, 1);
+        one = NULL;
+    } else {
+        CreateThread(NULL, 0, end_box, NULL, 0, &id);
+        MessageBoxA(setup, "box", "box", MB_OK);
+    }
 }
 
 static void box(const char *name)
@@ -261,7 +294,7 @@ static void program(const char *name)
     if (step == 'o' || step == 'q')
         owner = CreateWindowExA(0, wc.lpszClassName, "owner", WS_OVERLAPPEDWINDOW,
             0, 0, 100, 100, NULL, NULL, wc.hInstance, NULL);
-    else if (has("prFGVDBij", step))
+    else if (has("prFGVDBij6", step))
         owner = setup;
     else if (step == 'O')
         owner = CreateWindowExA(0, wc.lpszClassName, "owner", WS_OVERLAPPEDWINDOW,
@@ -274,12 +307,22 @@ static void program(const char *name)
     }
     if (has("GHJL", in))
         thread = CreateThread(NULL, 0, holder, (void *)name, 0, &tid);
-    else if (in == 'Q' || in == 'R')
+    else if (in == 'Q' || in == 'R' || in == 'I')
         box(name);
+    else if (in == 'd' || in == 'i')
+        of_setup(name, setup);
     else if (!has("xXY", in))
         one = CreateWindowExA(0, wc.lpszClassName, "one",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             100, 100, 200, 200, NULL, NULL, wc.hInstance, NULL);
+    if (in == 'P') {
+        /* Beside the setup's window and behind it, which gets the foreground
+         * next. */
+        back = CreateWindowExA(0, wc.lpszClassName, "back", WS_POPUP,
+            602, 20, 36, 200, NULL, NULL, wc.hInstance, NULL);
+        SetWindowPos(back, setup, 0, 0, 0, 0,
+            SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
     pump(200, 0);
     record(name, "first");
     if (in == 'k' || in == 'K') {
@@ -313,6 +356,9 @@ static void program(const char *name)
         ShowWindow(one, SW_MINIMIZE);
     if (in == 'h')
         ShowWindow(one, SW_HIDE);
+    else if (in == 'A')
+        SetWindowPos(one, NULL, 0, 0, 0, 0,
+            SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
     else if (in == 'm')
         ShowWindow(one, SW_MINIMIZE);
     else if (one && !thread && in != 'Q')
@@ -324,7 +370,13 @@ static void program(const char *name)
         pump(300, 0);
         record(name, "after a click in back");
     }
-    if (has("shxutmKNXYGHJL", in)) {
+    if (in == 'P') {
+        pump(200, 0);
+        click(620, 100);
+        pump(300, 0);
+        record(name, "after a click in back");
+    }
+    if (has("shxutmKNXYGHJLdiAPWIyz", in)) {
         int at_third = in == 't' || in == 'Y';
         pump(200, 0);
         click(at_third ? 620 : 550, 380);
@@ -333,13 +385,20 @@ static void program(const char *name)
     }
     if (name[2] == '1')
         pump(500, 0);
+    if (in == 'W')
+        pump(16000, 0);
+    if (in == 'y' || in == 'z')
+        line(AttachThreadInput(GetCurrentThreadId(), main_thread, TRUE) ? "joined"
+                                                                        : "not joined");
+    if (in == 'z')
+        AttachThreadInput(GetCurrentThreadId(), main_thread, FALSE);
     if (in == 'J' || in == 'L')
         line(AttachThreadInput(tid, GetCurrentThreadId(), TRUE) ? "joined" : "not joined");
     if (in == 'L')
         AttachThreadInput(tid, GetCurrentThreadId(), FALSE);
     if (step == 'D')
         EnableWindow(setup, FALSE);
-    if (step == 'B')
+    if (step == 'B' || step == '6')
         other = (HWND)SendMessageA(setup, WM_APP + 1, 0, 0);
     if (step == 'z' || step == 'Z') {
         line(SetForegroundWindow(step == 'z' ? third : setup) ? "yes" : "no");
@@ -361,7 +420,12 @@ static void program(const char *name)
     record(name, "made");
     if (step == 'w' || step == 'y')
         SendMessageA(setup, WM_APP, (WPARAM)two, 0);
-    else if (step == 'H') {
+    else if (step == '2')
+        SendMessageA(setup, WM_APP + 4, (WPARAM)two, 0);
+    else if (step == '3') {
+        ShowWindow(two, SW_SHOWNA);
+        SendMessageA(setup, WM_APP + 4, (WPARAM)two, 0);
+    } else if (step == 'H') {
         ShowWindow(two, SW_SHOWNA);
         line(SendMessageA(setup, WM_APP + 3, (WPARAM)two, 0) ? "yes" : "no");
     } else if (step == 'S')
@@ -378,6 +442,11 @@ static void program(const char *name)
     record(name, "shown");
     pump(300, 0);
     record(name, "later");
+    if (step == '6') {
+        line(SendMessageA(setup, WM_APP + 5, (WPARAM)other, 0) ? "yes" : "no");
+        pump(300, 0);
+        record(name, "the setup's other activated");
+    }
     if (step == 'D')
         EnableWindow(setup, TRUE);
     if (other)
@@ -390,7 +459,7 @@ static void program(const char *name)
         two = CreateWindowExA(0, wc.lpszClassName, "three",
             WS_OVERLAPPEDWINDOW | (step == 'v' ? WS_VISIBLE : 0),
             100, 100, 200, 200, NULL, NULL, wc.hInstance, NULL);
-        if (has("fyiH", step))
+        if (has("fyiH23", step))
             SetFocus(two);
         else if (step == 'a' || step == 'j')
             SetActiveWindow(two);
@@ -419,6 +488,7 @@ static void threads(const char *name)
     back = CreateWindowExA(0, wc.lpszClassName, "back", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         80, 80, 240, 240, NULL, NULL, wc.hInstance, NULL);
     pump(200, 0);
+    main_thread = GetCurrentThreadId();
     t = CreateThread(NULL, 0, second_thread, (void *)name, 0, &id);
     while (WaitForSingleObject(t, 0) == WAIT_TIMEOUT)
         pump(20, 0);
@@ -445,7 +515,7 @@ static void run(const char *name)
     while (WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT)
         pump(50, 0);
     pump(300, 0);
-    if (has("shbxumKNXGHJL", name[0]) && input == before)
+    if (has("shbxumKNXGHJLdiAPWIyz", name[0]) && input == before)
         line("the setup got no click");
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
@@ -475,7 +545,8 @@ void start(void)
 {
     static const char inputs[] = "nkshbxutm", steps[] = "fagsvoqprw";
     static const char more[] = "uiujKfKaKgKsKvNfXyXHEfEsFfFsGfGsHfHsJfLfQfQsRfRs"
-        "xFxGxVxDxBxOYTYfsSsMsUbSbMbUsZ";
+        "xFxGxVxDxBxOYTYfsSsMsUbSbMbUsZ"
+        "dfdsifisAfAsPfPsWfWsIfIsyfyszfzsuHYrYFX2X3s6x6";
     const char *p = GetCommandLineA();
     const char *arg = NULL;
     int i, s, w;
@@ -497,7 +568,7 @@ void start(void)
         ExitProcess(0);
     }
     if (arg) {
-        if (has("eEF", *arg))
+        if (has("eEFyz", *arg))
             threads(arg);
         else
             program(arg);

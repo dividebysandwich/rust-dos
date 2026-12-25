@@ -2078,9 +2078,13 @@ fn may_take_foreground(cpu: &Cpu) -> bool {
 /// with SetForegroundWindow, which ShowWindow and WS_VISIBLE go through
 /// too: it may bring any window there, or the program in front owns this
 /// one or another of the thread's, whoever started the running program
-/// (`owned_beside_front`, `joined_to_front`).
+/// (`owned_beside_front`, `joined_to_front`), or the thread owns the window
+/// in front (`owns_the_front`).
 fn may_bring_own_in_front(cpu: &Cpu, hwnd: u32) -> bool {
-    may_take_foreground(cpu) || owned_beside_front(cpu, hwnd) || joined_to_front(cpu)
+    may_take_foreground(cpu)
+        || owned_beside_front(cpu, hwnd)
+        || joined_to_front(cpu)
+        || owns_the_front(cpu)
 }
 
 /// The window `hwnd`, which was in front, of the queue `queue`, goes: its
@@ -2800,6 +2804,7 @@ fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
         || input.closed_front.contains(&current_own_queue(cpu))
         || owned_beside_front(cpu, hwnd)
         || joined_to_front(cpu)
+        || owns_the_front(cpu)
     {
         F_FOREGROUND
     } else {
@@ -2823,13 +2828,34 @@ fn owned_beside_front(cpu: &Cpu, hwnd: u32) -> bool {
     if foreground == 0 || foreground == queue || [foreground, queue].contains(&WIN16_QUEUE) {
         return false;
     }
+    owned_by_queue(state, hwnd, foreground)
+}
+
+/// Whether the running thread owns the window in front, of another program:
+/// on Windows 98 SE the two share an input queue, so the thread's own
+/// windows come in front when it activates them (cases `s60` and `x60` of
+/// fixtures/probe-second-window).
+fn owns_the_front(cpu: &Cpu) -> bool {
+    let state = &cpu.bus.win32.user;
+    let foreground = state.input.foreground;
+    let queue = current_queue(cpu);
+    foreground != 0
+        && foreground != queue
+        && ![foreground, queue].contains(&WIN16_QUEUE)
+        && queue_pid(cpu, foreground) != super::current_pid(cpu)
+        && owned_by_queue(state, state.foreground_window(), queue)
+}
+
+/// Whether a window of the queue `queue` owns `hwnd`'s top-level window, or
+/// an owner of that one and so on.
+fn owned_by_queue(state: &State, hwnd: u32, queue: u32) -> bool {
     let owner = |h: u32| state.window(h).map_or(0, |w| w.owner);
     // More steps than there are windows would be a loop.
     let limit = state.top_levels().len();
     std::iter::successors(Some(owner(state.top_level(hwnd))), |&h| Some(owner(h)))
         .take(limit)
         .take_while(|&h| h != 0)
-        .any(|h| state.window_queue(h) == foreground)
+        .any(|h| state.window_queue(h) == queue)
 }
 
 /// Whether the program in front, another than the running one, owns a
@@ -6489,6 +6515,35 @@ mod tests {
         assert!(!state.input.use_closed_front(11));
     }
 
+    /// Which window that goes from the front gives its thread the next turn
+    /// (`Input::closed_front`), from the cases of
+    /// fixtures/probe-second-window: one that SetWindowPos hides (`A`), but
+    /// not one behind; and one destroyed, but not a dialog that ends with
+    /// the foreground going to its owner (`d`, `i`).
+    #[test]
+    fn an_ended_dialog_of_the_window_in_front_gives_no_turn() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (one, two) = two_threads_with_windows(&mut cpu);
+        let state = user(&mut cpu);
+        hidden_in_front(state, two);
+        assert!(state.input.closed_front.is_empty());
+        hidden_in_front(state, one);
+        assert_eq!(*state.input.closed_front, [10]);
+
+        for (how, turns) in [(DIALOG_ENDED, &[][..]), (DESTROYED, &[10])] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let (one, two) = two_threads_with_windows(&mut cpu);
+            let state = user(&mut cpu);
+            state.window_mut(DESKTOP).unwrap().children = vec![one, two];
+            state.window_mut(two).unwrap().style = WS_VISIBLE;
+            state.window_mut(one).unwrap().owner = two;
+            activate_other_window(&mut cpu, &[one, how]);
+            let input = &user(&mut cpu).input;
+            assert_eq!(input.foreground, 11, "{how}");
+            assert_eq!(*input.closed_front, turns, "{how}");
+        }
+    }
+
     /// A window that a window of the program in front owns may come in
     /// front as another program activates or shows it, also when the one
     /// in front didn't start that program (`YT0` of
@@ -6531,6 +6586,16 @@ mod tests {
         for hwnd in [by_setup, unowned, by_own] {
             assert_eq!(launcher_foreground(&cpu, hwnd), F_FOREGROUND);
             assert!(may_bring_own_in_front(&cpu, hwnd));
+        }
+
+        // With that window in front, the setup's own windows may come there
+        // (`s60`, `x60`), and no longer once another one is.
+        cpu.bus.win32.running = 0;
+        for (front, flags) in [(by_setup, F_FOREGROUND), (unowned, 0)] {
+            let state = user(&mut cpu);
+            state.input.foreground = 11;
+            state.activation_mut(11).active = front;
+            assert_eq!(launcher_foreground(&cpu, setup), flags);
         }
     }
 

@@ -18,34 +18,41 @@ top, after each step.
 
 `results-win98se-86box.txt` is from Windows 98 SE in 86Box:
 
-- After the window in front was destroyed or hidden (inputs `s` and `h`),
+- After the window in front was destroyed or hidden (inputs `s`, `h` and
+  `A`, where SetWindowPos hides it),
   the program's next window comes in front, even though the setup got a
   click in between. SetFocus, SetActiveWindow, SetForegroundWindow,
   ShowWindow and WS_VISIBLE all do it. So it does after a click in a third
-  program (`t`).
+  program (`t`), and 16 seconds after the click (`W`).
 - It doesn't after the window in front was minimized (`m`), nor if the
   click in the setup came before the first window closed (`b`), nor if the
-  program had no first window (`x`).
+  program had no first window (`x`). A dialog or a message box that the
+  setup's window owns and that ends gives nothing either (`d`, `i`).
 - It works once: after another click in the setup, a third window stays
-  behind it (`u`).
+  behind it (`u`). A click in another window of the thread uses it up too
+  (`P`).
 - It works between two threads of one program too: the foreground goes to
   the first thread's window, and the second thread's next one comes in front
   (`e`), also after a click in the first one's window then (`E`), but not
   after one before its window closed (`F`).
 - It belongs to the thread whose window closed. Another thread of the
   program gets nothing from it, whether the first one goes on, ends, or has
-  its input joined (`G`, `H`, `J`, `L`).
-- A minimized window that is then destroyed doesn't give it (`N`). A
-  message box or an owned window that goes before does no harm (`Q`, `R`).
+  its input joined (`G`, `H`, `J`, `L`). The thread whose window closed
+  keeps it while it is joined to another one, and after (`y`, `z`).
+- A minimized window that is then destroyed doesn't give it (`N`), and nor
+  does a message box or an owned window that goes while another window of
+  the thread takes its place (`I`, `Q`, `R`).
 - It is gone once the program has put the third program's window in front
   itself: its own next window stays behind (`nz0`, `sz0`).
 - A window that the setup shows for the program (`w`) comes in front once
   the program looks at its messages, but not while the third program is in
-  front (`t`). That doesn't use the one time up: the third window of `uw0`
+  front (`t`). That gives the thread one more: the third window of `uw0`
   and `uy0`, which the program shows itself after another click in the
-  setup, comes in front. After SW_SHOWNA, SetForegroundWindow by the setup
-  brings the window in front too, but a third window then stays behind
-  (`XH0`).
+  setup, comes in front, and so does that of `Xy0`, where no window had
+  closed. SetWindowPos by the setup gives it too, whether it shows the
+  window or raises one that shows already (`X2`, `X3`). SetForegroundWindow
+  by the setup brings the window in front and gives none (`XH0`), and uses
+  none up (`uH0`).
 - SetWindowPos and BringWindowToTop bring the window in front where
   ShowWindow does, and not where it doesn't (`S`, `M`, `U`).
 - A window whose owner is the setup's window, which is in front (steps `p`
@@ -55,9 +62,11 @@ top, after each step.
   before the program activates its own (`sr0`, `hr0`, `br0`, `xr0`, `ur0`
   and `mr0`, `made`) and after a click in the setup (`up0` and `ur0`). So
   the third window of those two, which has no owner, comes in front too.
+  The setup's own windows come in front too when it activates them while the
+  program's window is (step `6`).
   It is so with the setup's window disabled, behind another of its windows,
   or as the owner's owner (`D`, `B`, `O`), and not with an owner that isn't
-  in front (`Yf0`).
+  in front (`Yr0`, `YF0`).
 
 ## What rust-dos does
 
