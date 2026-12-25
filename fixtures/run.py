@@ -192,8 +192,9 @@ no host path and no drives. It sets keyboard_layout (not auto), and its
 settings added before [autoexec]: save_history=false, capture_dir,
 mt32roms, sc55roms and awe32rom. The runner doesn't see whether CLS ran,
 so look at each scene's first picture. A value with a slash or a
-backslash counts as a path outside [autoexec], and MOUNT and IMGMOUNT are
-refused there. The runner doesn't find other host paths.
+backslash counts as a path outside [autoexec] and [launch], and MOUNT and
+IMGMOUNT are refused in [autoexec]. The runner doesn't find other host
+paths.
 
 A timed stop, or one after a wait, can be late: one instruction or one
 call of the emulator's own code can take more emulated time than is left.
@@ -613,6 +614,9 @@ def check_config(text, window):
             command = line.lstrip("@").split(None, 1)[0].upper() if line.strip("@ ") else ""
             first = first or line.lstrip("@").strip().upper()
             need(command not in ("MOUNT", "IMGMOUNT"), f"[autoexec] has {command}")
+            continue
+        if section == "launch":
+            # Its paths are the emulated machine's.
             continue
         key, _, value = (part.strip() for part in line.partition("="))
         key = key.lower()
