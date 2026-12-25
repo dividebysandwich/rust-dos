@@ -395,6 +395,29 @@ class Arguments(unittest.TestCase):
             self.assertEqual(build_origin.read_packages(pathlib.Path(folder)),
                              {"app": ("", "app"), "codec": ("vendor/codec", "codec")})
 
+    def test_path_dependencies_of_members_and_of_vendored_crates(self):
+        # A member names a crate in vendor/, which names another one there
+        # and, as its tests can, the root.
+        crates = {
+            "crates/midi": ("midi", "synth = { path = \"../../vendor/synth\" }"),
+            "vendor/synth": ("synth", "font = { path = \"../font\" }\napp = { path = \"../..\" }"),
+            "vendor/font": ("font", ""),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            for path, (name, dependencies) in crates.items():
+                crate = pathlib.Path(folder, path)
+                crate.mkdir(parents=True)
+                (crate / "Cargo.toml").write_text(
+                    f"[package]\nname = \"{name}\"\n[dependencies]\n{dependencies}\n",
+                    encoding="utf-8")
+            workspace = "members = [\"crates/*\"]\nexclude = [\"vendor/synth\", \"vendor/font\"]\n"
+            code, text = self.run_main(folder, workspace=workspace)
+            self.assertEqual(code, 0, text)
+            packages = build_origin.read_packages(pathlib.Path(folder))
+        self.assertEqual({name: path for name, (path, _) in packages.items()}, {
+            "app": "", "app-sound": "crates/sound", "midi": "crates/midi",
+            "synth": "vendor/synth", "font": "vendor/font"})
+
     def test_text_that_the_output_cannot_take(self):
         error = "error: " + chr(0x141)
         with tempfile.TemporaryDirectory() as folder:

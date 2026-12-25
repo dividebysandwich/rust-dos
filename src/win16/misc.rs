@@ -233,8 +233,8 @@ pub static MMSYSTEM: Def = Def {
         win32("waveOutRestart", 410, "w", MM, "waveOutRestart", b'w'),
         rust("waveOutReset", 411, "w", wave_out_reset),
         rust("waveOutGetPosition", 412, "wpw", wave_out_get_position),
-        win32("waveOutGetVolume", 415, "wp", MM, "waveOutGetVolume", b'w'),
-        win32("waveOutSetVolume", 416, "wl", MM, "waveOutSetVolume", b'w'),
+        rust("waveOutGetVolume", 415, "wp", wave_out_get_volume),
+        rust("waveOutSetVolume", 416, "wl", wave_out_set_volume),
         win32("waveOutBreakLoop", 419, "w", MM, "waveOutBreakLoop", b'w'),
         rust("timeGetSystemTime", 601, "pw", time_get_system_time),
         rust("timeSetEvent", 602, "wwSlw", time_set_event),
@@ -318,7 +318,7 @@ pub static MMSYSTEM: Def = Def {
         ),
         // waveIn: there is no input device, as WINMM has it.
         win32("waveInGetNumDevs", 501, "", MM, "waveInGetNumDevs", b'w'),
-        rust("waveInGetDevCaps", 502, "wpw", wwave::wave_in_bad_device),
+        rust("waveInGetDevCaps", 502, "wpw", wave_in_get_dev_caps),
         win32(
             "waveInGetErrorText",
             503,
@@ -404,6 +404,9 @@ pub static MMSYSTEM: Def = Def {
         rust("mciDriverYield", 710, "w", mcidrv::mci_driver_yield),
         rust("mciDriverNotify", 711, "www", mcidrv::mci_driver_notify),
         rust("DrvDefDriverProc", 1104, "lwwll", def_driver_proc),
+        // Visual Basic programs declare it: Dare to Dream plays its music
+        // with it.
+        win32("mciExecute", 712, "p", MM, "mciExecute", b'w'),
     ],
     library: true,
 };
@@ -592,6 +595,7 @@ const P_MIDI_OPEN: u32 = P_MISC + 14;
 const P_MIDI_CAPS: u32 = P_MISC + 15;
 const P_HEADER: u32 = P_MISC + 16;
 const P_HEADER_CALLS: u32 = P_MISC + 17;
+const P_DEVICE: u32 = P_MISC + 18;
 
 /// The size of Windows 3.1's MMTIME: wType and a union of 6 bytes, its
 /// SMPTE time being hour, minute, second, frame, fps and a pad byte
@@ -603,6 +607,18 @@ const TIME_SMPTE: u32 = 8;
 /// timeGetDevCaps.
 const MMSYSERR_INVALPARAM: u32 = 11;
 const TIMERR_NOCANDO: u32 = 97;
+
+/// What a caps or volume function gives a 16-bit program for WINMM's
+/// `value`: a number that names no device is a bad id, a closed handle too,
+/// where WINMM calls that a bad handle ("closed wave=2" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
+fn device_result(value: u32) -> u32 {
+    if value == MMSYSERR_INVALHANDLE {
+        MMSYSERR_BADDEVICEID
+    } else {
+        value
+    }
+}
 
 /// A 32-bit function returned `value`: what 16-bit code gets, None
 /// when 16-bit code is called before the function returns (`ctx`).
@@ -636,7 +652,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             if value == 0 {
                 wave_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_WAVE_OPEN | P_MIDI_OPEN => {
             if value == 0 && d(2) != 0 {
@@ -668,19 +684,20 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 let v = r32(cpu, d(1));
                 super::write_32(cpu, d(2), v);
             }
-            Some(value)
+            Some(device_result(value))
         }
+        P_DEVICE => Some(device_result(value)),
         P_AUX_CAPS => {
             if value == 0 {
                 aux_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_MIDI_CAPS => {
             if value == 0 {
                 midi_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_UNPREPARE => {
             if value == 0 || d(2) != 0 {
@@ -706,7 +723,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             }
             Some(value)
         }
-        P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1), d(2), d(3))),
+        P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1))),
         P_MCI => {
             if value == 0 {
                 mci_returned(cpu, d(1), d(2), d(3));
@@ -1575,27 +1592,31 @@ fn aux_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 48);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "auxGetDevCapsA",
-        &[device32(args[0]), out, 48],
+        &[device32(args[0]), caps, 48],
         vec![P_AUX_CAPS, caps, args[1], args[2]],
     )
 }
 
 fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "auxGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1606,7 +1627,7 @@ fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "auxSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -1621,18 +1642,57 @@ fn wave_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
     super::poke(cpu, caps16, &b);
 }
 
-/// waveOutGetDevCaps(device, caps, size): a null `caps` goes to WINMM as
-/// null, which refuses it once it has checked the device.
+/// waveOutGetDevCaps(device, caps, size). This and the functions below that
+/// give a device's caps or volume refuse a null pointer before they look at
+/// the device, as on Windows 98 SE ("no place for the answer" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
 fn wave_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "waveOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_WAVE_CAPS, caps, args[1], args[2]],
+    )
+}
+
+/// waveInGetDevCaps(device, caps, size): there is no input device.
+fn wave_in_get_dev_caps(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if args[1] == 0 {
+        MMSYSERR_INVALPARAM
+    } else {
+        MMSYSERR_BADDEVICEID
+    })
+}
+
+/// waveOutGetVolume(device or handle, volume): the DWORD WINMM gives.
+fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    let volume = thunk::scratch32(cpu, 4);
+    go_at(
+        cpu,
+        volume,
+        MM,
+        "waveOutGetVolume",
+        &[device32(args[0]), volume],
+        vec![P_DWORD, volume, args[1]],
+    )
+}
+
+fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(
+        cpu,
+        MM,
+        "waveOutSetVolume",
+        &[device32(args[0]), args[1]],
+        vec![P_DEVICE],
     )
 }
 
@@ -1695,17 +1755,18 @@ fn midi_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 /// midiOutGetDevCaps(device, caps, size): WINMM's synthesizer or its
-/// MIDI mapper (FFFFh). A null `caps` goes to WINMM as null, which
-/// refuses it once it has checked the device.
+/// MIDI mapper (FFFFh).
 fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "midiOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_MIDI_CAPS, caps, args[1], args[2]],
     )
 }
@@ -1785,14 +1846,16 @@ fn midi_out_long_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// midiOutGetVolume(device or handle, volume): the DWORD WINMM gives.
 fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "midiOutGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1803,7 +1866,7 @@ fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "midiOutSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -1944,7 +2007,7 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
 /// left it. Windows runs it on the locked stack its DPMI host gives
 /// protected-mode interrupt handlers, which is why the function has to
 /// be in a DLL, whose code doesn't take SS for DS (issue #3434).
-/// Windows' virtual interrupt flag isn't kept (`task::interrupt_flag`),
+/// Windows' virtual interrupt flag isn't kept (`task::passes_over`),
 /// so a task's CLI doesn't hold the calls back (issue #3435). True when
 /// a call is made.
 pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
@@ -2276,6 +2339,7 @@ const MMIO_DEFAULTBUFFER: u32 = 8192;
 const MMIOERR_CANNOTOPEN: u32 = 259;
 const MMIOERR_OUTOFMEMORY: u32 = 258;
 const MMSYSERR_INVALHANDLE: u32 = 5;
+const MMSYSERR_BADDEVICEID: u32 = 2;
 
 /// A block of the global heap of `size` bytes for a file's buffer: its
 /// 16:16 and flat addresses and its handle.
@@ -2813,11 +2877,6 @@ fn wing_recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn wing_create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, bmi, bits16) = (args[0], args[1], args[2]);
-    let width = r32(cpu, bmi + 4) as i32;
-    let height = r32(cpu, bmi + 8) as i32;
-    let bpp = r16(cpu, bmi + 14);
-    let stride = (width.unsigned_abs() * bpp).div_ceil(32) * 4;
-    let size = stride * height.unsigned_abs();
     let out = thunk::scratch32(cpu, 4);
     w32(cpu, out, 0);
     go_at(
@@ -2826,45 +2885,81 @@ fn wing_create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         G,
         "CreateDIBSection",
         &[hdc, bmi, 0, out, 0, 0],
-        vec![P_WING_BITMAP, out, size, bits16],
+        vec![P_WING_BITMAP, bits16],
     )
 }
 
-/// CreateDIBSection made the bitmap `bitmap`, its bits' address at `out`
-/// and `size` bytes long: selectors for them, written at `bits16` as a
-/// 16:16 pointer when that isn't null. The bitmap's handle.
-fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, out: u32, size: u32, bits16: u32) -> u32 {
+/// CreateDIBSection made the bitmap `bitmap`: the 16:16 pointer to its
+/// bits goes to `bits16` when that isn't null. The bitmap's handle.
+fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, bits16: u32) -> u32 {
     if bitmap == 0 {
         return 0;
     }
-    let bits = r32(cpu, out);
-    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
-    let segptr = super::global::create_block(cpu, 0, bits, size, owner, false, true)
-        .map_or(0, |h| (super::global::handle_to_sel(h) as u32) << 16);
-    cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
+    let segptr = wing_bits(cpu, bitmap);
     if bits16 != 0 {
         super::write_32(cpu, bits16, segptr);
     }
     bitmap
 }
 
+/// WinGGetDIBPointer(bitmap, info): `wing_bits`, with the bitmap's header
+/// at `info` when that isn't null. The colours after it are left alone,
+/// where WING32's writes one (fixtures/probe-win16-wing-palette).
 fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let bitmap = args[0];
-    Some(
-        cpu.bus
-            .win32
-            .win16
-            .wing_bitmaps
-            .iter()
-            .rev()
-            .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
-            .map_or(0, |b| b.1),
-    )
+    let (bitmap, info) = (args[0], args[1]);
+    if info != 0 {
+        let header = crate::win32::wing_info_header(cpu, bitmap);
+        super::poke(cpu, info, &header);
+    }
+    Some(wing_bits(cpu, bitmap))
+}
+
+/// The 16:16 pointer to the bits of the DIB section `bitmap`, or 0 for a
+/// bitmap that isn't one. The first call makes the selectors, for one
+/// that WinG didn't make too: a bitmap compatible with WinG's DC has a
+/// pointer on Windows 98 SE (fixtures/probe-win16-wing-palette). For a
+/// deleted bitmap, a null handle or a palette Windows gives the pointer of
+/// an earlier call; here it is 0, a choice made so that no program gets
+/// the address of memory that is gone.
+pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
+    let Some((bits, size)) = crate::win32::dib_section_bits(cpu, bitmap) else {
+        return 0;
+    };
+    let made = cpu.bus.win32.win16.wing_bitmaps.clone();
+    for b in made.into_iter().filter(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
+        if super::linear(cpu, b.1) == bits {
+            return b.1;
+        }
+        // A deleted bitmap's that had this handle: `bitmap_freed` leaves
+        // none, but a state saved before it did can hold one.
+        cpu.bus.win32.win16.wing_bitmaps.retain(|x| *x != b);
+    }
+    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
+    let Some(block) = super::global::create_block(cpu, 0, bits, size, owner, false, true) else {
+        return 0;
+    };
+    let segptr = u32::from(super::global::handle_to_sel(block)) << 16;
+    cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
+    segptr
+}
+
+/// GDI freed the bitmap `handle`: the selectors of its bits, if it had
+/// any, go with it, so that a later bitmap with that handle doesn't get
+/// them (#5263). At the end of the Win16 process GDI frees what is left
+/// after the process and its global heap are gone.
+pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
+    let made = &mut cpu.bus.win32.win16.wing_bitmaps;
+    let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
+        return;
+    };
+    let (_, bits) = made.remove(i);
+    if super::win16_ref(cpu).is_some() {
+        super::global::free(cpu, (bits >> 16) as u16);
+    }
 }
 
 fn wing_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // DEFAULT_PALETTE.
-    go(cpu, G, "GetStockObject", &[15], Vec::new())
+    Some(crate::win32::wing_create_halftone_palette(cpu))
 }
 
 fn wing_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

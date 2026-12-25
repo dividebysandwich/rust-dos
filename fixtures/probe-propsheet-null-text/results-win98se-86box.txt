@@ -1,0 +1,101 @@
+PSM_SETFINISHTEXT, a text
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Done] shown 1 enabled 1, Next shown 0, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETFINISHTEXT, an empty text
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [] shown 1 enabled 1, Next shown 0, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETFINISHTEXT, null
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Finish] shown 1 enabled 1, Next shown 0, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETFINISHTEXT, null, PSH_WIZARDHASFINISH
+  before: title [Page], Finish [Finish] shown 1 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Finish] shown 1 enabled 1, Next shown 1, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETFINISHTEXT, a text, PSH_WIZARDHASFINISH
+  before: title [Page], Finish [Finish] shown 1 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Done] shown 1 enabled 1, Next shown 1, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETFINISHTEXT, 00000010
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Finish] shown 1 enabled 1, Next shown 0, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETFINISHTEXT, 7FFF0000
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Finish] shown 1 enabled 1, Next shown 0, Back shown 0, default 3025, focus 0000
+  exit code 0
+PSM_SETTITLE, a text
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [New], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, null
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, null, PSH_PROPTITLE
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, 00000010 (no such string)
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, 7FFF0000
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, a text, PSH_PROPTITLE
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [New Properties], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, an empty text, PSH_PROPTITLE
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [ Properties], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, 00000010 (no such string), PSH_PROPTITLE
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [ Properties], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, 7FFF0000, PSH_PROPTITLE
+  before: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  returned 00000000
+  after: title [Sheet], Finish [] shown -1 enabled -1, Next shown -1, Back shown -1, default 0001, focus 0000
+  exit code 0
+PSM_SETTITLE, a text, a wizard
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [New], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  exit code 0
+PSM_SETTITLE, null, a wizard
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  exit code 0
+PSM_SETTITLE, 00000010 (no such string), a wizard
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  exit code 0
+PSM_SETTITLE, 7FFF0000, a wizard
+  before: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  returned 00000000
+  after: title [Page], Finish [Finish] shown 0 enabled 1, Next shown 1, Back shown 1, default 3024, focus 0000
+  exit code 0
+done

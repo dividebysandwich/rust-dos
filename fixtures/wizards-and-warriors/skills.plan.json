@@ -78,7 +78,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "5899eff933ce028e25840d9b",
+     "hash": "0b2b390d91e310e700cc6faf",
      "label": "town",
      "timeout_ms": 30000
     }

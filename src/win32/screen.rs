@@ -361,6 +361,7 @@ pub fn set_text_mode(cpu: &mut Cpu) {
     }
     // The BIOS's data it writes is reached by its physical address.
     super::dos(cpu, |cpu| crate::interrupts::int10::set_mode(cpu, 3));
+    cpu.bus.win32.last_words.cleared();
 }
 
 /// Whether a DOS program has the screen while the Windows threads have

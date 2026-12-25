@@ -10,6 +10,10 @@
 //! keeps. Everything a triangle reads comes from a `RasterState` taken
 //! when it was drawn, so render workers can draw it while the card goes
 //! on changing its registers.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::mem::Vram;
 use super::tables::{DITHER_MATRIX_2X2, DITHER_MATRIX_4X4, bilinear, tables};

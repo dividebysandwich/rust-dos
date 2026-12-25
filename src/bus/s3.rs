@@ -384,7 +384,9 @@ impl Bus {
     /// (DOSBox-X's `FinishSetMode`): the display end and line offset for
     /// the mode's size, enhanced memory mapping, the pixel format, the
     /// graphics engine's screen, and the linear frame buffer at E0000000h.
-    /// What the display shows follows from them (`s3_settle`).
+    /// What the display shows follows from them (`s3_settle`). DOSBox-X's
+    /// int10_modes.cpp is under the GPL 2.0 or later: Copyright (C)
+    /// 2002-2021 The DOSBox Team.
     pub(crate) fn s3_program_mode(&mut self, mode: &VbeMode) {
         let s3 = &mut self.vga.s3;
         s3.unlock();
