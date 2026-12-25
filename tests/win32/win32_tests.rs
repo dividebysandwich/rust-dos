@@ -2660,7 +2660,8 @@ fn a_program_finds_its_command_line_version_and_modules() {
         }),
     );
     assert_eq!(code, 7);
-    // COMMAND.COM's blank after a name with no arguments.
+    // The blank after the name of a program that DOS starts, which has no
+    // arguments here.
     assert!(text.ends_with("T.EXE "), "{}", text);
 }
 

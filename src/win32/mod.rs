@@ -2082,7 +2082,12 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
 /// Start `program` as the session's process, with DOS's environment and
 /// the variables Windows 98 SE adds to it (`boot::with_boot_variables`):
 /// its process id, or a message for the user.
-fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
+fn start_program(cpu: &mut Cpu, mut program: boot::Program) -> Result<u32, String> {
+    // A Windows 3.1 program that DOS started has its path in 8.3 names,
+    // for GetModuleFileName too (fixtures/probe-dos-command-line).
+    if program.win16 && program.line.is_none() {
+        program.path = short_path(cpu, &program.path);
+    }
     let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
     let by_dos = program.line.is_none() && program.engine_arguments.is_none();

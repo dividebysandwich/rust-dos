@@ -578,7 +578,12 @@ pub fn dos_command_line(cpu: &mut Cpu, path: &str, exec_name: Option<&str>) -> S
                 full_path(cpu, name)
             } else {
                 let current = crate::interrupts::lfn::long_path(cpu, &format!("{drive}."));
-                full_path(cpu, &format!("{current}\\{rest}"))
+                // The 8.3 one where the program couldn't use the long one
+                // (`dos_module_path`).
+                match crate::dosstr::from_bytes(&crate::dosstr::to_bytes(&current)) == current {
+                    true => full_path(cpu, &format!("{current}\\{rest}")),
+                    false => short_path(cpu, path),
+                }
             }
         }
     };

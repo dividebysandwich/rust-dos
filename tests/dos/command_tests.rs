@@ -709,6 +709,23 @@ fn a_program_named_in_quotes_runs_from_a_long_path() {
     assert_eq!(String::from_utf8_lossy(&tail), " \"a b\"");
 }
 
+/// The path after the environment of a program that the prompt starts has
+/// 8.3 names, as on Windows 98 SE (fixtures/probe-dos-command-line).
+#[test]
+fn a_program_finds_its_path_in_8_3_names() {
+    let base = scratch("short_program_path", &["My Folder"]);
+    fs::write(base.join("My Folder/LONGTAIL.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base);
+    rust_dos::exec::run_command_line(&mut cpu, "\"My Folder\\LONGTAIL\" -a");
+    let psp = cpu.get_physical_addr(cpu.current_psp, 0);
+    let environment = cpu.bus.read_16(psp + 0x2C);
+    let at = cpu.get_physical_addr(environment, 0);
+    let block: Vec<u8> = (0..1024).map(|n| cpu.bus.read_8(at + n)).collect();
+    let end = block.windows(2).position(|w| w == [0, 0]).unwrap() + 4;
+    let path = block[end..].split(|&b| b == 0).next().unwrap();
+    assert_eq!(String::from_utf8_lossy(path), "C:\\MYFOLD~1\\LONGTAIL.COM");
+}
+
 /// A program's command tail is what follows its name, blanks before and
 /// after the arguments too, as on Windows 98 SE
 /// (fixtures/probe-dos-command-line).
