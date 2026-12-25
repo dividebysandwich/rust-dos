@@ -1306,7 +1306,7 @@ pub(super) fn look_alike(c: u16) -> Option<u16> {
         ("аеорсухѕіј", "aeopcyxsij"),
         ("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABEZHIKMNOPTYX"),
         ("οϊΪΫ", "oïÏŸ"),
-        ("ЁёЇї", "ËëÏï"),
+        ("Ёё", "Ëë"),
     ];
     TWINS.iter().find_map(|(own, latin)| {
         let at = own.chars().position(|o| o as u32 == c as u32)?;
@@ -6969,6 +6969,12 @@ mod tests {
             assert!(rows(0xEF)[1..].iter().all(|r| r.matches('#').count() == 2));
             assert_eq!(rows(0xE0), rows(b'a'), "{height}");
         }
+        // At 8 points ef has one stem in the middle, and io two dots.
+        let log = Log::of(&logfont(-11, 0, 400, 204, 0, "MS Sans Serif"));
+        let f = super::realize(&log, &RUSSIAN, -11, 0);
+        let (ef, io) = (picture(&f, 0xF4), picture(&f, 0xB8));
+        assert_eq!((ef[0].as_str(), ef.len()), ("...#...", 10));
+        assert!(io[0].matches('#').count() == 2, "{io:?}");
     }
 
     /// MS Serif's sizes of 10, 11 and 13 pixels and Small Fonts' have the
@@ -6987,9 +6993,9 @@ mod tests {
         // The letters that have too few columns for their strokes there.
         let lacks = |c: char, w: i32| match w - 1 {
             ..=1 => true,
-            2 => "яΐϊΪξšÎîřĪīĶķ".contains(c),
-            3 => "ыюωψώĐ".contains(c),
-            4 => "ЖжюΨď".contains(c),
+            2 => "ЇїяΐϊΪξšťľÎîřĪīĶķØø".contains(c),
+            3 => "ыюƒωψώĐØæ".contains(c),
+            4 => "ЖжюΨďæ".contains(c),
             _ => false,
         };
         for charset in [
@@ -7003,10 +7009,10 @@ mod tests {
                 let f = super::realize(&log, &on(charset), height, 0);
                 assert_eq!((f.face.as_ref(), f.height), (face, height));
                 let set = small::set_of(face == "MS Serif", height).unwrap();
-                for b in 0xC0..=0xFF {
+                for b in 0x80..=0xFF {
                     let c = f.page.char(b);
                     let (letter, w) = (char::from_u32(c.into()).unwrap(), f.advance(b));
-                    if !letter.is_alphabetic() || lacks(letter, w) {
+                    if !letter.is_alphabetic() || c == 0x02C7 || lacks(letter, w) {
                         continue;
                     }
                     let drawn = set.glyph(c, w - 1, height, f.ascent);

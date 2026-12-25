@@ -21,7 +21,7 @@
 use super::font::look_alike;
 use super::sans8::{Place, bits, mark, span};
 use crate::win32::convert::{
-    ACUTE, BREVE, CIRCUMFLEX, DIAERESIS, DOUBLE_ACUTE, TILDE, decompose,
+    BREVE, CEDILLA, CIRCUMFLEX, DOUBLE_ACUTE, TILDE, decompose,
 };
 
 /// One of the drawn sets: each glyph's character, how many rows above the
@@ -57,7 +57,7 @@ impl Set {
         let room = body - 2 * i32::from(place == Place::Beside);
         let (mut rows, columns) = self.shape(base, room, height, ascent)?;
         // An accent takes the place of the dot of i and j.
-        if place == Place::Above && matches!(base, 0x69 | 0x6A) {
+        if place == Place::Above && matches!(base, 0x69 | 0x6A | 0x0456 | 0x0458) {
             rows[..(ascent - self.small) as usize].fill(0);
         }
         let mut mark: Vec<u64> = pattern.iter().map(|r| bits(r)).collect();
@@ -91,6 +91,10 @@ impl Set {
             // A blank row between the two where there is one to spare.
             Place::Above if first == 0 => return None,
             Place::Above => {
+                if m == BREVE && first < mark.len() {
+                    // Its open row alone would make the stems longer.
+                    mark.remove(0);
+                }
                 mark.truncate(first);
                 first - mark.len() - usize::from(first > mark.len())
             }
@@ -139,19 +143,16 @@ fn twin(c: u16) -> Option<u16> {
     TWINS.1.chars().nth(at).map(|t| t as u16)
 }
 
-/// The letter and the mark of a Greek or Cyrillic letter with an accent. A
-/// tonos is an acute here, and with a dialytika a circumflex.
-pub(super) fn accented(c: u16) -> Option<(u16, u16)> {
-    const LETTERS: [(&str, &str, u16); 5] = [
-        ("ЃѓЌќ", "ГгКк", ACUTE),
-        ("ЎўЙй", "УуИи", BREVE),
-        ("ЁёЇїΪΫϊϋ", "ЕеIiΙΥιυ", DIAERESIS),
-        ("ΆΈΉΊΌΎΏάέήίόύώ", "ΑΕΗΙΟΥΩαεηιουω", ACUTE),
-        ("ΐΰ", "ιυ", CIRCUMFLEX),
-    ];
-    LETTERS.iter().find_map(|(whole, base, m)| {
-        let at = whole.chars().position(|w| w as u32 == u32::from(c))?;
-        base.chars().nth(at).map(|b| (b as u16, *m))
+/// The letter and the mark of the letters with an accent that `decompose`
+/// lacks. A tonos with a dialytika is a circumflex here.
+fn accented(c: u16) -> Option<(u16, u16)> {
+    Some(match c {
+        // R and r with cedilla, and iota and upsilon.
+        0x0156 => (0x52, CEDILLA),
+        0x0157 => (0x72, CEDILLA),
+        0x0390 => (0x03B9, CIRCUMFLEX),
+        0x03B0 => (0x03C5, CIRCUMFLEX),
+        _ => return None,
     })
 }
 
@@ -600,6 +601,7 @@ const SEVEN: &[(char, i32, &str)] = &[
     ('d', 7, "..#/..#/.##/#.#/#.#/#.#/.##"),
     ('E', 7, "###/#../#../##./#../#../###"),
     ('A', 7, "..#../.#.#./.#.#./#...#/#####/#...#/#...#"),
+    ('Æ', 7, ".###/#.#./#.#./####/#.#./#.#./#.##"),
     ('Б', 7, "#####/#..../#..../####./#...#/#...#/####."),
     ('Г', 7, "#####/#..../#..../#..../#..../#..../#...."),
     ('Ґ', 8, "....#/#####/#..../#..../#..../#..../#..../#...."),
