@@ -566,7 +566,7 @@ fn seen(cpu: &mut Cpu, clip: Option<&Matrix>, shown: &[Shown]) -> Vec<Seen> {
             for shown in &shown[from..=from + more] {
                 let group = mesh.groups.get(shown.group);
                 let vertices = group.map_or(&[][..], |group| &group.vertices);
-                all.push(match hidden(clip, &first.place, vertices.iter()) {
+                all.push(match hidden(clip, &first.place, vertices) {
                     true => Seen::NoGroup,
                     false => Seen::Some,
                 });
@@ -700,7 +700,11 @@ fn draw_group(
 /// vertices. One counts as outside only by more than what rounding can
 /// move it, which grows with the terms that its coordinates are the sums
 /// of.
-fn hidden<'a>(clip: &Matrix, place: &Matrix, vertices: impl Iterator<Item = &'a [u32; 9]>) -> bool {
+fn hidden<'a>(
+    clip: &Matrix,
+    place: &Matrix,
+    vertices: impl IntoIterator<Item = &'a [u32; 9]>,
+) -> bool {
     let mut least = [f32::INFINITY; 3];
     let mut most = [f32::NEG_INFINITY; 3];
     for v in vertices {
