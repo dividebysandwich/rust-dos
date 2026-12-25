@@ -1583,7 +1583,8 @@ pub fn windows_millis(uptime: u64, micros: u64) -> u32 {
 
 /// The milliseconds from one tick of Windows 98's window timers to the
 /// next. The timers of SetTimer come due only at these ticks
-/// (fixtures/probe-window-timers).
+/// (fixtures/probe-window-timers). Windows 95 has the same rule with
+/// ticks of 54.9 ms, for which every version here has 55.
 const TIMER_TICK_MS: u64 = 55;
 
 /// A window timer's period, in milliseconds, with a period of `elapse`

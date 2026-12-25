@@ -67,6 +67,9 @@ which Windows 98 needs.
 - **Windows 98 SE** (English), a new install on 86Box 6.0, on the
   standard machine of `tools/guest_probe.py`: `ticks32.c` started from
   WIN.INI's `run=` line by the script: `results-win98se-86box.txt`.
+- **Windows 98 SE** and **Windows 95** (OSR 2.5) on 86Box 6.0, the same
+  machine with a Voodoo3: `timers.c` with `stay`, started the same way:
+  `results-timers-win98se-86box.txt`, `results-timers-win95-86box.txt`.
 - **rust-dos**, main at 46dc4282e, the same run of `tools/guest_probe.py`
   on its built-in Windows 98 SE: `results-rust-dos-main.txt`.
 - **rust-dos** with this change and `windows_shims=win31`: `ticks.c` with
@@ -129,10 +132,16 @@ is one, two or three steps of 55 ms, takes a tick more when a step of
 it was set, four ticks late, which the probe doesn't explain; the
 other timers' first calls came on time.
 
-On main, rust-dos sends a timer at its period, and one of 1 ms every
-10 ms. With this change and `windows_shims=win31` the timers come at the
-same ticks as on Windows 3.11, and the messages' times, the callbacks'
-and TimerCount match its results too.
+On Windows 98 SE and 95 the 16-bit program's timers come at ticks 55 ms
+apart too: one of 10, 54 or 55 ms once a tick, of 56, 60, 100 or 110 ms
+every second tick, of 1000 ms every nineteenth. The rows of 1 and 10 ms
+are uneven, as Windows was still busy starting. `../probe-window-timers`
+has the same for a 32-bit program, in more detail.
+
+At 46dc4282e rust-dos sent a timer at its period, and one of 1 ms every
+10 ms. With `windows_shims=win31` the timers come at the same ticks as
+on Windows 3.11, and the messages' times, the callbacks' and TimerCount
+match its results too. Without it they come at Windows 98's ticks.
 
 The English machine with the Trio64 gave the same results as the German
 one with the Stealth64: steps of 55 ms and three of 54 ms in each
