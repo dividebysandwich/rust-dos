@@ -75,12 +75,7 @@ static APIS: &[Api] = &[
     stdcall("midiOutClose", 75, 1, midi::midi_out_close),
     stdcall("midiOutShortMsg", 89, 2, midi::midi_out_short_msg),
     stdcall("midiOutLongMsg", 83, 3, midi::midi_out_long_msg),
-    stdcall(
-        "midiOutPrepareHeader",
-        86,
-        3,
-        midi::midi_out_prepare_header,
-    ),
+    stdcall("midiOutPrepareHeader", 86, 3, midi::midi_out_prepare_header),
     stdcall(
         "midiOutUnprepareHeader",
         90,
