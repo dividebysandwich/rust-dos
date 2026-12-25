@@ -4095,7 +4095,7 @@ fn times_a_timer() -> Vec<u8> {
 #[test]
 fn window_timers_are_fast_by_default() {
     let settings = rust_dos::config::Settings::default();
-    assert_eq!(settings.window_timers.unwrap_or_default(), WindowTimers::Fast);
+    assert_eq!(settings.window_timers, WindowTimers::Fast);
     assert_eq!(rust_dos::win32::Win32::default().window_timers, WindowTimers::Fast);
     let (code, _) = run("timer_default", times_a_timer());
     assert!((80..=82).contains(&code), "20 messages in {code}0 ms");

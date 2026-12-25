@@ -1659,8 +1659,7 @@ mod tests {
         let default = Settings::default();
         let settings = report_settings(&default, default.memory_mb(), None);
         let count: usize = settings.values().map(BTreeMap::len).sum();
-        assert_eq!(count, KEYS.len() - 1, "every key but one has a value: {:?}", settings);
-        assert!(!settings["emulator"].contains_key("window_timers"), "not chosen");
+        assert_eq!(count, KEYS.len(), "every key has a value: {:?}", settings);
         assert_eq!(settings["emulator"]["memsize"], "16", "the default, though memsize isn't set");
         assert_eq!(settings["emulator"]["fps_cap"], "auto");
         assert!(!settings["emulator"].contains_key("voodoo_fps_cap"));

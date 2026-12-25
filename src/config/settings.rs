@@ -130,11 +130,7 @@ pub struct Settings {
     /// an older Windows' (`win32::shims::SETS`), none by default.
     pub win32_shims: crate::win32::shims::Shims,
     /// When the window timers of every program it starts come.
-    /// When window timers come, or None for the default
-    /// (`WindowTimers::default`): files, profiles and reports name it only
-    /// where someone chose a value, so that the others follow the default
-    /// when a later rust-dos changes it.
-    pub window_timers: Option<WindowTimers>,
+    pub window_timers: WindowTimers,
     /// DOS's tables packed below the first MCB, as DOS=HIGH leaves
     /// conventional memory, rather than spread out up to 64 KB.
     pub dos_high: bool,
@@ -277,7 +273,7 @@ impl Default for Settings {
             win32_indeo3_dither: Indeo3Dither::Codec,
             win32_trace: Win32Trace::Collapsed,
             win32_shims: crate::win32::shims::Shims::NONE,
-            window_timers: None,
+            window_timers: WindowTimers::default(),
             dos_high: true,
             dos_version: DosVersion::default(),
             ansi_sys: true,
@@ -468,7 +464,7 @@ impl Settings {
                 .unwrap_or(default.win32_indeo3_dither),
             win32_trace: config.win32_trace.unwrap_or(default.win32_trace),
             win32_shims: config.win32_shims.unwrap_or(default.win32_shims),
-            window_timers: config.window_timers.or(default.window_timers),
+            window_timers: config.window_timers.unwrap_or(default.window_timers),
             dos_high: config.dos_high.unwrap_or(default.dos_high),
             dos_version: config.dos_version.unwrap_or(default.dos_version),
             ansi_sys: config.ansi_sys.unwrap_or(default.ansi_sys),
@@ -781,7 +777,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             "windows_shims",
             crate::win32::shims::name_of(settings.win32_shims).map(str::to_string),
         ),
-        (Emulator, "window_timers", settings.window_timers.map(|t| t.name().to_string())),
+        (Emulator, "window_timers", Some(settings.window_timers.name().to_string())),
         (Emulator, "dos_high", yes_no(settings.dos_high)),
         (Emulator, "dos_version", Some(settings.dos_version.name())),
         (Emulator, "ansi_sys", yes_no(settings.ansi_sys)),
