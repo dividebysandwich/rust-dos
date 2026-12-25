@@ -42,7 +42,7 @@ pub mod updown;
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
-use crate::win32::user32::{self, class};
+use crate::win32::user32::{self, class, defwnd};
 use script::{Arg, Ctx, Op, Script};
 use std::collections::BTreeMap;
 
