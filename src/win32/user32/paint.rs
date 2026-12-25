@@ -4189,16 +4189,11 @@ mod tests {
         ensure_desktop(&mut cpu);
         let mut window = |style: u32, parent: u32, r: Rect| {
             let state = user(&mut cpu);
-            let client = if parent == DESKTOP {
-                r
-            } else {
-                Rect::sized(0, 0, r.width(), r.height())
-            };
             let w = Window {
                 style: WS_VISIBLE | style,
                 parent,
                 rect: r,
-                client,
+                client: r,
                 ..Window::default()
             };
             let h = state.new_window(w).expect("a window");
