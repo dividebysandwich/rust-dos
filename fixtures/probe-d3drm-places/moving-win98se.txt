@@ -1021,4 +1021,36 @@ before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
   z=3f68ba00
   z=3f68ba00
 four, origins at 15 and 5, sort 3=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+a shown frame, the frame's own and a child, sort 0=00000000: 0 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+a shown frame, the frame's own and a child, sort 1=00000000: 0 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+a shown frame, the frame's own and a child, sort 2=00000000: 0 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+a shown frame, the frame's own and a child, sort 3=00000000: 0 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, a shown frame and a child, sort 0=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, a shown frame and a child, sort 1=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, a shown frame and a child, sort 2=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, a shown frame and a child, sort 3=00000000: 1 2 0
 done

@@ -427,12 +427,13 @@ static void pick_order(void) {
   IDirect3DRMMesh *m[4];
   static const char *what[] = {"deep and its parent's sibling", "deep under a shown frame and a child",
     "deep, its parent's sibling and that one's child", "the frame's own, deep and a child",
-    "origins at 5 and 15", "origins at 15 and 5", "four, origins at 5 and 15", "four, origins at 15 and 5"};
+    "origins at 5 and 15", "origins at 15 and 5", "four, origins at 5 and 15", "four, origins at 15 and 5",
+    "a shown frame, the frame's own and a child", "the frame's own, a shown frame and a child"};
   int i, k;
   char tag[90];
   for (i = 0; i < 4; ++i) m[i] = square(2, 0, 0);
   place(body, 0, 0, 0, 1, 0);
-  for (i = 0; i < 8; ++i)
+  for (i = 0; i < 10; ++i)
     for (k = 0; k < 4; ++k) {
       IDirect3DRMPickedArray *a = NULL;
       HRESULT hr;
@@ -449,10 +450,13 @@ static void pick_order(void) {
       if (i == 3) { place(body, 0, 0, 10, 1, 0); IDirect3DRMFrame3_AddVisual(f, U(m[0]));
         IDirect3DRMFrame3_SetPosition(one, s, 0, 0, 10); IDirect3DRMFrame3_SetPosition(two, s, 0, 0, 10);
         IDirect3DRMFrame3_SetPosition(deep, s, 0, 0, 10); }
-      IDirect3DRMFrame3_AddVisual(deep, U(m[1]));
-      IDirect3DRMFrame3_AddVisual(i > 3 ? other : two, U(m[2]));
+      if (i > 7) { place(body, 0, 0, 10, 1, 0); v = root_frame();
+        IDirect3DRMFrame3_AddVisual(f, i == 8 ? U(v) : U(m[0])); IDirect3DRMFrame3_AddVisual(f, i == 8 ? U(m[0]) : U(v));
+        IDirect3DRMFrame3_SetPosition(two, s, 0, 0, 10); }
+      IDirect3DRMFrame3_AddVisual(i > 7 ? v : deep, U(m[1]));
+      IDirect3DRMFrame3_AddVisual(i > 3 && i < 8 ? other : two, U(m[2]));
       if (i == 2) IDirect3DRMFrame3_AddVisual(other, U(m[3]));
-      if (i > 5) { IDirect3DRMFrame3_AddVisual(deep, U(m[0])); IDirect3DRMFrame3_AddVisual(other, U(m[3])); }
+      if (i == 6 || i == 7) { IDirect3DRMFrame3_AddVisual(deep, U(m[0])); IDirect3DRMFrame3_AddVisual(other, U(m[3])); }
       IDirect3DRMFrame3_SetSortMode(f, k);
       IDirect3DRMViewport_ForceUpdate(view, 0, 0, 640, 480);
       frame("before Pick");
@@ -473,7 +477,7 @@ static void pick_order(void) {
       line("%s=%08lx:%s", tag, hr, found);
       if (a) IDirect3DRMPickedArray_Release(a);
       IDirect3DRMFrame3_SetSortMode(f, 0);
-      if (i == 3) { IDirect3DRMFrame3_DeleteVisual(f, U(m[0])); place(body, 0, 0, 0, 1, 0); }
+      if (i == 3 || i > 7) { IDirect3DRMFrame3_DeleteVisual(f, U(m[0])); place(body, 0, 0, 0, 1, 0); }
       if (v) IDirect3DRMFrame3_DeleteVisual(f, U(v));
       IDirect3DRMFrame3_DeleteChild(f, one); IDirect3DRMFrame3_DeleteChild(f, two);
     }

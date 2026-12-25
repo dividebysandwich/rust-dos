@@ -8112,8 +8112,10 @@ fn a_retained_texture_keeps_the_colors_of_its_palette() {
 }
 
 /// Hits of one depth: Windows goes through a frame's children before the
-/// frame beside it, and lists the last one first
-/// (fixtures/probe-d3drm-places, "deep and its parent's sibling").
+/// frame beside it, and through a frame's visuals in the order they were
+/// added, frames and meshes alike. It lists the last one first
+/// (fixtures/probe-d3drm-places, "deep and its parent's sibling" and "a
+/// shown frame, the frame's own and a child").
 #[test]
 fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     const ONE: u32 = 0x64;
@@ -8122,6 +8124,8 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     const OTHER: u32 = 0x70;
     const PICKED: u32 = 0x74;
     const FOUND: u32 = 0x78;
+    const SHOWN: u32 = 0x80;
+    const MIXED: u32 = 0x84;
     const IID_RM_MESH: u32 = 0xa80;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
@@ -8143,6 +8147,18 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
             let args = [Arg::I(i), Arg::At(FOUND + 4 * i), Arg::I(0), Arg::I(0)];
             c.com(a, l, PICKED, 4, &args)?;
         }
+        // A frame among the visuals, and then a mesh.
+        c.com(a, l, DEEP, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, TWO, 41, &[Arg::Val(OTHER)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SHOWN)])?;
+        c.com(a, l, SHOWN, 18, &[Arg::Val(OTHER)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(SHOWN)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        for i in 0..2 {
+            let args = [Arg::I(i), Arg::At(MIXED + 4 * i), Arg::I(0), Arg::I(0)];
+            c.com(a, l, PICKED, 4, &args)?;
+        }
         count = c.next;
         Ok(())
     });
@@ -8152,6 +8168,7 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
     let at = |i: u32| peek(&cpu, base + i);
     assert_eq!([at(FOUND), at(FOUND + 4)], [at(OTHER), at(RM_MESH)]);
+    assert_eq!([at(MIXED), at(MIXED + 4)], [at(RM_MESH), at(OTHER)]);
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest

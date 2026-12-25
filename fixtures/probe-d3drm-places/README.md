@@ -176,8 +176,11 @@ What a frame has below it goes with it, however far away that is. An origin
 behind the camera counts as nearer than one before it, and a frame among
 the visuals is where the showing frame puts it. Meshes of one frame keep
 their order, and so do frames of one depth, those among the visuals first.
-Pick goes through the frames in the same order but for the sort modes, which
-it leaves out. That shows in hits of one depth ("pick order").
+
+Pick goes through a frame's visuals in the order they were added, frames and
+meshes alike, each frame with all that is below it, and then through the
+frames under it. The sort modes don't count. This shows in hits of one depth
+("pick order").
 
 No render mode changes the order, also not for groups that show what is behind
 them. Each is drawn in its turn and writes its depth, so it hides what
