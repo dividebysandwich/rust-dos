@@ -64,6 +64,8 @@ const OTHERWISE: &[&str] = &[
     r#"DEL "My Folder""#,
     r#"DEL "My Folder\*.*""#,
     "DEL A.TXT /P",
+    // It would refuse this one, which says that it wants none.
+    "DEL *.TXT /Q",
     r#"COPY /-Y A.TXT "My File.txt""#,
     // Odd corners of COPY.
     "COPY /AX A.TXT C.TXT",

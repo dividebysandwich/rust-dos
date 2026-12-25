@@ -1053,6 +1053,24 @@ fn del_takes_a_quoted_path() {
     assert_eq!(run(&mut cpu, r#"REN "WINDOWS/KEEP.TXT" "NONE/KEEP.TXT""#), "Path not found");
 }
 
+/// DEL never asks, so /Q ("don't ask"), which a player's `[autoexec]` can
+/// have from `cmd.exe`, has a meaning here. Windows 98 SE refuses it.
+#[test]
+fn del_takes_q_and_deletes() {
+    let base = scratch("del_q", &["c/OLD"]);
+    for name in ["OLD/A.TMP", "OLD/B.TMP", "C.TMP", "D.TMP", "KEEP.TXT"] {
+        fs::write(base.join("c").join(name), "x").unwrap();
+    }
+    let mut cpu = Cpu::new(base.join("c"));
+    assert_eq!(run(&mut cpu, r"DEL OLD\*.* /Q"), "");
+    assert_eq!(run(&mut cpu, "DEL /q *.TMP"), "");
+    let left = |name: &str| base.join("c").join(name).exists();
+    assert!(!left("OLD/A.TMP") && !left("OLD/B.TMP") && !left("C.TMP") && !left("D.TMP"));
+    assert!(left("KEEP.TXT"));
+    assert_eq!(run(&mut cpu, "DEL KEEP.TXT /S"), "Invalid switch - /S");
+    assert!(left("KEEP.TXT"));
+}
+
 /// CLS puts the cursor at the top left, and what is printed next starts
 /// there, as MS-DOS's COMMAND.COM has it in a batch file: GOG's launchers
 /// clear the screen in `[autoexec]` and then draw their menus.

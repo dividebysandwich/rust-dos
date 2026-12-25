@@ -580,7 +580,9 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
 
 /// DEL (ERASE) files: a name, a name with wildcards, or a directory for
 /// all of its files. Unlike COMMAND.COM it asks no question, for a whole
-/// directory or with /P, which is taken and ignored.
+/// directory or with /P, so it takes /P and ignores it. It takes `cmd.exe`'s
+/// /Q (no question for wildcards) as well, which Windows 98 SE's refuses
+/// as an invalid switch: a player's line that has it does what it says.
 pub struct DelCommand;
 impl ShellCommand for DelCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
@@ -593,7 +595,7 @@ fn read_only(cpu: &Cpu, path: &str) -> bool {
 }
 
 fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
-    let spec = files_spec(cpu, &one_name(line, &["P"])?);
+    let spec = files_spec(cpu, &one_name(line, &["P", "Q"])?);
     let files = find_files(cpu, &spec, false, false).map_err(|e| error_text(e).to_string())?;
     if files.is_empty() {
         return Err("File not found".to_string());

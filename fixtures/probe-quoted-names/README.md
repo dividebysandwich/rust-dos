@@ -97,7 +97,9 @@ reasons:
 - **A `/` in quotes** finds files too: `DEL "C:/GAME/A.TXT"` deletes one.
   Paths written on Linux and macOS have such names.
 - **Questions:** DEL and COPY ask none, and take `/P` and `/-Y` without
-  effect.
+  effect. DEL takes `/Q` too, which Windows 98 SE refuses as an invalid
+  switch (`DEL *.TXT /Q`): players' lines have it from `cmd.exe`, and it
+  asks for what DEL does here anyway.
 - **The order of files** in a host folder is that of their names. A host
   folder has no hidden and system attributes, and the host decides whether a
   read-only file can be deleted, so the test runs the lines about them on
