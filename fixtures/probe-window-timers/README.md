@@ -11,11 +11,15 @@ SetTimer timer come on Windows 98 SE, and when does its first one?
 - `tmphase.c` sets a timer 1 to 49 ms after another one's message, sets one
   again from its own handler, leaves one alone for 300 ms, and looks at
   GetTickCount.
+- `tmmore.c` sets timers in steps of 1 ms after another one's message, with
+  and without timeBeginPeriod(1), times WM_MOUSEHOVER, and times the frames
+  of SHELL32's clips in an animation control with and without ACS_TIMER.
 
 Build them with OpenWatcom:
 
     wcl386 -bt=nt -l=nt_win wmtimer.c user32.lib gdi32.lib winmm.lib
     wcl386 -bt=nt -l=nt_win tmphase.c user32.lib gdi32.lib
+    wcl386 -bt=nt -l=nt_win tmmore.c user32.lib gdi32.lib winmm.lib comctl32.lib
 
 The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
 
@@ -24,19 +28,32 @@ The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
   timeBeginPeriod(1) and a TIMERPROC don't change the periods.
 - The first one comes at the first tick at which the period has passed since
   SetTimer. The time of SetTimer counts in GetTickCount's steps, which are 5
-  ms there: a timer of 40 ms set 19 ms after a tick comes 36 ms later, and
-  one set 25 ms after it 85 ms later.
+  ms there: a timer of 40 ms set up to 19.5 ms after a tick comes at the
+  next one, and one set 20.5 ms after it a tick later. After
+  timeBeginPeriod(1) the steps are 1 ms, and the last such moment is 15.5
+  ms; for a timer of 100 ms it is 10.5 ms. rust-dos's GetTickCount always
+  moves on by 1 ms, so its timers go by these.
 - The periods go on at the ticks whatever the handler does. With 40 ms asked
   for, a handler that works 52 ms leaves the loop time in which PeekMessage
   finds nothing, and one of 60 ms leaves none. Periods that pass while a
   message waits give no message of their own.
+- WM_MOUSEHOVER comes at the ticks too: with a hover time of 100 ms, 110 ms
+  after the last tick when asked for 1 or 10 ms after it, and 165 ms after
+  it when asked for 19 to 46 ms after it.
+- An animation control with ACS_TIMER plays its clips at the ticks: 110 ms a
+  frame on average for one of 83 ms and those of 100 ms, 165 ms for one of
+  143, 220 ms for those of 167 and 200. Without ACS_TIMER, where it plays on
+  a thread of its own, the clip of 83 ms takes 97 ms on average, less than
+  two ticks. The frames there come 9 to 23 ms late, which may be the time
+  the drawing takes, and the probe sees each one up to 13 ms late.
 
-The first rows of both logs (period 0, and period 1 set 1 to 13 ms after a
-tick) are from while Windows was still busy starting the program, and are
-uneven. One more row doesn't fit: the first timer after timeBeginPeriod(1),
-of 10 ms, first came after 85.6 ms, where the rule gives 55 ms or less for
-any moment up to 45 ms after a tick. The other two timers with that period
-were set at a tick, so whether it changes the 5 ms steps isn't known.
+The first rows of the first two logs (period 0, and period 1 set 1 to 13 ms
+after a tick) are from while Windows was still busy starting the program,
+and are uneven. One more row doesn't fit: the first timer after
+timeBeginPeriod(1), of 10 ms, first came after 85.6 ms, where the rule gives
+55 ms or less for any moment up to 45 ms after a tick. `tmmore.c`'s first
+three rows, of period 1 set 40 to 42 ms after a tick, are uneven in the same
+way.
 
 The ticks aren't at multiples of 55 of GetTickCount. In two boots of
 `../probe-boot-ticks`, WM_TIMER came at 13698 and at 13939 ms, 3 and 24 ms

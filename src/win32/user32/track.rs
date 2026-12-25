@@ -161,12 +161,14 @@ pub fn track_mouse_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The hover's system timer for `hwnd`, on the window's thread, due
-/// `ms` from now, in place of the one it had.
+/// after `ms` at a tick of window timers, as on Windows 98 SE
+/// (fixtures/probe-window-timers, tmmore.c), in place of the one it had.
 fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
     let Some(tid) = user(cpu).window(hwnd).map(|w| w.tid) else {
         return;
     };
     let now = cpu.bus.clock.now_micros();
+    let due = message::timer_due(cpu, tid, None, now, ms);
     let elapse = ms.max(message::MIN_ELAPSE);
     let other_thread = tid != current_tid(cpu);
     let state = user(cpu);
@@ -176,7 +178,7 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
         id: ID_TRACK_MOUSE,
         tid,
         elapse,
-        due: now + elapse as u64 * 1000,
+        due,
         proc: 0,
         system: true,
         seen: Default::default(),

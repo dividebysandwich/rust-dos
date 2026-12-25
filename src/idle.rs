@@ -1595,13 +1595,14 @@ fn window_timer_period(elapse: u32) -> u64 {
 /// When a window timer that SetTimer sets at `from` for `elapse`
 /// milliseconds first comes due, both in microseconds of the machine's
 /// clock, with the built-in Windows' `uptime` (`uptime_ms`): at the first
-/// tick `elapse` or more after the time by a clock that moves on every 5
-/// ms, as GetTickCount does on Windows 98 SE. The probe found the ticks 55
-/// ms apart in GetTickCount's time. Where they fall in it differs from boot
-/// to boot there (fixtures/probe-boot-ticks: 13698 and 13939 ms, 3 and 24
-/// ms after a multiple of 55); here they are its multiples of 55.
+/// tick `elapse` or more after the time GetTickCount gives. The probe found
+/// the ticks 55 ms apart in that time. Where they fall in it differs from
+/// boot to boot on Windows 98 SE (fixtures/probe-boot-ticks: 13698 and
+/// 13939 ms, 3 and 24 ms after a multiple of 55); here they are its
+/// multiples of 55. GetTickCount moves on every 5 ms there, and every 1 ms
+/// after timeBeginPeriod(1), as it always does here.
 pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32) -> u64 {
-    let set = (from / 1000 + uptime) / 5 * 5;
+    let set = from / 1000 + uptime;
     let due = (set + u64::from(elapse).max(1)).next_multiple_of(TIMER_TICK_MS);
     due.saturating_sub(uptime) * 1000
 }
@@ -2816,24 +2817,25 @@ mod tests {
 
     /// A window timer set some milliseconds after a tick of Windows' timers
     /// comes when it did on Windows 98 SE, and then once a period of whole
-    /// ticks (fixtures/probe-window-timers, tmphase.c). The rows are the
-    /// period, the milliseconds after the tick, when the first message came
-    /// after the tick, and the time from it to the second.
+    /// ticks (fixtures/probe-window-timers, tmphase.c, and tmmore.c after
+    /// timeBeginPeriod(1)). The rows are the period, the milliseconds after
+    /// the tick, when the first message came after the tick, and the time
+    /// from it to the second.
     #[test]
     fn window_timers_come_at_the_ticks_windows_98_se_gave_them() {
         let rows = [
             (1, 19, 55, 55),
-            (1, 49, 55, 55),
-            (40, 1, 55, 55),
-            (40, 19, 55, 55),
-            (40, 25, 110, 55),
+            (1, 54, 55, 55),
+            (40, 6, 55, 55),
+            (40, 15, 55, 55),
+            (40, 16, 110, 55),
             (40, 49, 110, 55),
-            (55, 1, 55, 55),
+            (55, 0, 55, 55),
             (55, 7, 110, 55),
             (56, 1, 110, 110),
             (56, 49, 110, 110),
-            (100, 13, 110, 110),
-            (100, 19, 165, 110),
+            (100, 10, 110, 110),
+            (100, 11, 165, 110),
             (250, 25, 275, 275),
             (250, 31, 330, 275),
         ];

@@ -5810,6 +5810,53 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }
 
+/// A clip of 100 ms a frame plays at that pace, and with ACS_TIMER at the
+/// ticks of window timers, a frame every 110 ms, as on Windows 98 SE
+/// (fixtures/probe-window-timers, tmmore.c).
+#[test]
+fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
+    use Arg::*;
+    const ACM_OPENA: u32 = 0x0464;
+    const ACM_PLAY: u32 = 0x0465;
+    const ACS_TIMER: u32 = 0x08;
+    const WM_TIMER: u32 = 0x0113;
+    const S_ANIMATE: u32 = 0x260;
+    const S_FILE: u32 = 0x280;
+    // The MSGs of the first and the last timer message, and of those
+    // between them.
+    const FIRST: u32 = FREE;
+    const LAST: u32 = FREE + 0x20;
+    let frame = |c: u8| vec![4, c, 0, 0, 4, c, 0, 0, 0, 1];
+    let clip = rle8_avi(4, 2, &[[0, 0, 255], [255, 0, 0]], &[frame(0), frame(1)]);
+    for (style, test, time) in [(0, "animate_pace", 300), (ACS_TIMER, "animate_ticks", 330)] {
+        let mut d = data();
+        strings(&mut d);
+        put(&mut d, S_ANIMATE, b"SysAnimate32\0");
+        put(&mut d, S_FILE, b"C:\\A.AVI\0");
+        let next = |msg| call("GetMessageA", &[At(msg), Res(2), I(WM_TIMER), I(WM_TIMER)]);
+        let calls = [
+            call("InitCommonControls", &[]),
+            parent(),
+            child(S_ANIMATE, style, 50, 50, 1, 7),
+            send(2, ACM_OPENA, I(0), At(S_FILE)),
+            send(2, ACM_PLAY, I(u32::MAX), I(0xFFFF << 16)),
+            next(FIRST),
+            next(LAST),
+            next(LAST),
+            next(LAST),
+        ];
+        let (exe, at) = program(&d, &calls);
+        let cpu = machine(test, exe);
+        fs::write(drive_c(test).join("A.AVI"), &clip).unwrap();
+        let (cpu, at) = run_machine(cpu, at);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!((r[4], r[8]), (1, 1), "{test}: it plays");
+        let taken = |msg| peek(&cpu, at + msg + 16);
+        let three = taken(LAST).wrapping_sub(taken(FIRST));
+        assert!((time - 2..=time + 4).contains(&three), "{test}: {three} ms");
+    }
+}
+
 /// SHELL32's clips open by their numbers and give the control their size.
 /// They come from the module that made the control, as on Windows 98 SE
 /// (fixtures/probe-shell-avi), or from the one that ACM_OPEN's wParam

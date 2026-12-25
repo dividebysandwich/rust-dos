@@ -20,6 +20,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
+use crate::win32::comctl32::animate;
 use crate::win32::object::{self, Kind};
 use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
@@ -2033,7 +2034,12 @@ fn take_message(
         None => due_timer(state, |_, _| true)?,
     };
     let Timer { elapse, due, .. } = state.timers[i];
-    let due = timer_due(cpu, tid, Some(due), now, elapse);
+    let (hwnd, id) = (state.timers[i].hwnd, state.timers[i].id);
+    let due = if animate::plays_on_a_thread(cpu, hwnd, id) {
+        now + u64::from(elapse) * 1000
+    } else {
+        timer_due(cpu, tid, Some(due), now, elapse)
+    };
     let state = user(cpu);
     let t = &mut state.timers[i];
     t.due = due;
@@ -3516,7 +3522,13 @@ pub(super) const MIN_ELAPSE: u32 = 10;
 /// task with the shim `Win31Ticks`, as on Windows 3.1
 /// (`idle::win31_timer_due`), and at one of Windows 98's, 55 ms apart, for
 /// others (`idle::window_timer_due`, `idle::window_timer_again`).
-fn timer_due(cpu: &Cpu, owner: u32, was: Option<u64>, now: u64, elapse: u32) -> u64 {
+pub(super) fn timer_due(
+    cpu: &Cpu,
+    owner: u32,
+    was: Option<u64>,
+    now: u64,
+    elapse: u32,
+) -> u64 {
     if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
         return crate::idle::win31_timer_due(now, elapse);
     }
@@ -3566,7 +3578,11 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     // The first message counts the time asked for: with `MIN_ELAPSE`, a
     // timer of 1 ms set 50 ms after a tick would miss the next one.
     let elapse = elapse.clamp(1, 0x7FFF_FFFF);
-    let due = timer_due(cpu, owner, None, now, elapse);
+    let due = if animate::plays_on_a_thread(cpu, hwnd, id) {
+        now + u64::from(elapse) * 1000
+    } else {
+        timer_due(cpu, owner, None, now, elapse)
+    };
     let elapse = elapse.max(MIN_ELAPSE);
     let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
