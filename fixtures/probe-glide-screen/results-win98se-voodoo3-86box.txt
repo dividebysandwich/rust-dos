@@ -1,0 +1,156 @@
+ChangeDisplaySettings 0
+    window message 0003 00000000 00130000, screen 800x600, clip 0,0-800,600
+    window message 0005 00000002 02290320, screen 800x600, clip 0,0-800,600
+    window message 001C 00000001 FFFE1B23, screen 800x600, clip 0,0-800,600
+    window message 0003 00000000 00170004, screen 800x600, clip 0,0-800,600
+    window message 0005 00000000 00AD0124, screen 800x600, clip 0,0-800,600
+    window message 0005 00000000 02580320, screen 800x600, clip 0,0-800,600
+    window message 0003 00000000 00000000, screen 800x600, clip 0,0-800,600
+desktop
+  metrics 800x600, gdi 800x600x16, desktop 0,0-800,600, current 800x600x16
+  window 0,0-800,600, clip 0,0-800,600    window message 001C 00000000 FFFE8BC7, screen 800x600, clip 0,0-800,600
+    back message 001C 00000000 FFFE8BC7, screen 800x600, clip 0,0-800,600
+
+  cursor at 320,240; SetCursorPos to 799,599; mouse_event to 799,599
+open 640x480 on the window
+    window message 001C 00000001 00000000, screen 800x600, clip 0,0-700,500
+    back message 001C 00000001 00000000, screen 800x600, clip 0,0-700,500
+    window message 0005 00000000 01E00280, screen 640x480, clip 0,0-640,480
+    window message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+    back message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+  grSstWinOpen 1
+after the call
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-640,480, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+half a second later
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-640,480, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+close
+    window message 0005 00000000 02580320, screen 800x600, clip 0,0-800,600
+    window message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+    back message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+closed
+  metrics 800x600, gdi 800x600x16, desktop 0,0-800,600, current 800x600x16
+  window 0,0-800,600, clip 0,0-800,600
+  cursor at 639,479; SetCursorPos to 799,599; mouse_event to 799,599
+open 640x480 with no window
+    window message 0005 00000000 01E00280, screen 640x480, clip 0,0-640,480
+    window message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+    back message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+  grSstWinOpen 1
+after the call
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-640,480, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+half a second later
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-640,480, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+close
+    window message 0005 00000000 02580320, screen 800x600, clip 0,0-800,600
+    window message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+    back message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+closed
+  metrics 800x600, gdi 800x600x16, desktop 0,0-800,600, current 800x600x16
+  window 0,0-800,600, clip 0,0-800,600
+  cursor at 639,479; SetCursorPos to 799,599; mouse_event to 799,599
+open 1024x768 on the window
+    window message 0005 00000000 03000400, screen 1024x768, clip 0,0-1024,768
+    window message 007E 00000010 03000400, screen 1024x768, clip 0,0-1024,768
+    back message 007E 00000010 03000400, screen 1024x768, clip 0,0-1024,768
+  grSstWinOpen 1
+after the call
+  metrics 1024x768, gdi 1024x768x16, desktop 0,0-1024,768, current 1024x768x16
+  window 0,0-1024,768, clip 0,0-1024,768    window message 001C 00000001 FFFE8C37, screen 1024x768, clip 0,0-1024,768
+
+  cursor at 699,499; SetCursorPos to 1023,767; mouse_event to 1023,767
+half a second later
+  metrics 1024x768, gdi 1024x768x16, desktop 0,0-1024,768, current 1024x768x16
+  window 0,0-1024,768, clip 0,0-1024,768
+  cursor at 700,500; SetCursorPos to 1023,767; mouse_event to 1023,767
+close
+    window message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+    back message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+closed
+  metrics 800x600, gdi 800x600x16, desktop 0,0-800,600, current 800x600x16
+  window 0,0-1024,768, clip 0,0-800,600
+  cursor at 700,500; SetCursorPos to 799,599; mouse_event to 799,599
+open 640x480, then 800x600 without a close
+    window message 0005 00000000 02580320, screen 800x600, clip 0,0-800,600
+    window message 0005 00000000 01E00280, screen 640x480, clip 0,0-640,480
+    window message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+    back message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+  grSstWinOpen 1
+    window message 0005 00000000 02580320, screen 800x600, clip 0,0-800,600
+    window message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+    back message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+  grSstWinOpen 1
+    window message 001C 00000001 FFFE8C37, screen 800x600, clip 0,0-800,600
+second open
+  metrics 800x600, gdi 800x600x16, desktop 0,0-800,600, current 800x600x16
+  window 0,0-800,600, clip 0,0-800,600
+  cursor at 639,479; SetCursorPos to 799,599; mouse_event to 799,599
+    window message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+    back message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+closed
+  metrics 800x600, gdi 800x600x16, desktop 0,0-800,600, current 800x600x16
+  window 0,0-800,600, clip 0,0-800,600
+  cursor at 700,500; SetCursorPos to 799,599; mouse_event to 799,599
+copy front: CreateProcess 1
+    copy's window message 0005 00000000 02580320, screen 800x600, clip 0,0-700,500
+    copy's window message 0003 00000000 00000000, screen 800x600, clip 0,0-700,500
+    copy's window message 001C 00000001 FFFE8C37, screen 800x600, clip 0,0-700,500
+    window message 001C 00000000 FFFD22BB, screen 800x600, clip 0,0-700,500
+    back message 001C 00000000 FFFD22BB, screen 800x600, clip 0,0-700,500
+    copy's window message 0005 00000000 01E00280, screen 640x480, clip 0,0-640,480
+    copy's window message 007E 00000010 01E00280, screen 640x480, clip 0,0-640,480
+    window message 007E 00000010 01E00280 (sent), screen 640x480, clip 0,0-640,480
+    back message 007E 00000010 01E00280 (sent), screen 640x480, clip 0,0-640,480
+copy has Glide open
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-800,600, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+this window in front
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-800,600, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+copy's grSstWinOpen 1
+copy in front again
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-800,600, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+    window message 001C 00000001 FFFD22BB, screen 640x480, clip 0,0-640,480
+    back message 001C 00000001 FFFD22BB, screen 640x480, clip 0,0-640,480
+    copy's window message 0003 00000000 0BB80BB8, screen 640x480, clip 0,0-640,480
+    copy's window message 0005 00000001 00000000, screen 640x480, clip 0,0-640,480
+    copy's window message 001C 00000000 FFFE8C37, screen 640x480, clip 0,0-640,480
+copy's SetForegroundWindow 1
+copy's SetForegroundWindow 0
+copy ends
+    window message 001C 00000000 FFFFCD87, screen 640x480, clip 0,0-640,480
+    back message 001C 00000000 FFFFCD87, screen 640x480, clip 0,0-640,480
+copy ended behind
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-800,600, clip 0,0-640,480
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+copy return: CreateProcess 1
+    copy's window message 0005 00000000 02580320, screen 640x480, clip 0,0-700,500
+    copy's window message 0003 00000000 00000000, screen 640x480, clip 0,0-700,500
+    copy's window message 001C 00000001 FFFFCD87, screen 640x480, clip 0,0-700,500
+copy returned from WinMain
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-800,600, clip 0,0-700,500
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+copy terminate: CreateProcess 1
+    copy's window message 0005 00000000 02580320, screen 640x480, clip 0,0-700,500
+    copy's window message 0003 00000000 00000000, screen 640x480, clip 0,0-700,500
+    copy's window message 001C 00000001 FFFD5443, screen 640x480, clip 0,0-700,500
+copy terminated
+  metrics 640x480, gdi 640x480x16, desktop 0,0-640,480, current 640x480x16
+  window 0,0-800,600, clip 0,0-700,500
+  cursor at 639,479; SetCursorPos to 639,479; mouse_event to 639,479
+    window message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+    back message 007E 00000010 02580320, screen 800x600, clip 0,0-800,600
+done

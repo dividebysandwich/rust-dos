@@ -29,6 +29,7 @@ const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
+const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const OPEN_DISC_VERSION: u16 = 1;
 const IMAGES_VERSION: u16 = 1;
@@ -37,7 +38,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 240;
+const WIN32_VERSION: u16 = 245;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -162,13 +163,22 @@ const WIN32_VERSION: u16 = 240;
 /// messages are missing through 237 (`user32::input::HARDWARE_INPUT_SAVED`).
 /// Who holds the lock of a DirectDraw surface is missing through 238
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`). The mode a DirectDraw object
-/// set is missing through 239 (`ddraw::OWN_MODE_SAVED`).
+/// set is missing through 239 (`ddraw::OWN_MODE_SAVED`). Whether a wave out
+/// device was opened as the mapper is missing through 240
+/// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
+/// depth modes and lights' attenuation are missing through 241
+/// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
+/// (`d3drm::scene::BUILDERS_SAVED`). The installed video codecs that a
+/// process has open and the codecs of MCI's films are missing through 243
+/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), and the
+/// window that Glide made as large as its mode through 244
+/// (`glide::window::WINDOW_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 99] = [
+const WIN32_LOADS: [u16; 104] = [
     136,
     137,
     138,
@@ -267,6 +277,11 @@ const WIN32_LOADS: [u16; 99] = [
     237,
     238,
     239,
+    240,
+    241,
+    242,
+    243,
+    244,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -479,6 +494,8 @@ impl Bus {
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             // The printer is the host's: loading a state takes back no
             // paper.
@@ -629,6 +646,13 @@ impl Bus {
         let discs = disk.saved_discs();
         if !discs.is_empty() {
             w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
+        }
+        // The discs that joined those drives were mounted from, only with
+        // any, so other states are as they were. Before the drives, which get
+        // them as they are mounted.
+        let joined = disk.saved_joined();
+        if !joined.is_empty() {
+            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
         }
         // The images that a booted system writes to, only with any, so
         // other states are as they were. Before the drives, which are
@@ -942,6 +966,8 @@ impl Bus {
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             printer: _,
             spool: _,
@@ -1159,6 +1185,10 @@ impl Bus {
             let mut discs = Vec::new();
             discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
             disk.discs_from_state = Some(discs);
+        }
+        disk.joined_from_state.clear();
+        if r.next_is(b"JOIN") {
+            disk.joined_from_state.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
         }
         disk.images_from_state.clear();
         if r.next_is(b"DIMG") {
@@ -1730,6 +1760,11 @@ mod tests {
         (238, 0x3AC3_29DC_ACE3_9A96), // Win16's EnableHardwareInput, messages' extra information
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
+        (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
+        (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
+        (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
+        (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
+        (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
