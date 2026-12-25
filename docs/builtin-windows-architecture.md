@@ -720,19 +720,19 @@ All output goes through the emulated video hardware (`screen.rs`):
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
   with accents built from them. Greek and Cyrillic letters there take the
-  glyph of the Latin letter they look like, or are drawn from outlines as in
-  the larger sizes. The raster fonts of code pages 1250, 1251, 1253, 1254
-  and 1257 have the sizes, metrics and widths of Windows 98 SE's own
-  (`gdi32/raster_charsets.rs`, `fixtures/probe-raster-charsets`). MS Sans
-  Serif's sizes over 8 points are drawn from the outlines of the bundled
-  Liberation Sans, one bit a pixel, with columns beside the stems dropped or
-  doubled where Windows' width differs (`gdi32/sans.rs`), and MS Serif's in
-  the same way from Liberation Serif. MS Serif's sizes up to 8 points and
-  Small Fonts at 5 to 7 have glyphs drawn for them (`gdi32/small.rs`); which
-  size a height gets and the widths are Windows'
-  (`fixtures/probe-raster-widths`). The System font's 16-pixel size,
-  VGASYS.FON's, is drawn with the glyphs of Wine's System font
-  (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  glyph of the Latin letter they look like, five have one of their own, and
+  the others are drawn from outlines as in the larger sizes. The raster
+  fonts of code pages 1250, 1251, 1253, 1254 and 1257 have the sizes,
+  metrics and widths of Windows 98 SE's own (`gdi32/raster_charsets.rs`,
+  `fixtures/probe-raster-charsets`). MS Sans Serif's sizes over 8 points are
+  drawn from the outlines of the bundled Liberation Sans, one bit a pixel,
+  with columns beside the stems dropped or doubled where Windows' width
+  differs (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation
+  Serif. MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have
+  glyphs drawn for them (`gdi32/small.rs`); which size a height gets and the
+  widths are Windows' (`fixtures/probe-raster-widths`). The System font's
+  16-pixel size, VGASYS.FON's, is drawn with the glyphs of Wine's System
+  font (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
   VGASYS.FON's widths. The characters code page 437 lacks (Central European,
   Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
   CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
