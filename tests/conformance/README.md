@@ -339,8 +339,8 @@ The results that aren't clean, and why:
 - msvcrt `file.c:1339`: `_pipe` fails with EMFILE, as KERNEL32 has no
   anonymous pipes yet.
 - gdi32 `bitmap.c:2527`, a StretchBlt with both rectangles given
-  backwards, and `2755`, a StretchDIBits that shrinks, give other
-  pixels than Windows did. Wine marks both `todo_wine`.
+  backwards, gives other pixels than Windows did. Wine marks it
+  `todo_wine`.
 - gdi32 `pen.c`: its 213 failures are checks of Windows NT's pens. On
   Windows 98 SE every pen is a `LOGPEN` (`fixtures/probe-enh-metafile`,
   "Handles"): `GetObjectType` gives `OBJ_PEN` for an `ExtCreatePen`
