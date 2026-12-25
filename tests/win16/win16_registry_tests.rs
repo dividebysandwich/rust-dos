@@ -303,7 +303,7 @@ fn a_program_imports_a_windows_31_registration_file_with_regedit() {
     assert!(log.contains("REGEDIT.EXE ended with exit code 0"), "{log}");
     // Saved at once to the registry's file, the empty value too.
     let folder = folder.unwrap();
-    let saved = fs::read_to_string(folder.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(folder.join("REGISTRY.REG")).unwrap());
     let objects = "[HKEY_LOCAL_MACHINE\\Software\\Classes\\mplayer\\protocol\\\
                    StdFileEditing\\PackageObjects]\r\n@=\"\"\r\n";
     assert!(saved.contains(objects), "{saved}");

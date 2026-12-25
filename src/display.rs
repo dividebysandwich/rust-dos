@@ -97,6 +97,9 @@ pub struct Display<'a> {
     /// again whatever the picture: frames that show nothing new aren't
     /// uploaded or drawn, and those that do upload the rows that changed.
     shown: Vec<u8>,
+    /// The pixels that Windows' cursor had in the picture last shown
+    /// (`Frame::cursor_pixels`).
+    shown_cursor: Vec<u32>,
     redraw: bool,
     /// Whether `shown` is out of date: while a ToadForce's picture
     /// shows from the host renderer's copy, every frame is drawn
@@ -244,6 +247,7 @@ impl<'a> Display<'a> {
             warning,
             shown: Vec::new(),
             shown_stale: false,
+            shown_cursor: Vec::new(),
             redraw: true,
             voodoo_said: false,
             voodoo_shown: false,
@@ -540,8 +544,12 @@ impl<'a> Display<'a> {
         // base and coverage-only changes. Give it a turn even with no RGBA
         // damage.
         let upscales = matches!(&self.out, Output::Gl(gl) if gl.upscaler() != Upscaler::None);
+        // Over a card's picture that `frame` doesn't have, a cursor can
+        // move without changing a colour in `frame`.
+        let cursor_changed = voodoo.is_some() && self.shown_cursor != frame.cursor_pixels;
         let rows = if self.redraw
             || layer_changed
+            || cursor_changed
             || self.shown_stale
             || self.shown.len() != frame.rgba.len()
             || self.voodoo_shown && voodoo.is_none()
@@ -562,6 +570,7 @@ impl<'a> Display<'a> {
             }
         };
         self.redraw = false;
+        self.shown_cursor.clone_from(&frame.cursor_pixels);
         let updated = rows.start * row_bytes..rows.end * row_bytes;
         let display = display_size(frame.width, frame.height, self.aspect);
         let mut keep_shown = true;

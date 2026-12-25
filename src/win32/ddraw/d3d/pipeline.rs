@@ -490,8 +490,33 @@ pub struct Fog {
     pub start: f32,
     pub end: f32,
     pub density: f32,
-    /// The distance from the eye, instead of the depth.
-    pub range: bool,
+    pub by: FogBy,
+}
+
+/// What a vertex's fog goes by (`Fog`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FogBy {
+    /// The size of its z after the world and view matrices.
+    #[default]
+    Depth,
+    /// That z as it is, below 0 behind the eye.
+    SignedDepth,
+    /// Its distance from the eye.
+    Range,
+    /// The w that the projection matrix gives it.
+    W,
+    /// 0, wherever it is.
+    Zero,
+}
+
+/// The size of the w that `projection` gives a vertex for each unit of
+/// the size of its z in camera space. None where w takes in more than z,
+/// or nothing of it.
+pub fn w_of_depth(projection: &Matrix) -> Option<f32> {
+    let p = projection;
+    let w = p[11].abs();
+    let only_z = [p[3], p[7], p[15]] == [0.0; 3];
+    (only_z && w > 0.0 && w.is_finite()).then_some(w)
 }
 
 /// How much of a color is left after fog of `mode` at `depth`: 1 none
@@ -503,6 +528,20 @@ pub struct Fog {
 /// card or the pipeline fogged the vertex.
 pub fn fog_factor(mode: u32, start: f32, end: f32, density: f32, depth: f32) -> f32 {
     card_geometry::fog_factor(mode, start, end, density, depth)
+}
+
+/// Direct3D 7's D3DFOG_EXP factor of a vertex with a z below 0: above 1,
+/// of which the vertex' color keeps the lowest byte, and 0 of a large one
+/// (`fixtures/probe-d3d-vertex-fog`; the large ones through ProcessVertices
+/// alone).
+fn exp_behind_the_eye(density: f32, depth: f32) -> f32 {
+    // The inverse of the factor as far in front of the eye.
+    let factor = 1.0 / fog_factor(FOG_EXP, 0.0, 0.0, density, -depth);
+    let scaled = (factor * 255.0).round();
+    if scaled >= 2f32.powi(31) {
+        return 0.0;
+    }
+    (scaled as i32 & 0xFF) as f32 / 255.0
 }
 
 /// Geometry blending, Direct3D 8's D3DRS_VERTEXBLEND, which the
@@ -1105,8 +1144,19 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
                 }
             }
             if let Some(f) = &setup.fog {
-                let depth = if f.range { length(eye) } else { eye[2].abs() };
-                out.specular[3] = fog_factor(f.mode, f.start, f.end, f.density, depth);
+                let depth = match f.by {
+                    FogBy::Depth => eye[2].abs(),
+                    FogBy::SignedDepth => eye[2],
+                    FogBy::Range => length(eye),
+                    FogBy::W => clip[3],
+                    FogBy::Zero => 0.0,
+                };
+                out.specular[3] = if f.by == FogBy::SignedDepth && f.mode == FOG_EXP && depth < 0.0
+                {
+                    exp_behind_the_eye(f.density, depth)
+                } else {
+                    fog_factor(f.mode, f.start, f.end, f.density, depth)
+                };
             }
             out.code = codes(setup, &out);
             out
@@ -1254,17 +1304,26 @@ pub fn transformed_clip_of(
     if !want_extents {
         return Some((0, 0, None));
     }
-    let mut e: Option<[f32; 4]> = None;
-    for [x, y, z] in std::iter::once(first).chain(positions) {
-        if !(x.is_finite() && y.is_finite() && z.is_finite()) {
-            continue;
+    let positions = std::iter::once(first).chain(positions);
+    Some((0, 0, transformed_extents(positions)))
+}
+
+/// The extents of transformed vertices at `positions`, their x, y and z:
+/// the least and the greatest x, then y. One with a coordinate that isn't
+/// finite is left out.
+pub fn transformed_extents(positions: impl Iterator<Item = [f32; 3]>) -> Option<[f32; 4]> {
+    // The greatest is kept as the least of the negated, so that the four
+    // can be one operation of the processor on four floats.
+    let mut least = [f32::INFINITY; 4];
+    positions.for_each(|[x, y, z]| {
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            let at = [x, -x, y, -y];
+            least = std::array::from_fn(|i| if least[i] < at[i] { least[i] } else { at[i] });
         }
-        e = Some(match e {
-            None => [x, x, y, y],
-            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
-        });
-    }
-    Some((0, 0, e))
+    });
+    let [left, right, top, bottom] = least;
+    // Still infinite if all were left out.
+    left.is_finite().then_some([left, -right, top, -bottom])
 }
 
 /// The rectangle that takes in both `a` and `b`.
@@ -2710,6 +2769,20 @@ mod tests {
         assert_eq!(fog_factor(FOG_LINEAR, 10.0, 20.0, 0.0, 15.0), 0.5);
         assert_eq!(fog_factor(FOG_LINEAR, 10.0, 20.0, 0.0, 30.0), 0.0);
         assert_eq!(fog_factor(FOG_EXP, 0.0, 0.0, 0.0, 30.0), 1.0);
+        // Windows 98 SE's values for a z of -100 to -300.
+        for (z, byte) in [
+            (-100.0, 0x7C),
+            (-200.0, 0x38),
+            (-230.0, 0x80),
+            (-300.0, 0x4F),
+        ] {
+            let factor = exp_behind_the_eye(0.004, z);
+            assert_eq!((factor * 255.0).round() as u32, byte, "{z}");
+        }
+        assert_eq!(exp_behind_the_eye(0.0, -30.0), 1.0);
+        // Factors past 32 bits, and one that is infinite.
+        assert_eq!(exp_behind_the_eye(1.0 / 15.0, -300.0), 0.0);
+        assert_eq!(exp_behind_the_eye(1.0, -300.0), 0.0);
     }
 
     /// Linear fog asks the start first and the end second, as

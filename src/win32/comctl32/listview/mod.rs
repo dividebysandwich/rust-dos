@@ -62,6 +62,7 @@ use std::collections::BTreeMap;
 const WM_MOUSEWHEEL: u32 = 0x020A;
 const WM_MOUSEHOVER: u32 = 0x02A1;
 const GWL_STYLE: u32 = (-16i32) as u32;
+const ODT_LISTVIEW: u32 = 102;
 
 const LVM_FIRST: u32 = 0x1000;
 const LVM_GETBKCOLOR: u32 = LVM_FIRST;
@@ -1300,7 +1301,7 @@ fn created(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
         }
         ops.extend(layout::update_scroll_ops(&lv));
         if lv.style & LVS_OWNERDRAWFIXED != 0 {
-            ops.extend(measure_item_ops(cpu, c.hwnd, &lv, c.scratch));
+            ops.extend(measure_item_ops(cpu, c.hwnd, &lv));
         }
     }
     let small = lv.view != LV_VIEW_ICON;
@@ -1310,12 +1311,15 @@ fn created(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
     ops
 }
 
-/// The steps of WM_MEASUREITEM to the parent (notify_measureitem).
-fn measure_item_ops(cpu: &mut Cpu, hwnd: u32, lv: &ListView, scratch: u32) -> Vec<Op> {
+/// The steps of WM_MEASUREITEM to the parent (notify_measureitem), which
+/// is offered the font's height and one pixel, as on Windows 98 SE
+/// (fixtures/probe-listview-owner-draw). The steps before them use the
+/// same scratch space.
+fn measure_item_ops(cpu: &mut Cpu, hwnd: u32, lv: &ListView) -> Vec<Op> {
     let id = id_of(cpu, hwnd);
-    let words = [102, id, 0, 0, lv.text_height as u32, 0];
-    write_words(cpu, scratch + S_AUX, &words);
+    let words = vec![ODT_LISTVIEW, id, 0, 0, lv.text_height as u32 + 1, 0];
     vec![
+        Op::Write { at: S_AUX, words },
         send_op(cpu, lv.notify, WM_MEASUREITEM, Arg::V(id), Arg::S(S_AUX)),
         step(T_MEASURE, &[]),
     ]
@@ -1437,6 +1441,8 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
             if let Some(mut lv) = get(cpu, c.hwnd)
                 && h != lv.measure_height
             {
+                // 0 keeps the font's height. With it, the probe's program
+                // ends on Windows 98 SE before the list is filled.
                 lv.measure_height = h.max(1);
                 layout::update_item_size(cpu, c.hwnd, &mut lv);
                 put(cpu, c.hwnd, lv);
@@ -1455,4 +1461,45 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
 /// The edit control's procedure while it edits a label.
 pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     input::edit_proc(cpu, args)
+}
+
+#[cfg(test)]
+mod owner_draw_tests {
+    use super::*;
+
+    /// A visible owner-drawn report makes its header before its parent
+    /// gets WM_MEASUREITEM, and both use the same scratch space: the
+    /// parent found the header's class name for the type and the id, so
+    /// one that looks at them, as FireTeam does, didn't set its height.
+    #[test]
+    fn measuring_comes_after_the_header_in_the_scratch_space() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let hwnd = 0x40;
+        let lv = ListView {
+            style: LVS_OWNERDRAWFIXED | 1,
+            view: LV_VIEW_DETAILS,
+            text_height: 13,
+            ..ListView::default()
+        };
+        put(&mut cpu, hwnd, lv);
+        let mut c = Ctx {
+            hwnd,
+            last: header::NFR_ANSI,
+            scratch: 0x1_0000,
+            data: vec![LVS_OWNERDRAWFIXED | 1 | user32::window::WS_VISIBLE],
+            result: 0,
+        };
+        let ops = created(&mut cpu, &mut c);
+        let write = ops.iter().position(|op| {
+            matches!(op, Op::Write { at: S_AUX, words }
+                if words[..] == [ODT_LISTVIEW, 0, 0, 0, 14, 0])
+        });
+        let write = write.expect("the MEASUREITEMSTRUCT");
+        assert!(write > 0, "after the header's steps");
+        assert!(
+            matches!(&ops[write + 1], Op::Call { args, .. }
+                if args.contains(&Arg::S(S_AUX))),
+            "WM_MEASUREITEM right after it: {ops:?}"
+        );
+    }
 }

@@ -10,7 +10,11 @@
 //! and leaves what it then calls in `Calls`. The combo box reads its
 //! list's state when it needs an answer from it, and sends it messages
 //! to change it. Where Windows changes the state after a call returns,
-//! the combo box sends itself `CBM_CLEAR` or `CBM_CLICK` after it.
+//! the combo box sends itself `CBM_CLEAR`, `CBM_CLICK`, `CBM_DROP` or
+//! `CBM_ROLL_UP` after it.
+//!
+//! Wine's combo.c is under the LGPL 2.1 or later: Copyright 1997 Alex
+//! Korobka.
 
 use super::super::defwnd::def_window_proc;
 use super::super::message::{
@@ -124,7 +128,12 @@ const CB_OKAY: i32 = 0;
 const CB_ERR: i32 = -1;
 
 /// The combo box's own messages, to itself after a call: clear the
-/// state's bits in wParam; the mouse button went down (after SetFocus).
+/// state's bits in wParam; the mouse button went down (after SetFocus);
+/// show the list (after CBN_DROPDOWN, wParam `open_list`'s
+/// `self_capture`); hide it (after CBN_SELENDOK or CBN_SELENDCANCEL,
+/// wParam `close_list`'s `button`).
+const CBM_DROP: u32 = 0x03FC;
+const CBM_ROLL_UP: u32 = 0x03FD;
 const CBM_CLEAR: u32 = 0x03FE;
 const CBM_CLICK: u32 = 0x03FF;
 
@@ -273,6 +282,16 @@ pub(super) fn flip(cpu: &mut Cpu, hwnd: u32, ok: bool, button: bool, out: &mut C
     c.flip(cpu, ok, button);
     out.append(c.finish(cpu));
     dropped
+}
+
+/// Cancel the list, as a click outside it does; the calls go after `out`.
+/// A list that is already closed isn't opened: the owner is only told
+/// CBN_SELENDCANCEL.
+pub(super) fn cancel(cpu: &mut Cpu, hwnd: u32, out: &mut Calls) {
+    if let Some(mut c) = Ctx::load(cpu, hwnd) {
+        c.roll_up(cpu, false, false);
+        out.append(c.finish(cpu));
+    }
 }
 
 // A message's work: the state taken out of the window, put back when it
@@ -507,10 +526,31 @@ impl Ctx {
 
     // Dropping down and closing the list.
 
-    /// CBDropDown: show the list below (or above) the combo box. With
-    /// `self_capture`, the combo box has just asked for the capture.
+    /// CBDropDown: tell the owner, then show the list. The owner may fill
+    /// the list or resize the combo box when it is told, and a resize
+    /// closes a list that is open, so the list isn't open until the owner
+    /// has answered (fixtures/probe-combo-dropdown).
     fn drop_down(&mut self, cpu: &mut Cpu, self_capture: bool) {
         self.notify(cpu, CBN_DROPDOWN);
+        self.out
+            .send(cpu, self.hwnd, CBM_DROP, self_capture as u32, 0);
+    }
+
+    /// Show the list below (or above) the combo box. With `self_capture`,
+    /// the mouse button opened it, and the combo box, which tracks the
+    /// mouse until the button is up, gets the capture; else the list does.
+    /// A list that the owner opened itself when it was told then loses the
+    /// capture, which closes it.
+    fn open_list(&mut self, cpu: &mut Cpu, self_capture: bool) {
+        let self_capture = self_capture && self.c.state & CBF_CAPTURE != 0;
+        if self.c.state & CBF_DROPPED != 0 {
+            if self_capture {
+                self.out.call(cpu, "SetCapture", &[self.hwnd]);
+                self.roll_up(cpu, true, false);
+                self.notify(cpu, CBN_SELCHANGE);
+            }
+            return;
+        }
         self.c.state |= CBF_DROPPED;
         let list = self.c.list;
         if self.c.kind() == CBS_DROPDOWN {
@@ -570,15 +610,26 @@ impl Ctx {
                 .call(cpu, "RedrawWindow", &[self.hwnd, 0, 0, flags]);
         }
         self.out.call(cpu, "EnableWindow", &[list, 1]);
-        if !self_capture && capture != self.hwnd {
+        if self_capture {
+            self.out.call(cpu, "SetCapture", &[self.hwnd]);
+        } else if capture != self.hwnd {
             self.out.call(cpu, "SetCapture", &[list]);
         }
     }
 
-    /// CBRollUp: hide the list, the selection `ok` or not.
+    /// CBRollUp: tell the owner, while the list is still open, whether the
+    /// selection is `ok`, then hide the list.
     fn roll_up(&mut self, cpu: &mut Cpu, ok: bool, button: bool) {
         self.notify(cpu, if ok { CBN_SELENDOK } else { CBN_SELENDCANCEL });
-        if self.c.kind() == CBS_SIMPLE || self.c.state & CBF_DROPPED == 0 {
+        if self.c.kind() != CBS_SIMPLE && self.c.state & CBF_DROPPED != 0 {
+            self.out
+                .send(cpu, self.hwnd, CBM_ROLL_UP, button as u32, 0);
+        }
+    }
+
+    /// Hide the list, and draw the text again, with `button` the button too.
+    fn close_list(&mut self, cpu: &mut Cpu, button: bool) {
+        if self.c.state & CBF_DROPPED == 0 {
             return;
         }
         self.c.state &= !CBF_DROPPED;
@@ -725,8 +776,8 @@ impl Ctx {
                 self.out.call(cpu, "ReleaseCapture", &[]);
             }
         } else {
+            // `open_list` takes the capture.
             self.c.state |= CBF_CAPTURE;
-            self.out.call(cpu, "SetCapture", &[self.hwnd]);
             self.drop_down(cpu, true);
         }
         if button {
@@ -746,8 +797,12 @@ impl Ctx {
                     self.clear_after(cpu, CBF_NOLBSELECT & !had);
                 }
             }
-            self.out.call(cpu, "ReleaseCapture", &[]);
-            self.out.call(cpu, "SetCapture", &[self.c.list]);
+            // Without the capture, the button came up in CBN_DROPDOWN, and
+            // the list isn't open yet.
+            if user(cpu).input.capture == self.hwnd {
+                self.out.call(cpu, "ReleaseCapture", &[]);
+                self.out.call(cpu, "SetCapture", &[self.c.list]);
+            }
         }
         if self.c.state & CBF_BUTTONDOWN != 0 {
             self.c.state &= !CBF_BUTTONDOWN;
@@ -1016,6 +1071,14 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if c.c.state & CBF_FOCUSED != 0 {
                 c.lbutton_down(cpu, lp);
             }
+            0
+        }
+        CBM_DROP => {
+            c.open_list(cpu, wp != 0);
+            0
+        }
+        CBM_ROLL_UP => {
+            c.close_list(cpu, wp != 0);
             0
         }
         CBM_CLEAR => {
@@ -1339,19 +1402,22 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::call(0, &[], 2);
             }
             let height = c.text_area_height(cpu);
-            measure_item(cpu, mis, c.id, -1, width, height - 6);
+            // 18 for the field and 16 for the items in the system font, and
+            // the field is as high as the owner says
+            // (fixtures/probe-listbox-partial-row).
+            measure_item(cpu, mis, c.id, -1, width, height - 2);
             let args = [c.c.owner, WM_MEASUREITEM, c.id, mis];
             c.finish(cpu);
             Next::call(send, &args, 1)
         }
         1 => {
             let original = c.text_area_height(cpu);
-            c.c.edit_height = 6 + cpu.bus.guest_read_32(mis + 16) as i32;
+            c.c.edit_height = (cpu.bus.guest_read_32(mis + 16) as i32).saturating_add(2);
             if c.c.style & CBS_OWNERDRAWFIXED == 0 {
                 c.finish(cpu);
                 return Next::call(0, &[], 2);
             }
-            measure_item(cpu, mis, c.id, 0, width, original);
+            measure_item(cpu, mis, c.id, 0, width, original - 4);
             t.set(3, 1);
             let args = [c.c.owner, WM_MEASUREITEM, c.id, mis];
             c.finish(cpu);

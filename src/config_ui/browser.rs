@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 /// The extensions of the disk and CD images a drive can show.
 pub const IMAGES: &[&str] = crate::mount::IMAGE_EXTENSIONS;
-pub const SOUNDFONTS: &[&str] = &["sf2"];
+pub const SOUNDFONTS: &[&str] = &["sf2", "sf3"];
 pub const MT32_ROMS: &[&str] = &["rom", "bin"];
 
 pub struct Entry {

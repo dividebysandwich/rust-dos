@@ -37,12 +37,13 @@
 //! added filters to it. A graph without an audio renderer has no volume:
 //! IBasicAudio returns E_NOTIMPL.
 
-use super::filter;
+use super::filter::{self, VFW_E_CANNOT_CONNECT};
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
     S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
-    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED,
-    VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32, put64,
+    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED, VFW_E_NOT_FOUND,
+    VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, VFW_S_STATE_INTERMEDIATE, get64,
+    put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -119,6 +120,23 @@ const SW_SHOW: u32 = 5;
 /// IMediaSeeking is in TIME_FORMAT_FRAME (`Graph::frame_format`).
 pub const FRAME_FORMAT_SAVED: u16 = 196;
 
+/// The W32 save-state version from which a filter graph keeps when its
+/// renderers are ready (`Graph::ready_at`).
+pub const READY_SAVED: u16 = 222;
+
+/// The W32 save-state version from which a filter graph keeps how many of
+/// the program's filters joined it after RenderFile's (`Graph::newer`).
+pub const NEWER_SAVED: u16 = 247;
+
+/// How long after a stopped graph pauses or runs its renderers have the
+/// first of what they show or play, in emulated microseconds. On Windows
+/// 98 SE it took between 1 and 10 ms (fixtures/probe-dshow-run).
+const GETS_READY: u64 = 5_000;
+
+/// How long GetState calls a run, or a stop when ready, intermediate: more
+/// than 40 ms and less than 500 there.
+const SETTLES: u64 = 50_000;
+
 /// A filter graph's state, in its `Kind::Graph`.
 #[derive(Clone, Debug, Default)]
 pub struct Graph {
@@ -186,6 +204,19 @@ pub struct Graph {
     /// Whether IMediaSeeking uses TIME_FORMAT_FRAME rather than
     /// TIME_FORMAT_MEDIA_TIME.
     pub frame_format: Since<FRAME_FORMAT_SAVED, bool>,
+    /// When the renderers are ready, in emulated microseconds, after a
+    /// method that moved the graph from its stop (`moved`), or after a
+    /// filter of the program's answered that it isn't ready (filter.rs
+    /// `then`).
+    pub ready_at: Since<READY_SAVED, u64>,
+    /// When GetState no longer calls a run intermediate, which is later.
+    pub settles_at: Since<READY_SAVED, u64>,
+    /// Whether the graph has paused or run.
+    pub started: Since<READY_SAVED, bool>,
+    /// How many of `filters`, the last ones, the program has added since
+    /// RenderFile put the renderer and the decoder in: EnumFilters gives
+    /// them before those two (`filter::in_graph`).
+    pub newer: Since<NEWER_SAVED, u32>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -305,8 +336,10 @@ pub(super) fn graph(cpu: &mut Cpu, id: u32) -> Option<&mut Graph> {
 /// The graph `this` is an interface of.
 pub(super) fn graph_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let id = super::object_of(cpu, this).ok_or(E_POINTER)?;
-    graph(cpu, id).ok_or(E_POINTER)?;
-    Ok(id)
+    if graph(cpu, id).is_some() {
+        return Ok(id);
+    }
+    super::renderer::graph_shown_by(cpu, id)
 }
 
 /// The graph `this` is, and the device it plays through: E_NOINTERFACE
@@ -324,25 +357,39 @@ fn media(cpu: &mut Cpu, i: usize) -> Result<Arc<Media>, u32> {
 
 /// The graph `this`, and the device that shows its pictures: for
 /// IVideoWindow and IBasicVideo, which a file without pictures doesn't
-/// have, nor one whose pictures go to the program's filter.
+/// have, nor one whose pictures go to the program's filter. They fail once
+/// the renderer's pin is disconnected
+/// (fixtures/probe-dshow-enum-filters).
 fn renderer(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
     let (id, i) = player(cpu, this)?;
     let m = media(cpu, i)?;
     if m.frames == 0 || filter::linked(cpu, id) {
         return Err(E_NOINTERFACE);
     }
+    if graph(cpu, id).is_some_and(|g| g.shown.cut.1) {
+        return Err(VFW_E_NOT_CONNECTED);
+    }
     Ok((id, i, m))
 }
 
 /// `renderer` for the methods of IVideoWindow that quartz refuses while
 /// full-screen mode is on: all but those of that mode (Windows 98 SE,
-/// case H of fixtures/probe-dshow-full-screen). IBasicVideo's work on.
+/// case H of fixtures/probe-dshow-full-screen). IBasicVideo's work on, and
+/// so do those of the renderer's own IVideoWindow
+/// (fixtures/probe-dshow-enum-filters).
 fn windowed(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
     let found = renderer(cpu, this)?;
-    if full_screen(cpu, found.0).is_some() {
+    if full_screen(cpu, found.0).is_some() && !is_renderers(cpu, this) {
         return Err(VFW_E_IN_FULLSCREEN_MODE);
     }
     Ok(found)
+}
+
+/// Whether the interface `this` is the renderer filter's own: it has no
+/// full-screen mode, which is the graph's.
+fn is_renderers(cpu: &mut Cpu, this: u32) -> bool {
+    let id = super::object_of(cpu, this).unwrap_or(0);
+    matches!(super::kind(cpu, id), Some(Kind::Renderer { .. }))
 }
 
 /// The video renderer's window: the device's own.
@@ -427,7 +474,12 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
         return Err(VFW_E_NOT_STOPPED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
-    render_path(cpu, id, path)
+    let done = render_path(cpu, id, path)?;
+    // The renderer and the decoder are the filters added last now.
+    if let Some(g) = graph(cpu, id) {
+        *g.newer = 0;
+    }
+    Ok(done)
 }
 
 /// Render the file `path` for the graph `id`: open a device of the
@@ -476,6 +528,86 @@ pub fn get_type_info_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // IMediaControl.
 
+/// The device the graph `id` plays through, for Run and Pause, or None for
+/// one that only has the program's filters. A graph without any filter
+/// answers E_NOINTERFACE and stays stopped (Windows 98 SE,
+/// fixtures/probe-dshow-run).
+fn graph_player(cpu: &mut Cpu, id: u32) -> Result<Option<usize>, u32> {
+    let player = mci::graph_device(cpu, id);
+    if player.is_none() && !filter::has_filters(cpu, id) {
+        return Err(E_NOINTERFACE);
+    }
+    Ok(player)
+}
+
+/// The graph `id` moves to `state`, paused or running: what the method
+/// answers. From a stop it is S_FALSE, as the renderers wait for what they
+/// show and play first, and so is another move before they have it, which
+/// doesn't make them start again. Once they do, a paused graph runs and a
+/// running one pauses with S_OK, and GetState then has nothing to wait for
+/// (Windows 98 SE, fixtures/probe-dshow-run). Flying Heroes plays its films
+/// only when Run answers S_FALSE.
+///
+/// A film without sound that starts again answers S_FALSE too, but is
+/// ready at once there. With sound that varied, and here it gets ready as
+/// at the first start.
+///
+/// A graph that renders through the program's filters alone waits only for
+/// those that answered S_FALSE as they paused or ran: S_OK means that all
+/// filters completed the move (the DirectShow reference's
+/// IMediaControl::Pause and Run, "Return value").
+fn moved(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
+    let (stopped, started) = graph(cpu, id).map_or((false, false), |g| {
+        let started = std::mem::replace(&mut *g.started, true);
+        (g.state == STATE_STOPPED, started)
+    });
+    let own = stopped && own_renderer(cpu, id);
+    if own {
+        gets_ready(cpu, id);
+    }
+    set_state(cpu, id, state);
+    if ready_later(cpu, id).is_none() {
+        settled(cpu, id);
+        return S_OK;
+    }
+    if own && started && !sound_renders(cpu, id) {
+        settled(cpu, id);
+    }
+    S_FALSE
+}
+
+/// Whether the graph `id` has a renderer that isn't the program's: the
+/// video renderer, unless the pictures go to the program's filter, or the
+/// sound's.
+fn own_renderer(cpu: &mut Cpu, id: u32) -> bool {
+    mci::graph_device(cpu, id).is_some() && (!filter::linked(cpu, id) || sound_renders(cpu, id))
+}
+
+/// The renderers of the graph `id` start to get ready.
+pub(super) fn gets_ready(cpu: &mut Cpu, id: u32) {
+    let now = cpu.bus.clock.now_micros();
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = now + GETS_READY;
+        *g.settles_at = now + SETTLES;
+    }
+}
+
+/// The move of the graph `id` to its state is over.
+fn settled(cpu: &mut Cpu, id: u32) {
+    if let Some(g) = graph(cpu, id) {
+        *g.ready_at = 0;
+        *g.settles_at = 0;
+    }
+}
+
+/// When the renderers of the graph `id` are ready, in the clock's
+/// microseconds, or None if they are.
+fn ready_later(cpu: &mut Cpu, id: u32) -> Option<u64> {
+    let now = cpu.bus.clock.now_micros();
+    let at = *graph(cpu, id)?.ready_at;
+    (at > now).then_some(at)
+}
+
 /// IMediaControl::Run(this): the play goes on from where it is, to the
 /// stop position. One there already completes at once.
 pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -486,16 +618,16 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_RUNNING)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        let Some(i) = mci::graph_device(cpu, id) else {
-            set_state(cpu, id, STATE_RUNNING);
-            return Ok(S_OK);
-        };
+        let player = graph_player(cpu, id)?;
         if graph(cpu, id).is_some_and(|g| g.state == STATE_RUNNING) {
-            return Ok(S_OK);
+            return Ok(moved(cpu, id, STATE_RUNNING));
         }
+        let Some(i) = player else {
+            return Ok(moved(cpu, id, STATE_RUNNING));
+        };
         let (pos, to) = positions(cpu, i);
         if pos >= to {
-            set_state(cpu, id, STATE_RUNNING);
+            let answer = moved(cpu, id, STATE_RUNNING);
             // The program's renderer tells its own end, after the
             // stream's; the sound's, already at its end, counts now, as
             // this Run counts the renderers again.
@@ -504,11 +636,10 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             } else if sound_renders(cpu, id) {
                 complete(cpu, id, S_OK, 0);
             }
-            return Ok(S_OK);
+            return Ok(answer);
         }
         command(cpu, i, MCI_PLAY, MCI_FROM | MCI_TO, pos, to)?;
-        set_state(cpu, id, STATE_RUNNING);
-        Ok(S_OK)
+        Ok(moved(cpu, id, STATE_RUNNING))
     });
     filters_done(cpu, this, done)
 }
@@ -593,17 +724,17 @@ pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_first(cpu, this, STATE_PAUSED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
-        if let Some(i) = mci::graph_device(cpu, id) {
-            if mci::device(cpu, i).video.started.is_some() {
-                command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
-            } else {
-                show(cpu, id, i)?;
-                let (pos, _) = positions(cpu, i);
-                command(cpu, i, MCI_SEEK, MCI_TO, 0, pos)?;
-            }
+        let Some(i) = graph_player(cpu, id)? else {
+            return Ok(moved(cpu, id, STATE_PAUSED));
+        };
+        if mci::device(cpu, i).video.started.is_some() {
+            command(cpu, i, MCI_PAUSE, 0, 0, 0)?;
+        } else {
+            show(cpu, id, i)?;
+            let (pos, _) = positions(cpu, i);
+            command(cpu, i, MCI_SEEK, MCI_TO, 0, pos)?;
         }
-        set_state(cpu, id, STATE_PAUSED);
-        Ok(S_OK)
+        Ok(moved(cpu, id, STATE_PAUSED))
     });
     filters_done(cpu, this, done)
 }
@@ -638,9 +769,24 @@ pub fn stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     filters_done(cpu, this, done)
 }
 
-/// IMediaControl::StopWhenReady(this): paused, then stopped.
+/// IMediaControl::StopWhenReady(this): paused, then stopped. It answers
+/// S_FALSE while the pause isn't over, as Pause does (`moved`): for a
+/// stopped graph, and for one that still gets ready.
 pub fn stop_when_ready(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stop(cpu, args)
+    let id = hr!(graph_of(cpu, args[0]));
+    let stream = stream_of(cpu, id).is_some();
+    let was = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    if !stream && let Err(hr) = graph_player(cpu, id) {
+        return Some(hr);
+    }
+    let starts = was == STATE_STOPPED && own_renderer(cpu, id);
+    let waits = starts || ready_later(cpu, id).is_some();
+    let hr = stop(cpu, args)?;
+    if hr != S_OK || !waits {
+        return Some(hr);
+    }
+    gets_ready(cpu, id);
+    Some(S_FALSE)
 }
 
 fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
@@ -649,14 +795,53 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
         if state != STATE_RUNNING {
             g.complete_taken = false;
         }
+        if state == STATE_STOPPED {
+            settled(cpu, id);
+        }
     }
 }
 
-/// IMediaControl::GetState(this, timeout, out).
+/// IMediaControl::GetState(this, timeout, out): the state the graph is in
+/// or moves to, with VFW_S_STATE_INTERMEDIATE until it is there. A pause is
+/// over once the renderers are ready. A run and a stop when ready are
+/// called intermediate for longer, and with a timeout too (Windows 98 SE,
+/// fixtures/probe-dshow-run). With one, the thread waits for the renderers.
+/// A timeout of 1 ms was enough for that there, so the wait, which is
+/// `GETS_READY` at the most, lasts until they are ready.
 pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let id = hr!(graph_of(cpu, args[0]));
-    let state = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
-    Some(put32(cpu, args[2], state).map_or_else(|e| e, |_| S_OK))
+    let &[this, timeout, out] = args else {
+        return Some(E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    let now = cpu.bus.clock.now_micros();
+    let (state, settles) = graph(cpu, id).map_or((STATE_STOPPED, 0), |g| (g.state, *g.settles_at));
+    hr!(put32(cpu, out, state));
+    let ready = ready_later(cpu, id);
+    let answer = match state {
+        STATE_PAUSED if ready.is_some() && timeout == 0 => VFW_S_STATE_INTERMEDIATE,
+        STATE_PAUSED => S_OK,
+        _ if settles > now => VFW_S_STATE_INTERMEDIATE,
+        _ => S_OK,
+    };
+    if timeout == 0 || ready.is_none() {
+        return Some(answer);
+    }
+    answer_at(cpu, ready, answer)
+}
+
+/// The running thread waits until `deadline`, or for good without one, and
+/// its method then returns `result`.
+fn answer_at(cpu: &mut Cpu, deadline: Option<u64>, result: u32) -> Option<u32> {
+    cpu.set_eax(result);
+    thread::block(
+        cpu,
+        Wait {
+            deadline,
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+    None
 }
 
 // IMediaEventEx.
@@ -682,6 +867,8 @@ fn queue(cpu: &mut Cpu, id: u32, code: u32, p1: u32, p2: u32) {
 /// unless a wait has taken it already. When the pictures go to the
 /// program's filter, the device is the sound's renderer, one of two.
 pub fn play_ended(cpu: &mut Cpu, id: u32) {
+    // What played to its end was ready.
+    settled(cpu, id);
     if filter::linked(cpu, id) {
         if sound_renders(cpu, id) {
             complete(cpu, id, S_OK, 0);
@@ -804,6 +991,9 @@ fn take_event(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
         if empty {
             super::reset_event(cpu, event);
         }
+        if c == EC_COMPLETE {
+            settled(cpu, id);
+        }
         write3(cpu, [code, p1, p2], [c, a, b]);
         return Some(S_OK);
     }
@@ -845,16 +1035,7 @@ fn wait_for(cpu: &mut Cpu, id: u32, timeout: u32, took: impl FnOnce(&mut Cpu)) -
         }
         _ => (limit, E_ABORT),
     };
-    cpu.set_eax(result);
-    thread::block(
-        cpu,
-        Wait {
-            deadline,
-            timeout_result: result,
-            ..Wait::default()
-        },
-    );
-    None
+    answer_at(cpu, deadline, result)
 }
 
 /// Wait up to `timeout` milliseconds for an event of the graph `id`,
@@ -907,6 +1088,10 @@ fn waited(cpu: &mut Cpu, id: u32, done: Option<u32>) -> Option<u32> {
 pub fn wait_for_completion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(graph_of(cpu, args[0]));
     let done = wait_completion(cpu, id, args);
+    if done == Some(S_OK) {
+        // A run from the end completes before its renderers are ready.
+        settled(cpu, id);
+    }
     waited(cpu, id, done)
 }
 
@@ -1862,6 +2047,9 @@ pub fn get_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// covers the screen.
 pub fn get_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, _, _) = hr!(renderer(cpu, args[0]));
+    if is_renderers(cpu, args[0]) {
+        return Some(E_NOTIMPL);
+    }
     let on = full_screen(cpu, id).is_some();
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
 }
@@ -1916,6 +2104,9 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, on) = (args[0], args[1] != OAFALSE);
     with_calls(cpu, |cpu| {
         let (id, i, m) = renderer(cpu, this)?;
+        if is_renderers(cpu, this) {
+            return Ok(E_NOTIMPL);
+        }
         let own = own(cpu, i);
         // Kept by the first run of the method; it is `on` once the
         // calls that make the window full-screen are made.
@@ -2151,6 +2342,11 @@ fn video_rect(cpu: &mut Cpu, i: usize, source: bool) -> [i32; 4] {
     user32::user(cpu)
         .window(own)
         .map_or([0; 4], |w| [0, 0, w.client.width(), w.client.height()])
+}
+
+/// The source and the destination rectangle of the device `i`.
+pub(super) fn video_rects(cpu: &mut Cpu, i: usize) -> [[i32; 4]; 2] {
+    [true, false].map(|source| video_rect(cpu, i, source))
 }
 
 /// Set a rectangle of the graph `this`: the source must be inside the
@@ -2425,13 +2621,18 @@ pub fn get_balance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // The DLL's own functions.
 
-/// The texts AMGetErrorText gives, for the errors the graph returns.
+/// The texts AMGetErrorText gives, for the errors the graph and a
+/// multimedia stream's OpenFile return.
 const ERROR_TEXTS: &[(u32, &str)] = &[
     (
         VFW_E_UNKNOWN_FILE_TYPE,
         "The media type of this file is not recognized.",
     ),
     (VFW_E_NOT_FOUND, "An object or name was not found."),
+    (
+        VFW_E_CANNOT_CONNECT,
+        "There are no filters that can play this data.",
+    ),
     (
         VFW_E_NOT_STOPPED,
         "The operation could not be performed because the filter is not stopped.",
@@ -2543,7 +2744,11 @@ crate::state_fields!(Graph {
     completes,
     waits,
     shown,
-    frame_format
+    frame_format,
+    ready_at,
+    settles_at,
+    started,
+    newer
 });
 
 crate::state_fields!(FullScreen {
@@ -2597,6 +2802,8 @@ mod tests {
     fn every_error_the_graph_returns_has_a_text() {
         for hr in [
             VFW_E_UNKNOWN_FILE_TYPE,
+            VFW_E_NOT_FOUND,
+            VFW_E_CANNOT_CONNECT,
             VFW_E_NOT_STOPPED,
             VFW_E_WRONG_STATE,
             VFW_E_IN_FULLSCREEN_MODE,

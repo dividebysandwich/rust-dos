@@ -1,0 +1,581 @@
+30h: AX=1606 BX=FF00 (version 6.22)
+3306h: BX=1606 DX=1000
+2Fh/1600h (Windows): AL=00
+2Fh/1000h (SHARE): AL=00
+  make C:\PRBF: CF=0 AX=0005
+
+case 1a: 5701h through a read/write handle
+  open F.DAT mode 2: CF=0
+   [before] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  5701h SET: CF=0 AX=0001
+   [after 5701h] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 1b: 5701h through a read-only handle
+  open F.DAT mode 0: CF=0
+   [before] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  5701h SET: CF=0 AX=0001
+   [after 5701h] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 1c: 5701h through a read/write handle, closed without a commit
+  open F.DAT mode 2: CF=0
+  5701h SET: CF=0 AX=0001
+   [after 5701h] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 1d: 5701h through a read-only handle, closed without a commit
+  open F.DAT mode 0: CF=0
+  5701h SET: CF=0 AX=0001
+   [after 5701h] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 2a: a write that makes the file longer
+  open F.DAT mode 2: CF=0
+   [before] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  write 5000 bytes at the end: CF=0 AX=1388
+   [after the write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  write 1000 bytes at the end: CF=0 AX=03E8
+   [after a second write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=6100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=6100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 2b: a longer write, closed without a commit
+  open F.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+   [after the write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 2c: a write over the first 50 bytes
+  open F.DAT mode 2: CF=0
+  write 50 bytes at the start: CF=0 AX=0032
+   [after the write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 2d: a new file (3Ch), written
+  create: CF=0
+   [after the create] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  write 5000 bytes at the end: CF=0 AX=1388
+   [after the write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5000 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5000 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5000 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5000 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 2e: a longer write, then 5701h
+  open F.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+  5701h SET: CF=0 AX=0001
+   [after 5701h] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 F       DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 2f: 5701h, then a longer write
+  open F.DAT mode 2: CF=0
+  5701h SET: CF=0 AX=0001
+  write 5000 bytes at the end: CF=0 AX=1388
+   [after the write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=5187 date=2309 SET
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 2g: a write of 0 bytes at the start, which empties the file
+  open F.DAT mode 2: CF=0
+  write 0 bytes at the start: CF=0 AX=0000
+   [after the write] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 F       DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  68h commit: CF=0 AX=6805
+   [after the commit] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=0 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 2h: a longer write, then a duplicate of the handle (45h) closed
+  open F.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+  45h: CF=0
+  close: CF=0 AX=3E05
+   [after the duplicate's close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+  close: CF=0 AX=3E05
+   [after the close] F.DAT
+    4Eh: CF=0 AX=0000 F.DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+    11h: AL=00 F       DAT size=5100 time=86AE date=5D98 (2026-12-24 16:53:28 NOW) attr=20
+
+case 3a: write, rename in the folder, write
+  open R1.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+   [before the rename] R1.DAT
+    4Eh: CF=0 AX=0000 R1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  rename R1.DAT to R2.DAT: CF=0 AX=0012
+   [after the rename, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after the rename, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 1000 bytes at the end: CF=0 AX=03E8
+   [after a write, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after a write, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  68h commit: CF=1 AX=0006
+   [after the commit, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+   [after the commit, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  close: CF=1 AX=0006
+   [after the close, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+   [after the close, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+
+case 3b: rename in the folder, write
+  open R1.DAT mode 2: CF=0
+   [before the rename] R1.DAT
+    4Eh: CF=0 AX=0000 R1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  rename R1.DAT to R2.DAT: CF=0 AX=0012
+   [after the rename, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after the rename, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 1000 bytes at the end: CF=0 AX=03E8
+   [after a write, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after a write, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  68h commit: CF=1 AX=0006
+   [after the commit, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+   [after the commit, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  close: CF=1 AX=0006
+   [after the close, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+   [after the close, new name] R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+
+case 3c: write, move to another folder, write
+  open R1.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+   [before the rename] R1.DAT
+    4Eh: CF=0 AX=0000 R1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  rename R1.DAT to SUB\R2.DAT: CF=0 AX=0012
+   [after the rename, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after the rename, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 1000 bytes at the end: CF=0 AX=03E8
+   [after a write, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after a write, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  68h commit: CF=1 AX=0006
+   [after the commit, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=86AE date=5D98 NOW
+   [after the commit, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  close: CF=1 AX=0006
+   [after the close, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+   [after the close, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+
+case 3d: move to another folder, write
+  open R1.DAT mode 2: CF=0
+   [before the rename] R1.DAT
+    4Eh: CF=0 AX=0000 R1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 R1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+  rename R1.DAT to SUB\R2.DAT: CF=0 AX=0012
+   [after the rename, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after the rename, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 1000 bytes at the end: CF=0 AX=03E8
+   [after a write, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=1883 date=1E22 INIT
+   [after a write, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  68h commit: CF=1 AX=0006
+   [after the commit, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+    5700h: CF=0 AX=5700 time=86AF date=5D98 NOW
+   [after the commit, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  close: CF=1 AX=0006
+   [after the close, old name] R1.DAT
+    4Eh: CF=1 AX=0012 
+    11h: AL=FF 
+   [after the close, new name] SUB\R2.DAT
+    4Eh: CF=0 AX=0000 R2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+
+case 4a: 4Eh/4Fh search, at A1.DAT: 5701h on a read/write handle, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  5701h SET: CF=0 AX=0001
+    next: CF=0 AX=0000 A2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 A2      DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 4b: 4Eh/4Fh search, at A1.DAT: 5701h on a read-only handle, of A2.DAT
+  open A2.DAT mode 0: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  5701h SET: CF=0 AX=0001
+    next: CF=0 AX=0000 A2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 A2      DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 4c: 4Eh/4Fh search, at A1.DAT: a longer write, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+    next: CF=0 AX=0000 A2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+
+case 4d: 4Eh/4Fh search, at A1.DAT: a longer write and a commit, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  68h commit: CF=0 AX=6805
+    next: CF=0 AX=0000 A2.DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+
+case 4e: 4Eh/4Fh search, at A1.DAT: a longer write and a close, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  close: CF=0 AX=3E05
+    next: CF=0 AX=0000 A2.DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+
+case 4f: 4Eh/4Fh search, at A1.DAT: a longer write and 5701h, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  5701h SET: CF=0 AX=0001
+    next: CF=0 AX=0000 A2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 A2      DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 4g: 4Eh/4Fh search, at A1.DAT: a longer write and a rename to A2X.DAT, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  rename A2.DAT to A2X.DAT: CF=0 AX=0012
+    next: CF=0 AX=0000 A2X.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=1 AX=0006
+   [after the close] A2X.DAT
+    4Eh: CF=0 AX=0000 A2X.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 A2X     DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+
+case 4h: 4Eh/4Fh search, at A1.DAT: a longer write, then A1.DAT deleted, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  delete A1.DAT: CF=0 AX=0002
+    next: CF=0 AX=0000 A2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86AF date=5D98 (2026-12-24 16:53:30 NOW) attr=20
+
+case 4i: 4Eh/4Fh search, at A1.DAT: a longer write, opened after FindFirst, of A2.DAT
+    first: CF=0 AX=0000 A1.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  open A2.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+    next: CF=0 AX=0000 A2.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=0 AX=0000 A3.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: CF=1 AX=0012 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+
+case 4a-fcb: 11h/12h search, at A1.DAT: 5701h on a read/write handle, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  5701h SET: CF=0 AX=0001
+    next: AL=00 A2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 A2      DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 4b-fcb: 11h/12h search, at A1.DAT: 5701h on a read-only handle, of A2.DAT
+  open A2.DAT mode 0: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  5701h SET: CF=0 AX=0001
+    next: AL=00 A2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 A2      DAT size=100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 4c-fcb: 11h/12h search, at A1.DAT: a longer write, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+    next: AL=00 A2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+
+case 4d-fcb: 11h/12h search, at A1.DAT: a longer write and a commit, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  68h commit: CF=0 AX=6805
+    next: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+
+case 4e-fcb: 11h/12h search, at A1.DAT: a longer write and a close, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  close: CF=0 AX=3E05
+    next: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+
+case 4f-fcb: 11h/12h search, at A1.DAT: a longer write and 5701h, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  5701h SET: CF=0 AX=0001
+    next: AL=00 A2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+    11h: AL=00 A2      DAT size=5100 time=5187 date=2309 (1997-08-09 10:12:14 SET) attr=20
+
+case 4g-fcb: 11h/12h search, at A1.DAT: a longer write and a rename to A2X.DAT, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  rename A2.DAT to A2X.DAT: CF=0 AX=0012
+    next: AL=00 A2X     DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=1 AX=0006
+   [after the close] A2X.DAT
+    4Eh: CF=0 AX=0000 A2X.DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    11h: AL=00 A2X     DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+
+case 4h-fcb: 11h/12h search, at A1.DAT: a longer write, then A1.DAT deleted, of A2.DAT
+  open A2.DAT mode 2: CF=0
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  write 5000 bytes at the end: CF=0 AX=1388
+  delete A1.DAT: CF=0 AX=0002
+    next: AL=00 A2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86B0 date=5D98 (2026-12-24 16:53:32 NOW) attr=20
+
+case 4i-fcb: 11h/12h search, at A1.DAT: a longer write, opened after FindFirst, of A2.DAT
+    first: AL=00 A1      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+  open A2.DAT mode 2: CF=0
+  write 5000 bytes at the end: CF=0 AX=1388
+    next: AL=00 A2      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=00 A3      DAT size=100 time=1883 date=1E22 (1995-01-02 03:04:06 INIT) attr=00
+    next: AL=FF 
+  close: CF=0 AX=3E05
+   [after the close] A2.DAT
+    4Eh: CF=0 AX=0000 A2.DAT size=5100 time=86B1 date=5D98 (2026-12-24 16:53:34 NOW) attr=20
+    11h: AL=00 A2      DAT size=5100 time=86B1 date=5D98 (2026-12-24 16:53:34 NOW) attr=20
+
+done

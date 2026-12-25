@@ -74,10 +74,14 @@ Build: main at b80ed71ac. One run from power-on, without the state cache.
 | `create-pilot` | 27993159563 | 1752098277 | `d25d1e5a8a2c6a28e38b7988dd6383b6` | 838 | 145986 |
 | `roster` | 29990000003 | 1801420764 | `37812c019a81ea256bc37880fba23249` | 958 | 175298 |
 
+The hashes of the waits are the plan's, from main at 8425db521, which draws
+the license in the font and color its file asks for. The times are the
+older build's.
+
 | Wait | `wait_frame` hash | Met at (ns) | Instructions | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|---|
-| `config-util` | `df69358bc81eab1d6913c732` | 11520000003 | 1253107998 | 10509 | 35000 |
-| `eula` | `5b6d5cb6acc75416b564245c` | 11990000010 | 1323293732 | 160 | 10000 |
+| `config-util` | `1e34352a47366657abd3d020` | 11520000003 | 1253107998 | 10509 | 35000 |
+| `eula` | `1dcd4dc72424de81cfe16eb9` | 11990000010 | 1323293732 | 160 | 10000 |
 
 On main before #4661 (d6bc4bae3) the scene stops at `config-util`: the
 log has `MW4.ICD needs MSVCRT.DLL's function isleadbyte (called from

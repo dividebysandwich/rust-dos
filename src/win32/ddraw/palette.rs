@@ -348,8 +348,9 @@ fn realize(cpu: &mut Cpu, id: u32) {
 
 /// Show the palette at the interface `pal`, the primary surface's. In
 /// exclusive mode, in an 8-bit mode DirectDraw set or on a desktop of
-/// 256 colours, all of it goes in the DAC, and GDI's next RealizePalette
-/// puts the system palette back even for the palette it realized last.
+/// 256 colours, all of it goes in the DAC, until a RealizePalette that
+/// changes a color of the system palette puts that one there
+/// (fixtures/probe-ddraw-exclusive-palette).
 /// Below exclusive mode on a palette device (a desktop of 256 colours,
 /// or a mode kept after exclusive mode ended) it shares the screen with
 /// GDI, which realizes its entries in the foreground, in the entries of
@@ -359,15 +360,11 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
         return;
     };
     let owner = state(cpu).object(id).map_or(0, |o| o.owner);
-    let exclusive = owner != 0 && state(cpu).display.exclusive == owner;
-    if !exclusive {
+    if owner == 0 || state(cpu).display.exclusive != owner {
         realize(cpu, id);
         return;
     }
-    // While the window of exclusive mode has given the screen to another
-    // program's, the desktop's colours stay; the palette goes in the DAC
-    // when the window is active again (`directdraw::app_step`).
-    if super::directdraw::ddraw(cpu, owner).is_some_and(|d| *d.deactivated) {
+    if deactivated(cpu, owner) {
         return;
     }
     let Some(colors) = colors(cpu, pal) else {
@@ -375,8 +372,27 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
     };
     if super::display::owns_display(cpu) || palette::palette_device(cpu) {
         crate::win32::screen::set_colors(cpu, 0, &colors);
-        crate::win32::gdi32::gdi(cpu).last_realized = 0;
     }
+}
+
+/// The primary surface `id`, which isn't lost, has no palette any more:
+/// SetPalette took it away, or the surface goes. In exclusive mode the
+/// DAC has the system palette's colors again at once, on Windows 98 SE
+/// with an S3 ViRGE's driver. Out of it, or for a lost surface, the DAC
+/// stays as it is (fixtures/probe-ddraw-exclusive-palette).
+pub fn unshow(cpu: &mut Cpu, id: u32) {
+    let owner = state(cpu).object(id).map_or(0, |o| o.owner);
+    if owner != 0 && state(cpu).display.exclusive == owner && !deactivated(cpu, owner) {
+        palette::show_system_palette(cpu);
+    }
+}
+
+/// Whether the window of the object `owner`'s exclusive mode has given
+/// the screen to another program's. The desktop's colours stay then; the
+/// primary's palette goes in the DAC when the window is active again
+/// (`directdraw::app_step`).
+fn deactivated(cpu: &mut Cpu, owner: u32) -> bool {
+    super::directdraw::ddraw(cpu, owner).is_some_and(|d| *d.deactivated)
 }
 
 crate::state_fields!(Palette { caps, entries, gdi });

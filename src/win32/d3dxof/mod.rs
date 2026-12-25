@@ -1,6 +1,7 @@
 //! D3DXOF.DLL's read-side DirectXFile interfaces. The X file's required
 //! fields live in guest memory; child COM objects walk the same document.
 
+pub(super) mod mesh;
 mod parser;
 mod tokens;
 
@@ -17,9 +18,9 @@ const BAD_VALUE: u32 = 0x8876_0353;
 const BAD_ALLOC: u32 = 0x8876_0356;
 const NOT_FOUND: u32 = 0x8876_0357;
 const NOT_DONE_YET: u32 = 0x8876_0358;
-const FILE_NOT_FOUND: u32 = 0x8876_0359;
-const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
-const URL_NOT_FOUND: u32 = 0x8876_035B;
+pub(super) const FILE_NOT_FOUND: u32 = 0x8876_0359;
+pub(super) const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
+pub(super) const URL_NOT_FOUND: u32 = 0x8876_035B;
 const BAD_FILE_TYPE: u32 = 0x8876_035D;
 const BAD_FILE_VERSION: u32 = 0x8876_035E;
 const BAD_FILE_FLOAT_SIZE: u32 = 0x8876_035F;
@@ -582,7 +583,7 @@ fn percent_decoded(text: &[u8]) -> Vec<u8> {
 /// The X file CreateEnumObject's `source` gives under the load option
 /// `flags` (`load_source`), or the error it returns. None when the
 /// program ends on an option that isn't written.
-fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>, u32>> {
+pub(super) fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>, u32>> {
     // A NULL source gives DXFILEERR_BADVALUE under every option, the
     // stream's included.
     if source == 0 {

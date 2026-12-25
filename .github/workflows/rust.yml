@@ -21,7 +21,9 @@ on:
   # coding agents' skills and scripts, and `fixtures/`'s folders the
   # scenes of games that checks by hand replay. Of all of `fixtures/`,
   # the tests read only the files directly in it and GLQuake's
-  # `prep.py`, so those run this workflow.
+  # `prep.py`, so those run this workflow. They also look for the plans
+  # that `release-plans.json` names, so renaming one of those needs a
+  # change to that file too, which runs it.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -37,6 +39,7 @@ on:
       - "!fixtures/**"
       - "fixtures/*.py"
       - "fixtures/requirements.txt"
+      - "fixtures/release-plans.json"
       - "fixtures/glquake/prep.py"
   # Manual runs build every artifact (downloadable from the run page)
   # without creating a release.
@@ -192,28 +195,37 @@ jobs:
             df -h /
           ' > "$RUNNER_TEMP/free-disk.log" 2>&1 &
 
-      - name: Check for shader changes
+      # Which of the slower checks this change needs: those of the shaders
+      # and the window (needed), and the build for Linux distributions
+      # (distro).
+      - name: Check for shader and distribution build changes
         id: shader_changes
         if: matrix.label == 'linux-x86_64'
         run: |
+          run_all() {
+            printf 'needed=true\ndistro=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          }
           if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]]; then
             base='${{ github.event.pull_request.base.sha }}'
           elif [[ "$GITHUB_EVENT_NAME" == 'push' ]] && git rev-parse --verify HEAD^ >/dev/null 2>&1; then
             base='${{ github.event.before }}'
           else
-            echo 'needed=true' >> "$GITHUB_OUTPUT"
-            exit 0
+            run_all
           fi
           if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$base" || {
-              echo 'needed=true' >> "$GITHUB_OUTPUT"
-              exit 0
-            }
+            git fetch --no-tags --depth=1 origin "$base" || run_all
           fi
-          if git diff --name-only "$base" HEAD | grep -Eq '^(src/(video/|voodoo/gl(\.rs$|/)|display\.rs$|display/(gl(\.rs|/)|nogl\.rs$)|config_ui/|clipboard\.rs$|main\.rs$|debug/)|web/(src/|www/)|tests/program/debug_journal_tests\.rs$|Cargo\.(toml|lock)$|\.github/workflows/rust\.yml$)'; then
+          changed=$(git diff --name-only "$base" HEAD) || run_all
+          if grep -Eq '^(src/(video/|voodoo/|render/|display\.rs$|display/(gl(\.rs|/)|nogl\.rs$)|config_ui/|clipboard\.rs$|main\.rs$|debug/)|web/(src/|www/)|tests/program/debug_journal_tests\.rs$|Cargo\.(toml|lock)$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
             echo 'needed=true' >> "$GITHUB_OUTPUT"
           else
             echo 'needed=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(Cargo\.(toml|lock)$|(crates|vendor)/.*Cargo\.toml$|build\.rs$|src/voodoo/overlay\.rs$|src/config_ui/(glide|glide_box|item|sc55)\.rs$|crates/sc55/src/(download|lib)\.rs$|crates/soundblaster/src/awe32/rom\.rs$|crates/gus/src/builtin\.rs$|src/(ultrasnd|sound)\.rs$|\.github/workflows/rust\.yml$)' <<< "$changed"; then
+            echo 'distro=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'distro=false' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install dependencies (Linux)
@@ -355,6 +367,13 @@ jobs:
       - name: Test the 86Box game machine writer
         run: '"$FIXTURE_PYTHON" tools/test_game_86box.py -v'
 
+      # tools/truetype_metrics.py, on made-up fonts, and that the committed
+      # truetype.bin is what truetype.txt gives.
+      - name: Test the font metrics converter and check truetype.bin
+        run: |
+          "$FIXTURE_PYTHON" tools/test_truetype_metrics.py -v
+          "$FIXTURE_PYTHON" tools/truetype_metrics.py --check
+
       # FPU_SUM_ROUNDS: the differential test of the recompiler's x87 sums
       # (tests/cpu/dynrec_tests.rs) at full size, 2,097,152 operand pairs,
       # on both code generators. It takes about 10 s here at opt-level 1;
@@ -371,6 +390,19 @@ jobs:
       - name: Run documentation tests
         if: matrix.full
         run: cargo test --workspace --locked --doc
+
+      # The build for Linux distributions, which leaves the downloads of
+      # files that aren't free out (docs/building.md): that the library and
+      # the program build, that nothing offers a download, and that the
+      # settings window works without the features left out. The dev profile
+      # compiles sooner, and these tests run no guest code. It runs only for
+      # changes to the manifests, the downloads, the Ultrasound's
+      # patches or this file.
+      - name: Check the build for Linux distributions (Linux x86_64)
+        if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.distro == 'true'
+        run: >-
+          cargo test --profile dev --locked --no-default-features --features distro
+          --lib --bin rust-dos -- config_ui:: voodoo::overlay:: ultrasnd::
 
       - name: Check SDL renderer without OpenGL (Linux x86_64)
         if: matrix.label == 'linux-x86_64' && steps.shader_changes.outputs.needed == 'true'
@@ -389,6 +421,10 @@ jobs:
             voodoo::gl::tests::sources_compile
           xvfb-run -a cargo test --locked --bin rust-dos \
             display::gl:: -- --ignored --test-threads=1
+          # The 3dfx cards' OpenGL renderer, partly against the software one.
+          # The benchmarks and the replay of a saved scene are run by hand.
+          xvfb-run -a cargo test --locked --lib voodoo::gl::tests:: -- \
+            --ignored --test-threads=1 --skip benchmark_ --skip replay_
           # SDL's renderer (OpenGL on Mesa here) in its pixel-art mode.
           xvfb-run -a cargo test --locked --bin rust-dos \
             display::tests::sdl_sharp_scaling_gives_texels_one_width -- \

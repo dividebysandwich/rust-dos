@@ -40,6 +40,9 @@ pub struct Stream {
 pub struct Avi {
     pub main: Vec<u8>,
     pub streams: Vec<Stream>,
+    /// Whether the chunks' flags are an index's. Without one, every chunk
+    /// has AVIIF_KEYFRAME, whatever it is.
+    pub indexed: bool,
 }
 
 /// Why a file can't be read: AVIERR_FILEREAD (a read failed or the file
@@ -226,6 +229,7 @@ pub fn parse(len: u32, read: &mut dyn FnMut(u32, u32) -> Option<Vec<u8>>) -> Res
         }
         _ => false,
     };
+    avi.indexed = indexed;
     if !indexed {
         for s in &mut avi.streams {
             s.chunks.clear();
@@ -401,7 +405,7 @@ crate::state_fields!(Stream {
     name,
     chunks
 });
-crate::state_fields!(Avi { main, streams });
+crate::state_fields!(Avi { main, streams } skip { indexed });
 
 #[cfg(test)]
 mod tests {

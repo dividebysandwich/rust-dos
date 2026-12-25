@@ -1,5 +1,8 @@
 //! The H8/532's instructions. A port of Nuked-SC55's `mcu_opcodes.cpp`,
 //! its quirks kept: what the firmware does depends on them.
+//!
+//! Nuked-SC55 is under the GPL 2.0 or later: Copyright (C) 2021, 2024
+//! nukeykt.
 
 use super::machine::{Exception, Machine, SR_MASK, STATUS_C, STATUS_N, STATUS_V, STATUS_Z};
 

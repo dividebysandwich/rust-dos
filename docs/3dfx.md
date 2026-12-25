@@ -59,7 +59,10 @@ Voodoo3's two, and Windows 98's CD has a driver for it.
    `GLIDE2X.OVL` on Z:, which is on the PATH. A copy beside the game
    comes first. Each board has its own overlay, as on a real PC: the
    Voodoo Graphics one finds no Voodoo2, so with the Voodoo2 in, a game
-   that loads it runs as if there were no 3dfx card.
+   that loads it finds no 3dfx card, and may crash. When a game opens the
+   overlay of another board, rust-dos waits and asks which one it gets:
+   the card's, or its own. The game's files don't change
+   ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)).
 
 On plain DOS the overlay loads with DOS/4GW as its own DPMI host, as on
 a real machine's DOS, which has no DPMI host. Rust-DOS recognises a

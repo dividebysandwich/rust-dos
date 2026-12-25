@@ -14,6 +14,10 @@
 //! "FONTRES:" and the face as the non-resident one, and a font directory
 //! with the font's metrics. Only GDI reads these files, so the
 //! difference shows to no program.
+//!
+//! Wine's freetype.c, which has that layout, is under the LGPL 2.1 or
+//! later: Copyright 2001 Huw D M Davies for CodeWeavers, Copyright 2006
+//! Dmitry Timoshkov for CodeWeavers.
 
 /// The resource types of the font directory and of the file's name.
 const RT_FONTDIR: u16 = 0x8007;

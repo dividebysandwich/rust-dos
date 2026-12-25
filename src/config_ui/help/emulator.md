@@ -225,6 +225,16 @@ variables **SST_RGAMMA**, **SST_GGAMMA** and **SST_BGAMMA**: **Off**
 leaves it to the game. A variable you set yourself, with **SET**, is
 yours and stays as you set it. Takes effect at the DOS prompt.
 
+# Another card's GLIDE2X.OVL {#voodoo-glide-file}
+
+Some DOS games bring 3dfx's GLIDE2X.OVL in their folder, and it works with
+one card only: with the Voodoo Graphics' file, a game finds no Voodoo2 and
+usually crashes. **Ask** (the default) stops the game as it opens the wrong
+one and lets you choose. **Use the card's** gives it the right file without
+asking, from Z:, and leaves the game's folder as it is. **Use the game's**
+always lets it have its own. What you choose when asked is kept here for a
+game started from its profile.
+
 # Glide's DOS overlay {#voodoo-overlay}
 
 Games made for the Voodoo Rush and later 3dfx boards, such as Tomb
@@ -332,8 +342,10 @@ or **128 MB**.
 While it says **(auto)**, the memory follows the processor and the
 display adapter: **16 MB** up to a Pentium, **32 MB** with a Pentium MMX,
 K6-2 or Pentium Pro, **64 MB** with a Pentium II, and **128 MB** with a
-Pentium III or with a ToadForce. A size you set stays whatever they are;
-**Delete** goes back to the default.
+Pentium III or with a ToadForce. With **Built-in Windows** on, or in a
+game profile with `windows=builtin`, it is **64 MB** at least, for DOS
+programs too. A size you set stays whatever they are; **Delete** goes back
+to the default.
 
 How much there can be depends on the processor, as with the motherboards
 of its day: up to **64 MB** with a 386, **128 MB** with a 486, **256 MB**
@@ -785,23 +797,33 @@ is fetched; nothing about you or your games is sent. **Off** skips the
 check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
-# Auto-apply Almanac settings {#almanac-auto}
+# Almanac lookups {#almanac-setting}
 
-When **on**, a program started from the DOS prompt (typed, or a batch
-file's line) waits while Rust-DOS asks almanac.rust-dos.com for the
-settings players found best for it. The almanac knows the program by
-its file's name, size and checksums, the only things sent. Settings a
-moderator blessed win over those most reports chose. The program then
-starts with them, and once it has ended your own settings come back.
-Programs the almanac doesn't know start with your settings. The wait
-lasts ten seconds at most, and **Esc** ends it at once. A game launched
-from its profile on the Games page keeps the profile's settings.
-**Off** (the default) never asks.
+As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
+the settings players found best. It sends the program file's name, size and
+checksums, and nothing else. If the almanac has settings that differ from
+yours, Rust-DOS asks whether to use them.
+
+**ask before using its settings** is the default. **use its settings
+without asking** does so for programs started from the DOS prompt; a game
+on the Games page keeps its own. **off** sends nothing. *Fetch settings
+from Almanac* still works then.
+
+A game on the Games page keeps the settings you accept in its profile. A
+program from the prompt plays with them, and your own come back once it has
+ended. **F2** meanwhile saves your own, with what you changed since the
+program started. To keep the almanac's, pick the game in *Fetch settings
+from Almanac*, then press **F2**. Once you have accepted, you are asked
+about a game again only when one of these settings has changed. After *Not
+now* you are asked again the next time you run Rust-DOS.
+
+The start waits three seconds at most, and **Esc** or a click ends the
+wait. Without a connection the game starts with your settings.
 
 Only the emulated machine's settings come from the almanac: the CPU,
-memory, sound cards and the like, never drives, commands or paths.
-Some, such as the memory size, take effect the next time Rust-DOS
-starts.
+memory, sound cards and the like, never drives, commands or paths. Some,
+such as the memory size, take effect the next time Rust-DOS starts. Press
+**F2** to save this setting.
 
 # The Almanac {#almanac}
 

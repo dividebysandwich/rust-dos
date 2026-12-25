@@ -1,11 +1,15 @@
 [package]
 name = "rust-dos-gus"
-description = "The Gravis Ultrasound (GF1), with the Gravis patch set built in for General MIDI, as rust-dos emulates it"
+description = "The Gravis Ultrasound (GF1), with its patches as a General MIDI synthesizer, as rust-dos emulates it"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
+
+[features]
+# The Gravis patch set, built in (src/builtin.rs).
+gravis-patches = []
 
 [dependencies]
 rust-dos-savestate = { path = "../savestate" }

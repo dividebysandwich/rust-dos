@@ -13,6 +13,9 @@
 //! program that imports it by name or by ordinal loads, and calling it
 //! does what calling a missing function does (`super::not_written`): the
 //! program ends with a message naming it.
+//!
+//! Wine's oleaut.c, whose OleTranslateColor the one here follows, is under
+//! the LGPL 2.1 or later: Copyright 1999, 2000 Marcus Meissner.
 
 use super::com::{E_INVALIDARG, E_NOTIMPL, S_OK};
 use super::stubs::{Api, Conv, Dll};
@@ -59,7 +62,12 @@ static APIS: &[Api] = &[
         1,
         property_frame_indirect,
     ),
-    stdcall("OleCreatePropertyFrame", 250, 11, property_frame),
+    stdcall(
+        "OleCreatePropertyFrame",
+        250,
+        11,
+        super::oleaut32::ole_create_property_frame,
+    ),
     stdcall(
         "OleLoadPicture",
         251,
@@ -90,7 +98,6 @@ static APIS: &[Api] = &[
 super::not_written_handlers! {
     DLL.name;
     property_frame_indirect: "OleCreatePropertyFrameIndirect" => E_NOTIMPL,
-    property_frame: "OleCreatePropertyFrame" => E_NOTIMPL,
     dll_get_class_object: "DllGetClassObject" => E_NOTIMPL,
 }
 

@@ -17,6 +17,9 @@
 //! and written to the file there, so the image stays an 86F image. Weak
 //! bits read as they are stored; sectors of other sizes, out of the 1..N
 //! numbering or duplicated aren't seen.
+//!
+//! 86Box's fdd_86f.c (86Box is under the GPL 2.0 or later): Copyright
+//! 2016-2019 Miran Grca, Copyright 2018-2019 Fred N. van Kempen.
 
 use crate::diskimage::{Chs, STATUS_CRC_ERROR, STATUS_SECTOR_NOT_FOUND};
 use crate::hostfs::File;

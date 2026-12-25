@@ -136,11 +136,11 @@ the drive refuses, then on C:.
   time after the third prompt (`controls`): E in the credits for EARTH,
   Space twice to end the opening, Chieftain, 7 civilizations, the
   Romans, Caesar, the notes, B to found Rome, one turn, then Save Game
-  on D:. The game can't make `CIVIL0.MAP` there (`Create File ... Error=05`
-  in the log), shows "Error writing map file." and "Game NOT saved.",
-  and goes on. Save Game on C: then writes `CIVIL0.SVE` and `CIVIL0.MAP`
-  and shows "Game has been saved." at the last stop, 119.82 s after the
-  prompt (120 s from power-on in the runs below).
+  on D:. The game can't make `CIVIL0.MAP` there (`Couldn't create ...
+  CIVIL0.MAP` in the log), shows "Error writing map file." and "Game NOT
+  saved.", and goes on. Save Game on C: then writes `CIVIL0.SVE` and
+  `CIVIL0.MAP` and shows "Game has been saved." at the last stop, 119.82 s
+  after the prompt (120 s from power-on in the runs below).
 - **Setup:** `cd.conf`, the emulator's default machine (checked at every
   stop to be `svga`), with the MT-32's MIDI played on the built-in
   Ultrasound patches (`midisynth=gus`). The run has no MT-32 ROMs.

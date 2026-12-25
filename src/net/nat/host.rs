@@ -5,12 +5,12 @@
 
 use super::{Action, Event, TCP_CREDIT};
 use crate::net::hub::Command;
+use crate::net::outgoing::{self, Packet, Refused};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UdpSocket};
+use tokio::net::UdpSocket;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, WeakUnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 
@@ -27,7 +27,16 @@ pub struct NatHost {
     events: WeakUnboundedSender<Command>,
     /// Each connection's task, which ends when its sender goes.
     tcp: HashMap<u64, UnboundedSender<ToConnection>>,
-    udp: HashMap<u64, (Arc<UdpSocket>, JoinHandle<()>)>,
+    udp: HashMap<u64, UdpFlow>,
+}
+
+/// A guest's UDP port on the host.
+struct UdpFlow {
+    /// Sends through the system's own call: tokio's `try_send_to` takes
+    /// nothing until its thread has seen the new socket, which lost the
+    /// first packet of each flow.
+    sender: std::net::UdpSocket,
+    receiver: JoinHandle<()>,
 }
 
 impl NatHost {
@@ -51,23 +60,32 @@ impl NatHost {
                 self.tcp.remove(&flow);
             }
             Action::UdpOpen { id } => {
-                let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
-                    .and_then(|s| s.set_nonblocking(true).map(|_| s))
-                    .and_then(UdpSocket::from_std);
-                if let Ok(socket) = socket {
-                    let socket = Arc::new(socket);
-                    let task = tokio::spawn(datagrams(id, socket.clone(), self.events.clone()));
-                    self.udp.insert(id, (socket, task));
+                let sockets = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| {
+                    s.set_nonblocking(true)?;
+                    Ok((UdpSocket::from_std(s.try_clone()?)?, s))
+                });
+                if let Ok((socket, sender)) = sockets {
+                    let receiver = tokio::spawn(datagrams(id, socket, self.events.clone()));
+                    self.udp.insert(id, UdpFlow { sender, receiver });
                 }
             }
-            Action::UdpSend { id, to, data } => {
-                if let Some((socket, _)) = self.udp.get(&id) {
-                    let _ = socket.try_send_to(&data, to);
+            Action::UdpSend { id, to, data, head } => {
+                if let Some(flow) = self.udp.get(&id) {
+                    match outgoing::check_udp(to) {
+                        Packet::Goes => {
+                            let _ = flow.sender.send_to(&data, to);
+                        }
+                        Packet::Dropped => {}
+                        Packet::Refused(refused) => {
+                            tell_refused(&self.events, refused);
+                            tell(&self.events, Event::UdpRefused { head });
+                        }
+                    }
                 }
             }
             Action::UdpClose { id } => {
-                if let Some((_, task)) = self.udp.remove(&id) {
-                    task.abort();
+                if let Some(flow) = self.udp.remove(&id) {
+                    flow.receiver.abort();
                 }
             }
             Action::Resolve { token, name } => {
@@ -101,8 +119,8 @@ impl NatHost {
     /// Close every connection and socket: the router went.
     pub fn clear(&mut self) {
         self.tcp.clear();
-        for (_, (_, task)) in self.udp.drain() {
-            task.abort();
+        for (_, flow) in self.udp.drain() {
+            flow.receiver.abort();
         }
     }
 
@@ -117,6 +135,13 @@ fn tell(events: &WeakUnboundedSender<Command>, event: Event) {
     }
 }
 
+/// The player is to know why the program's connection doesn't work.
+fn tell_refused(events: &WeakUnboundedSender<Command>, refused: Refused) {
+    if let Some(tx) = events.upgrade() {
+        let _ = tx.send(Command::Refused(refused));
+    }
+}
+
 /// A guest's TCP connection on the host.
 async fn connection(
     flow: u64,
@@ -124,9 +149,14 @@ async fn connection(
     mut commands: UnboundedReceiver<ToConnection>,
     events: WeakUnboundedSender<Command>,
 ) {
-    let stream = match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(to)).await {
+    let stream = match tokio::time::timeout(CONNECT_TIMEOUT, outgoing::connect([to], outgoing::host_access())).await {
         Ok(Ok(stream)) => stream,
-        _ => {
+        failed => {
+            if let Ok(Err(e)) = &failed
+                && let Some(refused) = outgoing::refusal(e)
+            {
+                tell_refused(&events, refused);
+            }
             tell(&events, Event::ConnectFailed { flow });
             return;
         }
@@ -172,12 +202,36 @@ async fn connection(
 }
 
 /// What comes to a guest's UDP flow's socket.
-async fn datagrams(id: u64, socket: Arc<UdpSocket>, events: WeakUnboundedSender<Command>) {
+async fn datagrams(id: u64, socket: UdpSocket, events: WeakUnboundedSender<Command>) {
     let mut buf = vec![0u8; 2048];
     loop {
         // An error is (on Windows) an earlier datagram's port being closed.
         if let Ok((len, from)) = socket.recv_from(&mut buf).await {
             tell(&events, Event::UdpData { id, from, data: buf[..len].to_vec() });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A flow's first packet goes out, though the socket is new.
+    #[test]
+    #[cfg_attr(feature = "skip-host-network-tests", ignore = "binds a socket on all interfaces")]
+    fn the_first_packet_of_a_flow_is_sent() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let _guard = runtime.enter();
+        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        server.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let to = server.local_addr().unwrap();
+        let (tx, _events) = unbounded_channel();
+        let mut host = NatHost::new(tx.downgrade());
+        host.run(Action::UdpOpen { id: 1 });
+        // As UdpSend does for an address that `outgoing` lets through.
+        host.udp[&1].sender.send_to(b"first", to).unwrap();
+        let mut data = [0; 16];
+        let (n, _) = server.recv_from(&mut data).expect("the first packet");
+        assert_eq!(&data[..n], b"first");
     }
 }

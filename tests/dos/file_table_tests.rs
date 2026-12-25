@@ -479,12 +479,11 @@ fn a_process_the_emulator_switches_to_stays_when_the_sda_is_untouched() {
 
 #[test]
 fn a_program_the_shell_starts_after_another_runs_as_itself() {
-    // Starting a program from the shell clears conventional memory below
-    // the first MCB, the SDA with it: what the last DOS call wrote there
-    // is gone, and the program runs as the process the shell made.
+    // The SDA still has the process of the last DOS call as the shell
+    // starts a program, which runs as the process the shell made.
     let mut cpu = machine("sda_next_program");
     let drive = dos(&mut cpu, 0x1900, 0, 0, 0).unwrap() & 0xFF;
-    // An EXE (which the shell loads over cleared memory) of one RET.
+    // An EXE of one RET.
     let mut exe = vec![0u8; 0x21];
     exe[..2].copy_from_slice(b"MZ");
     exe[2] = 0x21; // bytes in the last page

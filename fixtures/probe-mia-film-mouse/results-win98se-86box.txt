@@ -1,0 +1,68 @@
+Esc 200 ms after the click
+  still running after 100 s
+Esc 250 ms after the click
+  still running after 100 s
+Esc 300 ms after the click
+  76 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  76 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 350 ms after the click
+  76 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  76 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 400 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 450 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 500 ms after the click
+  still running after 100 s
+Esc 550 ms after the click
+  still running after 100 s
+Esc 600 ms after the click
+  still running after 100 s
+Esc 200 ms after the click
+  still running after 100 s
+Esc 250 ms after the click
+  still running after 100 s
+Esc 300 ms after the click
+  76 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  76 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 350 ms after the click
+  76 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  76 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 400 ms after the click
+  76 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  76 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 450 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 500 ms after the click
+  still running after 100 s
+Esc 550 ms after the click
+  still running after 100 s
+Esc 600 ms after the click
+  still running after 100 s
+Esc 200 ms after the click
+  still running after 100 s
+Esc 250 ms after the click
+  still running after 100 s
+Esc 300 ms after the click
+  76 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  76 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 350 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 400 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 450 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 500 ms after the click
+  77 s: first chance exception C0000005 at 004CBA43, address 6569726A
+  77 s: second chance exception C0000005 at 004CBA43, address 6569726A
+Esc 550 ms after the click
+  still running after 100 s
+Esc 600 ms after the click
+  still running after 100 s
+done

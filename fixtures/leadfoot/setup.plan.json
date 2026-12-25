@@ -1,0 +1,144 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "setup": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "D:\\SETUP.EXE\n"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "language",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "license",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "destination",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "setup-type",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "program-folder",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "directx",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "copying"
+  },
+  {
+   "ms": 85000,
+   "shot": "gamespy",
+   "input": [
+    {
+     "type": "type",
+     "text": "n"
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "after-gamespy"
+  },
+  {
+   "ms": 95000,
+   "shot": "end-page",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "end"
+  }
+ ]
+}

@@ -7,6 +7,9 @@ use iced_x86::Register;
 /// program defined a graphics cursor (AX=0009h), its hot spot and its
 /// two masks (35).
 const STATE_WORDS: u32 = 41;
+/// The same in bytes, for the DPMI host, which copies the state to and
+/// from its clients.
+pub(crate) const STATE_BYTES: u32 = STATE_WORDS * 2;
 
 /// The mouse type AX=0024h (in CH) and AX=002Ah (in DX) report: PS/2.
 const MOUSE_TYPE: u8 = 4;

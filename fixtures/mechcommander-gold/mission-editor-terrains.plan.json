@@ -35,7 +35,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "49fe8a0eb0427c8856f2ff6b",
+     "hash": "f2b3ec16ae090160a3728bda",
      "label": "editor-start",
      "timeout_ms": 15000
     }
@@ -57,7 +57,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "54ed43bc6ea827f6b400e959",
+     "hash": "a2e31e5fadb3de291dd29c95",
      "label": "solo-menu",
      "timeout_ms": 15000
     }
@@ -79,7 +79,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "a4d047196b4933801b40b514",
+     "hash": "3acab0d91e7ef2267a6b4854",
      "label": "new-mission-dialog",
      "timeout_ms": 15000
     }
@@ -107,7 +107,39 @@
     "ms": 12000,
     "limit_ms": 85000
    },
-   "shot": "terrains-map"
+   "shot": "terrains-map",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 223,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "new-mission-dialog",
+    "ms": 14000,
+    "limit_ms": 90000
+   },
+   "shot": "rotate-tip",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 427,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "new-mission-dialog",
+    "ms": 16000,
+    "limit_ms": 95000
+   },
+   "shot": "damage-tip"
   }
  ]
 }

@@ -104,7 +104,7 @@ fn put_name(cpu: &mut Cpu, seg: u16, off: u16, text: &str, size: usize) {
 
 /// The full path of `path` with each name its long one, as 7160h CL=02h
 /// gives it.
-fn long_path(cpu: &Cpu, path: &str) -> String {
+pub(crate) fn long_path(cpu: &Cpu, path: &str) -> String {
     let full = path::full_path(cpu, &path::dos_path(path));
     let mut parts = full.split('\\');
     let mut out = parts.next().unwrap_or_default().to_string();

@@ -1,0 +1,6 @@
+a 16-bit client
+AX=0000h: ax=FFFF bx=0003 cx=0000 
+  real mode's AX=0014h: cf=0000 mask=0000 no handler 
+AX=000Ch with a handler by selector
+  real mode's AX=0014h: cf=0000 mask=001F a handler 
+AX=000Ch for motion

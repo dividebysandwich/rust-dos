@@ -14,13 +14,14 @@
 
 use std::cell::RefCell;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::SystemTime;
 
+use crate::host_guard::HostGuard;
 use crate::hostfs::{self, Backend, File, Handle, Listed, Meta, Mode, OpenOptions};
 
 /// The upper folder's list of the names deleted below, one path a line.
@@ -48,10 +49,14 @@ pub trait Lower {
     }
 }
 
-/// `path` (`A/B`) under the host folder `root`.
+/// `path` (`A/B`) under the host folder `root`, and never out of it.
 fn join(root: &Path, path: &str) -> PathBuf {
     let mut joined = root.to_path_buf();
-    joined.extend(path.split('/').filter(|c| !c.is_empty()));
+    let parts = path.split('/').filter(|c| !c.is_empty());
+    joined.extend(parts.map(|part| match hostfs::is_plain_name(part) {
+        true => part,
+        false => hostfs::NO_NAME,
+    }));
     joined
 }
 
@@ -69,30 +74,90 @@ fn not_found() -> io::Error {
 }
 
 /// A host folder, below.
-pub struct Folder(pub PathBuf);
+pub struct Folder {
+    dir: PathBuf,
+    guard: HostGuard,
+    /// The links in it that lead out of what the machine was given, by
+    /// `fold`: nothing is behind them.
+    hidden: RefCell<BTreeSet<String>>,
+}
+
+impl Folder {
+    pub fn new(dir: PathBuf, guard: HostGuard) -> Self {
+        Self { dir, guard, hidden: RefCell::default() }
+    }
+
+    /// The host path of `path`, unless it leads through such a link. A path
+    /// is asked for once the folders on it were listed (`read_dir`).
+    fn at(&self, path: &str) -> io::Result<PathBuf> {
+        if path.is_empty() {
+            return Ok(self.dir.clone());
+        }
+        let hidden = self.hidden.borrow();
+        if !hidden.is_empty() {
+            let folded = fold(path);
+            let ends = folded.match_indices('/').map(|(at, _)| at).chain([folded.len()]);
+            for end in ends {
+                let part = &folded[..end];
+                let name = part.rsplit('/').next().unwrap_or(part);
+                let alias = name.contains('~') || !name.is_ascii();
+                let leaves = || {
+                    let link = join(&self.dir, &path[..end]);
+                    std::fs::symlink_metadata(&link).is_ok() && self.guard.link_leaves(&link)
+                };
+                if hidden.contains(part) || (alias && leaves()) {
+                    return Err(not_found());
+                }
+            }
+        }
+        Ok(join(&self.dir, path))
+    }
+
+    /// Whether writing to `path`, one of the folder, stays in it, or goes
+    /// to where a link may lead.
+    fn is_inside(&self, path: &Path) -> bool {
+        if hostfs::has_scheme(path) || self.guard.is_anywhere() {
+            return true;
+        }
+        let (Some(to), Some(dir)) =
+            (crate::config::resolved(path), crate::config::resolved(&self.dir))
+        else {
+            return false;
+        };
+        to.starts_with(dir) || self.guard.check_write(&to).is_ok()
+    }
+}
 
 impl Lower for Folder {
     fn metadata(&self, path: &str) -> io::Result<Meta> {
-        hostfs::metadata(join(&self.0, path))
+        hostfs::metadata(self.at(path)?)
     }
 
     fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>> {
-        Ok(hostfs::read_dir(join(&self.0, path))?
-            .into_iter()
-            .map(|e| Listed { name: e.name, is_dir: e.is_dir, len: e.len })
-            .collect())
+        let mut entries = hostfs::read_dir(self.at(path)?)?;
+        entries.retain(|entry| {
+            let hide = entry.is_link && self.guard.link_leaves(&entry.path);
+            let key = fold(&child(path, &entry.name.to_string_lossy()));
+            match hide {
+                true => self.hidden.borrow_mut().insert(key),
+                false => self.hidden.borrow_mut().remove(&key),
+            };
+            !hide
+        });
+        let listed = |e: hostfs::DirEntry| Listed { name: e.name, is_dir: e.is_dir, len: e.len };
+        Ok(entries.into_iter().map(listed).collect())
     }
 
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>> {
-        Ok(Box::new(File::open(join(&self.0, path))?))
+        Ok(Box::new(File::open(self.at(path)?)?))
     }
 
     fn folder_time(&self, path: &str) -> Option<SystemTime> {
-        hostfs::folder_time(join(&self.0, path))
+        hostfs::folder_time(self.at(path).ok()?)
     }
 
     fn folder_time_of(&self, path: &str, meta: &Meta) -> Option<SystemTime> {
-        hostfs::folder_time_of(&join(&self.0, path), meta)
+        hostfs::folder_time_of(&self.at(path).ok()?, meta)
     }
 }
 
@@ -100,7 +165,7 @@ pub struct Overlay {
     lower: Box<dyn Lower>,
     /// Where the changes go; None keeps the drive as it is below, and
     /// refuses writes.
-    upper: Option<PathBuf>,
+    upper: Option<Folder>,
     /// The paths below that were deleted, and everything in them, by
     /// `fold`, each with the spelling it was deleted by (`below`), which
     /// the list keeps.
@@ -180,31 +245,54 @@ impl Overlay {
     /// The overlay of `lower` with the changes in `upper`, which is made
     /// if it isn't there.
     pub fn new(lower: Box<dyn Lower>, upper: Option<PathBuf>) -> io::Result<Overlay> {
+        Self::guarded(lower, upper, HostGuard::default())
+    }
+
+    /// `new` for a machine: `guard` says which links in `upper`, which can
+    /// come with a game, are followed.
+    pub fn guarded(
+        lower: Box<dyn Lower>,
+        upper: Option<PathBuf>,
+        guard: HostGuard,
+    ) -> io::Result<Overlay> {
         let mut deleted = BTreeMap::new();
         if let Some(dir) = &upper {
             hostfs::create_dir_all(dir)?;
-            if let Ok(text) = hostfs::read_to_string(dir.join(DELETED)) {
+            // Not one that is a link: rust-dos makes none (`save_deleted`).
+            let list = dir.join(DELETED);
+            if !hostfs::is_link(&list) && let Ok(text) = hostfs::read_to_string(list) {
                 let paths = text.lines().map(str::trim).filter(|l| !l.is_empty());
                 deleted.extend(paths.map(|p| (fold(p), p.to_string())));
             }
         }
         Ok(Overlay {
             lower,
-            upper,
+            upper: upper.map(|dir| Folder::new(dir, guard)),
             deleted: RefCell::new(deleted),
             above: RefCell::default(),
         })
     }
 
+    /// The upper folder's path for `path`; None without an upper folder,
+    /// and for one behind a link in it that isn't followed.
     fn upper_path(&self, path: &str) -> Option<PathBuf> {
-        self.upper.as_ref().map(|dir| join(dir, path))
+        self.upper.as_ref()?.at(path).ok()
     }
 
     /// The upper folder's path for `path`, to write: an error when there
     /// is no upper folder.
     fn writable(&self, path: &str) -> io::Result<PathBuf> {
-        self.upper_path(path)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "the drive is read-only"))
+        let upper = self.upper_path(path).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::PermissionDenied, "the drive is read-only")
+        })?;
+        // The upper folder can be the program's own.
+        crate::own_files::check(&upper)?;
+        if let Some(folder) = self.upper.as_ref().filter(|folder| !folder.is_inside(&upper)) {
+            let shown = folder.dir.display();
+            let why = format!("{path} is a link out of {shown}");
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+        }
+        Ok(upper)
     }
 
     /// Whether `path` below is hidden: it, or a folder it's in, was
@@ -255,6 +343,8 @@ impl Overlay {
         }
         let text: String = deleted.values().map(|p| format!("{}\n", p)).collect();
         let partial = file.with_extension("partial");
+        // One left there can be a link.
+        let _ = hostfs::remove_file(&partial);
         hostfs::write(&partial, text)?;
         hostfs::rename(&partial, &file)
     }
@@ -321,6 +411,11 @@ impl Overlay {
 
     /// The folder `path` in the upper folder, with the folders it's in.
     fn upper_dir(&self, path: &str) -> io::Result<()> {
+        // One that is there may be the program's own folder, in which most
+        // files can be made.
+        if self.upper_path(path).is_some_and(|dir| hostfs::is_dir(&dir)) {
+            return Ok(());
+        }
         hostfs::create_dir_all(self.writable(path)?)
     }
 
@@ -447,17 +542,18 @@ impl Overlay {
                     .filter(|listed| shown(&listed.name)),
             );
         }
-        if let Some(dir) = self
-            .upper_path(path)
+        if let Some(folder) = self
+            .upper
+            .as_ref()
             .filter(|_| above.is_some_and(|m| m.is_dir))
         {
-            for entry in hostfs::read_dir(dir)? {
+            for entry in folder.read_dir(path)? {
                 if path.is_empty() && entry.name == DELETED {
                     continue;
                 }
                 let upper = entry.name.to_string_lossy().to_lowercase();
                 names.retain(|listed| listed.name.to_string_lossy().to_lowercase() != upper);
-                names.push(Listed { name: entry.name, is_dir: entry.is_dir, len: entry.len });
+                names.push(entry);
             }
         }
         Ok(names)
@@ -676,7 +772,11 @@ impl Backend for Overlay {
         self.upper_dir(parent(&to))?;
         // Nothing of it below: the upper folder's own rename.
         if self.lower_meta(&from).is_none() {
+            if [&source, &target].iter().any(|path| crate::own_files::protects_name(path)) {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
             hostfs::rename(&source, &target)?;
+            crate::own_files::forget_folders();
             self.moved(&from, &to);
             return self.unhide(&to);
         }
@@ -858,7 +958,11 @@ mod tests {
     }
 
     fn layer(dir: &Path) -> hostfs::Layer {
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), Some(dir.join("upper"))).unwrap();
+        let overlay = Overlay::new(
+            Box::new(Folder::new(dir.join("lower"), HostGuard::default())),
+            Some(dir.join("upper")),
+        )
+        .unwrap();
         hostfs::add_layer(Arc::new(overlay))
     }
 
@@ -1210,7 +1314,11 @@ mod tests {
     #[test]
     fn without_an_upper_folder_nothing_is_written() {
         let dir = scratch("readonly");
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), None).unwrap();
+        let overlay = Overlay::new(
+            Box::new(Folder::new(dir.join("lower"), HostGuard::default())),
+            None,
+        )
+        .unwrap();
         let layer = hostfs::add_layer(Arc::new(overlay));
         assert_eq!(hostfs::read(layer.root().join("GAME.EXE")).unwrap(), b"game");
         assert!(hostfs::write(layer.root().join("NEW.TXT"), b"x").is_err());

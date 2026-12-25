@@ -4,9 +4,9 @@
 //! process however often it maps it, and views look to VirtualQuery as
 //! private memory reserved with PAGE_NOACCESS. A mapping of a file has
 //! the file's contents, read from it a page at a time when the pages are
-//! first touched, and written back to it when a view goes and with
-//! FlushViewOfFile. Windows 95 doesn't check a handle's access; the
-//! mapping's protection says what views may do.
+//! first touched. The pages a view wrote are written back to it when a
+//! view goes and with FlushViewOfFile. Windows 95 doesn't check a
+//! handle's access; the mapping's protection says what views may do.
 
 use super::file::{GENERIC_READ, GENERIC_WRITE};
 use super::{
@@ -21,6 +21,7 @@ use crate::win32::memory::{
 };
 use crate::win32::object::{self, Kind};
 use crate::win32::process;
+use std::ops::Range;
 
 /// CreateFileMapping's section attributes.
 const SEC_RESERVE: u32 = 0x0400_0000;
@@ -49,39 +50,31 @@ fn sft_of_handle(cpu: &mut Cpu, dos: u16) -> Option<u16> {
 }
 
 /// Write a file mapping's pages back to its file, if it may write it:
-/// those read from it, since the others are as the file has them.
-fn write_back(cpu: &mut Cpu, index: usize) {
-    let Some(Some(section)) = cpu.bus.win32.sections.get(index) else {
-        return;
-    };
-    let (Some((_, sft)), PAGE_READWRITE) = (section.file, section.protect) else {
-        return;
-    };
-    // The runs of pages read: their offset in the file and contents.
-    let mut runs: Vec<(u32, Vec<u8>)> = Vec::new();
-    for (i, &phys) in section.pages.iter().enumerate() {
-        if phys == 0 {
-            continue;
-        }
-        let offset = i as u32 * PAGE;
-        let len = (section.size - offset).min(PAGE);
-        let bytes = (0..len).map(|b| cpu.bus.read_8((phys + b) as usize));
-        match runs.last_mut() {
-            Some((at, data)) if *at + data.len() as u32 == offset => data.extend(bytes),
-            _ => runs.push((offset, bytes.collect())),
-        }
+/// those a view wrote since they were read or last written back.
+fn write_back(cpu: &mut Cpu, index: usize, range: Range<u32>) {
+    crate::win32::mapping::write_back(&mut cpu.bus, index, range);
+    if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
+        cpu.tlb.flush();
     }
-    for (offset, data) in runs {
-        crate::win32::mapping::write_file_at(&mut cpu.bus, sft, offset, &data);
+}
+
+/// The process `pid` ends: write what it wrote in its views to their
+/// files, while its page tables still say which pages those are.
+pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
+    for index in 0..cpu.bus.win32.sections.len() {
+        let section = &cpu.bus.win32.sections[index];
+        if section.as_ref().is_some_and(|s| s.viewed_by(pid)) {
+            write_back(cpu, index, 0..u32::MAX);
+        }
     }
 }
 
 /// Let go of the mappings whose objects are gone and that no running
-/// process has a view of: their pages go back to the pool, their files
-/// written back. Whether it changed anything, which an idle proof can't
-/// follow. Finding nothing takes no memory from the heap. The list ends
-/// at its last mapping, and holds no more than the system's own page
-/// when programs have none.
+/// process has a view of: their pages go back to the pool. Their files
+/// have what the views wrote since those went. Whether it changed
+/// anything, which an idle proof can't follow. Finding nothing takes no
+/// memory from the heap. The list ends at its last mapping, and holds no
+/// more than the system's own page when programs have none.
 pub(super) fn sweep(cpu: &mut Cpu) -> bool {
     let mut changed = false;
     for index in 0..cpu.bus.win32.sections.len() {
@@ -104,7 +97,6 @@ pub(super) fn sweep(cpu: &mut Cpu) -> bool {
             continue;
         }
         changed = true;
-        write_back(cpu, index);
         let section = cpu.bus.win32.sections[index].take().expect("checked");
         for phys in section.pages.into_iter().filter(|&p| p != 0) {
             memory::free_page(&mut cpu.bus, phys);
@@ -376,6 +368,7 @@ pub(super) fn create_file_mapping_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
                 for phys in pages {
                     memory::free_page(&mut cpu.bus, phys);
                 }
+                crate::win32::with_process(cpu, |p, bus| p.memory.ran_short(bus));
                 set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
                 return Some(0);
             };
@@ -600,6 +593,7 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let id = process(cpu).id;
+    write_back(cpu, index, 0..u32::MAX);
     let section = cpu.bus.win32.sections[index].as_mut().expect("found");
     let i = section
         .views
@@ -610,11 +604,11 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.win32.mappings_due = true;
     let last = !section.viewed_by(id);
     let (base, len) = (section.base, section.pages.len() as u32 * PAGE);
-    write_back(cpu, index);
     if last {
         crate::win32::with_process(cpu, |p, bus| {
+            // The pages stay the mapping's.
             for page in (base..base + len).step_by(PAGE as usize) {
-                p.memory.unmap(bus, page);
+                p.memory.take_entry(bus, page);
             }
             p.memory.unreserve(base);
         });
@@ -624,7 +618,23 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// FlushViewOfFile(address, size): write the mapping's pages to its file.
+/// The part of a mapping of `size` bytes whose pages FlushViewOfFile
+/// writes for `len` bytes from `first`, or None if it fails
+/// (fixtures/probe-view-write-back). It is the whole pages that the range
+/// touches, and a range past the last page fails. With a `len` of 0
+/// Windows 98 SE counts the pages in the bytes from `first` to the end,
+/// and starts at the page `first` is in, so that the last one can stay out.
+fn flush_range(first: u32, len: u32, size: u32) -> Option<Range<u32>> {
+    let start = first & !(PAGE - 1);
+    let end = match len {
+        0 => start + size.saturating_sub(first).next_multiple_of(PAGE),
+        len => first.checked_add(len)?,
+    };
+    (len == 0 || end <= size.next_multiple_of(PAGE)).then_some(start..end)
+}
+
+/// FlushViewOfFile(address, size): write the pages of that range that a
+/// view wrote to the mapping's file.
 pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let id = process(cpu).id;
@@ -634,9 +644,13 @@ pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         s.as_ref()
             .is_some_and(|s| !is_system(s) && (s.base..s.end()).contains(&at) && s.viewed_by(id))
     });
-    match found {
-        Some(index) => {
-            write_back(cpu, index);
+    let range = found.and_then(|index| {
+        let section = cpu.bus.win32.sections[index].as_ref()?;
+        Some((index, flush_range(at - section.base, args[1], section.size)?))
+    });
+    match range {
+        Some((index, range)) => {
+            write_back(cpu, index, range);
             Some(TRUE)
         }
         None => {
@@ -682,6 +696,7 @@ pub(super) fn commit(cpu: &mut Cpu, first: u32, end: u32, protect: u32) -> Resul
                 cpu.bus.win32.sections[index].as_mut().expect("found").pages[i] = 0;
                 memory::free_page(&mut cpu.bus, phys);
             }
+            crate::win32::with_process(cpu, |p, bus| p.memory.ran_short(bus));
             return Err(ERROR_NOT_ENOUGH_MEMORY);
         };
         cpu.bus.win32.sections[index].as_mut().expect("found").pages[i] = phys;
@@ -720,4 +735,27 @@ pub(super) fn commit(cpu: &mut Cpu, first: u32, end: u32, protect: u32) -> Resul
     }
     cpu.tlb.flush();
     Ok(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pages Windows 98 SE wrote of a view of 7800h bytes, each of
+    /// them changed, for the address and size FlushViewOfFile was given
+    /// (fixtures/probe-view-write-back).
+    #[test]
+    fn a_flush_takes_the_pages_windows_98_takes() {
+        const SIZE: u32 = 0x7800;
+        let pages = |first, len| {
+            let range = flush_range(first, len, SIZE)?;
+            let written = (0..8).filter(|page| range.contains(&(page * PAGE)));
+            Some(written.collect::<Vec<u32>>())
+        };
+        assert_eq!(pages(0, 0), Some((0..8).collect()));
+        assert_eq!(pages(0x2000, 0x1000), Some(vec![2]));
+        assert_eq!(pages(0x1800, 0x900), Some(vec![1, 2]));
+        assert_eq!(pages(0x5800, 0), Some(vec![5, 6]));
+        assert_eq!(pages(0x4000, 0x10_0000), None);
+    }
 }

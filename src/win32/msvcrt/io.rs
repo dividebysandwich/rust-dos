@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::disk::{CharDevice, DosDirEntry};
+use crate::file_trouble::{self, Asked};
 use crate::win32::kernel32;
 use crate::win32::object::{self, FindEntry, Kind};
 
@@ -42,6 +43,14 @@ const S_IWRITE: u32 = 0x0080;
 const S_IEXEC: u32 = 0x0040;
 
 const EOF: u32 = u32::MAX;
+
+/// Win32's errors.
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PATH_NOT_FOUND: u32 = 3;
+pub(super) const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
+const ERROR_BUFFER_OVERFLOW: u32 = 111;
+const ERROR_BAD_NETPATH: u32 = 53;
+const ERROR_BAD_PATHNAME: u32 = 161;
 
 /// Whether `handle` of `process` is a device (the console, NUL), for the
 /// standard descriptors' flags when the process is made.
@@ -818,12 +827,10 @@ pub fn pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(EOF)
 }
 
-/// The entry of the file or directory `path`, as FindFirstFileA finds
-/// it, by its long name or its 8.3 one; a drive's root is a directory.
-fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
-    if path.contains(['*', '?']) {
-        return None;
-    }
+/// The entry of the file or directory `path`, which has no wildcards, as
+/// FindFirstFileA finds it, by its long name or its 8.3 one, or
+/// FindFirstFileA's error; a drive's root is a directory.
+fn find_entry(cpu: &mut Cpu, path: &str) -> Result<DosDirEntry, u32> {
     let trimmed = path.trim_end_matches('\\');
     let directory = DosDirEntry {
         filename: String::new(),
@@ -835,11 +842,12 @@ fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
         attr: 0x10,
     };
     if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.ends_with(':')) {
-        return Some(directory);
+        return Ok(directory);
     }
-    let found = search(cpu, trimmed)
-        .into_iter()
-        .next()
+    let found = kernel32::files::find_spec(cpu, trimmed);
+    cpu.bus.log_listing_notes();
+    let found = found
+        .and_then(|entries| entries.into_iter().next().ok_or(ERROR_FILE_NOT_FOUND))
         .map(|e| DosDirEntry {
             size: e.size,
             is_dir: e.attributes & 0x10 != 0,
@@ -850,7 +858,7 @@ fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
             filename: e.name,
         });
     if cpu.bus.disk.is_directory(trimmed) {
-        return Some(found.filter(|e| e.is_dir).unwrap_or(directory));
+        return Ok(found.ok().filter(|e| e.is_dir).unwrap_or(directory));
     }
     found
 }
@@ -861,8 +869,43 @@ fn drive_of(cpu: &Cpu, path: &str) -> u32 {
     disk.drive_of(path).unwrap_or(disk.get_current_drive()) as u32
 }
 
-/// Fill a `struct _stat` at `at` for `entry`, on `drive`.
-fn write_stat(cpu: &mut Cpu, at: u32, entry: &DosDirEntry, drive: u32, name: &str) -> Option<()> {
+/// What a `struct _stat` or `struct _stati64` says.
+struct Stat {
+    device: u32,
+    mode: u32,
+    size: u32,
+    time: u32,
+}
+
+/// Fill the `struct _stat` at `at`, or with `wide` the `struct _stati64`,
+/// whose size field has 64 bits, starts at an offset that is a multiple of
+/// 8 and moves the times after it. As on Windows 98 SE
+/// (fixtures/probe-msvcrt-wide-files), the bytes between the fields stay
+/// as they were.
+fn write_stat(cpu: &mut Cpu, at: u32, stat: &Stat, wide: bool) -> Option<()> {
+    let (size, times, len) = if wide { (24, 32, 48) } else { (20, 24, 36) };
+    if !cpu.bus.guest_probe(at, len, true) {
+        return None;
+    }
+    // st_dev, st_ino and st_mode, st_nlink, st_uid and st_gid, st_rdev.
+    cpu.bus.guest_write_32(at, stat.device);
+    cpu.bus.guest_write_16(at + 4, 0);
+    cpu.bus.guest_write_16(at + 6, stat.mode as u16);
+    cpu.bus.guest_write_32(at + 8, 1);
+    cpu.bus.guest_write_16(at + 12, 0);
+    cpu.bus.guest_write_32(at + 16, stat.device);
+    cpu.bus.guest_write_32(at + size, stat.size);
+    if wide {
+        cpu.bus.guest_write_32(at + size + 4, 0);
+    }
+    for field in 0..3 {
+        cpu.bus.guest_write_32(at + times + 4 * field, stat.time);
+    }
+    Some(())
+}
+
+/// What _stat says of `entry`, on `drive`.
+fn entry_stat(entry: &DosDirEntry, drive: u32, name: &str) -> Stat {
     let mut mode = if entry.is_dir {
         S_IFDIR | S_IEXEC
     } else {
@@ -880,48 +923,127 @@ fn write_stat(cpu: &mut Cpu, at: u32, entry: &DosDirEntry, drive: u32, name: &st
         mode |= S_IEXEC;
     }
     mode |= (mode & 0x1C0) >> 3 | (mode & 0x1C0) >> 6;
-    let time = super::time::dos_to_time_t(entry.dos_date, entry.dos_time);
-    let mut out = [0u8; 36];
-    out[0..4].copy_from_slice(&drive.to_le_bytes());
-    out[6..8].copy_from_slice(&(mode as u16).to_le_bytes());
-    out[8..10].copy_from_slice(&1u16.to_le_bytes());
-    out[16..20].copy_from_slice(&drive.to_le_bytes());
-    out[20..24].copy_from_slice(&entry.size.to_le_bytes());
-    for field in [24, 28, 32] {
-        out[field..field + 4].copy_from_slice(&time.to_le_bytes());
+    Stat {
+        device: drive,
+        mode,
+        size: entry.size,
+        time: super::time::dos_to_time_t(entry.dos_date, entry.dos_time),
     }
-    put(cpu, at, &out)
 }
 
-/// _stat(path, buffer): 0, or -1 with errno ENOENT.
-pub fn stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// _stat(path, buffer): 0, or -1 with errno ENOENT and the last error
+/// that FindFirstFileA left. Only a root and a path up from a folder
+/// ("SUB\..\") may end with a slash, and a drive alone ("C:") names
+/// nothing.
+fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
-    let Some(entry) = find_entry(cpu, &path) else {
-        set_errno(cpu, ENOENT);
-        set_doserrno(cpu, 2);
-        return Some(EOF);
+    // A root has other spellings (".", "SUB\..\"): its full path tells.
+    let full = kernel32::full_path(cpu, &path);
+    let root = path.contains(['.', '\\']) && full.len() == 3 && full.ends_with(":\\");
+    let found = if path.contains(['*', '?']) || matches!(path.as_bytes(), [_, b':']) {
+        // Refused before FindFirstFileA is asked: the last error stays.
+        Err(None)
+    } else if path.is_empty() || path == "\\\\" {
+        Err(Some(ERROR_BAD_PATHNAME))
+    } else if matches!(path.as_bytes(), [_, b':', b'\\', b'\\']) {
+        Err(Some(ERROR_BAD_NETPATH))
+    } else if root || path.ends_with("..\\") {
+        let folder = match root {
+            true => full.as_str(),
+            false => full.trim_end_matches('\\'),
+        };
+        find_entry(cpu, folder).map_err(Some)
+    } else if path.ends_with('\\') {
+        Err(Some(ERROR_PATH_NOT_FOUND))
+    } else {
+        find_entry(cpu, &path).map_err(Some)
+    };
+    let entry = match found {
+        Ok(entry) => entry,
+        Err(last) => {
+            if let Some(code) = last {
+                crate::win32::set_last_error(cpu, code);
+            }
+            set_errno(cpu, ENOENT);
+            set_doserrno(cpu, 2);
+            return Some(EOF);
+        }
     };
     let drive = drive_of(cpu, &path);
-    write_stat(cpu, args[1], &entry, drive, &path)?;
+    write_stat(cpu, args[1], &entry_stat(&entry, drive, &path), wide)?;
     Some(0)
 }
 
-/// _wstat(path, buffer): _stat of the path in ANSI, a character past
-/// Latin-1 as "?", which names no file.
+/// _stat(path, buffer).
+pub fn stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stat_path(cpu, args, false)
+}
+
+/// _stati64(path, buffer).
+pub fn stati64(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stat_path(cpu, args, true)
+}
+
+/// The error of a call that MSVCRT makes to one of KERNEL32's wide
+/// functions, which are stubs on Windows 9x: they fail with
+/// ERROR_CALL_NOT_IMPLEMENTED.
+fn wide_stub(cpu: &mut Cpu) {
+    crate::win32::set_last_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+}
+
+/// _wstat(path, buffer) and _wstati64(path, buffer): -1 with errno ENOENT
+/// for every path, as FindFirstFileW fails. A name with wildcards and a
+/// drive alone ("C:") are refused before it is asked, so they leave the
+/// last error as it was.
 pub fn wstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let name: Vec<u8> = wstr(cpu, args[0])?
-        .into_iter()
-        .map(|c| u8::try_from(c).unwrap_or(b'?'))
-        .collect();
-    let path = dos_path(&name);
-    let Some(entry) = find_entry(cpu, &path) else {
-        set_errno(cpu, ENOENT);
-        set_doserrno(cpu, 2);
-        return Some(EOF);
+    let name = wstr(cpu, args[0])?;
+    let is = |c: u16, b: u8| c == u16::from(b);
+    let wildcards = name.iter().any(|&c| is(c, b'*') || is(c, b'?'));
+    let drive_alone = name.len() == 2 && is(name[1], b':');
+    if !wildcards && !drive_alone {
+        wide_stub(cpu);
+    }
+    set_errno(cpu, ENOENT);
+    set_doserrno(cpu, 2);
+    Some(EOF)
+}
+
+/// _waccess(path, mode) and _wrename(old, new): -1 with errno EINVAL for
+/// every path, as GetFileAttributesW and MoveFileW fail.
+pub fn wide_path_call(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    wide_stub(cpu);
+    set_dos_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+    Some(EOF)
+}
+
+/// _wfullpath(buffer, path, size): NULL, as GetFullPathNameW fails. With a
+/// buffer of no size it says ERANGE, and with no path, where it asks
+/// _wgetcwd, it leaves errno alone.
+pub fn wfullpath(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[buffer, path, size] = args else {
+        unreachable!()
     };
-    let drive = drive_of(cpu, &path);
-    write_stat(cpu, args[1], &entry, drive, &path)?;
+    let no_path = path == 0 || wstr(cpu, path)?.is_empty();
+    wide_stub(cpu);
+    if no_path {
+        return Some(0);
+    }
+    if buffer != 0 && size == 0 {
+        set_errno(cpu, ERANGE);
+    } else {
+        set_dos_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+    }
+    Some(0)
+}
+
+/// _wgetdcwd(drive, buffer, size): NULL, as GetCurrentDirectoryW and
+/// GetFullPathNameW fail, with errno left alone. A drive that isn't there
+/// says what _getdcwd does.
+pub fn wgetdcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if drive_directory(cpu, args[0]).is_some() {
+        wide_stub(cpu);
+    }
     Some(0)
 }
 
@@ -930,40 +1052,48 @@ pub fn kbhit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// _fstat(fd, buffer): what its open file says.
-pub fn fstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// _fstat(fd, buffer): what its open file says. A read-only file isn't
+/// writable, whatever the descriptor is open for.
+fn stat_fd(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let Some((handle, flags)) = fd_info(cpu, args[0]) else {
         return Some(EOF);
     };
-    if !cpu.bus.guest_probe(args[1], 36, true) {
-        return None;
-    }
-    let sft = sft_of(cpu, handle);
-    let info = sft.and_then(|sft| cpu.bus.disk.sft_entry(sft));
-    let mut out = [0u8; 36];
-    match info {
-        Some(info) if flags & FDEV == 0 => {
-            let mode = S_IFREG | S_IREAD | S_IWRITE;
-            let mode = mode | (mode & 0x1C0) >> 3 | (mode & 0x1C0) >> 6;
-            let time = super::time::dos_to_time_t(info.date, info.time);
-            out[6..8].copy_from_slice(&(mode as u16).to_le_bytes());
-            out[8..10].copy_from_slice(&1u16.to_le_bytes());
-            out[20..24].copy_from_slice(&info.size.to_le_bytes());
-            for field in [24, 28, 32] {
-                out[field..field + 4].copy_from_slice(&time.to_le_bytes());
+    let sft = sft_of(cpu, handle).filter(|_| flags & FDEV == 0);
+    let disk = &cpu.bus.disk;
+    let stat = match sft.and_then(|sft| Some((disk.sft_entry(sft)?, disk.handle_attributes(sft)))) {
+        Some((info, attributes)) => {
+            let mode = if attributes.is_some_and(|a| a & 1 != 0) {
+                S_IFREG | S_IREAD
+            } else {
+                S_IFREG | S_IREAD | S_IWRITE
+            };
+            Stat {
+                device: 0,
+                mode: mode | (mode & 0x1C0) >> 3 | (mode & 0x1C0) >> 6,
+                size: info.size,
+                time: super::time::dos_to_time_t(info.date, info.time),
             }
         }
-        _ => {
-            // A device's: its descriptor, as st_dev and st_rdev.
-            let mode = S_IFCHR;
-            out[0..4].copy_from_slice(&args[0].to_le_bytes());
-            out[6..8].copy_from_slice(&(mode as u16).to_le_bytes());
-            out[8..10].copy_from_slice(&1u16.to_le_bytes());
-            out[16..20].copy_from_slice(&args[0].to_le_bytes());
-        }
-    }
-    put(cpu, args[1], &out)?;
+        // A device's: its descriptor, as st_dev and st_rdev.
+        None => Stat {
+            device: args[0],
+            mode: S_IFCHR,
+            size: 0,
+            time: 0,
+        },
+    };
+    write_stat(cpu, args[1], &stat, wide)?;
     Some(0)
+}
+
+/// _fstat(fd, buffer).
+pub fn fstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stat_fd(cpu, args, false)
+}
+
+/// _fstati64(fd, buffer).
+pub fn fstati64(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stat_fd(cpu, args, true)
 }
 
 /// _access(path, mode): 0 if the file is there and, for mode 2 or 6,
@@ -973,23 +1103,21 @@ pub fn fstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn access(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
-    // GetFileAttributesA("") fails with ERROR_PATH_NOT_FOUND.
     let found = if path.is_empty() {
-        Err(3)
+        Err(ERROR_BAD_PATHNAME)
     } else {
         kernel32::files::attributes(cpu, &path)
     };
     let attributes = match found {
         Ok(attributes) => attributes,
         Err(code) => {
+            crate::win32::set_last_error(cpu, code);
             set_dos_error(cpu, code);
             return Some(EOF);
         }
     };
-    if args[1] & !6 != 0 {
-        set_errno(cpu, EINVAL);
-        return Some(EOF);
-    }
+    // The other bits don't count (fixtures/probe-msvcrt-wide-files, modes
+    // 1 and 8).
     if args[1] & 2 != 0 && attributes & 1 != 0 {
         set_errno(cpu, EACCES);
         set_doserrno(cpu, 5);
@@ -1039,51 +1167,37 @@ pub fn unlink(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return dos_result(cpu, Err(5));
     }
     let result = cpu.bus.disk.delete_file(&path);
+    let result = file_trouble::note_dos(cpu, Asked::Delete, &path, result);
     dos_result(cpu, result)
 }
 
-/// rename(old, new).
+/// rename(old, new): MoveFileA, with its error as `_dosmaperr` maps it. A
+/// name that is there gives EEXIST, and an empty one ERROR_BAD_PATHNAME.
 pub fn rename(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    // A folder may be named with a slash at its end ("SAVES\"), as
-    // MoveFileA takes it, where DOS's rename refuses one (`rename_file`).
-    let from = trim_folder_slash(dos_path(&cstr(cpu, args[0])?));
-    let to = trim_folder_slash(dos_path(&cstr(cpu, args[1])?));
-    // The same name in another case renames it, as MoveFileA does, and so
-    // does another name of the file itself, its alias. A shown system file
-    // doesn't take the name (`name_taken`), as for MoveFileA, which
-    // msvcrt's rename calls on Windows 9x.
-    let disk = &mut cpu.bus.disk;
-    let itself = from.eq_ignore_ascii_case(&to) || disk.file_key(&to) == disk.file_key(&from);
-    if disk.name_taken(&to) && !itself {
-        return dos_result(cpu, Err(5));
-    }
-    let result = disk.long_name_call(|disk| disk.rename_file(&from, &to));
-    dos_result(cpu, result)
+    let from = dos_path(&cstr(cpu, args[0])?);
+    let to = dos_path(&cstr(cpu, args[1])?);
+    let done = if from.is_empty() || to.is_empty() {
+        Err(ERROR_BAD_PATHNAME)
+    } else {
+        kernel32::files::move_file(cpu, &from, &to)
+    };
+    let Err(code) = done else {
+        return Some(0);
+    };
+    crate::win32::set_last_error(cpu, code);
+    set_dos_error(cpu, code);
+    Some(EOF)
 }
 
-/// `path` without the one slash that ends a folder's name ("SAVES\"),
-/// which the Win32 calls take and DOS's refuse (`ends_in_separator`). A
-/// root ("C:\", "\") keeps it.
-fn trim_folder_slash(path: String) -> String {
-    match path.strip_suffix('\\') {
-        Some(dir) if !dir.is_empty() && !dir.ends_with([':', '\\']) => dir.to_string(),
-        _ => path,
-    }
-}
-
-/// _mkdir(path).
+/// _mkdir(path): calls CreateDirectoryA and maps its error as `rmdir`
+/// does (`fixtures/probe-create-directory-ex`).
 pub fn mkdir(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    // _mkdir is CreateDirectoryA's, which takes a name that ends in a
-    // slash, where DOS's MKDIR refuses it (`create_directory`).
-    let path = trim_folder_slash(dos_path(&cstr(cpu, args[0])?));
-    if cpu.bus.disk.exists(&path) {
-        set_errno(cpu, EEXIST);
-        set_doserrno(cpu, 183);
-        return Some(EOF);
+    if crate::win32::kernel32::files::create_directory_at(cpu, args[0])? {
+        return Some(0);
     }
-    let disk = &mut cpu.bus.disk;
-    let result = disk.long_name_call(|disk| disk.create_directory(&path));
-    dos_result(cpu, result)
+    let code = crate::win32::last_error(cpu);
+    set_dos_error(cpu, code);
+    Some(EOF)
 }
 
 /// _rmdir(path): calls RemoveDirectoryA and maps its Win32 error through
@@ -1148,15 +1262,33 @@ pub fn getcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     give_string(cpu, dir.as_bytes(), args[0], args[1])
 }
 
-/// _getdcwd(drive, buffer, size): 1 is A:, 0 the current drive.
-pub fn getdcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let drive = match args[0] {
-        0 => cpu.bus.disk.get_current_drive(),
-        n => (n - 1) as u8,
+/// The current directory of `drive`, 1 for A: and 0 for the current drive.
+/// None, errno EACCES, for a drive that isn't there, and the last error
+/// ERROR_BAD_PATHNAME too for a number that is no drive's.
+fn drive_directory(cpu: &mut Cpu, drive: u32) -> Option<String> {
+    let dir = match drive {
+        0 => current_directory(cpu, cpu.bus.disk.get_current_drive()),
+        // Without rust-dos's own drives, such as Z:.
+        1..=26 => {
+            let drive = (drive - 1) as u8;
+            let seen = cpu.bus.disk.windows_drive_kind(drive).is_some();
+            seen.then(|| current_directory(cpu, drive)).flatten()
+        }
+        _ => {
+            crate::win32::set_last_error(cpu, ERROR_BAD_PATHNAME);
+            None
+        }
     };
-    let Some(dir) = current_directory(cpu, drive) else {
+    if dir.is_none() {
         set_errno(cpu, EACCES);
         set_doserrno(cpu, 15);
+    }
+    dir
+}
+
+/// _getdcwd(drive, buffer, size): 1 is A:, 0 the current drive.
+pub fn getdcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(dir) = drive_directory(cpu, args[0]) else {
         return Some(0);
     };
     give_string(cpu, dir.as_bytes(), args[1], args[2])
@@ -1218,22 +1350,23 @@ pub fn fullpath(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cstr(cpu, path)?
     };
     // The current directory, or the path made absolute from it as
-    // GetFullPathName makes it, in the case it was written in.
-    let drive = match name.as_slice() {
-        [d, b':', ..] if d.is_ascii_alphabetic() => d.to_ascii_uppercase() - b'A',
-        _ => cpu.bus.disk.get_current_drive(),
-    };
-    let Some(current) = current_directory(cpu, drive) else {
-        set_errno(cpu, ENOENT);
-        return Some(0);
-    };
-    let full = if name.is_empty() {
-        current
+    // GetFullPathName makes it, in the case it was written in. The drive
+    // needn't be there, and one alone ("C:") gives its directory with a
+    // backslash (fixtures/probe-msvcrt-wide-files).
+    let mut full = if name.is_empty() {
+        kernel32::current_directory(cpu, cpu.bus.disk.get_current_drive())
     } else {
-        crate::win32::kernel32::full_path(cpu, &dos_path(&name))
+        kernel32::full_path(cpu, &dos_path(&name))
     };
+    if matches!(name.as_slice(), [_, b':']) && !full.ends_with('\\') {
+        full.push('\\');
+    }
     let size = if buffer == 0 { 260 } else { size };
-    give_string(cpu, &crate::dosstr::to_bytes(&full), buffer, size)
+    let text = crate::dosstr::to_bytes(&full);
+    if buffer != 0 && text.len() as u32 >= size {
+        crate::win32::set_last_error(cpu, ERROR_BUFFER_OVERFLOW);
+    }
+    give_string(cpu, &text, buffer, size)
 }
 
 /// `_finddata_t`'s size, as the search's results are written.

@@ -874,12 +874,22 @@ pub(super) fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     match msg {
         WM_GETDLGCODE => Some(DLGC_WANTARROWS | DLGC_WANTALLKEYS),
-        WM_DESTROY => {
-            if let Some(w) = user32::user(cpu).window_mut(edit) {
+        // A procedure that the program put over this one gets the rest of
+        // the messages, WM_NCDESTROY too, and passes them on to this one
+        // (fixtures/probe-comctl32-subclass).
+        WM_DESTROY | WM_NCDESTROY => {
+            let ours = super::super::address_of("ListViewEditProc");
+            let mut last = msg == WM_NCDESTROY;
+            if let Some(w) = user32::user(cpu).window_mut(edit)
+                && w.proc == ours
+            {
                 w.proc = old;
+                last = true;
             }
-            lv.edit_proc = 0;
-            put(cpu, lvh, lv);
+            if last {
+                lv.edit_proc = 0;
+                put(cpu, lvh, lv);
+            }
             let ops = call_old(cpu, old);
             run_ops(cpu, lvh, ops, 0)
         }

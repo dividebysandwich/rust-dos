@@ -21,9 +21,10 @@ use crate::video::Frame;
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
 use super::mirror::{
-    AlphaPlanes, Blit, BlitSource, BufferCopy, BufferLoad, Command, Convert, Draw, Fill,
+    AlphaPlanes, Blit, BlitSource, BufferCopy, BufferLoad, Command, Convert, Draw, DrawState, Fill,
     Frame as Recording, Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
 };
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -1953,15 +1954,20 @@ impl VoodooGl {
                 gl.active_texture(glow::TEXTURE3);
                 gl.bind_texture(read_target, Some(read));
             }
+            let vertices = if self.scale > 1 || self.samples > 1 {
+                fill_first_pixels(&draw.vertices, s)
+            } else {
+                Cow::Borrowed(&draw.vertices[..])
+            };
             // The runs of triangles to draw, and before each, what makes the
             // pixels drawn since the last barrier or copy readable for the
             // shader to blend with (`Unread`). A draw that doesn't read the
             // buffer is one run, which `unread` notes.
             let runs = if card_blend {
-                self.unread.blend(s.dest, &draw.vertices)
+                self.unread.blend(s.dest, &vertices)
             } else {
-                self.unread.draw(s.dest, &draw.vertices);
-                vec![(0, draw.vertices.len(), None)]
+                self.unread.draw(s.dest, &vertices);
+                vec![(0, vertices.len(), None)]
             };
             let under = |catch: Option<Catch>| {
                 let Some(catch) = catch else { return };
@@ -1996,7 +2002,11 @@ impl VoodooGl {
 
             gl.bind_vertex_array(Some(self.vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertex_bytes(&draw.vertices), glow::STREAM_DRAW);
+            gl.buffer_data_u8_slice(
+                glow::ARRAY_BUFFER,
+                vertex_bytes(&vertices),
+                glow::STREAM_DRAW,
+            );
             if constant_depth && depth_write {
                 // The card compares zaColor but stores the interpolated
                 // depth. GL uses gl_FragDepth for both: record which samples
@@ -2794,6 +2804,131 @@ unsafe fn pick(
             glow::NEAREST,
         );
         Some(picked)
+    }
+}
+
+/// The triangles `vertices` of a draw with `state`, with what a renderer
+/// that draws a pixel at several points needs for the first pixels the clip
+/// rectangle lets through.
+///
+/// Direct3D has its pixels' centres at whole coordinates, the card half a
+/// pixel further on, so a Direct3D shape from 0 on starts at the centre of
+/// the card's first pixel. The card cuts coordinates off to sixteenths of a
+/// pixel, so where the game's 0 came out a little less, the shape starts a
+/// sixteenth before the centre. The card draws that pixel whole, as its
+/// centre is in the shape. At more than the card's size, or with samples,
+/// the points before the shape aren't in it, and showed what was there
+/// before as a line along the picture's left and top edges.
+///
+/// So each triangle with an edge on those centres, or between them and the
+/// clip rectangle's edge, is followed by a strip from there to the
+/// rectangle's edge, with the values at the centres, which are the ones
+/// the card draws the pixels with. Strips meet where their triangles do,
+/// so shapes that meet have no gap. A triangle that comes from outside the
+/// clip rectangle and ends there, with an edge along the rectangle's, is
+/// left out: the card draws none of it, and the strip of the shape it
+/// meets would blend with it. The other triangles stay as they are.
+///
+/// With the Y origin at the bottom (fbzMode bit 17) the card leaves out a
+/// pixel whose centre is on a shape's upper edge, so there an upper edge
+/// has to be before the centre.
+fn fill_first_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
+    let [left, _, top, _] = state.clip.unwrap_or_default();
+    let border = [left as f32, top as f32];
+    let centre = border.map(|b| b + 0.5);
+    let flipped = state.fbz_mode & (1 << 17) != 0;
+    // The furthest a shape can start for the card to draw the pixel.
+    let last = [centre[0], centre[1] - if flipped { 0.0625 } else { 0.0 }];
+    let near = |v: &Vertex, axis: usize| (v.pos[axis] > border[axis]) & (v.pos[axis] <= last[axis]);
+    // Few draws have a vertex there. A look at each vertex, without a
+    // branch, settles the others.
+    if !vertices
+        .iter()
+        .fold(false, |any, v| any | near(v, 0) | near(v, 1))
+    {
+        return Cow::Borrowed(vertices);
+    }
+    // A triangle's edge there, by its ends: on the first column (`axis` 0)
+    // or the first row (1).
+    let edge = |t: &'a [Vertex; 3], axis: usize| {
+        (0..3).find_map(|i| {
+            let (a, b) = (&t[i], &t[(i + 1) % 3]);
+            (near(a, axis) && near(b, axis)).then_some([a, b])
+        })
+    };
+    let triangles = vertices.as_chunks::<3>().0;
+    if !triangles
+        .iter()
+        .any(|t| edge(t, 0).is_some() || edge(t, 1).is_some())
+    {
+        return Cow::Borrowed(vertices);
+    }
+    let to = |v: Vertex, pos: [f32; 2]| Vertex { pos, ..v };
+    let mut out = Vec::with_capacity(vertices.len() + 18);
+    for t in triangles {
+        let edges = [edge(t, 0), edge(t, 1)];
+        if (0..2).any(|axis| t.iter().all(|v| v.pos[axis] <= last[axis])) {
+            // The card draws none of it. One with only a corner there
+            // stays: it is part of a mesh that goes on past the clip
+            // rectangle, which has no strip to fill the hole it would leave.
+            let along = |axis: usize| edges[axis].is_some_and(|[a, b]| a.pos[axis] == b.pos[axis]);
+            if !along(0) && !along(1) {
+                out.extend_from_slice(t);
+            }
+            continue;
+        }
+        out.extend_from_slice(t);
+        for (axis, ends) in edges.into_iter().enumerate() {
+            let Some(ends) = ends else { continue };
+            let [(a, outer_a), (b, outer_b)] = ends.map(|v| {
+                let mut pos = v.pos;
+                pos[axis] = centre[axis];
+                let values = values_at(t, v, pos);
+                pos[axis] = border[axis];
+                (to(values, v.pos), to(values, pos))
+            });
+            out.extend([a, b, outer_a, outer_a, b, outer_b]);
+        }
+        // The first pixel of all, before both of its centre lines: past the
+        // upper end of the column's edge.
+        if let Some([a, b]) = edges[0] {
+            let v = if a.pos[1] < b.pos[1] { a } else { b };
+            if near(v, 1) {
+                let values = values_at(t, v, centre);
+                let ([left, top], [x, y]) = (border, v.pos);
+                let corners = [[left, top], [x, top], [left, y], [x, y]];
+                let [a, b, c, d] = corners.map(|pos| to(values, pos));
+                out.extend([a, b, c, c, b, d]);
+            }
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// Vertex `v` of the triangle `t`, moved to `pos` with the values the
+/// triangle has there, inside it or not: they are linear across the screen.
+fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
+    let from = |o: [f32; 2], p: [f32; 2]| [p[0] - o[0], p[1] - o[1]].map(f64::from);
+    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
+    let [a, b, c] = t;
+    let (ab, ac, moved) = (from(a.pos, b.pos), from(a.pos, c.pos), from(v.pos, pos));
+    let area = cross(ab, ac);
+    // On the spot, the vertex's own values to the bit. A triangle without
+    // area has no others.
+    if moved == [0.0; 2] || area == 0.0 {
+        return Vertex { pos, ..*v };
+    }
+    let (to_b, to_c) = (cross(moved, ac) / area, cross(ab, moved) / area);
+    let at = |value: &dyn Fn(&Vertex) -> f32| {
+        let [v, a, b, c] = [v, a, b, c].map(|p| f64::from(value(p)));
+        (v + (b - a) * to_b + (c - a) * to_c) as f32
+    };
+    Vertex {
+        pos,
+        color: std::array::from_fn(|i| at(&|p| p.color[i])),
+        zw: std::array::from_fn(|i| at(&|p| p.zw[i])),
+        tex: std::array::from_fn(|unit| std::array::from_fn(|i| at(&|p| p.tex[unit][i]))),
+        ..*v
     }
 }
 
@@ -4008,8 +4143,11 @@ pub(crate) mod tests {
                 renderer.run(&gl, recording.clone());
                 // Something drawn over the picture (a message) goes on top.
                 let base = Frame::new(w as u32, h as u32);
+                // So does a black pixel of Windows' cursor, though `base`,
+                // which doesn't have the card's picture, is black there.
                 let mut screen = base.clone();
                 screen.rgba[..3].copy_from_slice(&[1, 2, 3]);
+                screen.cursor_pixels = vec![(h / 2 * w + w / 2) as u32];
                 let (_, size) = renderer.composite(&gl, &screen, &base, 0..h).unwrap();
                 assert_eq!(size, (w as u32, h as u32));
                 let mut composed = vec![0; w * h * 4];
@@ -4031,6 +4169,7 @@ pub(crate) mod tests {
             let mut reference = vec![0; w * h * 4];
             v.render(&mut reference, w);
             reference[..3].copy_from_slice(&[1, 2, 3]);
+            reference[(h / 2 * w + w / 2) * 4..][..3].fill(0);
             for (limits, composed) in pictures {
                 let bad: Vec<usize> = (0..w * h)
                     .filter(|&i| composed[i * 4..i * 4 + 3] != reference[i * 4..i * 4 + 3])
@@ -4554,6 +4693,320 @@ pub(crate) mod tests {
             w(bus, 0x00C + 8 * i as u32, (y * 16) as u32);
         }
         w(bus, 0x080, 0);
+    }
+
+    /// A triangle of one colour with its corners in sixteenths of a pixel.
+    fn fine_triangle(bus: &mut crate::bus::Bus, corners: [(i32, i32); 3]) {
+        fine_triangle_alpha(bus, corners, 255);
+    }
+
+    /// `fine_triangle` with alpha `alpha`.
+    fn fine_triangle_alpha(bus: &mut crate::bus::Bus, corners: [(i32, i32); 3], alpha: u32) {
+        for (reg, v) in [(0x020, 123), (0x024, 61), (0x028, 149), (0x030, alpha)] {
+            w(bus, reg, (v << 12) | 0x800);
+        }
+        for reg in [0x040, 0x044, 0x048, 0x050, 0x060, 0x064, 0x068, 0x070] {
+            w(bus, reg, 0);
+        }
+        for (i, (x, y)) in corners.into_iter().enumerate() {
+            w(bus, 0x008 + 8 * i as u32, x as u32);
+            w(bus, 0x00C + 8 * i as u32, y as u32);
+        }
+        w(bus, 0x080, 0);
+    }
+
+    /// Direct3D's shape of the whole screen: from `start` sixteenths into
+    /// the first pixel (8, its middle, or a little less) to the middle of
+    /// the one after the last.
+    fn whole_screen(bus: &mut crate::bus::Bus, start: i32) {
+        let (x0, y0, x1, y1) = (start, start, 640 * 16 + 8, 480 * 16 + 8);
+        fine_triangle(bus, [(x0, y0), (x1, y0), (x0, y1)]);
+        fine_triangle(bus, [(x1, y0), (x1, y1), (x0, y1)]);
+    }
+
+    /// A triangle with an edge on the first pixels' centres, or a little
+    /// before them, gets a strip from there to the clip rectangle's edge,
+    /// with the values at the centres. The triangles stay, and one that only
+    /// touches the centres gets none. One that ends at the centres, of which
+    /// the card draws nothing, is left out.
+    #[test]
+    fn strips_fill_the_first_pixels_before_their_centres() {
+        use super::fill_first_pixels;
+        use crate::voodoo::mirror::Vertex;
+        let vertex = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        // Twice the area the triangles cover, and each one's vertices.
+        let area = |vertices: &[Vertex]| -> f32 {
+            let one = |[a, b, c]: &[Vertex; 3]| {
+                let d = |v: &Vertex| [v.pos[0] - a.pos[0], v.pos[1] - a.pos[1]];
+                let (b, c) = (d(b), d(c));
+                (b[0] * c[1] - b[1] * c[0]).abs()
+            };
+            vertices.as_chunks::<3>().0.iter().map(one).sum()
+        };
+        let mut state = first_pixel_state(None);
+        for clip in [None, Some([100, 640, 50, 480])] {
+            state.clip = clip;
+            let (l, t) = clip.map_or((0.0, 0.0), |[l, _, t, _]| (l as f32, t as f32));
+            let v = |x: f32, y: f32| vertex(l + x, t + y);
+            // The square's halves have the column and the row.
+            let square = [
+                [v(0.5, 0.5), v(20.5, 0.5), v(20.5, 10.5)],
+                [v(0.5, 0.5), v(20.5, 10.5), v(0.5, 10.5)],
+            ]
+            .concat();
+            let filled = fill_first_pixels(&square, &state);
+            assert_eq!(filled[..3], square[..3]);
+            assert_eq!(area(&filled), 2.0 * 20.5 * 10.5, "{clip:?}");
+            assert!(filled.iter().all(|v| v.pos[0] >= l && v.pos[1] >= t));
+            // The strip's values are the ones at the centres.
+            for v in filled.iter().filter(|v| v.pos[0] == l) {
+                assert_eq!(v.color[0], (l + 0.5) * 2.0, "{v:?}");
+            }
+            for v in filled.iter().filter(|v| v.pos[1] == t) {
+                assert_eq!(v.color[1], (t + 0.5) * 3.0, "{v:?}");
+            }
+            // A game's edge that isn't quite at 0 at one end: the strip
+            // is as wide as the edge is far in, 7 and 8 sixteenths, over 8
+            // rows, and has the centres' values all the same.
+            let uneven = [v(0.4375, 1.0), v(0.5, 9.0), v(20.5, 9.0)];
+            let filled = fill_first_pixels(&uneven, &state);
+            assert_eq!(filled[..3], uneven);
+            assert_eq!(area(&filled), area(&uneven) + 7.5, "{clip:?}");
+            for v in &filled[3..] {
+                assert_eq!(v.color[0], (l + 0.5) * 2.0, "{v:?}");
+            }
+            // One corner there, on either side, or an edge on the clip
+            // rectangle's.
+            for other in [
+                [v(0.5, 5.0), v(20.5, 0.75), v(20.5, 10.5)],
+                [v(0.5, 5.0), v(-3.0, 1.0), v(-3.0, 9.0)],
+                [v(0.0, 1.0), v(0.0, 9.0), v(20.5, 9.0)],
+            ] {
+                assert_eq!(fill_first_pixels(&other, &state)[..], other, "{clip:?}");
+            }
+            // A shape from outside that ends there.
+            for before in [
+                [v(0.5, 1.0), v(0.5, 9.0), v(-3.0, 9.0)],
+                [v(9.0, 0.5), v(1.0, 0.5), v(9.0, -3.0)],
+            ] {
+                assert!(fill_first_pixels(&before, &state).is_empty(), "{clip:?}");
+            }
+        }
+        // With the Y origin at the bottom the row isn't the card's, unless
+        // the edge is before the centres.
+        state.clip = None;
+        state.fbz_mode |= 1 << 17;
+        let row = |y: f32| [vertex(0.5, y), vertex(20.5, y), vertex(9.0, 10.5)];
+        assert_eq!(fill_first_pixels(&row(0.5), &state)[..], row(0.5));
+        assert_eq!(fill_first_pixels(&row(0.4375), &state).len(), 9);
+    }
+
+    /// The state of a draw without textures, blending or depth.
+    fn first_pixel_state(
+        unit: Option<crate::voodoo::mirror::TexUnit>,
+    ) -> crate::voodoo::mirror::DrawState {
+        crate::voodoo::mirror::DrawState {
+            dest: 0,
+            fbz_color_path: 1 | (1 << 2) | (1 << 27),
+            fbz_mode: 1 << 9,
+            alpha_mode: 0,
+            fog_mode: 0,
+            za_color: 0,
+            chroma_key: 0,
+            chroma_range: 0,
+            color0: 0,
+            color1: 0,
+            fog_color: 0,
+            stipple: 0,
+            yorigin: 7,
+            clip: None,
+            aux: false,
+            fogblend: [0; 64],
+            fogdelta: [0; 64],
+            send_config: None,
+            tmu: [unit, None],
+        }
+    }
+
+    /// A Direct3D shape of the whole screen has no line at its edges at any
+    /// scale, also where it starts a little before 0: its pixels are the
+    /// card's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_direct3d_shape_fills_the_first_row_and_column() {
+        let t = test_context("First pixels");
+        let settings = [(1, 1), (2, 1), (3, 1), (4, 1), (1, 4), (2, 4)];
+        for ((scale, samples), start) in settings.into_iter().flat_map(|s| [(s, 8), (s, 7)]) {
+            let (software, opengl) = both_pictures_with(
+                &t.gl,
+                |bus| {
+                    draw_scene(bus, 1 << 8, false);
+                    whole_screen(bus, start);
+                },
+                true,
+                scale,
+                None,
+                samples,
+            );
+            assert_eq!(
+                differences(&software, &opengl, scale as usize),
+                (0, vec![]),
+                "{scale}x, {samples} samples, from {start} sixteenths"
+            );
+        }
+    }
+
+    /// The points before the first pixel's centre show the texel at the
+    /// centre, not the other end of a texture that repeats, also where the
+    /// shape starts a sixteenth before it and has that end at its edge.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_repeating_texture_doesnt_show_its_other_end_at_the_edge() {
+        use super::*;
+        use crate::voodoo::mirror::{Layout, Level, TexUnit, Texture};
+        let t = test_context("Repeat");
+        let gl = t.gl;
+        // The first column and row red, the others blue.
+        let argb = (0..64)
+            .map(|i| match (i % 8, i / 8) {
+                (0, _) | (_, 0) => 0xFFFF_0000,
+                _ => 0xFF00_00FF,
+            })
+            .collect();
+        let texture = Texture {
+            id: 1,
+            levels: vec![Level {
+                width: 8,
+                height: 8,
+                argb,
+            }],
+        };
+        let combine = (1 << 12) | (1 << 18) | (1 << 21) | (1 << 27);
+        let unit = TexUnit {
+            texture: 1,
+            mode: (10 << 8) | combine,
+            unfiltered: true,
+            width: 8,
+            height: 8,
+            first_level: 0,
+            lodmin: 0,
+            lodmax: 0,
+            lodbias: 0,
+            lodmask: 1,
+            bilinear_mask: 0xF0,
+            detailmax: 0,
+            detailbias: 0,
+            detailscale: 0,
+        };
+        let state = first_pixel_state(Some(unit));
+        // The card's pixel centres have the texels' first corners.
+        let shape = |start: f32| {
+            [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)]
+                .into_iter()
+                .chain([(8.0, 0.0), (8.0, 8.0), (0.0, 8.0)])
+                .map(|(x, y): (f32, f32)| Vertex {
+                    pos: [x + start, y + start],
+                    color: [0.0, 0.0, 0.0, 255.0],
+                    tex: [[x + start - 0.5, y + start - 0.5, 1.0]; 2],
+                    grad: [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]; 2],
+                    ..Vertex::default()
+                })
+                .collect::<Vec<_>>()
+        };
+        for (scale, start) in [(2, 0.5), (4, 0.5), (2, 0.4375), (4, 0.4375)] {
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, 1, 1).unwrap();
+            let layout = Layout {
+                width: 8,
+                height: 8,
+                color: vec![0],
+                aux: None,
+            };
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![
+                        Command::Resync(Box::new(Snapshot {
+                            layout,
+                            color: vec![vec![0; 64]],
+                            aux: None,
+                        })),
+                        Command::Texture(Box::new(texture.clone())),
+                        Command::Draw(Box::new(Draw {
+                            state: state.clone(),
+                            vertices: shape(start),
+                        })),
+                    ],
+                    front: Some(0),
+                    output: true,
+                    width: 8,
+                    height: 8,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let target = &renderer.targets[&0];
+            let side = 8 * scale as i32;
+            target.resolve(&gl, (side, side));
+            // The first column and row, away from the red ones' corner.
+            for (x, y) in [(0, side / 2), (side / 2, 0)] {
+                let mut pixel = [0; 4];
+                // SAFETY: the context and framebuffer belong to this thread.
+                unsafe {
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+                    let out = glow::PixelPackData::Slice(Some(&mut pixel));
+                    gl.read_pixels(x, y, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                    assert_eq!(gl.get_error(), glow::NO_ERROR);
+                }
+                assert_eq!(
+                    pixel[..3],
+                    [255, 0, 0],
+                    "{scale}x from {start} at ({x}, {y})"
+                );
+            }
+            renderer.destroy(&gl);
+        }
+    }
+
+    /// Blended Direct3D shapes that meet at the first row and column leave
+    /// no gap there and blend nowhere twice, whether they meet at a pixel's
+    /// centre or between two, or share a slanted edge, or one of them is
+    /// outside the screen.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn blended_direct3d_shapes_meet_at_the_first_row_and_column() {
+        let t = test_context("First pixels blended");
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (4, 1), (2, 4)] {
+            let draw = |bus: &mut crate::bus::Bus| {
+                draw_scene(bus, 1 << 8, false);
+                w(bus, 0x10C, (1 << 4) | (1 << 8) | (5 << 12));
+                let (e, r, b) = (8, 640 * 16 + 8, 480 * 16 + 8);
+                let (y, x) = (100 * 16 + 3, 200 * 16 + 8);
+                for t in [
+                    [(e, e), (x, e), (e, y)],
+                    [(x, e), (r, y), (e, y)],
+                    [(x, e), (r, e), (r, y)],
+                    [(e, y), (r, y), (e, b)],
+                    [(r, y), (r, b), (e, b)],
+                    // To the left of the screen and above it.
+                    [(e, e), (e, b), (-1600, b)],
+                    [(e, e), (r, e), (r, -1600)],
+                ] {
+                    fine_triangle_alpha(bus, t, 96);
+                }
+                w(bus, 0x10C, 0);
+            };
+            let (software, opengl) = both_pictures_with(&t.gl, draw, true, scale, None, samples);
+            assert_eq!(
+                differences(&software, &opengl, scale as usize),
+                (0, vec![]),
+                "{scale}x, {samples} samples"
+            );
+        }
     }
 
     #[test]

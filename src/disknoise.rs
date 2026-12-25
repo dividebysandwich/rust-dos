@@ -6,6 +6,9 @@
 //! 22050 Hz, played at twice that for the mixer's 44.1 kHz. Seeks sound
 //! different for sequential access (the same file as the last access on a
 //! hard disk, or a nearby track) and random access.
+//!
+//! DOSBox Staging's disk_noise.cpp is under the GPL 2.0 or later: Copyright
+//! (C) 2025-2026 The DOSBox Staging Team.
 
 use std::io::Cursor;
 

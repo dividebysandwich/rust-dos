@@ -1,0 +1,60 @@
+Windows 4.10 build 2222 platform 1
+counter 1193180 Hz
+DirectDrawCreateEx = 00000000
+card Voodoo3 PCI, driver 3dfx32v3.dll 4.12.1.666
+SetCooperativeLevel(813) = 00000000
+SetDisplayMode(800, 600, 16) = 00000000
+GetMonitorFrequency: 0
+CreateSurface with 1 back buffers = 00000000
+a plain surface = 00000000
+a texture = 00000000
+a surface in system memory = 00000000
+after a wait for the retrace
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), nothing, Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 596 to 11805 us, mean 6202
+    second Flip: 00000000 x24, 10 to 4520 us, mean 198
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), GetFlipStatus(ISFLIPDONE), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 1746 to 12967 us, mean 7109
+    GetFlipStatus(ISFLIPDONE): 00000000 x24, 6 to 8 us, mean 6
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Lock(DONOTWAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 788 to 11989 us, mean 6502
+    Lock(DONOTWAIT): 00000000 x21 8876021C x3, 13 to 16 us, mean 15
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Lock(WAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 523 to 11725 us, mean 6240
+    Lock(WAIT): 00000000 x24, 15 to 534 us, mean 36
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKBEGIN), Blt(DONOTWAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 502 to 11710 us, mean 6183
+    Blt(DONOTWAIT): 00000000 x24, 13 to 12520 us, mean 534
+    second Flip: 00000000 x24, 10 to 31 us, mean 11
+  Flip(20), WaitForVerticalBlank(BLOCKEND), nothing, Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 1612 to 12819 us, mean 7332
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKEND), GetFlipStatus(ISFLIPDONE), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 369 to 11849 us, mean 6064
+    GetFlipStatus(ISFLIPDONE): 00000000 x24, 6 to 7 us, mean 6
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(DONOTWAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 1093 to 12292 us, mean 6810
+    Lock(DONOTWAIT): 00000000 x19 8876021C x5, 12 to 16 us, mean 14
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKEND), Lock(WAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 814 to 12021 us, mean 6547
+    Lock(WAIT): 00000000 x24, 14 to 344 us, mean 33
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+  Flip(20), WaitForVerticalBlank(BLOCKEND), Blt(DONOTWAIT), Flip(20)
+    WaitForVerticalBlank: 00000000 x24, 568 to 12986 us, mean 6783
+    Blt(DONOTWAIT): 00000000 x24, 13 to 14 us, mean 13
+    second Flip: 00000000 x24, 10 to 11 us, mean 10
+two threads
+  Flip(20), Lock(WAIT) in a second thread, Flip(20) in the first
+    Lock(WAIT) in the second thread: 00000000 x96, 180 to 13749 us, mean 5865
+    second Flip while the Lock waits: 00000000 x70, 40 to 11571 us, mean 4016
+    second Flip after the Lock: 00000000 x26, 10 to 13 us, mean 10
+  Flip(20), Lock(WAIT) in a second thread, Flip(01) in the first
+    Lock(WAIT) in the second thread: 00000000 x96, 392 to 13224 us, mean 7062
+    second Flip while the Lock waits: 00000000 x71, 40 to 10523 us, mean 5088
+    second Flip after the Lock: 00000000 x25, 10 to 11 us, mean 10
+done

@@ -19,9 +19,9 @@ const F1: u32 = 0x3F80_0000;
 
 /// A memory DC of 256 by 256 pixels, 24 bits each, in a Win32 program
 /// that only spins, and guest memory for the calls' arguments.
-struct Machine {
-    cpu: Box<Cpu>,
-    hdc: u32,
+pub(super) struct Machine {
+    pub(super) cpu: Box<Cpu>,
+    pub(super) hdc: u32,
     at: u32,
 }
 
@@ -32,7 +32,7 @@ type Shown = Option<([i32; 4], usize)>;
 const SIDE: i32 = 256;
 
 impl Machine {
-    fn new(test: &str) -> Machine {
+    pub(super) fn new(test: &str) -> Machine {
         let mut b = Builder::exe(BASE);
         b.subsystem(pe::SUBSYSTEM_CONSOLE);
         let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
@@ -91,7 +91,7 @@ impl Machine {
     }
 
     /// GDI32's function `name` with `args`.
-    fn call(&mut self, name: &str, args: &[u32]) -> u32 {
+    pub(super) fn call(&mut self, name: &str, args: &[u32]) -> u32 {
         let api = APIS
             .iter()
             .find(|a| a.name == name)
@@ -101,14 +101,14 @@ impl Machine {
     }
 
     /// The call's result and the last error after it.
-    fn result(&mut self, name: &str, args: &[u32]) -> (u32, u32) {
+    pub(super) fn result(&mut self, name: &str, args: &[u32]) -> (u32, u32) {
         set_error(&mut self.cpu, NO_ERROR);
         let r = self.call(name, args);
         (r, crate::win32::last_error(&mut self.cpu))
     }
 
     /// Write `words` `offset` bytes into the scratch memory: their address.
-    fn words(&mut self, offset: u32, words: &[u32]) -> u32 {
+    pub(super) fn words(&mut self, offset: u32, words: &[u32]) -> u32 {
         for (i, &w) in words.iter().enumerate() {
             self.cpu
                 .bus
@@ -126,10 +126,18 @@ impl Machine {
     }
 
     /// Make the bitmap white.
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         let bits = self.cpu.bus.guest_read_32(self.at + 64);
         let white = vec![0xFF; (3 * SIDE * SIDE) as usize];
         self.cpu.bus.guest_write_bytes(bits, &white);
+    }
+
+    /// The bitmap's bytes.
+    pub(super) fn picture(&mut self) -> Vec<u8> {
+        let bits = self.cpu.bus.guest_read_32(self.at + 64);
+        let mut bytes = vec![0; (3 * SIDE * SIDE) as usize];
+        self.cpu.bus.guest_read_bytes(bits, &mut bytes);
+        bytes
     }
 
     /// Play the metafile `data` into `target` on white: what

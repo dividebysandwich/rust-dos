@@ -73,6 +73,7 @@ fn a_game_runs_its_commands_and_ends_at_the_prompt() {
         input: None,
         pad: None,
         choose_after: false,
+        installs: false,
         saves_lock: None,
         lan: None,
     };
@@ -129,6 +130,7 @@ fn an_imported_dosbox_game_runs_and_its_drives_come_back() {
         input: None,
         pad: None,
         choose_after: false,
+        installs: false,
         saves_lock: None,
         lan: None,
     };

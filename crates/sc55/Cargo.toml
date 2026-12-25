@@ -15,7 +15,7 @@ sha2 = "0.11"
 
 # DOSBox's ROM directory on macOS.
 [target.'cfg(not(windows))'.dependencies]
-dirs = "7.0.0"
+dirs = ">=6, <8"
 
 # The ROMs' download (the `download` feature).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

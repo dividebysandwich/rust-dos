@@ -1,0 +1,476 @@
+== before the launcher realizes a palette
+launcher: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000000 000000 changed 19 bpp 32
+first game, mode: 00000000 dac 200020 000000 000000 system 800080 000000 000000 changed 19 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000000 000000 changed 0 bpp 8
+launcher realizes with entries free: 000000EC dac 200020 001900 003200 system 800080 006400 00C800 changed 236 bpp 8
+launcher realizes with entries free: 1 of DirectDraw's entries, others from 1 to 255
+launcher realizes again: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes again: 256 of DirectDraw's entries, others from -1 to -1
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+game realizes a new palette of the same colours: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes a new palette of the same colours: 1 of DirectDraw's entries, others from 1 to 255
+game realizes the first again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes the first again: 256 of DirectDraw's entries, others from -1 to -1
+game realizes it once more: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes it once more: 256 of DirectDraw's entries, others from -1 to -1
+SetPalette(NULL): 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+primary released: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+primary: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+the same mode again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 887601C2 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 887601C2 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+Restore: 8876024B dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+three entries realized: 00000003 dac 200020 001900 003200 system 800080 006400 00C800 changed 236 bpp 8
+AnimatePalette of the first and the third: 00000001 dac 010000 190000 320000 system 800080 006400 00C800 changed 2 bpp 8
+AnimatePalette of the first and the third: 253 of DirectDraw's entries, others from 10 to 12
+launcher realizes yellow, most entries free: 000000EC dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes yellow, most entries free: 256 of DirectDraw's entries, others from -1 to -1
+launcher realizes yellow again: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes yellow again: 256 of DirectDraw's entries, others from -1 to -1
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 32
+== mode sets over other colours in the DAC
+320x200: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 255 bpp 8
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+the same mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+the same mode: 256 of the greys
+lost: 887601C2 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released after the same mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released after the same mode: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+another 8-bit mode: 256 of the greys
+lost: 887601C2 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released after another mode: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released after another mode: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+its own mode after a high-colour one: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+its own mode after a high-colour one: 0 of the greys
+lost: 887601C2 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+released in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+restored in its own mode after a high-colour one: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+restored in its own mode after a high-colour one: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+lost in its own mode after another 8-bit one: 887601C2 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+released there: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+released there: 256 of the greys
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 32
+its own mode after RestoreDisplayMode: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+lost: 887601C2 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+primary with its palette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+DDSCL_NORMAL: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+the same mode in DDSCL_NORMAL: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+the same mode in DDSCL_NORMAL: 256 of the greys
+lost: 887601C2 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+another in DDSCL_NORMAL: 00000000 dac 3E3E3E 262626 0D0D0D system 800080 006400 00C800 changed 0 bpp 8
+another in DDSCL_NORMAL: 256 of the greys
+a high-colour mode in DDSCL_NORMAL: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 16
+an 8-bit mode after it: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+an 8-bit mode after it: 0 of the greys
+RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 32
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 32
+== what the system palette has already
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 255 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+the same mode over GDI's colours: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes a new one: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+another 8-bit mode over GDI's colours: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 887601C2 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 256 of DirectDraw's entries, others from -1 to -1
+a high-colour mode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+an 8-bit mode again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+an 8-bit mode again: 1 of DirectDraw's entries, others from 1 to 255
+red in the DAC: 256 of DirectDraw's entries, others from -1 to -1
+lost primary released: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+lost primary released: 256 of DirectDraw's entries, others from -1 to -1
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+GetDC: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+green realized on the primary's DC: 000000EC dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+green realized on the primary's DC: 256 of DirectDraw's entries, others from -1 to -1
+-- in exclusive mode
+foreground, new: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, new: 1 of DirectDraw's entries, others from 1 to 255
+the same again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+the same again: 256 of DirectDraw's entries, others from -1 to -1
+after UnrealizeObject: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after UnrealizeObject: 1 of DirectDraw's entries, others from 1 to 255
+after SetPaletteEntries, same colours: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after SetPaletteEntries, same colours: 1 of DirectDraw's entries, others from 1 to 255
+after ResizePalette: 000000EB dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after ResizePalette: 1 of DirectDraw's entries, others from 1 to 255
+foreground, static colours: 00000002 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, static colours: 256 of DirectDraw's entries, others from -1 to -1
+foreground, PC_EXPLICIT: 00000002 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, PC_EXPLICIT: 256 of DirectDraw's entries, others from -1 to -1
+foreground, new blue: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, new blue: 1 of DirectDraw's entries, others from 1 to 255
+background, shares an entry: 00000001 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+background, shares an entry: 256 of DirectDraw's entries, others from -1 to -1
+foreground, new teal: 000000EC dac 200020 001913 003213 system 800080 03644D 03C84D changed 236 bpp 8
+foreground, new teal: 1 of DirectDraw's entries, others from 1 to 255
+foreground, three entries: 00000003 dac 200020 001913 003213 system 800080 03644D 03C84D changed 3 bpp 8
+foreground, three entries: 1 of DirectDraw's entries, others from 1 to 255
+background, free entries with its colours: 000000E9 dac 200020 001913 003213 system 800080 03654D 03C94D changed 232 bpp 8
+background, free entries with its colours: 1 of DirectDraw's entries, others from 1 to 255
+foreground, new teal: 000000EC dac 200020 001913 003213 system 800080 03644D 03C84D changed 235 bpp 8
+foreground, new teal: 1 of DirectDraw's entries, others from 1 to 255
+foreground, three of them: 00000003 dac 200020 001913 003213 system 800080 03644D 03C84D changed 0 bpp 8
+foreground, three of them: 1 of DirectDraw's entries, others from 1 to 255
+background, all its colours there: 000000EC dac 200020 001913 003213 system 800080 03644D 03C84D changed 0 bpp 8
+background, all its colours there: 1 of DirectDraw's entries, others from 1 to 255
+background, that one again: 00000000 dac 010000 190000 320000 system 800080 03644D 03C84D changed 0 bpp 8
+background, that one again: 256 of DirectDraw's entries, others from -1 to -1
+that one in the foreground: 00000000 dac 010000 190000 320000 system 800080 03644D 03C84D changed 0 bpp 8
+that one in the foreground: 256 of DirectDraw's entries, others from -1 to -1
+that one there again: 00000000 dac 010000 190000 320000 system 800080 03644D 03C84D changed 0 bpp 8
+that one there again: 256 of DirectDraw's entries, others from -1 to -1
+foreground, three entries: 00000003 dac 200020 001913 003213 system 800080 03644D 03C84D changed 3 bpp 8
+foreground, three entries: 1 of DirectDraw's entries, others from 1 to 255
+background, takes free entries: 000000EC dac 200020 181800 313100 system 800080 626200 C6C600 changed 233 bpp 8
+background, takes free entries: 1 of DirectDraw's entries, others from 1 to 255
+that one in the foreground: 00000001 dac 200020 181800 313100 system 800080 626200 C6C600 changed 1 bpp 8
+that one in the foreground: 1 of DirectDraw's entries, others from 1 to 255
+SetSystemPaletteUse: 00000001 dac 200020 181800 313100 system 800080 626200 C6C600 changed 0 bpp 8
+after SetSystemPaletteUse: 000000EC dac 030300 1B1B00 343400 system 0E0E00 6D6D00 D1D100 changed 236 bpp 8
+after SetSystemPaletteUse: 1 of DirectDraw's entries, others from 1 to 255
+SetSystemPaletteUse: 00000002 dac 200020 1B1B00 343400 system 800080 6D6D00 D1D100 changed 9 bpp 8
+after SetSystemPaletteUse back: 000000EC dac 200020 191900 323200 system 800080 646400 C8C800 changed 236 bpp 8
+after SetSystemPaletteUse back: 1 of DirectDraw's entries, others from 1 to 255
+normal: 00000000 dac 200020 191900 323200 system 800080 646400 C8C800 changed 0 bpp 8
+-- in DDSCL_NORMAL
+foreground, new: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+foreground, new: 1 of DirectDraw's entries, others from 1 to 255
+the same again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+the same again: 256 of DirectDraw's entries, others from -1 to -1
+after UnrealizeObject: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after UnrealizeObject: 1 of DirectDraw's entries, others from 1 to 255
+after SetPaletteEntries, same colours: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after SetPaletteEntries, same colours: 1 of DirectDraw's entries, others from 1 to 255
+after ResizePalette: 000000EB dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after ResizePalette: 1 of DirectDraw's entries, others from 1 to 255
+foreground, static colours: 00000002 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, static colours: 256 of DirectDraw's entries, others from -1 to -1
+foreground, PC_EXPLICIT: 00000002 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, PC_EXPLICIT: 256 of DirectDraw's entries, others from -1 to -1
+foreground, new blue: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+foreground, new blue: 1 of DirectDraw's entries, others from 1 to 255
+background, shares an entry: 00000001 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+background, shares an entry: 256 of DirectDraw's entries, others from -1 to -1
+foreground, new teal: 000000EC dac 200020 001913 003213 system 800080 03644D 03C84D changed 236 bpp 8
+foreground, new teal: 1 of DirectDraw's entries, others from 1 to 255
+foreground, three entries: 00000003 dac 200020 001913 003213 system 800080 03644D 03C84D changed 3 bpp 8
+foreground, three entries: 1 of DirectDraw's entries, others from 1 to 255
+background, free entries with its colours: 000000E9 dac 200020 001913 003213 system 800080 03654D 03C94D changed 232 bpp 8
+background, free entries with its colours: 1 of DirectDraw's entries, others from 1 to 255
+foreground, new teal: 000000EC dac 200020 001913 003213 system 800080 03644D 03C84D changed 235 bpp 8
+foreground, new teal: 1 of DirectDraw's entries, others from 1 to 255
+foreground, three of them: 00000003 dac 200020 001913 003213 system 800080 03644D 03C84D changed 0 bpp 8
+foreground, three of them: 1 of DirectDraw's entries, others from 1 to 255
+background, all its colours there: 000000EC dac 200020 001913 003213 system 800080 03644D 03C84D changed 0 bpp 8
+background, all its colours there: 1 of DirectDraw's entries, others from 1 to 255
+background, that one again: 00000000 dac 010000 190000 320000 system 800080 03644D 03C84D changed 0 bpp 8
+background, that one again: 256 of DirectDraw's entries, others from -1 to -1
+that one in the foreground: 00000000 dac 010000 190000 320000 system 800080 03644D 03C84D changed 0 bpp 8
+that one in the foreground: 256 of DirectDraw's entries, others from -1 to -1
+that one there again: 00000000 dac 010000 190000 320000 system 800080 03644D 03C84D changed 0 bpp 8
+that one there again: 256 of DirectDraw's entries, others from -1 to -1
+foreground, three entries: 00000003 dac 200020 001913 003213 system 800080 03644D 03C84D changed 3 bpp 8
+foreground, three entries: 1 of DirectDraw's entries, others from 1 to 255
+background, takes free entries: 000000EC dac 200020 181800 313100 system 800080 626200 C6C600 changed 233 bpp 8
+background, takes free entries: 1 of DirectDraw's entries, others from 1 to 255
+that one in the foreground: 00000001 dac 200020 181800 313100 system 800080 626200 C6C600 changed 1 bpp 8
+that one in the foreground: 1 of DirectDraw's entries, others from 1 to 255
+SetSystemPaletteUse: 00000001 dac 200020 181800 313100 system 800080 626200 C6C600 changed 0 bpp 8
+after SetSystemPaletteUse: 000000EC dac 030300 1B1B00 343400 system 0E0E00 6D6D00 D1D100 changed 236 bpp 8
+after SetSystemPaletteUse: 1 of DirectDraw's entries, others from 1 to 255
+SetSystemPaletteUse: 00000002 dac 200020 1B1B00 343400 system 800080 6D6D00 D1D100 changed 9 bpp 8
+after SetSystemPaletteUse back: 000000EC dac 200020 191900 323200 system 800080 646400 C8C800 changed 236 bpp 8
+after SetSystemPaletteUse back: 1 of DirectDraw's entries, others from 1 to 255
+SetPalette(NULL): 00000000 dac 010000 190000 320000 system 800080 646400 C8C800 changed 0 bpp 8
+SetPalette(NULL): 256 of DirectDraw's entries, others from -1 to -1
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+SetPalette after GDI's: 00000000 dac 200020 160000 300000 system 800080 5B0000 C00000 changed 236 bpp 8
+SetPalette after GDI's: 1 of DirectDraw's entries, others from 1 to 255
+primary released: 00000000 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+primary released: 256 of DirectDraw's entries, others from -1 to -1
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 5B0000 C00000 changed 0 bpp 32
+== the desktop as it is
+launcher: 00000000 dac 2A002A 2D3F3F 080810 system 800080 5B0000 C00000 changed 236 bpp 32
+game before: 00000000 dac 2A002A 2D3F3F 080810 system 800080 5B0000 C00000 changed 255 bpp 32
+exclusive: 00000000 dac 2A002A 2D3F3F 080810 system 800080 5B0000 C00000 changed 0 bpp 32
+mode: 00000000 dac 200020 160000 300000 system 800080 5B0000 C00000 changed 0 bpp 8
+primary: 00000000 dac 200020 160000 300000 system 800080 5B0000 C00000 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+after 1.5 s: 00060300 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+launcher realizes: 00000000 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+0.5 s on: 00060300 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+launcher paints: 00000007 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+launcher realizes yellow: 000000EC dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 5B0000 C00000 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes the same again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes yellow again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+realized on the primary's DC: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+before one entry: 256 of DirectDraw's entries, others from -1 to -1
+one entry realized: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+one entry realized: 1 of DirectDraw's entries, others from 1 to 255
+SetEntries: 256 of DirectDraw's entries, others from -1 to -1
+AnimatePalette: 00000001 dac 010000 190000 320000 system 800080 000064 0000C8 changed 1 bpp 8
+AnimatePalette: 255 of DirectDraw's entries, others from 10 to 10
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+minimized: 00000001 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+launcher realizes: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+back: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 235 bpp 8
+lost: 887601C2 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+Restore: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes after back: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+game realizes: 1 of DirectDraw's entries, others from 1 to 255
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+normal: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+mode restored: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+launcher between: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 236 bpp 32
+GDI game, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 255 bpp 8
+primary: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after 1.5 s: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+minimized: 00000001 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+launcher realizes: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+back: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 887601C2 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+Restore: 8876024B dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes after back: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+once more: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+selected on the desktop: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 255 bpp 32
+selected before, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected before, realized: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after it: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected before, realized again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected again, realized: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+the desktop's mode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+one entry before the mode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+free, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after the mode: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+behind after one entry: 000000EC dac 200020 181800 313100 system 800080 636300 C7C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+behind after the game: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+another 8-bit mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after another 8-bit mode: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+the same mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after the same mode: 000000EC dac 200020 181800 313100 system 800080 636300 C7C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+16 bits a pixel: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+8 bits again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after 16 bits a pixel: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes after it: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 32
+8 bits after it: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after RestoreDisplayMode: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes after it: 000000EC dac 200020 191900 323200 system 800080 646400 C8C800 changed 236 bpp 8
+launcher at the end: 00000000 dac 2A002A 2D3F3F 080810 system 800080 646400 C8C800 changed 236 bpp 32
+ChangeDisplaySettings: 00000000 dac 200020 191900 323200 system 800080 646400 C8C800 changed 0 bpp 8
+== a desktop of 256 colours
+launcher: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 236 bpp 8
+game before: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 255 bpp 8
+exclusive: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+mode: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+primary: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+after 1.5 s: 00191201 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+0.5 s on: 00191201 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher paints: 0000001A dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes yellow: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes the same again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes yellow again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+realized on the primary's DC: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+before one entry: 256 of DirectDraw's entries, others from -1 to -1
+one entry realized: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+one entry realized: 1 of DirectDraw's entries, others from 1 to 255
+SetEntries: 256 of DirectDraw's entries, others from -1 to -1
+AnimatePalette: 00000001 dac 010000 190000 320000 system 800080 000064 0000C8 changed 1 bpp 8
+AnimatePalette: 255 of DirectDraw's entries, others from 10 to 10
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+minimized: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 236 bpp 8
+launcher realizes: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+back: 00000001 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+lost: 887601C2 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+Restore: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes after back: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+game realizes: 1 of DirectDraw's entries, others from 1 to 255
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+normal: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+mode restored: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+released: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+launcher between: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+GDI game, mode: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 255 bpp 8
+primary: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+after 1.5 s: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+minimized: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 236 bpp 8
+launcher realizes: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+back: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+lost: 887601C2 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+Restore: 8876024B dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes after back: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+once more: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+released: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected on the desktop: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 255 bpp 8
+selected before, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected before, realized: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after it: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected before, realized again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected again, realized: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+the desktop's mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+one entry before the mode: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 236 bpp 8
+free, mode: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+behind after the mode: 000000EC dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+one entry: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+behind after one entry: 000000EC dac 200020 181800 313100 system 800080 636300 C7C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+behind after the game: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+another 8-bit mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after another 8-bit mode: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+the same mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after the same mode: 000000EC dac 200020 181800 313100 system 800080 636300 C7C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+16 bits a pixel: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+8 bits again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after 16 bits a pixel: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes after it: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+RestoreDisplayMode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+8 bits after it: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after RestoreDisplayMode: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes after it: 000000EC dac 200020 191900 323200 system 800080 646400 C8C800 changed 236 bpp 8
+launcher at the end: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+ChangeDisplaySettings: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 16
+== a desktop of 16 bits a pixel
+launcher: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 16
+game before: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 255 bpp 16
+exclusive: 00000000 dac 2A002A 2D3F3F 080810 system 800080 006400 00C800 changed 0 bpp 16
+mode: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+primary: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+after 1.5 s: 002C2C06 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+0.5 s on: 002C2C06 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher paints: 0000002D dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes yellow: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes the same again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes yellow again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes again: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+realized on the primary's DC: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+before one entry: 256 of DirectDraw's entries, others from -1 to -1
+one entry realized: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+one entry realized: 1 of DirectDraw's entries, others from 1 to 255
+SetEntries: 256 of DirectDraw's entries, others from -1 to -1
+AnimatePalette: 00000001 dac 010000 190000 320000 system 800080 000064 0000C8 changed 1 bpp 8
+AnimatePalette: 255 of DirectDraw's entries, others from 10 to 10
+SetEntries: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+minimized: 00000001 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+launcher realizes: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+back: 00000001 dac 200020 001900 003200 system 800080 006400 00C800 changed 235 bpp 8
+lost: 887601C2 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+Restore: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+launcher realizes after back: 00000000 dac 200020 001900 003200 system 800080 006400 00C800 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+game realizes: 1 of DirectDraw's entries, others from 1 to 255
+SetPalette: 00000000 dac 010000 190000 320000 system 800080 000064 0000C8 changed 0 bpp 8
+normal: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+mode restored: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+launcher between: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 236 bpp 16
+GDI game, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 255 bpp 8
+primary: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+after 1.5 s: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+another 8-bit mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+minimized: 00000001 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+launcher realizes: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+back: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+lost: 887601C2 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+Restore: 8876024B dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+launcher realizes after back: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+game realizes: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+once more: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+released: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+selected on the desktop: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 255 bpp 16
+selected before, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected before, realized: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after it: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected before, realized again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+selected again, realized: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+the desktop's mode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+one entry before the mode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+free, mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after the mode: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+behind after one entry: 000000EC dac 200020 181800 313100 system 800080 636300 C7C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+behind after the game: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+another 8-bit mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after another 8-bit mode: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+the same mode: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after the same mode: 000000EC dac 200020 181800 313100 system 800080 636300 C7C700 changed 235 bpp 8
+game realizes: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+16 bits a pixel: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+8 bits again: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after 16 bits a pixel: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes after it: 000000EC dac 200020 000019 000032 system 800080 000064 0000C8 changed 236 bpp 8
+one entry: 00000001 dac 200020 000019 000032 system 800080 000064 0000C8 changed 1 bpp 8
+RestoreDisplayMode: 00000000 dac 2A002A 2D3F3F 080810 system 800080 000064 0000C8 changed 0 bpp 16
+8 bits after it: 00000000 dac 200020 000019 000032 system 800080 000064 0000C8 changed 0 bpp 8
+behind after RestoreDisplayMode: 000000EC dac 200020 001800 003100 system 800080 006300 00C700 changed 235 bpp 8
+game realizes after it: 000000EC dac 200020 191900 323200 system 800080 646400 C8C800 changed 236 bpp 8
+launcher at the end: 00000000 dac 2A002A 2D3F3F 080810 system 800080 646400 C8C800 changed 236 bpp 16
+done

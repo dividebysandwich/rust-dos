@@ -130,8 +130,8 @@ fn memsizes(cpu: CpuModel) -> impl DoubleEndedIterator<Item = usize> + Clone {
 }
 
 /// The memory's slider: a square for every step above the least, and
-/// "(auto)" while `memsize` isn't set and the size is the default for
-/// the CPU and the display adapter.
+/// "(auto)" while `memsize` isn't set and the size is the default
+/// (`config::default_memsize`).
 pub(super) fn memsize_bar(s: &Settings) -> String {
     let (mb, steps) = (s.memory_mb(), memsizes(s.cpu_model()));
     let (full, cells) = (steps.clone().filter(|&m| m <= mb).count().saturating_sub(1), steps.count() - 1);
@@ -346,6 +346,9 @@ impl Item {
             }
             VoodooScaleShader => on_off(|s, on| s.voodoo.scale_shader = on),
             VoodooDither => on_off(|s, on| s.voodoo.dither = on),
+            VoodooGlideFile => each(s, crate::voodoo::overlay::GlideFile::ALL, |s, file| {
+                s.voodoo.glide_file = file
+            }),
             VoodooMsaa => each(s, [1, 2, 4, 8], |s, samples| s.voodoo.msaa = samples),
             VoodooAnisotropy => each(s, [1, 2, 4, 8, 16], |s, n| s.voodoo.anisotropy = n),
             VoodooGamma => each(s, gammas(), |s, gamma| s.voodoo.gamma = gamma),
@@ -441,7 +444,10 @@ impl Item {
                 use crate::version_check::Setting;
                 s.version_check = if on { Setting::On } else { Setting::Off };
             }),
-            AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
+            Almanac => {
+                use crate::almanac_note::Setting;
+                each(s, [Setting::Ask, Setting::Apply, Setting::Off], |s, v| s.almanac = v)
+            }
             // On or off replaces a `game_fixes` list, which stays among the
             // values while the settings have it.
             GameFixes => {

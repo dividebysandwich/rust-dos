@@ -5,10 +5,10 @@
 //! run Direct3D on the primary display and register its OpenGL ICD.
 //!
 //! The card is a port of 86Box's vid_voodoo_banshee.c and its 2D engine
-//! (Sarah Walker, PCem; GPLv2), checked against 3dfx's Voodoo3
-//! specification (revision 1.0, November 1999) and its programming guide
-//! (revision 1.4a). Its 3D engine is the Voodoo2's (`super`), drawing
-//! into the card's memory where the 3D registers' buffer addresses say.
+//! (Sarah Walker, PCem), checked against 3dfx's Voodoo3 specification
+//! (revision 1.0, November 1999) and its programming guide (revision 1.4a).
+//! Its 3D engine is the Voodoo2's (`super`), drawing into the card's memory
+//! where the 3D registers' buffer addresses say.
 //!
 //! On the PCI bus it is device 1 (vendor 121Ah, device 0005h for the
 //! Voodoo3, 0003h for the Banshee, a VGA-compatible display controller)
@@ -28,6 +28,9 @@
 //! the card's memory holds what the extended modes show, which the video
 //! processor puts on the screen once vgaInit0 bit 12 (extended shift out)
 //! and vidProcCfg bit 0 are set, in the size the CRTC registers give.
+//!
+//! 86Box's vid_voodoo_banshee.c and vid_voodoo_banshee_blitter.c (86Box is
+//! under the GPL 2.0 or later): Copyright 2008-2020 Sarah Walker.
 
 pub mod blit2d;
 pub mod ddc;

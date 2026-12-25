@@ -3,8 +3,9 @@
 //! Hangul Code) and 950 (Traditional Chinese, Big5). Their tables are in
 //! dbcs.bin, which tools/gen_dbcs.py makes from the Unicode Consortium's
 //! mapping files of Microsoft's code pages (that script says how the
-//! file is laid out). Each is read from it the first time a program
-//! uses its code page.
+//! file is laid out; the files' licence is in THIRD-PARTY-NOTICES,
+//! section 8). Each is read from it the first time a program uses its
+//! code page.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

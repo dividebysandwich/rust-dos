@@ -12,6 +12,9 @@
 //! but with a booted system's hard disks or CD-ROM drive on them, and the
 //! PCI bus but on a machine with one, so the handles skip theirs. The
 //! floppy disk controller of a booted system comes after COM4.
+//!
+//! DOSBox-X's bios.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 use crate::bus::Bus;
 use crate::cpu::{Cpu, Seg};

@@ -794,8 +794,9 @@ fn to32(
             (msg, sx(lo(lp)), sx(hi(lp)))
         }
         EM_SETSEL if msg16 != msg => {
-            // Win32's EM_SETSEL scrolls the caret into view whatever
-            // wParam is, so Windows 3.1's "don't scroll" isn't kept.
+            // The edit control scrolls the caret into view for a 16-bit
+            // program whatever wParam is, so Windows 3.1's "don't scroll"
+            // isn't kept.
             let pos = |v: u32| if v == 0xFFFF { u32::MAX } else { v };
             data.push(FIX_NONE);
             (msg, pos(lo(lp)), pos(hi(lp)))
@@ -1762,11 +1763,30 @@ pub fn send32_fn(cpu: &mut Cpu, name: &str, args: &[u32]) {
 /// PostMessage and PostAppMessage: USER32's with the message translated
 /// (its structures can't be copied, as it returns at once).
 pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let ((msg, wp, lp), top) = posted32(cpu, args);
+    let target = user32(cpu, "PostMessageA");
+    let ctx = Context::of(cpu);
+    thunk::enter32_at(
+        cpu,
+        ctx,
+        top,
+        target,
+        &[args[0], msg, wp, lp],
+        thunk::POST_PLAIN,
+        Vec::new(),
+    );
+    None
+}
+
+/// The message `args` (window, message, wParam, lParam) that 16-bit code
+/// posts, as 32-bit code posts it, and the top of the 32-bit stack below
+/// what it points to.
+pub(super) fn posted32(cpu: &mut Cpu, args: &[u32]) -> ((u32, u32, u32), u32) {
     let mut data = Vec::new();
     let mut stack = Stack32 {
         top: thunk::scratch32(cpu, 0x400),
     };
-    let (msg, wp, lp) = if args[1] == WM_MDIGETACTIVE && is_mdiclient(cpu, args[0]) {
+    let message = if args[1] == WM_MDIGETACTIVE && is_mdiclient(cpu, args[0]) {
         // PostMessage returns immediately, so do not queue a temporary scratch
         // pointer for lpfMaximized (fixtures/probe-win16-mdi).
         (WM_MDIGETACTIVE, 0, 0)
@@ -1781,18 +1801,7 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
         )
     };
-    let target = user32(cpu, "PostMessageA");
-    let ctx = Context::of(cpu);
-    thunk::enter32_at(
-        cpu,
-        ctx,
-        stack.top,
-        target,
-        &[args[0], msg, wp, lp],
-        thunk::POST_PLAIN,
-        Vec::new(),
-    );
-    None
+    (message, stack.top)
 }
 
 /// The CREATESTRUCT at `lp` as a CREATESTRUCT16 on `stack`, with its

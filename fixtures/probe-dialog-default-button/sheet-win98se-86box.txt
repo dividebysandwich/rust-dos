@@ -1,0 +1,627 @@
+wizard, push button
+  open: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, default push button
+  open: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, check box
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, edit, one line
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+wizard, edit, lines
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+wizard, edit, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+wizard, rich edit 1, one line
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, rich edit 1, lines
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, rich edit 1, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, rich edit 1, lines, read-only, ES_WANTRETURN
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, rich edit 2, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  after Enter: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard, static
+  open: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH
+  after Enter: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+property sheet, push button
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page gets WM_COMMAND 0055, 0
+  after Enter: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet, default push button
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+  page gets WM_COMMAND 0055, 0
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+property sheet, check box
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, edit, one line
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet, edit, lines
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet, edit, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet, rich edit 1, one line
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, lines
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 1, lines, read-only, ES_WANTRETURN
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, rich edit 2, lines, read-only
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  after Enter: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet, static
+  open: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY
+  after Enter: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: push button; page 2: edit, one line; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  1: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: edit, one line; CE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  C: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: push button; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  page 2 gets WM_COMMAND 0065, 0
+  E: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  1: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: push button; page 2: default push button; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  1: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: default push button; page 2: edit, one line; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001, selected 0 to 1
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+  1: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+property sheet; page 1: edit, one line; page 2: push button; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  page 2 gets WM_COMMAND 0065, 0
+  E: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  1: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: edit, one line; page 2: default push button; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0065 0001
+  page 2 gets WM_COMMAND 0065, 0
+  E: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0065 0001
+  1: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0065 0001, selected 0 to 1
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: edit, one line; page 2: push button; CTE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  C: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  T: focus 0001, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: static; 2E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: edit, one line; page 2: static; 2E
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  2: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button and edit, one line; TETE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+  T: focus 0001, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0001
+  PSN_APPLY to 1
+property sheet; page 1: default push button and edit, one line; TETE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+  T: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+property sheet; page 1: edit, one line and push button; TETE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056
+  page 1 gets WM_COMMAND 0056, 0
+  E: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056
+  T: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+property sheet; page 1: edit, one line and default push button; TETE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056 0001, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056
+  page 1 gets WM_COMMAND 0056, 0
+  E: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056
+property sheet; page 1: push button and push button; TETE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0056
+  page 1 gets WM_COMMAND 0056, 0
+  E: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0056
+  T: focus 0001, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0001
+  PSN_APPLY to 1
+property sheet; page 1: push button and edit, one line; page 2: edit, one line; T2E1E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  1: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: edit, one line; FRE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  F: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  R: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 2 gets WM_COMMAND 0055, 0
+  E: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: edit, one line; page 2: push button; FRE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  F: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  R: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: push button; FRTE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  F: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  R: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0065, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0065
+  page 2 gets WM_COMMAND 0065, 0
+  E: focus 0065, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0065
+property sheet; page 1: edit, one line; page 2: default push button; FRTE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  F: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  R: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0065 0001
+  T: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: edit, one line; FCE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  F: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  C: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 2 gets WM_COMMAND 0055, 0
+  E: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: edit, one line; page 2: push button; FCE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  F: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  C: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; page 2: edit, one line; O2E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  O: focus 0001, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: edit, one line; page 2: push button; O2E
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  O: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  page 2 gets WM_COMMAND 0065, 0
+  E: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+property sheet; page 1: push button; page 2: edit, one line; F2E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  F: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 2 gets WM_COMMAND 0055, 0
+  E: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: edit, one line; page 2: push button; OCE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  O: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  C: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  page 2 gets WM_COMMAND 0065, 0
+  E: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+wizard; page 1: push button; page 2: edit, one line; 2E1E
+  open: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  2: focus 0065, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  PSN_WIZFINISH to 2
+  E: focus 0065, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  1: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH to 1
+wizard; page 1: edit, one line; page 2: push button; 2E1E
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  2: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  PSN_WIZFINISH to 2
+  E: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  1: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  PSN_WIZFINISH to 1
+wizard; page 1: edit, one line and push button; TETE
+  open: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 0056
+  page 1 gets WM_COMMAND 0056, 0
+  E: focus 0056, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 0056
+  T: focus 3023, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3023
+  PSN_WIZBACK to 1
+  E: focus 3023, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3023
+wizard; page 1: default push button and edit, one line; TETE
+  open: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  T: focus 0002, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 0002
+wizard; page 1: static; page 2: static; 0N
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: static; page 2: static; BN
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  B: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: static; page 2: static; XBX0
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  X: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  B: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+  X: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+wizard; page 1: static; page 2: static; DN
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  D: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: static; page 2: static; bNXB0
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  b: focus 3023, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  X: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  B: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+wizard; page 1: edit, one line; page 2: static; 0N
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  0: focus 0055, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002, selected 0 to 1
+  N: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+wizard; page 1: static; page 2: static; GN
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  G: focus 0000, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: static; page 2: push button; G2
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  G: focus 0000, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+wizard; page 1: static; page 2: push button; n0N
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZNEXT to 1
+  n: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: static; page 2: push button; page 2 disables Next; n
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZNEXT to 1
+  n: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+wizard; page 1: static; page 2: edit, one line; page 2 disables Next; n
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZNEXT to 1
+  n: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+wizard; page 1: static; page 2: static; page 2 disables Next; n
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZNEXT to 1
+  n: focus 0000, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+property sheet; page 1: edit, one line; page 2: push button; AE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  A: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet; page 1: edit, one line; page 2: push button; aE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  a: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet; page 1: push button; page 2: push button; AE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  A: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: push button; page 2: push button; aE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  a: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: push button; page 2: edit, one line; page 2 shows page 1; 2E
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+wizard; page 1: push button; page 2: edit, one line; 21
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  1: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+wizard; page 1: push button; page 2: static; 21
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  1: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+wizard; page 1: default push button; page 2: edit, one line; 0N
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0055 3024
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: push button and edit, one line; page 2: edit, one line; T0N
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+  0: focus 0056, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002, selected 0 to 1
+  N: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+wizard; page 1: push button; page 2: edit, one line; the buttons are set by a sent message; 21
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  1: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+wizard; page 1: edit, one line; page 2: push button; the buttons are set by a sent message; 21
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  1: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+wizard; page 1: static; page 2: push button; the buttons are set by a sent message; 2
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+wizard; page 1: edit, one line and push button; TNE
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056 3024
+  PSN_WIZNEXT to 1
+  E: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056 3024, selected 0 to 1
+wizard; page 1: static; TN
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  T: focus 0002, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0002
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: static; 0f
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+  f: focus 0002, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: push button; f
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  f: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: edit, one line and push button; Tf
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056
+  f: focus 0056, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: edit, one line; f
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  f: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025, selected 0 to 1
+property sheet; page 1: edit, one line and push button; page 2: edit, one line; T2E
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0056 0001, selected 0 to 1
+  PSN_APPLY to 1
+  PSN_APPLY to 2
+property sheet; page 1: push button; NE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  N: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+property sheet; page 1: edit, one line; ONE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  O: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  N: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+property sheet; page 1: edit, one line; NE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  N: focus 0055, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002, selected 0 to 1
+property sheet; page 1: push button; page 2: push button; the same ids; 2
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055 0055
+wizard; page 1: push button; page 2: push button; the same ids; 2
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055 0055
+wizard; page 1: default push button; f
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0055 3024
+  f: focus 0055, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: default push button; page 2: edit, one line; n
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0055 3024
+  PSN_WIZNEXT to 1
+  n: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0055 3024, selected 0 to 1
+wizard; page 1: static; f
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  f: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: static; bf
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  b: focus 3023, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  f: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: edit, one line and push button; Tk
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056
+  PSN_WIZBACK to 1
+  k: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056
+wizard; page 1: static; page 2: static; nk
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZNEXT to 1
+  n: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZBACK to 2
+  k: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+wizard; page 1: static; page 2: static; X2
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  X: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  2: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: static; page 2: static; B2
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  B: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+  2: focus 3023, DM_GETDEFID page 534B:3023, sheet 534B:3023, default look 3023
+wizard; page 1: static; page 2: static; 02
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  0: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+  2: focus 0002, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002
+wizard; page 1: static; page 2: push button; X2N
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  X: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+property sheet; page 1: edit, one line; page 2: push button; i2
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  i: focus 0000, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look, the other window is active
+  2: focus 0065, DM_GETDEFID page 534B:0065, sheet 534B:0065, default look 0065
+property sheet; page 1: push button; iN
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  i: focus 0000, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look, the other window is active
+  N: focus 0000, DM_GETDEFID page 534B:0002, sheet 534B:0002, default look 0002, the other window is active
+wizard; page 1: static; iN
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  i: focus 0000, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look, the other window is active
+  N: focus 0000, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, the other window is active
+wizard; page 1: push button; iN
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  i: focus 0000, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look, the other window is active
+  N: focus 0000, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, the other window is active
+property sheet; page 1: edit, lines; 40 lines of text; 
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 240, selection 0 to 240, first line 0
+property sheet; page 1: edit, lines, read-only; 40 lines of text; 
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 240, selection 0 to 240, first line 0
+property sheet; page 1: rich edit 1, lines; 40 lines of text; 
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selection 0 to 240, first line 36
+property sheet; page 1: rich edit 1, lines, read-only; 40 lines of text; 
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selection 0 to 240, first line 36
+wizard; page 1: edit, lines, read-only; 40 lines of text; 
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 240, selection 0 to 240, first line 0
+wizard; page 1: rich edit 1, lines, read-only; 40 lines of text; 
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selection 0 to 240, first line 36
+property sheet; page 1: edit, lines; 40 lines of text; es
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 240, selection 0 to 240, first line 0
+  e: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 200 to 210, selection 200 to 210, first line 0
+  s: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 240, selection 0 to 240, first line 0
+property sheet; page 1: rich edit 1, lines; 40 lines of text; es
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selection 0 to 240, first line 36
+  e: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selection 200 to 210, first line 34
+  s: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selection 0 to 242, first line 0
+property sheet; page 1: edit, one line; page 2: push button; AOE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  A: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  O: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  E: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: edit, one line; page 2: push button; aOE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  a: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  O: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  E: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet; page 1: edit, one line; page 2: push button; AFE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  A: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  F: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  E: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: edit, one line; page 2: push button; aFE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  a: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  F: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  PSN_APPLY to 1
+  E: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: push button; aOE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  a: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  O: focus 0001, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0001, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: edit, one line and edit, one line; page 2: edit, one line and edit, one line; WM_INITDIALOG sets the focus; 2
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet; page 1: edit, one line and edit, one line; page 2: edit, one line and edit, one line; PSN_SETACTIVE sets the focus; 2
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+wizard; page 1: edit, one line and edit, one line; page 2: edit, one line and edit, one line; WM_INITDIALOG sets the focus; 2
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+wizard; page 1: edit, one line and edit, one line; page 2: edit, one line and edit, one line; PSN_SETACTIVE sets the focus; 2
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+property sheet; page 1: edit, one line and push button; page 2: edit, one line and push button; PSN_SETACTIVE sets the focus; 2
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+wizard; page 1: edit, one line and push button; page 2: edit, one line and push button; PSN_SETACTIVE sets the focus; 2
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  2: focus 0065, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+property sheet; page 1: edit, one line; page 2: edit, one line; PSN_KILLACTIVE is refused; C
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  C: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+property sheet; page 1: edit, one line; page 2: edit, one line; PSN_KILLACTIVE is refused; OC
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  O: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  C: focus 0001, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: edit, one line; page 2: edit, one line; PSN_KILLACTIVE is refused; FC
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  F: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+  C: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: push button; page 2: push button; PSN_KILLACTIVE is refused; 2
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  2: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+wizard; page 1: static; page 2: static; PSN_KILLACTIVE is refused; n
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  PSN_WIZNEXT to 1
+  n: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: edit, one line and push button; page 2: static; PSN_KILLACTIVE is refused; Tn
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  T: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056
+  PSN_WIZNEXT to 1
+  n: focus 0056, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 0056
+property sheet; page 1: edit, one line; no tab stops; 
+  open: focus 3020, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001
+property sheet; page 1: push button; no tab stops; 
+  open: focus 3020, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+wizard; page 1: edit, one line; no tab stops; 
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+wizard; page 1: push button; no tab stops; 
+  open: focus 3024, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: push button and edit, lines, read-only; TE
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  T: focus 0056, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055, selected 0 to 1
+  page 1 gets WM_COMMAND 0055, 0
+  E: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+property sheet; page 1: default push button and edit, lines, read-only; TE
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0055 0001
+  T: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  E: focus 0056, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+wizard; page 1: static; PSH_WIZARDHASFINISH; NB
+  open: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+  B: focus 3025, DM_GETDEFID page 534B:3025, sheet 534B:3025, default look 3025
+wizard; page 1: edit, one line; PSH_WIZARDHASFINISH; N
+  open: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+  N: focus 0055, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024, selected 0 to 1
+wizard; page 1: push button; PSH_WIZARDHASFINISH; N
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  N: focus 3024, DM_GETDEFID page 534B:3024, sheet 534B:3024, default look 3024
+property sheet; page 1: edit, one line; p
+  open: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+  the page's dialog: focus 0071, DM_GETDEFID 534B:0072
+  the page's dialog gets WM_COMMAND 0072
+  p: focus 0055, DM_GETDEFID page 534B:0001, sheet 534B:0001, default look 0001, selected 0 to 1
+wizard; page 1: push button; p
+  open: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+  the page's dialog: focus 0071, DM_GETDEFID 534B:0072
+  the page's dialog gets WM_COMMAND 0072
+  p: focus 0055, DM_GETDEFID page 534B:0055, sheet 534B:0055, default look 0055
+done

@@ -2,9 +2,9 @@
 //! IV32) and Indeo Video 5 (IV50), decoded by the `oxideav-indeo` crate,
 //! Indeo Video Interactive 4 (IV41, indeo4/), Cinepak (CVID,
 //! `iccvid.dll`, cinepak.rs) and Microsoft Video 1 (MSVC or CRAM,
-//! `msvidc32.dll`, msvideo1.rs). Windows 98 installs codecs for the five.
-//! A picture comes out as what ICDecompress gives for a BI_RGB output of
-//! 24 bits: a bottom-up DIB.
+//! `msvidc32.dll`, msvideo1.rs). Windows 98 SE installs codecs for all of
+//! them but Indeo 4 (`INSTALLED`). A picture comes out as what
+//! ICDecompress gives for a BI_RGB output of 24 bits: a bottom-up DIB.
 //!
 //! A save state doesn't keep a decoder's picture: a copy of a decoder
 //! is empty, as one after a restore is, and its owner starts it again.
@@ -31,12 +31,16 @@ const INDEO3_MAX: (u32, u32) = (640, 480);
 const CINEPAK_MAX: u32 = 4096;
 
 /// The decompressors installed: those of Windows 98 SE's SYSTEM.INI
-/// [drivers32] (`VIDC.<FourCC>=<driver>`, from its INFs, and IV41's and
-/// IV50's from the registration of IR41_32.AX and IR50_32.DLL) that this
-/// module decodes, with the FourCC in lower case as programs write it
-/// and the driver's file. Windows 98 SE also lists MRLE and IYUV, which
-/// no decoder here takes, so a program that finds a codec in this list
-/// can play it. `Codec::new` and `supported` take each of them.
+/// [drivers32] (`VIDC.<FourCC>=<driver>`) that this module decodes, with
+/// the FourCC in lower case as programs write it and the driver's file.
+/// Windows 98 SE also lists VDOM, MRLE, M261 and M263
+/// (fixtures/probe-media-resources), which no decoder here takes, so a
+/// program that finds a codec in this list can play it. IV41 isn't in
+/// Windows 98 SE's list: its system directory has IR41_32.AX, but
+/// neither [drivers32], the registry nor ICInfo's list names it. It is
+/// here as if a game's setup had installed it: Age of Empires asks for
+/// it before it plays a movie. `Codec::new` and `supported` take each of
+/// them.
 pub const INSTALLED: &[(&[u8; 4], &str)] = &[
     (b"cvid", "iccvid.dll"),
     (b"iv31", "ir32_32.dll"),

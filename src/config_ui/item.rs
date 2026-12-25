@@ -153,6 +153,8 @@ pub(super) enum Item {
     VoodooAnisotropy,
     VoodooTextureSampling,
     VoodooGamma,
+    /// What a game gets for a GLIDE2X.OVL of another card's.
+    VoodooGlideFile,
     /// Fetch Glide's DOS overlay (GLIDE2X.OVL).
     VoodooOverlay,
     PowerVr,
@@ -220,7 +222,7 @@ pub(super) enum Item {
     VersionCheck,
     PortableMode,
     /// Ask almanac.rust-dos.com for a program's settings as it starts.
-    AlmanacAuto,
+    Almanac,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
     GameFixes,
     /// The notice of a known-good configuration (`known_good_notice`,
@@ -496,6 +498,7 @@ impl Item {
             VoodooAnisotropy => "3dfx anisotropic filtering",
             VoodooTextureSampling => "3dfx texture sampling",
             VoodooGamma => "3dfx gamma",
+            VoodooGlideFile => "  Another card's GLIDE2X.OVL",
             VoodooOverlay => "  Download Glide's DOS overlay...",
             PowerVr => "PowerVR card",
             PowerVrFilter => "PowerVR filtering",
@@ -535,7 +538,7 @@ impl Item {
             SaveShellHistory => "Save shell history",
             PortableMode => "Portable mode",
             VersionCheck => "Check for updates",
-            AlmanacAuto => "Auto-apply Almanac settings",
+            Almanac => "Almanac lookups",
             GameFixes => "Game fixes",
             KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
@@ -669,10 +672,8 @@ impl Item {
             Item::SoundFont => soundfonts(frontend),
             Item::Mt32Roms | Item::Mt32Model => mt32(frontend),
             Item::Sc55Roms | Item::Sc55Model => frontend.host_files,
-            Item::Sc55Download | Item::VoodooOverlay => frontend.window && cfg!(all(feature = "sdl", not(target_arch = "wasm32"))),
-            // The ROM is a host file; the program downloads it.
+            Item::Sc55Download | Item::VoodooOverlay | Item::Awe32Download => frontend.window && crate::DOWNLOADS,
             Item::Awe32Rom | Item::VeriteRom => frontend.host_files,
-            Item::Awe32Download => frontend.window && cfg!(all(feature = "sdl", not(target_arch = "wasm32"))),
             Item::MidiPort => host_midi(frontend),
             // The page records the canvas as it shows.
             Item::CaptureDir | Item::RecordUi | Item::RecordShader => frontend.host_files,
@@ -704,7 +705,7 @@ impl Item {
             Item::Lan | Item::LanHost | Item::Room | Item::Password => frontend.window,
             Item::ModemListen | Item::ModemTelnet | Item::Phonebook => frontend.window,
             // Only the program asks the almanac.
-            Item::AlmanacAuto | Item::AlmanacFetch | Item::AlmanacReport => {
+            Item::Almanac | Item::AlmanacFetch | Item::AlmanacReport => {
                 frontend.window && super::almanac::ASKS
             }
             // The browser's profiles have no files beside them.
@@ -727,6 +728,7 @@ impl Item {
             // Off for good in a copy shipped with a game: a switch that
             // does nothing would only puzzle.
             Item::VersionCheck => s.version_check != crate::version_check::Setting::Never,
+            Item::Almanac => s.almanac != crate::almanac_note::Setting::Never,
             Item::VrScene
             | Item::VrSpatialAudio
             | Item::VrScreenFit
@@ -793,6 +795,7 @@ impl Item {
             Item::Sc55Roms | Item::Sc55Model => s.sound.midisynth == MidiSynth::Sc55,
             // Until there are ROMs.
             Item::Sc55Download => s.sound.midisynth == MidiSynth::Sc55 && sc55_found(s).is_none(),
+            Item::VoodooGlideFile => add_on_overlay(s).is_some(),
             // DOS games' Glide for the add-on card, until it is there.
             Item::VoodooOverlay => add_on_overlay(s).is_some_and(|o| o.find().is_none()),
             Item::VoodooScale | Item::VoodooMsaa | Item::VoodooDither | Item::VoodooAnisotropy => voodoo_opengl(s),
@@ -823,7 +826,7 @@ impl Item {
             | Renderer
             | Win32SetupList
             | ToadForceGamma
-            | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooOverlay | PowerVrFilter => Applies::Now,
+            | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooGlideFile | VoodooOverlay | PowerVrFilter => Applies::Now,
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
             Post => Applies::NextStart,
@@ -832,7 +835,7 @@ impl Item {
             Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
-            AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
+            Almanac | AlmanacFetch | AlmanacReport => Applies::Now,
             // Read as a game starts.
             KnownGoodNotice => Applies::Now,
             MoreSettings => Applies::Now,
@@ -1012,6 +1015,12 @@ impl Item {
             .to_string(),
             VoodooScaleShader => on_off(s.voodoo.scale_shader),
             VoodooDither => on_off(s.voodoo.dither),
+            VoodooGlideFile => match s.voodoo.glide_file {
+                crate::voodoo::overlay::GlideFile::Ask => "Ask",
+                crate::voodoo::overlay::GlideFile::Card => "Use the card's",
+                crate::voodoo::overlay::GlideFile::Game => "Use the game's",
+            }
+            .to_string(),
             VoodooMsaa => match s.voodoo.msaa {
                 1 => "Off".to_string(),
                 n => format!("{}x MSAA", n),
@@ -1112,7 +1121,15 @@ impl Item {
             ShellColors => on_off(s.shell.colors),
             SaveShellHistory => on_off(s.shell.save_history),
             VersionCheck => on_off(s.version_check.is_on()),
-            AlmanacAuto => on_off(s.almanac_auto),
+            Almanac => {
+                use crate::almanac_note::Setting;
+                let text = match s.almanac {
+                    Setting::Ask => "ask before using its settings",
+                    Setting::Apply => "use its settings without asking",
+                    Setting::Off | Setting::Never => "off",
+                };
+                text.to_string()
+            }
             // A `game_fixes` list of the only fixes allowed, or `none`.
             GameFixes => match &s.game_fixes_only {
                 Some(only) if s.game_fixes && only.is_empty() => "none".to_string(),
@@ -1174,7 +1191,7 @@ impl Item {
             GusDrive => gus.drive.map_or("none".to_string(), |d| format!("{}:", drive_letter(d))),
             UltraDir => match &gus.ultradir {
                 Some(dir) => dir.clone(),
-                None => format!("{} (default)", gus.ultradir()),
+                None => format!("{} (default)", crate::ultrasnd::installed(gus.clone()).ultradir()),
             },
             Midi => match s.sound.midisynth {
                 MidiSynth::Auto => "auto",

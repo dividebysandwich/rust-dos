@@ -326,6 +326,7 @@ pub fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32) {
     let source = Source {
         surface: s,
         bk_color: 0xFF_FFFF,
+        bk_through: None,
         origin: (0, 0),
         drawn,
     };

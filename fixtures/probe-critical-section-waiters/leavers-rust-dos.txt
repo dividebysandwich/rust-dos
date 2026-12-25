@@ -1,0 +1,30 @@
+Critical sections: a waiting thread and the priority of the one that leaves
+leaver of priority -1, waiter of -1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority -1, waiter of 0: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority -1, waiter of 1: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority -1, waiter of 2: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority -1, waiter of 15: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 0, waiter of -1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 0, waiter of 0: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 0, waiter of 1: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 0, waiter of 2: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 0, waiter of 15: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 1, waiter of -1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 1, waiter of 0: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 1, waiter of 1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 1, waiter of 2: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 1, waiter of 15: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 2, waiter of -1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 2, waiter of 0: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 2, waiter of 1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 2, waiter of 2: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 2, waiter of 15: in before LeaveCriticalSection returned 20 of 20 times
+leaver of priority 15, waiter of -1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 15, waiter of 0: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 15, waiter of 1: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 15, waiter of 2: in before LeaveCriticalSection returned 0 of 20 times
+leaver of priority 15, waiter of 15: in before LeaveCriticalSection returned 0 of 20 times
+two sections, held 10 us each: the main thread, always ready, ran 1584 of 5027 ms, longest 39 ms without; 57424 rounds
+two sections, held 100 us each: the main thread, always ready, ran 1934 of 5025 ms, longest 40 ms without; 6323 rounds
+two sections, held 1000 us each: the main thread, always ready, ran 2416 of 5010 ms, longest 40 ms without; 700 rounds
+done

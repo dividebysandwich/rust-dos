@@ -922,3 +922,42 @@ fn an_archive_the_frontend_keeps_is_read_where_it_is() {
     assert!(profile.contains("C=\"test://Marker Game.zip\""), "{}", profile);
     stop();
 }
+
+/// A rust-dos.conf in the content's folder can have come with the game:
+/// its commands mount what is in that folder and nothing else.
+#[test]
+fn a_configuration_beside_the_content_mounts_only_its_own_folder() {
+    let dir = scratch("content-conf");
+    for folder in ["game/cd", "outside"] {
+        fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    fs::write(dir.join("game/MARKER.COM"), MARKER).unwrap();
+    fs::write(dir.join("game/cd/IN.TXT"), "x").unwrap();
+    fs::write(dir.join("outside/OUT.TXT"), "x").unwrap();
+    let conf = format!(
+        "[autoexec]\nMOUNT D \"{}\"\nMOUNT E \"{}\"\n\
+         IF EXIST D:\\IN.TXT COPY D:\\IN.TXT C:\\D.TXT\n\
+         IF EXIST E:\\OUT.TXT COPY E:\\OUT.TXT C:\\E.TXT\n",
+        dir.join("game/cd").display(),
+        dir.join("outside").display()
+    );
+    fs::write(dir.join("game/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    // A frontend set to look for system files beside the content.
+    let system = dir.join("game");
+    with(|fe| fe.system = CString::new(system.to_string_lossy().as_bytes()).unwrap());
+    assert!(load(Some(&dir.join("game/MARKER.COM"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
+    stop();
+    assert!(made(&dir, "D.TXT"), "its own folder is mounted");
+    assert!(!made(&dir, "E.TXT"));
+}
+
+/// Whether a file called `name` is anywhere under `dir`.
+fn made(dir: &Path, name: &str) -> bool {
+    fs::read_dir(dir).unwrap().flatten().any(|entry| match entry.path().is_dir() {
+        true => made(&entry.path(), name),
+        false => entry.file_name() == name,
+    })
+}

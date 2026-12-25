@@ -3,6 +3,9 @@
 //! three bits are the inks on the dot, cyan, magenta and yellow, which
 //! print over each other (black is all three), and the low five bits how
 //! much ink, from 0 (none) to 31.
+//!
+//! DOSBox-X's printer.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 /// The ink bits of a dot: magenta, cyan and yellow.
 pub const MAGENTA: u8 = 1 << 5;
