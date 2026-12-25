@@ -15,7 +15,7 @@ use crate::win32::gdi32::surface::{Surface, Target, ddb_stride};
 use crate::win32::user32::resource::{self, Icon};
 
 /// The W32 version whose saves have the blocks (`State::shapes`).
-pub const SHAPES_SAVED: u16 = 241;
+pub const SHAPES_SAVED: u16 = 247;
 
 /// A CURSORSHAPE: the hot spot, the size, the bytes a row of the AND mask
 /// (words), the planes and the bits a pixel (bytes).

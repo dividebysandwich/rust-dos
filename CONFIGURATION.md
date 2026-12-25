@@ -230,6 +230,12 @@ This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
 read-only stays so, however it is mounted again. With your whole C: as
 the emulated C:, all of it can be mounted.
 
+A disc that you put in with [Ctrl+F4](#changing-discs) or drop on the
+window counts as mounted by you, also in a drive that a batch file
+mounted. One that Ctrl+F4 found brings along the files in its folder. If
+it needs one elsewhere (its track is a link, or it holds the changes to
+another disk), mount it in the settings window, under **Drives**.
+
 Where a game's changes are kept in its saves, so are those to a folder
 or an image of it that its batch file mounts by its path on your
 computer: in `mounts` there. Without such a place, a mount of a folder
@@ -3730,7 +3736,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `record_sound` | Start and stop recording the sound | Ctrl+F6 |
 | `record_video` | Start and stop recording video | Ctrl+F7 |
 | `record_animation` | Start and stop recording a GIF | PrintScreen, with any modifiers |
-| `swap_disk` | Put the next disk in drives with lists of images | Ctrl+F4 |
+| `swap_disk` | Put the next disc or floppy in, or pick one ([more](#changing-discs)) | Ctrl+F4 |
 | `copy_text` | Copy the selected text or the text screen | Ctrl+Shift+C |
 | `paste_text` | Type the clipboard's text | Ctrl+Shift+V |
 | `printer_eject` | Eject the printer's page | Ctrl+Shift+F5 |
@@ -4241,10 +4247,10 @@ the setup as well as the game. The games whose setups are known to run
 are in
 [docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows),
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
-says how an install differs from one on Windows 98. For a game on more
-than one CD, list every image on the drive's `[drives]` line; when the
-setup asks for the next disc, Ctrl+F4 puts it in. `game=` names the
-program in the folder the setup offers, by its long names.
+says how an install differs from one on Windows 98. When the setup of a
+game on more than one CD asks for the next disc, Ctrl+F4 puts it in
+([Changing discs](#changing-discs)). `game=` names the program in the
+folder the setup offers, by its long names.
 
 InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
 When you start it and `_INST32I.EX_` is beside it, the built-in Windows
@@ -4794,6 +4800,10 @@ don't change.
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
 | `lego-island-read-twice` | LEGO Island 1.0 (the English CD with files of 8 August 1997, on the built-in Windows) | Clicking a saved player's name in the registration book as soon as it has opened, about 5 seconds after the click on the book, can stop the game with a page fault | Patches LEGO1.DLL as it loads so that the thread that reads the films from the CD no longer deletes a read that the rest of the game has already taken from it to delete |
+| `hugo-stream-loop` | Hugo: Wild River (the Finnish CD, Hugo Classic 4, on the built-in Windows) | The game stops with a page fault, often within two minutes of play: a short sound that follows a looping one, such as the cart's in the mine, is read as if it looped, past its end; Windows 98 SE does the same | Patches SFX32DIRX.DLL as it loads so that a sound starts without the loop flag of the sound before it |
+| `mia-skipped-film` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIAREL.EXE | Mission Briefing plays the campaign's film from inside the menu's walk through the mouse events. Esc pressed as the film opens, and again to skip it, frees those events, and the walk goes on with one of them, which can stop the game with a page fault. Windows 98 SE does the same | Patches the program as it loads so that the walk ends when the event it is at has been freed; mouse events from after that wait for the menu's next frame |
+| `mia-skipped-film-sa` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIARELSA.EXE | As `mia-skipped-film` | As `mia-skipped-film` |
+| `mia-skipped-film-sw` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIARELSW.EXE, the software renderer | As `mia-skipped-film` | As `mia-skipped-film` |
 | `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
 | `icconfig-renderer-name` | Impossible Creatures 1.1 with Patch 3 (GOG's release), the configuration tool ICConfig.exe, on the built-in Windows | Once the renderer has been changed in the game's options, the tool ends with a page fault as it opens: the game then writes the renderer's name in lower case to `local.ini`, the tool looks for its own spelling, doesn't find it and reads past the end of its list. A renderer that the graphics card doesn't have, saved with another card, does the same. Windows 98 SE on an emulated PC with a Voodoo3 shows both | Patches ICConfig.exe as it loads so that it looks the name up without regard to case. For a renderer that isn't there it shows its own default renderer, resolution, colour depth and gamma, as it does without a `local.ini`, and Save writes those; the other settings stay as they were saved |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
@@ -5061,6 +5071,10 @@ Windows 95 install with each game's changes in its own folder:
 MOUNT 2 win95.img -overlay saves/carmageddon
 MOUNT 2 win95.img -overlay saves/fury3
 ```
+
+Two images with one file name (`Disk 1/GAME.IMG` and `Disk 2/GAME.IMG`)
+can share the folder: the second one's changes go to
+`GAME.IMG.2.rdelta`.
 
 An image in an archive gets a delta file in the overlay folder in the
 same way (one copied there whole by an older Rust-DOS is still used).
@@ -5372,14 +5386,50 @@ that check for their original disk with these find what's on the image.
 Drives from host directories have no sectors; INT 13h reports success for
 them without reading anything, which passes simple presence checks.
 
-A list of images (`MOUNT A disk1.img disk2.img disk3.img`, `MOUNT A
-disk*.img`, or the same in `[drives]`) puts the first disk in the drive.
-**Ctrl+F4** changes every drive with a list to its next disk, as in DOSBox;
-files a program has open keep reading the disk they were opened on, and
-INT 13h's disk change line tells the program another disk went in. CD image
-lists work the same way. A CD image that you change in the settings window
-or with `MOUNT`, or unmount, keeps its open files too, so an installer that
-asks for disc 2 and then for disc 1 again goes on where it was.
+### Changing discs
+
+**Ctrl+F4** changes the CD or floppy in a drive while a program runs. A
+message says which one is in, as in "D: disc 2 of 3" or "D: Tactics CD,
+disc 2 of 2". When a game starts from a disc that has others, a message
+names the key once. Which disc Ctrl+F4 puts in depends on the drive:
+
+- **The disc is one of a set.** Images in one folder whose names differ
+  only in the disc's number, such as `Game (Disc 1).cue` and
+  `Game (Disc 2).cue` or `disk1.img` to `disk5.img`, are one. A number
+  without such a word before it, as in `gk2-1.iso`, counts only for CDs
+  whose volume labels have it too. Mount any of them, and Ctrl+F4 goes
+  through all of them in order.
+- **The disc isn't.** A small window lists the other images of its folder,
+  and those of the same game in the folders beside it. **Enter** puts the
+  selected one in, *Pick another file...* finds one elsewhere, and
+  **Left** and **Right** go to the other drives. Once every disc of the
+  folder was in, Ctrl+F4 changes them without asking.
+- **You mounted a list of images** (`MOUNT A disk1.img disk2.img
+  disk3.img`, `MOUNT A disk*.img`, or the same in `[drives]`). Ctrl+F4
+  changes every drive with a list to its next disk, as in DOSBox, and
+  leaves the other drives alone.
+
+The other discs aren't found for an image in an archive, or for one that a
+batch file mounts from a drive with an [`-overlay`](#mounting-drives)
+folder: pick them with *Pick another file...*, or mount a list.
+
+A drive without a list is changed by itself: the one that was read or
+changed last. You can also drop an image on the window while a program
+runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
+was in it stays among those Ctrl+F4 changes, as after a change on the
+settings window's Drives page (there, a disc inside an archive doesn't).
+Saving with **F2** keeps the drive as you mounted it, and once a game
+started from the Games page has ended, the drive has the disc from before
+it again.
+
+In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
+drives mounted from a list.
+
+Files a program has open keep reading the disk they were opened on, and
+INT 13h's disk change line tells the program another disk went in. A CD
+image that you change in the settings window or with `MOUNT`, or unmount,
+keeps its open files too, so an installer that asks for disc 2 and then
+for disc 1 again goes on where it was.
 
 ### New disk images
 

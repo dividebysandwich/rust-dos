@@ -188,6 +188,9 @@ pub struct State {
     /// The control word a program gave WIN87EM last, which the module has
     /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
     pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
+    /// Which command tables the MCI drivers have loaded, from number 1
+    /// (`misc::mci_load_command_resource`).
+    pub mci_tables: crate::savestate::Since<{ misc::MCI_TABLES_SAVED }, Vec<bool>>,
     /// The global blocks of the icons and cursors that programs locked
     /// (shapes.rs).
     pub shapes: crate::savestate::Since<{ shapes::SHAPES_SAVED }, Vec<shapes::Shape>>,
@@ -833,6 +836,7 @@ crate::state_fields!(State {
     last_task,
     icm,
     em_control,
+    mci_tables,
     shapes
 } skip {
     thhook_table

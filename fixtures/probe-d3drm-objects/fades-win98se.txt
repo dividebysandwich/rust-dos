@@ -1,0 +1,193 @@
+screen=00000000
+device=00000000
+viewport=00000000
+type 2=00000000
+type 2 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 0000 0000
+type 2 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+type 2 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 10a2 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+type 2 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: a534 0000 0000 0000 0000 0000 0000 0000 0000
+type 3=00000000
+type 3 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+type 3 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+type 3 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 3 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 1=00000000
+type 1 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 0000 0000
+type 1 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+type 1 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 10a2 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+type 1 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: a534 0000 0000 0000 0000 0000 0000 0000 0000
+type 4=00000000
+type 4 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+type 4 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: ffdf ffdf ffdf ffdf ffdf ffdf ffdf 0000 0000
+type 4 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: e71c 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+type 4 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 0=00000000
+type 0 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 18c3 18c3 18c3 18c3 18c3 18c3 18c3 0000 0000
+type 0 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 0 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 18c3 0000 0000 0000 0000 0000 0000 0000 0000
+type 5=00000000
+type 5 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 0000 0000
+type 5 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+type 5 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 10a2 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+type 5 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: a534 0000 0000 0000 0000 0000 0000 0000 0000
+type 6=00000000
+type 6 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 0000 0000
+type 6 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+type 6 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 10a2 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+type 6 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: a534 0000 0000 0000 0000 0000 0000 0000 0000
+type 100=00000000
+type 100 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 0000 0000
+type 100 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+type 100 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 10a2 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+type 100 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: a534 0000 0000 0000 0000 0000 0000 0000 0000
+type -1=00000000
+type -1 fade 1 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0.1 0 light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 bdf7 0000 0000
+type -1 fade 1 0.1 0, diffuse light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: 8c51 8c51 8c51 8c51 8c51 8c51 8c51 0000 0000
+type -1 fade 1 0.1 0 light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 10a2 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0.1 0, diffuse light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 630c 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 1 0 0.01, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 0.5 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 0.5 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 0 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 0 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade -2 0 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade -2 0 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 0 0.1 0 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+type -1 fade 0 0.1 0, diffuse light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: a534 0000 0000 0000 0000 0000 0000 0000 0000
+done

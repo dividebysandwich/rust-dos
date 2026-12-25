@@ -1,0 +1,48 @@
+the closed handles are the open ones again: wave 0 MIDI 0
+a place for the answer, waveOutGetDevCaps: 0=0 1=2 1234=2 FFFF=0 closed wave=2 closed MIDI=0 open wave=0 open MIDI=2
+a place for the answer, midiOutGetDevCaps: 0=0 1=0 1234=2 FFFF=0 closed wave=2 closed MIDI=2 open wave=2 open MIDI=0
+a place for the answer, auxGetDevCaps: 0=0 1=0 1234=2 FFFF=2 closed wave=2 closed MIDI=2 open wave=2 open MIDI=2
+a place for the answer, waveInGetDevCaps: 0=0 1=2 1234=2 FFFF=0 closed wave=2 closed MIDI=2 open wave=2 open MIDI=2
+a place for the answer, waveOutGetVolume: 0=0 1=2 1234=2 FFFF=0 closed wave=2 closed MIDI=0 open wave=0 open MIDI=2
+a place for the answer, midiOutGetVolume: 0=8 1=0 1234=2 FFFF=0 closed wave=2 closed MIDI=2 open wave=2 open MIDI=8
+a place for the answer, auxGetVolume: 0=0 1=0 1234=2 FFFF=2 closed wave=2 closed MIDI=2 open wave=2 open MIDI=2
+a place for the answer, waveOutGetID: 0=5 1=5 1234=5 FFFF=5 closed wave=5 closed MIDI=0 open wave=0 open MIDI=5
+a place for the answer, midiOutGetID: 0=5 1=5 1234=5 FFFF=5 closed wave=5 closed MIDI=5 open wave=5 open MIDI=0
+a place for the answer, waveOutSetVolume: 0=0 1=2 1234=2 FFFF=0 closed wave=2 closed MIDI=0 open wave=0 open MIDI=2
+a place for the answer, midiOutSetVolume: 0=8 1=0 1234=2 FFFF=8 closed wave=2 closed MIDI=2 open wave=2 open MIDI=8
+a place for the answer, waveOutMessage: 0=11 1=5 1234=5 FFFF=11 closed wave=5 closed MIDI=8 open wave=8 open MIDI=5
+a place for the answer, midiOutMessage: 0=11 1=11 1234=5 FFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=8
+no place for the answer, waveOutGetDevCaps: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, midiOutGetDevCaps: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, auxGetDevCaps: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, waveInGetDevCaps: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, waveOutGetVolume: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, midiOutGetVolume: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, auxGetVolume: 0=11 1=11 1234=11 FFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, waveOutGetID: 0=5 1=5 1234=5 FFFF=5 closed wave=5 closed MIDI=11 open wave=11 open MIDI=5
+no place for the answer, midiOutGetID: 0=5 1=5 1234=5 FFFF=5 closed wave=5 closed MIDI=5 open wave=5 open MIDI=11
+a place for the answer, all closed, waveOutGetDevCaps: wave=2 MIDI=2
+a place for the answer, all closed, midiOutGetDevCaps: wave=2 MIDI=2
+a place for the answer, all closed, auxGetDevCaps: wave=2 MIDI=2
+a place for the answer, all closed, waveInGetDevCaps: wave=2 MIDI=2
+a place for the answer, all closed, waveOutGetVolume: wave=2 MIDI=2
+a place for the answer, all closed, midiOutGetVolume: wave=2 MIDI=2
+a place for the answer, all closed, auxGetVolume: wave=2 MIDI=2
+a place for the answer, all closed, waveOutGetID: wave=5 MIDI=5
+a place for the answer, all closed, midiOutGetID: wave=5 MIDI=5
+a place for the answer, all closed, waveOutSetVolume: wave=2 MIDI=2
+a place for the answer, all closed, midiOutSetVolume: wave=2 MIDI=2
+a place for the answer, all closed, waveOutMessage: wave=5 MIDI=5
+a place for the answer, all closed, midiOutMessage: wave=5 MIDI=5
+no place for the answer, all closed, waveOutGetDevCaps: wave=11 MIDI=11
+no place for the answer, all closed, midiOutGetDevCaps: wave=11 MIDI=11
+no place for the answer, all closed, auxGetDevCaps: wave=11 MIDI=11
+no place for the answer, all closed, waveInGetDevCaps: wave=11 MIDI=11
+no place for the answer, all closed, waveOutGetVolume: wave=11 MIDI=11
+no place for the answer, all closed, midiOutGetVolume: wave=11 MIDI=11
+no place for the answer, all closed, auxGetVolume: wave=11 MIDI=11
+no place for the answer, all closed, waveOutGetID: wave=5 MIDI=5
+no place for the answer, all closed, midiOutGetID: wave=5 MIDI=5
+the wave mapper: waveOutOpen 0, waveOutGetID 0, id FFFF
+the MIDI mapper: midiOutOpen 0, midiOutGetID 0, id FFFF
+done

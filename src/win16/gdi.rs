@@ -434,6 +434,9 @@ static APIS: &[Api16] = &[
         "CreateHalftonePalette",
         b'w',
     ),
+    // Barkanoid asks for it by its number. On Windows 98 SE it draws
+    // nothing and leaves 0 in AX (fixtures/probe-win16-fastwindowframe).
+    rust("FastWindowFrame", 400, "wpwwl", zero),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {

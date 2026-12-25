@@ -6,7 +6,7 @@
 use super::render::{places, tree};
 use super::visual::Group;
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index};
-use super::{frame, render, scene, viewport, visual};
+use super::{builder, frame, render, scene, viewport, visual};
 
 /// IDirect3DRMPickedArray's vtable.
 const PICKED: usize = 38;
@@ -14,6 +14,7 @@ const PICKED: usize = 38;
 /// What a point of the target shows of one group of a mesh.
 #[derive(Clone, Debug, Default)]
 struct Pick {
+    /// The mesh, or the mesh builder that is a visual itself.
     mesh: u32,
     /// The frames from the scene down to the mesh's.
     frames: Vec<u32>,
@@ -68,29 +69,33 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     let ray = Ray::new(&viewport::lens(cpu, at), point);
     let mut found_at: Vec<(f64, Pick)> = Vec::new();
-    for (i, (&(node, _), place)) in order.iter().zip(&there).enumerate() {
-        for mesh in scene::visuals(cpu, node) {
-            let found = scene::state(cpu, |s| {
-                let groups = s.meshes.get(&mesh).map(|m| m.groups.iter());
-                let groups = groups.into_iter().flatten().enumerate();
-                let mut all = Vec::new();
-                for (id, group) in groups.filter(|_| inside) {
-                    let hits = ray.faces(group, place, &seen.view);
-                    all.extend(hits.into_iter().map(|(face, z)| (id as u32, face, z)));
-                }
-                all
-            });
-            for (group, face, z) in found {
-                let position = [point[0] as f32, point[1] as f32, ray.depth(z)];
-                let pick = Pick {
-                    mesh,
-                    frames: path(&order, i),
-                    face,
-                    group,
-                    position,
-                };
-                found_at.push((z, pick));
+    // Of hits of one depth the frames' order decides, and the sort modes
+    // don't count (moving-win98se.txt, "pick order").
+    for (i, mesh) in in_turn(cpu, &order) {
+        let place = &there[i];
+        builder::draw_as(cpu, mesh);
+        let found = scene::state(cpu, |s| {
+            let groups = s.meshes.get(&mesh).map(|m| m.groups.iter());
+            let groups = groups.into_iter().flatten().enumerate();
+            let mut all = Vec::new();
+            for (id, group) in groups.filter(|_| inside) {
+                let hits = ray.faces(group, place, &seen.view);
+                all.extend(hits.into_iter().map(|(face, z)| (id as u32, face, z)));
             }
+            all
+        });
+        for (group, face, z) in found {
+            let position = [point[0] as f32, point[1] as f32, ray.depth(z)];
+            let own = builder::picked(cpu, mesh, group, face);
+            let (group, face) = own.map_or((group, face), |face| (0, face));
+            let pick = Pick {
+                mesh,
+                frames: path(&order, i),
+                face,
+                group,
+                position,
+            };
+            found_at.push((z, pick));
         }
     }
     if cpu.bus.guest_faulted() {
@@ -113,6 +118,34 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     scene::state(cpu, |s| s.picked.insert(array, Picked { refs: 1, picks }));
     com::write_out(cpu, args[3], array);
     Some(0)
+}
+
+/// The visuals of the frames of a `tree`, each with its frame's place
+/// there: a frame's own and those of the frames among them in the order
+/// that they were added, then those of the frames under it.
+fn in_turn(cpu: &mut Cpu, order: &[(u32, Option<usize>)]) -> Vec<(usize, u32)> {
+    let mut under = render::below(order);
+    let mut all = Vec::new();
+    // Frames, and visuals of one.
+    let mut pending = vec![(0, None)];
+    while let Some((i, visual)) = pending.pop() {
+        if let Some(visual) = visual {
+            all.push((i, visual));
+            continue;
+        }
+        let mut next = std::mem::take(&mut under[i]).into_iter().peekable();
+        let mut turns = Vec::new();
+        for visual in scene::visuals(cpu, order[i].0) {
+            // The tree has the frames among them first, in this order.
+            turns.push(match next.next_if(|&at| order[at].0 == visual) {
+                Some(frame) => (frame, None),
+                None => (i, Some(visual)),
+            });
+        }
+        turns.extend(next.map(|frame| (frame, None)));
+        pending.extend(turns.into_iter().rev());
+    }
+    all
 }
 
 /// Sort by the depth. Those of one depth come out in the order that the
@@ -296,7 +329,8 @@ pub(super) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     };
     // The program can have released them since.
-    let there = visual::mesh(cpu, pick.mesh) == Some(pick.mesh)
+    let mesh_there = visual::mesh(cpu, pick.mesh).or_else(|| visual::builder(cpu, pick.mesh));
+    let there = mesh_there == Some(pick.mesh)
         && pick.frames.iter().all(|&f| frame::object(cpu, f).is_some());
     if !there {
         return Some(BAD_VALUE);
