@@ -17,7 +17,9 @@
 //! for a save state of a system booted from it, and `Delta::restore` takes
 //! the disk back to one.
 
+use crate::beside::Opening;
 use crate::diskimage::{Chs, ImageFile};
+use crate::host_guard::leads_to_other_share;
 use crate::hostfs::{self, File, OpenOptions};
 use sha2::{Digest, Sha256};
 use std::cell::{Cell, RefCell};
@@ -131,7 +133,13 @@ impl Delta {
             Err(Mismatch::Changes(e)) if read_only => Err(e),
             Err(Mismatch::Changes(e)) => {
                 let time = crate::hosttime::now().format("%Y%m%d-%H%M%S");
-                let aside = with_suffix(path, &format!(".stale-{}", time));
+                // Two in one second don't get one name.
+                let mut names = (1..=MOST_PLACES).map(|n| match n {
+                    1 => with_suffix(path, &format!(".stale-{time}")),
+                    _ => with_suffix(path, &format!(".stale-{time}-{n}")),
+                });
+                let aside = names.find(|name| !hostfs::exists(name));
+                let aside = aside.ok_or_else(|| format!("{e} (and it can't be set aside)"))?;
                 hostfs::rename(path, &aside).map_err(|io| format!("{} (and it can't be set aside: {})", e, io))?;
                 NOTES.with(|notes| notes.borrow_mut().push(format!("{}; it is set aside as {}", e, aside.display())));
                 Self::open_as_is(base, path, read_only).map_err(Mismatch::into_message)
@@ -558,6 +566,8 @@ impl Delta {
         if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
             hostfs::create_dir_all(dir).map_err(|e| error(dir, e))?;
         }
+        // One left there can be a link, which the copy would go through.
+        hostfs::clear(&partial).map_err(|e| error(&partial, e))?;
         // The copy names the image as this run has it.
         let copied = hostfs::copy(snapshot, &partial)
             .and_then(|_| OpenOptions::new().write(true).open(&partial))
@@ -619,6 +629,191 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 pub fn beside(image: &Path) -> PathBuf {
     with_suffix(image, ".rdelta")
 }
+
+/// What else is in the drives, by which `place` tells the delta files of
+/// images with one file name apart.
+#[derive(Default)]
+pub struct Others {
+    /// The images of all drives.
+    pub images: Vec<PathBuf>,
+    /// The delta files, there or not yet, that the disks in the other
+    /// drives and those with open files write to, each with its image.
+    pub written: Vec<(PathBuf, PathBuf)>,
+}
+
+/// The most delta files of one name in a folder.
+const MOST_PLACES: usize = 99;
+
+/// The delta file of `image` in a folder that others keep theirs in too:
+/// `plain`, or `GAME.IMG.2.rdelta` and so on while that is of another image
+/// with the same file name (`Disk 2/GAME.IMG`). The first that is of this
+/// image, or else the first that isn't there. So one from before these
+/// names stays that of the image it was made over, in whatever order the
+/// images go in.
+pub fn place(image: &Path, plain: &Path, others: &Others) -> PathBuf {
+    let is_free = |path: &Path| {
+        !others
+            .written
+            .iter()
+            .any(|(of, delta)| delta == path && of != image)
+    };
+    // A link to another computer isn't looked into: who opens it asks
+    // whether it may be used (beside.rs).
+    if leads_to_other_share(plain) {
+        return plain.to_path_buf();
+    }
+    // As a rule there is one.
+    if is_free(plain) && names(plain, image) {
+        return plain.to_path_buf();
+    }
+    let there = names_beside(plain);
+    let numbers = (1..=MOST_PLACES)
+        .map(|n| if n == 1 { plain.to_path_buf() } else { numbered(plain, n) });
+    let (mut files, free): (Vec<PathBuf>, Vec<PathBuf>) = numbers
+        .filter(|path| is_free(path))
+        .partition(|path| there.contains(&lower_name(path)));
+    files.retain(|path| !leads_to_other_share(path));
+    // One that names the image goes before one that would fit it too, and
+    // of those the one made over an image in the most similar place: twins
+    // can have moved together.
+    let found = files.iter().find(|path| names(path, image));
+    let found = found.or_else(|| {
+        let fitting = files
+            .iter()
+            .rev()
+            .filter(|path| fits(path, image, &others.images));
+        fitting.max_by_key(|path| nearness(path, image))
+    });
+    found.or(free.first()).cloned().unwrap_or_else(|| plain.to_path_buf())
+}
+
+/// `GAME.IMG.rdelta` as `GAME.IMG.2.rdelta`.
+fn numbered(plain: &Path, n: usize) -> PathBuf {
+    with_suffix(&plain.with_extension(""), &format!(".{n}.rdelta"))
+}
+
+fn lower_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
+/// The names of the files in the folder of `path`, in lower case.
+fn names_beside(path: &Path) -> std::collections::HashSet<String> {
+    let entries = path.parent().and_then(|dir| hostfs::read_dir(dir).ok()).unwrap_or_default();
+    let files = entries.into_iter().filter(|entry| !entry.is_dir);
+    files.map(|entry| entry.name.to_string_lossy().to_lowercase()).collect()
+}
+
+/// Whether the delta file `path` says that it was made over `image`: it is
+/// the image's, also if that changed since (`Delta::open` says what becomes
+/// of it then).
+fn names(path: &Path, image: &Path) -> bool {
+    base_named_in(path).is_some_and(|named| !hostfs::is_layer(&named) && same_file(&named, image))
+}
+
+/// Whether the delta file `path` fits `image`, which was moved or copied
+/// since it was made. `others` can have a twin of the image, such as
+/// another blank disk, that the file is of.
+fn fits(path: &Path, image: &Path, others: &[PathBuf]) -> bool {
+    // One in an archive has its whole path there in the file's name, which
+    // an image of the host can have too.
+    let of_archive = || base_named_in(path).is_none_or(|named| hostfs::is_layer(&named));
+    let holds_its = |image: &Path| match Delta::open_as_is(image, path, true) {
+        Ok(_) => true,
+        // A commit that was cut short, of who knows which image.
+        Err(Mismatch::Other(_)) => base_named_in(path).is_none(),
+        Err(Mismatch::Changes(_)) => false,
+    };
+    let near = nearness(path, image);
+    let is_of = |other: &PathBuf| {
+        // What `other` is opened with isn't opened with `image`.
+        let _opening = Opening::as_around();
+        !same_file(other, image)
+            && (names(path, other) || nearness(path, other) > near && holds_its(other))
+    };
+    if others.iter().any(is_of) {
+        return false;
+    }
+    hostfs::is_layer(image) && of_archive() || holds_its(image)
+}
+
+/// How much the place of `image` is like that of the image which the delta
+/// file `path` was made over: how many names at the end of the two paths
+/// are the same. `E:\Game\Disk 2\S.IMG` is `D:\Game\Disk 2\S.IMG` moved,
+/// more than `E:\Game\Disk 1\S.IMG` is.
+fn nearness(path: &Path, image: &Path) -> usize {
+    let Some(named) = base_named_in(path) else {
+        return 0;
+    };
+    let ends = named.components().rev().zip(image.components().rev());
+    ends.take_while(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+        .count()
+}
+
+/// Whether `a`, which a delta file can name, is `b`. The file can have come
+/// with a game, and only looking for what it names on another computer
+/// would sign in there.
+fn same_file(a: &Path, b: &Path) -> bool {
+    let real = |path: &Path| hostfs::canonicalize(path).ok();
+    a == b || !hostfs::is_other_share(a, b) && real(a).zip(real(b)).is_some_and(|(a, b)| a == b)
+}
+
+/// Before each image had a delta file of its own, one's was set aside
+/// (`Delta::open`) as another with its file name went in. `to`, which isn't
+/// there yet, is the place of `image`: put there what was set aside of it
+/// last, if it still fits. Only where the files beside `plain` are of
+/// several images: otherwise it was set aside for another reason. `may`
+/// says whether a file can be used.
+pub fn bring_back(image: &Path, plain: &Path, to: &Path, may: impl Fn(&Path) -> bool) {
+    let prefix = lower_name(plain);
+    let entries = plain.parent().and_then(|dir| hostfs::read_dir(dir).ok()).unwrap_or_default();
+    let mut files: Vec<PathBuf> = entries
+        .into_iter()
+        .map(|entry| entry.path)
+        .filter(|path| {
+            let name = lower_name(path);
+            name.strip_prefix(&prefix).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with(".stale-") && !rest.ends_with(OLDER)
+            })
+        })
+        .filter(|path| !leads_to_other_share(path) && may(path))
+        .collect();
+    let of_another = |path: &PathBuf| {
+        base_named_in(path).is_some_and(|named| {
+            !hostfs::is_layer(&named)
+                && !hostfs::is_other_share(&named, image)
+                && hostfs::is_file(&named)
+                && !same_file(&named, image)
+        })
+    };
+    if !files.iter().any(of_another) {
+        return;
+    }
+    // By the time in the name, the latest first.
+    files.sort();
+    let mut its = files.into_iter().rev().filter(|path| {
+        path != plain && names(path, image) && Delta::open_as_is(image, path, true).is_ok()
+    });
+    let Some(found) = its.next() else { return };
+    let shown = crate::mount::display_host_path;
+    if let Err(e) = hostfs::rename(&found, to) {
+        note(format!("{} can't be renamed to {}: {}", shown(&found), shown(to), e));
+        return;
+    }
+    note(format!(
+        "The changes of {} that were set aside as {} are back, in {}",
+        shown(image),
+        shown(&found),
+        shown(to)
+    ));
+    // Those before it stay aside, also once somebody deletes this one to
+    // start the disk again.
+    for path in its {
+        let _ = hostfs::rename(&path, with_suffix(&path, OLDER));
+    }
+}
+
+/// The end of the name of a file that `bring_back` leaves aside for good.
+const OLDER: &str = ".older";
 
 /// Write the changes in the delta file `path` into the image `base` it is
 /// over, and delete the delta file: the image is then the disk as the
@@ -785,6 +980,118 @@ mod tests {
         assert_eq!(std::fs::read(&base).unwrap(), before, "the image is as it was");
     }
 
+    /// Each image has the delta file that names it, or that fits it alone,
+    /// and one that has none takes no other's: neither that of a twin with
+    /// the same contents nor one that another drive is about to make.
+    #[test]
+    fn images_of_one_name_have_places_of_their_own() {
+        let dir = scratch("places");
+        let images = ["one", "two"].map(|folder| {
+            let folder = dir.join(folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            let path = folder.join("GAME.IMG");
+            std::fs::write(&path, vec![0u8; 2 * BLOCK]).unwrap();
+            touch(&path, 1_000_000);
+            path
+        });
+        let plain = dir.join("GAME.IMG.rdelta");
+        let second = dir.join("GAME.IMG.2.rdelta");
+        let others = |written: &[&PathBuf]| Others {
+            images: images.to_vec(),
+            written: written
+                .iter()
+                .map(|path| (images[0].clone(), path.to_path_buf()))
+                .collect(),
+        };
+        assert_eq!(place(&images[1], &plain, &others(&[])), plain);
+        assert_eq!(place(&images[1], &plain, &others(&[&plain])), second);
+        assert_eq!(place(&images[0], &plain, &others(&[&plain])), plain, "its own");
+        Delta::open(&images[0], &plain, false).unwrap().write_at(0, &[1; 512]).unwrap();
+        for _ in 0..2 {
+            assert_eq!(place(&images[0], &plain, &others(&[])), plain);
+            assert_eq!(place(&images[1], &plain, &others(&[])), second);
+            // The second time with a file there.
+            Delta::open(&images[1], &second, false).unwrap().write_at(0, &[2; 512]).unwrap();
+        }
+        // The first one's is gone: the other keeps its own.
+        std::fs::remove_file(&plain).unwrap();
+        assert_eq!(place(&images[1], &plain, &others(&[])), second);
+        assert_eq!(place(&images[0], &plain, &others(&[])), plain);
+        // A moved image is known by what it holds.
+        let moved = dir.join("GAME.IMG");
+        std::fs::rename(&images[1], &moved).unwrap();
+        assert_eq!(place(&moved, &plain, &Others::default()), second);
+        // One that changed keeps its place, where `open` sets the file aside.
+        std::fs::write(&moved, vec![7u8; 2 * BLOCK]).unwrap();
+        std::fs::write(&images[0], vec![7u8; 2 * BLOCK]).unwrap();
+        Delta::open(&images[0], &plain, false).unwrap().write_at(0, &[1; 512]).unwrap();
+        std::fs::write(&images[0], vec![9u8; 2 * BLOCK]).unwrap();
+        assert_eq!(place(&images[0], &plain, &Others::default()), plain);
+    }
+
+    /// Two disks with the same contents, such as blank ones for saves,
+    /// whose folder moved (a USB disk with another drive letter): each has
+    /// the changes that were made over the one in its place.
+    #[test]
+    fn moved_twins_keep_their_own_changes() {
+        let dir = scratch("moved_twins");
+        let images =
+            |root: &str| ["Disk 1", "Disk 2"].map(|n| dir.join(root).join(n).join("S.IMG"));
+        for image in images("old") {
+            std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+            std::fs::write(&image, vec![0u8; 2 * BLOCK]).unwrap();
+            touch(&image, 1_000_000);
+        }
+        let plain = dir.join("S.IMG.rdelta");
+        let second = dir.join("S.IMG.2.rdelta");
+        for (image, delta) in images("old").iter().zip([&plain, &second]) {
+            Delta::open(image, delta, false)
+                .unwrap()
+                .write_at(0, &[1; 512])
+                .unwrap();
+        }
+        std::fs::rename(dir.join("old"), dir.join("new")).unwrap();
+        let moved = images("new");
+        let others = Others {
+            images: moved.to_vec(),
+            written: Vec::new(),
+        };
+        assert_eq!(place(&moved[1], &plain, &others), second);
+        assert_eq!(place(&moved[0], &plain, &others), plain);
+        // Alone, as the player mounts one of them.
+        assert_eq!(place(&moved[1], &plain, &Others::default()), second);
+        // One that has no changes yet doesn't get the other's.
+        std::fs::remove_file(&second).unwrap();
+        assert_eq!(place(&moved[1], &plain, &others), second);
+        assert_eq!(place(&moved[0], &plain, &others), plain);
+    }
+
+    /// A delta file can come with a game, and name an image on another
+    /// computer: only a look at that would sign in there.
+    #[cfg(windows)]
+    #[test]
+    fn a_delta_file_leads_to_no_other_computer() {
+        let dir = scratch("share");
+        let base = image(&dir, 2 * BLOCK);
+        let plain = dir.join("base.img.rdelta");
+        Delta::open(&base, &plain, false)
+            .unwrap()
+            .write_at(0, &[1; 512])
+            .unwrap();
+        let file = std::fs::read(&plain).unwrap();
+        for share in [r"\\127.0.0.1\none\base.img", r"\\.\UNC\127.0.0.1\none\base.img"] {
+            let mut file = file.clone();
+            file[BASE_PATH..BASE_PATH + 2].copy_from_slice(&(share.len() as u16).to_le_bytes());
+            file[BASE_PATH + 2..BASE_PATH + 2 + share.len()].copy_from_slice(share.as_bytes());
+            std::fs::write(&plain, file).unwrap();
+            let calls = hostfs::SHARE_CALLS.get();
+            // It fits the image all the same, as after a move.
+            assert_eq!(place(&base, &plain, &Others::default()), plain);
+            bring_back(&base, &plain, &dir.join("base.img.2.rdelta"), |_| true);
+            assert_eq!(hostfs::SHARE_CALLS.get(), calls, "{share}");
+        }
+    }
+
     #[test]
     fn a_delta_over_another_image_is_set_aside() {
         let dir = scratch("other");
@@ -945,7 +1252,12 @@ mod tests {
         delta.write_at(512, &[0xBB; 512]).unwrap();
         delta.write_at(3 * BLOCK as u64, &[0xCC; 512]).unwrap();
 
+        // A link at the name of the unfinished copy goes, unfollowed.
+        std::fs::write(dir.join("other"), "mine").unwrap();
+        let unfinished = with_suffix(&path, ".partial");
+        hostfs::tests::link_file(&dir.join("other"), &unfinished);
         delta.restore(&snapshot).unwrap();
+        assert_eq!(std::fs::read(dir.join("other")).unwrap(), b"mine");
         assert_eq!(read(&delta, 512, 512), vec![0xAA; 512]);
         assert_eq!(
             read(&delta, 3 * BLOCK as u64, 512),

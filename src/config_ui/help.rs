@@ -397,7 +397,7 @@ impl Item {
             SaveShellHistory => "save-shell-history",
             PortableMode => "portable-mode",
             VersionCheck => "version-check",
-            AlmanacAuto => "almanac-auto",
+            Almanac => "almanac-setting",
             GameFixes => "game-fixes",
             KnownGoodNotice => "known-good-notice",
             AlmanacFetch | AlmanacReport => "almanac",
@@ -500,7 +500,7 @@ impl Pick {
     /// The help topic on what the file browser picks.
     pub(super) fn help(self) -> &'static str {
         match self {
-            Pick::MountPath => "mount",
+            Pick::MountPath | Pick::Disc => "mount",
             Pick::SoundFont => "soundfont",
             Pick::VrScene => "vr-scene",
             Pick::Mt32Roms => "mt32-roms",
@@ -509,6 +509,7 @@ impl Pick {
             Pick::Sc55Roms => "sc55-roms",
             Pick::ImportGame => "import",
             Pick::DiscFolder => "disc-game",
+            Pick::InstallerFile | Pick::InstallFolder => "installer-game",
             Pick::ImagePath => "new-image",
             Pick::AchievementsArchive => "achievements-archive",
             Pick::Manual => "manuals",

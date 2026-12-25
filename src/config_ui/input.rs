@@ -42,6 +42,9 @@ impl ConfigUi {
         if self.outside_box.is_some() {
             return self.outside_box_key(key, host);
         }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_key(key, host);
+        }
         if key == UiKey::Overlay {
             self.overlay_key();
         } else if key == UiKey::Help {
@@ -56,6 +59,8 @@ impl ConfigUi {
             self.chooser_key(key, host);
         } else if self.browser.is_some() {
             self.browser_key(key, host);
+        } else if self.insert_disc.is_some() {
+            self.insert_disc_key(key, host);
         } else if self.manual.is_some() {
             self.manual_key(key, host);
         } else if self.dialog.is_some() {
@@ -78,6 +83,8 @@ impl ConfigUi {
             self.almanac_key(key, host);
         } else if self.disc_game.is_some() {
             self.disc_game_key(key, host);
+        } else if self.installer_game.is_some() {
+            self.installer_game_key(key, host);
         } else if self.cheats.edit.is_some() {
             self.cheats_edit_key(key, host);
         } else if self.achievements.edit.is_some() {
@@ -137,6 +144,9 @@ impl ConfigUi {
         if self.outside_box.is_some() {
             return self.outside_box_clicked(target, host);
         }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_clicked(target, host);
+        }
         // The offer to add what a setup installed takes its keys only: a
         // tab clicked under it would change the page its Enter selects
         // the new profile on.
@@ -148,6 +158,10 @@ impl ConfigUi {
         }
         if self.chooser.is_some() {
             self.chooser_clicked(target, host);
+            return;
+        }
+        if self.insert_disc.is_some() && self.browser.is_none() {
+            self.insert_disc_clicked(target, host);
             return;
         }
         // The list of manuals' rows.
@@ -173,6 +187,7 @@ impl ConfigUi {
                     && self.phonebook.is_none()
                     && self.almanac.is_none()
                     && self.disc_game.is_none()
+                    && self.installer_game.is_none()
                     && !self.hotkeys_page.busy()
                 {
                     self.edit = None;
@@ -247,6 +262,7 @@ impl ConfigUi {
             Target::PhoneRow(_) => self.phone_clicked(target, host),
             Target::AlmanacRow(_) => self.almanac_clicked(target, host),
             Target::DiscRow(row) => self.disc_game_clicked(row, host),
+            Target::InstallerField(field) => self.installer_field_clicked(field, host),
             Target::PopupRow(i) => {
                 if let Some(popup) = &mut self.popup {
                     popup.selected = i;

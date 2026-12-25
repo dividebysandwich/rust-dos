@@ -903,6 +903,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
         && s.caps[0] & DDSCAPS_FLIP != 0
         && s.memory == MEM_VIDEO
         && display::screen_mode(cpu).is_some()
+        && !display::glide_picture(cpu)
     {
         display::show(cpu, 0);
     }
@@ -917,6 +918,9 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
         if held != 0 {
             super::release(cpu, held);
         }
+    }
+    if s.is_primary() && s.palette != 0 && !s.lost.get() {
+        palette::unshow(cpu, id);
     }
     for p in &s.private {
         if p.flags & DDSPD_IUNKNOWNPOINTER != 0 && p.data.len() == 4 {
@@ -3137,8 +3141,10 @@ pub fn set_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(s) = surface(cpu, id) {
         s.palette = pal;
     }
-    if pal != 0 && s.is_primary() {
+    if s.is_primary() && pal != 0 {
         palette::show(cpu, pal);
+    } else if s.is_primary() && s.palette != 0 {
+        palette::unshow(cpu, id);
     }
     Some(DD_OK)
 }

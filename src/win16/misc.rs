@@ -233,8 +233,8 @@ pub static MMSYSTEM: Def = Def {
         win32("waveOutRestart", 410, "w", MM, "waveOutRestart", b'w'),
         rust("waveOutReset", 411, "w", wave_out_reset),
         rust("waveOutGetPosition", 412, "wpw", wave_out_get_position),
-        win32("waveOutGetVolume", 415, "wp", MM, "waveOutGetVolume", b'w'),
-        win32("waveOutSetVolume", 416, "wl", MM, "waveOutSetVolume", b'w'),
+        rust("waveOutGetVolume", 415, "wp", wave_out_get_volume),
+        rust("waveOutSetVolume", 416, "wl", wave_out_set_volume),
         win32("waveOutBreakLoop", 419, "w", MM, "waveOutBreakLoop", b'w'),
         rust("timeGetSystemTime", 601, "pw", time_get_system_time),
         rust("timeSetEvent", 602, "wwSlw", time_set_event),
@@ -318,7 +318,7 @@ pub static MMSYSTEM: Def = Def {
         ),
         // waveIn: there is no input device, as WINMM has it.
         win32("waveInGetNumDevs", 501, "", MM, "waveInGetNumDevs", b'w'),
-        rust("waveInGetDevCaps", 502, "wpw", wwave::wave_in_bad_device),
+        rust("waveInGetDevCaps", 502, "wpw", wave_in_get_dev_caps),
         win32(
             "waveInGetErrorText",
             503,
@@ -404,6 +404,23 @@ pub static MMSYSTEM: Def = Def {
         rust("mciDriverYield", 710, "w", mcidrv::mci_driver_yield),
         rust("mciDriverNotify", 711, "www", mcidrv::mci_driver_notify),
         rust("DrvDefDriverProc", 1104, "lwwll", def_driver_proc),
+        // Visual Basic programs declare it: Dare to Dream plays its music
+        // with it.
+        win32("mciExecute", 712, "p", MM, "mciExecute", b'w'),
+        // For QuickTime for Windows' MCI driver, MCIQTW.DRV: Critical Path.
+        rust("DriverCallback", 31, "lwwwlll", driver_callback),
+        rust(
+            "mciLoadCommandResource",
+            705,
+            "wrw",
+            mci_load_command_resource,
+        ),
+        rust(
+            "mciFreeCommandResource",
+            713,
+            "w",
+            mci_free_command_resource,
+        ),
     ],
     library: true,
 };
@@ -592,6 +609,7 @@ const P_MIDI_OPEN: u32 = P_MISC + 14;
 const P_MIDI_CAPS: u32 = P_MISC + 15;
 const P_HEADER: u32 = P_MISC + 16;
 const P_HEADER_CALLS: u32 = P_MISC + 17;
+const P_DEVICE: u32 = P_MISC + 18;
 
 /// The size of Windows 3.1's MMTIME: wType and a union of 6 bytes, its
 /// SMPTE time being hour, minute, second, frame, fps and a pad byte
@@ -603,6 +621,18 @@ const TIME_SMPTE: u32 = 8;
 /// timeGetDevCaps.
 const MMSYSERR_INVALPARAM: u32 = 11;
 const TIMERR_NOCANDO: u32 = 97;
+
+/// What a caps or volume function gives a 16-bit program for WINMM's
+/// `value`: a number that names no device is a bad id, a closed handle too,
+/// where WINMM calls that a bad handle ("closed wave=2" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
+fn device_result(value: u32) -> u32 {
+    if value == MMSYSERR_INVALHANDLE {
+        MMSYSERR_BADDEVICEID
+    } else {
+        value
+    }
+}
 
 /// A 32-bit function returned `value`: what 16-bit code gets, None
 /// when 16-bit code is called before the function returns (`ctx`).
@@ -636,7 +666,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             if value == 0 {
                 wave_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_WAVE_OPEN | P_MIDI_OPEN => {
             if value == 0 && d(2) != 0 {
@@ -668,19 +698,20 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 let v = r32(cpu, d(1));
                 super::write_32(cpu, d(2), v);
             }
-            Some(value)
+            Some(device_result(value))
         }
+        P_DEVICE => Some(device_result(value)),
         P_AUX_CAPS => {
             if value == 0 {
                 aux_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_MIDI_CAPS => {
             if value == 0 {
                 midi_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_UNPREPARE => {
             if value == 0 || d(2) != 0 {
@@ -1575,27 +1606,31 @@ fn aux_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 48);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "auxGetDevCapsA",
-        &[device32(args[0]), out, 48],
+        &[device32(args[0]), caps, 48],
         vec![P_AUX_CAPS, caps, args[1], args[2]],
     )
 }
 
 fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "auxGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1606,7 +1641,7 @@ fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "auxSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -1621,18 +1656,57 @@ fn wave_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
     super::poke(cpu, caps16, &b);
 }
 
-/// waveOutGetDevCaps(device, caps, size): a null `caps` goes to WINMM as
-/// null, which refuses it once it has checked the device.
+/// waveOutGetDevCaps(device, caps, size). This and the functions below that
+/// give a device's caps or volume refuse a null pointer before they look at
+/// the device, as on Windows 98 SE ("no place for the answer" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
 fn wave_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "waveOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_WAVE_CAPS, caps, args[1], args[2]],
+    )
+}
+
+/// waveInGetDevCaps(device, caps, size): there is no input device.
+fn wave_in_get_dev_caps(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if args[1] == 0 {
+        MMSYSERR_INVALPARAM
+    } else {
+        MMSYSERR_BADDEVICEID
+    })
+}
+
+/// waveOutGetVolume(device or handle, volume): the DWORD WINMM gives.
+fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    let volume = thunk::scratch32(cpu, 4);
+    go_at(
+        cpu,
+        volume,
+        MM,
+        "waveOutGetVolume",
+        &[device32(args[0]), volume],
+        vec![P_DWORD, volume, args[1]],
+    )
+}
+
+fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(
+        cpu,
+        MM,
+        "waveOutSetVolume",
+        &[device32(args[0]), args[1]],
+        vec![P_DEVICE],
     )
 }
 
@@ -1695,17 +1769,18 @@ fn midi_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 /// midiOutGetDevCaps(device, caps, size): WINMM's synthesizer or its
-/// MIDI mapper (FFFFh). A null `caps` goes to WINMM as null, which
-/// refuses it once it has checked the device.
+/// MIDI mapper (FFFFh).
 fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "midiOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_MIDI_CAPS, caps, args[1], args[2]],
     )
 }
@@ -1785,14 +1860,16 @@ fn midi_out_long_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// midiOutGetVolume(device or handle, volume): the DWORD WINMM gives.
 fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "midiOutGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1803,7 +1880,7 @@ fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "midiOutSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -2036,6 +2113,106 @@ fn return_after_calls(cpu: &mut Cpu, value: u32, ctx: &Context) -> Option<u32> {
     }
 }
 
+/// DriverCallback(callback, flags, device, message, user, p1, p2): a
+/// driver's call to the program that uses it. A function is called before
+/// this returns; a window or a task is posted the message, with the device
+/// in wParam and `p1` in lParam. AX and DX stay the caller's whatever
+/// became of it, as on Windows 98 SE (fixtures/probe-win16-mcitable).
+fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const DCB_WINDOW: u32 = 1;
+    const DCB_TASK: u32 = 2;
+    const DCB_FUNCTION: u32 = 3;
+    /// The kind of callback; DCB_NOSWITCH (8), which keeps the stack the
+    /// driver is on, is no part of it.
+    const DCB_TYPEMASK: u32 = 7;
+
+    let &[callback, flags, device, msg, user, p1, p2] = args else {
+        unreachable!()
+    };
+    let kept = (cpu.dx() as u32) << 16 | cpu.ax() as u32;
+    match flags & DCB_TYPEMASK {
+        DCB_WINDOW if callback & 0xFFFF != 0 => {
+            let hwnd = callback & 0xFFFF;
+            let ((msg, wp, lp), _) = super::message::posted32(cpu, &[hwnd, msg, device, p1]);
+            crate::win32::user32::message::post_message(cpu, &[hwnd, msg, wp, lp]);
+        }
+        DCB_TASK => {
+            // Without a task the message goes to the running one.
+            let win16 = &cpu.bus.win32.win16;
+            let task = match callback as u16 {
+                0 => super::current_task(cpu),
+                task => super::live_task(win16, task),
+            };
+            if let Some(tid) = task.map(|t| win16.tasks[t].tid) {
+                let ((msg, wp, lp), _) = super::message::posted32(cpu, &[0, msg, device, p1]);
+                crate::win32::user32::message::post_thread_message(cpu, &[tid, msg, wp, lp]);
+            }
+        }
+        DCB_FUNCTION if callback != 0 => {
+            let resume = Context::of(cpu);
+            let long = |v: u32| [(v >> 16) as u16, v as u16];
+            let mut words = vec![device as u16, msg as u16];
+            for v in [user, p1, p2] {
+                words.extend(long(v));
+            }
+            thunk::call16(
+                cpu,
+                callback,
+                &words,
+                0,
+                resume,
+                thunk::THEN_KEEP,
+                Vec::new(),
+            );
+            return None;
+        }
+        _ => {}
+    }
+    Some(kept)
+}
+
+/// mciLoadCommandResource(instance, name, type): the number of a driver's
+/// table of commands, the lowest from 1 that is free, or -1 without the
+/// resource (fixtures/probe-win16-mcitable).
+///
+/// rust-dos's mciSendString doesn't look in the tables, so a driver's own
+/// words are unknown there. The probe doesn't ask what Windows' does.
+fn mci_load_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const NONE: u32 = 0xFFFF;
+    const RT_RCDATA: u16 = 10;
+
+    let name = super::resource::res_id(cpu, args[1]);
+    let kind = rust_dos_ne::ResId::Int(RT_RCDATA);
+    if super::resource::find(cpu, args[0] as u16, &name, &kind) == 0 {
+        cpu.bus.log_string(&format!(
+            "[W16] mciLoadCommandResource: no table {name:?} in {:04X}",
+            args[0]
+        ));
+        return Some(NONE);
+    }
+    let tables = &mut *cpu.bus.win32.win16.mci_tables;
+    let free = tables.iter().position(|used| !used);
+    let at = free.unwrap_or_else(|| {
+        tables.push(false);
+        tables.len() - 1
+    });
+    tables[at] = true;
+    Some(at as u32 + 1)
+}
+
+/// mciFreeCommandResource(table): TRUE for a number that was given out,
+/// free or not (fixtures/probe-win16-mcitable).
+fn mci_free_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let tables = &mut *cpu.bus.win32.win16.mci_tables;
+    let table = (args[0] as usize)
+        .checked_sub(1)
+        .and_then(|at| tables.get_mut(at));
+    Some(table.map_or(0, |used| {
+        *used = false;
+        1
+    }))
+}
+
 /// A task ended: its multimedia timers and the calls queued for it go.
 pub fn task_ended(cpu: &mut Cpu, tid: u32) {
     crate::win32::winmm::timer::task_ended16(cpu, tid);
@@ -2068,6 +2245,10 @@ pub struct Mmsystem {
 /// forgotten on loading: WINMM then tells the program about them by
 /// their linear addresses.
 const MMSYSTEM_SAVED: u16 = 74;
+
+/// The W32 version whose saves have the numbers of the MCI drivers'
+/// command tables (`State::mci_tables`).
+pub const MCI_TABLES_SAVED: u16 = 246;
 
 impl crate::savestate::State for Mmsystem {
     fn save(&self, w: &mut crate::savestate::Writer) {
@@ -2276,6 +2457,7 @@ const MMIO_DEFAULTBUFFER: u32 = 8192;
 const MMIOERR_CANNOTOPEN: u32 = 259;
 const MMIOERR_OUTOFMEMORY: u32 = 258;
 const MMSYSERR_INVALHANDLE: u32 = 5;
+const MMSYSERR_BADDEVICEID: u32 = 2;
 
 /// A block of the global heap of `size` bytes for a file's buffer: its
 /// 16:16 and flat addresses and its handle.

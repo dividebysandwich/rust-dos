@@ -113,6 +113,8 @@ others come from, so a game's configuration can't set them:
 * `print_command` and `open_with` of [`[printer]`](#printer) and `mt32lib`
   of [`[sound]`](#sound), which start a program of your computer or load a
   library;
+* `guest_mounts` of [`[emulator]`](#emulator), which lets batch files and
+  programs mount any folder;
 * `hostaccess` of [`[network]`](#network), and the numbers of
   [`[phonebook]`](#phonebook) that may call this computer.
 
@@ -127,19 +129,18 @@ A game's folder or archive can have a configuration of its own. A
 `rust-dos.conf` found in the working directory, a [game
 package](GAME-PACKAGES.md) and an imported game can use only what is in
 their own folder or archive: the drives and `-overlay` folders of
-`[drives]`, and settings such as `docpath` and `soundfont`. The systems in
-your `os` folder are allowed by name, but not with `-inplace`. One that is
-a folder or a floppy image has to be mounted with `-ro` or `-overlay`,
-unless the game's changes are kept apart (`overlay=true`). `launcher=` in
-`[game]`, which reads another configuration, isn't used. A `.dosz` can go
-over another `.dosz` beside it; for an archive with another ending,
-Rust-DOS asks.
+`[drives]`, the images of a `BOOT` line in `[autoexec]`, and settings such
+as `docpath` and `soundfont`. The systems in your `os` folder are allowed by
+name, but not with `-inplace`. One that is a folder or a floppy image has to
+be mounted with `-ro` or `-overlay`, unless the game's changes are kept
+apart (`overlay=true`). `launcher=` in `[game]`, which reads another
+configuration, isn't used. A `.dosz` can go over another `.dosz` beside it;
+for an archive with another ending, Rust-DOS asks.
 
-Only what the configuration names itself is checked. A `MOUNT` command in
-its `[autoexec]` or in a batch file of the game mounts any folder without
-a question, and a link in a mounted folder leads to where it points. The
-`MOUNT` lines of a DOSBox configuration become drives as it is imported,
-so they are checked. The game profiles in a `games` folder beside a
+`MOUNT` in its `[autoexec]` or in a batch file of the game follows the
+rules in [What programs can mount](#what-programs-can-mount). The `MOUNT`
+lines of a DOSBox configuration become drives as it is imported, so they
+are checked here. The game profiles in a `games` folder beside a
 `rust-dos.conf` in the working directory keep to that directory as the
 file does. A game that you import there, or whose drives you allow, uses
 them until you close Rust-DOS; with `--config rust-dos.conf` they are
@@ -150,6 +151,16 @@ directory, and are there again when you start in the same one. If saves
 from an earlier version lie beside the file, a message says how to use
 them.
 
+A game can write to its own disk images and to the sheets of its CD
+images. If one of them starts to use a file in another folder after you
+imported the game (an image that takes its data from there, or a sheet
+through a link), Rust-DOS names the file and asks before the game starts.
+So it does if a `BOOT` line names a file of your computer that you weren't
+asked about. If you say no, the game doesn't start. A yes is kept in the
+game's profile (`parents=` in `[game]`, with `|` between several), and you
+are asked again only about other files. With `--hidden` nobody can answer,
+and the game doesn't start.
+
 A message over the picture and the log name each line that isn't used. If
 you trust the file, allow it:
 
@@ -159,10 +170,12 @@ you trust the file, allow it:
 * For a game's drives, answer the question that Rust-DOS asks as you
   import the game or drop it onto the window. It lists each drive with its
   full folder and whether the game may change files there. Leaving them
-  out is the default. A game whose C: was left out asks again when you
-  start it.
+  out is the default. A game that can't start without what was left out,
+  its C: or the disk that its `BOOT` line starts, asks again at each start.
 * On the command line, `--import PATH` with `--hidden` lists the drives
-  and leaves them out; `--allow-outside-drives` allows them.
+  and leaves them out; `--allow-outside-drives` allows them. A game given
+  as `PATH` alone with `--hidden` starts without them too, unless its C:
+  or the disk it boots is among them.
 * In a game's profile (`games/<name>.conf`), a line that was left out
   starts with `#outside `. Take that away to use the line.
 
@@ -187,6 +200,70 @@ installed games, the save states, the downloaded phone book and the
 prompt's history. The folder `states` beside a configuration file in
 use is Rust-DOS's, and so is `folders` beside your own: a game that is on
 a drive with them can't make or change files there.
+
+### What programs can mount
+
+You can mount any folder and disk image of your computer: in `[drives]`
+and `[autoexec]` of your own configuration, in the settings window, and at
+the prompt until the first program runs. A program can type and write
+batch files as you do. So these mount only what is in the folders and
+images that you mounted since Rust-DOS started, or that you allowed for
+the game:
+
+* batch files, `C:\AUTOEXEC.BAT` among them;
+* the commands of a game's profile, and the `[autoexec]` of a
+  `rust-dos.conf` found in the working directory;
+* what is typed at the prompt once a program has run, or a save state of
+  an earlier start was loaded.
+
+While a game from the Games page or from its package runs, only the
+drives mounted for it count: the folder that was C: before isn't open to
+it. When it ends, your own drives count again. A save state or a rewind
+brings back what the machine could mount when it was saved. If Rust-DOS
+was started again since, only the drives of the state count.
+
+If your own `C:\AUTOEXEC.BAT` mounts folders outside C:, put them in your
+configuration instead. The message that names the folder also gives the
+line for `[drives]` and the file it goes in.
+
+This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
+read-only stays so, however it is mounted again. With your whole C: as
+the emulated C:, all of it can be mounted.
+
+A disc that you put in with [Ctrl+F4](#changing-discs) or drop on the
+window counts as mounted by you, also in a drive that a batch file
+mounted. One that Ctrl+F4 found brings along the files in its folder. If
+it needs one elsewhere (its track is a link, or it holds the changes to
+another disk), mount it in the settings window, under **Drives**.
+
+Where a game's changes are kept in its saves, so are those to a folder
+or an image of it that its batch file mounts by its path on your
+computer: in `mounts` there. Without such a place, a mount of a folder
+whose changes you keep apart with `-overlay` is read-only, and says so.
+
+The systems in your `os` folder are found by name. A game's changes to an
+image go to a file beside it, and those to a system that is a folder to
+the game's saves. After a program has run, `COMMIT` doesn't write
+changes into these images, since your other games use them too, nor into
+an image that you mounted with `-ro` or `-overlay`, or whose changes are
+in the game's saves: start Rust-DOS again and type `COMMIT` first.
+
+To use another folder while a program or batch file has the prompt, open
+the settings window with **Ctrl+F12** and choose **Drives**, then **+
+Mount a drive**. Or put `guest_mounts=anywhere` in `[emulator]` of your
+own configuration: it lifts these rules and the one for links below.
+
+A symbolic link or a junction in a mounted folder is followed only if it
+leads to a folder that you mounted too, and not from a folder that
+programs can write to one you mounted read-only. Programs don't see the
+others, and the log names each. The first time that one is asked for by its
+name, a message over the picture gives the line for `[drives]` that mounts
+the folder it leads to.
+
+`CONFIG -SET` in a batch file can't change settings that name files or
+folders of your computer, send printed pages to its printer, or switch
+the NE2000 network card on. It says so, and the batch file goes on. Set
+`ne2000=true` yourself for a game that needs the card.
 
 ## Portable mode
 
@@ -1068,7 +1145,7 @@ cap. `/api/status` has the cap in force as `video.fps_cap` (`"auto"`,
 a rate, or null for off), for a script to check before it quotes a
 frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
-the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
+the machine's settings (`almanac`), to `auto`, a rate or `off`.
 
 ### Pixel art upscalers
 
@@ -2882,24 +2959,73 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
+* `almanac` (*Almanac lookups* on the settings window's Emulator page)
+  looks a game up in almanac.rust-dos.com as it starts, by its program
+  file's name, size and checksums, which is all that is sent. If the
+  almanac has settings for it that differ from yours, Rust-DOS asks whether
+  to use them. For a game with a [game profile](#game-profiles) they go
+  into the profile. A program started from the prompt plays with them, and
+  your own come back once it has ended; the next time it gets them without
+  asking. A moderator's blessed settings win over the ones most reports
+  chose. Only the machine's settings (CPU, memory, sound cards and the
+  like), the [frame rate cap](#frame-rate-cap) and what draws the 3D cards
+  (OpenGL or software) come from it, never drives, commands or paths. The
+  values:
+  * `ask` (the default) asks before the settings are used.
+  * `apply` uses them for programs from the prompt without asking, which
+    counts as your yes if you choose `ask` later. Games with a profile keep
+    theirs.
+  * `off` (the default in a Linux distribution's package) sends nothing.
+    *Turn off Almanac lookups* in the question sets it. *Fetch settings
+    from Almanac* in the settings window still works.
+  * `never` is `off` for a copy shipped with a game, and also takes the
+    setting out of the settings window. See [Shipping Rust-DOS with a
+    game](#shipping-rust-dos-with-a-game).
+
+  The game waits three seconds at most for the answer, and Esc or a click
+  ends the wait: the game isn't looked up again in that run then. Without
+  an answer it starts with your settings, only the log says so, and nothing
+  more is asked in that run. What was answered is kept, so a game is looked
+  up again only when one of the settings that the almanac gave has changed,
+  or a week after the almanac didn't know it. A game with [known-good
+  settings](#known-good-settings) that it still has isn't looked up, nor is
+  a program from the prompt while your configuration file has its own. A
+  game whose profile has no `[launch]` section is looked up from its second
+  start on, by the program it ran last. One whose profile only runs its
+  installer so far isn't looked up. Of a packaged game's ways to start, only
+  the default one is looked up, and none if the package's `rust-dos.conf`
+  has `almanac=off` or the older `almanac_auto=false`.
+
+  Answers are kept in the `[almanac]` section of the game's profile, and for
+  programs from the prompt in the file `almanac-answers` in your
+  configuration folder, with a section for each program's MD5. To be asked
+  again, delete the section.
+
+  Saving the settings while a program plays with the almanac's writes your
+  own, with what you changed since it started. To keep the almanac's, pick
+  the game in *Fetch settings from Almanac*, then save. While the settings
+  window is open, what waits for the almanac starts once it closes.
+  Deterministic mode, `--hidden`, `--input-script`, `--record-input` and the
+  debug server never ask. A game's profile can turn the lookup off for the
+  game, but not on.
+
+  `almanac` replaces `almanac_auto`. `almanac_auto=true` works as
+  `almanac=apply`, and the next save writes it so. `almanac_auto=false` has
+  no effect any more, since the settings window wrote it into every file it
+  saved: to turn the lookup off, set `almanac=off`. Only in a package's own
+  configuration does it still turn the lookup off.
+
+  This and `version_check` are what Rust-DOS itself asks for on the
+  internet as it or a game starts. Besides them, a RetroAchievements login
+  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a
+  network that your configuration names is joined.
+* `guest_mounts` says what batch files and programs can mount: `inside`
+  (the default), only what is in the folders you mounted, or `anywhere`.
+  It is read from your own file only. See [What programs can
+  mount](#what-programs-can-mount).
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
-* `almanac_auto` asks almanac.rust-dos.com for the settings players found
-  best for a program started from the prompt, by its file's name, size and
-  checksums, and starts it with them; your own settings come back once it
-  has ended. Saving the settings meanwhile leaves the almanac's out: it
-  writes your own, with what you changed since the program started, and
-  you have those changes after the program too. To keep the almanac's
-  settings, pick the game in *Fetch settings from Almanac* on the settings
-  window's Emulator page, then save. A moderator's blessed settings win
-  over the ones most reports chose. The program waits ten seconds at most
-  for the answer, and Esc ends the wait; while the settings window is open,
-  the answer waits until it closes. Only the machine's settings (CPU,
-  memory, sound cards and the like), the [frame rate cap](#frame-rate-cap)
-  and what draws the 3D cards (OpenGL or software) come from it, never
-  drives, commands or paths. A game launched from its profile and
-  deterministic mode never ask. `true` or `false` (the default).
 
 ### `[sound]`
 
@@ -3250,7 +3376,10 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   260, 280, 2A0, 2C0, 320, 340 or 360), `nicirq` its IRQ (default 10;
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
-  `02:00:5E:12:34:56`. See [Network card](#network-card).
+  `02:00:5E:12:34:56`. A game's own configuration can turn the card on;
+  `hostaccess` keeps your computer out of its reach all the same. A save
+  state doesn't: one of a machine with the card loads only where
+  `ne2000=true` is set, and says so. See [Network card](#network-card).
 * `hostaccess` lets programs in the machine reach this computer itself,
   by the network card and by the modem: `false` (the default) or `true`.
   See [What programs can reach](#what-programs-can-reach). It is read at
@@ -3607,7 +3736,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `record_sound` | Start and stop recording the sound | Ctrl+F6 |
 | `record_video` | Start and stop recording video | Ctrl+F7 |
 | `record_animation` | Start and stop recording a GIF | PrintScreen, with any modifiers |
-| `swap_disk` | Put the next disk in drives with lists of images | Ctrl+F4 |
+| `swap_disk` | Put the next disc or floppy in, or pick one ([more](#changing-discs)) | Ctrl+F4 |
 | `copy_text` | Copy the selected text or the text screen | Ctrl+Shift+C |
 | `paste_text` | Type the clipboard's text | Ctrl+Shift+V |
 | `printer_eject` | Eject the printer's page | Ctrl+Shift+F5 |
@@ -3781,13 +3910,15 @@ Write the paths by the long names the setup shows, spaces included: the
 commands put a path with a space in double quotes, as COMMAND.COM in Windows
 95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
 at the prompt shows them) are accepted too, alone or mixed with long ones in
-one path, and a path without a space makes its commands without quotes. A
-name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
-short name. Keep `[autoexec]` for what has to happen before, such as `SET`
-lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
-that starts in another way (from its CD's menu program, or with a batch file
-that picks its options). A Windows setup run from the CD needs no `SET` line
-there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+one path, and a path without a space makes its commands without quotes,
+unless the program has the name of a built-in command (`EDIT.COM`): the
+quotes then start the program and not the command. A name that holds `+`,
+`,`, `;`, `=`, `[` or `]` has to be written as its short name. Keep
+`[autoexec]` for what has to happen before, such as `SET` lines or a
+`MOUNT`, and write the whole of `[autoexec]` yourself for a game that starts
+in another way (from its CD's menu program, or with a batch file that picks
+its options). A Windows setup run from the CD needs no `SET` line there: it
+gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
 file. A `[launch]` that names no `game`, or a path that isn't a full DOS
@@ -4116,10 +4247,10 @@ the setup as well as the game. The games whose setups are known to run
 are in
 [docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows),
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
-says how an install differs from one on Windows 98. For a game on more
-than one CD, list every image on the drive's `[drives]` line; when the
-setup asks for the next disc, Ctrl+F4 puts it in. `game=` names the
-program in the folder the setup offers, by its long names.
+says how an install differs from one on Windows 98. When the setup of a
+game on more than one CD asks for the next disc, Ctrl+F4 puts it in
+([Changing discs](#changing-discs)). `game=` names the program in the
+folder the setup offers, by its long names.
 
 InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
 When you start it and `_INST32I.EX_` is beside it, the built-in Windows
@@ -4188,6 +4319,29 @@ them back afterwards. An install on a disk image appears only while
 that image is C:. A deterministic run (`--deterministic`) neither opens
 the window after a setup nor remembers the install.
 
+#### Installing from a file
+
+*+ Install a game from an installer file* on the Games page installs a
+game that comes with no CD, from a `.EXE`, `.COM` or `.BAT` file on your
+computer. It asks for the game's name and an empty folder to install
+into, makes the profile and that folder, and runs the installer. Once
+that has ended, it asks which of the programs installed starts the game.
+The profile has:
+
+- the folder to install into as C:, without `overlay=true`, so the game
+  and its saves are in that folder, and **R** on the Games page leaves
+  them there;
+- the installer's folder as D:, with what is written there kept in
+  `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
+  doesn't start when that folder is gone: remove the `D=` line and
+  `[launch]`'s `installer=` before you delete it, and check that the
+  `C=` line names a folder outside it. The window offers one beside it
+  where it can: at the top of a drive or in your home folder, for
+  example, it offers one inside;
+- for a Windows installer, a Voodoo3, a Pentium II with 128 MB and the
+  built-in Windows 98 SE. A DOS game keeps the settings of your
+  configuration.
+
 #### Unpacking the installer
 
 An `[install]` section unpacks the game from its installer's archives
@@ -4216,7 +4370,7 @@ setup's script does. To find out:
 
 1. List the set's file groups, and each file with the groups that hold
    it, with
-   [`rust-dos unpack --list`](#unpacking-installshield-installers).
+   [`rust-dos unpack --list`](#unpacking-installer-archives).
 2. In an installation of the game, find a few files of each group. The
    folder under the install folder they are in is that group's
    `FOLDER`.
@@ -4646,6 +4800,10 @@ don't change.
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
 | `lego-island-read-twice` | LEGO Island 1.0 (the English CD with files of 8 August 1997, on the built-in Windows) | Clicking a saved player's name in the registration book as soon as it has opened, about 5 seconds after the click on the book, can stop the game with a page fault | Patches LEGO1.DLL as it loads so that the thread that reads the films from the CD no longer deletes a read that the rest of the game has already taken from it to delete |
+| `hugo-stream-loop` | Hugo: Wild River (the Finnish CD, Hugo Classic 4, on the built-in Windows) | The game stops with a page fault, often within two minutes of play: a short sound that follows a looping one, such as the cart's in the mine, is read as if it looped, past its end; Windows 98 SE does the same | Patches SFX32DIRX.DLL as it loads so that a sound starts without the loop flag of the sound before it |
+| `mia-skipped-film` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIAREL.EXE | Mission Briefing plays the campaign's film from inside the menu's walk through the mouse events. Esc pressed as the film opens, and again to skip it, frees those events, and the walk goes on with one of them, which can stop the game with a page fault. Windows 98 SE does the same | Patches the program as it loads so that the walk ends when the event it is at has been freed; mouse events from after that wait for the menu's next frame |
+| `mia-skipped-film-sa` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIARELSA.EXE | As `mia-skipped-film` | As `mia-skipped-film` |
+| `mia-skipped-film-sw` | M.I.A.: Missing in Action 1.02 (the official patch), on the built-in Windows, MIARELSW.EXE, the software renderer | As `mia-skipped-film` | As `mia-skipped-film` |
 | `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
 | `icconfig-renderer-name` | Impossible Creatures 1.1 with Patch 3 (GOG's release), the configuration tool ICConfig.exe, on the built-in Windows | Once the renderer has been changed in the game's options, the tool ends with a page fault as it opens: the game then writes the renderer's name in lower case to `local.ini`, the tool looks for its own spelling, doesn't find it and reads past the end of its list. A renderer that the graphics card doesn't have, saved with another card, does the same. Windows 98 SE on an emulated PC with a Voodoo3 shows both | Patches ICConfig.exe as it loads so that it looks the name up without regard to case. For a renderer that isn't there it shows its own default renderer, resolution, colour depth and gamma, as it does without a `local.ini`, and Save writes those; the other settings stay as they were saved |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
@@ -4788,7 +4946,10 @@ If a program looks for `C:\GAME\PLAY.EXE`, make the folder that contains
 `GAME` drive C:. For example, if the file is in `DOS Files\GAME`, start
 Rust-DOS with `rust-dos --dir "DOS Files"`. To keep that choice, put
 `C = "DOS Files"` under `[drives]` in the configuration file. A relative
-path there starts at the folder containing the configuration file.
+path there starts at the folder containing the configuration file. The
+settings window does the same: under **Ctrl+F12 > Drives**, press
+**Enter** on C:, choose the folder and **Mount**, then press **F2** to
+keep it for the next start.
 
 At the DOS prompt, C: already has a folder. To change it as in DOSBox,
 unmount it first. If C: is current, the prompt switches to Z:. Mount the
@@ -4869,9 +5030,9 @@ the prompt:
 
 | Type | Behaves like |
 |---|---|
-| `hdd` or `dir` (default) | A fixed disk. BIOS unit 80h and up. A host folder shows DOS a 1 GB disk of 16 KB clusters with 512 MB to 1 GB free, which drops as files are written; the built-in Windows sees more (see [docs/builtin-windows.md](docs/builtin-windows.md)). |
+| `hdd` or `dir` (default) | A fixed disk. BIOS unit 80h and up. A host folder shows DOS a 1 GB disk of 16 KB clusters with 512 MB to 1 GB free, which drops as files are written; the built-in Windows sees more (see [docs/builtin-windows.md](docs/builtin-windows.md)). A folder with more than 400 folders or 20,000 files in it, such as a whole disk of the host, counts as 64 MB in use, and what programs write to it. The folder is judged when a program first asks for the free space, and stays as it was judged while it is mounted. A save state loaded after a restart of rust-dos has it judged again. |
 | `floppy` or `fdd` | A removable 1.44 MB disk whose free space reflects its files. |
-| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available. |
+| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available, and a directory with more than 400 folders or 20,000 files shows as a full disc of 333,000 sectors. |
 
 `-ro` makes any drive read-only.
 
@@ -4910,6 +5071,10 @@ Windows 95 install with each game's changes in its own folder:
 MOUNT 2 win95.img -overlay saves/carmageddon
 MOUNT 2 win95.img -overlay saves/fury3
 ```
+
+Two images with one file name (`Disk 1/GAME.IMG` and `Disk 2/GAME.IMG`)
+can share the folder: the second one's changes go to
+`GAME.IMG.2.rdelta`.
 
 An image in an archive gets a delta file in the overlay folder in the
 same way (one copied there whole by an older Rust-DOS is still used).
@@ -5221,14 +5386,50 @@ that check for their original disk with these find what's on the image.
 Drives from host directories have no sectors; INT 13h reports success for
 them without reading anything, which passes simple presence checks.
 
-A list of images (`MOUNT A disk1.img disk2.img disk3.img`, `MOUNT A
-disk*.img`, or the same in `[drives]`) puts the first disk in the drive.
-**Ctrl+F4** changes every drive with a list to its next disk, as in DOSBox;
-files a program has open keep reading the disk they were opened on, and
-INT 13h's disk change line tells the program another disk went in. CD image
-lists work the same way. A CD image that you change in the settings window
-or with `MOUNT`, or unmount, keeps its open files too, so an installer that
-asks for disc 2 and then for disc 1 again goes on where it was.
+### Changing discs
+
+**Ctrl+F4** changes the CD or floppy in a drive while a program runs. A
+message says which one is in, as in "D: disc 2 of 3" or "D: Tactics CD,
+disc 2 of 2". When a game starts from a disc that has others, a message
+names the key once. Which disc Ctrl+F4 puts in depends on the drive:
+
+- **The disc is one of a set.** Images in one folder whose names differ
+  only in the disc's number, such as `Game (Disc 1).cue` and
+  `Game (Disc 2).cue` or `disk1.img` to `disk5.img`, are one. A number
+  without such a word before it, as in `gk2-1.iso`, counts only for CDs
+  whose volume labels have it too. Mount any of them, and Ctrl+F4 goes
+  through all of them in order.
+- **The disc isn't.** A small window lists the other images of its folder,
+  and those of the same game in the folders beside it. **Enter** puts the
+  selected one in, *Pick another file...* finds one elsewhere, and
+  **Left** and **Right** go to the other drives. Once every disc of the
+  folder was in, Ctrl+F4 changes them without asking.
+- **You mounted a list of images** (`MOUNT A disk1.img disk2.img
+  disk3.img`, `MOUNT A disk*.img`, or the same in `[drives]`). Ctrl+F4
+  changes every drive with a list to its next disk, as in DOSBox, and
+  leaves the other drives alone.
+
+The other discs aren't found for an image in an archive, or for one that a
+batch file mounts from a drive with an [`-overlay`](#mounting-drives)
+folder: pick them with *Pick another file...*, or mount a list.
+
+A drive without a list is changed by itself: the one that was read or
+changed last. You can also drop an image on the window while a program
+runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
+was in it stays among those Ctrl+F4 changes, as after a change on the
+settings window's Drives page (there, a disc inside an archive doesn't).
+Saving with **F2** keeps the drive as you mounted it, and once a game
+started from the Games page has ended, the drive has the disc from before
+it again.
+
+In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
+drives mounted from a list.
+
+Files a program has open keep reading the disk they were opened on, and
+INT 13h's disk change line tells the program another disk went in. A CD
+image that you change in the settings window or with `MOUNT`, or unmount,
+keeps its open files too, so an installer that asks for disc 2 and then
+for disc 1 again goes on where it was.
 
 ### New disk images
 
@@ -6611,6 +6812,15 @@ may be one (the one `AUTORUN.INF` opens, `SETUP.EXE`, `INSTALL.EXE` and
 the like), as `--installer` does, and where the almanac has several
 games of the name, the window lists them to pick one, as `--slug` does.
 
+A profile that only runs the installer, as the game's program isn't
+known, is finished in the settings window. When the installer has ended
+and the game's settings are taken back, the window lists the programs on
+the game's C:, those its Start Menu shortcuts start or, without any, its
+program files, and puts the one picked in a `[launch]` in place of the
+installer's commands. It doesn't open by itself with
+[`open_games_after_setup`](#emulator) off. Enter on the game on the
+Games page shows the list again, where **I** runs the installer.
+
 **Collections in the eXo layout.** The `exo-layout` profile (`exo` is
 another name for it) works on a popular folder layout for game
 collections, named for the eXo collections, the best-known that follow
@@ -6733,12 +6943,13 @@ rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
 A store or an installer that ships Rust-DOS with a game, and keeps it at
 the version it tested, sets it up like this:
 
-* Ship one configuration file for the machine, `rust-dos.conf`, next to
-  the executable or passed with `--config FILE`. Put
-  `version_check=never` in its `[emulator]` section: Rust-DOS then never
-  asks rust-dos.com for a newer version or says there is one, and the
-  setting is left out of the settings window. It has to be in this file:
-  a game profile's settings apply only when the game launches, after the
+* Ship one configuration file for the machine, `rust-dos.conf`, next to the
+  executable or passed with `--config FILE`. Put `version_check=never` and
+  `almanac=never` in its `[emulator]` section: Rust-DOS then never asks
+  rust-dos.com for a newer version or says there is one, never looks a
+  game's settings up in almanac.rust-dos.com, and both settings are left
+  out of the settings window. `version_check` has to be in this file: a
+  game profile's settings apply only when the game launches, after the
   check would have started.
 * Put each way of starting the game (the game, its setup program, a
   network game) in a [game profile](#game-profiles) in the `games` folder
@@ -6760,5 +6971,5 @@ limit, so without a connection it goes on as it would with one:
   window, and say there when they fail.
 * RetroAchievements asks the site only for a player who has logged in
   (a saved login logs in again at startup), on its own thread.
-* `almanac_auto` is off by default. When it is on, a program started
-  from the prompt waits up to ten seconds for the almanac's answer.
+* Looking a game up in the almanac (off with `almanac=never`) waits at most
+  three seconds as the game starts, and a failure only goes to the log.

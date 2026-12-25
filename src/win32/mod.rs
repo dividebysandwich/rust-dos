@@ -1749,6 +1749,32 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     true
 }
 
+/// A DOS program started a program with EXEC, by the name `name`, and its
+/// PSP is ready. If it is the Win32 program just prepared, it gets its
+/// command line and path here, as nothing else keeps that name.
+pub fn started_by_exec(cpu: &mut Cpu, name: &str) {
+    let path = match &cpu.bus.win32.pending {
+        Some(p) if !p.win16 && p.line.is_none() && p.engine_arguments.is_none() => p.path.clone(),
+        _ => return,
+    };
+    if path != cpu.program_path(name) {
+        return;
+    }
+    let line = loader::dos_command_line(cpu, &path, Some(name));
+    let was = cpu.bus.disk.set_long_name_call(true);
+    let path = loader::dos_module_path(cpu, path);
+    cpu.bus.disk.set_long_name_call(was);
+    if let Some(program) = &mut cpu.bus.win32.pending {
+        program.line = Some(line);
+        program.path = path;
+    }
+}
+
+/// The DOS path `path` with each name its 8.3 one.
+pub(crate) fn short_path(cpu: &Cpu, path: &str) -> String {
+    kernel32::path::short_path(cpu, path)
+}
+
 /// The DOS stub of a Windows program at least this long can be a program
 /// of its own (`stub_is_own_program`). Of about 2,700 Windows 3.1 and
 /// Win32 programs and DLLs from games and their setups, all but six have
@@ -2033,7 +2059,9 @@ pub(crate) fn running_shows_console(cpu: &Cpu) -> bool {
 const SW_HIDE: u16 = 0;
 
 /// The command line `program` starts with: its own, or the PSP's, which
-/// DOS has written by now. An InstallShield engine that DOS started in
+/// DOS has written by now. A Windows 3.1 program gets its path and the
+/// tail, of which only the tail is its command line
+/// (`win16::task::start`). An InstallShield engine that DOS started in
 /// its launcher's place gets the launcher's command tail before its own
 /// arguments (`launcher`).
 fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
@@ -2044,17 +2072,26 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
             let arguments = launcher::own_first(&tail, arguments.clone());
             format!("{} {}", program.path, arguments)
         }
-        (None, None) => loader::dos_command_line(cpu, &program.path),
+        (None, None) if program.win16 => {
+            format!("{}{}", program.path, loader::dos_command_tail(cpu))
+        }
+        (None, None) => loader::dos_command_line(cpu, &program.path, None),
     }
 }
 
 /// Start `program` as the session's process, with DOS's environment and
 /// the variables Windows 98 SE adds to it (`boot::with_boot_variables`):
 /// its process id, or a message for the user.
-fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
+fn start_program(cpu: &mut Cpu, mut program: boot::Program) -> Result<u32, String> {
+    // A Windows 3.1 program that DOS started has its path in 8.3 names,
+    // for GetModuleFileName too (fixtures/probe-dos-command-line).
+    if program.win16 && program.line.is_none() {
+        program.path = short_path(cpu, &program.path);
+    }
     let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
-    let path = program.path;
+    let by_dos = program.line.is_none() && program.engine_arguments.is_none();
+    let mut path = program.path;
     if program.win16 {
         crate::win16::task::start(cpu, &path, &line, environment)?;
         return Ok(cpu.bus.win32.win16.pid);
@@ -2063,6 +2100,9 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    if by_dos {
+        path = loader::dos_module_path(cpu, path);
+    }
     // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
     // SE gives a GUI program started from a DOS box a standard handle for
     // each, and none for those on the console (the probe's `redir` run in
@@ -2369,6 +2409,7 @@ pub(crate) fn create_process_from(
     win16: bool,
     console_launch: ConsoleLaunch<'_>,
 ) -> Result<Created, String> {
+    cpu.guest_runs();
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
         // A new session, which hasn't had its hint about paging.

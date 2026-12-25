@@ -1073,6 +1073,24 @@ fn search_after(
 }
 
 #[test]
+fn a_program_the_prompt_starts_has_its_path_in_short_names() {
+    // As on Windows 98 SE (fixtures/probe-dos-command-line). The program
+    // ends with the length of C:\LONGFO~1\T.EXE, 3 less than that of its
+    // long path.
+    let mut code = Code::new();
+    code.emit(&[0x8B, 0xC7]); // mov ax,di: the instance
+    exit_with_path_length(&mut code);
+    let exe = program(&code, CODE);
+    let copy = exe.clone();
+    let name = "\"Long Folder\\T.EXE\"";
+    let (exit, log) = run_command("short_module_path", exe, name, "", move |_, base| {
+        fs::create_dir_all(base.join("Long Folder")).unwrap();
+        fs::write(base.join("Long Folder/T.EXE"), copy).unwrap();
+    });
+    assert_eq!(exit, "C:\\LONGFO~1\\T.EXE".len() as u8, "{log}");
+}
+
+#[test]
 fn the_current_directory_comes_before_the_windows_directory() {
     let places = ["", "WINDOWS", "WINDOWS/SYSTEM", "APP"];
     let (exit, log) = search("search_current", &[], "PICK.DLL", &places);

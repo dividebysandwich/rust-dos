@@ -59,6 +59,7 @@ pub fn drop_action(path: &Path) -> DropAction {
         }
         _ => {}
     }
+    let _opening = crate::beside::Opening::as_around();
     match diskimage::detect(&path, DriveKind::HardDisk) {
         Ok(ImageKind::Cd) => DropAction::Disc(path),
         Ok(ImageKind::Floppy) => DropAction::Floppy(path),
