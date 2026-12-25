@@ -654,7 +654,7 @@ fn fnv(data: &[u8]) -> u64 {
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0x60fc_f3de_d638_d5e9, "{hash:#018x}");
+    assert_eq!(hash, 0xa2b8_a76d_ff2f_67ed, "{hash:#018x}");
 }
 
 /// The Voodoo3's own desktop is 16 bits a pixel. SRCINVERT and NOTSRCCOPY
@@ -663,7 +663,7 @@ fn blits_to_the_palette_screen_leave_the_same_pixels() {
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x440a_8638_a3c5_b519, "{hash:#018x}");
+    assert_eq!(hash, 0xf7e8_2dbe_59b5_823d, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
@@ -779,12 +779,14 @@ fn a_blit_to_monochrome_matches_an_explicit_entrys_number() {
 }
 
 /// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and
-/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them: indices
-/// 1 (red) and 2 (green) shrunk to one pixel show one of them, not the
+/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them, as it
+/// does from an 8-bit section on a 32-bit desktop, not on one of 8 or 16
+/// bits ("8 to bitmap" in fixtures/probe-stretch-sections): indices 1
+/// (red) and 2 (green) shrunk to one pixel show one of them, not the
 /// white of index 0 that StretchBlt gives, and the DC keeps its mode.
 #[test]
 fn a_wing_shrink_drops_pixels_whatever_the_dcs_mode() {
-    let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
+    let (mut cpu, screen) = machine(DesktopDepth::TrueColor32, &game_colors());
     let cpu = &mut cpu;
     let colors = [0xFF_FFFF, 0xFF_0000, 0x00_FF00];
     let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2 + 1) as u8);

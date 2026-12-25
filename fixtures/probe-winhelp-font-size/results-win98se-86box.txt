@@ -1,0 +1,42 @@
+96 pixels an inch
+frame 1, topic window's class MS_WINTOPIC
+rows 4 to 17, 14 high, columns 33 to 136
+rows 20 to 21, 2 high, columns 32 to 137
+rows 26 to 40, 15 high, columns 56 to 151
+rows 45 to 59, 15 high, columns 56 to 252
+rows 64 to 78, 15 high, columns 56 to 151
+rows 84 to 101, 18 high, columns 32 to 146
+rows 106 to 117, 12 high, columns 57 to 102
+rows 120 to 120, 1 high, columns 56 to 103
+rows 125 to 139, 15 high, columns 56 to 123
+rows 144 to 158, 15 high, columns 56 to 111
+rows 164 to 181, 18 high, columns 32 to 104
+rows 187 to 200, 14 high, columns 33 to 77
+rows 203 to 204, 2 high, columns 32 to 78
+rows 210 to 227, 18 high, columns 32 to 156
+Arial, height 0: 18 high, "How To Play" 87 wide
+Arial, height -16: 18 high, "How To Play" 87 wide
+Arial, height -13: 16 high, "How To Play" 73 wide
+Arial, height -18: 21 high, "How To Play" 103 wide
+Arial, height -19: 22 high, "How To Play" 106 wide
+Times New Roman, height 0: 19 high, "How To Play" 81 wide
+Times New Roman, height -16: 19 high, "How To Play" 81 wide
+Times New Roman, height -13: 15 high, "How To Play" 69 wide
+Times New Roman, height -18: 20 high, "How To Play" 98 wide
+Times New Roman, height -19: 21 high, "How To Play" 100 wide
+MS Sans Serif, height 0: 20 high, "How To Play" 87 wide
+MS Sans Serif, height -16: 20 high, "How To Play" 87 wide
+MS Sans Serif, height -13: 16 high, "How To Play" 77 wide
+MS Sans Serif, height -18: 24 high, "How To Play" 107 wide
+MS Sans Serif, height -19: 24 high, "How To Play" 107 wide
+Helv, height 0: 20 high, "How To Play" 87 wide
+Helv, height -16: 20 high, "How To Play" 87 wide
+Helv, height -13: 16 high, "How To Play" 77 wide
+Helv, height -18: 24 high, "How To Play" 107 wide
+Helv, height -19: 24 high, "How To Play" 107 wide
+Tms Rmn, height 0: 19 high, "How To Play" 85 wide
+Tms Rmn, height -16: 19 high, "How To Play" 85 wide
+Tms Rmn, height -13: 16 high, "How To Play" 72 wide
+Tms Rmn, height -18: 21 high, "How To Play" 103 wide
+Tms Rmn, height -19: 21 high, "How To Play" 103 wide
+done

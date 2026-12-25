@@ -3908,9 +3908,11 @@ EI.EXE
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer` or `patch`, it needs its extension, as the commands look for that file. |
 | `folder` | The folder that is current while the game runs, a full DOS path (below). `game` says which program to start; `folder` says where the game looks for its files, as a DOS program opens a file by its name alone (`PREH.SQZ`) and DOS looks for that name in the current folder, not in the folder the program is in. Without `folder`, the commands make `game`'s own folder the current one, which is right for most games. With it, they make `folder` the current one and start `game` by its full path from there. Only a game whose program is in one folder and whose files are in another needs it (example below). |
 | `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
+| `installer_args` | What follows the installer on its command line, such as `/S`. |
+| `patch` | A program that patches the game, a full DOS path (below) with its extension (`.EXE`, `.COM` or `.BAT`), and its arguments after a space. Each patch runs once, after the installer and before the game ([below](#patches)). Write one line for each patch, in the order they have to run. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
@@ -3942,9 +3944,9 @@ gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
 file. A `[launch]` that names no `game`, or a path that isn't a full DOS
-path, names a folder in `game` or `installer`, or holds a character such as
-`+`, `;` or `>`, is an error that says what to write instead: rust-dos
-doesn't start with it, nor launch a game whose profile has it.
+path, names a folder in `game`, `installer` or `patch`, or holds a character
+such as `+`, `;` or `>`, is an error that says what to write instead:
+rust-dos doesn't start with it, nor launch a game whose profile has it.
 
 Some games keep their program in one folder and their files in another.
 The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
@@ -3970,6 +3972,64 @@ CD \PREH
 C:\CDRUN.COM PREH.SQZ
 EXIT
 ```
+
+#### Patches
+
+To have a game patched before you first play it, put the patches in a
+folder of their own, mount it as a drive and name them in `patch` lines:
+
+```ini
+[drives]
+C=~/game-files/the-game/installed
+D=~/game-files/the-game/disc.iso cdrom
+E=~/game-files/the-game/patches -ro
+
+[launch]
+installer=D:\SETUP.EXE
+installer_args=/S
+patch=E:\PATCH1.EXE
+patch=E:\PATCH2.EXE /S
+game=C:\Program Files\The Game\GAME.EXE
+```
+
+The first start runs the setup, then `PATCH1.EXE`, then `PATCH2.EXE /S`,
+then the game. Later starts run only the game. A patch you add to a game
+that is installed already runs at the next start.
+
+- **How rust-dos knows.** It lists the patches it has started in
+  `RDPATCH.TXT`, in the folder of the game's program. `EDIT RDPATCH.TXT` at
+  the prompt there shows it and changes it. rust-dos knows a patch by its
+  `patch` line: a newer patch that you put in the place of the old one,
+  under the same name, doesn't run until you delete the line in
+  `RDPATCH.TXT`, and a `patch` line whose arguments you change runs again.
+- **To run a patch again**, for example one you cancelled by mistake, delete
+  its line in `RDPATCH.TXT`. rust-dos can't see whether a patch did its
+  work, so it doesn't start one a second time by itself. To run all of them
+  again, delete the file.
+- **If the setup was cancelled**, so `game` isn't there, no patch runs.
+  Neither does one before the setup has put `game` there, so `game` can't be
+  a program that only a patch adds.
+- **If you install the game again** after its program was deleted, its
+  patches run again.
+- **If a patch's file is missing or can't be loaded**, rust-dos says so and
+  starts the game without it. The patch runs at the first start that finds
+  and loads its file.
+- **A patch that has to run in the game's folder**, as many for DOS games
+  do, one that is only files to copy, or one whose command has a `<`, `>` or
+  `|`, needs a small batch file beside it. Name that in `patch`. For a game
+  in `C:\GAME`, this `E:\APPLY.BAT` does it:
+
+  ```
+  COPY E:\PATCH.* C:\GAME
+  C:
+  CD \GAME
+  PATCH
+  ```
+
+A path may hold spaces: it ends at the first `.EXE`, `.COM` or `.BAT` with a
+space after it. Put the path in double quotes if a folder in it is named
+like that. In the emulated machine, the patches are run by the command
+`PATCHONCE` (`PATCHONCE /?` explains it).
 
 ## Game profiles
 
@@ -6857,29 +6917,31 @@ looked at, with its launchers in `!dos`, `!win3x` or `!win9x`, so a game
 there gets its files even before its launcher folder is made.
 
 **A configuration that is there already.** With `exo-layout`, the game's
-`.conf` in the `!` folder, with `rust-dos`, the profile in `games` whose
-C: is the folder the game installs to, and with `package`, the folder's
-`rust-dos.conf`, is read before it is replaced (which takes `--force`).
-Its settings go over the almanac's, so what was set for the game by hand
-stays, and so do its `[game]` lines other than `name`, `year` and
-`publisher`. A `[launch]` section in it stays, after its `[autoexec]`
-lines, with `--installer`, `--game-folder`, `--args` and `--exit` put
-over it; one that can't be read stops `make-config`. Else its
-`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an
-`IF NOT EXIST` test of the game's program (its path in quotes or not)
-that runs the installer, with no arguments, the `C:` and `CD` lines to
-the program, the program itself (or `CALL` of a batch file), and an
-optional `EXIT`. A program outside the folder that a `CD` line went to,
-such as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that
-folder as its `folder`, so the game runs where the lines ran it. The
-lines before that pattern, such as `SET TEMP=C:\`, stay in
-`[autoexec]`, with `--game-program` too. Commands that start the game in
-another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
-`BOOT`, stay as they are, and `make-config` says so. Commands that test
-for one program and start another on the same drive are a mistake, and
-`make-config` stops with both paths: give the right one with
-`--game-program`, and with `--game-folder` the folder that has to be
-current while it runs, when that isn't the program's own folder.
+`.conf` in the `!` folder, with `rust-dos`, the profile in `games` whose C:
+is the folder the game installs to, and with `package`, the folder's
+`rust-dos.conf`, is read before it is replaced (which takes `--force`). Its
+settings go over the almanac's, so what was set for the game by hand stays,
+and so do its `[game]` lines other than `name`, `year` and `publisher`. A
+`[launch]` section in it stays, after its `[autoexec]` lines, with
+`--installer`, `--game-folder`, `--args` and `--exit` put over it; one that
+can't be read stops `make-config`. `--game-program` replaces the section,
+except its `patch` lines and, for the same installer, its `installer_args`.
+Else its `[autoexec]` becomes a `[launch]` when it ends in the usual
+pattern: an `IF NOT EXIST` test of the game's program (its path in quotes or
+not) that runs the installer, with or without arguments, the `C:` and `CD`
+lines to the program, the program itself (or `CALL` of a batch file), and an
+optional `EXIT`. A program outside the folder that a `CD` line went to, such
+as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that folder as its
+`folder`, so the game runs where the lines ran it. The lines before that
+pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program`
+too. Commands that start the game in another way, from a CD's menu program,
+with `GOTO` and `CHOICE`, with `BOOT`, or with an installer whose arguments
+name files of another folder than its own, stay as they are, and
+`make-config` says so. Commands that test for one program and start another
+on the same drive are a mistake, and `make-config` stops with both paths:
+give the right one with `--game-program`, and with `--game-folder` the
+folder that has to be current while it runs, when that isn't the program's
+own folder.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \

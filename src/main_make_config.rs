@@ -434,6 +434,9 @@ pub(crate) fn one(
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
+    // What the [launch] that --game-program replaces has of the installer
+    // and the patches.
+    let mut replaced = None;
     let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
@@ -461,6 +464,14 @@ pub(crate) fn one(
                 parsed.errors.join("; ")
             )
             .into());
+        }
+        // --game-program keeps the patches, also those of a [launch] with a
+        // mistake, such as one that lacks its game=.
+        if has_launch && make.game_program.is_some() {
+            let had = make_config::launch_setup(&text).map_err(|e| {
+                format!("{}: its [launch] can't be read ({}): fix that line", path.display(), e)
+            })?;
+            replaced = Some(had);
         }
         match (parsed.launch, &make.game_program) {
             // A [launch] there already, as make-config writes it: it, after
@@ -532,8 +543,10 @@ pub(crate) fn one(
             if let Some(args) = &make.game_args {
                 launch.args = Some(args.clone()).filter(|a| !a.is_empty());
             }
-            if make.installer.is_some() {
+            if make.installer.is_some() && launch.installer != installer {
+                // The arguments were the other installer's.
                 launch.installer = installer;
+                launch.installer_args = None;
             }
             if let Some(folder) = game_folder {
                 launch.folder = folder;
@@ -551,13 +564,22 @@ pub(crate) fn one(
             (Start::Autoexec(lines), Outcome::OwnStart)
         }
         (None, Some(program), installer) => {
-            let launch = Launch {
+            let mut launch = Launch {
                 game: launch::dos_path(program)?,
                 folder: game_folder.flatten(),
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
+            if let Some(had) = &replaced {
+                launch.keep_setup(had);
+            }
+            // A program without its extension can't take an installer or
+            // patches, and rust-dos doesn't start with such a [launch].
+            if let Some(problem) = make_config::launch_problem(&launch) {
+                return Err(problem.into());
+            }
             (Start::Launch(launch), Outcome::Launch)
         }
         // The almanac's [launch], with the installer chosen above, where
@@ -576,6 +598,7 @@ pub(crate) fn one(
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
             match make_config::launch_problem(&launch) {
                 None => {
