@@ -6986,9 +6986,9 @@ mod tests {
         // The letters that have too few columns for their strokes there.
         let lacks = |c: char, w: i32| match w - 1 {
             ..=1 => true,
-            2 => "ЇїяΐϊΪξŠšťľÎîřĪīĶķØø".contains(c),
-            3 => "ыюωψώÆæĐØ".contains(c),
-            4 => "ЖжюΨďÆæ".contains(c),
+            2 => "яΐϊΪξšÎîřĪīĶķ".contains(c),
+            3 => "ыюωψώĐ".contains(c),
+            4 => "ЖжюΨď".contains(c),
             _ => false,
         };
         for charset in [
