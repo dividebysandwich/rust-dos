@@ -28,18 +28,26 @@ top, after each step.
   program had no first window (`x`).
 - It works once: after another click in the setup, a third window stays
   behind it (`u`).
-- A window whose owner is the setup's window, which is in front (steps `p`
-  and `r`), comes in front in all cases, `b`, `x` and `m` included.
 - A window that the setup shows for the program (`w`) comes in front once
   the program looks at its messages, but not while the third program is in
-  front (`t`).
+  front (`t`). That doesn't use the one time up: the third window of `uw0`,
+  which the program shows itself after another click in the setup, comes in
+  front.
+- A window whose owner is the setup's window, which is in front (steps `p`
+  and `r`), comes in front in all cases, `b`, `x` and `m` included. The
+  program's thread shares the setup's input queue from the time it makes
+  the window: GetActiveWindow and GetFocus give it the setup's window
+  before the program activates its own (`sr0`, `hr0`, `br0`, `xr0`, `ur0`
+  and `mr0`, `made`) and after a click in the setup (`up0` and `ur0`). So
+  the third window of those two, which has no owner, comes in front too.
 
 ## What rust-dos does
 
 `results-rust-dos.txt` is from a build with the rule. 62 of the 102 cases
 are the same in every step. In 12 of the others only a step in between
-differs: who counts as active in the setup's thread, or a window without
-activation that is on top before the program has looked at its messages.
+differs: the program doesn't share the setup's input queue, so
+GetActiveWindow and GetFocus give it no window, or a window without
+activation is on top before the program has looked at its messages.
 
 In the remaining 28 the last state differs too. They are the ones where the
 click in the setup keeps the program's window behind on Windows 98 SE: `b`,
