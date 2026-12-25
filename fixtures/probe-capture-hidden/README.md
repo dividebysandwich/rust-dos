@@ -87,10 +87,12 @@ which starts the program at that moment.
 
 ## What rust-dos does differently
 
-- When ShowWindow hides "frame" while it is active, Windows activates none
-  of the program's windows, though "top" is still there. rust-dos
-  activates "top", so the capture stays. (When "top" hides while it is
-  active, both activate "frame".)
+- The built-in Windows has no desktop program, so no Progman that was
+  active before the program's first window. Where Windows goes back to it
+  and leaves the program with no active window, rust-dos activates the next
+  window in the Z order: "top" as "frame" hides, and B in 40 cases of
+  `nextwin.c`. The capture ends there as on Windows. In the other cases of
+  `nextwin.c` the same window ends up active on both.
 - A drop-down combo box that ShowWindow hides with the button held closes
   its list, with the three notifications: ShowWindow takes the focus from
   its edit, which Windows seems to leave there.
