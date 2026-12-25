@@ -1,0 +1,98 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 12000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 639,
+     "y": 479
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "shot": "corner",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 320
+    }
+   ]
+  },
+  {
+   "ms": 22000,
+   "shot": "exit",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 600,
+     "y": 320
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "credits",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 560,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "prompt"
+  }
+ ]
+}

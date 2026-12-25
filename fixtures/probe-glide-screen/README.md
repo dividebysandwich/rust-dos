@@ -13,13 +13,21 @@ writes `C:\GLSCREEN.TXT`.
 no valid window, another window in front, small modes, opens over an open
 display, grGlideShutdown, ChangeDisplaySettings and grSstControl while Glide
 is open, desktops of 8 and 32 bits, and Glide 3. It writes `C:\GLMORE.TXT`.
-Both load 3dfx's DLLs themselves. Build them with OpenWatcom:
+
+`glmin.c` closes Glide 2 while its window is minimized, hidden, maximized or
+behind another one, shows the window again, and opens Glide on a minimized
+window. GTA 2 minimizes itself and closes Glide for its Options. It writes
+`C:\GLMIN.TXT`.
+
+All three load 3dfx's DLLs themselves. Build them with OpenWatcom:
 
     wcl386 -bt=nt -l=nt_win glscreen.c user32.lib gdi32.lib
     wcl386 -bt=nt -l=nt_win glmore.c user32.lib gdi32.lib
+    wcl386 -bt=nt -l=nt_win glmin.c user32.lib gdi32.lib
 
-`results-win98se-voodoo3-86box.txt` and
-`results-more-win98se-voodoo3-86box.txt` are Windows 98 SE's logs, with
+`results-win98se-voodoo3-86box.txt`,
+`results-more-win98se-voodoo3-86box.txt` and
+`results-min-win98se-voodoo3-86box.txt` are Windows 98 SE's logs, with
 3dfx's driver in 86Box, on `tools/guest_probe.py`'s machine with
 `Video.gfxcard=voodoo3_3k_pci`:
 
@@ -65,8 +73,27 @@ Both load 3dfx's DLLs themselves. Build them with OpenWatcom:
   TerminateProcess does with Glide open. ChangeDisplaySettings gave the
   desktop's mode back in the end.
 
-rust-dos does the first six, with these differences. #5360 has them, but for
-those on purpose, and the cases that weren't tried.
+- A window minimized while Glide is open keeps its minimized place and size
+  when Glide closes, by grSstWinClose or grGlideShutdown, and is still
+  minimized. Glide does ask Windows to resize it (WM_WINDOWPOSCHANGING with
+  the desktop's size), and Windows doesn't. Its normal place stays Glide's
+  mode at 0,0, and it is restored to that.
+- A hidden window is as large as the desktop once Glide has closed, also
+  after a larger mode. A window behind another one covers the desktop too.
+- A maximized window is resized while Glide closes, and then restored: it
+  ends at Glide's 640x480, not maximized.
+- grSstWinOpen on a minimized window sets the mode and leaves the window
+  minimized.
+
+rust-dos does the first six, and what is said of minimized, hidden and
+covered windows when Glide closes, with these differences. #5360 has them,
+but for those on purpose, and the cases that weren't tried.
+
+- A maximized window stays maximized when Glide closes, at the desktop's
+  size, and grSstWinOpen restores a minimized window.
+- A minimized window is a caption near the bottom left, since there is no
+  taskbar, and it doesn't get the WM_MOVE that Windows sends it when Glide
+  closes.
 
 - It shows 320x200 to 400x300 doubled, and the screen has the doubled size.
 - Other windows aren't moved, and the additional WM_ACTIVATEAPP doesn't come.
