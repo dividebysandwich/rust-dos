@@ -3037,6 +3037,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // when the process received the last key (the hidden
                 // parent of fixtures/probe-ddraw-launcher).
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
+                if showing_active {
+                    super::input::shown_in_front_again(user(cpu), hwnd);
+                }
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     // A second thread of the program in front activates an
                     // unowned window it shows behind it once it has ended
@@ -3045,7 +3048,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     // or a raise of a window already shown, which the probe
                     // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
-                    super::input::showing_in_front(cpu, hwnd);
+                    if flags & SWP_SHOWWINDOW != 0 {
+                        super::input::showing_in_front(cpu, hwnd);
+                    }
                     let call = if shown && super::input::shown_behind(cpu, hwnd) {
                         "SetActiveWindow"
                     } else {

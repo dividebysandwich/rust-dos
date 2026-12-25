@@ -40,8 +40,9 @@ top, after each step.
   its input joined (`G`, `H`, `J`, `L`). The thread whose window closed
   keeps it while it is joined to another one, and after (`y`, `z`).
 - A minimized window that is then destroyed doesn't give it (`N`), and nor
-  does a message box or an owned window that goes while another window of
-  the thread takes its place (`I`, `Q`, `R`).
+  does a window that goes while another window of the thread takes its place:
+  a message box (`I`), or one that is destroyed (`l`), hidden (`j`) or owned
+  by that other window (`q`).
 - It is gone once the program has put the third program's window in front
   itself: its own next window stays behind (`nz0`, `sz0`).
 - A window that the setup shows for the program (`w`) comes in front once

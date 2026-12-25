@@ -2115,6 +2115,17 @@ pub fn hidden_in_front(state: &mut State, hwnd: u32) {
     }
 }
 
+/// The active window `hwnd` shows again: what its hiding gave its thread
+/// (`hidden_in_front`) goes, if it is the one in front.
+pub fn shown_in_front_again(state: &mut State, hwnd: u32) {
+    if state.foreground_window() == hwnd
+        && let Some(w) = state.window(hwnd)
+    {
+        let own = state.own_queue(w.pid, w.tid);
+        state.input.use_closed_front(own);
+    }
+}
+
 /// The running thread shows or raises the window `hwnd` with SetWindowPos or
 /// ShowWindow, and it comes in front. If it is another program's, its thread
 /// may then bring one more window there (`Input::closed_front`), as cases
@@ -3713,12 +3724,13 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let next = other_window(cpu, hwnd, how);
     let state = user(cpu);
     let target = state.window_queue(next);
-    // A dialog or a message box that ends gives nothing if it goes to its
-    // owner, of another program or of its own (`d`, `i` and `I` of
-    // fixtures/probe-second-window), nor may its hiding have
+    // A window gives its thread nothing if another of the thread's takes its
+    // place (`l`, `j`, `q` and `I` of fixtures/probe-second-window), and nor
+    // does a dialog or a message box that ends and goes to its owner, of
+    // another program too (`d`, `i`). Nor may its hiding have
     // (`hidden_in_front`).
     let to_owner = how == DIALOG_ENDED && state.window(hwnd).is_some_and(|w| w.owner != 0);
-    if to_owner {
+    if to_owner || next != 0 && target == queue {
         let own = current_own_queue(cpu);
         user(cpu).input.use_closed_front(own);
     }
@@ -6523,8 +6535,8 @@ mod tests {
     /// (`Input::closed_front`), from the cases of
     /// fixtures/probe-second-window: one that SetWindowPos hides (`A`), but
     /// not one behind; and one destroyed, but not a dialog that hides and
-    /// ends with the foreground going to its owner, of another thread
-    /// (`d`, `i`) or of its own (`I`).
+    /// ends with the foreground going to its owner (`d`, `i`), nor one whose
+    /// thread has another window that takes its place (`I`, `l`, `j`).
     #[test]
     fn an_ended_dialog_of_the_window_in_front_gives_no_turn() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -6548,22 +6560,24 @@ mod tests {
             assert_eq!(*input.closed_front, turns, "{how}");
         }
 
-        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        let (one, two) = two_threads_with_windows(&mut cpu);
-        let state = user(&mut cpu);
-        let own = window::Window {
-            tid: 10,
-            style: WS_VISIBLE,
-            ..state.window(two).unwrap().clone()
-        };
-        let own = state.new_window(own).expect("a window");
-        state.window_mut(DESKTOP).unwrap().children = vec![one, own, two];
-        state.window_mut(one).unwrap().owner = own;
-        hidden_in_front(state, one);
-        activate_other_window(&mut cpu, &[one, DIALOG_ENDED]);
-        let input = &user(&mut cpu).input;
-        assert_eq!(input.foreground, 10);
-        assert!(input.closed_front.is_empty());
+        for (how, owned) in [(DIALOG_ENDED, true), (DESTROYED, false), (HIDDEN, false)] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let (one, two) = two_threads_with_windows(&mut cpu);
+            let state = user(&mut cpu);
+            let own = window::Window {
+                tid: 10,
+                style: WS_VISIBLE,
+                ..state.window(two).unwrap().clone()
+            };
+            let own = state.new_window(own).expect("a window");
+            state.window_mut(DESKTOP).unwrap().children = vec![one, own, two];
+            state.window_mut(one).unwrap().owner = if owned { own } else { 0 };
+            hidden_in_front(state, one);
+            activate_other_window(&mut cpu, &[one, how]);
+            let input = &user(&mut cpu).input;
+            assert_eq!(input.foreground, 10, "{how}");
+            assert!(input.closed_front.is_empty(), "{how}");
+        }
     }
 
     /// A window that a window of the program in front owns may come in

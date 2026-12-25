@@ -58,6 +58,9 @@
  *     thread's other window, "back", before the setup's click;
  *   W as s, with 16 seconds before the second window;
  *   I as R, with a click in the setup's window after the box;
+ *   l, j and q as s, with "back" behind the first window, which gets the
+ *     foreground next: the first window is destroyed (l), hidden with
+ *     ShowWindow (j), or destroyed and owned by "back" (q);
  *   y as e, with the click as in s, and then the thread's input joined with
  *     the first thread's; z the same, and parted again.
  * More steps:
@@ -311,10 +314,16 @@ static void program(const char *name)
         box(name);
     else if (in == 'd' || in == 'i')
         of_setup(name, setup);
-    else if (!has("xXY", in))
+    else if (!has("xXY", in)) {
+        if (has("ljq", in)) {
+            back = CreateWindowExA(0, wc.lpszClassName, "back", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                80, 80, 240, 240, NULL, NULL, wc.hInstance, NULL);
+            pump(200, 0);
+        }
         one = CreateWindowExA(0, wc.lpszClassName, "one",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            100, 100, 200, 200, NULL, NULL, wc.hInstance, NULL);
+            100, 100, 200, 200, in == 'q' ? back : NULL, NULL, wc.hInstance, NULL);
+    }
     if (in == 'P') {
         /* Beside the setup's window and behind it, which gets the foreground
          * next. */
@@ -354,7 +363,7 @@ static void program(const char *name)
     }
     if (in == 'N')
         ShowWindow(one, SW_MINIMIZE);
-    if (in == 'h')
+    if (in == 'h' || in == 'j')
         ShowWindow(one, SW_HIDE);
     else if (in == 'A')
         SetWindowPos(one, NULL, 0, 0, 0, 0,
@@ -376,7 +385,7 @@ static void program(const char *name)
         pump(300, 0);
         record(name, "after a click in back");
     }
-    if (has("shxutmKNXYGHJLdiAPWIyz", in)) {
+    if (has("shxutmKNXYGHJLdiAPWIyzljq", in)) {
         int at_third = in == 't' || in == 'Y';
         pump(200, 0);
         click(at_third ? 620 : 550, 380);
@@ -515,7 +524,7 @@ static void run(const char *name)
     while (WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT)
         pump(50, 0);
     pump(300, 0);
-    if (has("shbxumKNXGHJLdiAPWIyz", name[0]) && input == before)
+    if (has("shbxumKNXGHJLdiAPWIyzljq", name[0]) && input == before)
         line("the setup got no click");
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
@@ -546,7 +555,7 @@ void start(void)
     static const char inputs[] = "nkshbxutm", steps[] = "fagsvoqprw";
     static const char more[] = "uiujKfKaKgKsKvNfXyXHEfEsFfFsGfGsHfHsJfLfQfQsRfRs"
         "xFxGxVxDxBxOYTYfsSsMsUbSbMbUsZ"
-        "dfdsifisAfAsPfPsWfWsIfIsyfyszfzsuHYrYFX2X3s6x6";
+        "dfdsifisAfAsPfPsWfWsIfIsyfyszfzsuHYrYFX2X3s6x6lflsjfjsqfqs";
     const char *p = GetCommandLineA();
     const char *arg = NULL;
     int i, s, w;
