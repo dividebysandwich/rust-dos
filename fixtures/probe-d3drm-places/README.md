@@ -162,10 +162,10 @@ Fog:
   program's own numbers.
 - Textures, groups that show what is behind them, materials and decals are
   in the fog as other groups are.
-- A decal without SetDecalScale is all fog at every depth. It has the
-  image's size in pixels, whatever SetDecalSize says and however far it is.
-  Sides that aren't powers of two, up to 300 pixels, and the image's aspect
-  change nothing.
+- A decal whose scale is turned off, by SetDecalScale with FALSE, is all
+  fog at every depth. It has the image's size in pixels, whatever
+  SetDecalSize says and however far it is. Sides that aren't powers of two,
+  up to 300 pixels, and the image's aspect change nothing.
 
 Sort and depth modes take any value. Mode 2 of the depth modes neither
 tests nor writes the depth, 0 takes the parent's, and past 2 they test. The
@@ -180,8 +180,8 @@ What a frame has below it goes with it, however far away that is. An origin
 behind the camera counts as nearer than one before it, and a frame among
 the visuals is where the showing frame puts it. Meshes of one frame keep
 their order, and so do frames of one depth, those among the visuals first.
-Pick goes through the frames in the same order, which shows in hits of one
-depth.
+Pick goes through the frames in the same order but for the sort modes, which
+it leaves out. That shows in hits of one depth ("pick order").
 
 No render mode changes the order, also not for groups that show what is behind
 them. Each is drawn in its turn and writes its depth, so it hides what
@@ -206,8 +206,9 @@ folder but for these too:
 
 - Matrices and vectors differ by rounding, by 2.3e-5 at most in
   `slants.exe`: Windows has 7.6e-10 where rust-dos has 0.
-- Fog of a quarter and of three quarters is one step of green off (b9e0
-  for ba00, 3e00 for 3de0).
+- Fog of a quarter and of three quarters is one step off in green (b9e0
+  for ba00, 3e00 for 3de0), and in blue too where it is white (f9e7 for
+  fa08).
 - After a Render, the render states 27 and 41 are 1 and 42 is 0. Windows
   has 0, 0 and ffffffff here, and 1 for the first two in
   `fixtures/probe-d3drm-render`. They don't change the picture.

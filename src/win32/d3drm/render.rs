@@ -337,6 +337,30 @@ pub(super) fn places(
     Some(places)
 }
 
+/// The places in a `tree` of the frames right under each one.
+fn below(order: &[(u32, Option<usize>)]) -> Vec<Vec<usize>> {
+    let mut under = vec![Vec::new(); order.len()];
+    for (i, &(_, up)) in order.iter().enumerate() {
+        if let Some(up) = up {
+            under[up].push(i);
+        }
+    }
+    under
+}
+
+/// The frames of a `tree`, each with all that is under it before the next
+/// one beside it, whatever their sort modes.
+pub(super) fn depth_first(order: &[(u32, Option<usize>)]) -> Vec<usize> {
+    let under = below(order);
+    let mut all = Vec::with_capacity(order.len());
+    let mut pending = vec![0];
+    while let Some(i) = pending.pop() {
+        all.push(i);
+        pending.extend(under[i].iter().rev());
+    }
+    all
+}
+
 /// The order in which the frames of a `tree` draw their visuals: each
 /// before the frames that it shows, and all of those before the next one
 /// beside it. The frames under one and among its visuals go by the depth of
@@ -350,12 +374,7 @@ fn sorted(
     places: &[Matrix],
     view: &Matrix,
 ) -> Vec<usize> {
-    let mut under = vec![Vec::new(); order.len()];
-    for (i, &(_, up)) in order.iter().enumerate() {
-        if let Some(up) = up {
-            under[up].push(i);
-        }
-    }
+    let mut under = below(order);
     let depth = |i: &usize| {
         let p = &places[*i];
         frame::transform::moved([p[12], p[13], p[14]], view)[2]
@@ -810,9 +829,9 @@ const PERSPECTIVE: u32 = 4;
 
 /// A texture among a frame's visuals: a rectangle that faces the camera at
 /// the frame's place, without light. The texel of SetDecalOrigin is at that
-/// place. SetDecalSize counts in the scene. Without SetDecalScale it doesn't
-/// count, and the image has its own size in pixels (moving-win98se.txt). The
-/// logs have no decal on a turned frame.
+/// place. SetDecalSize counts in the scene. With SetDecalScale turned off it
+/// doesn't count, and the image has its own size in pixels
+/// (moving-win98se.txt). The logs have no decal on a turned frame.
 ///
 /// False without a surface, when it sets no states.
 fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> bool {

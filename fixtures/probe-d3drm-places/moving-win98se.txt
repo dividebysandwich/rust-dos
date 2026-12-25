@@ -870,14 +870,155 @@ decal of 64 pixels, size 3, depth 20 x 320 to 383, y 240 to 303
 # odd sizes
 decal of 100 by 50, aspect 1 to 1 x 320 to 383, y 240 to 303
  scaled, 3 by 2 x 320 to 511, y 240 to 367
+ without the scale x 320 to 419, y 240 to 289
+ without it, farther x 320 to 419, y 240 to 289
 decal of 24 by 24, aspect 1 to 1 x 320 to 383, y 240 to 303
  scaled, 3 by 2 x 320 to 511, y 240 to 367
+ without the scale x 320 to 343, y 240 to 263
+ without it, farther x 320 to 343, y 240 to 263
 decal of 130 by 70, aspect 1 to 1 x 320 to 383, y 240 to 303
  scaled, 3 by 2 x 320 to 511, y 240 to 367
+ without the scale x 320 to 449, y 240 to 309
+ without it, farther x 320 to 449, y 240 to 309
 decal of 300 by 200, aspect 1 to 1 x 320 to 383, y 240 to 303
  scaled, 3 by 2 x 320 to 511, y 240 to 367
+ without the scale x 320 to 619, y 240 to 439
+ without it, farther x 320 to 619, y 240 to 439
 decal of 64 by 64, aspect 2 to 1 x 320 to 383, y 240 to 303
  scaled, 3 by 2 x 320 to 511, y 240 to 367
+ without the scale x 320 to 383, y 240 to 303
+ without it, farther x 320 to 383, y 240 to 303
 decal of 64 by 64, aspect 1 to 2 x 320 to 383, y 240 to 303
  scaled, 3 by 2 x 320 to 511, y 240 to 367
+ without the scale x 320 to 383, y 240 to 303
+ without it, farther x 320 to 383, y 240 to 303
+# pick order
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep and its parent's sibling, sort 0=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep and its parent's sibling, sort 1=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep and its parent's sibling, sort 2=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep and its parent's sibling, sort 3=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep under a shown frame and a child, sort 0=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep under a shown frame and a child, sort 1=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep under a shown frame and a child, sort 2=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep under a shown frame and a child, sort 3=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep, its parent's sibling and that one's child, sort 0=00000000: 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep, its parent's sibling and that one's child, sort 1=00000000: 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep, its parent's sibling and that one's child, sort 2=00000000: 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+deep, its parent's sibling and that one's child, sort 3=00000000: 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, deep and a child, sort 0=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, deep and a child, sort 1=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, deep and a child, sort 2=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+the frame's own, deep and a child, sort 3=00000000: 1 2 0
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 5 and 15, sort 0=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 5 and 15, sort 1=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 5 and 15, sort 2=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 5 and 15, sort 3=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 15 and 5, sort 0=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 15 and 5, sort 1=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 15 and 5, sort 2=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+origins at 15 and 5, sort 3=00000000: 2 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 5 and 15, sort 0=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 5 and 15, sort 1=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 5 and 15, sort 2=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 5 and 15, sort 3=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 15 and 5, sort 0=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 15 and 5, sort 1=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 15 and 5, sort 2=00000000: 0 2 3 1
+before Pick ffff ffff ffff ffff ffff ffff ffff 0000 0000
+  z=3f68ba00
+  z=3f68ba00
+four, origins at 15 and 5, sort 3=00000000: 0 2 3 1
 done
