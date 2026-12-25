@@ -2063,6 +2063,33 @@ fn one_renderer_row_draws_every_3d_card() {
     assert_eq!(Item::Renderer.value(&ui.settings, None), "Software");
 }
 
+/// The ToadForce's size shows the row of the CRT look's lines from 2x
+/// up. Were that row above it, the rows would move down under the cursor
+/// and the pointer, and a second Right or click would turn on a PowerVR
+/// card in place of 3x.
+#[test]
+fn the_toadforces_size_steps_on_with_the_cursor_where_it_is() {
+    use crate::video::adapter::Adapter;
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let settings = Settings {
+        machine: Adapter::ToadForce,
+        ..Settings::default()
+    };
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let row = at(&ui, Item::ToadForceScale).unwrap();
+    assert_eq!(at(&ui, Item::VoodooScaleShader), None);
+    ui.row = row;
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    assert_eq!(host.applied.last().unwrap().toadforce_scale, 2);
+    assert_eq!(at(&ui, Item::VoodooScaleShader), Some(row + 1));
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    let applied = host.applied.last().unwrap();
+    assert_eq!((applied.toadforce_scale, applied.powervr), (3, None));
+}
+
 #[test]
 fn a_voodoo3_or_banshee_picked_turns_the_add_on_card_off() {
     use crate::video::adapter::Adapter;
