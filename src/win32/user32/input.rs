@@ -3879,9 +3879,10 @@ pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> 
 /// The window ActivateOtherWindow activates when `hwnd`, the running
 /// thread's active window, goes, or 0 for none. A popup that hides or is
 /// destroyed goes to its owner. Any other window goes to the one active
-/// before it, of any program, even when it has an owner, and to the next
-/// one in the Z order if that can't be active any more
-/// (fixtures/probe-capture-hidden, `nextwin.c`).
+/// before it, of any program, even when it has an owner. If that can't be
+/// active any more, it goes to the top one in the Z order, or, as it is
+/// destroyed, to the next one under it (fixtures/probe-capture-hidden,
+/// `nextwin.c`).
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     let queue = current_queue(cpu);
     let state = &cpu.bus.win32.user;
@@ -3896,7 +3897,13 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     };
     let before = before_active(state, hwnd, how);
     let owner = next_owner(state, hwnd, how, usable_min);
-    let tops = state.top_levels();
+    let mut tops = state.top_levels();
+    if how == DESTROYED
+        && before == Some(0)
+        && let Some(at) = tops.iter().position(|&h| h == hwnd)
+    {
+        tops.rotate_left(at);
+    }
     let reached = foreground || state.window_queue(owner) == queue;
     if owner != 0 && reached && (before.is_none() || is_popup(state, hwnd)) {
         owner
@@ -5913,10 +5920,10 @@ mod tests {
     /// (fixtures/probe-capture-hidden, `nextwin.c`): the owner for a popup,
     /// and the one active before for an overlapped window, also when it has
     /// an owner, whichever program's that one is. Then the next in the Z
-    /// order. A minimize goes by the Z order alone, and passes over tool
-    /// windows and minimized ones. A capture is cancelled where Windows
-    /// leaves the program no active window (`first_active`), so not as a
-    /// popup's owner becomes active.
+    /// order. A minimize goes back to the one before too, but passes over
+    /// tool windows and minimized ones. A capture is cancelled where
+    /// Windows leaves the program no active window (`first_active`), so
+    /// not as a popup's owner becomes active.
     #[test]
     fn the_window_active_before_follows_the_one_that_goes() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -5966,9 +5973,11 @@ mod tests {
             assert_eq!(next(h, 0, MINIMIZED), top);
             assert_eq!(next(h, GONE, MINIMIZED), top);
         }
-        // The one before has gone: the Z order, not the owner.
+        // The one before has gone: the Z order, not the owner. As `a` is
+        // destroyed, the next one under it.
+        assert_eq!(next(a, GONE, HIDDEN), top);
+        assert_eq!(next(a, GONE, DESTROYED), peer);
         for how in [HIDDEN, DESTROYED] {
-            assert_eq!(next(a, GONE, how), top);
             assert_eq!(next(popup, GONE, how), owner);
         }
         let state = user(&mut cpu);

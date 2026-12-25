@@ -19,7 +19,7 @@ GetCapture and GetActiveWindow gave before, right after, once the messages
 were taken, and at the end.
 
 `nextwin.c` is a Win32 program about what becomes active as the active
-window A goes: with 33 arrangements of other windows it hides A with
+window A goes: with 44 arrangements of other windows it hides A with
 ShowWindow or SetWindowPos, destroys it or minimizes it. Then it does the
 same with a capture in A's child, in a popup that A owns and in a dialog,
 and hides a combo box, or closes its list, with the mouse's button held. It
@@ -58,10 +58,12 @@ From `nextwin.c`:
 - As ShowWindow hides A or DestroyWindow destroys it, the window that was
   active before A becomes active, wherever it is in the Z order: also with
   C above it or above A, and also when it is a tool window or minimized by
-  then. If it is disabled or was destroyed, the next window in the Z order
-  becomes active, not A's owner, where A is overlapped. So where the
-  desktop's Progman was active before A, the program is left with no active
-  window, though B is there, and even where B owns A.
+  then. So where the desktop's Progman was active before A, the program is
+  left with no active window, though B is there, and even where B owns A.
+- If the window active before was destroyed, the Z order decides, also for
+  an overlapped A with an owner. As A hides, the topmost window becomes
+  active, and as A is destroyed, the next one under it. A disabled one is
+  passed over too.
 - A popup (WS_POPUP) with an owner goes to the owner instead, whether
   Progman or another window of the program was active before ("owner of the
   popup A" and the two cases like it). Every window that goes in `gone.c` of
@@ -71,10 +73,10 @@ From `nextwin.c`:
   gone by then, so the Z order decides, as after "the C active before
   destroyed".
 - SetWindowPos(SWP_HIDEWINDOW) leaves A active.
-- A minimize goes back to the window active before too, also when C is
-  above it or A is a popup with an owner. If that is the desktop's Progman,
-  a tool window, or a disabled or minimized window, it goes by the Z order,
-  and passes over such windows and a popup that A owns there too.
+- A minimize goes back to the window active before too, also when C is above
+  it, and also when A is a popup with an owner. If that is the desktop's
+  Progman, a tool window, or a disabled or minimized window, it goes by the
+  Z order, and passes over such windows and a popup that A owns there too.
 - A program that is left with no active window gets WM_CANCELMODE for the
   window with the capture. One in the background, which had none before,
   keeps the capture.
