@@ -8117,10 +8117,10 @@ fn a_retained_material_gives_a_group_a_highlight() {
 }
 
 // A group that is out of the view isn't lit or sent. On Windows 98 SE it
-// leaves the device's states too, unless another group of its mesh is in the
-// view (keeps-win98se.txt in fixtures/probe-d3drm-builder, "outside"). The
-// device counts its vertices, and with clipping off, a group past the far
-// plane is drawn.
+// leaves the device's states too, unless the box around its mesh is in the
+// view (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside", and
+// flags-win98se.txt, "both sides"). The device counts its vertices, and with
+// clipping off, a group past the far plane is drawn.
 #[test]
 fn a_retained_group_out_of_the_view_changes_no_states() {
     const MATERIAL: u32 = 0x6c;
@@ -8188,6 +8188,15 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
         move_to(a, c, 0, 10.0, 1.0)?;
         retained_look(a, l, c, SEEN + 12)?;
         read(a, c, STATES + 8)?;
+        // One group behind the camera and one past the far plane: the box
+        // around the mesh is in the view, so both set their states.
+        move_to(a, c, 0, 200.0, 32.0)?;
+        for state in [WRAPU, SPECULARENABLE] {
+            let args = [Arg::I(state), Arg::I(0)];
+            c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        }
+        retained_look(a, l, c, SEEN + 16)?;
+        read(a, c, STATES + 16)?;
         count = c.next;
         Ok(())
     });
@@ -8195,8 +8204,8 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    let states = [0, 4, 8, 12].map(|i| peek(&cpu, base + STATES + i));
-    assert_eq!(states, [0, 0, 1, 1], "wrapping and highlights");
+    let states = [0, 4, 8, 12, 16, 20].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [0, 0, 1, 1, 1, 1], "wrapping and highlights");
     let counted = |at: u32| peek(&cpu, base + COUNTS + at);
     assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
     assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");

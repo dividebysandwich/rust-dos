@@ -274,10 +274,11 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let mut group = Group::default();
         swap(cpu, &mut group);
         if draw_group(cpu, &view, seen, &lamps, shown, &group) {
+            let lit = group.quality & LIGHT_ON != 0;
             if shown.from_frame {
-                group.start_anew();
+                group.show_as_frame(lit);
             } else {
-                group.make_ready(group.quality & LIGHT_ON != 0);
+                group.make_ready(lit);
                 *group.shiny |= shown.material.is_some();
             }
         }
@@ -533,12 +534,13 @@ const SHADE: u32 = 7;
 /// How much of a group is in the view.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Seen {
-    /// Nothing of its whole mesh. It changes no states then, whatever its
-    /// quality is, and its vertices aren't made ready (keeps-win98se.txt in
-    /// fixtures/probe-d3drm-builder, "outside" and "readied").
+    /// Nothing of the box around its whole mesh. It changes no states then,
+    /// whatever its quality is, and its vertices aren't made ready
+    /// (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside" and
+    /// "readied", and flags-win98se.txt, "both sides").
     NoMesh,
-    /// Nothing of it, but of another group of the mesh. Windows treats it as
-    /// one in the view.
+    /// Nothing of it, but of its mesh's box. Windows treats it as one in the
+    /// view.
     NoGroup,
     Some,
 }
@@ -549,30 +551,34 @@ fn seen(cpu: &mut Cpu, clip: Option<&Matrix>, shown: &[Shown]) -> Vec<Seen> {
     let Some(clip) = clip else {
         return vec![Seen::Some; shown.len()];
     };
-    let mut all = scene::state(cpu, |s| {
-        let one = |shown: &Shown| {
-            let group = s.meshes.get(&shown.mesh)?.groups.get(shown.group)?;
-            Some(hidden(clip, &shown.place, &group.vertices))
-        };
-        let seen = |hidden| if hidden { Seen::NoMesh } else { Seen::Some };
-        let all = shown.iter().map(|shown| seen(one(shown) == Some(true)));
-        all.collect::<Vec<Seen>>()
-    });
-    // A mesh's groups follow each other, from its first one on.
-    let mut from = 0;
-    while from < all.len() {
-        let next = shown[from + 1..].iter().position(|shown| shown.group == 0);
-        let to = next.map_or(all.len(), |i| from + 1 + i);
-        if all[from..to].contains(&Seen::Some) {
-            for seen in &mut all[from..to] {
-                if *seen == Seen::NoMesh {
-                    *seen = Seen::NoGroup;
+    scene::state(cpu, |s| {
+        let mut all = Vec::with_capacity(shown.len());
+        // A mesh's groups follow each other, from its first one on.
+        while let Some(first) = shown.get(all.len()) {
+            let rest = &shown[all.len() + 1..];
+            let more = rest.iter().take_while(|shown| shown.group != 0).count();
+            let Some(mesh) = s.meshes.get(&first.mesh) else {
+                all.resize(all.len() + more + 1, Seen::Some);
+                continue;
+            };
+            let from = all.len();
+            for shown in &shown[from..=from + more] {
+                let group = mesh.groups.get(shown.group);
+                let vertices = group.map_or(&[][..], |group| &group.vertices);
+                all.push(match hidden(clip, &first.place, vertices.iter()) {
+                    true => Seen::NoGroup,
+                    false => Seen::Some,
+                });
+            }
+            if !all[from..].contains(&Seen::Some) {
+                let vertices = mesh.groups.iter().flat_map(|group| &group.vertices);
+                if more == 0 || hidden(clip, &first.place, vertices) {
+                    all[from..].fill(Seen::NoMesh);
                 }
             }
         }
-        from = to;
-    }
-    all
+        all
+    })
 }
 
 /// Light a group and draw it if it is in the view. True if it counts as
@@ -687,13 +693,13 @@ fn draw_group(
     true
 }
 
-/// Whether every one of a group's vertices is outside the same plane of the
-/// view, so that Direct3D would draw none of its triangles. The corners of
-/// the box around them decide, taken through `clip` as the device takes the
+/// Whether every one of the vertices is outside the same plane of the view,
+/// so that Direct3D would draw none of their triangles. The corners of the
+/// box around them decide, taken through `clip` as the device takes the
 /// vertices. One counts as outside only by more than what rounding can
 /// move it, which grows with the terms that its coordinates are the sums
 /// of.
-fn hidden(clip: &Matrix, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
+fn hidden<'a>(clip: &Matrix, place: &Matrix, vertices: impl Iterator<Item = &'a [u32; 9]>) -> bool {
     let mut least = [f32::INFINITY; 3];
     let mut most = [f32::NEG_INFINITY; 3];
     for v in vertices {

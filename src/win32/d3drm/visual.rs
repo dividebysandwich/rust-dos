@@ -125,10 +125,11 @@ pub(super) struct Group {
     /// What its vertices were made ready for (`make_ready`).
     pub ready: Since<BUILDERS_SAVED, u32>,
     /// It was drawn with a material and didn't change since, so it is drawn
-    /// with highlights, also once the material is gone. A new color, quality
-    /// or mapping, other vertices and Translate or Scale end that, and
-    /// SetGroupMaterial and SetGroupTexture don't (keeps-win98se.txt in
-    /// fixtures/probe-d3drm-builder, "calls").
+    /// with highlights, also once the material is gone. A new color,
+    /// quality, mapping or texture, other vertices and Translate or Scale
+    /// end that, and SetGroupMaterial doesn't. A clone doesn't have it
+    /// (fixtures/probe-d3drm-builder, keeps-win98se.txt, "calls", and
+    /// flags-win98se.txt, "groups").
     pub shiny: Since<BUILDERS_SAVED, bool>,
 }
 
@@ -148,6 +149,14 @@ impl Group {
         if *self.ready == 0 {
             *self.ready = if lit { FOR_LIGHT } else { FOR_NO_LIGHT };
         }
+    }
+
+    /// It was drawn with a frame's color and material. Without light that
+    /// gives the vertices other colors, and ends what SetVertices ends
+    /// (flags-win98se.txt, "groups").
+    pub fn show_as_frame(&mut self, lit: bool) {
+        *self.ready = 0;
+        *self.shiny &= lit;
     }
 
     /// Its vertices are other ones: nothing of an earlier drawing counts.
@@ -881,7 +890,10 @@ pub(super) fn set_group_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if mesh(cpu, args[0]).is_none() {
         return Some(D3DRMERR_BADVALUE);
     }
-    let set = change_groups(cpu, args, new, |g| std::mem::replace(&mut g.texture, new))?;
+    let set = change_groups(cpu, args, new, |g| {
+        *g.shiny &= g.texture == new;
+        std::mem::replace(&mut g.texture, new)
+    })?;
     settle(cpu, if set { 0 } else { BAD_VALUE })
 }
 

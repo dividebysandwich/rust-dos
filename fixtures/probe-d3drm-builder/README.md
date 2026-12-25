@@ -17,6 +17,8 @@ log is `odd-win98se.txt`. `modes.c` draws see-through and textured groups in
 each render mode, on new devices and after another mode. Its log is
 `modes-win98se.txt`. `keeps.c` has what turns render state 29 off again, and
 the states of groups out of the view. Its log is `keeps-win98se.txt`.
+`flags.c` asks more of the same, and which semicolons a text file can leave
+out. Its log is `flags-win98se.txt`.
 
 ## Build and run
 
@@ -27,11 +29,11 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c`, `again.c`, `odd.c`, `modes.c` and `keeps.c` build and run in the
-same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`,
-`C:\MODES.TXT` and `C:\KEEPS.TXT`.
-With `-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which
-the built-in Windows doesn't have.
+`unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c` and `flags.c` build and
+run in the same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`,
+`C:\MODES.TXT`, `C:\KEEPS.TXT` and `C:\FLAGS.TXT`. With `-DBUILTIN`,
+`builder.c` leaves out the face array of AddFaces and `flags.c` leaves out
+SetName, which the built-in Windows doesn't have.
 
 MinGW-w64's macros for Translate, SetColorSource and AddMeshBuilder of
 the third interface don't compile, so those are called through the vtable.
@@ -75,6 +77,9 @@ Load:
   the rest without a material.
 - MeshFaceWraps says for each face how the texture wraps. MaterialWrap
   changes nothing.
+- In a text file a value of another template can end without the semicolon
+  of its field: MeshFaceWraps takes "1; 1;0;", "1; 1;0;;" and "1; 1;0;;;"
+  ("semicolons" in `flags.c`).
 - A material's color is cut off to steps of 255.
 - With vertex colors the color source becomes 1. Points without one are
   white.
@@ -128,16 +133,21 @@ Light off (`unlit.c`):
 - Each group that is drawn sets render state 29, whatever the program set. It
   is 1 for one that has a material, with light or without. It stays 1 for the
   group when SetGroupMaterial takes the material away, until the group gets
-  another color, quality or mapping, or SetVertices, Translate or Scale is
-  called. For any other group it is 0 (`keeps.c`, "calls"). A square from
+  another color, quality, mapping or texture, also when it gets the old one
+  back, or until SetVertices, Translate or Scale is called. For any other
+  group it is 0, also for a clone and for the groups of a builder in the
+  scene (`keeps.c`, "calls", `flags.c`, "groups", "builder"). A square from
   "others" stays in the scene of the later sections, so "empty" and "nothing
   shown" still draw that one.
-- A mesh out of the view changes no render state, with any fill mode. If one
-  of its groups is in the view, all of them set their states and are made
-  ready, and those of the last one stay ("outside", "readied" in `keeps.c`).
+- A mesh out of the view changes no render state, with any fill mode. If the
+  box around all its groups is in the view, all of them set their states and
+  are made ready, and those of the last one stay ("outside", "readied" in
+  `keeps.c`). Two groups on both sides of the view do so too ("both sides" in
+  `flags.c`).
 - Under a frame with D3DRMMATERIAL_FROMFRAME a group without light has the
   frame's color and alpha. Nothing of an earlier drawing counts, and the next
-  one with the mesh's own colors starts anew ("alike").
+  one with the mesh's own colors starts anew ("alike"). That ends its state
+  29 too. A group with light keeps its own ("groups" in `flags.c`).
 - A copy that Clone makes starts anew: its own first drawing decides.
 - CreateMesh gives the vertices the faces' color, so such a mesh from a
   file shows its texture as it is. A builder in the scene does too, and
@@ -183,14 +193,16 @@ The rest:
 ## What rust-dos does differently
 
 On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
-`modes.exe` and `keeps.exe` give the same logs but for these:
+`modes.exe`, `keeps.exe` and `flags.exe` give the same logs but for these:
 
 - The texture function finds 0 in its output, where Windows leaves what
   was on its stack, 1 here. Both ignore it when the function fails.
 - The root has 10 references after a mesh builder is made where Windows
   has 12. One more adds one in both.
-- A normal worked out from a face can differ in the last bit (bf800000 for
-  bf7fffff, bf3504f3 for bf3504f4), and is 0 where Windows has -0.
+- A normal worked out from a face can differ in its last bits (bf800000 for
+  bf7fffff, bf3504f3 for bf3504f4), and is -0 where Windows has 0.
+- A text file's object with fewer values than its template has doesn't load.
+  Windows took one that no mesh uses ("only one of two" in `flags.c`).
 - After two loads of one file into a builder, CreateMesh gives two groups
   where Windows gives one, whose vertices the faces share ("two loads").
   Both draw the same.
@@ -216,7 +228,11 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
 - A Pick after AddGroup turns render state 29 off on Windows ("steps"), and
   only the next Render does in rust-dos.
 - A Render on another device of Retained Mode ends the state 29 that a group
-  keeps without its material on Windows ("steps"), and not in rust-dos.
+  keeps without its material on Windows ("steps"), and not in rust-dos. The
+  square of "others" is drawn in that step, so the lines "nothing shown"
+  after it have a 1 for Windows' 0.
+- A new device has render state 29 set on Windows, and not in rust-dos
+  ("first" in `odd.c`'s log, "states before" in those of `nodepth.c`).
 - A mesh whose materials name more than 4096 textures together doesn't load,
   so that a small file can't take gigabytes.
 - Three of the nine points of a textured square lie on the border of two

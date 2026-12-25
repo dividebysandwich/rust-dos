@@ -1,0 +1,186 @@
+screen=00000000
+device=00000000
+viewport=00000000
+texture=00000000
+# semicolons
+wraps 1;1;0;;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=7 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 1;1;0;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=7 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 1;1;0;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=7 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 1;1;;0;;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=7 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 1;1;;0;;;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=7 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 2;1;0;,0;1;;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=6 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 2;1;0;;,0;1;;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=6 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 2;1;0;,0;1;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=6 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+wraps 2;1;;0;;,0;;1;;;=00000000, faces 2
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=6 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=5 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 1 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+own, nothing=00000000, faces 2
+own, one=00000000, faces 2
+own, one ;;=00000000, faces 2
+own, two=00000000, faces 2
+own, two ;;=00000000, faces 2
+own, two ;; ;;=00000000, faces 2
+own, only one of two=00000000, faces 2
+own, names=00000000, faces 2
+own, names ;;=00000000, faces 2
+own, pairs=00000000, faces 2
+own, pairs ;;=00000000, faces 2
+own, pairs, the last ;;=00000000, faces 2
+own, mixed=00000000, faces 2
+own, mixed ;;=00000000, faces 2
+# both sides
+on one side: states 5=0 9=0 29=0
+ then unlit in the view 001f 001f 001f 001f 001f 001f 001f 0000 0000
+on both sides: states 5=0 9=2 29=0
+ then unlit in the view 0000 0000 0000 0000 0000 0000 0000 0000 0000
+on one side: states 5=0 9=0 29=0
+ then unlit in the view 001f 001f 001f 001f 001f 001f 001f 0000 0000
+on both sides: states 5=0 9=2 29=0
+ then unlit in the view 0000 0000 0000 0000 0000 0000 0000 0000 0000
+# groups
+nothing, lit: with a material 1, without 1
+nothing, unlit: with a material 1, without 1
+a texture, lit: with a material 1, without 0
+a texture, unlit: with a material 1, without 0
+a texture taken away, lit: with a material 1, without 0
+a texture taken away, unlit: with a material 1, without 0
+a texture there and back, lit: with a material 1, without 0
+a texture there and back, unlit: with a material 1, without 0
+the frame's look, lit: with a material 1, without 1
+the frame's look, unlit: with a material 1, without 1
+ with the frame's 0
+the frame's look, drawn, lit: with a material 1, without 1
+ with the frame's 0
+the frame's look, drawn, unlit: with a material 1, without 0
+ Clone=00000000
+a clone, lit: with a material 1, without 0
+ Clone=00000000
+a clone, unlit: with a material 1, without 0
+ Clone=00000000
+a clone, the mesh itself, lit: with a material 1, without 1
+ Clone=00000000
+a clone, the mesh itself, unlit: with a material 1, without 1
+# builder
+nothing: load=00000000
+ with a material 1, without 0
+SetColor: load=00000000
+ with a material 1, without 0
+SetQuality, the same: load=00000000
+ with a material 1, without 0
+SetPerspective: load=00000000
+ with a material 1, without 0
+SetTexture none: load=00000000
+ with a material 1, without 0
+Scale by 1: load=00000000
+ with a material 1, without 0
+GetVertexCount: load=00000000
+ with a material 1, without 0
+SetName: load=00000000
+ with a material 1, without 0
+done
