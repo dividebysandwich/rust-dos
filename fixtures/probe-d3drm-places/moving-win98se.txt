@@ -557,6 +557,243 @@ deep, red second, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
  part, sort 2 of the scene f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
 deep, red second, sort 3 f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
  part, sort 3 of the scene f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+# shown
+shown 0, first 0, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 0, first 0, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 0, first 0, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 0, first 1, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 0, first 1, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 0, first 1, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 1, first 0, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 1, first 0, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 1, first 0, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 1, first 1, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 1, first 1, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 1, first 1, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 2, first 0, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 2, first 0, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 2, first 0, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 2, first 1, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 2, first 1, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 2, first 1, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 3, first 0, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 3, first 0, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 3, first 0, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 3, first 1, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 3, first 1, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+shown 3, first 1, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 4, first 0, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 4, first 0, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 4, first 0, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 4, first 1, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 4, first 1, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 4, first 1, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 5, first 0, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 5, first 0, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 5, first 0, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 5, first 1, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 5, first 1, sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+shown 5, first 1, sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 0, first 0, sort 1 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 2 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 3 and 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 0, sort 1 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 2 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 3 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 1 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 2 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 3 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 0, sort 1 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 0, sort 2 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 0, sort 3 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 1, sort 1 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 2 and 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 1, sort 3 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 1 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 2 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 3 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 1 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 1, sort 2 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 1, sort 3 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 0, first 1, sort 1 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 2 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 0, first 1, sort 3 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 1 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 2 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 3 and 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 0, sort 1 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 2 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 3 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 1 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 2 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 3 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 0, sort 1 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 0, sort 2 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 0, sort 3 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 1, sort 1 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 2 and 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 1, sort 3 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 1 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 2 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 3 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 1 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 1, sort 2 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 1, sort 3 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 1, first 1, sort 1 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 2 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 1, first 1, sort 3 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 2, first 0, sort 1 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 2 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 3 and 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 2, first 0, sort 1 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 2 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 3 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 2, first 0, sort 1 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 2 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 3 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 2, first 0, sort 1 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 2 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 0, sort 3 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 2, first 1, sort 1 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 2 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 3 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 2, first 1, sort 1 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 2 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 3 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 2, first 1, sort 1 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 2 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 3 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 2, first 1, sort 1 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 2 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 2, first 1, sort 3 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 3, first 0, sort 1 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 2 and 0 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 3, first 0, sort 3 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 1 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 2 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 3, first 0, sort 3 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 1 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 2 and 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 3, first 0, sort 3 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 1 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 0, sort 2 and 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 3, first 0, sort 3 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 1 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 2 and 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 3, first 1, sort 3 and 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 1 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 2 and 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 3, first 1, sort 3 and 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 1 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 2 and 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+below 3, first 1, sort 3 and 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 1 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+below 3, first 1, sort 2 and 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+below 3, first 1, sort 3 and 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+both sides 0, behind second, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 0, behind second, sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 0, behind second, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 0, behind first, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 0, behind first, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 0, behind first, sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 1, behind second, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 1, behind second, sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 1, behind second, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 1, behind first, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 1, behind first, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 1, behind first, sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 2, behind second, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 2, behind second, sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 2, behind second, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 2, behind first, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 2, behind first, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 2, behind first, sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 3, behind second, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 3, behind second, sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+both sides 3, behind second, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 3, behind first, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 3, behind first, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+both sides 3, behind first, sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+before Pick 001f 001f 001f 001f 001f 001f 001f 0000 0000
+pick 0=00000000 n=2
+ 0: mesh 2 at 0.909088
+ 1: mesh 1 at 0.909088
+before Pick 001f 001f 001f 001f 001f 001f 001f 0000 0000
+pick 1=00000000 n=2
+ 0: mesh 2 at 0.909088
+ 1: mesh 1 at 0.909088
+before Pick ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+pick 2=00000000 n=3
+ 0: mesh 2 at 0.909088
+ 1: mesh 3 at 0.909088
+ 2: mesh 1 at 0.909088
+before Pick ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+pick 3=00000000 n=3
+ 0: mesh 2 at 0.909088
+ 1: mesh 3 at 0.909088
+ 2: mesh 1 at 0.909088
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 4=00000000 n=3
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 1 at 0.959595
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 5=00000000 n=3
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 1 at 0.959595
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 6=00000000 n=4
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 3 at 0.959595
+ 3: mesh 1 at 0.959595
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 7=00000000 n=4
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 3 at 0.959595
+ 3: mesh 1 at 0.959595
+before Pick 001f 001f 001f 001f 001f 001f 001f 0000 0000
+pick 8=00000000 n=2
+ 0: mesh 2 at 0.909088
+ 1: mesh 1 at 0.909088
+before Pick 001f 001f 001f 001f 001f 001f 001f 0000 0000
+pick 9=00000000 n=2
+ 0: mesh 2 at 0.909088
+ 1: mesh 1 at 0.909088
+before Pick ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+pick 10=00000000 n=3
+ 0: mesh 2 at 0.909088
+ 1: mesh 3 at 0.909088
+ 2: mesh 1 at 0.909088
+before Pick ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+pick 11=00000000 n=3
+ 0: mesh 2 at 0.909088
+ 1: mesh 3 at 0.909088
+ 2: mesh 1 at 0.909088
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 12=00000000 n=3
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 1 at 0.959595
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 13=00000000 n=3
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 1 at 0.959595
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 14=00000000 n=4
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 3 at 0.959595
+ 3: mesh 1 at 0.959595
+before Pick f800 f800 f800 f800 f800 f800 f800 0000 0000
+pick 15=00000000 n=4
+ 0: mesh 0 at 0.909088
+ 1: mesh 2 at 0.959595
+ 2: mesh 3 at 0.959595
+ 3: mesh 1 at 0.959595
 # sizes
 decal of 8 pixels, size 0, depth 5, scaled x 320 to 447, y 240 to 367
 decal of 8 pixels, size 0, depth 5 x 320 to 327, y 240 to 247
@@ -630,4 +867,17 @@ decal of 64 pixels, size 3, depth 5 x 320 to 383, y 240 to 303
 decal of 64 pixels, size 3, depth 20, scaled x 320 to 335, y 240 to 255
 decal of 64 pixels, size 3, depth 20 x 320 to 383, y 240 to 303
  with the origin at 2, 1 x 318 to 381, y 239 to 302
+# odd sizes
+decal of 100 by 50, aspect 1 to 1 x 320 to 383, y 240 to 303
+ scaled, 3 by 2 x 320 to 511, y 240 to 367
+decal of 24 by 24, aspect 1 to 1 x 320 to 383, y 240 to 303
+ scaled, 3 by 2 x 320 to 511, y 240 to 367
+decal of 130 by 70, aspect 1 to 1 x 320 to 383, y 240 to 303
+ scaled, 3 by 2 x 320 to 511, y 240 to 367
+decal of 300 by 200, aspect 1 to 1 x 320 to 383, y 240 to 303
+ scaled, 3 by 2 x 320 to 511, y 240 to 367
+decal of 64 by 64, aspect 2 to 1 x 320 to 383, y 240 to 303
+ scaled, 3 by 2 x 320 to 511, y 240 to 367
+decal of 64 by 64, aspect 1 to 2 x 320 to 383, y 240 to 303
+ scaled, 3 by 2 x 320 to 511, y 240 to 367
 done

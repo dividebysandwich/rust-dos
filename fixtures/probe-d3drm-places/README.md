@@ -160,6 +160,8 @@ Fog:
   in the fog as other groups are.
 - A decal without SetDecalScale is all fog at every depth. It has the
   image's size in pixels, whatever SetDecalSize says and however far it is.
+  Sides that aren't powers of two, up to 300 pixels, and the image's aspect
+  change nothing.
 
 Sort and depth modes take any value. Mode 2 of the depth modes neither
 tests nor writes the depth, 0 takes the parent's, and past 2 they test. The
@@ -170,8 +172,12 @@ those under it, each with all that is below that. The sort mode orders these
 frames together by the depth of their origins along the camera's axis: 2,
 and 4 and 5, has the near ones first, 3 the far ones, 1 keeps their order,
 and 0 takes the parent's mode, which is 1 at the frame that Render gets.
-What a frame has below it goes with it, however far away that is. Meshes of
-one frame keep their order, and so do frames of one depth.
+What a frame has below it goes with it, however far away that is. An origin
+behind the camera counts as nearer than one before it, and a frame among
+the visuals is where the showing frame puts it. Meshes of one frame keep
+their order, and so do frames of one depth, those among the visuals first.
+Pick goes through the frames in the same order, which shows in hits of one
+depth.
 
 No render mode changes the order, also not for groups that show what is behind
 them. Each is drawn in its turn and writes its depth, so it hides what

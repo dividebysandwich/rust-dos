@@ -297,6 +297,160 @@ static void blended(void) {
   IDirect3DRMFrame3_SetSceneFogEnable(s, FALSE);
   IDirect3DRMFrame3_DeleteChild(f, one); IDirect3DRMFrame3_DeleteChild(f, two);
 }
+/* What shows a frame among its visuals moved and turned, more below the
+   shown frame, origins on both sides of the camera, and one depth. */
+static void shown(void) {
+  IDirect3DRMFrame3 *f = third(body), *s = third(scene), *v, *near_, *far_, *child, *one, *two;
+  IDirect3DRMMesh *m[4];
+  static const DWORD color[] = {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffff00};
+  /* The showing frame's z and cosine, the shown one's z, the child's z. */
+  static const float at[][4] = {{20, 1, 5, 3}, {20, 1, 3, 5}, {20, -1, 5, 3}, {20, -1, 3, 5}, {0, 1, 12, 12}, {20, 1, 4, 4}};
+  int i, k, n;
+  char tag[60];
+  for (i = 0; i < 4; ++i) { m[i] = square(2, 0, 0); IDirect3DRMMesh_SetGroupColor(m[i], 0, color[i]); }
+  IDirect3DRMFrame3_SetZbufferMode(f, 2);
+  IDirect3DRMFrame3_SetSortMode(s, 0);
+  /* Green is shown by a frame among the visuals, blue by a child. Each mesh
+     is in a frame of its own 10 before the camera. */
+  for (i = 0; i < 6; ++i)
+    for (n = 0; n < 2; ++n) {
+      place(body, 0, 0, at[i][0], at[i][1], 0);
+      v = root_frame();
+      IDirect3DRMFrame3_SetPosition(v, NULL, 0, 0, at[i][2]);
+      if (n) IDirect3DRMFrame3_AddVisual(f, U(v));
+      child = under(f);
+      IDirect3DRMFrame3_SetPosition(child, f, 0, 0, at[i][3]);
+      if (!n) IDirect3DRMFrame3_AddVisual(f, U(v));
+      near_ = under(v); far_ = under(child);
+      /* The shown frame's own place is in the showing frame's space. */
+      IDirect3DRMFrame3_SetPosition(near_, NULL, 0, 0, (10 - at[i][0]) * at[i][1]);
+      IDirect3DRMFrame3_SetOrientation(near_, NULL, 0, 0, at[i][1], 0, 1, 0);
+      IDirect3DRMFrame3_SetPosition(far_, s, 0, 0, 10);
+      IDirect3DRMFrame3_SetOrientation(far_, s, 0, 0, 1, 0, 1, 0);
+      IDirect3DRMFrame3_AddVisual(near_, U(m[1]));
+      IDirect3DRMFrame3_AddVisual(far_, U(m[2]));
+      for (k = 1; k < 4; ++k) {
+        IDirect3DRMFrame3_SetSortMode(f, k);
+        wsprintfA(tag, "shown %d, first %d, sort %d", i, n, k);
+        frame(tag);
+      }
+      IDirect3DRMFrame3_DeleteVisual(f, U(v));
+      IDirect3DRMFrame3_DeleteChild(f, child);
+    }
+  place(body, 0, 0, 0, 1, 0);
+  /* Two children of a shown frame, with a child of the showing one between
+     them, and the shown one's own mode. */
+  for (i = 0; i < 4; ++i)
+    for (n = 0; n < 2; ++n) {
+      v = root_frame();
+      IDirect3DRMFrame3_SetPosition(v, NULL, 0, 0, i & 1 ? 16 : 8);
+      one = under(v); two = under(v);
+      IDirect3DRMFrame3_SetPosition(n ? two : one, NULL, 0, 0, 10);
+      IDirect3DRMFrame3_SetPosition(n ? one : two, NULL, 0, 0, 14);
+      IDirect3DRMFrame3_AddVisual(one, U(m[0])); IDirect3DRMFrame3_AddVisual(two, U(m[1]));
+      child = under(f);
+      IDirect3DRMFrame3_SetPosition(child, f, 0, 0, 12);
+      if (i & 2) IDirect3DRMFrame3_AddVisual(child, U(m[2]));
+      IDirect3DRMFrame3_AddVisual(f, U(v));
+      for (k = 0; k < 12; ++k) {
+        IDirect3DRMFrame3_SetSortMode(f, k % 3 + 1);
+        IDirect3DRMFrame3_SetSortMode(v, k / 3);
+        wsprintfA(tag, "below %d, first %d, sort %d and %d", i, n, k % 3 + 1, k / 3);
+        frame(tag);
+      }
+      IDirect3DRMFrame3_DeleteVisual(f, U(v));
+      IDirect3DRMFrame3_DeleteChild(f, child);
+    }
+  /* An origin before the camera and one behind it. */
+  for (i = 0; i < 4; ++i)
+    for (n = 0; n < 2; ++n) {
+      static const float z[][2] = {{10, -12}, {12, -10}, {10, -3}, {3, -10}};
+      one = under(f); two = under(f);
+      IDirect3DRMFrame3_SetPosition(one, f, 0, 0, z[i][n]);
+      IDirect3DRMFrame3_SetPosition(two, f, 0, 0, z[i][!n]);
+      near_ = under(one); far_ = under(two);
+      IDirect3DRMFrame3_SetPosition(near_, s, 0, 0, 10); IDirect3DRMFrame3_SetPosition(far_, s, 0, 0, 10);
+      IDirect3DRMFrame3_AddVisual(near_, U(m[0])); IDirect3DRMFrame3_AddVisual(far_, U(m[1]));
+      for (k = 1; k < 4; ++k) {
+        IDirect3DRMFrame3_SetSortMode(f, k);
+        wsprintfA(tag, "both sides %d, behind %s, sort %d", i, n ? "first" : "second", k);
+        frame(tag);
+      }
+      IDirect3DRMFrame3_DeleteChild(f, one); IDirect3DRMFrame3_DeleteChild(f, two);
+    }
+  IDirect3DRMFrame3_SetSortMode(f, 0);
+  IDirect3DRMFrame3_SetZbufferMode(f, 0);
+  /* Pick with all at one depth: red a mesh, green in a frame among the
+     visuals, blue a child, yellow a second child. */
+  for (i = 0; i < 16; ++i) {
+    IDirect3DRMPickedArray *a = NULL;
+    HRESULT hr;
+    DWORD j, size;
+    v = root_frame();
+    IDirect3DRMFrame3_AddVisual(v, U(m[1]));
+    IDirect3DRMFrame3_SetPosition(v, NULL, 0, 0, 10);
+    if (i & 1) IDirect3DRMFrame3_AddVisual(f, U(v));
+    one = under(f); two = under(f);
+    IDirect3DRMFrame3_SetPosition(one, f, 0, 0, 10); IDirect3DRMFrame3_SetPosition(two, f, 0, 0, 10);
+    IDirect3DRMFrame3_AddVisual(one, U(m[2]));
+    if (i & 2) IDirect3DRMFrame3_AddVisual(two, U(m[3]));
+    if (!(i & 1)) IDirect3DRMFrame3_AddVisual(f, U(v));
+    if (i & 4) { place(body, 0, 0, 10, 1, 0); IDirect3DRMFrame3_SetPosition(one, s, 0, 0, 20);
+      IDirect3DRMFrame3_SetPosition(two, s, 0, 0, 20); IDirect3DRMFrame3_AddVisual(f, U(m[0])); }
+    if (i & 8) IDirect3DRMFrame3_SetSortMode(f, 3);
+    IDirect3DRMViewport_ForceUpdate(view, 0, 0, 640, 480);
+    frame("before Pick");
+    hr = IDirect3DRMViewport_Pick(view, 322, 243, &a);
+    size = a ? IDirect3DRMPickedArray_GetSize(a) : 0;
+    line("pick %d=%08lx n=%lu", i, hr, size);
+    for (j = 0; j < size; ++j) {
+      IDirect3DRMVisual *what = NULL;
+      IDirect3DRMFrameArray *path = NULL;
+      D3DRMPICKDESC d;
+      IDirect3DRMPickedArray_GetPick(a, j, &what, &path, &d);
+      for (k = 0; k < 4; ++k) if ((void *)what == (void *)m[k]) line(" %lu: mesh %d at %g", j, k, d.vPosition.z);
+      if (path) IDirect3DRMFrameArray_Release(path);
+      if (what) IDirect3DRMVisual_Release(what);
+    }
+    if (a) IDirect3DRMPickedArray_Release(a);
+    if (i & 4) IDirect3DRMFrame3_DeleteVisual(f, U(m[0]));
+    place(body, 0, 0, 0, 1, 0);
+    IDirect3DRMFrame3_SetSortMode(f, 0);
+    IDirect3DRMFrame3_DeleteVisual(f, U(v));
+    IDirect3DRMFrame3_DeleteChild(f, one); IDirect3DRMFrame3_DeleteChild(f, two);
+  }
+}
+/* Images whose sides aren't powers of two, and one with an aspect. */
+static void odd_sizes(void) {
+  static const int side[][4] = {{100, 50, 1, 1}, {24, 24, 1, 1}, {130, 70, 1, 1}, {300, 200, 1, 1}, {64, 64, 2, 1}, {64, 64, 1, 2}};
+  static unsigned char big[300 * 200];
+  static D3DRMIMAGE im;
+  int i;
+  char tag[90];
+  memset(big, 1, sizeof big);
+  far_at(10);
+  for (i = 0; i < 6; ++i) {
+    IDirect3DRMTexture2 *t = NULL;
+    HRESULT hr;
+    memset(&im, 0, sizeof im);
+    im.width = side[i][0]; im.height = side[i][1]; im.bytes_per_line = side[i][0];
+    im.aspectx = side[i][2]; im.aspecty = side[i][3];
+    im.depth = 8;
+    im.buffer1 = big;
+    im.red_mask = im.green_mask = im.blue_mask = im.alpha_mask = 0xfc;
+    im.palette_size = 256; im.palette = pal;
+    hr = IDirect3DRM2_CreateTexture(rm, &im, (void *)&t);
+    wsprintfA(tag, "decal of %d by %d, aspect %d to %d", side[i][0], side[i][1], side[i][2], side[i][3]);
+    if (hr) { line("%s=%08lx", tag, hr); continue; }
+    t->lpVtbl->SetDecalOrigin(t, 0, 0);
+    IDirect3DRMFrame2_AddVisual(body, (IDirect3DRMVisual *)t);
+    extent(tag);
+    t->lpVtbl->SetDecalSize(t, 3, 2);
+    t->lpVtbl->SetDecalScale(t, TRUE);
+    extent(" scaled, 3 by 2");
+    IDirect3DRMFrame2_DeleteVisual(body, (IDirect3DRMVisual *)t);
+  }
+}
 int WINAPI WinMain(HINSTANCE x, HINSTANCE y, LPSTR z, int w) {
   HRESULT hr;
   (void)x; (void)y; (void)z; (void)w;
@@ -311,7 +465,9 @@ int WINAPI WinMain(HINSTANCE x, HINSTANCE y, LPSTR z, int w) {
     line("# blended"); TRY("blended", blended());
     line("# measures"); TRY("measures", measures());
     line("# among"); TRY("among", among());
+    line("# shown"); TRY("shown", shown());
     line("# sizes"); TRY("sizes", sizes());
+    line("# odd sizes"); TRY("odd sizes", odd_sizes());
   }
   line("done");
   ExitProcess(0);
