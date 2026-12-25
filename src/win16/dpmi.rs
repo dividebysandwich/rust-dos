@@ -119,9 +119,10 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
 /// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
 /// segment as its limit says now (fixtures/probe-win16-allocselector).
 /// The limit is the one GetSelectorLimit gives, so AllocSelector(0)'s goes
-/// alone. The selectors of real-mode segments stay, which is rust-dos's own
-/// choice and not probed: the system made them, and
-/// `dos::segment_selector` gives them out again.
+/// alone. Two things are rust-dos's own choice. The selectors of real-mode
+/// segments stay: the system made them, and `dos::segment_selector` gives
+/// them out again. And one marked as not present goes with its run, where
+/// the probe's program didn't come back from the call on Windows 98 SE.
 pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
     let count = (limit(cpu, sel) >> 16) + 1;
     if !free_selector(cpu, sel) {
