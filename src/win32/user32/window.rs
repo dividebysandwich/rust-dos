@@ -2320,7 +2320,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             2 => {
                 // The active window hidden: another is activated, after
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
-                if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
+                // Another thread's window stays the active one, hidden
+                // (fixtures/probe-show-other-thread).
+                let own = super::input::shares_queue(cpu, hwnd);
+                if cmd == SW_HIDE && own && user(cpu).is_active(hwnd) {
                     t.step = 8;
                     let how = super::input::HIDDEN;
                     let first = super::input::first_active(user(cpu), hwnd, how);
@@ -2362,20 +2365,21 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // A window minimized loses the focus if it is in it, and
                 // the active window restored from minimized takes it, as
                 // on Windows 98 SE (fixtures/probe-savebits-static).
+                // Another thread's window that is minimized keeps it
+                // (fixtures/probe-show-other-thread).
                 let focus_rule = t.var(S_FOCUS);
-                if focus_rule != 0 {
-                    t.set(S_FOCUS, 0);
+                t.set(S_FOCUS, 0);
+                if focus_rule == 1 {
                     let focus = super::input::focus(cpu);
                     let state = user(cpu);
-                    let inside = focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
-                    if focus_rule == 1 && inside {
-                        t.step = 6;
+                    if focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus)) {
                         return Next::call(address_of(cpu, "SetFocus"), &[0], 6);
                     }
-                    if focus_rule == 2 && focus == 0 && state.is_active(hwnd) {
-                        t.step = 6;
-                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 6);
-                    }
+                }
+                if focus_rule == 2
+                    && let Some(call) = super::input::focus_restored(cpu, hwnd, 6)
+                {
+                    return call;
                 }
                 let state = user(cpu);
                 let Some(w) = state.window_mut(hwnd) else {

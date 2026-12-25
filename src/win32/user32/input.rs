@@ -1726,6 +1726,9 @@ const EV_LATE_RETURN: u32 = 8;
 /// which has another active window (`State::retie`): it hears that it isn't
 /// any more. The event has the focus in the place of the other thread.
 const EV_LEFT: u32 = 9;
+/// Another thread's ShowWindow restored a window of the queue, which takes
+/// the focus (`focus_restored`).
+const EV_RESTORED: u32 = 10;
 /// DeactivateQueue's argument for an `EV_LEFT`, which is no thread's ID.
 const LEFT_QUEUE: u32 = u32::MAX;
 
@@ -2041,6 +2044,11 @@ pub fn focus(cpu: &Cpu) -> u32 {
     cpu.bus.win32.user.activation(current_queue(cpu)).focus
 }
 
+/// Whether the running thread uses the input queue of `hwnd`.
+pub(super) fn shares_queue(cpu: &Cpu, hwnd: u32) -> bool {
+    cpu.bus.win32.user.window_queue(hwnd) == current_queue(cpu)
+}
+
 /// The process of the thread that reads the queue `queue`, or 0 when
 /// it has ended.
 fn queue_pid(cpu: &Cpu, queue: u32) -> u32 {
@@ -2352,6 +2360,7 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
             let args = [LEFT_QUEUE];
             Some(Next::call(address_of(cpu, "DeactivateQueue"), &args, step))
         }
+        EV_RESTORED => focus_restored(cpu, hwnd, step),
         EV_DEACTIVATE if !foreground => Some(Next::call(
             address_of(cpu, "DeactivateQueue"),
             &[other],
@@ -2372,6 +2381,40 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
         }
         _ => None,
     }
+}
+
+/// The minimized top-level window `hwnd` has been restored: the call that
+/// gives it the focus, which returns to `step`, or None if there is none to
+/// make. Windows 98 SE gives it the focus if it is its queue's active window
+/// and no window has it, and makes it the active one, behind the foreground,
+/// if its queue has none. It does so whichever thread calls ShowWindow
+/// (fixtures/probe-show-other-thread). SetFocus and the activation work in
+/// the running thread's queue, so another thread's window gets it from its
+/// own thread when that next looks for messages (`EV_RESTORED`), unless
+/// that has an activation to do then, which gives the window the focus too.
+/// GTA 2 waits for its WM_SETFOCUS as its Manager restores it (#4237).
+pub(super) fn focus_restored(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
+    let queue = current_queue(cpu);
+    let state = user(cpu);
+    let style = state.window(hwnd)?.style;
+    let of = state.window_queue(hwnd);
+    let a = state.activation(of);
+    let takes = a.focus == 0 && (a.active == hwnd || a.active == 0);
+    if !takes || style & WS_MINIMIZE != 0 {
+        return None;
+    }
+    if of == queue {
+        return Some(if a.active == hwnd {
+            Next::call(address_of(cpu, "SetFocus"), &[hwnd], step)
+        } else {
+            Next::call(address_of(cpu, "ActivateInQueue"), &[hwnd, 0, 0], step)
+        });
+    }
+    let busy = |q: &super::message::Queue| q.activation[0] != 0 && q.activation[3] == of;
+    if !state.queues.iter().any(busy) {
+        post_activation(cpu, of, EV_RESTORED, hwnd, 0);
+    }
+    None
 }
 
 /// The window, if it belongs to the running thread.
@@ -3761,13 +3804,31 @@ fn restore_minimized_disabled_click(cpu: &mut Cpu, hwnd: u32, time: u32, x: i32,
 /// the first other top-level window that can be, becomes active. In the
 /// foreground that may be another thread's window, whose queue the
 /// foreground then goes to; a queue in the background keeps to its own
-/// windows.
+/// windows. SW_MINIMIZE of another thread's window in front calls it for
+/// that window, whose queue gives the foreground up
+/// (fixtures/probe-show-other-thread).
 pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, how) = (args[0], args[1]);
     let queue = current_queue(cpu);
     let next = other_window(cpu, hwnd, how);
     let state = user(cpu);
     let target = state.window_queue(next);
+    let of = state.window_queue(hwnd);
+    if of != queue && of != 0 && next != 0 {
+        if target == of {
+            post_activation(cpu, of, EV_SELECT, next, 0);
+            return Some(0);
+        }
+        if target == queue {
+            return start_switch(cpu, 0, None, Some([next, F_FOREGROUND, 0]));
+        }
+        let from_tid = state.window(hwnd).map_or(0, |w| w.tid);
+        let to_tid = state.window(next).map_or(0, |w| w.tid);
+        state.input.foreground = target;
+        post_activation(cpu, target, EV_ACTIVATE, next, from_tid);
+        post_activation(cpu, of, EV_DEACTIVATE, 0, to_tid);
+        return Some(0);
+    }
     // A window gives its thread nothing if another of the thread's takes its
     // place (`l`, `j`, `q` and `I` of fixtures/probe-second-window), and nor
     // does a dialog or a message box that ends and goes to its owner, of
@@ -3876,16 +3937,19 @@ pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> 
     (lost && capture != 0 && state.window_queue(capture) == queue).then_some(capture)
 }
 
-/// The window ActivateOtherWindow activates when `hwnd`, the running
-/// thread's active window, goes, or 0 for none. A popup that hides or is
+/// The window ActivateOtherWindow activates when `hwnd`, its queue's
+/// active window, goes, or 0 for none. A popup that hides or is
 /// destroyed goes to its owner. Any other window goes to the one active
 /// before it, of any program, even when it has an owner. If that can't be
 /// active any more, it goes to the top one in the Z order, or, as it is
 /// destroyed, to the next one under it (fixtures/probe-capture-hidden,
 /// `nextwin.c`).
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
-    let queue = current_queue(cpu);
     let state = &cpu.bus.win32.user;
+    let queue = match state.window_queue(hwnd) {
+        0 => current_queue(cpu),
+        of => of,
+    };
     let foreground = state.input.foreground == queue;
     let usable = |h: u32| {
         h != hwnd && can_activate(state, h) && (foreground || state.window_queue(h) == queue)
