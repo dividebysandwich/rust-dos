@@ -1018,6 +1018,39 @@ mod tests {
         (cpu, process)
     }
 
+    /// A DDRAW that a program freed is still mapped in an older state,
+    /// without its last page and with its exports where the second page of
+    /// variables is now. Loading it again gives the whole image.
+    #[test]
+    fn a_freed_older_image_grows_when_it_is_loaded_again() {
+        use super::super::memory::{Memory, PAGE_READONLY, PAGE_READWRITE, Pool, protection};
+
+        let d = stubs::find_dll("DDRAW.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).unwrap();
+        let mut process = Process::default();
+        loader::map_builtin(&mut cpu.bus, &mut memory, &mut process, d).unwrap();
+        let size = process.modules[0].size;
+        let variables = stubs::var_address(d, 1);
+        let last = base + size - 0x1000;
+        assert!(last > variables);
+        process.modules.clear();
+        memory.take_entry(&mut cpu.bus, last).unwrap();
+        process.stub_pages.pop();
+        assert!(memory.set_protection(&mut cpu.bus, variables, PAGE_READONLY));
+
+        loader::map_builtin(&mut cpu.bus, &mut memory, &mut process, d).unwrap();
+        let access = |at| protection(memory.entry(&cpu.bus, at).unwrap());
+        assert_eq!(access(variables), Some(PAGE_READWRITE));
+        assert_eq!(access(last), Some(PAGE_READONLY));
+        let image = stubs::image(d, cpu.bus.win32.os);
+        let bytes = loader::peek(&cpu.bus, &memory, base, image.data.len()).unwrap();
+        assert!(bytes == image.data, "the image isn't whole");
+        assert_eq!(process.stub_pages.len(), (size / 0x1000) as usize);
+    }
+
     #[test]
     fn old_dsound_vtables_and_hooks_stay_in_place_and_ordinal_11_can_be_bound() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};

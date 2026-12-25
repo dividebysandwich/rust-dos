@@ -78,12 +78,19 @@ pub static DLL: Dll = Dll {
     name: "DDRAW.DLL",
     base: 0xBFA0_0000,
     apis: APIS,
-    vars: &[Var {
-        name: "IsLostCache",
-        ordinal: 0,
-        size: surface::IS_LOST_SLOTS * 4,
-    }],
-    init: None,
+    vars: &[
+        Var {
+            name: "IsLostCache",
+            ordinal: 0,
+            size: surface::IS_LOST_SLOTS * 4,
+        },
+        Var {
+            name: "Direct3DDevices",
+            ordinal: 0,
+            size: d3d::direct3d::KEPT_SIZE,
+        },
+    ],
+    init: Some(d3d::direct3d::init),
     term: None,
     vtables: VTABLES,
     resources: None,

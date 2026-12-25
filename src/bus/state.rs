@@ -164,14 +164,16 @@ const WIN32_VERSION: u16 = 244;
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`). The mode a DirectDraw object
 /// set is missing through 239 (`ddraw::OWN_MODE_SAVED`). Whether a wave out
 /// device was opened as the mapper is missing through 240
-/// (`winmm::wave::MAPPER_SAVED`). The window that Glide made as large as its
+/// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
+/// depth modes and lights' attenuation are missing through 241
+/// (`d3drm::scene::FOG_SAVED`). The window that Glide made as large as its
 /// mode is missing through 243 (`glide::window::WINDOW_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 101] = [
+const WIN32_LOADS: [u16; 102] = [
     136,
     137,
     138,
@@ -272,6 +274,7 @@ const WIN32_LOADS: [u16; 101] = [
     239,
     240,
     241,
+    242,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1736,7 +1739,8 @@ mod tests {
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
-        (244, 0x4AFE_24C3_739E_CDB7), // the window Glide made as large as its mode
+        (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
+        (244, 0x4A65_4793_429B_45E6), // the window Glide made as large as its mode
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
