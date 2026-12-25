@@ -102,9 +102,9 @@ pub(super) fn close(cpu: &mut Cpu, pid: u32, film: &Film) {
     let send = address_of(cpu, "ICSendMessage");
     let shut = address_of(cpu, "ICClose");
     let free = crate::win32::kernel32::address_of(cpu, "GlobalFree");
-    callback::queue_call(cpu, pid, send, &[film.hic, ICM_DECOMPRESS_END, 0, 0]);
-    callback::queue_call(cpu, pid, shut, &[film.hic]);
-    callback::queue_call(cpu, pid, free, &[film.block]);
+    callback::queue_call(cpu, pid, send, [film.hic, ICM_DECOMPRESS_END, 0, 0]);
+    callback::queue_call(cpu, pid, shut, [film.hic]);
+    callback::queue_call(cpu, pid, free, [film.block]);
 }
 
 /// On the multimedia thread: the call it made for the device `i` is
@@ -149,7 +149,7 @@ pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32) -> bool {
         }
         let send = crate::win32::vfw::msvfw32::address_of(cpu, "ICSendMessage");
         let args = [hic, ICM_DECOMPRESS, block + REQUEST, ICDECOMPRESS_SIZE];
-        callback::queue_call(cpu, pid, send, &args);
+        callback::queue_call(cpu, pid, send, args);
         return false;
     }
     true

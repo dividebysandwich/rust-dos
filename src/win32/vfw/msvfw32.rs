@@ -378,13 +378,8 @@ fn set_given_palette(vfw: &mut super::State, slot: usize, palette: Option<Vec<u3
     vfw.palettes[slot] = palette;
 }
 
-/// ICClose(hic): ICERR_OK, or ICERR_BADHANDLE for a handle that isn't
-/// open.
-fn ic_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(ic_close_handle(cpu, args[0]))
-}
-
-/// Close the codec handle `hic`, as ICClose does.
+/// Close the handle `hic` of a built-in codec, as ICClose does: ICERR_OK,
+/// or ICERR_BADHANDLE for a handle that isn't open.
 pub(crate) fn ic_close_handle(cpu: &mut Cpu, hic: u32) -> u32 {
     let vfw = &mut crate::win32::process(cpu).vfw;
     let slot = (hic as usize).checked_sub(1);
