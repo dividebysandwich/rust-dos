@@ -298,7 +298,6 @@ fn dll_index() -> usize {
         .expect("WINMM is a built-in DLL")
 }
 
-/// The errors of the multimedia functions.
 /// The mapper, as a device id: WAVE_MAPPER and MIDI_MAPPER.
 const MAPPER: u32 = 0xFFFF_FFFF;
 
@@ -314,6 +313,31 @@ fn device_id(id: u32) -> Result<u32, u32> {
     }
 }
 
+/// The error for the small id `id` that names no device: a number that was
+/// an open device's handle is a bad handle still ("closed wave=5 closed
+/// MIDI=5" against "1234=2" in fixtures/probe-winmm-device-id).
+fn no_device(cpu: &Cpu, id: u32) -> u32 {
+    let s = &cpu.bus.win32.winmm;
+    let given = (0x1000..=s.last_handle).contains(&id) && id % 4 == 0;
+    if given || wave::was_handle(&s.wave, id) {
+        MMSYSERR_INVALHANDLE
+    } else {
+        MMSYSERR_BADDEVICEID
+    }
+}
+
+/// waveOutMessage and auxOutMessage: the drivers have no messages of their
+/// own for programs, and whether a small id has a device isn't looked at.
+fn no_message(cpu: &Cpu, id: u32) -> u32 {
+    match device_id(id) {
+        Ok(id) if id != MAPPER && no_device(cpu, id) == MMSYSERR_INVALHANDLE => {
+            MMSYSERR_INVALHANDLE
+        }
+        Ok(_) => MMSYSERR_NOTSUPPORTED,
+        Err(error) => error,
+    }
+}
+
 /// The device an id names for a function that opens one, or for an aux
 /// function: they go by its low word.
 fn device_id_to_open(id: u32) -> u32 {
@@ -323,6 +347,7 @@ fn device_id_to_open(id: u32) -> u32 {
     }
 }
 
+/// The errors of the multimedia functions.
 pub const MMSYSERR_NOERROR: u32 = 0;
 pub const MMSYSERR_BADDEVICEID: u32 = 2;
 pub const MMSYSERR_INVALHANDLE: u32 = 5;

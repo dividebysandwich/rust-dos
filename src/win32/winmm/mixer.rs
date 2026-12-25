@@ -912,11 +912,8 @@ pub fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// auxOutMessage(id, message, p1, p2).
-pub fn aux_out_message(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if args[0] as usize >= AUX.len() {
-        return Some(MMSYSERR_BADDEVICEID);
-    }
-    Some(MMSYSERR_NOTSUPPORTED)
+pub fn aux_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(super::no_message(cpu, args[0]))
 }
 
 /// A process ended: its mixers close.

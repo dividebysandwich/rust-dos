@@ -240,20 +240,22 @@ fn a_wave_position_gets_windows_3_1s_eight_bytes_and_no_more() {
 
 #[test]
 fn wave_out_get_id_writes_a_16_bit_uint() {
-    // waveOutGetID of an open device, as Battle Beast calls it: 0 in the
-    // word, the word after it left alone. A handle that isn't one gets
+    // waveOutGetID of a device opened as the mapper: FFFFh in the word, the
+    // word after it left alone (Battle Beast calls it, and
+    // fixtures/probe-winmm-device-id). A handle that isn't one gets
     // MMSYSERR_INVALHANDLE and nothing written, and so does midiOutGetID
     // with a handle that isn't a MIDI device's.
     let mut code = Code::new();
     open_wave(&mut code, |code| _ = code.push(0), 0, 7);
     mark(&mut code);
+    set(&mut code, TIME + 2, 0x5555);
     push_word(&mut code, HANDLE);
     code.emit(&[0x1E])
         .push(TIME)
         .call("MMSYSTEM", WAVE_OUT_GET_ID);
     expect_ax(&mut code, 0, 2);
-    expect(&mut code, TIME, 0, true, 3);
-    expect(&mut code, TIME + 2, 0xFFFF, true, 4);
+    expect(&mut code, TIME, 0xFFFF, true, 3);
+    expect(&mut code, TIME + 2, 0x5555, true, 4);
     set(&mut code, TIME, 0xEEEE);
     code.push(0x1234)
         .emit(&[0x1E])

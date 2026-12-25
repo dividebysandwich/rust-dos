@@ -239,7 +239,7 @@ fn device_of(cpu: &Cpu, id: u32) -> Result<u32, u32> {
     }
     match super::device_id(id)? {
         id @ (0 | MIDI_MAPPER) => Ok(id),
-        _ => Err(MMSYSERR_BADDEVICEID),
+        id => Err(super::no_device(cpu, id)),
     }
 }
 

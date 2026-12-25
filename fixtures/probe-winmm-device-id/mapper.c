@@ -13,7 +13,8 @@ static void put(LPCSTR text) {
     _lclose(out);
 }
 
-static const DWORD ids[] = {0, 1, 0xFFFF, 0x10000, 0x1FFFF, 0x12340000, 0xFFFF0000, 0xFFFFFFFF};
+/* The last two are a wave and a MIDI out handle that were closed. */
+static DWORD ids[] = {0, 1, 0x1234, 0xFFFF, 0x10000, 0x1FFFF, 0x12340000, 0xFFFF0000, 0xFFFFFFFF, 0, 0};
 enum { IDS = sizeof ids / sizeof ids[0] };
 
 static char name[40];
@@ -44,6 +45,16 @@ static UINT call(int f, DWORD id) {
     case 13: r = auxGetVolume(id, &volume); break;
     case 14: { HWAVEOUT h = NULL; UINT got = 77; r = waveOutOpen(&h, id, &format, 0, 0, 0);
                if (!r) { waveOutGetID(h, &got); wsprintfA(name, "id %X", got); waveOutClose(h); } break; }
+    case 18: r = waveOutMessage((HWAVEOUT)id, 0x7FF0, 0, 0); break;
+    case 19: r = midiOutMessage((HMIDIOUT)id, 0x7FF0, 0, 0); break;
+    case 20: r = auxOutMessage(id, 0x7FF0, 0, 0); break;
+    case 21: case 22: case 23: {
+        static const DWORD objects[] = {MIXER_OBJECTF_WAVEOUT, MIXER_OBJECTF_MIDIOUT, MIXER_OBJECTF_AUX};
+        UINT got = 77;
+        r = mixerGetID((HMIXEROBJ)id, &got, objects[f - 21]);
+        wsprintfA(name, "id %X", got);
+        break;
+    }
     }
     return r;
 }
@@ -53,17 +64,28 @@ void start(void) {
         "midiInGetDevCapsA", "auxGetDevCapsA", "waveOutOpen query", "waveOutOpen", "waveInOpen query",
         "waveInOpen", "midiOutOpen", "midiInOpen", "waveOutGetVolume", "midiOutGetVolume", "auxGetVolume",
         "waveOutOpen, waveOutGetID",
-        "waveOutSetVolume", "midiOutSetVolume", "auxSetVolume"};
+        "waveOutSetVolume", "midiOutSetVolume", "auxSetVolume",
+        "waveOutMessage", "midiOutMessage", "auxOutMessage",
+        "mixerGetID of a wave out", "mixerGetID of a MIDI out", "mixerGetID of an aux"};
+    HWAVEOUT wave;
+    HMIDIOUT midi;
     int f, i;
     _lclose(_lcreat("C:\\PRB\\MAPPER.TXT", 0));
     wsprintfA(line, "devices: wave out %u, wave in %u, MIDI out %u, MIDI in %u, aux %u", waveOutGetNumDevs(),
               waveInGetNumDevs(), midiOutGetNumDevs(), midiInGetNumDevs(), auxGetNumDevs());
     put(line);
-    for (f = 0; f < 18; f++) {
+    waveOutOpen(&wave, 0, &format, 0, 0, 0);
+    ids[IDS - 2] = (DWORD)wave;
+    waveOutClose(wave);
+    midiOutOpen(&midi, 0, 0, 0, 0);
+    ids[IDS - 1] = (DWORD)midi;
+    midiOutClose(midi);
+    for (f = 0; f < 24; f++) {
         wsprintfA(line, "%s:", names[f]);
         for (i = 0; i < IDS; i++) {
             UINT r = call(f, ids[i]);
-            wsprintfA(line + lstrlenA(line), " %lX=%u", ids[i], r);
+            wsprintfA(line + lstrlenA(line), i < IDS - 2 ? " %lX=%u" : i == IDS - 2 ? " closed wave=%u"
+                      : " closed MIDI=%u", i < IDS - 2 ? ids[i] : r, r);
             if (name[0]) wsprintfA(line + lstrlenA(line), " (%s)", name);
         }
         put(line);

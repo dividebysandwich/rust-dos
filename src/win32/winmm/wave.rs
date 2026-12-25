@@ -74,6 +74,15 @@ const TIME_BYTES: u32 = 0x4;
 /// The first handle of an open device; the next ones follow.
 const HANDLE_BASE: u32 = 0x5A00;
 
+/// The W32 version whose saves say which devices were opened as the mapper
+/// (`Out::mapper`).
+pub const MAPPER_SAVED: u16 = 241;
+
+/// Whether `handle` is or was an open device's.
+pub fn was_handle(state: &Wave, handle: u32) -> bool {
+    (HANDLE_BASE + 1..=HANDLE_BASE + state.last_handle).contains(&handle)
+}
+
 /// The sound device's name and product id, as waveOutGetDevCaps gives
 /// them, and the mapper's name.
 pub const DEVICE_NAME: &str = "Built-in Windows sound";
@@ -129,6 +138,8 @@ pub struct Out {
     /// through msadp32.acm and imaadp32.acm; `format` is then the 16-bit
     /// PCM the device plays.
     pub mapped: Since<MAPPED_SAVED, Option<adpcm::Format>>,
+    /// Whether it was opened as the wave mapper, which waveOutGetID gives.
+    pub mapper: Since<MAPPER_SAVED, bool>,
 }
 
 impl Out {
@@ -451,7 +462,7 @@ fn device_of(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
     }
     match super::device_id(id)? {
         id @ (0 | WAVE_MAPPER) => Ok(id),
-        _ => Err(MMSYSERR_BADDEVICEID),
+        id => Err(super::no_device(cpu, id)),
     }
 }
 
@@ -565,6 +576,7 @@ pub fn wave_out_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         instance,
         tick: now,
         mapped: Since(mapped),
+        mapper: Since(id == WAVE_MAPPER),
         ..Out::default()
     });
     cpu.bus.guest_write_32(out, handle);
@@ -909,23 +921,21 @@ pub fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// waveOutGetID(handle, out).
 pub fn wave_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if out_of(cpu, args[0]).is_none() {
+    let Some(i) = out_of(cpu, args[0]) else {
         return Some(MMSYSERR_INVALHANDLE);
-    }
+    };
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
-    cpu.bus.guest_write_32(args[1], 0);
+    let mapper = *wave(cpu).outs[i].mapper;
+    cpu.bus
+        .guest_write_32(args[1], if mapper { WAVE_MAPPER } else { 0 });
     Some(MMSYSERR_NOERROR)
 }
 
-/// waveOutMessage(id or handle, message, p1, p2): the driver has no
-/// messages of its own for programs.
+/// waveOutMessage(id or handle, message, p1, p2).
 pub fn wave_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if device_of(cpu, args[0]).is_err() {
-        return Some(MMSYSERR_INVALHANDLE);
-    }
-    Some(MMSYSERR_NOTSUPPORTED)
+    Some(super::no_message(cpu, args[0]))
 }
 
 /// waveOutGetPitch, waveOutSetPitch, waveOutGetPlaybackRate and
@@ -1327,7 +1337,8 @@ crate::state_fields!(Out {
     paused,
     loop_start,
     loops,
-    mapped
+    mapped,
+    mapper
 });
 crate::state_fields!(Sound {
     id,
