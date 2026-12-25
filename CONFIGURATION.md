@@ -2695,6 +2695,18 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   in [docs/compatibility-shims.md](docs/compatibility-shims.md). A change
   takes effect for the next Win32 program that starts, and for 16-bit
   programs, which share one process, once none of them runs.
+* `window_timers` is when the timers that Windows programs set with
+  SetTimer come. `fast` (the default) sends each one after the time the
+  program asked for, up to 100 a second. `win98` sends them in steps of 55
+  ms, 18 a second at most, as Windows 98 does. Set `win98` for Mayday:
+  Conflict Earth, whose missions can stand still with `fast`, and try it
+  when another game stands still or its animation runs too fast. Some
+  games move a little more slowly or less smoothly with `win98`. The
+  mouse's hover time and the blinking of the text cursor follow it too.
+  Windows 3.1 programs that have the `win31` shims (above) keep Windows
+  3.1's timers with either value. A change takes effect at once, and a
+  program from a save state goes by the setting that rust-dos has when it
+  loads the state.
 * `windows_color_depth` is the depth of the built-in Windows' desktop:
   `auto` (the default) is the display adapter's own, 32 bits a pixel (24 on
   an S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256

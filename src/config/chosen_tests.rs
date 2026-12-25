@@ -27,7 +27,7 @@ fn said(settings: &Settings, section: Section, key: &str) -> Option<String> {
 }
 
 /// A value of `key` that isn't its default.
-fn another(section: Section, key: &str, default: Option<&str>) -> String {
+fn another(section: Section, key: &str, default: Option<&str>) -> Option<String> {
     const VALUES: [&str; 36] = [
         "true", "false", "on", "off", "none", "auto", "1", "2", "3", "7", "15", "50", "120", "240",
         "300", "386", "512", "1024", "8250", "98se", "crt", "cga", "6.22", "midnight", "software",
@@ -35,18 +35,24 @@ fn another(section: Section, key: &str, default: Option<&str>) -> String {
         "medium", "all", "x",
     ];
     let more = ["opengl", "exact", "fast", "new", "sb2", "opl2", "nearest", "ask", "one", "left"];
-    let more = more.into_iter().chain(["rain", "mono", "zeros", "real", "us", "de", "gm", "4x", "linear"]);
-    let mut values = VALUES.into_iter().chain(more);
+    let more = more.into_iter().chain(["rain", "mono", "zeros", "real", "us", "de", "gm", "4x"]);
+    let more = more.chain(["5", "6", "10", "220", "240", "260", "388", "nfl-football-win31-ticks"]);
+    // And the words with which the warning about a wrong value says the
+    // right ones: "invalid gl_api 'x' (auto, desktop or es)".
+    let warned = config(&line(section, key, "default-of-nothing")).warnings.join(" ");
+    let words = warned.split(|c: char| !c.is_ascii_alphanumeric() && !"_.-:".contains(c));
+    let mut values = VALUES.into_iter().chain(more).chain(words).filter(|value| !value.is_empty());
     let found = values.find(|value| {
         let config = config(&line(section, key, value));
         let value = raw(&Settings::from_config(&config), section, key);
         config.warnings.is_empty() && config.errors.is_empty() && value.as_deref() != default
     });
-    found.unwrap_or_else(|| panic!("no value for {key}")).to_string()
+    found.map(str::to_string)
 }
 
 #[test]
 fn every_setting_reads_default() {
+    let mut unknown = Vec::new();
     for (section, key, default) in entries(&Settings::default(), None) {
         // A setting that takes any text takes the word for one, unless it
         // is listed. An unlisted colour would lose the terminal's.
@@ -55,7 +61,10 @@ fn every_setting_reads_default() {
             assert!(word_is_value(section, key), "{key} takes any text");
         }
 
-        let other = another(section, key, default.as_deref());
+        let Some(other) = another(section, key, default.as_deref()) else {
+            unknown.push(key);
+            continue;
+        };
         let word = default_word(section, key);
         for word in [word.to_string(), word.to_uppercase()] {
             let text = line(section, key, &other) + &line(section, key, &word);
@@ -71,6 +80,7 @@ fn every_setting_reads_default() {
         assert_ne!(raw(&read(&text), section, key), default, "{text}");
         assert!(!config(&text).says_default(section.name(), key), "{text}");
     }
+    assert!(unknown.is_empty(), "`another` has no value for {unknown:?}");
 }
 
 /// A chosen value stays in what is written, so another default leaves it,
@@ -115,7 +125,8 @@ fn a_profile_goes_over_the_configuration_and_that_over_the_default() {
         read(&(update_text("", &default, &read(main), &[], None) + profile))
     };
     for (section, key, value) in entries(&default, None) {
-        let other = line(section, key, &another(section, key, value.as_deref()));
+        let Some(other) = another(section, key, value.as_deref()) else { continue };
+        let other = line(section, key, &other);
         let follows = line(section, key, default_word(section, key));
         let keys = [(section.name(), key)];
 

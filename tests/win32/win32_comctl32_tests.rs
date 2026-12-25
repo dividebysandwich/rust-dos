@@ -237,6 +237,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetActiveWindow",
             "PostQuitMessage",
             "PeekMessageA",
+            "GetMessageA",
             "SetWindowLongA",
             "GetDlgCtrlID",
             "GetWindowTextLengthA",
@@ -706,13 +707,18 @@ fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
 
 /// `machine`, with the built-in Windows of `version`.
 fn machine_on(test: &str, program: Vec<u8>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
+    machine_with(test, program, |cpu| cpu.bus.win32.version = version)
+}
+
+/// `machine`, with `set` changing its settings before the program starts.
+fn machine_with(test: &str, program: Vec<u8>, set: impl FnOnce(&mut Cpu)) -> Box<Cpu> {
     let base = drive_c(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
-    cpu.bus.win32.version = version;
+    set(&mut cpu);
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -5840,6 +5846,62 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(inside, outside, "in the brush the window is erased with");
     assert_eq!(r[25], 0, "a range that runs backwards doesn't play");
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
+}
+
+/// With ACS_TIMER and `window_timers=win98` a clip of 100 ms a frame plays
+/// at the ticks of window timers, a frame every 110 ms, as on Windows 98 SE
+/// (fixtures/probe-window-timers, tmmore.c). Without it the clip doesn't
+/// wait for the ticks there either: it takes the 100 ms here, and some 14
+/// ms more in the probe, which doesn't show why. With `window_timers=fast`
+/// both take the 100 ms.
+#[test]
+fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
+    use Arg::*;
+    const ACM_OPENA: u32 = 0x0464;
+    const ACM_PLAY: u32 = 0x0465;
+    const ACS_TIMER: u32 = 0x08;
+    const WM_TIMER: u32 = 0x0113;
+    const S_ANIMATE: u32 = 0x260;
+    const S_FILE: u32 = 0x280;
+    // The MSGs of the first and the last timer message, and of those
+    // between them.
+    const FIRST: u32 = FREE;
+    const LAST: u32 = FREE + 0x20;
+    let frame = |c: u8| vec![4, c, 0, 0, 4, c, 0, 0, 0, 1];
+    let clip = rle8_avi(4, 2, &[[0, 0, 255], [255, 0, 0]], &[frame(0), frame(1)]);
+    use rust_dos::config::WindowTimers;
+    let runs = [
+        (0, WindowTimers::Win98, "animate_pace", 300),
+        (ACS_TIMER, WindowTimers::Win98, "animate_ticks", 330),
+        (ACS_TIMER, WindowTimers::Fast, "animate_fast", 300),
+    ];
+    for (style, timers, test, time) in runs {
+        let mut d = data();
+        strings(&mut d);
+        put(&mut d, S_ANIMATE, b"SysAnimate32\0");
+        put(&mut d, S_FILE, b"C:\\A.AVI\0");
+        let next = |msg| call("GetMessageA", &[At(msg), Res(2), I(WM_TIMER), I(WM_TIMER)]);
+        let calls = [
+            call("InitCommonControls", &[]),
+            parent(),
+            child(S_ANIMATE, style, 50, 50, 1, 7),
+            send(2, ACM_OPENA, I(0), At(S_FILE)),
+            send(2, ACM_PLAY, I(u32::MAX), I(0xFFFF << 16)),
+            next(FIRST),
+            next(LAST),
+            next(LAST),
+            next(LAST),
+        ];
+        let (exe, at) = program(&d, &calls);
+        let cpu = machine_with(test, exe, |cpu| cpu.bus.win32.window_timers = timers);
+        fs::write(drive_c(test).join("A.AVI"), &clip).unwrap();
+        let (cpu, at) = run_machine(cpu, at);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!((r[4], r[8]), (1, 1), "{test}: it plays");
+        let taken = |msg| peek(&cpu, at + msg + 16);
+        let three = taken(LAST).wrapping_sub(taken(FIRST));
+        assert!((time - 2..=time + 4).contains(&three), "{test}: {three} ms");
+    }
 }
 
 /// SHELL32's clips open by their numbers and give the control their size.

@@ -161,26 +161,35 @@ pub fn track_mouse_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The hover's system timer for `hwnd`, on the window's thread, due
-/// `ms` from now, in place of the one it had.
+/// after `ms` at a tick of window timers, as on Windows 98 SE
+/// (fixtures/probe-window-timers, tmmore.c), or just after `ms` as in
+/// rust-dos 1.11 (`message::takes_oldest_first`), in place of the one it
+/// had.
 fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
     let Some(tid) = user(cpu).window(hwnd).map(|w| w.tid) else {
         return;
     };
     let now = cpu.bus.clock.now_micros();
     let elapse = ms.max(message::MIN_ELAPSE);
+    let due = if message::takes_oldest_first(&cpu.bus.win32, tid) {
+        now + elapse as u64 * 1000
+    } else {
+        message::timer_due(cpu, tid, false, None, now, ms)
+    };
     let other_thread = tid != current_tid(cpu);
-    let state = user(cpu);
-    kill_hover_timer(state, hwnd);
-    state.timers.push(Timer {
+    kill_hover_timer(user(cpu), hwnd);
+    let timer = Timer {
         hwnd,
         id: ID_TRACK_MOUSE,
         tid,
         elapse,
-        due: now + elapse as u64 * 1000,
+        due,
         proc: 0,
         system: true,
         seen: Default::default(),
-    });
+        new_again: Default::default(),
+    };
+    message::add_timer(cpu, timer);
     // The thread running sets its own wait's end when it next waits;
     // another one may be waiting until a time that doesn't know of the
     // timer, and looks again.
@@ -190,9 +199,9 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
 }
 
 fn kill_hover_timer(state: &mut State, hwnd: u32) {
-    state
-        .timers
-        .retain(|t| !(t.system && t.hwnd == hwnd && t.id == ID_TRACK_MOUSE));
+    message::free_timers(&mut state.timers, |t| {
+        t.system && t.hwnd == hwnd && t.id == ID_TRACK_MOUSE
+    });
 }
 
 /// TME_QUERY: the TRACKMOUSEEVENT that would make the desktop's request,
