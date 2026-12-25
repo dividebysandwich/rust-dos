@@ -1,0 +1,151 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 9000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 612,
+     "y": 159
+    }
+   ]
+  },
+  {
+   "ms": 19000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "film2",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "film3",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "film4",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 43000,
+   "shot": "room",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 490,
+     "y": 315
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 486,
+     "y": 430
+    }
+   ]
+  },
+  {
+   "ms": 48400,
+   "shot": "esc1",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 53400,
+   "shot": "after1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 607,
+     "y": 434
+    }
+   ]
+  },
+  {
+   "ms": 73400,
+   "shot": "after2",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 80400,
+   "shot": "end"
+  },
+  {
+   "ms": 88400,
+   "shot": "end2"
+  }
+ ]
+}
