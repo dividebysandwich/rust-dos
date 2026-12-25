@@ -41,6 +41,18 @@ test('the dialog offers each theme, and its files are there', () => {
   }
 });
 
+test("each item of the menu presses a button of the page", () => {
+  const pressed = [...page.matchAll(/data-for="([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(pressed.length);
+  for (const id of pressed) {
+    assert.ok(page.includes(`id="${id}"`), id);
+  }
+  // Every button of the bar's list is in the menu, or stays beside it.
+  const bar = page.slice(page.indexOf('<nav class="actions"'), page.indexOf('</nav>'));
+  const listed = [...bar.matchAll(/<button type="button" id="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(listed.filter((id) => !pressed.includes(id)), ['touch-toggle', 'keyboard-toggle']);
+});
+
 test('the default loads no theme and no font', () => {
   assert.equal(THEMES.get('default'), null);
   assert.doesNotMatch(page, /theme-tv|\.woff/);

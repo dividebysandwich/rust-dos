@@ -78,6 +78,9 @@ select {
   border-bottom: 1px solid var(--rule);
 }
 
+/* What only a theme shows. */
+.extra { display: none; }
+
 /* The page's name, which opens Theme. */
 .brand {
   padding: 0;
