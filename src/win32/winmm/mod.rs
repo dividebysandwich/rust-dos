@@ -75,12 +75,7 @@ static APIS: &[Api] = &[
     stdcall("midiOutClose", 75, 1, midi::midi_out_close),
     stdcall("midiOutShortMsg", 89, 2, midi::midi_out_short_msg),
     stdcall("midiOutLongMsg", 83, 3, midi::midi_out_long_msg),
-    stdcall(
-        "midiOutPrepareHeader",
-        86,
-        3,
-        midi::midi_out_prepare_header,
-    ),
+    stdcall("midiOutPrepareHeader", 86, 3, midi::midi_out_prepare_header),
     stdcall(
         "midiOutUnprepareHeader",
         90,
@@ -96,7 +91,7 @@ static APIS: &[Api] = &[
     stdcall("midiOutCachePatches", 74, 4, midi::not_supported),
     stdcall("midiOutCacheDrumPatches", 73, 4, midi::not_supported),
     stdcall("midiInGetNumDevs", 65, 0, midi::midi_in_get_num_devs),
-    stdcall("midiInGetDevCapsA", 60, 3, midi::midi_in_bad_device),
+    stdcall("midiInGetDevCapsA", 60, 3, input_get_dev_caps),
     stdcall("midiInOpen", 67, 5, midi::midi_in_bad_device),
     stdcall("midiInClose", 59, 1, midi::midi_in_bad_handle),
     stdcall("midiInPrepareHeader", 68, 3, midi::midi_in_bad_handle),
@@ -249,7 +244,7 @@ static APIS: &[Api] = &[
     stdcall("waveOutGetPlaybackRate", 170, 2, wave::wave_out_pitch),
     stdcall("waveOutSetPlaybackRate", 180, 2, wave::wave_out_pitch),
     stdcall("waveInGetNumDevs", 152, 0, wave::wave_in_get_num_devs),
-    stdcall("waveInGetDevCapsA", 147, 3, wave::wave_in_bad_device),
+    stdcall("waveInGetDevCapsA", 147, 3, input_get_dev_caps),
     stdcall("waveInGetDevCapsW", 148, 3, wave::wave_in_bad_device),
     stdcall("waveInOpen", 155, 6, wave::wave_in_bad_device),
     stdcall("waveInClose", 146, 1, wave::wave_in_bad_handle),
@@ -296,6 +291,70 @@ fn dll_index() -> usize {
         .iter()
         .position(|d| d.name == DLL.name)
         .expect("WINMM is a built-in DLL")
+}
+
+/// The mapper, as a device id: WAVE_MAPPER and MIDI_MAPPER.
+const MAPPER: u32 = 0xFFFF_FFFF;
+
+/// The device an id names for a function that takes ids and handles:
+/// FFFFh is the mapper too, as 16-bit programs have it, and another number
+/// above that is no handle. 3-D Ultra Pinball's sound library asks for the
+/// mapper with FFFFh (fixtures/probe-winmm-device-id).
+fn device_id(id: u32) -> Result<u32, u32> {
+    match id {
+        0xFFFF | MAPPER => Ok(MAPPER),
+        0..0xFFFF => Ok(id),
+        _ => Err(MMSYSERR_INVALHANDLE),
+    }
+}
+
+/// The error for the small id `id` that names no device: a number that was
+/// an open device's handle is a bad handle still ("closed wave=5 closed
+/// MIDI=5" against "1234=2" in fixtures/probe-winmm-device-id). Windows'
+/// handles are above FFFFh, where any number is a bad handle; rust-dos's
+/// are small.
+fn no_device(cpu: &Cpu, id: u32) -> u32 {
+    let s = &cpu.bus.win32.winmm;
+    let given = (0x1000..=s.last_handle).contains(&id) && id.is_multiple_of(4);
+    if given || wave::was_handle(&s.wave, id) {
+        MMSYSERR_INVALHANDLE
+    } else {
+        MMSYSERR_BADDEVICEID
+    }
+}
+
+/// waveOutMessage, midiOutMessage and auxOutMessage with an id, not an open
+/// device's handle: whether a small one has a device isn't looked at.
+fn no_message(cpu: &Cpu, id: u32) -> u32 {
+    match device_id(id) {
+        Ok(id) if id != MAPPER && no_device(cpu, id) == MMSYSERR_INVALHANDLE => {
+            MMSYSERR_INVALHANDLE
+        }
+        Ok(_) => MMSYSERR_INVALPARAM,
+        Err(error) => error,
+    }
+}
+
+/// waveInGetDevCapsA(id, caps, size) and midiInGetDevCapsA: there is no input
+/// device. A number that no id can be is a bad handle, as for the output
+/// devices.
+fn input_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, at) = (args[0], args[1]);
+    Some(match device_id(id) {
+        Ok(_) if at == 0 => no_message(cpu, id),
+        Ok(MAPPER) => MMSYSERR_BADDEVICEID,
+        Ok(id) => no_device(cpu, id),
+        Err(error) => error,
+    })
+}
+
+/// The device an id names for a function that opens one, or for an aux
+/// function: they go by its low word.
+fn device_id_to_open(id: u32) -> u32 {
+    match id & 0xFFFF {
+        0xFFFF => MAPPER,
+        id => id,
+    }
 }
 
 /// The errors of the multimedia functions.
@@ -584,3 +643,95 @@ crate::state_fields!(State {
     wave,
     drivers
 } skip { ticking });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// FFFFh is the mapper, which 3-D Ultra Pinball's sound library asks
+    /// for, and an id with a high word is a bad handle for a function that
+    /// takes either. The functions that open a device and the aux ones go
+    /// by the low word. As on Windows 98 SE
+    /// (fixtures/probe-winmm-device-id).
+    #[test]
+    fn a_device_id_of_ffffh_is_the_mapper() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        // Opening a device makes the process's multimedia thread, unless it
+        // has one.
+        crate::win32::user32::message::tests::process_with_threads(cpu, &[1, 2]);
+        let thread = callback::MmThread {
+            pid: crate::win32::user32::current_pid(cpu),
+            tid: 2,
+            ..Default::default()
+        };
+        cpu.bus.win32.winmm.threads.push(thread);
+        let at = 0x2_0000;
+        // What the caps functions give, with no place for the answer too,
+        // and the message functions.
+        for (id, caps, nowhere, message) in [
+            (0, 0, 11, 11),
+            (1, 2, 11, 11),
+            (0xFFFF, 0, 11, 11),
+            (MAPPER, 0, 11, 11),
+            (0x1_0000, 5, 5, 5),
+            (0x1_FFFF, 5, 5, 5),
+        ] {
+            type Call = fn(&mut Cpu, &[u32]) -> Option<u32>;
+            let calls: [Call; 2] = [wave::wave_out_get_dev_caps_a, midi::midi_out_get_dev_caps];
+            for call in calls {
+                assert_eq!(call(cpu, &[id, at, 52]), Some(caps), "{id:X}");
+                assert_eq!(call(cpu, &[id, 0, 52]), Some(nowhere), "{id:X}");
+            }
+            let volumes: [Call; 2] = [wave::wave_out_get_volume, midi::midi_out_get_volume];
+            for call in volumes {
+                assert_eq!(call(cpu, &[id, at]), Some(caps), "{id:X}");
+                assert_eq!(call(cpu, &[id, 0]), Some(nowhere), "{id:X}");
+            }
+            assert_eq!(input_get_dev_caps(cpu, &[id, 0, 48]), Some(nowhere));
+            let input = if id > 0xFFFF && id != MAPPER { 5 } else { 2 };
+            assert_eq!(input_get_dev_caps(cpu, &[id, at, 48]), Some(input));
+            // An aux function needs a place whatever the id.
+            assert_eq!(mixer::aux_get_dev_caps(cpu, &[id, 0, 48]), Some(11));
+            let calls: [Call; 3] = [
+                wave::wave_out_message,
+                midi::midi_out_message,
+                mixer::aux_out_message,
+            ];
+            for call in calls {
+                assert_eq!(call(cpu, &[id, 0x7FF0, 0, 0]), Some(message), "{id:X}");
+            }
+        }
+        // An open device's handle isn't a bad one.
+        assert_eq!(midi::midi_out_open(cpu, &[at, MAPPER, 0, 0, 0]), Some(0));
+        let handle = cpu.bus.guest_read_32(at);
+        let sent = midi::midi_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
+        assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        assert_eq!(midi::midi_out_close(cpu, &[handle]), Some(MMSYSERR_NOERROR));
+        // 11025 Hz, 8 bits, mono; WAVE_MAPPED opens the mapper.
+        for (i, word) in [0x1_0001, 11025, 11025, 0x8_0001, 0].iter().enumerate() {
+            cpu.bus.guest_write_32(at + 0x40 + 4 * i as u32, *word);
+        }
+        let opened = wave::wave_out_open(cpu, &[at, 0, at + 0x40, 0, 0, 4]);
+        assert_eq!(opened, Some(0));
+        let handle = cpu.bus.guest_read_32(at);
+        let sent = wave::wave_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
+        assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        assert_eq!(wave::wave_out_get_id(cpu, &[handle, at]), Some(0));
+        assert_eq!(cpu.bus.guest_read_32(at), MAPPER);
+        for id in [0, 0xFFFF, MAPPER, 0x1_0000, 0x1_FFFF] {
+            let opened = midi::midi_out_open(cpu, &[at, id, 0, 0, 0]);
+            assert_eq!(opened, Some(MMSYSERR_NOERROR), "{id:X}");
+            let handle = cpu.bus.guest_read_32(at);
+            assert_eq!(midi::midi_out_close(cpu, &[handle]), Some(MMSYSERR_NOERROR));
+        }
+        assert_eq!(
+            mixer::aux_get_volume(cpu, &[0x1_0000, at]),
+            Some(MMSYSERR_NOERROR)
+        );
+        assert_eq!(
+            mixer::aux_get_volume(cpu, &[0xFFFF, at]),
+            Some(MMSYSERR_BADDEVICEID)
+        );
+    }
+}
