@@ -29,6 +29,9 @@ SAVEBITS, two DCs one after the other, a FillRect each: update region 3 (60,60)-
 SAVEBITS, the screen's DC, FillRect wholly under: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, BitBlt to a memory DC from under: update region 1 (0,0)-(0,0) pixel FFFFFF
 SAVEBITS, a CS_PARENTDC child beside, FillRect of its parent under: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, SetPixel under: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, SetPixelV under: update region 1 (0,0)-(0,0) pixel FFFFFF
+SAVEBITS, PatBlt under that changes no pixel: update region 2 (60,60)-(70,70) pixel C0C0C0
 plain, nothing drawn: update region 2 (50,50)-(150,130) pixel C0C0C0
 plain, GetDC, FillRect wholly under: update region 2 (50,50)-(150,130) pixel C0C0C0
 a menu, nothing drawn: WM_PAINT of nothing
