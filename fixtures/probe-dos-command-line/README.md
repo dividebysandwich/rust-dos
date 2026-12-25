@@ -5,13 +5,14 @@
 `TOOL (1).EXE /x` for the arguments (#5290). This probe shows what
 Windows 98 SE gives a program there.
 
-`doscmd.exe` copies itself under several names, long ones and one in a
-folder `C:\PRB\A B` among them, writes a batch file with the lines in
+`doscmd.exe` copies itself under several names, long ones and some in the
+folders `C:\PRB\A B` and `C:\PRB\Long Folder` among them, writes a batch file with the lines in
 `doscmd.c`, and runs it with `COMMAND.COM /C`. Each copy logs its
 GetCommandLineA and GetModuleFileNameA in brackets. It does this twice,
 with copies of `doscmd.exe`, for the GUI subsystem, and of `doscon.exe`,
-for a console. With `modules` for its argument a copy also logs the path
-of a DLL beside it (`xlib.dll`) and the name Toolhelp has for it.
+for a console. With `modules` for its argument a copy also logs its
+subsystem, the path of a DLL beside it (`xlib.dll`) and the name Toolhelp
+has for it.
 
 Three more programs log what they get, or start others:
 
@@ -20,7 +21,8 @@ Three more programs log what they get, or start others:
 - `W16.EXE`, a Windows 3.1 program: WinMain's command line, the command
   tail in its PSP and its GetModuleFileName.
 - `DEXEC.COM`: starts a program with INT 21h AX=4B00h. Its arguments are
-  the name for EXEC, a `!` and the command tail, as they are.
+  the name for EXEC, a `!` and the command tail, as they are, but for a
+  CR in place of `~` and an LF in place of `@`.
 
 The label of each line in the log has `}`, `{`, `!` and `^` for `>`, `<`,
 `|` and a tab, and no `%`.
@@ -35,7 +37,8 @@ follows the name on the line, as it was typed: blanks before and after
 the arguments, a line's end of blanks alone (also from a batch file's
 empty `%1 %2 %3`), and `/x`, `=a`, `,a`, `;a` or a tab right after the
 name. A redirection is taken out of the line and the blanks around it
-stay. CALL, IF, FOR, LH, a pipe and `COMMAND.COM /C` change nothing.
+stay. CALL, IF, FOR, LH, a pipe and `COMMAND.COM /C` change nothing. A CR
+ends the command after /C, and an LF doesn't.
 
 **A Win32 program's command line** is a name and that command tail, with
 a blank before it if it doesn't start with one:
@@ -44,17 +47,20 @@ a blank before it if it doesn't start with one:
   was typed.
 - From EXEC, a console program gets the name that EXEC was given, as it
   is. A GUI program gets the full path of it, in the case it was given
-  and from the current directory's long name.
-- A GUI program gets it in quotes, and a console program without them,
-  blanks or none.
+  and from the current directory's long name, as the disk has it.
+- A GUI program gets it in quotes, and a console program without them. A
+  console program whose short name has a letter beyond ASCII (`CAFÉ.EXE`)
+  gets them too.
 
-**The path** after a DOS program's environment is the one in 8.3 names.
+**The path** after the environment of a DOS program that COMMAND.COM
+starts is the one in 8.3 names.
 GetModuleFileNameA gives a Win32 program the one in long names, in upper
 case, also when it was started by its 8.3 one. A DLL beside it has the
 long folder too, and so has Toolhelp's name for the process.
 
 **A Windows 3.1 program** gets the arguments in WinMain without the
-blanks before them, and with those after them.
+blanks before them, and with those after them. GetModuleFileName gives it
+the path in 8.3 names.
 
 ## What rust-dos does otherwise
 
@@ -66,14 +72,17 @@ blanks before them, and with those after them.
   Windows 98 SE leaves out the first one.
 - `ECHO` drops the blanks at the end of its line, which the labels in the
   log keep on Windows 98 SE.
+- The path after the environment of a DOS program that EXEC starts is the
+  full one. Windows 98 SE has the name that EXEC was given there.
+- A program gets 126 characters of a longer line and a count of 126.
+  Windows 98 SE gives the same characters, and counts the CR after them.
+- The prompt doesn't find `"Café.exe"` in a host folder, so nothing shows
+  the quotes of such a console program.
 
 The probe says nothing of names with characters outside the system's code
 page: its COPY made no file by the name with Greek letters. rust-dos
 keeps the 8.3 path for GetModuleFileNameA where the long one has such a
 character.
-
-The log's second `"Caf?.exe" /x` has the quotes of a GUI program, so the
-console copy didn't take the first one's place there.
 
 ## Running it
 

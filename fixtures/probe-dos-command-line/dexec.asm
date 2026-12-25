@@ -1,6 +1,6 @@
 ; DEXEC.COM: starts a program with INT 21h AX=4B00h, as a DOS program
 ; does. After `DEXEC ` come the name for EXEC, a "!" and the command tail,
-; as they are. Build: fasm dexec.asm DEXEC.COM
+; as they are, but for a CR in place of "~" and an LF in place of "@". Build: fasm dexec.asm DEXEC.COM
 use16
 org 100h
         mov sp, stack_top
@@ -27,8 +27,17 @@ named:  xor al, al
         mov al, cl
         stosb
         xor ch, ch
-        rep movsb
+        jcxz ended
+copy:   lodsb
+        cmp al, '~'
+        jne line
         mov al, 13
+line:   cmp al, '@'
+        jne plain
+        mov al, 10
+plain:  stosb
+        loop copy
+ended:  mov al, 13
         stosb
         mov [block + 4], cs
         mov [block + 8], cs

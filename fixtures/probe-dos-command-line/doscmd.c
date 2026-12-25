@@ -2,8 +2,8 @@
  * 98 SE. The program copies itself under several names, writes a batch
  * file with the lines below, and runs it with COMMAND.COM /C. Each copy
  * logs its command line and its GetModuleFileNameA in brackets, with a
- * character beyond ASCII as \xNN; with "modules" for its argument also the
- * path of a DLL beside it and Toolhelp's name for it. TAIL.COM logs the
+ * character beyond ASCII as \xNN; with "modules" for its argument also its
+ * subsystem, the path of a DLL beside it and Toolhelp's name for it. TAIL.COM logs the
  * command tail and the path that a DOS program gets, W16.EXE those of a
  * Windows 3.1 program, and DEXEC.COM starts a program with EXEC, as a DOS
  * program does. Built twice: doscmd.exe for the GUI subsystem and
@@ -44,7 +44,10 @@ static const char *const both[] = {
     "\"C:\\PRB\\A B\"\\CHILD.EXE -a b",
     "\"C:\\PRB\\A B\\CHILD.EXE\" modules",
     "AB~1\\CHILD.EXE modules",
-    "\"Caf\202.exe\" /x",
+    "\"Caf\202.exe\" modules",
+    "CHILD=a",
+    "CHILD,a",
+    "CHILD\011a",
     "COPY CHILD.EXE \"\340\343 x.exe\">NUL",
     "\"\340\343 x.exe\" /x",
     "DEXEC C:\\PRB\\CHILD.EXE!   -a  b ",
@@ -59,6 +62,18 @@ static const char *const both[] = {
     "DEXEC C:child.exe! -a",
     "DEXEC C:/PRB/child.exe! -a",
     "DEXEC c:\\prb\\..\\prb\\child.exe! -a",
+    "DEXEC C:\\PRB\\A B\\CHILD.EXE! -a",
+    "CD \"Long Folder\"",
+    "CHILD modules",
+    "C:\\PRB\\DEXEC child.exe! -a",
+    "CD ..",
+    "CD LONGFO~1",
+    "CHILD modules",
+    "C:\\PRB\\DEXEC child.exe! -a",
+    "CD ..",
+    "CD \"long folder\"",
+    "C:\\PRB\\DEXEC child.exe! -a",
+    "CD ..",
     "CD \"A B\"",
     "CHILD -a b",
     "\"My Tool (1).exe\" /x",
@@ -104,7 +119,15 @@ static const char *const dos[] = {
     "%COMSPEC% /C TAIL  -a  ",
     "%COMSPEC% /C TAIL/x",
     "%COMSPEC% /C TAIL   ",
-    "COPY TAIL.COM \"A B\\LONGTAIL.COM\">NUL",
+    "DEXEC tail.com! -a",
+    "DEXEC ab~1\\longtail.com! -a",
+    "DEXEC C:\\COMMAND.COM! /C TAIL -a",
+    "DEXEC C:\\COMMAND.COM! /C TAIL -a~",
+    "DEXEC C:\\COMMAND.COM! /C TAIL~",
+    "DEXEC C:\\COMMAND.COM! /C TAIL -a@",
+    "TAIL > X -b",
+    "TAIL 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901",
+    "TAIL 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890",
     "\"A B\\LONGTAIL\" -a",
     "AB~1\\longtail.com -a",
     "W16",
@@ -173,6 +196,10 @@ static void modules(void)
     HMODULE kernel = GetModuleHandleA("KERNEL32.DLL"), dll = LoadLibraryA("XLIB.DLL");
     HANDLE all = ((Snapshot)GetProcAddress(kernel, "CreateToolhelp32Snapshot"))(2, 0);
     BOOL more;
+    const BYTE *image = (const BYTE *)GetModuleHandleA(NULL);
+    const IMAGE_NT_HEADERS *headers =
+        (const IMAGE_NT_HEADERS *)(image + ((const IMAGE_DOS_HEADER *)image)->e_lfanew);
+    report("subsystem", headers->OptionalHeader.Subsystem == 2 ? "GUI" : "console");
     if (dll)
         GetModuleFileNameA(dll, path, sizeof(path));
     report("dll from", path);
@@ -188,8 +215,9 @@ void start(void)
     static const char *const copies[] = {
         "CHILD.EXE", "My Tool (1).exe", "LongProgramName.exe", "Caf\351.exe",
         "A B\\CHILD.EXE", "A B\\My Tool (1).exe", "A B\\ONPATH.EXE",
+        "Long Folder\\CHILD.EXE",
     };
-    static char self[MAX_PATH], batch[32768], command[64];
+    static char self[MAX_PATH], batch[40960], command[64];
     const char *line = GetCommandLineA();
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
@@ -209,6 +237,9 @@ void start(void)
     }
     SetCurrentDirectoryA("C:\\PRB");
     CreateDirectoryA("A B", NULL);
+    CreateDirectoryA("Long Folder", NULL);
+    CopyFileA("XLIB.DLL", "Long Folder\\XLIB.DLL", FALSE);
+    CopyFileA("TAIL.COM", "A B\\LONGTAIL.COM", FALSE);
     CopyFileA("XLIB.DLL", "A B\\XLIB.DLL", FALSE);
     CopyFileA("W16.EXE", "A B\\W16.EXE", FALSE);
     DeleteFileA("XLIB.DLL");
@@ -217,7 +248,8 @@ void start(void)
     CopyFileA("DOSCON.EXE", "WAIT.EXE", FALSE);
     for (code = 0; code < 2; ++code) {
         for (i = 0; i < sizeof(copies) / sizeof(copies[0]); ++i)
-            CopyFileA(code ? "DOSCON.EXE" : "DOSCMD.EXE", copies[i], FALSE);
+            if (!CopyFileA(code ? "DOSCON.EXE" : "DOSCMD.EXE", copies[i], FALSE))
+                report("no copy of", copies[i]);
         lstrcpyA(batch, "@ECHO OFF\r\nC:\r\nCD \\PRB\r\n");
         add_lines(batch, both, sizeof(both) / sizeof(both[0]));
         if (code)

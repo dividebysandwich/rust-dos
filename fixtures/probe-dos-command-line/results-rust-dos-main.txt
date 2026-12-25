@@ -56,14 +56,25 @@ LongProgramName.exe /x
 "C:\PRB\A B\CHILD.EXE" modules
   gives [C:\PRB\A B\CHILD.EXE modules]
   from [C:\PRB\A B\CHILD.EXE]
+  subsystem [GUI]
   dll from [C:\PRB\A B\XLIB.DLL]
   toolhelp [C:\PRB\A B\CHILD.EXE]
 AB~1\CHILD.EXE modules
   gives [C:\PRB\AB~1\CHILD.EXE modules]
   from [C:\PRB\AB~1\CHILD.EXE]
+  subsystem [GUI]
   dll from [C:\PRB\AB~1\XLIB.DLL]
   toolhelp [C:\PRB\AB~1\CHILD.EXE]
-"Caf?.exe" /x
+"Caf?.exe" modules
+CHILD=a
+  gives [C:\PRB\CHILD.EXE =a]
+  from [C:\PRB\CHILD.EXE]
+CHILD,a
+  gives [C:\PRB\CHILD.EXE ,a]
+  from [C:\PRB\CHILD.EXE]
+CHILD^a
+  gives [C:\PRB\CHILD.EXE a]
+  from [C:\PRB\CHILD.EXE]
 COPY CHILD.EXE "?? x.exe"}NUL
 "?? x.exe" /x
 DEXEC C:\PRB\CHILD.EXE!   -a  b
@@ -102,6 +113,36 @@ DEXEC C:/PRB/child.exe! -a
 DEXEC c:\prb\..\prb\child.exe! -a
   gives [C:\PRB\CHILD.EXE -a]
   from [C:\PRB\CHILD.EXE]
+DEXEC C:\PRB\A B\CHILD.EXE! -a
+  gives [C:\PRB\A B\CHILD.EXE -a]
+  from [C:\PRB\A B\CHILD.EXE]
+CD "Long Folder"
+CHILD modules
+  gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+  subsystem [GUI]
+  dll from [C:\PRB\LONGFO~1\XLIB.DLL]
+  toolhelp [C:\PRB\LONGFO~1\CHILD.EXE]
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\LONGFO~1\CHILD.EXE -a]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+CD ..
+CD LONGFO~1
+CHILD modules
+  gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+  subsystem [GUI]
+  dll from [C:\PRB\LONGFO~1\XLIB.DLL]
+  toolhelp [C:\PRB\LONGFO~1\CHILD.EXE]
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\LONGFO~1\CHILD.EXE -a]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+CD ..
+CD "long folder"
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\LONGFO~1\CHILD.EXE -a]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+CD ..
 CD "A B"
 CHILD -a b
   gives [C:\PRB\AB~1\CHILD.EXE -a b]
@@ -180,14 +221,25 @@ LongProgramName.exe /x
 "C:\PRB\A B\CHILD.EXE" modules
   gives [C:\PRB\A B\CHILD.EXE modules]
   from [C:\PRB\A B\CHILD.EXE]
+  subsystem [console]
   dll from [C:\PRB\A B\XLIB.DLL]
   toolhelp [C:\PRB\A B\CHILD.EXE]
 AB~1\CHILD.EXE modules
   gives [C:\PRB\AB~1\CHILD.EXE modules]
   from [C:\PRB\AB~1\CHILD.EXE]
+  subsystem [console]
   dll from [C:\PRB\AB~1\XLIB.DLL]
   toolhelp [C:\PRB\AB~1\CHILD.EXE]
-"Caf?.exe" /x
+"Caf?.exe" modules
+CHILD=a
+  gives [C:\PRB\CHILD.EXE =a]
+  from [C:\PRB\CHILD.EXE]
+CHILD,a
+  gives [C:\PRB\CHILD.EXE ,a]
+  from [C:\PRB\CHILD.EXE]
+CHILD^a
+  gives [C:\PRB\CHILD.EXE a]
+  from [C:\PRB\CHILD.EXE]
 COPY CHILD.EXE "?? x.exe"}NUL
 "?? x.exe" /x
 DEXEC C:\PRB\CHILD.EXE!   -a  b
@@ -226,6 +278,36 @@ DEXEC C:/PRB/child.exe! -a
 DEXEC c:\prb\..\prb\child.exe! -a
   gives [C:\PRB\CHILD.EXE -a]
   from [C:\PRB\CHILD.EXE]
+DEXEC C:\PRB\A B\CHILD.EXE! -a
+  gives [C:\PRB\A B\CHILD.EXE -a]
+  from [C:\PRB\A B\CHILD.EXE]
+CD "Long Folder"
+CHILD modules
+  gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+  subsystem [console]
+  dll from [C:\PRB\LONGFO~1\XLIB.DLL]
+  toolhelp [C:\PRB\LONGFO~1\CHILD.EXE]
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\LONGFO~1\CHILD.EXE -a]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+CD ..
+CD LONGFO~1
+CHILD modules
+  gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+  subsystem [console]
+  dll from [C:\PRB\LONGFO~1\XLIB.DLL]
+  toolhelp [C:\PRB\LONGFO~1\CHILD.EXE]
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\LONGFO~1\CHILD.EXE -a]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+CD ..
+CD "long folder"
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\LONGFO~1\CHILD.EXE -a]
+  from [C:\PRB\LONGFO~1\CHILD.EXE]
+CD ..
 CD "A B"
 CHILD -a b
   gives [C:\PRB\AB~1\CHILD.EXE -a b]
@@ -349,9 +431,39 @@ COMSPEC /C TAIL/x
 COMSPEC /C TAIL
   tail []
   path [C:\PRB\TAIL.COM]
-COPY TAIL.COM "A B\LONGTAIL.COM"}NUL
+DEXEC tail.com! -a
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+DEXEC ab~1\longtail.com! -a
+  tail [ -a]
+  path [C:\PRB\AB~1\LONGTAIL.COM]
+DEXEC C:\COMMAND.COM! /C TAIL -a
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+DEXEC C:\COMMAND.COM! /C TAIL -a~
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+DEXEC C:\COMMAND.COM! /C TAIL~
+  tail []
+  path [C:\PRB\TAIL.COM]
+DEXEC C:\COMMAND.COM! /C TAIL -a@
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+TAIL } X -b
+  tail [ -b]
+  path [C:\PRB\TAIL.COM]
+TAIL 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901
+  tail [ 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901]
+  path [C:\PRB\TAIL.COM]
+TAIL 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890
+  tail [ 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890]
+  path [C:\PRB\TAIL.COM]
 "A B\LONGTAIL" -a
+  tail [ -a]
+  path [C:\PRB\A B\LONGTAIL.COM]
 AB~1\longtail.com -a
+  tail [ -a]
+  path [C:\PRB\AB~1\LONGTAIL.COM]
 W16
   winmain []
   tail []
