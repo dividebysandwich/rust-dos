@@ -656,14 +656,30 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
         crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
     });
-    if redirect.output.is_some() && !to_console {
-        cpu.stdout_capture = Some(Vec::new());
-    }
     // What a built-in reads (the command line of an IF or FOR passes it
     // on to the command it runs).
     let outer_input = cpu.stdin_redirect.clone();
     if let Some(path) = &redirect.input {
         cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
+    }
+    // The output file is made before the command runs and before a program
+    // is looked for, as COMMAND.COM and DOSBox make it: for a program, for
+    // a batch file (whose output still goes to the screen) and for a
+    // command that isn't found, whose message stays on the screen. Wolf
+    // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
+    // whether POWER.EXE was there or not. Where it can't be made, nothing
+    // runs (fixtures/probe-quoted-names). An IF's or FOR's is made after
+    // it, so that `IF NOT EXIST X ECHO Y > X` finds no X.
+    if let Some((path, append)) = &redirect.output
+        && !crate::command::runs_a_line(command)
+        && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append))
+    {
+        cpu.stdin_redirect = outer_input;
+        crate::video::print_string(cpu, "File creation error\r\n");
+        return;
+    }
+    if redirect.output.is_some() && !to_console {
+        cpu.stdout_capture = Some(Vec::new());
     }
     // What the command mounts, and what lies beside that, is opened for the
     // player or for what the machine was given (beside.rs).
@@ -698,17 +714,6 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;
-    }
-    // The output file is made before the program is looked for, as
-    // COMMAND.COM and DOSBox make it: for a program, for a batch file
-    // (whose output still goes to the screen) and for a command that isn't
-    // found, whose message stays on the screen. Wolf runs
-    // `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
-    // whether POWER.EXE was there or not.
-    if let Some((path, append)) = &redirect.output {
-        by_names_of(cpu, &redirect, |cpu| {
-            create_output(&mut cpu.bus, path, *append)
-        });
     }
     match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
@@ -833,7 +838,7 @@ pub struct Redirections {
     pub input: Option<String>,
     /// Whether one of the names is in double quotes, which go: the files
     /// are then found and made by their long names, as COMMAND.COM in
-    /// Windows 95 and 98 does for `>"My File.txt"`.
+    /// Windows 98 SE does for `>"My File.txt"`.
     pub quoted: bool,
 }
 
@@ -858,7 +863,7 @@ fn split_redirections(line: &str) -> (String, Redirections) {
             }
             '>' | '<' if !quoted => {
                 let append = c == '>' && chars.next_if_eq(&'>').is_some();
-                while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+                while chars.next_if(|&c| " \t,;=".contains(c)).is_some() {}
                 // The name ends where a command's argument does
                 // (fixtures/probe-quoted-names): `ECHO A>B,C` writes "A,C".
                 let mut name = String::new();
@@ -872,8 +877,9 @@ fn split_redirections(line: &str) -> (String, Redirections) {
                         name.push(c);
                     }
                 }
-                // `""` is no name, and redirects nothing.
-                if name.is_empty() && redirect.quoted {
+                // `""` is no name, and redirects nothing, and nor does a
+                // '/' right after the '>': `ECHO x>/N` shows "x/N".
+                if name.is_empty() && (redirect.quoted || chars.peek() == Some(&'/')) {
                     continue;
                 }
                 if c == '>' {
@@ -929,17 +935,18 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
 }
 
 /// The file a `>` redirection writes to, made empty, or a `>>` one's,
-/// made if it isn't there. A device (NUL, CON) is left alone.
-fn create_output(bus: &mut Bus, path: &str, append: bool) {
+/// made if it isn't there. A device (NUL, CON) is left alone. Whether the
+/// file could be made.
+fn create_output(bus: &mut Bus, path: &str, append: bool) -> bool {
     let is_device = crate::disk::char_device(path).is_some();
     // A file another program made since a read that lacked it is there,
     // and >> leaves it as it is (`look_again`).
     if append {
         bus.disk.look_again();
     }
-    if !is_device && (!append || !bus.disk.exists(path)) {
-        let _ = bus.disk.write_whole_file(path, &[], None);
-    }
+    is_device
+        || (append && bus.disk.exists(path))
+        || bus.disk.write_whole_file(path, &[], None).is_ok()
 }
 
 /// Give a program started from the shell the files its command line

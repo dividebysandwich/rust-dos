@@ -270,3 +270,145 @@ DEL "./A.TXT"
 TYPE "./A.TXT"
 COPY "./A.TXT" C.TXT
 COPY "A.TXT" "My Folder/*.BAK"
+DEL *.*
+@N
+DEL *.*
+DEL "My Folder"
+@N
+DEL "My Folder"
+DEL "My Folder\*.*"
+@N
+DEL "My Folder\*.*"
+@BAT
+DEL *.*
+@ASK
+COPY A.TXT "My File.txt"
+@ASK
+@N
+COPY A.TXT "My File.txt"
+@ASK
+@BAT
+COPY A.TXT "My File.txt"
+@ASK
+@BAT
+@N
+COPY /-Y A.TXT "My File.txt"
+@N
+COPY /-Y A.TXT "My File.txt"
+DEL A.TXT >"No Folder\L.TXT"
+MD NEW >"No Folder\L.TXT"
+SORT <A.TXT >"No Folder\L.TXT"
+@LONG
+REN MY*.* YOUR*.*
+@LONG
+DEL LongerN*.txt
+@LONG
+DEL LongerN*.text
+@LONG
+COPY LongerName.text C.TXT
+@LONG
+DEL "My F*.txt"
+DEL "*+B.txt"
+DEL "*~1.TXT"
+@LONG
+DEL "*.TEX"
+DEL *.TXT /Q
+RD "Empty Folder" /S
+DEL A.TXT /P
+@N
+DEL A.TXT /P
+COPY /AX A.TXT C.TXT
+COPY /VX A.TXT C.TXT
+COPY /YX A.TXT C.TXT
+COPY /-X A.TXT C.TXT
+COPY A.TXT/A+"My File.txt"/B J.TXT
+COPY A.TXT/B+"My File.txt"/A J.TXT
+COPY A.TXT C.TXT/A/B
+COPY A.TXT C.TXT/B/A
+COPY	A.TXT	C.TXT
+COPY A.TXT	"B C.TXT"
+COPY A.TXT B…C.TXT
+COPY A.TXT B C.TXT
+COPY A.TXT BÿC.TXT
+@H A.TXT
+COPY A.TXT C.TXT
+@H A.TXT
+COPY *.TXT "My Folder"
+@H A.TXT
+DEL A.TXT
+@H A.TXT
+DEL *.TXT
+@H A.TXT
+REN A.TXT C.TXT
+@H A.TXT
+REN A*.TXT C*.TXT
+@H A.TXT
+TYPE A.TXT
+@S A.TXT
+COPY A.TXT C.TXT
+@R A.TXT
+DEL A.TXT
+@R A.TXT
+DEL *.TXT
+@R A.TXT
+REN A.TXT C.TXT
+@R A.TXT
+COPY "My File.txt" A.TXT
+COPY A.TXT+"My File.txt" "My Folder"
+COPY A.TXT+"My File.txt" A+B.txt
+COPY A.TXT+"A+B.txt" "A+B.txt"
+COPY "My File.txt"+A.TXT A.TXT
+COPY A.TXT+"My File.txt" *.BAK
+@EOF
+COPY MID.TXT C.TXT
+@EOF
+COPY MID.TXT/A C.TXT
+@EOF
+COPY MID.TXT C.TXT/A
+@EOF
+COPY MID.TXT/B C.TXT
+@EOF
+COPY MID.TXT+END.TXT C.TXT
+@EOF
+COPY END.TXT C.TXT
+@EOF
+COPY END.TXT C.TXT/A
+@EOF
+COPY END.TXT+A.TXT C.TXT
+@EOF
+COPY /B MID.TXT+END.TXT C.TXT
+@EOF
+COPY MID.TXT CON
+@EOF
+COPY MID.TXT LPT1
+@EOF
+COPY END.TXT LPT1
+@EOF
+COPY ONE.DAT C.TXT
+@EOF
+COPY ON?.DAT C.TXT
+@EOF
+COPY "ON*.DAT" C.TXT
+@EOF
+COPY ON?.DAT "My Folder"
+@EOF
+COPY ON?.DAT *.BAK
+@EOF
+TYPE MID.TXT
+COPY *.TXT LPT1
+COPY *.TXT COM1
+@LONG
+REN "My.Old.File.txt" "*.bak"
+REN "My File.txt" "??????.bak"
+REN "A.TXT" "My Folder/*.BAK"
+@LONG
+COPY "My.Old.File.txt" "*.bak"
+COPY "My File.txt" "??????.bak"
+ECHO x>=N.TXT
+ECHO x>,N.TXT
+ECHO x>;N.TXT
+ECHO x>/N.TXT
+SORT <=A.TXT
+SORT <,A.TXT
+SORT <""
+ECHO x>>""

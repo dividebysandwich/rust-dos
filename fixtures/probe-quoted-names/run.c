@@ -126,31 +126,74 @@ static void clear_screen(void)
     int86(0x10, &r, &r);
 }
 
+/* A line of LINES.TXT that starts with '@' sets up the next line:
+     @N        questions are answered with N
+     @ASK      COPYCMD isn't set, so that COPY may ask
+     @BAT      the line runs from a batch file
+     @EOF      files with an end of file mark (1Ah) in them, too
+     @LONG     files whose 8.3 names differ more from the long ones, too
+     @H NAME, @S NAME, @R NAME
+               the file is hidden, a system file or read-only */
+static void put(const char *name, const char *text)
+{
+    FILE *f = fopen("C:\\PRB\\T.TMP", "wb");
+    char line[120];
+    fputs(text, f); fclose(f);
+    sprintf(line, "COPY /B C:\\PRB\\T.TMP \"%s\" >NUL", name);
+    command(line);
+}
+
+static int answer_no, by_batch;
+
+static void set_up(const char *line)
+{
+    if (!strcmp(line, "@N")) answer_no = 1;
+    else if (!strcmp(line, "@ASK")) putenv("COPYCMD=");
+    else if (!strcmp(line, "@BAT")) by_batch = 1;
+    else if (!strcmp(line, "@EOF")) {
+        put("MID.TXT", "one\r\n\x1Atwo\r\n");
+        put("END.TXT", "end\r\n\x1A");
+        put("ONE.DAT", "bin\x1A" "ary\r\n");
+    } else if (!strcmp(line, "@LONG")) {
+        put("My.Old.File.txt", "dots\r\n");
+        put("LongerName.text", "longer\r\n");
+    } else _dos_setfileattr(line + 3, line[1] == 'H' ? _A_HIDDEN : line[1] == 'S' ? _A_SYSTEM : _A_RDONLY);
+}
+
 int main(void)
 {
-    static char lines[40000], setup[2000];
+    static char lines[30000], setup[2000];
     void (__interrupt __far *old14)(); void (__interrupt __far *old17)();
-    char *line, *next, dir[40]; int n = 0, h, in0, out1, out2; FILE *f, *out;
+    char *line, *next, *first, *end, dir[40]; int n = 0, h, in0, out1, out2; FILE *f, *out;
     f = fopen("C:\\PRB\\LINES.TXT", "rb");
     lines[fread(lines, 1, sizeof lines - 1, f)] = 0;
     fclose(f);
-    putenv("COPYCMD=/Y"); /* no question before it writes over a file */
     remove(LOG);
     old14 = _dos_getvect(0x14); old17 = _dos_getvect(0x17);
     _dos_setvect(0x14, serial); _dos_setvect(0x17, printer);
     for (line = lines; *line; line = next) {
+        for (first = line; *line == '@'; line = strstr(line, "\r\n") + 2);
         next = strstr(line, "\r\n");
         *next = 0; next += 2;
         sprintf(dir, "C:\\PRB\\W%03d", ++n);
         mkdir(dir); chdir(dir);
+        putenv("COPYCMD=/Y"); /* no question before it writes over a file */
+        answer_no = by_batch = 0;
         command("C:\\PRB\\FILES.BAT");
         out = fopen(LOG, "ab"); setvbuf(out, NULL, _IOFBF, 512);
-        fprintf(out, "[%d] %s\n", n, line); fclose(out);
+        fprintf(out, "[%d] %s\n", n, line);
+        for (; first < line; first = end + 2) {
+            end = strstr(first, "\r\n");
+            *end = 0;
+            fprintf(out, "%s\n", first);
+            set_up(first);
+        }
+        fclose(out);
         h = open(LOG, O_WRONLY | O_APPEND | O_BINARY);
         lseek(h, 0L, SEEK_END);
-        /* A question is answered with Y. */
+        /* A question is answered with Y, or N. */
         f = fopen("C:\\PRB\\YES.TXT", "wb");
-        for (in0 = 0; in0 < 20; in0++) fprintf(f, "Y\r\n");
+        for (in0 = 0; in0 < 20; in0++) fprintf(f, answer_no ? "N\r\n" : "Y\r\n");
         fclose(f);
         in0 = dup(0);
         out1 = dup(1); out2 = dup(2);
@@ -158,7 +201,11 @@ int main(void)
         h = open("C:\\PRB\\YES.TXT", O_RDONLY | O_BINARY);
         dup2(h, 0); close(h);
         clear_screen(); count[0] = count[1] = 0;
-        command(line);
+        if (by_batch) {
+            f = fopen("C:\\PRB\\T.BAT", "wb");
+            fprintf(f, "@ECHO OFF\r\n%s\r\n", line); fclose(f);
+            command("C:\\PRB\\T.BAT");
+        } else command(line);
         dup2(in0, 0); close(in0);
         dup2(out1, 1); dup2(out2, 2); close(out1); close(out2);
         out = fopen(LOG, "ab");

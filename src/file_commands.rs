@@ -3,11 +3,14 @@
 //! the disk controller has (host directories, disk images, drives in memory
 //! and CD-ROMs, which refuse to be written).
 //!
-//! They take names in double quotes as COMMAND.COM in Windows 95 and 98
-//! does, and what they say and do with them is what Windows 98 SE does
-//! (`fixtures/probe-quoted-names`). A line with quotes runs as a long-name
-//! call: its files are found by their long names too, and new ones keep
-//! theirs. On a line without quotes, new files get 8.3 names, as in MS-DOS.
+//! They take names in double quotes as COMMAND.COM in Windows 98 SE does,
+//! and what they say and do with them is what that does
+//! (`fixtures/probe-quoted-names`, whose README lists the differences). A
+//! line with quotes runs as a long-name call: its files are found by their
+//! long names too, and new ones keep theirs. A line without quotes keeps to
+//! 8.3 names, for the files it finds by wildcards and the ones it makes.
+//! Windows 98 SE uses long names there too. rust-dos doesn't, since the
+//! batch files of DOS games run by its prompt look for the 8.3 names.
 
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
@@ -26,6 +29,13 @@ fn error_text(code: u8) -> &'static str {
         0x50 => "File exists",
         _ => "General failure",
     }
+}
+
+/// The message for an error with a file's name, as COMMAND.COM prints it:
+/// "Access denied" has a blank at its end.
+fn error_with_name(code: u8, name: &str) -> String {
+    let blank = if code == 0x05 { " " } else { "" };
+    format!("{}{} - {}", error_text(code), blank, name)
 }
 
 /// What a command line gives a file command.
@@ -134,9 +144,15 @@ struct Found {
 /// and with `directories` the directories too, but no hidden or system
 /// ones. A long-name call finds them by their long names and their 8.3
 /// ones. Another call finds 8.3 names, and the file that a whole long name
-/// without a blank names, such as `Readme.first`.
-fn find_files(cpu: &mut Cpu, spec: &str, directories: bool) -> Result<Vec<Found>, u8> {
-    const HIDDEN_OR_SYSTEM: u32 = 0x02 | 0x04;
+/// without a blank names, such as `Readme.first`. With `system`, for COPY,
+/// a whole name also finds a system file.
+fn find_files(
+    cpu: &mut Cpu,
+    spec: &str,
+    directories: bool,
+    system: bool,
+) -> Result<Vec<Found>, u8> {
+    let left_out: u32 = if system && !has_wildcards(spec) { 0x02 } else { 0x02 | 0x04 };
     const DIRECTORY: u32 = 0x10;
     let long = cpu.bus.disk.in_long_name_call();
     if !long {
@@ -179,7 +195,7 @@ fn find_files(cpu: &mut Cpu, spec: &str, directories: bool) -> Result<Vec<Found>
     Ok(entries
         .map_err(|e| e as u8)?
         .into_iter()
-        .filter(|e| e.attributes & HIDDEN_OR_SYSTEM == 0)
+        .filter(|e| e.attributes & left_out == 0)
         .filter(|e| directories || e.attributes & DIRECTORY == 0)
         .filter(|e| e.name != "." && e.name != "..")
         .map(|e| {
@@ -282,8 +298,8 @@ struct CopyArgs {
     /// /A before the destination: the sources are text, up to their end
     /// of file mark; /B: they are binary. None: text when concatenated.
     ascii_sources: Option<bool>,
-    /// /A after the destination: it gets an end of file mark; /B: it gets
-    /// none. None: as `ascii_sources` says.
+    /// /A after the destination: it gets an end of file mark; /B, before
+    /// an /A or after it: it gets none. None: as `ascii_sources` says.
     ascii_destination: Option<bool>,
 }
 
@@ -305,7 +321,9 @@ fn parse_copy(line: &str) -> Result<CopyArgs, String> {
                     ("A" | "B", _) => {
                         let ascii = Some(upper == "A");
                         if copy.destination.is_some() {
-                            copy.ascii_destination = ascii;
+                            if copy.ascii_destination != Some(false) {
+                                copy.ascii_destination = ascii;
+                            }
                         } else {
                             copy.ascii_sources = ascii;
                         }
@@ -348,14 +366,15 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         return Err("Copying from a device isn't supported".to_string());
     }
     // Everything each source stands for. Of sources to join, one that
-    // isn't there is passed over without a word, as on Windows 98 SE.
+    // isn't there is passed over without a word, as on Windows 98 SE. With
+    // a destination, that goes for all of them.
     let mut found: Vec<(String, Found)> = Vec::new();
     let mut wildcards = false;
     for source in &copy.sources {
         let spec = files_spec(cpu, source);
         wildcards |= has_wildcards(&spec);
         let folder = directory_part(&spec);
-        let files = find_files(cpu, &spec, false).unwrap_or_default();
+        let files = find_files(cpu, &spec, false, true).unwrap_or_default();
         found.extend(files.into_iter().map(|f| (format!("{}{}", folder, f.name), f)));
         if found.is_empty() && copy.sources.len() == 1 {
             print_string(cpu, &format!("File not found - {}\r\n", spec));
@@ -374,7 +393,7 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let copied = if found.is_empty() {
         0
     } else if joining {
-        join_files(cpu, &copy, &found, &destination)
+        join_files(cpu, &copy, &found, &destination, into_directory, wildcards)
     } else {
         copy_files(cpu, &copy, &found, &destination, into_directory, wildcards)
     };
@@ -410,8 +429,10 @@ fn copy_files(
     into_directory: bool,
     show_names: bool,
 ) -> usize {
-    let ascii = copy.ascii_sources.unwrap_or(false);
-    let mark = copy.ascii_destination.unwrap_or(ascii);
+    // For the screen, the printer or a serial port, a file is text.
+    let device = crate::disk::char_device(destination).is_some();
+    let ascii = copy.ascii_sources.unwrap_or(device);
+    let mark = !device && copy.ascii_destination.unwrap_or(ascii);
     let mut copied = 0;
     for (shown, file) in found {
         if show_names {
@@ -420,7 +441,7 @@ fn copy_files(
         let data = match read_file(cpu, &file.path, ascii) {
             Ok(data) => data,
             Err(e) => {
-                print_string(cpu, &format!("{} - {}\r\n", error_text(e), shown));
+                print_string(cpu, &format!("{}\r\n", error_with_name(e, shown)));
                 continue;
             }
         };
@@ -435,30 +456,41 @@ fn copy_files(
 
 /// COPY A+B C, or *.TXT into one file: the files one after the other, as
 /// text (up to their end of file marks, with one at the end) unless /B
-/// says they are binary. Without a destination they are added to the
-/// first.
+/// says they are binary. They go to the destination that the first would
+/// have, or without one are added to the first. A file that wildcards find
+/// is text here also when it is the only one: `COPY *.SAV A.BAK` ends a
+/// copy at its first 1Ah, as on Windows 98 SE.
 fn join_files(
     cpu: &mut Cpu,
     copy: &CopyArgs,
     found: &[(String, Found)],
     destination: &str,
+    into_directory: bool,
+    wildcards: bool,
 ) -> usize {
     let ascii = copy.ascii_sources.unwrap_or(true);
-    let mark = copy.ascii_destination.unwrap_or(ascii);
+    let mut mark = copy.ascii_destination.unwrap_or(ascii);
+    // The screen, the printer and a serial port get the mark only after
+    // the files that wildcards find (fixtures/probe-quoted-names).
+    if crate::disk::char_device(destination).is_some() {
+        mark &= wildcards;
+    }
     let target = match &copy.destination {
-        Some(_) => destination.to_string(),
+        Some(_) => target_of(destination, into_directory, &found[0].1.name),
         None => found[0].1.path.clone(),
     };
     let mut data = Vec::new();
     for (shown, file) in found {
         print_string(cpu, &format!("{}\r\n", shown));
-        // Joining onto the destination itself keeps what it had.
+        // By now the file has been written over by those before it.
         if same_file(cpu, &file.path, &target) && !data.is_empty() {
+            print_string(cpu, "Content of destination lost before copy\r\n");
+            mark = false;
             continue;
         }
         match read_file(cpu, &file.path, ascii) {
             Ok(bytes) => data.extend(bytes),
-            Err(e) => print_string(cpu, &format!("{} - {}\r\n", error_text(e), shown)),
+            Err(e) => print_string(cpu, &format!("{}\r\n", error_with_name(e, shown))),
         }
     }
     let source = found[0].1.path.as_str();
@@ -473,9 +505,12 @@ fn same_file(cpu: &Cpu, a: &str, b: &str) -> bool {
 }
 
 /// Write a copy to `target`, or print it for CON; a file isn't copied onto
-/// itself. Whether it was written. With `ascii` a file gets an end of file
-/// mark. A device gets none: the screen would show it as an arrow.
+/// itself. Whether it was written. With `ascii` it gets an end of file
+/// mark.
 fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, ascii: bool, stamp: Option<(u16, u16)>) -> bool {
+    if ascii {
+        data.push(0x1A);
+    }
     match crate::disk::char_device(target) {
         Some(crate::disk::CharDevice::Con) => {
             crate::video::print_console(cpu, &data);
@@ -496,17 +531,14 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
         }
         None => {}
     }
-    if ascii {
-        data.push(0x1A);
-    }
     if !source.is_empty() && same_file(cpu, source, target) {
         print_string(cpu, "File cannot be copied onto itself\r\n");
         return false;
     }
-    // COMMAND.COM creates the copy with AH=3Ch, which a running program's
-    // or loaded DLL's file refuses (`loaded_module`).
+    // As a program's AH=3Ch, this leaves a running program's or loaded
+    // DLL's file (`loaded_module`).
     if crate::win32::kernel32::loaded_module(cpu, target) {
-        print_string(cpu, &format!("{} - {}\r\n", error_text(0x05), target));
+        print_string(cpu, &format!("{}\r\n", error_with_name(0x05, target)));
         return false;
     }
     match cpu.bus.disk.write_whole_file(target, &data, stamp) {
@@ -515,15 +547,15 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
             true
         }
         Err(e) => {
-            print_string(cpu, &format!("{} - {}\r\n", error_text(e), target));
+            print_string(cpu, &format!("{}\r\n", error_with_name(e, target)));
             false
         }
     }
 }
 
 /// DEL (ERASE) files: a name, a name with wildcards, or a directory for
-/// all of its files. /P is taken and ignored, before the name or after
-/// it.
+/// all of its files. Unlike COMMAND.COM it asks no question, for a whole
+/// directory or with /P, which is taken and ignored.
 pub struct DelCommand;
 impl ShellCommand for DelCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
@@ -533,13 +565,13 @@ impl ShellCommand for DelCommand {
 
 fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let spec = files_spec(cpu, &one_name(line, &["P"])?);
-    let files = find_files(cpu, &spec, false).map_err(|e| error_text(e).to_string())?;
+    let files = find_files(cpu, &spec, false, false).map_err(|e| error_text(e).to_string())?;
     if files.is_empty() {
         return Err("File not found".to_string());
     }
     for file in files {
-        // COMMAND.COM deletes with AH=41h or AX=7141h, which leave a
-        // running program's or loaded DLL's file (`loaded_module`).
+        // As a program's AH=41h, this leaves a running program's or loaded
+        // DLL's file (`loaded_module`).
         let deleted = if crate::win32::kernel32::loaded_module(cpu, &file.path) {
             Err(0x05)
         } else {
@@ -547,7 +579,10 @@ fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         };
         match deleted {
             Ok(()) => disk_activity(cpu, &file.path, 0, true),
-            Err(e) => print_string(cpu, &format!("{} - {}\r\n", error_text(e), file.name)),
+            // Of the files that wildcards find, COMMAND.COM passes over
+            // one it can't delete without a word.
+            Err(_) if has_wildcards(&spec) => {}
+            Err(e) => return Err(error_text(e).to_string()),
         }
     }
     Ok(())
@@ -574,7 +609,7 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         return Err(format!("Invalid parameter - {}", to));
     }
     let directories = cpu.bus.disk.in_long_name_call() || !has_wildcards(from);
-    let files = match find_files(cpu, from, directories) {
+    let files = match find_files(cpu, from, directories, false) {
         Ok(files) if !files.is_empty() => files,
         Ok(_) | Err(0x02) => return Err(format!("File not found - {}", from)),
         Err(e) => return Err(error_text(e).to_string()),
@@ -582,8 +617,8 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let dir = directory_part(from);
     for file in files {
         let target = format!("{}{}", dir, apply_template(&file.name, to));
-        // COMMAND.COM renames with AH=56h or AX=7156h, which leave a
-        // running program's or loaded DLL's file (`loaded_module`).
+        // As a program's AH=56h, this leaves a running program's or loaded
+        // DLL's file (`loaded_module`).
         let renamed = if crate::win32::kernel32::loaded_module(cpu, &file.path) {
             Err(0x05)
         } else {
@@ -620,7 +655,7 @@ fn type_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let mut file = cpu.bus.disk.file_data(name);
     if file.is_none()
         && !has_wildcards(name)
-        && let Some(found) = find_files(cpu, name, false).unwrap_or_default().first()
+        && let Some(found) = find_files(cpu, name, false, false).unwrap_or_default().first()
     {
         file = cpu.bus.disk.file_data(&found.path);
     }
@@ -632,9 +667,9 @@ fn type_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         } else if cpu.bus.disk.is_directory(name) {
             0x05
         } else {
-            find_files(cpu, name, false).err().unwrap_or(0x02)
+            find_files(cpu, name, false, false).err().unwrap_or(0x02)
         };
-        return Err(format!("{} - {}", error_text(error), name));
+        return Err(error_with_name(error, name));
     };
     let bytes = file.read().map_err(|_| "Error reading file".to_string())?;
     crate::video::print_console(cpu, &type_text(&bytes));
