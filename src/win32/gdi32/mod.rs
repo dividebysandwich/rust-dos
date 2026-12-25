@@ -41,6 +41,7 @@ pub mod metafile;
 pub mod outlines;
 pub mod palette;
 pub mod print;
+mod raster_charsets;
 pub mod record;
 #[cfg(test)]
 mod record_tests;
@@ -688,6 +689,12 @@ pub fn init(cpu: &mut Cpu) {
         true => crate::win32::nls::ANSI_CHARSET,
         false => sys,
     };
+    // Courier is Western in the Baltic Windows as well
+    // (fixtures/probe-raster-charsets).
+    let courier = match sys {
+        crate::win32::nls::BALTIC_CHARSET => crate::win32::nls::ANSI_CHARSET,
+        _ => raster,
+    };
     let gui = match japanese {
         true => (-12, "MS UI Gothic"),
         false => (-11, "MS Sans Serif"),
@@ -744,7 +751,7 @@ pub fn init(cpu: &mut Cpu) {
         }),
         None,
         Some(font(12, 8, 400, 255, 0x31, "Terminal")),
-        Some(font(12, 9, 400, raster, 0x31, "Courier")),
+        Some(font(12, 9, 400, courier, 0x31, "Courier")),
         Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
         // DEVICE_DEFAULT_FONT (fixtures/probe-japanese-faces).
@@ -873,6 +880,7 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
         && matches!(object.kind, Kind::Bitmap { .. })
     {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle);
     }
 }
 
@@ -953,6 +961,7 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     };
     if let Kind::Bitmap { .. } = object.kind {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle);
     }
     if let Kind::Palette { .. } = object.kind {
         palette::palette_deleted(cpu, handle);
@@ -1022,6 +1031,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     }
     for bitmap in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
+        crate::win16::bitmap_freed(cpu, bitmap);
     }
 }
 

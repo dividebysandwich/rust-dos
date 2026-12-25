@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::diskio::CdPregap;
+use crate::beside::Opening;
+use crate::host_guard::HostGuard;
 
 impl DiskController {
     // ========================================================================
@@ -25,6 +27,49 @@ impl DiskController {
     /// (`numbered_drive`) takes floppy or hard disk images whatever is on
     /// them.
     pub fn mount(
+        &mut self,
+        drive: u8,
+        path: &Path,
+        opts: MountOptions,
+        replace: bool,
+    ) -> Result<PathBuf, String> {
+        // A batch file's command has one around this that is the machine's.
+        let opening = Opening::as_around();
+        // What it couldn't open says more than what came of that.
+        let why = |e| opening.refused().unwrap_or(e);
+        self.mount_there(drive, path, opts, replace).map_err(why)
+    }
+
+    /// Whether a batch file, a program or a state from elsewhere mounted
+    /// `drive`, and not the player.
+    pub fn is_by_guest(&self, drive: u8) -> bool {
+        self.drive(drive).is_some_and(|d| d.by_guest)
+    }
+
+    /// Say that `drive` is whose it was under another letter (REMOUNT).
+    pub(crate) fn set_by_guest(&mut self, drive: u8, by_guest: bool) {
+        if let Some(d) = self.drives[drive as usize].as_mut() {
+            d.by_guest = by_guest;
+        }
+    }
+
+    /// `drive` or its images are others now. Whatever changes them ends
+    /// here: the machine is given what is there now, and no more what was
+    /// (`HostGuard`).
+    fn drive_changed(&mut self, drive: u8) {
+        match self.drives[drive as usize].as_ref() {
+            Some(Drive { mount: Some(spec), read_only, images, beside, .. }) => {
+                let mut opts = spec.opts.clone();
+                opts.read_only |= *read_only && !images.is_empty();
+                self.guard.mounted(drive, &spec.path, &opts, beside);
+            }
+            _ => self.guard.unmounted(drive),
+        }
+        // A link can lead to what the machine has now, or had.
+        self.host_dirs.forget();
+    }
+
+    fn mount_there(
         &mut self,
         drive: u8,
         path: &Path,
@@ -76,7 +121,7 @@ impl DiskController {
                     _ => return Err(format!("{} isn't in {} with the first image", image.display(), canonical.display())),
                 }
             }
-            let o = Self::overlaid(Box::new(stack), canonical, upper)?;
+            let o = Self::overlaid(Box::new(stack), canonical, upper, &self.guard)?;
             for image in &mut more_images {
                 *image = o.layer.root().join(&*image);
             }
@@ -131,6 +176,8 @@ impl DiskController {
                 boot_cd: None,
                 shared: None,
                 overlay: overlaid,
+                beside: Opening::opened_now(),
+                by_guest: Opening::is_of_given(),
             };
             self.set_drive(drive, Some(new));
             return Ok(shown);
@@ -151,14 +198,29 @@ impl DiskController {
         if overlaid.is_none()
             && let Some(upper) = opts.overlay.as_ref().filter(|_| kind != DriveKind::CdRom && !opts.read_only)
         {
-            let lower = Box::new(crate::overlay::Folder(canonical.clone()));
-            overlaid = Some(Self::overlaid(lower, canonical.clone(), Some(upper.clone()))?);
+            let lower = Box::new(crate::overlay::Folder::new(
+                canonical.clone(),
+                self.guard.clone(),
+            ));
+            let upper = Some(upper.clone());
+            overlaid = Some(Self::overlaid(lower, canonical.clone(), upper, &self.guard)?);
         }
         let root = in_archive.unwrap_or_else(|| overlaid.as_ref().map_or_else(|| canonical.clone(), |o| o.layer.root().to_path_buf()));
         // An archive without the folder for its changes can't be written.
         let unwritable = overlaid.as_ref().is_some_and(|o| o.upper.is_none());
 
         self.close_drive_files(drive);
+        // Another drive on the same folder (SUBST D: C:\, a game's folder
+        // that is its CD too) goes on with the free space it has.
+        let shared = (0..DRIVE_SLOTS)
+            .filter(|&d| d != drive)
+            .any(|d| self.drive(d).and_then(Drive::host_root) == Some(root.as_path()));
+        if !shared
+            && let Some(tree) = self.host_dirs.mounted(&root)
+            && let Some(replaced) = &mut self.replaced
+        {
+            replaced.push(super::state::Replaced::Tree(root.clone(), tree));
+        }
         let new = Drive {
             kind,
             storage: Storage::Host(root),
@@ -173,6 +235,8 @@ impl DiskController {
             boot_cd: None,
             shared: None,
             overlay: overlaid,
+            beside: Opening::opened_now(),
+            by_guest: Opening::is_of_given(),
         };
         self.set_drive(drive, Some(new));
         Ok(canonical)
@@ -182,8 +246,13 @@ impl DiskController {
     /// with the changes in `upper`, as a layer. Layers are the thread's
     /// own (`hostfs`), so theirs needn't be Send.
     #[allow(clippy::arc_with_non_send_sync)]
-    fn overlaid(lower: Box<dyn crate::overlay::Lower>, display: PathBuf, upper: Option<PathBuf>) -> Result<Overlaid, String> {
-        let overlay = crate::overlay::Overlay::new(lower, upper.clone())
+    fn overlaid(
+        lower: Box<dyn crate::overlay::Lower>,
+        display: PathBuf,
+        upper: Option<PathBuf>,
+        guard: &HostGuard,
+    ) -> Result<Overlaid, String> {
+        let overlay = crate::overlay::Overlay::guarded(lower, upper.clone(), guard.clone())
             .map_err(|e| format!("{}: {}", upper.as_deref().unwrap_or(Path::new("")).display(), e))?;
         Ok(Overlaid { layer: hostfs::add_layer(std::sync::Arc::new(overlay)), lower: display, upper })
     }
@@ -226,11 +295,47 @@ impl DiskController {
         Self::fat_storage(drive, found, &name, || Self::open_disk(path, floppy, opts))
     }
 
+    /// Whether the image at `path` is a floppy's as `drive` has it.
+    pub(crate) fn is_floppy_for(drive: u8, path: &Path, opts: &MountOptions) -> bool {
+        let _opening = Opening::as_around();
+        match diskimage::detect(path, opts.kind) {
+            Ok(ImageKind::Floppy) => true,
+            Ok(ImageKind::Cd) | Err(_) => false,
+            Ok(_) => drive_number(drive).unwrap_or(drive) < FLOPPY_DRIVES,
+        }
+    }
+
+    /// Whether `path` is the image of a CD.
+    pub(crate) fn is_cd(path: &Path, opts: &MountOptions) -> bool {
+        let _opening = Opening::as_around();
+        hostfs::is_file(path) && matches!(diskimage::detect(path, opts.kind), Ok(ImageKind::Cd))
+    }
+
+    /// Whether what `drive` writes goes into the image at `path` itself
+    /// (`open_disk`), and not into a delta file.
+    pub(crate) fn writes_image(drive: u8, path: &Path, opts: &MountOptions) -> bool {
+        if opts.overlay.is_some() || Self::is_cd(path, opts) {
+            return false;
+        }
+        if Self::is_floppy_for(drive, path, opts) {
+            return true;
+        }
+        // Its notes are for the mount itself.
+        let notes = crate::diskdelta::take_notes();
+        let opts = MountOptions { in_place: false, ..opts.clone() };
+        let beside = Self::default_delta(path, &opts);
+        let _ = crate::diskdelta::take_notes();
+        notes.into_iter().for_each(crate::diskdelta::note);
+        beside.is_none()
+    }
+
     /// The floppy or hard disk image at `path`, its changes in a delta
     /// file (`diskdelta`) in the mount's overlay folder if it has one, and
     /// otherwise beside a hard disk image (`default_delta`).
     fn open_disk(path: &Path, floppy: bool, opts: &MountOptions) -> Result<DiskImage, String> {
         if let Some(delta) = Self::delta_for(path, opts) {
+            let dir = opts.overlay.as_deref().unwrap_or(Path::new(""));
+            crate::beside::write(&delta, dir)?;
             return DiskImage::open_delta(path, &delta, floppy, opts.geometry, opts.read_only);
         }
         let beside = match floppy {
@@ -239,6 +344,7 @@ impl DiskController {
         };
         match beside {
             Some((delta, read_only)) => {
+                crate::beside::write(&delta, path.parent().unwrap_or(Path::new("")))?;
                 let disk = DiskImage::open_delta(path, &delta, floppy, opts.geometry, read_only)?;
                 let note = match read_only {
                     false => Self::default_delta_note(path, &delta),
@@ -252,7 +358,10 @@ impl DiskController {
                 crate::diskdelta::note(note);
                 Ok(disk)
             }
-            None => DiskImage::open(path, floppy, opts.geometry, opts.read_only),
+            None => {
+                let read_only = opts.read_only || !crate::beside::may_write(path);
+                DiskImage::open(path, floppy, opts.geometry, read_only)
+            }
         }
     }
 
@@ -435,7 +544,8 @@ impl DiskController {
         let archive = match crate::archive::split(path) {
             Some((archive, inner)) if !hostfs::exists(path) => {
                 let stack = crate::archive::open(&archive)?;
-                Some((Self::overlaid(Box::new(stack), archive, None)?, inner))
+                let guard = HostGuard::default();
+                Some((Self::overlaid(Box::new(stack), archive, None, &guard)?, inner))
             }
             _ => None,
         };
@@ -546,6 +656,8 @@ impl DiskController {
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         };
         self.set_drive(drive, Some(new));
     }
@@ -595,8 +707,14 @@ impl DiskController {
         }
         let path = d.images[index].clone();
         let opts = d.mount.as_ref().map(|m| m.opts.clone()).unwrap_or_default();
+        let opening = match d.by_guest {
+            true => Opening::of_given(&self.guard),
+            false => Opening::as_around(),
+        };
         let (kind, storage, volume_label, writable) =
-            Self::open_image(drive, &path, &opts, self.cd_pregap)?;
+            Self::open_image(drive, &path, &opts, self.cd_pregap)
+                .map_err(|e| opening.refused().unwrap_or(e))?;
+        let beside = opening.opened();
         let d = self.drives[drive as usize].as_mut().unwrap();
         if kind != d.kind {
             return Err(format!("{} can't go in drive {}, which is a {}", path.display(), name, d.kind.name()));
@@ -605,12 +723,20 @@ impl DiskController {
         let image = std::mem::replace(&mut d.image, index);
         let label = std::mem::replace(&mut d.label, Self::label_for(&opts, &volume_label));
         d.set_label = None;
+        let had = d.beside.clone();
+        d.beside.retain(|file| !beside.contains(file));
+        d.beside.extend(beside);
         let read_only = std::mem::replace(&mut d.read_only, opts.read_only || !writable);
         // For a load that fails, as `set_drive` keeps a drive.
         if let Some(replaced) = &mut self.replaced {
-            let storage = old;
-            let disk =
-                super::state::Replaced::Disk { drive, storage, image, label, read_only };
+            let disk = super::state::Replaced::Disk {
+                drive,
+                storage: old,
+                image,
+                label,
+                read_only,
+                beside: had,
+            };
             replaced.push(disk);
         }
         let d = self.drives[drive as usize].as_mut().unwrap();
@@ -623,6 +749,7 @@ impl DiskController {
         {
             d.current_dir.clear();
         }
+        self.drive_changed(drive);
         let file = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
         Ok(Some(format!("Drive {} disk {} of {}: {}", name, index + 1, count, file)))
     }
@@ -650,6 +777,7 @@ impl DiskController {
             mount.opts.more_images.push(canonical.clone());
         }
         d.images.push(canonical);
+        self.drive_changed(drive);
         Ok(())
     }
 
@@ -669,9 +797,15 @@ impl DiskController {
             d.image -= 1;
         }
         if let Some(mount) = d.mount.as_mut() {
-            mount.path = d.images[0].clone();
-            mount.opts.more_images = d.images[1..].to_vec();
+            // As they were given: `images` has one in an archive by a path of
+            // this run's.
+            let more = &mut mount.opts.more_images;
+            match index.checked_sub(1) {
+                Some(index) => drop(more.remove(index)),
+                None => mount.path = more.remove(0),
+            }
         }
+        self.drive_changed(drive);
         Ok(())
     }
 
@@ -701,6 +835,25 @@ impl DiskController {
         if let Some(replaced) = &mut self.replaced {
             replaced.push(super::state::Replaced::Drive(drive, old));
         }
+        self.drive_changed(drive);
+        self.keep_trees();
+    }
+
+    /// What is known of the free space of folders that no drive is on any
+    /// more goes, but not while a state loads, which may fail.
+    pub(super) fn keep_trees(&self) {
+        if self.replaced.is_none() {
+            let drives = self.drives.iter().flatten();
+            let roots: Vec<&Path> = drives.filter_map(Drive::host_root).collect();
+            self.host_dirs.keep_trees(&roots);
+        }
+    }
+
+    /// Only what is mounted now is the machine's (`HostGuard`).
+    pub fn forget_unmounted(&mut self) {
+        self.guard.forget_unmounted();
+        // Listings from before can show what a link led to.
+        self.host_dirs.forget();
     }
 
     /// Unmount `drive`, closing its open files, except those on a CD image

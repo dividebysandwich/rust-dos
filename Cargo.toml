@@ -64,7 +64,7 @@ icon = ["assets/rust-dos.png", "packaging/linux/rust-dos.png"]
 # tests the crates too.
 [workspace]
 members = ["crates/*"]
-exclude = ["vendor/oxideav-indeo"]
+exclude = ["vendor/oxideav-indeo", "vendor/oxisynth", "vendor/soundfont"]
 default-members = ["."]
 
 [workspace.package]
@@ -249,7 +249,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 mimalloc = { version = "0.1", optional = true }
 
 [features]
-default = ["sdl", "downloads", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
+default = ["sdl", "downloads", "gravis-patches", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
 sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
@@ -258,10 +258,16 @@ sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
 # Canvas's ROMs and 3dfx's GLIDE2X.OVL. Without it, a user puts those files
 # in place by hand.
 downloads = ["sdl", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
+# The patch set of the Gravis Ultrasound's software, built in for the
+# games that load it and as the General MIDI synthesizer. Without it,
+# users bring their own (src/ultrasnd.rs), and General MIDI plays with
+# the system's SoundFont (src/sound.rs).
+gravis-patches = ["rust-dos-gus/gravis-patches"]
 # What a Linux distribution's package is built with, on its own:
-# `--no-default-features --features distro`. It leaves out `downloads`, and
-# the features that need crates Debian lacks or has only in an older
-# version (docs/building.md, "For a Linux distribution"). `mimalloc` is
+# `--no-default-features --features distro`. It leaves out `downloads`,
+# `gravis-patches`, and the features that need crates Debian lacks or has
+# only in an older version (docs/building.md, "For a Linux
+# distribution"). `mimalloc` is
 # for distributions with musl, such as Alpine: with glibc, its crate isn't
 # compiled. The check for a newer version is off by default in this build
 # (src/config/settings.rs).

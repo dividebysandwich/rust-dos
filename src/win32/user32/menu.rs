@@ -400,14 +400,9 @@ fn info_of(flags: u32, id: u32, raw: u32, text: Option<Vec<u8>>) -> Info {
         info.mask |= MIIM_STRING | MIIM_BITMAP;
         match text {
             None => flags |= MF_SEPARATOR,
-            Some(mut t) => {
-                // A backspace first makes a help item.
-                if t.first() == Some(&8) {
-                    flags |= MF_HELP;
-                    t.remove(0);
-                }
-                info.text = Some(t);
-            }
+            // 08h at its start is kept and makes no help item (Windows 98
+            // SE, fixtures/probe-menu-right-text).
+            Some(t) => info.text = Some(t),
         }
     } else if flags & MF_BITMAP != 0 {
         info.mask |= MIIM_BITMAP | MIIM_STRING;
@@ -1566,6 +1561,29 @@ fn split_tab(text: &[u8]) -> (&[u8], Option<&[u8]>) {
     }
 }
 
+/// What `\a` in a resource script's MENUITEM leaves in an item's text: on
+/// a popup menu, what follows ends at the right end of the column that the
+/// text before the tabs is in. The item's width counts the whole text, 08h
+/// included. On a bar, one at the start of the text isn't shown and doesn't
+/// move the item to the right end. So does Windows 98 SE
+/// (fixtures/probe-menu-right-text).
+const ALIGN_RIGHT: u8 = 8;
+
+/// The parts of a popup item's text before a tab that go to the left and,
+/// after an 08h, to the right. One that starts with 08h shows neither.
+fn split_right(text: &[u8]) -> (&[u8], Option<&[u8]>) {
+    match text.iter().position(|&c| c == ALIGN_RIGHT) {
+        Some(0) => (&[], None),
+        Some(i) => (&text[..i], Some(&text[i + 1..])),
+        None => (text, None),
+    }
+}
+
+/// The text of a menu bar's item, as the bar shows it.
+fn bar_text(text: &[u8]) -> &[u8] {
+    text.strip_prefix(&[ALIGN_RIGHT]).unwrap_or(text)
+}
+
 /// Whether a bitmap handle is one of HBMMENU_'s, which aren't drawn.
 fn is_special_bitmap(b: u32) -> bool {
     b <= 11 || b == NONE
@@ -1632,7 +1650,7 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     }
     if let Some(text) = &it.text {
         if bar {
-            let (w, _) = text_size(cpu, hdc, text);
+            let (w, _) = text_size(cpu, hdc, bar_text(text));
             return (w + BAR_ITEM_SPACE, 0, bar_h);
         }
         let (left, right) = split_tab(text);
@@ -1861,7 +1879,7 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             label(
                 cpu,
                 hdc,
-                text,
+                bar_text(text),
                 r,
                 flags | text::DT_CENTER,
                 color,
@@ -1872,7 +1890,13 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             let (left, right) = split_tab(text);
             let gray = grayed && !hilite;
             let tr = Rect::new(r.left + text_x(), r.top, r.right, r.bottom);
+            let (left, end) = split_right(left);
             label(cpu, hdc, left, tr, flags, color, gray);
+            if let Some(part) = end {
+                // Windows ends it 2 pixels after the column's widest text.
+                let tr = Rect::new(tr.left, r.top, it.tab - TAB_SPACE + 2, r.bottom);
+                label(cpu, hdc, part, tr, flags | text::DT_RIGHT, color, gray);
+            }
             if let Some(right) = right {
                 let tr = Rect::new(it.tab, r.top, r.right, r.bottom);
                 label(cpu, hdc, right, tr, flags, color, gray);
@@ -3799,6 +3823,71 @@ mod tests {
         set_info(user(&mut cpu), (h, 0), &info).unwrap();
         layout_bar_now(&mut cpu, hwnd);
         assert_eq!(rects(&mut cpu), before);
+    }
+
+    /// An 08h at the start of a bar item's text stays in the text, isn't
+    /// measured and leaves the item where it is; only MF_HELP moves one to
+    /// the right end. In a popup item it counts for the width (Windows 98
+    /// SE, fixtures/probe-menu-right-text).
+    #[test]
+    fn a_backspace_in_an_items_text_moves_no_bar_item() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let mut bar = |flags: u32, last: &[u8]| {
+            let h = new_menu(user(&mut cpu), 0, 0);
+            for (flags, text) in [(0, &b"File"[..]), (flags, last)] {
+                let info = info_of(flags, 1, 0, Some(text.to_vec()));
+                insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            }
+            layout_bar(&mut cpu, h, 0, hdc, Rect::new(0, 0, 400, 18));
+            let it = item(user(&mut cpu), (h, 1)).unwrap();
+            (it.rect, it.kind & MF_HELP, it.text.clone().unwrap())
+        };
+        let plain = bar(0, b"Help");
+        let marked = bar(0, b"\x08Help");
+        assert_eq!(marked, (plain.0, 0, b"\x08Help".to_vec()));
+        assert_eq!(bar(MF_HELP, b"Help").0.right, 400);
+        let width = |cpu: &mut Cpu, text: &[u8]| {
+            let it = Item { text: Some(text.to_vec()), ..Item::default() };
+            measure(cpu, hdc, &it, false).0
+        };
+        assert!(width(&mut cpu, b"Pause\x08F3") > width(&mut cpu, b"PauseF3"));
+        assert_eq!(split_right(b"\x08F3"), (&b""[..], None));
+    }
+
+    /// The text after an 08h ends where the column's widest text would, and
+    /// a gap is between it and the item's own: columns 25 to 53 and 83 to
+    /// 93 of the window on Windows 98 SE, its border 3 of them
+    /// (fixtures/probe-menu-right-text).
+    #[test]
+    fn text_after_a_backspace_is_drawn_at_its_columns_right_end() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+        for text in [&b"Pause\x08F3"[..], b"New Game\x08F2", b"Exit\x08Alt+X"] {
+            let info = info_of(0, 1, 0, Some(text.to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let (w, height) = layout_popup(&mut cpu, h);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let size = [hdc, w as u32, height as u32];
+        let bitmap = gdi32::bitmap::create_compatible_bitmap(&mut cpu, &size).unwrap();
+        gdi32::dc::select_object(&mut cpu, &[hdc, bitmap]);
+        let all = [hdc, 0, 0, w as u32, height as u32, 0x00FF_0062];
+        gdi32::draw::pat_blt(&mut cpu, &all);
+        gdi32::dc::with(&mut cpu, hdc, |d| d.attrs.bk_mode = TRANSPARENT);
+        let it = item(user(&mut cpu), (h, 0)).unwrap().clone();
+        with_font(&mut cpu, hdc, |cpu| draw_item(cpu, hdc, &it, false));
+        let mut dark = |x: i32| {
+            (it.rect.top..it.rect.bottom).any(|y| {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x as u32, y as u32]) == Some(0)
+            })
+        };
+        let columns: Vec<i32> = (0..w).filter(|&x| dark(x)).collect();
+        let gap = columns.windows(2).find(|c| c[1] - c[0] >= 6).unwrap();
+        let (first, last) = (columns[0], columns[columns.len() - 1]);
+        assert_eq!((first, gap[0], gap[1], last), (25, 53, 83, 93));
     }
 
     /// Windows 98 SE's File popup from the same window: at (24, 61), 131

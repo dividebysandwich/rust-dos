@@ -12,6 +12,9 @@
 //! to change it. Where Windows changes the state after a call returns,
 //! the combo box sends itself `CBM_CLEAR`, `CBM_CLICK`, `CBM_DROP` or
 //! `CBM_ROLL_UP` after it.
+//!
+//! Wine's combo.c is under the LGPL 2.1 or later: Copyright 1997 Alex
+//! Korobka.
 
 use super::super::defwnd::def_window_proc;
 use super::super::message::{

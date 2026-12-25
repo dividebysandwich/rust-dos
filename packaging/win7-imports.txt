@@ -275,6 +275,7 @@ ntdll.dll!NtCreateFile
 ntdll.dll!NtCreateNamedPipeFile
 ntdll.dll!NtDeviceIoControlFile
 ntdll.dll!NtOpenFile
+ntdll.dll!NtQueryVolumeInformationFile
 ntdll.dll!NtReadFile
 ntdll.dll!NtWriteFile
 ntdll.dll!RtlNtStatusToDosError

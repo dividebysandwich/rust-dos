@@ -1,0 +1,19 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/tr3gold.exe": "52a011691345042f5922f422eb40eacb",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/DEC130.DLL": "8e3108b07609802a1a4c2d1f3e35b314",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/EDEC.DLL": "9c5d59b3cd0b19d70e53562eb8fd5399",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/WINPLAY.DLL": "353aebb608a4cd2128f1ab4b80b3865e",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/WINSDEC.DLL": "148f79503aa0e53f7209803af2ccdc73",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/WINSTR.DLL": "b86168eb77477d1db0688600495fc297",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/data.bin": "baff84a7692e0fbdc7fe7f15eee279d3",
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/config.txt": null,
+   "Program Files/Core Design/Tomb Raider - The Lost Artifact/savegame.0": null
+  },
+  "disc": {
+   ".": "9b9a46023bdfdd670af6e618460e8810",
+   "Tomb Raider - The Lost Artifact (USA).bin": "aef589ce421da8dc42c562c870ebe2aa"
+  }
+ }
+}

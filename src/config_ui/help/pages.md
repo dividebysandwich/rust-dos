@@ -7,6 +7,8 @@ mounted as **C:**, with the game in it.
   `.iso`) or a floppy or hard disk image as a new drive.
 - **Enter** changes what a drive holds: this is how to put in the next
   CD or floppy when a game asks for it.
+  Give **C:** another folder this way, and **F2** keeps it for the next
+  start.
 - **Del** unmounts a drive.
 - **B** boots from a floppy or hard disk image, as `BOOT` does: for
   Windows 95, 3.1 or a game on its own boot disk.
@@ -89,8 +91,9 @@ doesn't switch profiles. Press **Enter** to start one.
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
 - *+ Install a game from its CD images*: makes a profile from a folder
-  with a game's CD images, with the settings the almanac has for it.
-  Its first start runs the setup.
+  with them, with the almanac's settings. Its first start installs.
+- *+ Install a game from an installer file*: the same for a game that
+  comes as a `SETUP.EXE` or a download, with no CD.
 - *Restore known-good settings*: shown while the configuration in use
   no longer has the settings its metadata says the game was validated
   with. **Enter** lists what differs and asks; **Enter** again writes
@@ -149,6 +152,29 @@ Pick a game's package (a zip or 7z archive, or a folder with a
 profile with its settings, drives, CD images and manuals, and **Enter**
 on the Games page launches it.
 
+# Install a game from an installer file {#installer-game}
+
+Pick the installer, such as `SETUP.EXE` or `INSTALL.BAT`. Unpack a zip
+first: an installer often needs the files beside it.
+
+- **Game's name**: what the Games page lists it as.
+- **Install into**: an empty folder for the game, which becomes its
+  **C:**. It is made if it isn't there. *Browse...* picks another. Keep
+  it outside the installer's folder, which you may want to delete.
+- **Install** makes the profile and runs the installer. Its folder is
+  **D:**, and stays as it is: what an installer writes there goes to the
+  game's saves. If it asks for a drive, take **C**.
+- The game can read all of the installer's folder, so give the installer
+  a folder of its own, away from your other downloads.
+
+When the installer has ended, the window lists the programs it
+installed. Pick the one that starts the game: from then on **Enter** on
+the game starts it. To be asked again later, press **Enter** on the game.
+
+Keep the installer's folder where it is: the game doesn't start when the
+folder of one of its drives is missing. The game and its saves are in
+the folder you installed into, and **R** on the Games page leaves them.
+
 # Install a game from its CD images {#disc-game}
 
 Pick the folder that holds the game's CD images, named after the game
@@ -167,8 +193,8 @@ game by that name. The profile mounts the images as D:, and the
   playing to save changes to that profile.
 
 When the almanac supplies the game's program, the profile starts it
-after installation. Otherwise each start runs the setup until you add
-a `[launch]` section that names the game's program.
+after installation. Otherwise the window asks which of the programs
+installed starts the game, once the setup has ended.
 
 # States {#states}
 

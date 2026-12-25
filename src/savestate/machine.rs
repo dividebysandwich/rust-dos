@@ -1,7 +1,7 @@
 //! A whole machine's state: the CPU's section, then the bus's (bus/state.rs),
 //! in the order they are read back.
 
-use super::{Reader, Result, State, Writer};
+use super::{Reader, Result, State, Writer, owners};
 use crate::cpu::Cpu;
 use std::sync::OnceLock;
 
@@ -27,11 +27,18 @@ pub fn save(cpu: &Cpu) -> Vec<u8> {
     save_into(cpu, Vec::new())
 }
 
-/// The same, written into `buf`'s memory (`Writer::reusing`): rewind
+/// The same, for a file (owners.rs).
+pub fn save_to_file(cpu: &Cpu) -> Vec<u8> {
+    let mut w = Writer::reusing(Vec::new());
+    write(cpu, &mut w, true);
+    w.buf
+}
+
+/// `save`, written into `buf`'s memory (`Writer::reusing`): rewind
 /// gives it the memory of a state it is done with.
 pub fn save_into(cpu: &Cpu, buf: Vec<u8>) -> Vec<u8> {
     let mut w = Writer::reusing(buf);
-    write(cpu, &mut w);
+    write(cpu, &mut w, false);
     w.buf
 }
 
@@ -41,12 +48,12 @@ pub fn save_into(cpu: &Cpu, buf: Vec<u8>) -> Vec<u8> {
 /// differ in.
 pub fn save_parts(cpu: &Cpu) -> (Vec<u8>, Vec<(String, std::ops::Range<usize>)>) {
     let mut w = Writer::labelled();
-    write(cpu, &mut w);
+    write(cpu, &mut w, false);
     let parts = w.parts();
     (w.buf, parts)
 }
 
-fn write(cpu: &Cpu, w: &mut Writer) {
+fn write(cpu: &Cpu, w: &mut Writer, to_file: bool) {
     cpu.bus.save_state(w);
     w.section(b"CPU ", CPU_VERSION, |w| cpu.save(w));
     w.section(b"ENV ", ENV_VERSION, |w| cpu.env_injector.save(w));
@@ -57,6 +64,7 @@ fn write(cpu: &Cpu, w: &mut Writer) {
     w.section(b"RC  ", RC_VERSION, |w| cpu.rc_resume.save(w));
     w.section(b"CRLF", CRLF_VERSION, |w| cpu.batch.crlf.save(w));
     w.section(b"ANSI", ANSI_VERSION, |w| cpu.ansi.save(w));
+    owners::save(cpu, w, to_file);
 }
 
 /// Load a state `save` wrote into the machine, between batches. A state
@@ -81,6 +89,9 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         // Nor are the copies of disks beside its file (`disks::offer_copies`).
         cpu.bus.disk.copies_from = None;
         cpu.bus.disk.held_discs = discs;
+        cpu.bus.disk.owners_from_state = None;
+        // And the machine's own state is no one else's.
+        cpu.bus.disk.foreign_state = false;
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
     if loaded.is_ok() {
@@ -91,6 +102,15 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         cpu.programs.running = u32::from(!cpu.program.is_empty());
         cpu.ended_itself = false;
         cpu.client_aborted = false;
+        // A line that waits in someone else's state sets nothing that a
+        // batch file can't.
+        if let Some(crate::shell::ShellWait::Settings { requests, .. }) = &mut cpu.shell_wait
+            && cpu.actor == crate::host_guard::Actor::Guest
+        {
+            requests.retain(|(section, key, value)| {
+                crate::config::guest_may_set(section, key, value)
+            });
+        }
     }
     cpu.forget_caches();
     cpu.bus.after_load();
@@ -123,6 +143,9 @@ pub fn roll_back(cpu: &mut Cpu, hardware: &mut crate::hardware::Hardware, old: &
 
 fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
     let mut r = Reader::new(data);
+    // Before the drives and the files that are opened by it.
+    let owners = owners::find(data);
+    cpu.bus.disk.owners_from_state = owners.clone();
     let lost = cpu.bus.load_state(&mut r)?;
     cpu.load(&mut r.section_of(b"CPU ", &CPU_LOADS)?)?;
     // A state from before the record was saved has none: its variables count as the guest's.
@@ -178,6 +201,22 @@ fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
     } else {
         cpu.ansi = Default::default();
     }
+    if r.next_is(owners::TAG) {
+        owners::skip(&mut r)?;
+    }
+    // In a state of this session the player is still at the prompt, and in
+    // any other a program may have run.
+    let foreign = cpu.bus.disk.foreign_state;
+    match owners.filter(|owners| owners.has_our_prompt(foreign)) {
+        Some(owners) => {
+            cpu.guest_ran = owners.guest_ran;
+            cpu.actor = match owners.guest_acts {
+                true => crate::host_guard::Actor::Guest,
+                false => crate::host_guard::Actor::Host,
+            };
+        }
+        None => cpu.guest_runs(),
+    }
     // Less than a section's header left: a state cut short.
     if !r.is_empty() && r.take(10).is_err() {
         return Err(super::StateError::Truncated);
@@ -209,6 +248,7 @@ pub fn reload(cpu: &mut Cpu) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::owners::as_another_session;
     use super::*;
     use std::path::Path;
 
@@ -289,6 +329,90 @@ mod tests {
             .join()
             // An overflow aborts the test binary instead of failing here.
             .expect("the machines ran");
+    }
+
+    /// A front end's state that can't be mounted leaves the machine as it
+    /// was, though the machine has a drive that a state couldn't mount.
+    #[test]
+    fn a_refused_state_leaves_the_machine_its_own_drives() {
+        let dir = crate::test_dir::path("refused-state");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c", "mine", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let machine = |folder: &str| {
+            let mut cpu = Cpu::new(dir.join("c"));
+            let options = crate::disk::MountOptions::default();
+            cpu.bus.mount_drive(4, &dir.join(folder), options, false).unwrap();
+            cpu
+        };
+        let state = as_another_session(|| save(&machine("other")));
+        let mut cpu = machine("mine");
+        // Mounted, but not the machine's to mount again.
+        cpu.bus.disk.guard = Default::default();
+        cpu.bus.disk.foreign_state = true;
+        assert!(load(&mut cpu, &state).is_err());
+        let drive = cpu.bus.disk.drive_info(4).unwrap().mount.unwrap();
+        assert!(drive.path.ends_with("mine"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// After each load, refused or not, the machine has the rights of the
+    /// drives that are mounted then.
+    #[test]
+    fn a_load_leaves_the_rights_of_the_drives() {
+        use crate::host_guard::Access;
+        let dir = crate::test_dir::path("refused-rights");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c/sub", "mine", "other", "gone"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let machine = |folders: &[&str]| {
+            let mut cpu = Cpu::new(dir.join("c"));
+            for (drive, folder) in (4..).zip(folders) {
+                let options = crate::disk::MountOptions::default();
+                cpu.bus.mount_drive(drive, &dir.join(folder), options, false).unwrap();
+            }
+            cpu
+        };
+        let state = save(&machine(&["other", "gone"]));
+        std::fs::remove_dir_all(dir.join("gone")).unwrap();
+        let mut cpu = machine(&["mine"]);
+        let rights = |cpu: &Cpu| {
+            let write = |folder: &&str| {
+                cpu.bus.disk.guard.access(&dir.join(folder)) == Some(Access::Write)
+            };
+            ["c", "mine", "other"].into_iter().filter(write).collect::<Vec<_>>()
+        };
+        // Refused before it comes to a drive, after one, and again.
+        load(&mut cpu, &state[..state.len() / 50]).unwrap_err();
+        assert_eq!(rights(&cpu), ["c", "mine"]);
+        for _ in 0..2 {
+            load(&mut cpu, &state).unwrap_err();
+            assert_eq!(rights(&cpu), ["c", "mine"]);
+        }
+        // One that loads: the rights go with the drives, and come back with
+        // them as the player rewinds.
+        let mine = save(&cpu);
+        load(&mut cpu, &save(&machine(&["other"]))).unwrap();
+        assert_eq!(rights(&cpu), ["c", "other"]);
+        load(&mut cpu, &state).unwrap_err();
+        assert_eq!(rights(&cpu), ["c", "other"]);
+        load(&mut cpu, &mine).unwrap();
+        assert_eq!(rights(&cpu), ["c", "mine"]);
+        // A libretro frontend's: a folder in one the machine has, then one
+        // that it hasn't, whether or not a drive was replaced before.
+        for (folders, loads) in [
+            (&["c/sub"][..], true),
+            (&["other"], false),
+            (&["c", "other"], false),
+        ] {
+            let state = as_another_session(|| save(&machine(folders)));
+            cpu.bus.disk.foreign_state = true;
+            assert_eq!(load(&mut cpu, &state).is_ok(), loads, "{folders:?}");
+            assert_eq!(rights(&cpu), ["c"], "{folders:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The drive of the floppies below, which have no DOS file system.
@@ -544,6 +668,7 @@ mod tests {
             let overlay = Some(dir.join("saves"));
             booted_from(&[&image], crate::disk::MountOptions { overlay, ..opts(read_only) })
         };
+        crate::savestate::disks::delete_copies(&file);
         let first = boot(false);
         write_sector(&first, 0xD2);
         crate::savestate::disks::save_copies(&first, &file).unwrap();
@@ -552,7 +677,16 @@ mod tests {
         let state = save(&first);
         crate::savestate::disks::save_copies(&first, &file).unwrap();
         drop(first);
+        // It comes back where the disk is as it was.
+        let mut cpu = boot(true);
+        load_with_disks(&mut cpu, &state, &file).unwrap();
+        assert_eq!(sector(&cpu), 0xD2);
+        drop(cpu);
         write_sector(&boot(false), 0xD3);
+        let mut cpu = boot(true);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        assert_eq!(sector(&cpu), 0xD3);
+        drop(cpu);
         let mut cpu = boot(false);
         load_with_disks(&mut cpu, &state, &file).unwrap_err();
         assert_eq!(sector(&cpu), 0xD3);
@@ -637,6 +771,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A setup whose delta file another run made in the meantime doesn't
+    /// count as one without changes, for a state that has none either.
+    #[test]
+    fn a_state_doesnt_replace_what_another_run_wrote() {
+        let dir = crate::test_dir::path("state-runs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, image) = (dir.join("slot.state"), dir.join("base.img"));
+        std::fs::write(&image, booter(1)).unwrap();
+        let boot = |saves: &str| {
+            let overlay = Some(dir.join(saves));
+            booted_from(&[&image], crate::disk::MountOptions { overlay, ..Default::default() })
+        };
+        let first = boot("one");
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        drop(first);
+        let mut cpu = boot("two");
+        write_sector(&boot("two"), 0xC3);
+        load_with_disks(&mut cpu, &state, &file).unwrap_err();
+        drop(cpu);
+        assert_eq!(sector(&boot("two")), 0xC3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A floppy whose changes go to an overlay folder comes back with a
     /// state in a new run, from a file and from an archive, and neither is
     /// written to.
@@ -714,14 +872,13 @@ mod tests {
         cpu.ansi = Default::default();
         load(&mut cpu, &state).unwrap();
         assert_eq!(cpu.ansi.attr, 0x1E);
-        // The last section; a state from before it has none.
-        let ansi = parts
-            .iter()
-            .find(|(name, _)| name == "ANSI")
-            .expect("the section")
-            .1
-            .clone();
-        assert_eq!(ansi.end, state.len());
+        // A state from before the section has none, nor what came later.
+        let section = |tag: &str| {
+            let found = parts.iter().find(|(name, _)| name == tag);
+            found.expect("the section").1.clone()
+        };
+        let ansi = section("ANSI");
+        assert_eq!(ansi.end, section("OWNS").start);
         load(&mut cpu, &state[..ansi.start]).unwrap();
         assert_eq!(cpu.ansi.attr, 0x07);
     }

@@ -434,6 +434,7 @@ impl CdImage {
         let mut next = 0u32;
         for cue_file in &sheet.files {
             let file_path = find_file(dir, &cue_file.name)?;
+            crate::beside::read(&file_path)?;
             let backing = Backing::open(&file_path, cue_file.format)?;
             let file = image.files.len();
             // Sector of the disc where this file's sector 0 is, moved on by
@@ -519,6 +520,7 @@ impl CdImage {
         let mut files = Vec::new();
         for block in &disc.blocks {
             let found = find_file(dir, &block.file)?;
+            crate::beside::read(&found)?;
             let file = match paths.iter().position(|p| *p == found) {
                 Some(file) => file,
                 None => {
@@ -627,6 +629,7 @@ impl CdImage {
             return Err(error("it has no tracks".into()));
         }
         image.dpm = bwa_file(path)
+            .filter(|p| crate::beside::read(p).is_ok())
             .and_then(|p| hostfs::read(p).ok())
             .and_then(|d| b6t::parse_bwa(&d))
             .or(disc.dpm);
@@ -656,6 +659,7 @@ impl CdImage {
         for session in &disc.sessions {
             for (i, t) in session.tracks.iter().enumerate() {
                 let found = mds_data_file(path, &t.file)?;
+                crate::beside::read(&found)?;
                 let file = match paths.iter().position(|p| *p == found) {
                     Some(file) => file,
                     None => {
@@ -757,7 +761,9 @@ impl CdImage {
         let stride = track.mode.sector_size();
         let shown = crate::mount::display_host_path;
         for path in lead_file_paths(&self.path, files) {
-            let backing = match Backing::open(&path, FileFormat::Binary) {
+            let opened = crate::beside::read(&path)
+                .and_then(|()| Backing::open(&path, FileFormat::Binary));
+            let backing = match opened {
                 Ok(b) => b,
                 Err(e) => {
                     self.notes.push(format!(
@@ -1642,11 +1648,13 @@ fn sub_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec<
 /// `SubFile::open` takes as the subchannel of the disc of `tracks`.
 fn sub_file(named: &[PathBuf], tracks: &[Track]) -> SubLookup {
     let mut refused = Vec::new();
-    let found = named.iter().find_map(|path| {
-        SubFile::open(path, tracks)
+    let mut open = |path: &PathBuf| {
+        crate::beside::read(path)
+            .and_then(|()| SubFile::open(path, tracks))
             .map_err(|why| refused.push((path.clone(), why)))
             .ok()
-    });
+    };
+    let found = named.iter().find_map(|path| crate::beside::if_taken(|| open(path)));
     SubLookup { found, refused }
 }
 
@@ -2263,8 +2271,11 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
 /// the DPM file beside it; the companion Track 0 pregap file beside a
 /// CUE sheet, if read; and the subchannel file beside it, or beside a
 /// bare image at `path`, that the image reads. None if `path` isn't an
-/// image that `CdImage::open` reads.
+/// image that `CdImage::open` reads. Without an `Opening` (beside.rs) it
+/// looks for the player: who calls it for the machine has to have one
+/// `of_given` around it.
 pub fn track_files(path: &Path) -> Vec<PathBuf> {
+    let _opening = crate::beside::Opening::as_around();
     if is_b6t(path) {
         return b6t_files(path).into_iter().filter_map(Result::ok).collect();
     }
@@ -2736,6 +2747,21 @@ mod tests {
         assert_eq!(image.sector_type(lba(1)), Some(5), "Mode 2 Form 2");
         image.read_raw(lba(1), &mut raw).unwrap();
         assert_eq!(raw, form2);
+    }
+
+    /// The files of a disc in a drive are found with the machine there: a
+    /// state's list of them, and an archive's in the browser.
+    #[test]
+    fn track_files_are_found_beside_a_machine() {
+        let dir = scratch("track_files_machine");
+        let lead = dir.join("game (Track 0).bin");
+        fs::write(&lead, crate::cdrom::mode1_sector(u32::MAX, 0x42)).unwrap();
+        fs::write(dir.join("game.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        let cue = dir.join("game.cue");
+        let sheet = "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n";
+        fs::write(&cue, sheet).unwrap();
+        crate::beside::machine_starts();
+        assert_eq!(track_files(&cue).len(), 2);
     }
 
     #[test]
@@ -3690,7 +3716,8 @@ mod tests {
         fs::write(dir.join("lower/game.bin"), data_sectors(0, 5, 4)).unwrap();
         fs::write(dir.join("lower/game.cue"), "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n")
             .unwrap();
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), Some(dir.join("upper"))).unwrap();
+        let lower = Box::new(Folder::new(dir.join("lower"), Default::default()));
+        let overlay = Overlay::new(lower, Some(dir.join("upper"))).unwrap();
         let layer = hostfs::add_layer(std::sync::Arc::new(overlay));
         let image = CdImage::open(&layer.root().join("game.cue")).unwrap();
         assert_eq!(image.leadout(), 5);

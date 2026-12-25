@@ -1,19 +1,20 @@
 use super::*;
+use crate::hostfs::tests::link_folder;
 use std::fs;
 
 /// PSP that owns the files the tests open.
-const PSP: u16 = 0x1000;
+pub(super) const PSP: u16 = 0x1000;
 
 /// A fresh scratch directory for one test, deleted with the test
 /// process's folder.
-fn scratch(name: &str) -> PathBuf {
+pub(super) fn scratch(name: &str) -> PathBuf {
     let dir = crate::test_dir::path("disk").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn cdrom() -> MountOptions {
+pub(super) fn cdrom() -> MountOptions {
     MountOptions {
         kind: DriveKind::CdRom,
         ..Default::default()
@@ -891,7 +892,11 @@ fn a_cue_sheet_in_an_archive_mounts_its_disc() {
     fs::create_dir_all(base.join("c")).unwrap();
     fs::create_dir_all(base.join("disc")).unwrap();
     fs::write(base.join("disc/DATA.DAT"), b"on the disc").unwrap();
-    let folder = CdImage::from_folder(crate::cdrom::folder::build(&base.join("disc"), "GAMECD").unwrap(), &base.join("disc")).unwrap();
+    let folder = CdImage::from_folder(
+        crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default()).unwrap(),
+        &base.join("disc"),
+    )
+    .unwrap();
     let mut iso = Vec::new();
     for lba in 0..folder.leadout() {
         let mut sector = [0u8; crate::cdrom::DATA_SECTOR];
@@ -1183,6 +1188,314 @@ fn windows_sees_a_larger_hard_disk() {
     );
     assert_eq!(disk.get_disk_free_space32(3), Ok((32, 65_517, 512, 65_518)));
     assert_eq!(disk.windows_free_space(5), Err(0x0F));
+}
+
+/// A folder of `folders` folders with `files` files of a cluster each,
+/// mounted as C:.
+fn drive_of(name: &str, folders: u64, files: u64) -> (PathBuf, DiskController) {
+    let base = scratch(name);
+    for d in 0..folders {
+        let dir = base.join(format!("c/D{d}"));
+        fs::create_dir_all(&dir).unwrap();
+        for f in 0..files {
+            fs::write(dir.join(format!("F{f}")), [0u8; 4096]).unwrap();
+        }
+    }
+    let disk = DiskController::new(base.join("c"));
+    (base, disk)
+}
+
+/// The free clusters that the built-in Windows and DOS see on C:.
+fn free_on_c(disk: &DiskController) -> (u32, u32) {
+    let windows = disk.windows_free_space(3).unwrap();
+    (windows.1, disk.get_disk_free_space32(3).unwrap().1)
+}
+
+/// Mounting a whole disk of the host (#4285): its files aren't all
+/// counted for the free space, which took minutes and held the machine at
+/// DIR's last line. Past a number of folders or files the count stops for
+/// good, and the drive has a fixed amount in use.
+#[test]
+fn a_drive_with_too_many_files_is_not_counted() {
+    use super::host_dir::{COUNTED_FILES, COUNTED_FOLDERS};
+    for (name, folders, files) in [
+        ("large_folders", COUNTED_FOLDERS * 3, 0),
+        ("large_files", 10, COUNTED_FILES),
+        ("large_flat", 1, COUNTED_FILES * 3),
+    ] {
+        let (_, disk) = drive_of(name, folders, files);
+        // 64 MB in use.
+        assert_eq!(free_on_c(&disk), (0xF_0000 - 0x4000, 65_518 - 0x1000));
+        let work = disk.free_space_work();
+        assert!(work.0 <= COUNTED_FOLDERS + 1, "{name}: {work:?}");
+        // One folder of many files isn't statted to its end, on a host
+        // whose listing has no sizes (not Windows).
+        assert!(work.1 <= COUNTED_FILES + 1, "{name}: {work:?}");
+        disk.host_dirs.expire();
+        assert_eq!(free_on_c(&disk), (0xF_0000 - 0x4000, 65_518 - 0x1000));
+        assert_eq!(disk.free_space_work(), work, "{name}");
+    }
+    // One folder less is counted.
+    let (_, disk) = drive_of("counted_folders", COUNTED_FOLDERS, 1);
+    let used = 2 * COUNTED_FOLDERS as u32;
+    assert_eq!(free_on_c(&disk), (0xF_0000 - used, 65_518 - used));
+}
+
+/// Sierra's installer takes a drive whose free space doesn't drop as it
+/// writes for a compressed one. On a drive too large to count, what the
+/// guest writes, grows, moves and deletes changes the free space by what
+/// it takes, and nothing else is looked at.
+#[test]
+fn free_space_moves_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_moves", COUNTED_FOLDERS * 3, 1);
+    // A file open for writing before the drive was found to be large.
+    let early = disk.create_file("C:\\EARLY.DAT", PSP).unwrap();
+    let (empty, dos) = free_on_c(&disk);
+    let work = disk.free_space_work();
+    disk.write_file(early, &[1; 4096]).unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 1);
+    assert!(disk.close_file(early));
+
+    // A new file, written in two parts.
+    disk.create_directory("C:\\SETUP").unwrap();
+    let file = disk.create_file("C:\\SETUP\\TEST.DAT", PSP).unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 2);
+    disk.write_file(file, &[1; 0x4000]).unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 6);
+    disk.write_file(file, &[1; 0x4000]).unwrap();
+    assert_eq!(free_on_c(&disk), (empty - 10, dos - 4));
+    assert!(disk.close_file(file));
+
+    // Its folder under another name holds it still.
+    disk.rename_file("C:\\SETUP", "C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 10);
+    disk.rename_file("C:\\GAME\\TEST.DAT", "C:\\TEST.DAT").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 10);
+    disk.delete_file("C:\\TEST.DAT").unwrap();
+    disk.remove_directory("C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty - 1);
+
+    // A file that was there before.
+    disk.delete_file("C:\\D1\\F0").unwrap();
+    disk.delete_file("C:\\EARLY.DAT").unwrap();
+    assert_eq!(free_on_c(&disk).0, empty + 1);
+    assert_eq!(disk.free_space_work().0, work.0, "no folder is listed");
+
+    // Mounted again, it is looked at again.
+    let (path, options) = (base.join("c"), MountOptions::default());
+    disk.mount(2, &path, options, true).unwrap();
+    assert_eq!(free_on_c(&disk), (empty, dos));
+}
+
+/// Once a program deleted more than the 64 MB that a drive too large to
+/// count has in use, what is written next still makes the free space drop.
+#[test]
+fn free_space_drops_after_large_deletes_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_deletes", COUNTED_FOLDERS * 3, 0);
+    let old = fs::File::create(base.join("c/OLD.DAT")).unwrap();
+    old.set_len(80 << 20).unwrap();
+    drop(old);
+    free_on_c(&disk);
+    disk.delete_file("C:\\OLD.DAT").unwrap();
+    let (windows, dos) = free_on_c(&disk);
+    let file = disk.create_file("C:\\NEW.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x4000]).unwrap();
+    assert_eq!(free_on_c(&disk), (windows - 4, dos - 1));
+    assert!(disk.close_file(file));
+}
+
+/// A DOS program that deletes "save.dat" and makes it again makes
+/// SAVE.DAT, and a host that folds case then has a file by both names. A
+/// file may also be renamed to its own name in another case, or to its
+/// alias. On a drive too large to count, each file counts once.
+#[test]
+fn a_name_in_another_case_counts_once_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_names", COUNTED_FOLDERS * 3, 0);
+    fs::write(base.join("c/save.dat"), [0u8; 4096]).unwrap();
+    let before = free_on_c(&disk).0;
+
+    // DOS makes it as SAVE.DAT.
+    disk.delete_file("C:\\SAVE.DAT").unwrap();
+    let file = disk.create_file("C:\\SAVE.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x3000]).unwrap();
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before - 2);
+
+    disk.long_name_call(|d| d.rename_file("C:\\SAVE.DAT", "C:\\Save.dat"))
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 2);
+
+    let long = "C:\\Third file.txt";
+    let file = disk.long_name_call(|d| d.create_file(long, PSP)).unwrap();
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    disk.long_name_call(|d| d.rename_file(long, "C:\\THIRDF~1.TXT"))
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+
+    // The host is asked about each of them again.
+    disk.host_dirs.forget();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    disk.delete_file("C:\\SAVE.DAT").unwrap();
+    disk.delete_file("C:\\THIRDF~1.TXT").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 1);
+}
+
+/// A file renamed while a program has it open for writing goes on counting
+/// as it grows, on a drive too large to count.
+#[test]
+fn a_file_renamed_while_open_grows_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (_, mut disk) = drive_of("large_open_rename", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\SETUP.TMP", PSP).unwrap();
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    disk.rename_file("C:\\SETUP.TMP", "C:\\SETUP.DAT").unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 1);
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before - 3);
+}
+
+/// A second drive on a folder too large to count, as SUBST D: C:\ makes or
+/// a mount of a game's folder as its CD, leaves the free space of the
+/// first as it is.
+#[test]
+fn a_second_drive_on_a_folder_too_large_to_count_leaves_the_first() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_twice", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\NEW.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert!(disk.close_file(file));
+    disk.mount(3, &base.join("c"), cdrom(), false).unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 2);
+}
+
+/// Loading a state leaves the host's files as they are, so what a program
+/// wrote on a drive too large to count is still in use after it, as on a
+/// drive that is counted.
+#[test]
+fn a_state_load_keeps_what_was_written_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (_, mut disk) = drive_of("large_state", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\TEST.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf))
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 3);
+    // The file is open where the state had it, at 8 KB.
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert_eq!(free_on_c(&disk).0, before - 4);
+    assert!(disk.close_file(file));
+}
+
+/// A file put where the guest deleted one before, by giving its folder's
+/// name to another folder, counts once as it grows, on a drive too large
+/// to count.
+#[test]
+fn a_folder_in_place_of_a_deleted_one_counts_once_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_replace", COUNTED_FOLDERS * 3, 0);
+    for (name, len) in [("GAME", 0x3000), ("NEW", 0x5000)] {
+        let dir = base.join("c").join(name);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("F"), vec![0u8; len]).unwrap();
+    }
+    let before = free_on_c(&disk).0;
+    disk.delete_file("C:\\GAME\\F").unwrap();
+    disk.remove_directory("C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 4);
+    disk.rename_file("C:\\NEW", "C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 4);
+
+    // From five clusters to one, and then gone.
+    let file = disk.create_file("C:\\GAME\\F", PSP).unwrap();
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before + 8);
+    disk.delete_file("C:\\GAME\\F").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 9);
+}
+
+/// A state that doesn't load leaves the free space of a drive too large to
+/// count as it was, though the load had mounted its folder anew.
+#[test]
+fn a_failed_load_keeps_what_was_written_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_failed_load", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\NEW.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert!(disk.close_file(file));
+
+    disk.keep_replaced();
+    disk.mount(2, &base.join("c"), MountOptions::default(), true)
+        .unwrap();
+    disk.put_drives_back();
+    assert_eq!(free_on_c(&disk).0, before - 2);
+}
+
+/// Files the guest makes on a drive that was counted never make it too
+/// large to count, however many. Mounted again, the folder is judged by
+/// all of them.
+#[test]
+fn new_files_count_when_the_folder_is_mounted_again() {
+    use super::host_dir::COUNTED_FILES;
+    let (base, mut disk) = drive_of("grows_files", 1, COUNTED_FILES);
+    let before = free_on_c(&disk).0;
+    for n in 0..COUNTED_FILES * 5 {
+        let file = disk.create_file(&format!("C:\\D0\\N{n}"), PSP).unwrap();
+        assert!(disk.close_file(file));
+    }
+    assert_eq!(free_on_c(&disk).0, before);
+    disk.mount(2, &base.join("c"), MountOptions::default(), true)
+        .unwrap();
+    assert_eq!(free_on_c(&disk).0, 0xF_0000 - 0x4000);
+}
+
+/// A drive on a folder above that of a counted one, asked for its free
+/// space for the first time, is judged by the files that the guest made in
+/// the folder below too, and not only once that one's count is taken
+/// again, which goes by the host's clock: two deterministic runs would
+/// differ.
+#[test]
+fn new_files_below_count_for_the_drive_above() {
+    use super::host_dir::COUNTED_FILES;
+    let (base, mut disk) = drive_of("grows_below", 1, COUNTED_FILES);
+    disk.mount(3, &base.join("c/D0"), MountOptions::default(), false)
+        .unwrap();
+    disk.get_disk_free_space32(4).unwrap();
+    disk.windows_free_space(4).unwrap();
+    for n in 0..COUNTED_FILES * 5 {
+        let file = disk.create_file(&format!("D:\\N{n}"), PSP).unwrap();
+        assert!(disk.close_file(file));
+    }
+    assert_eq!(free_on_c(&disk).0, 0xF_0000 - 0x4000);
+}
+
+/// A drive that was counted goes on being counted as a program installs
+/// many times more than is counted at first, so that its free space
+/// doesn't jump in the middle.
+#[test]
+fn a_counted_drive_may_grow_past_the_limit() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (_, mut disk) = drive_of("grows", COUNTED_FOLDERS - 1, 0);
+    let before = free_on_c(&disk).0;
+    let more = 5 * COUNTED_FOLDERS;
+    for d in 0..more {
+        disk.create_directory(&format!("C:\\NEW{d}")).unwrap();
+    }
+    assert_eq!(free_on_c(&disk).0, before - more as u32);
 }
 
 /// The built-in Windows counts a CD in clusters of 16 sectors, as many
@@ -2376,6 +2689,241 @@ fn a_program_renaming_each_file_it_finds_finds_each_once() {
     assert_eq!(found, ["A", "B", "C", "0D"]);
 }
 
+/// The rest of a search from slot `next`: each entry's name and size.
+fn find_rest(disk: &DiskController, spec: &str, next: usize) -> Vec<(String, u32)> {
+    std::iter::successors(disk.find_entry_from(spec, next, 0).ok(), |(_, next)| {
+        disk.find_entry_from(spec, *next, 0).ok()
+    })
+    .map(|(entry, _)| (entry.filename, entry.size))
+    .collect()
+}
+
+/// The paths of the host statted while `f` ran.
+fn host_stats<T>(f: impl FnOnce() -> T) -> (T, u64) {
+    let before = hostfs::host_calls().0;
+    let out = f();
+    (out, hostfs::host_calls().0 - before)
+}
+
+fn sized(entries: &[(&str, u32)]) -> Vec<(String, u32)> {
+    entries.iter().map(|&(name, size)| (name.to_string(), size)).collect()
+}
+
+/// A program emptying a folder with FindFirst and FindNext (Ultima VII for
+/// a new game, 175 files) made each FindNext stat every file left, which
+/// held the host for half a second. A FindNext after a delete stats what
+/// it needs whatever the folder holds, on a folder and on an overlay of
+/// one, and so does one after a file the program leaves.
+#[test]
+fn a_find_next_after_a_delete_does_not_stat_every_file_left() {
+    let (_base, mut disk) = overlay_drive("find_next_stats");
+    for drive in ["C:", "D:"] {
+        disk.create_directory(&format!(r"{drive}\GAMEDAT")).unwrap();
+        for i in 0..60 {
+            let name = format!(r"{drive}\GAMEDAT\U7IREG{i:02X}");
+            let handle = disk.create_file(&name, PSP).unwrap();
+            disk.close_file(handle);
+        }
+        let spec = format!(r"{drive}\GAMEDAT\*.*");
+        let (first, mut next) = disk.find_entry_from(&spec, 0, 0).unwrap();
+        disk.delete_file(&format!(r"{drive}\GAMEDAT\{}", first.filename)).unwrap();
+        for i in 1..60 {
+            let (found, stats) = host_stats(|| disk.find_entry_from(&spec, next, 0));
+            let (entry, after) = found.unwrap();
+            assert_eq!(entry.filename, format!("U7IREG{i:02X}"));
+            assert!(stats < 20, "{drive}: find {i} statted {stats} paths");
+            next = after;
+            if i % 3 != 0 {
+                disk.delete_file(&format!(r"{drive}\GAMEDAT\{}", entry.filename)).unwrap();
+            }
+        }
+        assert!(disk.find_entry_from(&spec, next, 0).is_err());
+        assert_eq!(find_rest(&disk, &spec, 0).len(), 19, "{drive}: the files left");
+    }
+}
+
+/// What the guest does to a folder it searches shows in the FindNexts that
+/// follow, with the new sizes: files created, written, deleted and made
+/// again, renamed, or not renamed as the name is taken.
+#[test]
+fn find_next_has_the_sizes_of_the_files_the_guest_changed() {
+    let (base, mut disk) = overlay_drive("find_next_changes");
+    fs::create_dir(base.join("c/W")).unwrap();
+    disk.create_directory(r"D:\W").unwrap();
+    let write = |disk: &mut DiskController, name: &str, len: usize| {
+        let handle = disk.create_file(name, PSP).unwrap();
+        disk.write_file(handle, &vec![b'x'; len]).unwrap();
+        disk.close_file(handle);
+    };
+    for dir in [r"C:\W", r"D:\W"] {
+        for name in ["A", "B", "C", "D", "E", "F"] {
+            write(&mut disk, &format!(r"{dir}\{name}"), 1);
+        }
+        let spec = format!(r"{dir}\*.*");
+        let at = |name: &str| format!(r"{dir}\{name}");
+        let (a, next) = disk.find_entry_from(&spec, 0, 0).unwrap();
+        assert_eq!((a.filename.as_str(), a.size), ("A", 1));
+
+        // Created: in the first slot free, which is after the last here.
+        write(&mut disk, &at("NEW"), 2);
+        // Deleted and made again before the next FindNext.
+        disk.delete_file(&at("B")).unwrap();
+        write(&mut disk, &at("B"), 3);
+        // Renamed.
+        disk.rename_file(&at("C"), &at("C2")).unwrap();
+        // Onto a name that is there: access denied, and both stay.
+        assert_eq!(disk.rename_file(&at("D"), &at("E")), Err(0x05));
+        let all = [("B", 3), ("C2", 1), ("D", 1), ("E", 1), ("F", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&all), "{dir}");
+
+        // Written through a handle that stays open.
+        let handle = disk.open_file(&at("E"), 2, PSP).unwrap();
+        disk.write_file(handle, b"longer").unwrap();
+        disk.delete_file(&at("A")).unwrap();
+        let rest = [("B", 3), ("C2", 1), ("D", 1), ("E", 6), ("F", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.write_file(handle, b" still").unwrap();
+        disk.delete_file(&at("B")).unwrap();
+        let rest = [("C2", 1), ("D", 1), ("E", 12), ("F", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.close_file(handle);
+
+        // A file whose time the guest set, through a handle still open.
+        let handle = disk.open_file(&at("F"), 2, PSP).unwrap();
+        disk.set_file_time(handle, 0x6000, 0x2A21).unwrap();
+        disk.delete_file(&at("D")).unwrap();
+        let (f, _) = disk.find_entry_from(&spec, 5, 0).unwrap();
+        assert_eq!((f.filename.as_str(), f.dos_time, f.dos_date), ("F", 0x6000, 0x2A21));
+
+        // Written after it was renamed, through a handle from before.
+        disk.rename_file(&at("F"), &at("F2")).unwrap();
+        let rest = [("C2", 1), ("E", 12), ("F2", 1), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.write_file(handle, b"longer").unwrap();
+        let rest = [("C2", 1), ("E", 12), ("F2", 6), ("NEW", 2)];
+        assert_eq!(find_rest(&disk, &spec, next), sized(&rest), "{dir}");
+        disk.close_file(handle);
+    }
+}
+
+/// A file or folder that another program changes while the guest changes
+/// others shows as it is once `TRUST` is over, at the next FindNext, in a
+/// folder changed lately and in one whose time stays.
+#[test]
+fn find_next_has_another_program_s_changes_after_a_while() {
+    let root = scratch("find_next_other_program");
+    for name in ["A", "B", "C", "D"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut disk = DiskController::new(root.clone());
+    let spec = r"C:\*.*";
+    for aged in [false, true] {
+        fs::write(root.join("D"), b"x").unwrap();
+        fs::write(root.join("A"), b"x").unwrap();
+        if aged {
+            age(&root);
+        }
+        let (a, next) = disk.find_entry_from(spec, 0, 0).unwrap();
+        assert_eq!(a.filename, "A");
+        // The guest's write doesn't move the folder's time.
+        fs::write(root.join("D"), b"four").unwrap();
+        let handle = disk.open_file(r"C:\B", 1, PSP).unwrap();
+        disk.write_file(handle, b"two").unwrap();
+        disk.close_file(handle);
+        let (b, _) = disk.find_entry_from(spec, next, 0).unwrap();
+        assert_eq!((b.filename.as_str(), b.size), ("B", 3));
+        disk.host_dirs.expire();
+        let rest = [("B", 3), ("C", 1), ("D", 4)];
+        assert_eq!(find_rest(&disk, spec, next), sized(&rest), "aged: {aged}");
+    }
+}
+
+/// A search that goes on tells the entries it had by their host names: a
+/// file that another program makes and that gets the alias of one gone
+/// has its own size, and a folder named as the volume label, which the
+/// search doesn't take, isn't listed as a second label.
+#[test]
+fn find_next_takes_no_entry_for_another_of_its_name() {
+    let root = scratch("find_next_names");
+    fs::create_dir(root.join("RUSTDOS")).unwrap();
+    for name in ["A", "B", "Long name one.txt"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut disk = DiskController::new(root.clone());
+    let spec = r"C:\*.*";
+    let (_, next) = disk.find_entry_from(spec, 0, 0).unwrap();
+    fs::remove_file(root.join("Long name one.txt")).unwrap();
+    disk.delete_file(r"C:\B").unwrap();
+    // The folder is read with the first file gone, so its alias is free.
+    assert!(!disk.exists(r"C:\LONGNA~1.TXT"));
+    fs::write(root.join("Long name two.txt"), b"longer").unwrap();
+    assert_eq!(find_rest(&disk, spec, next), sized(&[("LONGNA~1.TXT", 6)]));
+
+    let find = |disk: &DiskController, next: usize| -> Vec<(String, usize)> {
+        std::iter::successors(disk.find_entry_from(spec, next, 0x0E).ok(), |(_, next)| {
+            disk.find_entry_from(spec, *next, 0x0E).ok()
+        })
+        .map(|(entry, next)| (entry.filename, next))
+        .collect()
+    };
+    let (label, next) = disk.find_entry_from(spec, 0, 0x0E).unwrap();
+    assert_eq!((label.filename.as_str(), label.attr), ("RUSTDOS", 0x08));
+    disk.delete_file(r"C:\A").unwrap();
+    assert_eq!(find(&disk, next), [("LONGNA~1.TXT".to_string(), 3)]);
+}
+
+/// The host isn't asked about each entry again either for a folder made
+/// just before it is searched, or for the subfolders a search for files
+/// doesn't take.
+#[test]
+fn a_find_next_in_a_new_folder_does_not_stat_every_entry() {
+    let root = scratch("find_next_new_folder");
+    let mut disk = DiskController::new(root);
+    for i in 0..30 {
+        disk.create_directory(&format!(r"C:\SUB{i:02}")).unwrap();
+        let handle = disk.create_file(&format!(r"C:\FILE{i:02}"), PSP).unwrap();
+        disk.close_file(handle);
+    }
+    let (_, mut next) = disk.find_entry_from(r"C:\*.*", 0, 0).unwrap();
+    for i in 1..30 {
+        let (found, stats) = host_stats(|| disk.find_entry_from(r"C:\*.*", next, 0));
+        let (entry, after) = found.unwrap();
+        assert_eq!(entry.filename, format!("FILE{i:02}"));
+        assert!(stats < 20, "find {i} statted {stats} paths");
+        next = after;
+    }
+}
+
+/// Two searches of one folder each see the changes made during the other,
+/// and a search goes on after a save state is loaded, with a folder that
+/// changed since it was saved.
+#[test]
+fn two_searches_of_a_folder_and_a_loaded_state_see_its_changes() {
+    let root = scratch("find_next_two");
+    for name in ["A.DAT", "B.DAT", "C.DAT", "D.TXT"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let mut disk = DiskController::new(root.clone());
+    let (all, dat) = (r"C:\*.*", r"C:\*.DAT");
+    let (_, next_all) = disk.find_entry_from(all, 0, 0).unwrap();
+    let (_, next_dat) = disk.find_entry_from(dat, 0, 0).unwrap();
+    disk.delete_file(r"C:\B.DAT").unwrap();
+    let (c, next_dat) = disk.find_entry_from(dat, next_dat, 0).unwrap();
+    assert_eq!(c.filename, "C.DAT");
+    let handle = disk.open_file(r"C:\C.DAT", 1, PSP).unwrap();
+    disk.write_file(handle, b"longer").unwrap();
+    disk.close_file(handle);
+    assert_eq!(find_rest(&disk, all, next_all), sized(&[("C.DAT", 6), ("D.TXT", 1)]));
+    assert_eq!(find_rest(&disk, dat, next_dat), sized(&[]));
+
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    fs::write(root.join("D.TXT"), b"four").unwrap();
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    // The search is listed afresh: slot 1 is the second file left.
+    assert_eq!(find_rest(&disk, all, next_all), sized(&[("C.DAT", 6), ("D.TXT", 4)]));
+}
+
 #[test]
 fn a_kept_folder_is_checked_again_after_a_while() {
     let root = scratch("host_dir_cache_trust");
@@ -2852,7 +3400,7 @@ fn a_state_whose_cd_image_moved_says_the_image_is_gone() {
     fs::create_dir_all(base.join("disc")).unwrap();
     fs::write(base.join("disc/DATA.DAT"), b"on the disc").unwrap();
     let folder = CdImage::from_folder(
-        crate::cdrom::folder::build(&base.join("disc"), "GAMECD").unwrap(),
+        crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default()).unwrap(),
         &base.join("disc"),
     )
     .unwrap();
@@ -4774,6 +5322,219 @@ fn programs_cannot_change_rust_doss_own_files() {
     assert_eq!(fs::read(app.join("MUNT.DLL")).unwrap(), b"library");
     assert_eq!(fs::read(app.join("STATES/dos/slot1.state")).unwrap(), b"state");
     assert!(!app.join("NEW.DLL").exists() && !app.join("rust-dos.conf").exists());
+}
+
+/// While a link isn't followed, a program still makes files with a `~` in
+/// their names, as Word does. The log names the link once, for a drive
+/// with an overlay too.
+#[test]
+fn a_hidden_link_hides_nothing_else() {
+    let base = scratch("hidden_link");
+    for folder in ["c/DOCS", "outside"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    if !link_folder(&base.join("outside"), &base.join("c/LINK")) {
+        return;
+    }
+    for overlay in [None, Some(base.join("upper"))] {
+        let mut disk = DiskController::new(base.join("c"));
+        let options = MountOptions { overlay, ..MountOptions::default() };
+        disk.mount(DRIVE_C, &base.join("c"), options.clone(), true).unwrap();
+        assert!(disk.open_file("C:\\LINK\\A.TXT", 0, PSP).is_err());
+        let file = disk.create_file("C:\\DOCS\\~WRL0001.TMP", PSP).unwrap();
+        assert!(disk.close_file(file));
+        let notes = disk.take_listing_notes();
+        let named = notes.iter().filter(|note| note.contains("LINK leads outside")).count();
+        assert_eq!(named, 1, "{options:?}: {notes:?}");
+    }
+}
+
+/// A link in a folder that the machine writes doesn't make one writable
+/// that it only reads, and one in the folder of a drive's changes, which
+/// can come with a game, leads nowhere else either.
+#[test]
+fn a_link_gives_no_more_rights() {
+    let base = scratch("link_rights");
+    for folder in ["c/EMPTY", "c/UP", "music", "docs"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+        fs::write(base.join(folder).join("A.TXT"), folder).unwrap();
+    }
+    let linked = link_folder(&base.join("music"), &base.join("c/MUSIC"))
+        && link_folder(&base.join("docs"), &base.join("c/UP/DOCS"));
+    if !linked {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    let read_only = MountOptions { read_only: true, ..MountOptions::default() };
+    disk.mount(12, &base.join("music"), read_only, false).unwrap();
+    assert!(disk.open_file("M:\\A.TXT", 0, PSP).is_ok());
+    assert!(disk.open_file("C:\\MUSIC\\A.TXT", 0, PSP).is_err());
+    assert!(disk.delete_file("C:\\MUSIC\\A.TXT").is_err());
+
+    let options = MountOptions { overlay: Some(base.join("c/UP")), ..MountOptions::default() };
+    let empty = base.join("c/EMPTY");
+    let options = disk.guard.check_mount(4, &empty, options).unwrap();
+    disk.mount(4, &empty, options, false).unwrap();
+    assert!(disk.open_file("E:\\DOCS\\A.TXT", 0, PSP).is_err());
+    assert!(disk.create_file("E:\\DOCS\\NEW.TXT", PSP).is_err());
+    assert_eq!(fs::read_dir(base.join("docs")).unwrap().count(), 1);
+}
+
+/// The drive's own view of its folder (`layerN:/`), named before the
+/// folder was listed, shows no link that isn't followed.
+#[test]
+fn a_drives_view_is_listed_before_it_is_mounted() {
+    let base = scratch("view_link");
+    fs::create_dir_all(base.join("c/SUB")).unwrap();
+    fs::create_dir_all(base.join("outside")).unwrap();
+    if !link_folder(&base.join("outside"), &base.join("c/SUB/LINK")) {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    let options = MountOptions { overlay: Some(base.join("up")), ..MountOptions::default() };
+    disk.mount(DRIVE_C, &base.join("c"), options, true).unwrap();
+    let view = disk.host_root(DRIVE_C).unwrap().join("SUB").join("LINK");
+    let checked = disk.guard.check_mount(4, &view, MountOptions::default());
+    assert!(checked.is_err() || disk.mount(4, &view, checked.unwrap(), false).is_err());
+}
+
+/// A game's drives aren't the machine's any more once another's are, and
+/// what a link led to goes with them.
+#[test]
+fn a_link_to_a_drive_that_is_forgotten_is_hidden() {
+    let base = scratch("forgotten_link");
+    for folder in ["c", "letters"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    fs::write(base.join("letters/A.TXT"), "a").unwrap();
+    if !link_folder(&base.join("letters"), &base.join("c/LETTERS")) {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    disk.mount(3, &base.join("letters"), MountOptions::default(), false).unwrap();
+    assert!(disk.open_file("C:\\LETTERS\\A.TXT", 0, PSP).is_ok());
+    disk.unmount(3).unwrap();
+    assert!(disk.open_file("C:\\LETTERS\\A.TXT", 0, PSP).is_ok());
+    disk.forget_unmounted();
+    assert!(disk.open_file("C:\\LETTERS\\A.TXT", 0, PSP).is_err());
+}
+
+/// A link in a drive's folder is followed only into what the machine was
+/// given: the others aren't there, by any of their names, and nothing is
+/// made behind them.
+#[test]
+fn links_out_of_the_drives_are_not_followed() {
+    let base = scratch("links");
+    for folder in ["c/GAME", "outside", "given"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+        fs::write(base.join(folder).join("A.TXT"), folder).unwrap();
+    }
+    let link = |to: &str, name: &str| link_folder(&base.join(to), &base.join("c").join(name));
+    if !link("outside", "OUTSIDELINK") || !link("given", "GIVEN") || !link("c/GAME", "INSIDE") {
+        return;
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    disk.guard.give(&base.join("given"), crate::host_guard::Access::Write);
+    let check = |disk: &mut DiskController, drive: &str| {
+        let open = |disk: &mut DiskController, name: &str| {
+            disk.open_file(&format!("{drive}:\\{name}\\A.TXT"), 0, PSP)
+        };
+        for name in ["INSIDE", "GIVEN"] {
+            let file = open(disk, name).unwrap();
+            assert!(disk.close_file(file), "{drive} {name}");
+        }
+        for name in ["OUTSID~1", "OUTSIDEL", "OUTSIDELINK"] {
+            assert!(open(disk, name).is_err(), "{drive} {name}");
+            let new = format!("{drive}:\\{name}\\NEW.TXT");
+            assert!(disk.create_file(&new, PSP).is_err(), "{drive} {name}");
+        }
+        disk.long_name_call(|disk| {
+            assert!(open(disk, "OUTSIDELINK").is_err(), "{drive}");
+            let new = format!("{drive}:\\OUTSIDELINK\\NEW.TXT");
+            assert!(disk.create_file(&new, PSP).is_err(), "{drive}");
+        });
+    };
+    check(&mut disk, "C");
+    let options = MountOptions { overlay: Some(base.join("upper")), ..MountOptions::default() };
+    disk.mount(4, &base.join("c"), options, false).unwrap();
+    check(&mut disk, "E");
+    assert_eq!(fs::read_dir(base.join("outside")).unwrap().count(), 1);
+
+    // As the player asks.
+    disk.guard.set_anywhere(true);
+    let mut disk = DiskController::new(base.join("c"));
+    disk.guard.set_anywhere(true);
+    let file = disk.open_file("C:\\OUTSID~1\\A.TXT", 0, PSP).unwrap();
+    assert!(disk.close_file(file));
+}
+
+/// A state that isn't the user's own, as the RetroArch core's files can be,
+/// mounts what the machine was given and nothing else of the host.
+#[test]
+fn a_foreign_state_mounts_only_what_the_machine_was_given() {
+    let base = scratch("foreign_state");
+    for folder in ["c/CD", "other"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let saved = |folder: &str| {
+        let mut disk = DiskController::new(base.join("c"));
+        disk.mount(4, &base.join(folder), MountOptions::default(), false).unwrap();
+        let mut w = crate::savestate::Writer::new();
+        disk.save_state(&mut w);
+        w.buf
+    };
+    let load = |state: &[u8], foreign: bool, given: Option<&str>| {
+        let mut disk = DiskController::new(base.join("c"));
+        disk.foreign_state = foreign;
+        if let Some(folder) = given {
+            disk.guard.give(&base.join(folder), crate::host_guard::Access::Write);
+        }
+        let done = disk.load_state(&mut crate::savestate::Reader::new(state));
+        done.map(|_| ()).map_err(|e| (e.to_string(), disk.is_mounted(4)))
+    };
+    assert_eq!(load(&saved("c/CD"), true, None), Ok(()));
+    let other = saved("other");
+    let (message, mounted) = load(&other, true, None).unwrap_err();
+    assert!(message.contains("mount it in the settings window") && !mounted, "{message}");
+    assert_eq!(load(&other, true, Some("other")), Ok(()));
+    assert_eq!(load(&other, false, None), Ok(()), "the user's own");
+
+    // One without the `-ro` that the machine has the folder with.
+    let mut disk = DiskController::new(base.join("c"));
+    let read_only = MountOptions { read_only: true, ..MountOptions::default() };
+    disk.mount(4, &base.join("other"), read_only, false).unwrap();
+    disk.foreign_state = true;
+    disk.load_state(&mut crate::savestate::Reader::new(&other)).unwrap();
+    assert!(disk.drive_info(4).unwrap().read_only);
+    assert!(disk.guard.check_write(&base.join("other")).is_err());
+
+    // And one whose drive keeps its changes where the machine's own did.
+    let mut disk = DiskController::new(base.join("c"));
+    let overlay = MountOptions { overlay: Some(base.join("up")), ..MountOptions::default() };
+    disk.mount(4, &base.join("other"), overlay, false).unwrap();
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+    disk.unmount(4).unwrap();
+    disk.foreign_state = true;
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert!(disk.is_mounted(4));
+
+    // The same for the disc of a file that is open on one that is no longer
+    // in the drive: the file is lost.
+    for disc in ["c/ONE.ISO", "other/ONE.ISO"] {
+        fs::write(base.join(disc), crate::cdrom::iso9660::primary_iso_disc()).unwrap();
+        let mut disk = DiskController::new(base.join("c"));
+        disk.mount(3, &base.join(disc), cdrom(), false).unwrap();
+        disk.open_file(ON_BOTH_DISCS, 0, PSP).unwrap();
+        disk.unmount(3).unwrap();
+        let state = state_with_discs(&disk);
+        for (foreign, lost) in [(true, disc.starts_with("other")), (false, false)] {
+            let mut disk = DiskController::new(base.join("c"));
+            disk.foreign_state = foreign;
+            let files = load_with_discs(&mut disk, state.clone());
+            assert_eq!(!files.is_empty(), lost, "{disc}, foreign: {foreign}");
+        }
+    }
 }
 
 /// Two discs with the same names and label, and other bytes in
