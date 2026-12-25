@@ -3069,3 +3069,22 @@ fn a_saved_path_is_one_line() {
         assert!(parse(&text, Path::new("/"), None).autoexec.is_empty(), "{text}");
     }
 }
+
+/// Writing settings into a profile, as the almanac's are when its game
+/// starts, doesn't look at a drive on another computer: it can be one that
+/// was left out because nobody has allowed it.
+#[cfg(windows)]
+#[test]
+fn saving_settings_stays_off_shares() {
+    let text = "[emulator]\nalmanac_auto=true\ncycles=8000\n[drives]\n\
+                E=\\\\rust-dos.invalid\\share\\a.iso\n";
+    let own = Settings::default();
+    let mut with = own.clone();
+    with.upscaler = Upscaler::Xbrz;
+    with.fullscreen = !own.fullscreen;
+    let before = crate::hostfs::SHARE_CALLS.get();
+    let written = update_profile(text, &own, &with, &[], None);
+    complete_text(text, Path::new("."), &own, &with, &[], None);
+    assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
+    assert!(written.contains("\\\\rust-dos.invalid\\share\\a.iso"), "{written}");
+}

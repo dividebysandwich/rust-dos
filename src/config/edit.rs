@@ -1,7 +1,7 @@
 //! Writing settings, drives and `[autoexec]` back into configuration text and files.
 
 use super::settings::entries;
-use super::{Section, Settings, TEMPLATE, parse};
+use super::{Config, Section, Settings, TEMPLATE, parse};
 use crate::mount::{MountSpec, mount_spec_value, parse_drive_name};
 use std::fs;
 use std::path::Path;
@@ -204,10 +204,18 @@ fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&
     }
 }
 
+/// `text` read for its settings alone. Reading a drive's line looks for its
+/// folder or image, and one on another computer is left alone here: a
+/// profile can have a drive that nobody has allowed yet.
+fn parse_settings(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
+    let _off = crate::hostfs::keep_off_shares(&[]);
+    parse(text, base_dir, home)
+}
+
 /// Write a `shader=xbrz` line, if it is what sets the upscaler, as the two
 /// settings it stands for, so that either can change without the other.
 fn split_xbrz_shader(lines: &mut Vec<String>) {
-    let config = parse(&lines.join("\n"), Path::new("."), None);
+    let config = parse_settings(&lines.join("\n"), Path::new("."), None);
     if let Some(upscaler) = config.shader_upscaler {
         set_key(lines, Section::Emulator, "shader", Some("none"));
         set_key(lines, Section::Emulator, "upscaler", Some(upscaler.name()));
@@ -218,7 +226,7 @@ fn split_xbrz_shader(lines: &mut Vec<String>) {
 /// `almanac_auto=false`: the package's maker wants no lookup, where a
 /// player's file has that line from any save (`Config::almanac_auto`).
 pub(crate) fn keep_package_almanac(text: &str) -> String {
-    let config = parse(text, Path::new("."), None);
+    let config = parse_settings(text, Path::new("."), None);
     if config.almanac_auto != Some(false) || config.almanac.is_some() {
         return text.to_string();
     }
@@ -230,7 +238,7 @@ pub(crate) fn keep_package_almanac(text: &str) -> String {
 /// Take out `almanac_auto`, which `almanac` replaces: `true` becomes
 /// `almanac=apply`, and `false` doesn't count (`Config::almanac_auto`).
 fn replace_almanac_auto(lines: &mut Vec<String>) {
-    let config = parse(&lines.join("\n"), Path::new("."), None);
+    let config = parse_settings(&lines.join("\n"), Path::new("."), None);
     if config.almanac_auto == Some(true) && config.almanac.is_none() {
         set_key(lines, Section::Emulator, "almanac", Some("apply"));
     }
@@ -472,7 +480,7 @@ fn update(
     // lines it has: a game profile's are a layer over the configuration,
     // and `settings` has the value the layers give together.
     let file = || {
-        let own = Settings::from_config(&parse(original, Path::new("."), home));
+        let own = Settings::from_config(&parse_settings(original, Path::new("."), home));
         entries(&own, home)
     };
     edit_text(original, drives, home, |lines| {
@@ -519,7 +527,7 @@ pub fn complete_text(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
-    let file = Settings::from_config(&parse(original, base_dir, home));
+    let file = Settings::from_config(&parse_settings(original, base_dir, home));
     edit_text(original, drives, home, |lines| {
         let before = entries(baseline, home).into_iter().zip(entries(&file, home));
         for ((section, key, value), ((_, _, old), (_, _, in_file))) in entries(settings, home).into_iter().zip(before) {

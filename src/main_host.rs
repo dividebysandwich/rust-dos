@@ -200,12 +200,13 @@ impl MainHost<'_, '_> {
     }
 
     /// Keep the program that the game `id` ran, if its profile doesn't name
-    /// one.
+    /// one and doesn't only run its installer.
     pub(crate) fn name_program(&self, id: &str, program: &str) -> Result<(), String> {
         let (text, dir) = self.game_profile(id)?;
         let mut note = rust_dos::almanac_note::Note::of_profile(&text);
         let _off = rust_dos::hostfs::keep_off_shares(&[&dir]);
-        let named = config::parse(&text, &dir, None).launch.is_some();
+        let named = config::parse(&text, &dir, None).launch.is_some()
+            || rust_dos::make_config::installer_only(&text).is_some();
         if named || note.never || note.entry.is_some() || note.program.as_deref() == Some(program) {
             return Ok(());
         }

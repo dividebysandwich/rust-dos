@@ -134,6 +134,11 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     if host.settings.almanac != Setting::Ask || !asks_here(host) {
         return None;
     }
+    // Its installer isn't the game, and what the almanac says of that one
+    // would keep the game from being looked up.
+    if rust_dos::make_config::installer_only(&launch.text).is_some() {
+        return None;
+    }
     let note = Note::of_profile(&launch.text);
     if note.quiet(today()) || host.has_known_good(launch) {
         return None;

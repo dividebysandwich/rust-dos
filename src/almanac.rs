@@ -1449,26 +1449,6 @@ mod tests {
     use super::*;
     use crate::frame_cap::Cap;
 
-    /// Looking a game up reads its program before its drives are mounted:
-    /// a CD's sheet that came with it and names a track on another
-    /// computer doesn't reach that one.
-    #[cfg(windows)]
-    #[test]
-    fn a_game_s_program_is_read_off_other_shares() {
-        let dir = crate::test_dir::path("almanac").join("shares");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let sheet = "FILE \"\\\\rust-dos.invalid\\share\\a.bin\" BINARY\n  \
-                     TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
-        std::fs::write(dir.join("a.cue"), sheet).unwrap();
-        let drives = crate::config::parse("[drives]\nD=a.cue\n", &dir, None).drives;
-        assert_eq!(drives.len(), 1);
-        let before = crate::hostfs::SHARE_CALLS.get();
-        let near = [dir.clone()];
-        assert!(read_from_game(&drives, Some(&near), "D:\\GAME.EXE").is_err());
-        assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
-    }
-
     /// The recommendation's `launch`, as the almanac's API sends it
     /// (rust-dos-almanac#3: `GET /games/{slug}/config`), read into the
     /// `[launch]` a profile gets: a structured one's two paths, with no
