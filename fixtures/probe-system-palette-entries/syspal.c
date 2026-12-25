@@ -1,9 +1,7 @@
 /* SYSPAL.EXE: what GetSystemPaletteEntries and its relatives give on
    desktops of 16, 24, 32 and 8 bits a pixel, on the screen's DC, a
    window's and a memory DC: the result, the last error, and the entries
-   written into a buffer filled with EEh. Get Medieval's level editor
-   takes the 256 entries as the palette it draws with. Writes
-   C:\SYSPAL.TXT. */
+   written into a buffer filled with EEh. Writes C:\SYSPAL.TXT. */
 #include <windows.h>
 
 static HANDLE log;

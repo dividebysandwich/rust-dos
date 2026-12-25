@@ -1348,6 +1348,14 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     }
 }
 
+/// Whether the display has a system palette, as RC_PALETTE of
+/// GetDeviceCaps says (`dc::device_depth`): with a desktop of 256 colours
+/// also while Glide or a raw VGA mode has the screen, where GDI draws
+/// nowhere and `palette_device` is false.
+fn has_system_palette(cpu: &Cpu) -> bool {
+    dc::device_depth(cpu) == 8
+}
+
 /// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
 /// it copied, or with no `entries` the 20 static colors' count.
 ///
@@ -1364,7 +1372,7 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(20);
     }
-    let system = if palette_device(cpu) {
+    let system = if has_system_palette(cpu) {
         gdi(cpu).system_palette.clone()
     } else {
         let mut colors: Vec<[u8; 4]> = HALFTONE.iter().map(|&c| entry_of(c)).collect();
@@ -1387,7 +1395,7 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// (fixtures/probe-system-palette-entries).
 pub fn get_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if gdi(cpu).dc(args[0]).is_none() || !palette_device(cpu) {
+    if gdi(cpu).dc(args[0]).is_none() || !has_system_palette(cpu) {
         return Some(SYSPAL_ERROR);
     }
     Some(gdi(cpu).static_use)
@@ -2209,6 +2217,32 @@ mod tests {
                 let entry = cpu.bus.guest_read_32(OUT + 4 * i as u32);
                 assert_eq!(entry, color | flags << 24, "entry {i}");
             }
+        }
+    }
+
+    /// While Glide or DISPDIB's VGA mode has the screen, a desktop of 256
+    /// colours has its system palette still, as RC_PALETTE of
+    /// GetDeviceCaps says. By `palette_device`, which is about what GDI
+    /// draws on, the program would get the halftone colors.
+    #[test]
+    fn a_256_colour_desktop_keeps_its_system_palette_behind_glide() {
+        use crate::win32::ddraw::display::{DISPDIB, GLIDE};
+        const OUT: u32 = 0x0010_0000;
+        const RASTERCAPS: u32 = 38;
+        for (owner, mode) in [(GLIDE, (640, 480, 16)), (DISPDIB, (320, 200, 8))] {
+            let (mut cpu, hdc) = palette_machine();
+            gdi(&mut cpu).system_palette[10] = entry_of(0x12_3456);
+            let display = &mut cpu.bus.win32.ddraw.display;
+            display.mode = mode;
+            display.mode_owner = owner;
+            assert!(!palette_device(&cpu));
+            let caps = dc::get_device_caps(&mut cpu, &[hdc, RASTERCAPS]).unwrap();
+            assert_eq!(caps & 0x100, 0x100, "RC_PALETTE");
+            let args = [hdc, 10, 1, OUT];
+            assert_eq!(get_system_palette_entries(&mut cpu, &args), Some(1));
+            assert_eq!(cpu.bus.guest_read_32(OUT), 0x12_3456);
+            let uses = get_system_palette_use(&mut cpu, &[hdc]);
+            assert_eq!(uses, Some(SYSPAL_STATIC));
         }
     }
 }

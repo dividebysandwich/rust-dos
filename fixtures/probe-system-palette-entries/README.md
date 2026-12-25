@@ -20,5 +20,8 @@ entries. Build it with OpenWatcom:
 - GetSystemPaletteUse gives 0 (SYSPAL_ERROR) on a desktop without a
   palette, and GetDeviceCaps' SIZEPALETTE 0.
 
-On the desktop of 8 bits the entries are the ones that programs before the
-probe had realized.
+On the desktop of 8 bits the log doesn't show where the 236 other colors
+come from. No program needs to have realized them: entries 100 and 200 are
+the same in the first 8-bit mode after Windows started, before any
+realization, on an S3 ViRGE (`results-win98se-boot16-86box.txt` in
+`fixtures/probe-ddraw-exclusive-palette`).
