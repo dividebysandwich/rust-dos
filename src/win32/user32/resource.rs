@@ -567,6 +567,7 @@ pub fn set_system_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         let i = ((handle - ICON_BASE) / STEP) as usize;
         user(cpu).icons[i] = None;
+        crate::win16::shapes::destroyed(cpu, handle);
         ic
     };
     for b in new.bitmaps() {
@@ -1727,6 +1728,7 @@ pub fn destroy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn free_icon(cpu: &mut Cpu, handle: u32, ic: &Icon) {
+    crate::win16::shapes::destroyed(cpu, handle);
     for b in ic.bitmaps() {
         gdi32::delete_object_now(cpu, b);
     }
@@ -2103,6 +2105,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         if let Some(slot) = user(cpu).icons.get_mut(i) {
             *slot = None;
         }
+        crate::win16::shapes::destroyed(cpu, handle);
         let _ = ic;
     }
 }

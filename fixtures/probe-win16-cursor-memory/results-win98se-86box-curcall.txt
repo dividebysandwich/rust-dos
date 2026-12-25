@@ -3,7 +3,7 @@ CreateCursor: the pointer's offset 0000, the handle is the selector but for bit 
   GlobalHandle of the selector: the handle, the selector
   GlobalUnlock 0, again 0, flags 0000
   locked again: the same pointer
-  GlobalWire: the same pointer
+  GlobalWire: the same pointer, flags 0001
   GlobalUnWire: -1, flags 0000
   GlobalUnWire: -1, flags 0000
   GlobalUnWire: -1, flags 0000
@@ -15,7 +15,7 @@ LoadCursor of the program's: the pointer's offset 0000, the handle is the select
   GlobalHandle of the selector: the handle, the selector
   GlobalUnlock 0, again 0, flags 0000
   locked again: the same pointer
-  GlobalWire: the same pointer
+  GlobalWire: the same pointer, flags 0001
   GlobalUnWire: -1, flags 0000
   GlobalUnWire: -1, flags 0000
   GlobalUnWire: -1, flags 0000
@@ -33,4 +33,8 @@ width 16 written: drawn FFFFFFFF/00000000, row 1 FFFFFFFF/00000000 header 030007
   unlocked and locked: drawn FFFFFFFF/00000000 header 030007001000200004000101
 height 1 written: drawn FFFFFFFF/00000000, row 1 FFFFFFFF/00000000 header 030007002000010004000101
 a loaded cursor written and loaded again: the same handle, drawn 00FFFF00/00FF00FF header 060002002000200004000101
+GlobalPageLock: 1, GlobalPageUnlock: 0
+FreeResource: 0, flags 0000, drawn FFFFFFFF/00000000
+GlobalReAlloc 64 bytes larger: the same handle, size 352, drawn 00FFFF00/00FF00FF
+GlobalFree: 0, flags 0000
 done

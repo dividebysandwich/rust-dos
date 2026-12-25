@@ -27,7 +27,8 @@ const HOTSPOT: usize = 4;
 /// The block of an icon or cursor.
 #[derive(Clone, Debug, Default)]
 pub struct Shape {
-    /// The 16-bit handle of the icon, and the block's.
+    /// The 16-bit handle of the icon, 0 once it is destroyed, and the
+    /// block's.
     icon: u16,
     block: u16,
     /// The icon's size and format, as the block was made with them. The
@@ -122,11 +123,8 @@ pub fn block(cpu: &mut Cpu, h: u16) -> u16 {
         forget(cpu, h);
     }
     // The blocks of the icons that were destroyed go now.
-    let icons: Vec<u16> = cpu.bus.win32.win16.shapes.iter().map(|s| s.icon).collect();
-    for gone in icons {
-        if icon(cpu, gone).is_none() {
-            forget(cpu, gone);
-        }
+    while cpu.bus.win32.win16.shapes.iter().any(|s| s.icon == 0) {
+        forget(cpu, 0);
     }
     let block = global::alloc(cpu, global::GMEM_MOVEABLE, bytes.len() as u32, 0, false);
     let Some(a) = global::get(cpu, block) else {
@@ -156,6 +154,30 @@ pub fn handle(cpu: &Cpu, block: u16) -> u16 {
     shape.map_or(block, |s| s.icon)
 }
 
+/// GlobalReAlloc of the block `old` gave `new`, or 0: the handle that the
+/// program gets, the icon's if it was an icon's block, which has its
+/// picture in `new`.
+pub fn moved(cpu: &mut Cpu, old: u16, new: u16) -> u16 {
+    let shapes = &mut cpu.bus.win32.win16.shapes;
+    match shapes.iter_mut().find(|s| s.block == old && new != 0) {
+        Some(s) => {
+            s.block = new;
+            s.icon
+        }
+        None => new,
+    }
+}
+
+/// GlobalFree and FreeResource destroy the icon or cursor `h`, as
+/// DestroyCursor does (`curcall.c`). Whether it is one.
+pub fn free(cpu: &mut Cpu, h: u16) -> bool {
+    if icon(cpu, h).is_none() {
+        return false;
+    }
+    resource::destroy_icon(cpu, &[handles::icon32(h)]);
+    true
+}
+
 /// The block of the icon `h` goes.
 fn forget(cpu: &mut Cpu, h: u16) {
     let shapes = &mut cpu.bus.win32.win16.shapes;
@@ -165,10 +187,20 @@ fn forget(cpu: &mut Cpu, h: u16) {
     }
 }
 
-/// The program frees the global block `h` itself: it is no icon's now.
-pub fn freed(cpu: &mut Cpu, h: u16) {
-    let sel = global::handle_to_sel(h);
+/// The icon or cursor `handle` is destroyed, maybe by another process than
+/// the Win16 one, which frees the block later. A new icon may get the
+/// handle.
+pub fn destroyed(cpu: &mut Cpu, handle: u32) {
+    let h = handles::icon16(handle);
     let shapes = &mut cpu.bus.win32.win16.shapes;
+    if let Some(s) = shapes.iter_mut().find(|s| s.icon == h) {
+        s.icon = 0;
+    }
+}
+
+/// The global block with the selector `sel` is freed: it is no icon's now.
+pub fn freed(state: &mut super::State, sel: u16) {
+    let shapes = &mut state.shapes;
     shapes.retain(|s| global::handle_to_sel(s.block) != sel);
 }
 
@@ -182,23 +214,26 @@ pub fn cursor_set(cpu: &mut Cpu, handle: u32) {
 
 /// Before the icon or cursor `h` is used, and as its block is unlocked:
 /// it gets what the program wrote into the block, but for a size and a
-/// format, which its picture keeps.
+/// format, which its picture keeps. The block is read in the Win16
+/// process: a cursor that all programs share can be set by another.
 pub fn changed(cpu: &mut Cpu, h: u16) {
+    if h == 0 {
+        return;
+    }
     let shapes = &cpu.bus.win32.win16.shapes;
     let Some(shape) = shapes.iter().find(|s| s.icon == h).cloned() else {
         return;
     };
     let (Some(ic), Some(a)) = (icon(cpu, h), global::get(cpu, shape.block)) else {
-        forget(cpu, h);
         return;
     };
-    let base = a.base;
     let len = shape.bytes.len();
-    if (a.size as usize) < len || !cpu.bus.guest_probe(base, len, false) {
+    if (a.size as usize) < len {
         return;
     }
-    let mut bytes = vec![0u8; len];
-    cpu.bus.guest_read_bytes(base, &mut bytes);
+    let Some(bytes) = super::peek(cpu, a.base, len) else {
+        return;
+    };
     if bytes == shape.bytes {
         return;
     }
@@ -299,15 +334,38 @@ mod tests {
         let copy = resource::icon(cpu, handles::icon32(copy as u16)).unwrap();
         assert_eq!(contents(cpu, &copy).unwrap()[12..16], [0xFF; 4]);
 
+        // GlobalReAlloc gives the cursor's handle again, and GlobalFree
+        // and FreeResource destroy it.
+        let new = global::realloc(cpu, shape, 352, global::GMEM_MOVEABLE);
+        assert_eq!(moved(cpu, shape, new), h);
+        assert_eq!(block(cpu, h), new);
+        let base = global::get(cpu, new).unwrap().base;
+        for _ in 0..2 {
+            let args = [0, 0, 0, 32, 32, bits, bits + 128];
+            let other = resource::create_cursor(cpu, &args).unwrap();
+            assert!(free(cpu, handles::icon16(other)));
+            assert!(resource::icon(cpu, other).is_none());
+        }
+        assert!(!free(cpu, new));
+
+        // Destroyed: a new cursor that gets the handle has a block of its
+        // own, and nothing of the old one's.
+        cpu.bus.guest_write_bytes(base + 12, &[0x5A]);
+        user32::cursor::set(cpu, 0);
         resource::destroy_icon(cpu, &[cursor]);
-        changed(cpu, h);
-        assert!(global::get(cpu, shape).is_none());
+        let again = resource::create_cursor(cpu, &args).unwrap();
+        assert_eq!(again, cursor);
+        user32::cursor::set(cpu, again);
+        let new = block(cpu, h);
+        let base = global::get(cpu, new).unwrap().base;
+        assert_ne!(cpu.bus.guest_read_8(base + 12), 0x5A);
+        assert_eq!(cpu.bus.win32.win16.shapes.len(), 1);
 
         // A block that the program freed itself isn't read any more.
         let cursor = resource::create_cursor(cpu, &args).unwrap();
         let h = handles::icon16(cursor);
         let shape = block(cpu, h);
-        freed(cpu, global::handle_to_sel(shape));
+        global::free(cpu, shape);
         assert_eq!(handle(cpu, shape), shape);
     }
 }

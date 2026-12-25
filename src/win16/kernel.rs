@@ -584,13 +584,14 @@ fn caller_module(cpu: &mut Cpu) -> Option<u16> {
 }
 
 fn global_realloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::realloc(cpu, args[0] as u16, args[1], args[2] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    let new = global::realloc(cpu, h, args[1], args[2] as u16);
+    Some(shapes::moved(cpu, h, new) as u32)
 }
 
 fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = args[0] as u16;
-    shapes::freed(cpu, h);
-    Some(if h == 0 || global::free(cpu, h) {
+    Some(if h == 0 || shapes::free(cpu, h) || global::free(cpu, h) {
         0
     } else {
         h as u32
@@ -2071,7 +2072,11 @@ fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(resource::free(cpu, args[0] as u16) as u32)
+    let h = args[0] as u16;
+    if shapes::free(cpu, h) {
+        return Some(0);
+    }
+    Some(resource::free(cpu, h) as u32)
 }
 
 fn sizeof_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

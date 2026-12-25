@@ -112,7 +112,8 @@ static void calls(LPCSTR name, HCURSOR h) {
     put(line);
     GlobalUnlock(h);
     q = (BYTE FAR *)GlobalWire(h);
-    wsprintf(line, "  GlobalWire: %s", (LPSTR)(q == p ? "the same pointer" : q ? "another" : "null"));
+    wsprintf(line, "  GlobalWire: %s, flags %04X", (LPSTR)(q == p ? "the same pointer" : q ? "another" : "null"),
+             GlobalFlags(h));
     put(line);
     for (i = 0; i < 4; i++) {
         int left = GlobalUnWire(h);
@@ -206,6 +207,35 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     header((BYTE FAR *)GlobalLock(copy));
     put(line);
     GlobalUnlock(copy);
+
+    /* The calls that change or free the block, each on a cursor of its own. */
+    h = make();
+    p = (BYTE FAR *)GlobalLock(h);
+    i = GlobalPageLock((HGLOBAL)h);
+    wsprintf(line, "GlobalPageLock: %d", i);
+    i = GlobalPageUnlock((HGLOBAL)h);
+    wsprintf(line + lstrlen(line), ", GlobalPageUnlock: %d", i);
+    put(line);
+    i = FreeResource(h);
+    wsprintf(line, "FreeResource: %d, flags %04X, drawn", i, GlobalFlags(h));
+    drawn(h, 0);
+    put(line);
+    DestroyCursor(h);
+    h = make();
+    p = (BYTE FAR *)GlobalLock(h);
+    paint(p);
+    GlobalUnlock(h);
+    copy = (HCURSOR)GlobalReAlloc(h, GlobalSize(h) + 64, GMEM_MOVEABLE);
+    wsprintf(line, "GlobalReAlloc 64 bytes larger: %s, size %lu, drawn",
+             (LPSTR)(copy == h ? "the same handle" : copy ? "another" : "0"), GlobalSize(h));
+    drawn(h, 0);
+    put(line);
+    DestroyCursor(h);
+    h = make();
+    i = (int)GlobalFree(h);
+    wsprintf(line, "GlobalFree: %s, flags %04X", (LPSTR)(i == 0 ? "0" : i == (int)h ? "the handle" : "another"),
+             GlobalFlags(h));
+    put(line);
     put("done");
     return 0;
 }
