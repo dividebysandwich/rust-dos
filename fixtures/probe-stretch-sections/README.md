@@ -56,9 +56,9 @@ In BLACKONWHITE:
   section of their own format: "8 to 8", but not "8 to window" or
   "StretchDIBits 8 to 16 555". A bitmap of the screen's format merges
   where it does running forward ("bitmap to window").
-- RLE8 pixels merge only with one side running back, and on the 24-bit
-  desktop into a window or a bitmap: they go as pixels of the target's own
-  kind.
+- With SRCCOPY, RLE8 pixels merge only with one side running back, and on
+  the 24-bit desktop into a window or a bitmap: they go as pixels of the
+  target's own kind.
 - WHITEONBLACK merges where BLACKONWHITE does. The other sizes and the other
   color table change nothing either. What doesn't merge shows the pixels
   that COLORONCOLOR shows.
