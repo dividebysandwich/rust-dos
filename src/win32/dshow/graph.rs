@@ -41,8 +41,9 @@ use super::filter::{self, VFW_E_CANNOT_CONNECT};
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
     S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
-    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED,
-    VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, VFW_S_STATE_INTERMEDIATE, get64, put32, put64,
+    VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED, VFW_E_NOT_FOUND,
+    VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, VFW_S_STATE_INTERMEDIATE, get64,
+    put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -356,12 +357,17 @@ fn media(cpu: &mut Cpu, i: usize) -> Result<Arc<Media>, u32> {
 
 /// The graph `this`, and the device that shows its pictures: for
 /// IVideoWindow and IBasicVideo, which a file without pictures doesn't
-/// have, nor one whose pictures go to the program's filter.
+/// have, nor one whose pictures go to the program's filter. They fail once
+/// the renderer's pin is disconnected
+/// (fixtures/probe-dshow-enum-filters).
 fn renderer(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
     let (id, i) = player(cpu, this)?;
     let m = media(cpu, i)?;
     if m.frames == 0 || filter::linked(cpu, id) {
         return Err(E_NOINTERFACE);
+    }
+    if graph(cpu, id).is_some_and(|g| g.shown.cut.1) {
+        return Err(VFW_E_NOT_CONNECTED);
     }
     Ok((id, i, m))
 }

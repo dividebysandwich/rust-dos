@@ -552,6 +552,11 @@ static void full_screen(void)
     HRESULT hr;
     open("full-screen mode");
     IBaseFilter_QueryInterface(renderer, &IID_IVideoWindow, (void **)&own);
+    if (!own) {
+        put("  the filter has no IVideoWindow\r\n");
+        close();
+        return;
+    }
     hr = IVideoWindow_get_FullScreenMode(own, &v);
     put("  the filter's get_FullScreenMode = %X, %d\r\n", hr, v);
     v = 9;
