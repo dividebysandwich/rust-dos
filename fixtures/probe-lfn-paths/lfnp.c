@@ -1,7 +1,8 @@
 /* LFNP.EXE: what the long name calls of INT 21h answer in a DOS box on
    Windows 98 SE for paths with "...", "..", wildcards and characters that
    no name has: 7139h, 713Ah, 713Bh, 7143h, 714Eh, 7160h (CL 0, 1 and 2),
-   716Ch, 7141h (SI 0 and 1) and 7156h, and 7147h after 713Bh. Run from C:\, writes
+   716Ch, 7141h (SI 0 and 1) and 7156h, and 7147h after 713Bh. Then 7156h
+   with odd new names, and 7143h with BL 1, 2, 4 and 6. Run from C:\, writes
    C:\PRB\LFNP.TXT.
    Built with OpenWatcom: wcl -zq -bt=dos -ms lfnp.c */
 #include <dos.h>
@@ -144,6 +145,23 @@ static void one(const char *p)
     }
     fflush(log_);
 }
+/* 7143h with BL 1 (CX 20h), 2, 4 and 6. */
+static void values(const char *p)
+{
+    static const unsigned what[] = {1, 2, 4, 6};
+    int i;
+    fprintf(log_, "values %s:", p);
+    for (i = 0; i < 4; i++) fprintf(log_, " %d", path_call(0x7143, p, what[i], 0x20));
+    fputs("\n", log_);
+}
+static void pair(const char *p, const char *to)
+{
+    int e = rename_(p, to);
+    fprintf(log_, "pair %s, %s: %d, C:\\WP\\DIR\\F.TXT %d\n", p, to, e, there("C:\\WP\\DIR\\F.TXT"));
+    path_call(0x7141, "C:\\WP\\DIR\\N", 0, 0);
+    file_f();
+    fflush(log_);
+}
 int main(void)
 {
     static const char *const paths[] = {
@@ -153,14 +171,28 @@ int main(void)
         "C:\\WP\\DIR\\NONE\\..", "C:\\WP\\DIR\\*.*\\..", "C:\\WP\\DIR\\*.*\\..\\F.TXT", "C:\\WP\\DIR\\*.*\\..\\N",
         "C:\\WP\\DIR\\*.*", "C:\\WP\\DI*", "C:\\WP\\DI*\\F.TXT", "C:\\WP\\NONE\\*.*", "C:\\WP\\DIR\\N|X",
         "C:\\WP\\DIR\\N<X", "C:\\WP\\NONE\\N|X", "C:\\WP\\DIR\\A|B\\..\\F.TXT", "C:\\WP\\DIR\\A|B\\..", "Q:\\N|X", "Q:\\*.*",
-        "Q:\\F.TXT", ""};
+        "Q:\\F.TXT", "", "WP\\DIR\\F.TXT", "C:WP\\DIR\\F.TXT", "C:/WP/DIR/F.TXT", "C:\\WP\\DI?\\F.TXT",
+        "C:\\WP\\DIR\\N?", "C:\\WP\\DIR\\A<B\\..\\F.TXT", "C:\\WP\\DIR\\N>X", "C:\\..\\WP\\DIR\\F.TXT",
+        "C:\\WP\\..\\..\\WP\\DIR\\F.TXT", "..\\WP\\DIR\\F.TXT", "WP\\*.*\\..\\DIR\\F.TXT", "WP\\DIR\\N|X",
+        "\\\\SERVER\\SHARE\\F.TXT", "\\\\SERVER"};
+    static const char *const froms[] = {"C:\\WP\\DIR\\F.TXT", "C:\\WP\\DIR\\MISSING", "C:\\WP\\NONE\\F.TXT"};
+    static const char *const tos[] = {
+        "C:\\WP\\DIR\\N*", "C:\\WP\\DIR\\A|B\\..\\N", "C:\\WP\\DIR\\*.*\\..\\N", "Q:\\N", "C:\\WP\\NONE\\N", "",
+        "C:\\WP\\DIR\\SUB\\...", "C:\\WP\\DIR\\SUB\\...\\DIR\\N", "C:\\WP\\DIR\\SUB\\..", "C:\\WP\\...\\...\\N"};
+    static const char *const odd[] = {
+        "C:\\WP\\DIR\\F.TXT", "C:\\WP\\NONE\\F.TXT", "C:\\WP\\DIR\\*.*\\..\\F.TXT", "C:\\WP\\DIR\\N|X",
+        "C:\\WP\\DIR\\A|B\\..\\F.TXT", "C:\\WP\\DI*\\F.TXT", "C:\\WP\\DI*", "C:\\WP\\DIR\\F*", "Q:\\F.TXT", "Q:\\*.*", "",
+        "C:\\WP\\DIR\\SUB\\...\\DIR\\F.TXT", "C:\\WP\\...\\...\\WP"};
     FILE *f;
-    int i;
+    int i, k;
     mkdir("C:\\PRB");
     log_ = fopen("C:\\PRB\\LFNP.TXT", "w");
     mkdir("C:\\WP"); mkdir("C:\\WP\\DIR"); mkdir("C:\\WP\\DIR\\SUB");
     f = fopen("C:\\WP\\DIR\\F.TXT", "w"); fputs("x", f); fclose(f);
     for (i = 0; i < sizeof paths / sizeof *paths; i++) one(paths[i]);
+    for (i = 0; i < sizeof froms / sizeof *froms; i++)
+        for (k = 0; k < sizeof tos / sizeof *tos; k++) pair(froms[i], tos[k]);
+    for (i = 0; i < sizeof odd / sizeof *odd; i++) values(odd[i]);
     fputs("done\n", log_);
     fclose(log_);
     return 0;

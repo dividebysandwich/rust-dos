@@ -1375,7 +1375,7 @@ pub mod files {
     /// character that none has, as `path::path_arg` gives it to the
     /// program's own calls.
     fn path_of(cpu: &Cpu, name: &str) -> Result<String, u32> {
-        if path::has_bad_characters(cpu, name) {
+        if name.is_empty() || path::has_bad_characters(cpu, name) {
             return Err(path::ERROR_BAD_PATHNAME);
         }
         Ok(full_path(cpu, name))
@@ -1418,7 +1418,12 @@ pub mod files {
 
     /// MoveFileA.
     pub fn move_file(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
-        let (from, to) = (path_of(cpu, from)?, path_of(cpu, to)?);
+        let from = path_of(cpu, from)?;
+        let to = match path_of(cpu, to) {
+            Ok(to) => to,
+            // A name that isn't there comes before a bad new one.
+            Err(code) => return Err(path::missing(cpu, &from).unwrap_or(code)),
+        };
         let done = path::move_path(cpu, &from, &to);
         path::note_move(cpu, &from, &to, done);
         done
@@ -1447,10 +1452,7 @@ pub mod files {
     /// with a file name or a pattern, all at once; or the error
     /// FindFirstFileA sets.
     pub fn find_spec(cpu: &Cpu, spec: &str) -> Result<Vec<FindEntry>, u32> {
-        if spec.is_empty() {
-            return Err(super::ERROR_PATH_NOT_FOUND);
-        }
-        if path::has_bad_characters(cpu, spec) {
+        if spec.is_empty() || path::has_bad_characters(cpu, spec) {
             return Err(path::ERROR_BAD_PATHNAME);
         }
         path::find_path(cpu, &path::dos_path(spec))

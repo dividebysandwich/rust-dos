@@ -152,7 +152,7 @@ fn open_through_dos(
     if name.starts_with("\\\\") || name.starts_with("//") {
         return Err(ERROR_BAD_NETPATH);
     }
-    if path::has_bad_characters(cpu, name) {
+    if name.is_empty() || path::has_bad_characters(cpu, name) {
         return Err(ERROR_BAD_PATHNAME);
     }
     if path::names_wildcards(cpu, name) {
@@ -161,7 +161,7 @@ fn open_through_dos(
     if let [_, b':', b'\\' | b'/'] = name.as_bytes() {
         return Err(ERROR_ACCESS_DENIED);
     }
-    if name.is_empty() || name.ends_with(['\\', '/']) {
+    if name.ends_with(['\\', '/']) {
         return Err(super::ERROR_PATH_NOT_FOUND);
     }
     let name = path::win32_path(cpu, name);

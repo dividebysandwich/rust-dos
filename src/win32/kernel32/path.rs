@@ -151,7 +151,10 @@ pub(crate) fn first_refused(cpu: &Cpu, path: &str, wildcards: bool) -> Option<Re
         }
         depth = match part {
             "." => depth,
-            ".." => depth.saturating_sub(1),
+            ".." => match depth.checked_sub(1) {
+                Some(depth) => depth,
+                None => return Some(Refused::Folder),
+            },
             _ if is_dots(part) => match depth.checked_sub(part.len() - 1) {
                 Some(depth) => depth,
                 None => return Some(Refused::Folder),
@@ -710,6 +713,16 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
     search_in(cpu, &dirs, name)
 }
 
+/// The full path of the file or folder that SearchPathA finds for `name`
+/// (`search_in`, tests/win32/data/win98-path-more.txt).
+fn search_any(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
+    if let Some(full) = search(cpu, dirs, name) {
+        return Some(full);
+    }
+    let full = names_directory(name).then(|| full_path(cpu, name))?;
+    super::is_directory(cpu, &full).then_some(full)
+}
+
 /// The full path of the file `name` in the first of the directories
 /// `dirs` that has it. A name that says where the file is
 /// (`names_directory`) is looked for there alone. Each directory is one
@@ -819,7 +832,7 @@ pub(super) fn search_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);
     }
-    match search(cpu, dirs.as_deref(), &name) {
+    match search_any(cpu, dirs.as_deref(), &name) {
         Some(full) => put_path(cpu, buffer, size, filepart, &full),
         None => {
             let full = full_path(cpu, &name);
@@ -834,8 +847,8 @@ pub(super) fn search_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// The path at `at` as DOS takes it. For none, or one that has a bad
-/// character, the last error is set and None is inside. None if a page
+/// The path at `at` as DOS takes it. For none, an empty one or one that has
+/// a bad character, the last error is set and None is inside. None if a page
 /// isn't there.
 pub(super) fn path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
     if at == 0 {
@@ -843,11 +856,7 @@ pub(super) fn path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
         return Some(None);
     }
     let name = string_at(cpu, at)?;
-    if name.is_empty() {
-        set_error(cpu, ERROR_PATH_NOT_FOUND);
-        return Some(None);
-    }
-    if has_bad_characters(cpu, &name) {
+    if name.is_empty() || has_bad_characters(cpu, &name) {
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(None);
     }
@@ -855,7 +864,7 @@ pub(super) fn path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
 }
 
 /// Whether a full path is a drive's root ("C:\").
-pub(super) fn is_root(full: &str) -> bool {
+pub(crate) fn is_root(full: &str) -> bool {
     full.len() <= 3
 }
 
@@ -1344,34 +1353,25 @@ pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
         .reduce(|a, b| a & b)
 }
 
-/// The path argument at `at` for MoveFileA, GetFileAttributesA and
-/// FindFirstChangeNotificationA, as `path_arg` gives it, but an empty name
-/// fails with ERROR_BAD_PATHNAME (fixtures/probe-msvcrt-wide-files,
-/// WMOVE.EXE, and tests/win32/data/win98-path-more.txt).
-pub(super) fn named_path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
-    if at != 0 && string_at(cpu, at)?.is_empty() {
-        set_error(cpu, ERROR_BAD_PATHNAME);
-        return Some(None);
-    }
-    path_arg(cpu, at)
-}
-
 /// MoveFileA(from, to): a file or directory renamed, or a file moved to
 /// another drive (copied, then deleted). The new name mustn't be there,
 /// and Windows 9x refuses to rename a file a program has open.
 pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(from) = named_path_arg(cpu, args[0])? else {
+    let Some(from) = path_arg(cpu, args[0])? else {
         return Some(FALSE);
     };
     // A name to move that isn't there comes before a bad new one, which it
-    // doesn't for CopyFileA (tests/win32/data/win98-path-more.txt).
+    // doesn't for CopyFileA. An empty new name comes between a missing
+    // folder and a missing file (tests/win32/data/win98-path-more.txt).
+    let empty = args[1] != 0 && string_at(cpu, args[1])?.is_empty();
     let gone = missing(cpu, &from);
+    let gone = gone.filter(|&code| !empty || code == ERROR_PATH_NOT_FOUND);
     if let Some(code) = gone.filter(|_| args[1] != 0) {
         note_move(cpu, &from, "", Err(code));
         set_error(cpu, code);
         return Some(FALSE);
     }
-    let Some(to) = named_path_arg(cpu, args[1])? else {
+    let Some(to) = path_arg(cpu, args[1])? else {
         return Some(FALSE);
     };
     let done = move_path(cpu, &from, &to);
@@ -1380,7 +1380,7 @@ pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The error of MoveFileA for a name to move that isn't there.
-fn missing(cpu: &mut Cpu, from: &str) -> Option<u32> {
+pub(super) fn missing(cpu: &mut Cpu, from: &str) -> Option<u32> {
     let full = full_path(cpu, from);
     let full = trim_slash(&full);
     if has_wildcards(full) {
@@ -1405,7 +1405,6 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if has_wildcards(to_full) {
         return Err(ERROR_FILE_NOT_FOUND);
     }
-    let disk = &mut cpu.bus.disk;
     // The same name in another case renames it (`rename_file`).
     let recased = from_full.eq_ignore_ascii_case(to_full);
     if from_full == to_full {
@@ -1475,7 +1474,7 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
 /// GetFileAttributesA(path): FILE_ATTRIBUTE_* as DOS's attributes have
 /// them, or INVALID_FILE_ATTRIBUTES.
 pub(super) fn get_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = named_path_arg(cpu, args[0])? else {
+    let Some(path) = path_arg(cpu, args[0])? else {
         return Some(INVALID_FILE_ATTRIBUTES);
     };
     match attributes(cpu, &path) {

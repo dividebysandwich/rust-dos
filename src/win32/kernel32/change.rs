@@ -20,8 +20,8 @@
 //! change at its next wait as it does on Windows.
 
 use super::path::{
-    ERROR_BAD_NETPATH, ERROR_BAD_PATHNAME, ERROR_FILE_NOT_FOUND, drive_of, named_path_arg,
-    names_wildcards,
+    ERROR_BAD_NETPATH, ERROR_BAD_PATHNAME, ERROR_FILE_NOT_FOUND, drive_of, names_wildcards,
+    path_arg,
 };
 use super::{ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE};
 use super::{INVALID_HANDLE_VALUE, find_entries, full_path, set_error};
@@ -148,7 +148,7 @@ const GONE: u64 = 0;
 /// (tests/win32/data/win98-path-more.txt).
 pub(super) fn find_first(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (subtree, filter) = (args[1] != 0, args[2]);
-    let Some(path) = named_path_arg(cpu, args[0])? else {
+    let Some(path) = path_arg(cpu, args[0])? else {
         return Some(INVALID_HANDLE_VALUE);
     };
     if filter == 0 || filter & !FILE_NOTIFY_VALID != 0 {
@@ -157,9 +157,10 @@ pub(super) fn find_first(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let dir = full_path(cpu, &path);
     if let Some(server) = dir.strip_prefix("\\\\") {
-        let error = match server {
-            "" => ERROR_BAD_PATHNAME,
-            _ => ERROR_BAD_NETPATH,
+        // Nothing or a server alone, without a share, is no path.
+        let error = match server.contains('\\') {
+            false => ERROR_BAD_PATHNAME,
+            true => ERROR_BAD_NETPATH,
         };
         set_error(cpu, error);
         return Some(INVALID_HANDLE_VALUE);

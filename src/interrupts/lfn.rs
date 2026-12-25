@@ -40,12 +40,17 @@ pub(super) fn call(cpu: &mut Cpu) {
     // The calls make and find names as Windows 9x's VFAT does for a
     // long-name call (`DiskController::long_name_call`).
     let was = cpu.bus.disk.set_long_name_call(true);
+    cpu.bus.disk.fold_dots(true);
     let al = cpu.get_al();
-    if let Some(code) = refused(cpu, al) {
-        fail(cpu, code);
-        cpu.bus.disk.set_long_name_call(was);
-        return;
+    match refused(cpu, al) {
+        Some(code) => fail(cpu, code),
+        None => run(cpu, al),
     }
+    cpu.bus.disk.fold_dots(false);
+    cpu.bus.disk.set_long_name_call(was);
+}
+
+fn run(cpu: &mut Cpu, al: u8) {
     match al {
         // Make, remove and change to a directory (DS:DX).
         0x39 | 0x3A => as_dos(cpu, al, 0),
@@ -66,13 +71,14 @@ pub(super) fn call(cpu: &mut Cpu) {
         0xA7 => time_conversion(cpu),
         _ => unsupported(cpu),
     }
-    cpu.bus.disk.set_long_name_call(was);
 }
 
 /// The error of the call AL=`al` for a name it was given that Windows 98
 /// SE looks no further into, as fixtures/probe-lfn-paths has it: no name, a
-/// wildcard or a bad character in one, more folders up than there are, or
-/// a drive that isn't there.
+/// wildcard or a bad character in one, more folders up than there are, a
+/// drive that isn't there, or a name on the network. A rename checks both
+/// names for these before it looks for the file. 71A9h is the server's
+/// open, taken as 716Ch: no probe ran it.
 fn refused(cpu: &mut Cpu, al: u8) -> Option<u32> {
     let (ds, es) = (cpu.ds(), cpu.es());
     let (dx, si, di) = (cpu.dx(), cpu.si(), cpu.di());
@@ -95,6 +101,14 @@ fn refused(cpu: &mut Cpu, al: u8) -> Option<u32> {
     if name.is_empty() {
         return Some(if matches!(al, 0x6C | 0xA9) { 2 } else { 3 });
     }
+    if name.starts_with("\\\\") || name.starts_with("//") {
+        return Some(match al {
+            0x3B => 3,
+            0x4E => 18,
+            0x60 => 53,
+            _ => 5,
+        });
+    }
     let of_name = |cpu: &Cpu, name: &str| {
         let error = path::first_refused(cpu, name, takes_wildcards)?;
         Some(match error {
@@ -110,25 +124,48 @@ fn refused(cpu: &mut Cpu, al: u8) -> Option<u32> {
         let wild = path::has_wildcards(&name);
         return Some(if wild { wild_folder } else { 3 });
     }
-    if al != 0x56 {
-        return None;
+    let full = path::full_path(cpu, &path::dos_path(&name));
+    let full = path::trim_slash(&full);
+    let disk = &cpu.bus.disk;
+    match al {
+        // The 8.3 functions that do these (`as_dos`) answer otherwise for
+        // a folder, the root, or a name that ends in dots.
+        0x39 if disk.exists(full) => return Some(5),
+        0x3A if path::is_root(full) => return Some(5),
+        0x41 if !search && disk.is_directory(full) => return Some(2),
+        0x6C | 0xA9 if disk.is_directory(full) => return Some(5),
+        // With no action for a file that isn't there (DX).
+        0x6C | 0xA9 if dx & 0xF0 == 0 && !disk.exists(full) => {
+            return Some(path::not_found(cpu, full)).filter(|&error| error == 3);
+        }
+        0x56 => {}
+        _ => return None,
     }
     let to = name_at(cpu, es, di);
     if to.is_empty() {
         return Some(3);
     }
-    // A name that isn't there comes before a bad new one.
-    let from = path::full_path(cpu, &path::dos_path(&name));
-    if !cpu.bus.disk.exists(path::trim_slash(&from)) {
-        return Some(path::not_found(cpu, &from));
+    if !on_a_drive(cpu, &to) {
+        return Some(5);
     }
-    of_name(cpu, &to).or_else(|| (!on_a_drive(cpu, &to)).then_some(5))
+    if let Some(code) = of_name(cpu, &to) {
+        return Some(code);
+    }
+    if !cpu.bus.disk.exists(full) {
+        return Some(path::not_found(cpu, full));
+    }
+    // A name that ends in dots is the folder they lead to.
+    let last = to.rsplit(['\\', '/']).next().unwrap_or_default();
+    let dots = last.bytes().all(|b| b == b'.');
+    let to = path::full_path(cpu, &path::dos_path(&to));
+    (dots && cpu.bus.disk.exists(path::trim_slash(&to))).then_some(5)
 }
 
 /// Whether the drive that `name` is on is there.
 fn on_a_drive(cpu: &Cpu, name: &str) -> bool {
     let full = path::full_path(cpu, &path::dos_path(name));
-    full.starts_with("\\\\") || cpu.bus.disk.is_mounted(path::drive_of(&full))
+    // A drive's letter can't be read off a name on the network.
+    !full.starts_with("\\\\") && cpu.bus.disk.is_mounted(path::drive_of(&full))
 }
 
 /// AX=7100h and CF set: a function that isn't there.
@@ -654,8 +691,10 @@ mod tests {
         cpu.set_ds(0x3000);
         cpu.set_es(0x3000);
         let mut wrong = Vec::new();
-        for paths in LOG.split("path ").skip(1) {
-            let mut lines = paths.lines().map(str::trim).filter(|line| *line != "done");
+        // The names on their own come first, then pairs and values.
+        let (names, others) = LOG.split_once("pair ").unwrap();
+        for paths in names.split("path ").skip(1) {
+            let mut lines = paths.lines().map(str::trim);
             let path = lines.next().unwrap_or_default();
             let expected: Vec<&str> = lines.collect();
             let got = answers(&mut cpu, path);
@@ -664,6 +703,29 @@ mod tests {
                 if got.trim() != expected {
                     wrong.push(format!("{path}: {got}, on Windows {expected}"));
                 }
+            }
+        }
+        for line in format!("pair {others}").lines() {
+            let got = if let Some(pair) = line.strip_prefix("pair ") {
+                let (names, _) = pair.rsplit_once(": ").unwrap();
+                let (from, to) = names.split_once(", ").unwrap();
+                let error = rename(&mut cpu, from, to);
+                let there = named(&mut cpu, 0x7143, F);
+                named(&mut cpu, 0x7141, N);
+                open(&mut cpu, F, 0x12);
+                format!("pair {from}, {to}: {error}, {F} {there}")
+            } else if let Some(values) = line.strip_prefix("values ") {
+                let (name, _) = values.rsplit_once(": ").unwrap();
+                let got = [1, 2, 4, 6].map(|bl| {
+                    put(&mut cpu, NAME, name);
+                    long(&mut cpu, 0x7143, [bl, 0x20, NAME, 0, 0]).to_string()
+                });
+                format!("values {name}: {}", got.join(" "))
+            } else {
+                continue;
+            };
+            if got != line {
+                wrong.push(format!("{got}, on Windows {line}"));
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));

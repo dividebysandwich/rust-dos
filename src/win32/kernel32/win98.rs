@@ -171,7 +171,7 @@ pub(super) fn get_long_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     if name.is_empty() {
-        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        set_error(cpu, super::path::ERROR_BAD_PATHNAME);
         return Some(0);
     }
     // There is no network: Windows 98 takes no UNC name here, not even

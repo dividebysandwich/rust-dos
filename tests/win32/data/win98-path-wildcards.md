@@ -72,7 +72,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 ```
 
 The one that ran has the SHA-256
-7f267355ece098648f4d8b777d32d8baa93e1bc0bde5d62d59ef007517ee3ed1.
+4794b2b28a04b51437e194834eb9dcd477c44f6d61edb60edafbdb0a49d6c639.
 
 - CopyFileA checks both names for a bad character first (161), then the
   file to copy, then the new name. MoveFileA checks the name to move
@@ -82,15 +82,23 @@ The one that ran has the SHA-256
   character in the path. The other calls give 161 then.
 - `...` goes no higher than the root. GetShortPathNameA and
   GetLongPathNameA take it and keep it in what they give.
-- An empty name gives 161, and SetCurrentDirectoryA gives 267 for a file.
+- An empty name gives 161 from every call. From MoveFileA it does as the
+  new name of a file that isn't there too, but 3 comes first if that file's
+  folder is missing.
+- SetCurrentDirectoryA gives 267 for a file. CreateProcessA gives 161 for
+  an empty folder to start in, and 267 for one that isn't there.
+- SearchPathA finds folders as well as files.
 - SearchPathA gives 3 for a relative name in a folder that isn't there and
   2 for one that isn't in its folder, as for full paths.
 - FindFirstChangeNotificationA gives 5 for a missing drive's root, 53 for a
-  network path and 161 for two backslashes alone.
+  network path, and 161 for two backslashes with nothing or only a server's
+  name after them.
 - OpenFile leaves its OFSTRUCT as it was when it fails, but for nErrCode,
   which gets the error.
-- LB_DIR with a mask that finds nothing succeeds and lists the drives,
-  whatever is wrong with the mask or its folder.
+- LB_DIR and CB_DIR with a mask that finds nothing, an empty one included,
+  list the drives if they were asked for, whatever is wrong with the mask or
+  its folder. Without DDL_DRIVES they give LB_ERR and CB_ERR.
 
 The same test replays the lines about one call and its paths. OpenFile's
-structure and the list boxes aren't in it.
+structure, the list boxes and the programs that CreateProcessA starts
+aren't in it. NULL for a new name isn't in the probe: it ended there.

@@ -1389,6 +1389,9 @@ pub struct DiskController {
     /// Whether the call running now is a long-name call
     /// (`long_name_call`).
     long_call: bool,
+    /// Whether it is one of INT 21h's, which take "..." for two folders up
+    /// (`fold_dots`).
+    folds_dots: bool,
     /// How CD drives mounted without `-pregap` read the first pregap
     /// (`cd_pregap`, `set_cd_pregap`).
     cd_pregap: crate::diskio::CdPregap,
@@ -1464,6 +1467,7 @@ impl DiskController {
             held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,
+            folds_dots: false,
             win32_open: false,
             cd_pregap: Default::default(),
         };
@@ -1502,6 +1506,12 @@ impl DiskController {
     /// back after it.
     pub fn set_long_name_call(&mut self, on: bool) -> bool {
         std::mem::replace(&mut self.long_call, on)
+    }
+
+    /// Whether names in "..." and longer ones go two folders up and more,
+    /// for INT 21h's long name calls. The command line's own calls don't.
+    pub(crate) fn fold_dots(&mut self, on: bool) {
+        self.folds_dots = on;
     }
 
     /// The name a new entry `name` gets on a host drive, for the call

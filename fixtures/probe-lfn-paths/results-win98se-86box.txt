@@ -415,4 +415,257 @@ path
   delete 1: 3, C:\WP\DIR\F.TXT -1
   rename 3, C:\WP\DIR\N 2
   rename to 3, C:\WP\DIR\F.TXT -1
+path WP\DIR\F.TXT
+  attributes -1
+  find -1 F.TXT
+  name 0: -1 C:\WP\DIR\F.TXT
+  name 1: -1 C:\WP\DIR\F.TXT
+  name 2: -1 C:\WP\DIR\F.TXT
+  open -1
+  create 80, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+  delete 0: -1, C:\WP\DIR\F.TXT 2
+  delete 1: -1, C:\WP\DIR\F.TXT 2
+  rename -1, C:\WP\DIR\N -1
+  rename to -1, C:\WP\DIR\F.TXT -1
+path C:WP\DIR\F.TXT
+  attributes -1
+  find -1 F.TXT
+  name 0: -1 C:\WP\DIR\F.TXT
+  name 1: -1 C:\WP\DIR\F.TXT
+  name 2: -1 C:\WP\DIR\F.TXT
+  open -1
+  create 80, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+  delete 0: -1, C:\WP\DIR\F.TXT 2
+  delete 1: -1, C:\WP\DIR\F.TXT 2
+  rename -1, C:\WP\DIR\N -1
+  rename to -1, C:\WP\DIR\F.TXT -1
+path C:/WP/DIR/F.TXT
+  attributes -1
+  find -1 F.TXT
+  name 0: -1 C:\WP\DIR\F.TXT
+  name 1: -1 C:\WP\DIR\F.TXT
+  name 2: -1 C:\WP\DIR\F.TXT
+  open -1
+  create 80, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+  delete 0: -1, C:\WP\DIR\F.TXT 2
+  delete 1: -1, C:\WP\DIR\F.TXT 2
+  rename -1, C:\WP\DIR\N -1
+  rename to -1, C:\WP\DIR\F.TXT -1
+path C:\WP\DI?\F.TXT
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
+path C:\WP\DIR\N?
+  attributes 2
+  find 2 
+  name 0: -1 C:\WP\DIR\N?
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
+path C:\WP\DIR\A<B\..\F.TXT
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
+path C:\WP\DIR\N>X
+  attributes 2
+  find 2 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
+path C:\..\WP\DIR\F.TXT
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
+path C:\WP\..\..\WP\DIR\F.TXT
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
+path ..\WP\DIR\F.TXT
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
+path WP\*.*\..\DIR\F.TXT
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
+path WP\DIR\N|X
+  attributes 2
+  find 2 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
+path \\SERVER\SHARE\F.TXT
+  attributes 5
+  find 18 
+  name 0: 53 
+  name 1: 53 
+  name 2: 53 
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+  delete 0: 5, C:\WP\DIR\F.TXT -1
+  delete 1: 5, C:\WP\DIR\F.TXT -1
+  rename 5, C:\WP\DIR\N 2
+  rename to 5, C:\WP\DIR\F.TXT -1
+path \\SERVER
+  attributes 5
+  find 18 
+  name 0: 53 
+  name 1: 53 
+  name 2: 53 
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+  delete 0: 5, C:\WP\DIR\F.TXT -1
+  delete 1: 5, C:\WP\DIR\F.TXT -1
+  rename 5, C:\WP\DIR\N 2
+  rename to 5, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\DIR\N*: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\DIR\A|B\..\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\DIR\*.*\..\N: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, Q:\N: 5, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\NONE\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, : 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\DIR\SUB\...: 5, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\DIR\SUB\...\DIR\N: -1, C:\WP\DIR\F.TXT 2
+pair C:\WP\DIR\F.TXT, C:\WP\DIR\SUB\..: 5, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\F.TXT, C:\WP\...\...\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\DIR\N*: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\DIR\A|B\..\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\DIR\*.*\..\N: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, Q:\N: 5, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\NONE\N: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, : 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\DIR\SUB\...: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\DIR\SUB\...\DIR\N: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\DIR\SUB\..: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\DIR\MISSING, C:\WP\...\...\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\DIR\N*: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\DIR\A|B\..\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\DIR\*.*\..\N: 2, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, Q:\N: 5, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\NONE\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, : 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\DIR\SUB\...: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\DIR\SUB\...\DIR\N: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\DIR\SUB\..: 3, C:\WP\DIR\F.TXT -1
+pair C:\WP\NONE\F.TXT, C:\WP\...\...\N: 3, C:\WP\DIR\F.TXT -1
+values C:\WP\DIR\F.TXT: -1 -1 -1 -1
+values C:\WP\NONE\F.TXT: 3 3 3 3
+values C:\WP\DIR\*.*\..\F.TXT: 2 2 2 2
+values C:\WP\DIR\N|X: 2 2 2 2
+values C:\WP\DIR\A|B\..\F.TXT: 3 3 3 3
+values C:\WP\DI*\F.TXT: 2 2 2 2
+values C:\WP\DI*: 2 2 2 2
+values C:\WP\DIR\F*: 2 2 2 2
+values Q:\F.TXT: 3 3 3 3
+values Q:\*.*: 2 2 2 2
+values : 3 3 3 3
+values C:\WP\DIR\SUB\...\DIR\F.TXT: -1 -1 -1 -1
+values C:\WP\...\...\WP: 3 3 3 3
 done

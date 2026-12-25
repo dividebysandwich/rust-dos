@@ -77,7 +77,7 @@ fn calls() -> Vec<Call> {
     for line in lines.filter(|line| line.starts_with("  ")) {
         // The first name in C:\ is another one on each machine. The list
         // boxes and OpenFile's structure aren't these calls'.
-        let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes "];
+        let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes ", "  start "];
         if other.iter().any(|other| line.contains(other)) {
             continue;
         }
