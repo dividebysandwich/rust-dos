@@ -406,7 +406,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
    keyboard. */
 
 .touch { display: grid; align-content: end; align-items: end; padding: 0; }
-@media (min-width: 561px) {
+/* Wider than style.css's row of them. With min-width: 561px, a window of
+   560.5 pixels, which the browser's zoom can give, would have neither. */
+@media not all and (max-width: 560px) {
   .touch { grid-template: "middle . ." auto "dpad . buttons" auto / auto 1fr auto; gap: 8px 1ch; }
 }
 /* The stage's padding keeps them clear of a notch and of the home bar. In

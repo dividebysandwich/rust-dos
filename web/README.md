@@ -781,10 +781,11 @@ closed, so *Save and restart* keeps it. To go back to the default, pick it
 there.
 
 On a phone, on a tablet up to 1100 pixels wide, and in a window up to 560
-pixels wide, the bar has *Touch*, *Keyboard* and a menu with the other
-commands (*≡ Menu*). The `tv` look has the menu in any window up to 1160
-pixels wide or 480 high. On a phone on its side the on-screen keyboard
-takes the place of the touch controls while it shows.
+pixels wide, or 480 high and wider than it is high, the bar has *Touch*,
+*Keyboard* and a menu with the other commands (*≡ Menu*). The `tv` look has
+the menu in any window up to 1160 pixels wide or 480 high. On a phone on
+its side the on-screen keyboard takes the place of the touch controls while
+it shows.
 
 `theme-tv.css` and the font it uses, in `fonts/`, are downloaded only when
 the theme is shown. The font is rust-dos's own VGA font, made by

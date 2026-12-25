@@ -69,6 +69,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.danger, #ask-ok.loses { background: var(--panel-raised); border-color: var(--danger); color: var(--danger); font-weight: 400; }
 #sound[aria-pressed="false"] { color: var(--muted); }
 #record[aria-pressed="true"] { color: var(--danger); border-color: var(--danger); }
+/* The word that opens the menu shows it where Record is in there. */
+.bar:has(#record[aria-pressed="true"]) #open-menu { color: var(--danger); border-color: var(--danger); }
 
 select {
   background: var(--panel-raised);
@@ -156,6 +158,8 @@ body.embed #stage { padding: 0; background: #000; }
   pointer-events: none;
   z-index: 1;
 }
+/* No status line is below it there, but a phone's home bar can be. */
+#stage:fullscreen .touch, body.embed .touch { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
 .touch > * { pointer-events: auto; }
 .dpad {
   position: relative;
@@ -316,7 +320,7 @@ body.embed #stage { padding: 0; background: #000; }
 
 #toasts {
   position: fixed;
-  right: var(--gutter);
+  right: max(var(--gutter), env(safe-area-inset-right, 0px));
   bottom: calc(44px + env(safe-area-inset-bottom, 0px));
   display: grid;
   gap: 8px;
@@ -448,20 +452,27 @@ textarea {
 .warnings:empty { display: none; }
 #ask-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
 #ask-list:empty { display: none; }
+/* The focus starts on Cancel, which stays in view. With scroll padding for
+   the buttons, the dialog would open scrolled, its question under the
+   title. */
+#ask .dialog-body { scroll-padding-bottom: 0; }
 
 /* The bar's menu, under the word that opens it, where a narrow bar or a
    theme has one. */
 
 #menu {
+  /* How high the bar's buttons are: for a mouse, in a low window, as high
+     as their text. */
+  --opener: max(var(--target), 33px);
   width: max-content;
   min-width: 200px;
   max-width: none;
-  max-height: calc(100% - var(--target) - 26px - env(safe-area-inset-top, 0px));
-  margin: calc(var(--target) + 13px + env(safe-area-inset-top, 0px)) auto auto calc(8px + env(safe-area-inset-left, 0px));
+  max-height: calc(100% - var(--opener) - 26px - env(safe-area-inset-top, 0px));
+  margin: calc(var(--opener) + 13px + env(safe-area-inset-top, 0px)) auto auto calc(8px + env(safe-area-inset-left, 0px));
   overflow: auto;
 }
 #menu[open] { display: block; }
-#menu button { display: block; width: 100%; padding: 0 16px; background: none; border: 0; border-radius: 0; text-align: left; }
+#menu button { display: block; width: 100%; padding: 5px 16px; background: none; border: 0; border-radius: 0; text-align: left; }
 #menu button:focus-visible { outline-offset: -2px; }
 #menu hr { height: 1px; margin: 0; border: 0; background: var(--rule); }
 
@@ -494,9 +505,12 @@ textarea {
 @media (pointer: coarse), (max-width: 560px) {
   .chip { padding: 0 9px; }
   .overlay p { overflow-wrap: anywhere; }
-  .status { padding-top: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .status { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   /* A check box's label is clicked with it. */
   label:has(input) { display: flex; align-items: center; gap: 8px; min-height: var(--target); }
+  /* A long image name wraps, so that Eject isn't scrolled out of view. */
+  .drive-table td:nth-child(3) { overflow-wrap: anywhere; }
+  .drive-table td:nth-child(4) { white-space: nowrap; }
   /* Esc and Keys are above the D-pad, beside the picture and not over it. */
   .touch { display: grid; grid-template: "middle . ." auto "dpad . buttons" auto / auto 1fr auto; align-content: end; align-items: end; gap: 8px; }
   .pad-middle { grid-area: middle; margin: 0; pointer-events: none; }
@@ -510,6 +524,11 @@ textarea {
 @media (orientation: portrait) {
   .touch:not(:has(~ .osk:not([hidden]))) { grid-row: 2; }
 }
+/* A low window, such as a part of a split screen, has no room there: the
+   picture would be as small as a stamp. They are over it again. */
+@media (orientation: portrait) and (max-height: 480px) {
+  .touch:not(:has(~ .osk:not([hidden]))) { grid-row: 1; }
+}
 /* The messages are at the top there, away from them. */
 @media (orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 560px) {
   #toasts { top: calc(var(--target) + 17px + env(safe-area-inset-top, 0px)); bottom: auto; align-content: start; }
@@ -521,7 +540,9 @@ textarea {
    picture alone. */
 @media (max-height: 480px) and (orientation: landscape) {
   body:not(.embed) { grid-template: auto minmax(0, 1fr) / minmax(max-content, 1fr) minmax(0, max-content); }
-  body:not(.embed) > #stage { grid-area: 2 / 1 / auto / span 2; }
+  /* As wide as both columns, but without a say in how wide they are: a wide
+     picture would take the status line's room and give it to the bar. */
+  body:not(.embed) > #stage { grid-area: 2 / 1 / auto / span 2; width: 0; min-width: 100%; }
   .bar { padding-right: 0; padding-left: max(var(--gutter), env(safe-area-inset-left, 0px)); }
   .status { grid-area: 1 / 2; padding-right: max(var(--gutter), env(safe-area-inset-right, 0px)); padding-top: env(safe-area-inset-top, 0px); padding-bottom: 0; border: solid var(--rule); border-width: 0 0 1px; }
   #stage { padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
@@ -542,6 +563,8 @@ textarea {
   .dialog-actions { display: grid; }
   .dialog-actions .spacer { height: 0; }
   .dialog-actions .spacer:last-child { display: none; }
+  /* What is typed there isn't under its three buttons, in either look. */
+  #config-file .dialog-body { scroll-padding-bottom: calc(3 * var(--target) + 84px); }
 
   /* A check box and its label have a line of their own. Under them the
      buttons share a line where they fit, and are in a column if not. */
@@ -555,7 +578,6 @@ textarea {
   .drive-table tr { display: grid; grid-template-columns: 5ch minmax(0, 1fr) minmax(0, 1fr) 7ch; gap: 0 1ch; }
   .drive-table tbody tr { padding: 8px 0; border-top: 1px solid var(--rule); }
   .drive-table th, .drive-table td { padding: 0; border: 0; }
-  .drive-table td:nth-child(3) { overflow-wrap: anywhere; }
   .drive-table th:last-child, .drive-table td.actions-cell { grid-column: 1 / -1; text-align: left; }
   .drive-table td.actions-cell:not(:empty) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 8px; }
   .drive-table td.actions-cell button + button { margin: 0; }
@@ -568,9 +590,21 @@ textarea {
   .pad-button { width: 60px; height: 60px; }
 }
 
+/* A window that is low too, such as a page embedded in a phone's: a title
+   and the config file's three buttons would leave no room for the rest if
+   they stayed in place, so they scroll with it. */
+@media (max-width: 560px) and (max-height: 480px) {
+  .dialog-body h2, #config-file .dialog-actions { position: static; }
+  .dialog-body { scroll-padding-top: 8px; }
+  #config-file .dialog-body { scroll-padding-bottom: 8px; }
+}
+
 /* The narrowest phones: Esc and Keys above the rest, and a smaller
    keyboard. */
 @media (max-width: 380px) {
+  /* Smaller where a page embedded there is too low for Esc and Keys above
+     it. */
+  .dpad { width: min(150px, 100vh - 66px); height: min(150px, 100vh - 66px); }
   .bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
   .status { gap: 8px; padding-left: 8px; padding-right: 8px; }
   .bar button { padding: 5px 8px; }

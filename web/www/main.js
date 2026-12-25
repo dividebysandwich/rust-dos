@@ -588,7 +588,7 @@ function layout() {
   const stage = $('stage');
   const style = getComputedStyle(stage);
   // The on-screen keyboard takes the bottom of the stage, and so do the
-  // touch controls where a theme has them below the picture, not over it.
+  // touch controls where they are below the picture, not over it.
   const below = [$('osk'), $('touch')]
     .filter((part) => !part.hidden && getComputedStyle(part).gridRowStart !== '1')
     .reduce((height, part) => height + part.offsetHeight + parseFloat(style.rowGap || '0'), 0);
