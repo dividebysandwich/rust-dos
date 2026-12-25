@@ -663,8 +663,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     // on to the command it runs).
     let outer_input = cpu.stdin_redirect.clone();
     if let Some(path) = &redirect.input {
-        cpu.stdin_redirect =
-            by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
+        cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
     }
     // What the command mounts, and what lies beside that, is opened for the
     // player or for what the machine was given (beside.rs).
@@ -686,7 +685,9 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(captured) = cpu.stdout_capture.take()
         && builtin
     {
-        by_names_of(cpu, &redirect, |cpu| write_redirected(cpu, &redirect, &captured));
+        by_names_of(cpu, &redirect, |cpu| {
+            write_redirected(cpu, &redirect, &captured)
+        });
     }
     if builtin {
         // Built-in command executed. The shell continues.
@@ -705,7 +706,9 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     // `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
     // whether POWER.EXE was there or not.
     if let Some((path, append)) = &redirect.output {
-        by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append));
+        by_names_of(cpu, &redirect, |cpu| {
+            create_output(&mut cpu.bus, path, *append)
+        });
     }
     match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
@@ -766,13 +769,16 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
 
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
 /// (or TMP) names, else at the root of the current drive, else of C:.
-/// None if they can't be made.
+/// None if they can't be made. The directory is in 8.3 names, since a
+/// redirection's name ends at a '/' or a blank (`split_redirections`) and
+/// `SET TEMP=C:/My Temp` has both.
 fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     let current = crate::disk::drive_letter(cpu.bus.disk.get_current_drive());
     let directories = [cpu.get_env("TEMP"), cpu.get_env("TMP")]
         .into_iter()
         .flatten()
         .filter(|dir| cpu.bus.disk.is_directory(dir))
+        .map(|dir| crate::win32::kernel32::path::short_path(cpu, dir))
         .map(|dir| dir.trim_end_matches('\\').to_string())
         .chain([format!("{}:", current), "C:".to_string()]);
     for directory in directories.collect::<Vec<_>>() {
@@ -800,11 +806,7 @@ fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
 
 /// Run `call`, which opens or makes the files of `redirect`, as a long-name
 /// call if their names are in quotes.
-fn by_names_of<R>(
-    cpu: &mut Cpu,
-    redirect: &Redirections,
-    call: impl FnOnce(&mut Cpu) -> R,
-) -> R {
+fn by_names_of<R>(cpu: &mut Cpu, redirect: &Redirections, call: impl FnOnce(&mut Cpu) -> R) -> R {
     let was = cpu.bus.disk.set_long_name_call(redirect.quoted);
     let result = call(cpu);
     cpu.bus.disk.set_long_name_call(was);

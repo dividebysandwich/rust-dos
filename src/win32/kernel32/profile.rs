@@ -797,8 +797,7 @@ fn store(
             Some(text)
         }
         Err(e) if u32::from(e) == ERROR_FILE_NOT_FOUND => None,
-        // The whole-file writer makes missing directories on FAT images,
-        // but profile writes require the parent to exist.
+        // A profile's folder has to be there: none is made.
         Err(e) if u32::from(e) == ERROR_PATH_NOT_FOUND => {
             set_error(cpu, ERROR_PATH_NOT_FOUND);
             return Some(FALSE);

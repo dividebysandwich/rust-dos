@@ -42,7 +42,9 @@ enum Argument {
 /// equals signs stand between them, a '/' starts a switch right after a
 /// name too, and with `joins`, for COPY, so does a '+'. In double quotes
 /// all of these are part of the name. A name can be quoted in part, and
-/// `""` is no name.
+/// `""` is no name. The blanks are a space and a tab alone: `line` has a
+/// char for each byte (`dosstr`), and à and á, 85h and A0h in code page
+/// 437, are chars that Unicode counts as blanks.
 fn arguments(line: &str, joins: bool) -> Vec<Argument> {
     let mut found = Vec::new();
     let mut quoted = false;
@@ -52,7 +54,7 @@ fn arguments(line: &str, joins: bool) -> Vec<Argument> {
             found.push(Argument::Name(std::mem::take(name)));
         }
     };
-    let ends = |c: char| c.is_whitespace() || matches!(c, ',' | ';' | '=');
+    let ends = |c: char| matches!(c, ' ' | '\t' | ',' | ';' | '=');
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -61,8 +63,7 @@ fn arguments(line: &str, joins: bool) -> Vec<Argument> {
             '/' => {
                 end_name(&mut name, &mut found);
                 let mut switch = String::new();
-                while let Some(c) =
-                    chars.next_if(|&c| !ends(c) && c != '/' && !(joins && c == '+'))
+                while let Some(c) = chars.next_if(|&c| !ends(c) && c != '/' && !(joins && c == '+'))
                 {
                     switch.push(c);
                 }
@@ -119,7 +120,8 @@ fn run_line(cpu: &mut Cpu, line: &str, run: impl FnOnce(&mut Cpu, &str) -> Resul
 
 /// A file or directory that a command found.
 struct Found {
-    /// Its full DOS path.
+    /// Its full DOS path, by which the call that found it reaches it: in
+    /// 8.3 names alone, unless that is a long-name call.
     path: String,
     /// The name it is shown by and copied under: its long name in a
     /// long-name call.
@@ -167,8 +169,13 @@ fn find_files(cpu: &mut Cpu, spec: &str, directories: bool) -> Result<Vec<Found>
         Some(dir) => crate::win32::kernel32::path::find_entries(cpu, dir, pattern),
         None => Err(0x03),
     };
+    // The caller's DOS calls don't find a folder by its long name on a
+    // disk image.
+    let dir = match dir {
+        Some(dir) if !long => crate::win32::kernel32::path::short_path(cpu, &dir),
+        dir => dir.unwrap_or_default(),
+    };
     cpu.bus.disk.set_long_name_call(was);
-    let dir = dir.unwrap_or_default();
     Ok(entries
         .map_err(|e| e as u8)?
         .into_iter()
@@ -187,6 +194,10 @@ fn find_files(cpu: &mut Cpu, spec: &str, directories: bool) -> Result<Vec<Found>
         .collect())
 }
 
+/// What a folder's part of a path ends in. A '/' is in a name only when it
+/// was in quotes (`arguments`), and DOS's calls take it for a '\'.
+const SEPARATORS: [char; 3] = ['\\', '/', ':'];
+
 fn has_wildcards(spec: &str) -> bool {
     spec.contains(['*', '?'])
 }
@@ -194,7 +205,7 @@ fn has_wildcards(spec: &str) -> bool {
 /// A path as a search spec for the files in it: a directory (or a drive,
 /// "D:") stands for everything in it.
 fn files_spec(cpu: &Cpu, spec: &str) -> String {
-    if spec.ends_with(['\\', ':']) {
+    if spec.ends_with(SEPARATORS) {
         format!("{}*.*", spec)
     } else if !has_wildcards(spec) && cpu.bus.disk.is_directory(spec) {
         format!("{}\\*.*", spec)
@@ -206,13 +217,13 @@ fn files_spec(cpu: &Cpu, spec: &str) -> String {
 /// Whether a path names a directory to put files in: one that exists, a
 /// path ending in a backslash, or a drive.
 fn is_directory_target(cpu: &Cpu, path: &str) -> bool {
-    path.ends_with(['\\', ':']) || (!has_wildcards(path) && cpu.bus.disk.is_directory(path))
+    path.ends_with(SEPARATORS) || (!has_wildcards(path) && cpu.bus.disk.is_directory(path))
 }
 
 /// The directory part of a path, with its separator: "C:\GAMES\" of
 /// "C:\GAMES\*.TXT", "A:" of "A:*.*", nothing of "*.TXT".
 fn directory_part(path: &str) -> &str {
-    path.rfind(['\\', ':']).map_or("", |i| &path[..=i])
+    path.rfind(SEPARATORS).map_or("", |i| &path[..=i])
 }
 
 /// The name REN and COPY give `name` after `template`, which may have
@@ -337,7 +348,7 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         return Err("Copying from a device isn't supported".to_string());
     }
     // Everything each source stands for. Of sources to join, one that
-    // isn't there is passed over.
+    // isn't there is passed over while another is.
     let mut found: Vec<(String, Found)> = Vec::new();
     let mut wildcards = false;
     for source in &copy.sources {
@@ -346,9 +357,10 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         let folder = directory_part(&spec);
         let files = find_files(cpu, &spec, false).unwrap_or_default();
         found.extend(files.into_iter().map(|f| (format!("{}{}", folder, f.name), f)));
-        if found.is_empty() && copy.sources.len() == 1 {
-            print_string(cpu, &format!("File not found - {}\r\n", spec));
-        }
+    }
+    if found.is_empty() {
+        let spec = files_spec(cpu, &copy.sources[0]);
+        print_string(cpu, &format!("File not found - {}\r\n", spec));
     }
     let destination = copy
         .destination
@@ -376,7 +388,11 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
 /// or to the destination.
 fn target_of(destination: &str, into_directory: bool, name: &str) -> String {
     if into_directory {
-        let dir = if destination.ends_with(['\\', ':']) { destination.to_string() } else { format!("{}\\", destination) };
+        let dir = if destination.ends_with(SEPARATORS) {
+            destination.to_string()
+        } else {
+            format!("{}\\", destination)
+        };
         format!("{}{}", dir, name)
     } else if has_wildcards(destination) {
         let leaf = &destination[directory_part(destination).len()..];
@@ -458,11 +474,9 @@ fn same_file(cpu: &Cpu, a: &str, b: &str) -> bool {
 }
 
 /// Write a copy to `target`, or print it for CON; a file isn't copied onto
-/// itself. Whether it was written.
+/// itself. Whether it was written. With `ascii` a file gets an end of file
+/// mark. A device gets none: the screen would show it as an arrow.
 fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, ascii: bool, stamp: Option<(u16, u16)>) -> bool {
-    if ascii {
-        data.push(0x1A);
-    }
     match crate::disk::char_device(target) {
         Some(crate::disk::CharDevice::Con) => {
             crate::video::print_console(cpu, &data);
@@ -475,15 +489,16 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
                 }
             }
             if device == crate::disk::CharDevice::Prn {
-                // No end-of-file mark on the paper.
-                let text = if ascii { &data[..data.len() - 1] } else { &data[..] };
-                for &byte in text {
+                for &byte in &data {
                     cpu.bus.printer_put(byte);
                 }
             }
             return true;
         }
         None => {}
+    }
+    if ascii {
+        data.push(0x1A);
     }
     if !source.is_empty() && same_file(cpu, source, target) {
         print_string(cpu, "File cannot be copied onto itself\r\n");
@@ -555,7 +570,7 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let [from, to, ..] = &names[..] else {
         return Err("Required parameter missing".to_string());
     };
-    if to.contains(['\\', ':']) {
+    if to.contains(SEPARATORS) {
         return Err(format!("Invalid parameter - {}", to));
     }
     let directories = cpu.bus.disk.in_long_name_call() || !has_wildcards(from);
@@ -607,7 +622,7 @@ fn type_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let Some(file) = file else {
         let error = if has_wildcards(name) {
             0x02
-        } else if name.ends_with('\\') {
+        } else if name.ends_with(['\\', '/']) {
             0x03
         } else if cpu.bus.disk.is_directory(name) {
             0x05
@@ -717,5 +732,12 @@ mod tests {
         assert_eq!(parsed.destination.as_deref(), Some(r"D/E\F.TXT"));
         assert!(parse_copy("A B C").is_err());
         assert!(parse_copy("").is_err());
+    }
+
+    #[test]
+    fn a_letter_beyond_ascii_is_part_of_a_name() {
+        // à and á in code page 437, blanks to `char::is_whitespace`.
+        let found = names("VOIL\u{85}.TXT M\u{A0}S.TXT", &[]).unwrap();
+        assert_eq!(found, ["VOIL\u{85}.TXT", "M\u{A0}S.TXT"]);
     }
 }

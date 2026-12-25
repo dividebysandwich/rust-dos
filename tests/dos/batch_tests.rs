@@ -1256,6 +1256,24 @@ fn pipes_hand_output_to_the_next_command_through_files() {
     assert!(pipe_files(&dir).is_empty(), "the pipes' files are deleted: {:?}", pipe_files(&dir));
 }
 
+/// A pipe's files go to the folder TEMP names, also where a redirection's
+/// name would end in the middle of it: at a '/' or a blank.
+#[test]
+fn a_pipe_takes_a_temp_with_a_slash_and_a_blank() {
+    let dir = scratch("pipe_temp", &[("IN.TXT", b"from a file")]);
+    fs::create_dir(dir.join("My Temp")).unwrap();
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines([
+        "@SET TEMP=C:/My Temp",
+        "@TYPE IN.TXT | FIND \"from\" > OUT.TXT",
+        "@ECHO done",
+    ]);
+    run_batch_files(&mut cpu);
+    let out = fs::read(dir.join("OUT.TXT")).unwrap();
+    assert!(out.starts_with(b"from a file"), "{}", screen(&cpu));
+    assert!(pipe_files(&dir.join("My Temp")).is_empty());
+}
+
 #[test]
 fn find_sets_the_errorlevel_and_input_answers_choice() {
     let dir = scratch("find_errorlevel", &[("A.TXT", b"one\r\ntwo\r\n")]);

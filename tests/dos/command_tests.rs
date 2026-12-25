@@ -922,6 +922,16 @@ fn copy_copies_files_to_names_and_directories() {
     assert_eq!(run(&mut cpu, "COPY NONE.TXT X.TXT"), "File not found - NONE.TXT\n        0 file(s) copied");
     assert!(!base.join("c/X.TXT").try_exists().unwrap());
     assert_eq!(run(&mut cpu, "COPY A.TXT CON"), "alpha        1 file(s) copied");
+    // Joined files get no end of file mark on the screen, an arrow there.
+    assert_eq!(
+        run(&mut cpu, "COPY A.TXT+B.TXT CON"),
+        "A.TXT\nB.TXT\nalphabeta        1 file(s) copied"
+    );
+    // With none of the files to join there, COPY says so.
+    assert_eq!(
+        run(&mut cpu, "COPY NONE.TXT+NIL.TXT X.TXT"),
+        "File not found - NONE.TXT\n        0 file(s) copied"
+    );
 }
 
 #[test]
@@ -1020,6 +1030,7 @@ fn del_takes_a_quoted_path() {
     fs::write(base.join("c/WINDOWS/TEMP/EBU70BB.EXE"), "x").unwrap();
     fs::write(base.join("c/Program Files/Old File.txt"), "x").unwrap();
     fs::write(base.join("c/Program Files/Two Words.txt"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Slash one.txt"), "x").unwrap();
     fs::write(base.join("c/KEEP.TXT"), "x").unwrap();
     let mut cpu = Cpu::new(base.join("c"));
 
@@ -1031,6 +1042,13 @@ fn del_takes_a_quoted_path() {
     // /P is taken before the quoted name and after it.
     assert_eq!(run(&mut cpu, r#"DEL /P "\Program Files\Two Words.txt" /P"#), "");
     assert!(!base.join("c/Program Files/Two Words.txt").exists());
+    // A '/' in quotes stands for a '\', in REN's new name too.
+    assert_eq!(run(&mut cpu, r#"DEL "C:/Program Files/Slash one.txt""#), "");
+    assert!(!base.join("c/Program Files/Slash one.txt").exists());
+    assert_eq!(
+        run(&mut cpu, r#"REN "KEEP.TXT" "WINDOWS/KEEP.TXT""#),
+        "Invalid parameter - WINDOWS/KEEP.TXT"
+    );
     assert!(base.join("c/KEEP.TXT").exists());
 }
 
