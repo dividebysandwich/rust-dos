@@ -66,8 +66,11 @@ What it draws:
 - SetType takes any value. A type that doesn't exist (5, 6, 100 and
   ffffffff in the log) gives the diffuse light and the highlight of a
   point light.
-- Render state 29 is 1 after a Render with a material, and still after the
-  next one without. Some more Renders later it is 0.
+- Render state 29 is 1 after a Render with a material, also of a group with
+  the light off. When it goes back to 0 isn't clear: it stays 1 when only the
+  material goes or nothing is shown, and is 0 after the first Render of a
+  group that lost its material and its light together (`again.c` in
+  `fixtures/probe-d3drm-builder`, "state 29").
 
 Lists, buffers and the device:
 
@@ -111,10 +114,12 @@ as seen from there or from the frame's place (rust-dos takes the frame's
 place), an emissive color under a texture (it is multiplied), ambient light
 beside others (each part counts on its own), SetAmbient with black (it
 counts), when exactly render state 29 goes back to 0 (after one Render
-without a material), which of two faces has the side they share (the one to
-the right or below), the order of more than eight entries of one depth, what
-GetPick gives once a mesh of the array is gone, and what the Release of an
-array gives when a destroy callback kept one of its viewports (0).
+without a material; it changes the picture only for a group that was lit
+before and has its light off), which of two faces has the side they share
+(the one to the right or below), the order of more than eight entries of one
+depth, what GetPick gives once a mesh of the array is gone, and what the
+Release of an array gives when a destroy callback kept one of its viewports
+(0).
 
 A group with the light off has its vertices' own colors in
 `cases-win98se.txt` (001f). There it had the light off when it was first

@@ -203,15 +203,16 @@ impl Builder {
     /// light the normals are zeros.
     fn groups(&self) -> Vec<Group> {
         type Seen = HashMap<visual::Vertex, u32>;
-        let mut groups: Vec<(u32, Group, Seen, HashSet<u32>)> = Vec::new();
+        let mut groups: Vec<(Group, Seen, HashSet<u32>)> = Vec::new();
+        // The place there of each look's group, once a face has the look.
+        let mut places: Vec<Option<usize>> = vec![None; self.looks.len()];
         let lit = self.quality & LIT != 0;
         let smooth = lit && self.quality & SHADE != 0;
         for face in &self.faces {
             if face.corners.len() < 3 {
                 continue;
             }
-            let i = groups.iter().position(|(look, ..)| *look == face.look);
-            let i = i.unwrap_or_else(|| {
+            let i = *places[face.look as usize].get_or_insert_with(|| {
                 let look = &self.looks[face.look as usize];
                 let group = Group {
                     per_face: face.corners.len() as u32,
@@ -222,10 +223,10 @@ impl Builder {
                     material: Since(look.material),
                     ..Group::default()
                 };
-                groups.push((face.look, group, Seen::new(), HashSet::new()));
+                groups.push((group, Seen::new(), HashSet::new()));
                 groups.len() - 1
             });
-            let (_, group, seen, first) = &mut groups[i];
+            let (group, seen, first) = &mut groups[i];
             if group.per_face != face.corners.len() as u32 {
                 group.per_face = 0;
             }
@@ -259,18 +260,14 @@ impl Builder {
             }
         }
         // Faces with as many corners each go without their counts.
-        for (_, group, ..) in &mut groups {
+        for (group, ..) in &mut groups {
             if group.per_face != 0 {
                 let each = group.per_face as usize + 1;
                 let faces = group.data.chunks_exact(each);
                 group.data = faces.flat_map(|f| &f[1..]).copied().collect();
             }
         }
-        groups
-            .into_iter()
-            .rev()
-            .map(|(_, group, ..)| group)
-            .collect()
+        groups.into_iter().rev().map(|(group, ..)| group).collect()
     }
 
     /// Flat shading takes the light at a face's first vertex, and that has
@@ -350,6 +347,10 @@ fn get(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&Builder) -> u32) -> Option<u
 const SOURCES: u32 = 0xf;
 const WHICH: u32 = 0x70;
 
+/// What the program's function for textures is given on the stack: the
+/// pointer that it writes to, and the name, which ends in a 0.
+const SCRATCH: u32 = 4 + d3dxof::mesh::LONGEST_NAME as u32 + 1;
+
 /// Load(source, name, options, callback, argument): the points, faces and
 /// materials of an X file's mesh, behind what the builder has. The
 /// program's function gives a texture for each file that the materials
@@ -377,56 +378,53 @@ pub(super) fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Err(d3dxof::FILE_NOT_FOUND) => return Some(FILE_NOT_FOUND),
         Err(_) => return Some(BAD_FILE),
     };
-    let meshes = match d3dxof::mesh::meshes(&bytes) {
-        Ok(meshes) => meshes,
+    let mut part = match d3dxof::mesh::first_mesh(&bytes) {
+        Ok(Some(mesh)) => read(mesh),
+        Ok(None) => return Some(super::NOT_FOUND),
         Err(_) => return Some(BAD_FILE),
     };
-    let Some(mesh) = meshes.into_iter().next() else {
-        return Some(super::NOT_FOUND);
-    };
-    let (mut builder, materials) = read(mesh);
-    if !visual::room(cpu, builder.words()) {
+    if !visual::room(cpu, part.builder.words()) {
         return Some(E_OUTOFMEMORY);
     }
-    // Nothing changes before each page that the call touches is there.
+    let asks = callback != 0 && !part.builder.files.is_empty();
+    // Nothing changes before each page that the call touches is there, the
+    // task's stack too: a call that ran again would load the mesh twice.
     visual::reach(cpu, base);
+    if asks {
+        task::reach(cpu, SCRATCH, 3);
+    }
     if cpu.bus.guest_faulted() {
         return None;
     }
     let Some(root) = visual::root_of(cpu, base) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    for (look, material) in materials.into_iter().enumerate() {
+    for (look, material) in std::mem::take(&mut part.materials).into_iter().enumerate() {
         let Some(at) = visual::new_material(cpu, root) else {
-            for held in builder.held() {
+            for held in part.builder.held() {
                 visual::drop_ref(cpu, held);
             }
             return visual::settle(cpu, E_OUTOFMEMORY);
         };
         scene::state(cpu, |s| s.materials.insert(at, material));
-        builder.looks[look].material = at;
+        part.builder.looks[look].material = at;
     }
-    let longest = builder.files.iter().map(|(_, name)| name.len()).max();
     if callback == 0 {
         // Windows would read them itself, which LoadTexture has to be
         // there for.
-        for (_, name) in std::mem::take(&mut builder.files) {
+        for (_, name) in std::mem::take(&mut part.builder.files) {
             cpu.bus.log_string(&format!(
                 "[D3DRM] {} isn't loaded: the program gave no function for its mesh's textures",
                 crate::dosstr::from_bytes(&name)
             ));
         }
     }
-    change(cpu, base, |b| b.join(builder));
-    match longest {
-        // The scratch space has the pointer that the function writes to,
-        // and the name.
-        Some(longest) if callback != 0 => {
-            let vars = vec![base, callback, context];
-            task::start(cpu, task::RETAINED_TEXTURES, vars, longest as u32 + 5)
-        }
-        _ => visual::settle(cpu, 0),
+    change(cpu, base, |b| b.join(part));
+    if !asks {
+        return visual::settle(cpu, 0);
     }
+    let vars = vec![base, callback, context];
+    task::start(cpu, task::RETAINED_TEXTURES, vars, SCRATCH)
 }
 
 /// The task: it asks the program for one texture after another. One that
@@ -436,19 +434,26 @@ pub(in crate::win32) fn textures(cpu: &mut Cpu, task: &mut Task, answer: u32) ->
     let (base, out) = (task.var(0), task.scratch);
     let next = |cpu: &mut Cpu| scene::state(cpu, |s| s.builders.get(&base)?.files.first().cloned());
     if task.step == 1 {
-        // The builder takes the reference that the function gives.
+        // The builder takes the reference that the function gives. What a
+        // failure leaves there doesn't count, wherever it points, and a
+        // pointer that can't be read is no texture.
         let given = cpu.bus.guest_read_32(out);
-        let texture = visual::texture(cpu, given).filter(|_| answer as i32 >= 0);
-        let look = scene::state(cpu, |s| {
+        let texture = match answer as i32 {
+            0.. => visual::texture(cpu, given),
+            _ => None,
+        };
+        cpu.bus.take_access_violation();
+        let new = texture.unwrap_or(0);
+        let before = scene::state(cpu, |s| {
             let builder = s.builders.get_mut(&base)?;
             builder.stale = true;
             let (look, _) = (!builder.files.is_empty()).then(|| builder.files.remove(0))?;
-            builder.looks.get_mut(look as usize)?.texture = texture.unwrap_or(0);
-            Some(look)
+            let look = builder.looks.get_mut(look as usize)?;
+            Some(std::mem::replace(&mut look.texture, new))
         });
-        if let (None, Some(texture)) = (look, texture) {
-            visual::drop_ref(cpu, texture);
-        }
+        // The function can have given the builder a texture itself, which
+        // this one replaces, or have taken away what this one is for.
+        visual::drop_ref(cpu, before.unwrap_or(new));
     }
     let Some((_, name)) = next(cpu) else {
         task.kind = task::RETAINED_DESTROY;
@@ -463,39 +468,36 @@ pub(in crate::win32) fn textures(cpu: &mut Cpu, task: &mut Task, answer: u32) ->
     Next::call(task.var(1), &[out + 4, task.var(2), out], 1)
 }
 
-/// A builder with what a file's mesh has, and its materials, which are
-/// those of its first looks.
-fn read(mesh: d3dxof::mesh::Mesh) -> (Builder, Vec<Material>) {
+/// What a file's mesh brings.
+struct Part {
+    /// Its points, normals and faces, and a look for each material.
+    builder: Builder,
+    /// The materials, which are those of its first looks.
+    materials: Vec<Material>,
+    /// The texture coordinates and the colors, by the numbers of the points
+    /// that they are for.
+    places: Vec<[f32; 2]>,
+    colors: Vec<(u32, u32)>,
+}
+
+fn read(mesh: d3dxof::mesh::Mesh) -> Part {
     let mut builder = Builder::default();
-    let points = mesh.points.iter().enumerate().map(|(i, at)| Point {
+    let points = mesh.points.iter().map(|at| Point {
         at: at.map(f32::from_bits),
-        place: match mesh.coordinates.get(i) {
-            Some(place) => place.map(f32::from_bits),
-            None => [0.0; 2],
-        },
         ..Point::default()
     });
     builder.points = points.collect();
-    for &(point, color) in &mesh.colors {
-        if let Some(point) = builder.points.get_mut(point as usize) {
-            point.color = packed(color);
-        }
-        builder.source = 1;
-    }
     let mut materials = Vec::new();
-    for (i, material) in mesh.materials.into_iter().enumerate() {
+    for (i, material) in mesh.materials.iter().enumerate() {
         builder.looks.push(Look {
             color: packed(material.color),
             ..Look::default()
         });
-        if let Some(file) = material.texture {
-            builder.files.push((i as u32, file));
+        if let Some(file) = &material.texture {
+            builder.files.push((i as u32, file.clone()));
         }
-        materials.push(Material::with(
-            material.power,
-            material.specular,
-            material.emissive,
-        ));
+        let own = Material::with(material.power, material.specular, material.emissive);
+        materials.push(own);
     }
     let own_normals = mesh.face_normals.len() == mesh.faces.len()
         && mesh.normals.len() <= u32::MAX as usize
@@ -504,9 +506,9 @@ fn read(mesh: d3dxof::mesh::Mesh) -> (Builder, Vec<Material>) {
     let last = mesh.face_materials.last().copied();
     for (i, face) in mesh.faces.iter().enumerate() {
         let look = mesh.face_materials.get(i).copied().or(last);
-        let look = match look.filter(|&look| (look as usize) < materials.len()) {
+        let look = match look.filter(|&look| (look as usize) < mesh.materials.len()) {
             Some(look) => look,
-            None => builder.plain(materials.len()),
+            None => builder.plain(mesh.materials.len()),
         };
         let normals = mesh.face_normals.get(i).filter(|_| own_normals);
         // A corner without its point is left out.
@@ -525,7 +527,14 @@ fn read(mesh: d3dxof::mesh::Mesh) -> (Builder, Vec<Material>) {
         builder.smooth();
         builder.even();
     }
-    (builder, materials)
+    let places = mesh.coordinates.iter().map(|p| p.map(f32::from_bits));
+    let colors = mesh.colors.iter().map(|&(point, c)| (point, packed(c)));
+    Part {
+        builder,
+        materials,
+        places: places.collect(),
+        colors: colors.collect(),
+    }
 }
 
 /// A file's color. Its channels are cut off to whole steps of 255.
@@ -537,20 +546,11 @@ fn packed([r, g, b, a]: [f32; 4]) -> u32 {
 impl Builder {
     /// Put a file's mesh behind what is here. Its texture coordinates and
     /// colors go to the first points all the same, as on Windows, which
-    /// the log has for the coordinates of a second file.
-    fn join(&mut self, mut new: Builder) {
-        let before = self.points.len();
-        let count = new.points.len();
-        let given: Vec<Point> = new.points.clone();
-        if before != 0 {
-            for point in &mut new.points {
-                *point = Point {
-                    at: point.at,
-                    ..Point::default()
-                };
-            }
-        }
-        let from = [before as u32, self.normals.len() as u32];
+    /// again-win98se.txt has for a second file. A point that the file has none
+    /// for keeps its own.
+    fn join(&mut self, part: Part) {
+        let mut new = part.builder;
+        let from = [self.points.len() as u32, self.normals.len() as u32];
         let looks = self.looks.len() as u32;
         let plain = self.looks.iter().position(|l| *l == Look::default());
         let plain = plain.map(|i| i as u32);
@@ -570,15 +570,17 @@ impl Builder {
             self.files.push((looks + look, file));
         }
         self.looks.append(&mut new.looks);
-        if before != 0 {
-            for (point, given) in self.points[..count].iter_mut().zip(given) {
-                point.place = given.place;
-                if new.source == 1 {
-                    point.color = given.color;
-                }
+        for (point, place) in self.points.iter_mut().zip(part.places) {
+            point.place = place;
+        }
+        if !part.colors.is_empty() {
+            self.source = 1;
+        }
+        for (point, color) in part.colors {
+            if let Some(point) = self.points.get_mut(point as usize) {
+                point.color = color;
             }
         }
-        self.source = self.source.max(new.source);
     }
 }
 
@@ -760,25 +762,30 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let new_points = vectors(cpu, points, count)?;
     let new_normals = vectors(cpu, normals, normal_count)?;
     let mut faces = Vec::new();
-    let (mut at, mut read) = (data, 0u32);
-    let mut word = |cpu: &mut Cpu| {
-        let word = cpu.bus.guest_read_32(at);
-        at = at.wrapping_add(4);
-        read += 1;
-        (!cpu.bus.guest_faulted() && read <= MOST).then_some(word)
+    let word = |cpu: &mut Cpu, i: u32| {
+        let word = cpu.bus.guest_read_32(data.wrapping_add(4 * i));
+        (!cpu.bus.guest_faulted()).then_some(word)
     };
+    let mut next = 0;
     loop {
-        let corners = word(cpu)?;
+        let corners = word(cpu, next)?;
         if corners == 0 {
             break;
         }
-        if corners > MOST {
+        // Too many, or data that never ends.
+        if corners > MOST || next > MOST {
             return Some(BAD_VALUE);
         }
+        next += 1;
         let mut face = Face::default();
         for _ in 0..corners {
-            let point = word(cpu)?;
-            let normal = if normal_count != 0 { word(cpu)? } else { 0 };
+            let point = word(cpu, next)?;
+            next += 1;
+            let mut normal = 0;
+            if normal_count != 0 {
+                normal = word(cpu, next)?;
+                next += 1;
+            }
             if point >= count || normal_count != 0 && normal >= normal_count {
                 return Some(BAD_VALUE);
             }
@@ -826,6 +833,9 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// More than any program needs, which keeps a bad count from filling the
 /// host's memory.
 const MOST: u32 = 1 << 22;
+/// The same for the normals of one point, each of which a face with a
+/// crease angle is held against. Past them, each face gets one of its own.
+const MOST_HEADS: usize = 1 << 10;
 
 /// AddMesh(mesh): a point and a normal for each vertex of its groups.
 pub(super) fn add_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -957,6 +967,7 @@ pub(super) fn generate_normals(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             for (f, c) in corners {
                 let near = heads
                     .iter()
+                    .take(MOST_HEADS)
                     .position(|&h| super::dot(h, across[f]) >= limit);
                 let i = near.unwrap_or_else(|| {
                     heads.push(across[f]);
@@ -1177,7 +1188,14 @@ pub(super) fn coordinates(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// AddVertex(x, y, z) and AddNormal, which return the new one's number.
 pub(super) fn add_one<const NORMAL: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = [1, 2, 3].map(|i| float(args[i]));
-    if !visual::room(cpu, 12) {
+    let count = with(cpu, args[0], |b| match NORMAL {
+        true => b.normals.len(),
+        false => b.points.len(),
+    });
+    // `room` goes through every face there is, so it is only asked each time
+    // that the list has doubled, for as much again.
+    let count = count.unwrap_or(0);
+    if count.is_power_of_two() && !visual::room(cpu, 6 * count) {
         return Some(u32::MAX);
     }
     let number = change(cpu, args[0], |b| {
@@ -1192,4 +1210,67 @@ pub(super) fn add_one<const NORMAL: bool>(cpu: &mut Cpu, args: &[u32]) -> Option
         b.points.len() - 1
     });
     Some(number.map_or(u32::MAX, |n| n as u32))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn triangle() -> d3dxof::mesh::Mesh {
+        let one = 1f32.to_bits();
+        d3dxof::mesh::Mesh {
+            points: vec![[0; 3], [0, one, 0], [one, 0, 0]],
+            faces: vec![vec![0, 1, 2]],
+            ..Default::default()
+        }
+    }
+
+    /// Windows gives a second file's coordinates to the first points
+    /// (builder-win98se.txt, "twice"). A file without any leaves what they
+    /// have, and one with a color for one point leaves the others' colors
+    /// (again-win98se.txt, "second files").
+    #[test]
+    fn a_second_file_changes_only_the_points_it_has_something_for() {
+        let mut builder = Builder::default();
+        let mut mesh = triangle();
+        mesh.coordinates = vec![[0.25f32.to_bits(), 0.5f32.to_bits()]; 3];
+        mesh.colors = vec![(0, [1.0, 0.0, 0.0, 1.0]), (1, [0.0, 1.0, 0.0, 1.0])];
+        builder.join(read(mesh));
+        let mut second = triangle();
+        second.colors = vec![(1, [0.0, 0.0, 1.0, 1.0])];
+        builder.join(read(second));
+        let places: Vec<_> = builder.points.iter().map(|p| p.place).collect();
+        let [own, none] = [[0.25, 0.5], [0.0; 2]];
+        assert_eq!(places, [own, own, own, none, none, none]);
+        let colors: Vec<_> = builder.points.iter().map(|p| p.color).collect();
+        let white = 0xffff_ffff;
+        assert_eq!(
+            colors,
+            [0xffff_0000, 0xff00_00ff, white, white, white, white]
+        );
+        assert_eq!(builder.source, 1);
+    }
+
+    /// Faces whose material's number is past the list have none, and the
+    /// others keep theirs.
+    #[test]
+    fn faces_past_the_materials_have_none() {
+        let mut mesh = triangle();
+        mesh.faces.push(vec![0, 1, 2]);
+        let blue = d3dxof::mesh::Material {
+            color: [0.0, 0.0, 1.0, 1.0],
+            ..Default::default()
+        };
+        mesh.materials = vec![blue];
+        mesh.face_materials = vec![1, 0];
+        let part = read(mesh);
+        let looks = part
+            .builder
+            .faces
+            .iter()
+            .map(|f| &part.builder.looks[f.look as usize]);
+        let colors: Vec<_> = looks.map(|look| look.color).collect();
+        assert_eq!(colors, [0xffff_ffff, 0xff00_00ff]);
+        assert_eq!(part.materials.len(), 1);
+    }
 }

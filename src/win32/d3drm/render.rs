@@ -476,8 +476,9 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
         set_state(cpu, view.device, state, value);
     }
     // It is on for the groups with a material, and still in the next
-    // Render, whether that has any or not. cases-win98se.txt has it off
-    // some Renders later. That it goes off after one is a choice.
+    // Render, whether that has any or not. That it goes off after that one
+    // is a choice (probe-d3drm-objects). It shows only in groups that were
+    // lit before and have their light off.
     let shone = scene::state(cpu, |s| {
         let before = s.shone.len();
         s.shone.retain(|&at| at != view.wrapper);
@@ -591,7 +592,9 @@ fn draw_group(
         through: view.mode != 0 && color >> 24 != 0xff,
         mapping: group.mapping,
         quality: group.quality,
-        gloss: material.is_some(),
+        // With the light off too (cases-win98se.txt, "unlit 80 with a
+        // material").
+        gloss: shown.material.is_some(),
         specular: material.is_some() || view.fog.is_some() || group.odd(lit),
         depth: shown.depth,
     };
@@ -759,7 +762,8 @@ struct Look {
     /// The group's D3DRMMAPPING and quality.
     mapping: u32,
     quality: u32,
-    /// It has a material: the vertices have a highlight.
+    /// It has a material, which leaves the device's state for the specular
+    /// color on.
     gloss: bool,
     /// The vertices have a specular color, with the fog in its alpha. The
     /// device adds it while its state for that is on.

@@ -8684,12 +8684,15 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
 // them, and a file that is cut off changes nothing. Its mesh is drawn in
 // the material's color, and so is the builder itself, with the light off
 // too. The mesh's vertices have that color then, whatever the group's is.
+// Pick finds the builder under its first interface.
 #[test]
 fn a_retained_builder_loads_a_file_and_is_drawn_as_its_mesh() {
     const BAD_FILE: u32 = 0x8876_0314;
     const BUILDER: u32 = 0x6c;
     const MESH: u32 = 0x70;
     const FILE: u32 = 0x74;
+    const PICKED: u32 = 0x7c;
+    const FOUND: u32 = 0x88;
     const TEXT: u32 = 0xb00;
     const SEEN: u32 = 0xa00;
     let mut text = b"xof 0302txt 0032
@@ -8726,14 +8729,18 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
         retained_look(a, l, c, SEEN + 4)?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        let args = [Arg::I(0), Arg::At(FOUND), Arg::I(0), Arg::I(0)];
+        c.com(a, l, PICKED, 4, &args)?;
         retained_look(a, l, c, SEEN + 8)?;
         c.com(a, l, BUILDER, 30, &[Arg::I(0x80)])?;
         retained_look(a, l, c, SEEN + 12)?;
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(BUILDER)])?;
         // The mesh has a group from each file. They were lit at first, which
         // leaves them the bits of the normals' y and z as their two colors:
-        // 0, and 0xbf800000 for -1. A new mesh shows its vertices' own
-        // color.
+        // 0, and 0xbf800000 for -1. The second one shows since the builder's
+        // material left the device adding highlights, with its light off
+        // too. A new mesh shows its vertices' own color.
         c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
         retained_look(a, l, c, SEEN + 16)?;
@@ -8752,4 +8759,7 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
     assert_eq!(other, [BAD_FILE, 8, 2], "{r:X?}");
     let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
     assert_eq!(seen, [0x001f, 0, 0x001f, 0x001f, 0x8000, 0x001f], "{seen:X?}");
+    let [found, made] = [FOUND, BUILDER].map(|at| peek(&cpu, base + at));
+    // CreateMeshBuilder of the second root gives the second interface.
+    assert_eq!(found + 8, made);
 }

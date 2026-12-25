@@ -14,6 +14,7 @@ const PICKED: usize = 38;
 /// What a point of the target shows of one group of a mesh.
 #[derive(Clone, Debug, Default)]
 struct Pick {
+    /// The mesh, or the mesh builder that is a visual itself.
     mesh: u32,
     /// The frames from the scene down to the mesh's.
     frames: Vec<u32>,
@@ -300,7 +301,8 @@ pub(super) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     };
     // The program can have released them since.
-    let there = visual::mesh(cpu, pick.mesh) == Some(pick.mesh)
+    let mesh_there = visual::mesh(cpu, pick.mesh).or_else(|| visual::builder(cpu, pick.mesh));
+    let there = mesh_there == Some(pick.mesh)
         && pick.frames.iter().all(|&f| frame::object(cpu, f).is_some());
     if !there {
         return Some(BAD_VALUE);

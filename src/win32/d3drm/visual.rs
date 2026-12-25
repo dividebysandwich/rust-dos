@@ -648,7 +648,12 @@ pub(super) fn clone_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_OUTOFMEMORY);
     };
     let groups = scene::state(cpu, |s| {
-        let mesh = s.meshes.get(&base).cloned().unwrap_or_default();
+        let mut mesh = s.meshes.get(&base).cloned().unwrap_or_default();
+        // The copy's own first drawing decides (`make_ready`), as on Windows
+        // (again-win98se.txt, "copies").
+        for group in &mut mesh.groups {
+            *group.ready = 0;
+        }
         let held: Vec<u32> = mesh.groups.iter().flat_map(Group::held).collect();
         s.meshes.insert(copy, mesh);
         held

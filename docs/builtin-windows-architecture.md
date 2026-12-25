@@ -267,7 +267,7 @@ the specular color, so a table that the program chose isn't read. See
 
 A mesh builder (`d3drm/builder.rs`) keeps points, normals and faces apart,
 and CreateMesh makes groups of them, one for each look that faces have.
-Load reads the first mesh of an X file (`d3dxof/mesh.rs`) by the names of
+Load reads the first mesh of an X file (`d3dxof/mesh.rs`) by the ids of
 the file's templates. The program's function for textures runs as a task.
 A builder among a frame's visuals is drawn from groups of its own, which
 are made again after it changes. See `fixtures/probe-d3drm-builder`.

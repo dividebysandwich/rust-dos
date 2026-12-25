@@ -4,7 +4,13 @@
 //!
 //! The parser checks each count against what the file holds, so a damaged
 //! file fails or gives lists that end early, and no count reserves memory.
+//! A file can name one of its objects any number of times, so each part of
+//! the mesh is read once.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use super::super::com::Guid;
 use super::parser::{Child, Object, Parser, Templates};
 
 /// The templates of Retained Mode's own files, which a file needn't bring:
@@ -70,8 +76,26 @@ template Animation { <3D82AB4F-62DA-11cf-AB39-0020AF71E433> [...] }
 template AnimationSet { <3D82AB50-62DA-11cf-AB39-0020AF71E433> [Animation] }
 "#;
 
+/// The ids of the templates that are read. An object is known by its
+/// template's id, as IDirectXFileData's GetType gives it: a file can bring
+/// the template under another name, such as TextureFileName.
+const MESH: Guid = Guid::new(0x3d82_ab44, 0x62da, 0x11cf, MESHES);
+const MATERIAL: Guid = Guid::new(0x3d82_ab4d, 0x62da, 0x11cf, MESHES);
+const NORMALS: Guid = Guid::new(0xf6f2_3f43, 0x7686, 0x11cf, PARTS);
+const COORDINATES: Guid = Guid::new(0xf6f2_3f40, 0x7686, 0x11cf, PARTS);
+const COLORS: Guid = Guid::new(0x1630_b821, 0x7842, 0x11cf, PARTS);
+const MATERIALS: Guid = Guid::new(0xf6f2_3f42, 0x7686, 0x11cf, PARTS);
+const TEXTURE: Guid = Guid::new(0xa427_90e1, 0x7810, 0x11cf, PARTS);
+const MESHES: [u8; 8] = [0xab, 0x39, 0, 0x20, 0xaf, 0x71, 0xe4, 0x33];
+const PARTS: [u8; 8] = [0x8f, 0x52, 0, 0x40, 0x33, 0x35, 0x94, 0xa3];
+
+/// More than the name of a file has. A longer one of a texture is damage,
+/// as is a list of more materials than `MOST_MATERIALS`.
+pub(in crate::win32) const LONGEST_NAME: usize = 1023;
+const MOST_MATERIALS: usize = 1 << 16;
+
 /// A material and the name of its texture's file.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(in crate::win32) struct Material {
     /// Red, green, blue and alpha.
     pub color: [f32; 4],
@@ -102,9 +126,9 @@ pub(in crate::win32) struct Mesh {
 #[derive(Debug)]
 pub(in crate::win32) struct BadFile;
 
-/// The top Mesh objects of an X file. Those in Frame objects aren't among
-/// them.
-pub(in crate::win32) fn meshes(bytes: &[u8]) -> Result<Vec<Mesh>, BadFile> {
+/// The first top Mesh object of an X file, or None without one. Those in
+/// Frame objects don't count.
+pub(in crate::win32) fn first_mesh(bytes: &[u8]) -> Result<Option<Mesh>, BadFile> {
     let mut templates = Templates::new();
     let known = Parser::new(TEMPLATES).and_then(|mut p| p.register(&mut templates));
     known.map_err(|_| BadFile)?;
@@ -116,10 +140,14 @@ pub(in crate::win32) fn meshes(bytes: &[u8]) -> Result<Vec<Mesh>, BadFile> {
     if objects.is_empty() {
         return Err(BadFile);
     }
-    let found = objects.iter().filter(|object| object.kind == b"Mesh");
-    found
-        .map(|object| mesh(object, &objects).ok_or(BadFile))
-        .collect()
+    let mut index = Index::default();
+    for object in &objects {
+        index.add(object);
+    }
+    let first = objects.iter().find(|object| object.guid == MESH);
+    first
+        .map(|object| read_mesh(object, &index).ok_or(BadFile))
+        .transpose()
 }
 
 /// The words of an object's own fields, in their order.
@@ -156,56 +184,120 @@ impl Words<'_> {
     }
 }
 
-/// The objects in another: its own and those it names, which are among the
-/// file's others.
-fn children<'a>(object: &'a Object, all: &'a [Object]) -> impl Iterator<Item = &'a Object> {
-    object.children.iter().filter_map(move |child| match child {
-        Child::Data(object) => Some(object),
-        Child::Reference { name, id } => all.iter().find(|object| {
-            (name.is_none() || *name == object.name) && (id.is_none() || *id == object.id)
-        }),
-    })
+/// A file's objects by their names and ids, those in others too. The first
+/// one of a name counts.
+#[derive(Default)]
+struct Index<'a> {
+    names: HashMap<&'a [u8], &'a Object>,
+    ids: HashMap<Guid, &'a Object>,
 }
 
-fn mesh(object: &Object, all: &[Object]) -> Option<Mesh> {
+impl<'a> Index<'a> {
+    fn add(&mut self, object: &'a Object) {
+        if let Some(name) = &object.name {
+            self.names.entry(name.as_slice()).or_insert(object);
+        }
+        if let Some(id) = object.id {
+            self.ids.entry(id).or_insert(object);
+        }
+        for child in &object.children {
+            if let Child::Data(child) = child {
+                self.add(child);
+            }
+        }
+    }
+
+    fn find(&self, name: Option<&[u8]>, id: Option<Guid>) -> Option<&'a Object> {
+        let found = match (id, name) {
+            (Some(id), _) => self.ids.get(&id),
+            (None, Some(name)) => self.names.get(name),
+            (None, None) => None,
+        };
+        let found = found.copied()?;
+        (name.is_none() || found.name.as_deref() == name).then_some(found)
+    }
+
+    /// The objects in another, its own and those it names, in their order.
+    /// One that it names and the file doesn't have is None.
+    fn children(&self, object: &'a Object) -> impl Iterator<Item = Option<&'a Object>> {
+        object.children.iter().map(move |child| match child {
+            Child::Data(object) => Some(object),
+            Child::Reference { name, id } => self.find(name.as_deref(), *id),
+        })
+    }
+
+    /// The last object of a template in another, which is the one that
+    /// counts where there are more.
+    fn last(&self, object: &'a Object, template: Guid) -> Option<&'a Object> {
+        let all = self.children(object).flatten();
+        all.filter(|child| child.guid == template).last()
+    }
+}
+
+fn read_mesh<'a>(object: &'a Object, index: &Index<'a>) -> Option<Mesh> {
     let mut words = Words(&object.payload.bytes);
     let mut mesh = Mesh {
         points: words.list(Words::some)?,
         faces: words.list(|w| w.list(Words::next))?,
         ..Mesh::default()
     };
-    for child in children(object, all) {
-        let mut words = Words(&child.payload.bytes);
-        match child.kind.as_slice() {
-            b"MeshNormals" => {
-                mesh.normals = words.list(Words::some)?;
-                mesh.face_normals = words.list(|w| w.list(Words::next))?;
-            }
-            b"MeshTextureCoords" => mesh.coordinates = words.list(Words::some)?,
-            b"MeshVertexColors" => {
-                mesh.colors = words.list(|w| Some((w.next()?, w.floats()?)))?;
-            }
-            b"MeshMaterialList" => {
-                words.next()?;
-                mesh.face_materials = words.list(Words::next)?;
-                let materials = children(child, all).filter(|c| c.kind == b"Material");
-                mesh.materials = materials.map(|m| material(m, all)).collect::<Option<_>>()?;
-            }
-            _ => {}
+    if let Some(normals) = index.last(object, NORMALS) {
+        let mut words = Words(&normals.payload.bytes);
+        mesh.normals = words.list(Words::some)?;
+        mesh.face_normals = words.list(|w| w.list(Words::next))?;
+    }
+    if let Some(places) = index.last(object, COORDINATES) {
+        mesh.coordinates = Words(&places.payload.bytes).list(Words::some)?;
+    }
+    if let Some(colors) = index.last(object, COLORS) {
+        let mut words = Words(&colors.payload.bytes);
+        mesh.colors = words.list(|w| Some((w.next()?, w.floats()?)))?;
+    }
+    if let Some(list) = index.last(object, MATERIALS) {
+        let mut words = Words(&list.payload.bytes);
+        words.next()?;
+        let faces = words.list(Words::next)?;
+        // A name that the file doesn't have takes the whole list away, on
+        // Windows too (again-win98se.txt, "names").
+        if index.children(list).all(|child| child.is_some()) {
+            mesh.face_materials = faces;
+            mesh.materials = read_materials(list, index)?;
         }
     }
     Some(mesh)
 }
 
-fn material(object: &Object, all: &[Object]) -> Option<Material> {
+fn read_materials<'a>(list: &'a Object, index: &Index<'a>) -> Option<Vec<Material>> {
+    if list.children.len() > MOST_MATERIALS {
+        return None;
+    }
+    let mut read: HashMap<*const Object, Material> = HashMap::new();
+    let mut materials = Vec::new();
+    let objects = index.children(list).flatten();
+    for object in objects.filter(|child| child.guid == MATERIAL) {
+        let material = match read.entry(std::ptr::from_ref(object)) {
+            Entry::Occupied(before) => before.get().clone(),
+            Entry::Vacant(new) => new.insert(read_material(object, index)?).clone(),
+        };
+        materials.push(material);
+    }
+    Some(materials)
+}
+
+fn read_material<'a>(object: &'a Object, index: &Index<'a>) -> Option<Material> {
     let mut words = Words(&object.payload.bytes);
-    let file = children(object, all).find(|c| c.kind == b"TextureFilename");
+    let mut parts = index.children(object).flatten();
+    let file = parts.find(|child| child.guid == TEXTURE);
+    let name = file.and_then(|file| Some(&file.payload.strings.first()?.1));
+    if name.is_some_and(|name| name.len() > LONGEST_NAME) {
+        return None;
+    }
     Some(Material {
         color: words.floats()?,
         power: words.floats::<1>()?[0],
         specular: words.floats()?,
         emissive: words.floats()?,
-        texture: file.and_then(|f| Some(f.payload.strings.first()?.1.clone())),
+        texture: name.cloned(),
     })
 }
 
@@ -292,29 +384,77 @@ mod tests {
     #[test]
     fn a_mesh_brings_its_faces_materials_and_normals() {
         let (file, _) = triangle();
-        let [mesh] = &meshes(&file).unwrap()[..] else {
-            panic!("one mesh");
-        };
+        let mesh = first_mesh(&file).unwrap().unwrap();
         assert_eq!(mesh.points.len(), 3);
         assert_eq!(mesh.faces, [[0, 1, 2]]);
         assert_eq!(mesh.face_normals, [[0, 0, 0]]);
         assert_eq!(mesh.coordinates[1], [0, 1f32.to_bits()]);
         assert_eq!(mesh.face_materials, [0]);
-        assert_eq!(mesh.materials[0].color, [1.0, 0.5, 0.25, 1.0]);
-        assert_eq!(mesh.materials[0].power, 5.0);
-        assert_eq!(mesh.materials[0].texture.as_deref(), Some(&b"a.bmp"[..]));
+        let [material] = &mesh.materials[..] else {
+            panic!("one material");
+        };
+        assert_eq!(material.color, [1.0, 0.5, 0.25, 1.0]);
+        assert_eq!(material.power, 5.0);
+        assert_eq!(material.texture.as_deref(), Some(&b"a.bmp"[..]));
     }
 
-    /// A material outside the mesh, which the list names.
+    /// Materials outside the mesh, which the list names: one at the top and
+    /// one in another object. With one that isn't in the file the mesh has
+    /// none of them (again-win98se.txt, "the second isn't there").
     #[test]
     fn a_material_list_can_name_its_materials() {
-        let file = b"xof 0302txt 0032
+        let file = "xof 0302txt 0032
             Material Red { 1.0;0.0;0.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; }
-            Material Blue { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; }
+            Frame { Mesh { 0;; 0;;
+            MeshMaterialList { 1; 0;;
+            Material Blue { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } } }
             Mesh { 3; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;; 1; 3;0,1,2;;
-            MeshMaterialList { 1; 1; 0;; { Blue } } }";
-        let meshes = meshes(file).unwrap();
-        assert_eq!(meshes[0].materials[0].color, [0.0, 0.0, 1.0, 1.0]);
+            MeshMaterialList { 2; 1; 1;; { Red } { Blue } } }";
+        let colors = |file: &str| {
+            let mesh = first_mesh(file.as_bytes()).unwrap().unwrap();
+            assert_eq!(mesh.materials.is_empty(), mesh.face_materials.is_empty());
+            let colors = mesh.materials.iter().map(|m| m.color);
+            colors.collect::<Vec<_>>()
+        };
+        let [red, blue] = [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]];
+        assert_eq!(colors(file), [red, blue]);
+        let gone = file.replace("{ Red } {", "{ Red } { Gone } {");
+        assert!(colors(&gone).is_empty());
+    }
+
+    /// The ids here are those of `TEMPLATES`, which a file can bring under
+    /// another name. By its name this one's texture was lost.
+    #[test]
+    fn a_template_goes_by_its_id() {
+        let file = b"xof 0302txt 0032
+            template TextureFileName { <A42790E1-7810-11cf-8F52-0040333594A3>
+            STRING filename; }
+            Mesh { 3; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;; 1; 3;0,1,2;;
+            MeshMaterialList { 1; 1; 0;;
+            Material { 1.0;0.0;0.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;;
+            TextureFileName { \"a.bmp\"; } } } }";
+        let mesh = first_mesh(file).unwrap().unwrap();
+        let [material] = &mesh.materials[..] else {
+            panic!("one material");
+        };
+        assert_eq!(material.texture.as_deref(), Some(&b"a.bmp"[..]));
+    }
+
+    /// A name that no file can have is damage: a list can name its material
+    /// thousands of times, and each would hold the name.
+    #[test]
+    fn a_texture_name_longer_than_a_path_fails() {
+        for (length, reads) in [(LONGEST_NAME, true), (LONGEST_NAME + 1, false)] {
+            let file = format!(
+                "xof 0302txt 0032
+                Mesh {{ 3; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;; 1; 3;0,1,2;;
+                MeshMaterialList {{ 1; 1; 0;;
+                Material {{ 1.0;0.0;0.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;;
+                TextureFilename {{ \"{}\"; }} }} }} }}",
+                "a".repeat(length)
+            );
+            assert_eq!(first_mesh(file.as_bytes()).is_ok(), reads, "{length}");
+        }
     }
 
     /// A file that ends inside an object fails, and one that ends after its
@@ -326,22 +466,22 @@ mod tests {
         let (file, counts) = triangle();
         let header = 50;
         for end in 0..file.len() {
-            let found = meshes(&file[..end]).ok().map(|m| m.len());
-            assert_eq!(found, (end == header).then_some(0), "cut at {end}");
+            let found = first_mesh(&file[..end]).ok().map(|m| m.is_some());
+            assert_eq!(found, (end == header).then_some(false), "cut at {end}");
         }
         for at in counts {
             for count in [0, 1, 2, 4, 0xFFFF, 1 << 20, 1 << 31, u32::MAX] {
                 let mut bad = file.clone();
                 bad[at..at + 4].copy_from_slice(&count.to_le_bytes());
                 // Only that it comes back is asked.
-                let _ = meshes(&bad);
+                let _ = first_mesh(&bad);
             }
         }
         for at in 16..file.len() {
             for bits in [0x01, 0x80, 0xFF] {
                 let mut bad = file.clone();
                 bad[at] ^= bits;
-                let _ = meshes(&bad);
+                let _ = first_mesh(&bad);
             }
         }
     }

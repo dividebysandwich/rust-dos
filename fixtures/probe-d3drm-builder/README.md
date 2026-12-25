@@ -8,7 +8,9 @@ Windows 98 SE with DirectX 6.1 and the Voodoo3 3000 PCI driver
 screen, the scene and the samples of the back buffer are those of
 `render.c` in `fixtures/probe-d3drm-render`. Normals are logged as the
 words of their floats. `unlit.c` draws meshes and builders whose quality
-has the light off. Its log is `unlit-win98se.txt`.
+has the light off. Its log is `unlit-win98se.txt`. `again.c` loads second
+files and files that name their objects, copies meshes that were drawn, and
+picks a builder. Its log is `again-win98se.txt`.
 
 ## Build and run
 
@@ -19,7 +21,8 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c` builds and runs in the same way and logs to `C:\UNLIT.TXT`. With
+`unlit.c` and `again.c` build and run in the same way and log to
+`C:\UNLIT.TXT` and `C:\AGAIN.TXT`. With
 `-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which the
 built-in Windows doesn't have.
 
@@ -41,7 +44,13 @@ Load:
   0x88760314, and one that isn't there 0x88760313. A null name gives that
   too.
 - What it loads goes behind what the builder has. The texture coordinates
-  of a second file go to the builder's first points, though.
+  and the vertex colors of a second file go to the builder's first points,
+  though, and those that it has none for keep theirs. With fewer coordinates
+  than points Windows reads past them.
+- A file's objects go by the ids of their templates, whatever these are
+  called there. A material list can name materials that come later or are in
+  another object. If one of them isn't in the file, the mesh has none of the
+  list's materials. Of two lists of coordinates the last counts.
 - Normals of the file are kept as they are, also with another length than
   1. Without them each point gets the mean of the normals of the faces
   around it, made 1 long. A face without an area adds nothing.
@@ -89,6 +98,7 @@ Light off (`unlit.c`):
   is the 4e79 in `../probe-d3drm-objects/objects-win98se.txt`, from a z of
   -0.8. A group that had the light off first and is then lit has only the
   ambient light, as without normals.
+- A copy that Clone makes starts anew: its own first drawing decides.
 - CreateMesh gives the vertices the faces' color, so such a mesh from a
   file shows its texture as it is. A builder in the scene does too, and
   SetColorRGB changes what it shows.
@@ -110,12 +120,13 @@ The rest:
 - Empty also turns the perspective correction off.
 - Texture3's Changed takes 0x40, 0x80, both and 0, and refuses 0x100 with
   0x88760316. A null rectangle with a count gives 0x80070057.
-- A builder among a frame's visuals is drawn as its mesh is.
+- A builder among a frame's visuals is drawn as its mesh is. Pick finds it,
+  and GetPick gives its first interface.
 
 ## What rust-dos does differently
 
-On the built-in Windows `builder.exe` and `unlit.exe` give the same logs
-but for these:
+On the built-in Windows `builder.exe`, `unlit.exe` and `again.exe` give the
+same logs but for these:
 
 - The texture function finds 0 in its output, where Windows leaves what
   was on its stack, 1 here. Both ignore it when the function fails.
@@ -126,8 +137,13 @@ but for these:
 - After two loads into one builder and SetColor, which makes the faces'
   materials equal, CreateMesh keeps two groups where Windows makes one of
   them, whose vertices the faces share. Both draw the same.
-- AddFaces with an array for the new faces fails with 0x80004001 and
-  shows the message for functions that aren't written yet.
+- AddFaces with an array for the new faces, and Load by a name or a
+  position, end the program with the message for functions that aren't
+  written yet.
+- Points without coordinates in a list that ends early keep theirs, where
+  Windows reads what is behind the list.
+- Render state 29 goes back to 0 at other times
+  (`fixtures/probe-d3drm-objects`).
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
   other one ("textured" in `unlit.c`'s log).

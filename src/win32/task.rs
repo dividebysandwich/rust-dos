@@ -255,6 +255,16 @@ pub fn start(cpu: &mut Cpu, kind: u16, vars: Vec<u32>, scratch: u32) -> Option<u
     }
 }
 
+/// Bring in the stack that `start` takes for `scratch` bytes and for a call
+/// with `args` arguments below them. A function that changes something
+/// before it starts its task does this first, and looks for a fault: it
+/// runs again once the stack has grown.
+pub fn reach(cpu: &mut Cpu, scratch: u32, args: usize) {
+    let size = scratch + 3 + call::frame_size(args);
+    let at = cpu.esp().wrapping_sub(size);
+    cpu.bus.guest_probe(at, size as usize, true);
+}
+
 /// Run the task's steps from the one it is at, until it calls into the
 /// program (None) or is done (its value). `resume` is where the function
 /// returns to.
