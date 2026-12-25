@@ -3904,13 +3904,15 @@ Write the paths by the long names the setup shows, spaces included: the
 commands put a path with a space in double quotes, as COMMAND.COM in Windows
 95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
 at the prompt shows them) are accepted too, alone or mixed with long ones in
-one path, and a path without a space makes its commands without quotes. A
-name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
-short name. Keep `[autoexec]` for what has to happen before, such as `SET`
-lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
-that starts in another way (from its CD's menu program, or with a batch file
-that picks its options). A Windows setup run from the CD needs no `SET` line
-there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+one path, and a path without a space makes its commands without quotes,
+unless the program has the name of a built-in command (`EDIT.COM`): the
+quotes then start the program and not the command. A name that holds `+`,
+`,`, `;`, `=`, `[` or `]` has to be written as its short name. Keep
+`[autoexec]` for what has to happen before, such as `SET` lines or a
+`MOUNT`, and write the whole of `[autoexec]` yourself for a game that starts
+in another way (from its CD's menu program, or with a batch file that picks
+its options). A Windows setup run from the CD needs no `SET` line there: it
+gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
 file. A `[launch]` that names no `game`, or a path that isn't a full DOS
@@ -4326,9 +4328,10 @@ The profile has:
 - the installer's folder as D:, with what is written there kept in
   `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
   doesn't start when that folder is gone: remove the `D=` line and
-  `[launch]`'s `installer=` before you delete it. The folder that the
-  window offers to install into is inside it, so check first that the
-  `C=` line names a folder elsewhere;
+  `[launch]`'s `installer=` before you delete it, and check that the
+  `C=` line names a folder outside it. The window offers one beside it
+  where it can: at the top of a drive or in your home folder, for
+  example, it offers one inside;
 - for a Windows installer, a Voodoo3, a Pentium II with 128 MB and the
   built-in Windows 98 SE. A DOS game keeps the settings of your
   configuration.

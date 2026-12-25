@@ -669,10 +669,13 @@ pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
     };
     let folder = folder.trim_end_matches('\\');
     let path = launch::dos_path(&format!("{}{}\\{}", lines[drive].trim(), folder, name)).ok()?;
+    // Older versions wrote a program named after a built-in (`MORE.EXE`)
+    // without the quotes it needs.
+    let bare = |s: &str| s.trim().replace('"', "");
     let same = installer_commands(&path)
         .iter()
         .zip([drive, cd, program])
-        .all(|(made, i)| made.eq_ignore_ascii_case(lines[i].trim()));
+        .all(|(made, i)| bare(made).eq_ignore_ascii_case(&bare(&lines[i])));
     // Lines before them that start something else are commands of the
     // player's own.
     if !same || !lines[..drive].iter().all(|l| is_setup_line(l)) {
@@ -1110,15 +1113,15 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     // A name with a space was in quotes, which make it a program's: `"Set
     // Up.exe"` isn't SET.
     let builtin = |word: &str| {
-        let builtins = [
-            "IF", "SET", "PATH", "MOUNT", "IMGMOUNT", "ECHO", "CLS", "CD", "CHDIR", "LOADFIX",
-            "LH", "LOADHIGH", "EXIT", "CONFIG", "KEYB", "MIXER", "CALL", "GOTO",
-        ];
+        // Those that stand for programs come last (`Z_PROGRAMS`).
         let first = first_word(word);
-        let named = !word.contains(char::is_whitespace) && builtins.contains(&first.as_str());
+        let named = !word.contains(char::is_whitespace)
+            && (crate::command::is_builtin(&first)
+                || matches!(first.as_str(), "LOADFIX" | "CONFIG"));
         named || word.contains('%')
     };
-    if positions(program_line) || builtin(name) {
+    // A name in quotes is a program's.
+    if positions(program_line) || (!program_line.starts_with('"') && builtin(name)) {
         return Ok(None);
     }
     // The arguments as written, so that one in quotes stays one.
@@ -2221,6 +2224,8 @@ mod tests {
             "c:\n:menu\nchoice /c12\nif errorlevel 2 goto two\ngame",
             "imgmount 2 win.img -t hdd\nboot -l c",
             "c:\ncd game\nSET BLASTER=A220",
+            // A built-in after the game isn't the game.
+            "c:\ncd game\ngame.exe\npause\nexit",
         ] {
             assert_eq!(split_autoexec(&autoexec(text)), Ok(None), "{text}");
         }
@@ -2375,6 +2380,8 @@ mod tests {
             (r"D:\INSTALL\SETUP.EXE", "SETUP.EXE"),
             (r"D:\MY SETUP\SETUP.EXE", "SETUP.EXE"),
             (r"D:\INSTALL.BAT", "CALL INSTALL.BAT"),
+            (r"D:\MORE.EXE", "\"MORE.EXE\""),
+            (r"D:\COPY.BAT", "CALL \"COPY.BAT\""),
             (r"D:\100% FULL\SET%UP.EXE", "SET%%UP.EXE"),
         ] {
             let game = Game {
@@ -2404,6 +2411,10 @@ mod tests {
             );
             assert!(!added.contains("isn't known yet"), "{installer}: {added}");
         }
+        // As a version without those quotes wrote it.
+        let old = NOTED.replace("AUTO.EXE", "MORE.EXE");
+        let (_, installer) = installer_only(&old).expect("an installer");
+        assert_eq!(installer, r"D:\MORE.EXE");
     }
 
     const NOTED: &str = "[game]\nname=Enemy Infestation\noverlay=true\n\n\

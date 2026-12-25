@@ -24,9 +24,9 @@ pub(super) const VISUALS_SAVED: u16 = 218;
 pub(super) const SURFACES_SAVED: u16 = 219;
 /// Fog, motion, sort and depth modes and lights' attenuation are saved
 /// from here on.
-pub(super) const FOG_SAVED: u16 = 241;
+pub(super) const FOG_SAVED: u16 = 242;
 /// Mesh builders are saved from here on.
-pub(super) const BUILDERS_SAVED: u16 = 242;
+pub(super) const BUILDERS_SAVED: u16 = 243;
 
 type Matrix = [f32; 16];
 
