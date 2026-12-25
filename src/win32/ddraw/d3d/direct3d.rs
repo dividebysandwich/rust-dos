@@ -15,6 +15,8 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{self, CLASS_E_NOAGGREGATION, Guid};
+use crate::win32::kernel32::virtual_memory;
+use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::trace3d;
 
@@ -47,7 +49,7 @@ pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn callable(cpu: &mut Cpu, callback: u32) -> bool {
-    callback != 0 && crate::win32::kernel32::virtual_memory::allows(cpu, callback, 1, false)
+    callback != 0 && virtual_memory::allows(cpu, callback, 1, false)
 }
 
 /// The kinds of lists (the task's variable 0).
@@ -154,6 +156,38 @@ const STRINGS: u32 = 16;
 const NAME: u32 = 96;
 const HAL_DESC: u32 = 128;
 const HEL_DESC: u32 = 384;
+
+/// DDRAW's variable with what the devices that `enum_devices` lists are
+/// called, one after another: each one's GUID, description and name, as
+/// the scratch space has them.
+///
+/// They are constants of D3DIM.DLL on Windows 98 SE, so a program can keep
+/// the pointers that its callback got (fixtures/probe-d3d-enum-pointers).
+/// Super Taxi Driver keeps those of the GUIDs and reads the one it chose
+/// once the list has ended.
+const KEPT_VAR: usize = 1;
+const KEPT: u32 = HAL_DESC;
+/// Room for the three devices, and for the MMX one that Windows lists too
+/// (the probe): a variable can't grow later without moving what follows.
+pub const KEPT_SIZE: u32 = 4 * KEPT;
+
+/// Where `device` has its place in `KEPT_VAR`. None in a process whose
+/// DDRAW is from a state saved before the variable was there. Its place is
+/// past that image or in its exports, which can't be written.
+fn kept_at(cpu: &mut Cpu, device: Listed) -> Option<u32> {
+    let index = [Listed::Ramp, Listed::Rgb, Listed::Hal]
+        .iter()
+        .position(|&d| d == device)?;
+    let dll = crate::win32::ddraw::dll_index();
+    let at = stubs::var_address(dll, KEPT_VAR) + KEPT * index as u32;
+    let base = stubs::DLLS[dll].base;
+    let mapped = crate::win32::running(cpu)?
+        .modules
+        .iter()
+        .any(|m| m.base == base && at + KEPT <= m.base + m.size);
+    // This records no fault, which would stay with the program.
+    (mapped && virtual_memory::allows(cpu, at, KEPT, true)).then_some(at)
+}
 
 fn start(
     cpu: &mut Cpu,
@@ -315,14 +349,20 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Listed::Hal => (caps::DESCRIPTION, caps::NAME),
                 Listed::TnlHal => (caps::TNL_DESCRIPTION, caps::TNL_NAME),
             };
-            cpu.bus.guest_write_bytes(s + STRINGS, description);
-            cpu.bus.guest_write_bytes(s + NAME, name);
+            // The probe has no IDirect3D7, whose strings go to the scratch
+            // space.
+            let kept = match t.var(KIND) {
+                DEVICES => kept_at(cpu, device).unwrap_or(s),
+                _ => s,
+            };
+            cpu.bus.guest_write_bytes(kept + STRINGS, description);
+            cpu.bus.guest_write_bytes(kept + NAME, name);
             if t.var(KIND) == DEVICES7 {
                 let tnl = device == Listed::TnlHal;
                 caps::write_desc7(cpu, s + HAL_DESC, offer, tnl);
                 return Next::call(callback, &[s + STRINGS, s + NAME, s + HAL_DESC, context], 1);
             }
-            device.guid().write(cpu, s);
+            device.guid().write(cpu, kept);
             let size = t.var(PARAM);
             match device.model() {
                 0 => {
@@ -335,9 +375,9 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             let args = [
-                s,
-                s + STRINGS,
-                s + NAME,
+                kept,
+                kept + STRINGS,
+                kept + NAME,
                 s + HAL_DESC,
                 s + HEL_DESC,
                 context,

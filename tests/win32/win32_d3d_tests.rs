@@ -4606,6 +4606,58 @@ fn direct3d_5s_enum_texture_formats_lists_only_rgb_and_palettized_formats() {
     assert_eq!(peek(&cpu, data + SEEN_COUNT), 7);
 }
 
+// Windows 98 SE, fixtures/probe-d3d-enum-pointers: each device's GUID and
+// name have a place of their own that outlasts the list. Super Taxi Driver
+// keeps the GUIDs' pointers and makes its device from one of them later.
+#[test]
+fn the_guids_that_enum_devices_gives_stay_where_they_are() {
+    const D3D2_ENUM_DEVICES: u32 = 3;
+    const LIST: u32 = 0x700;
+    let (exe, data) = program(&[USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        // The callback (GUID, description, name, two D3DDEVICEDESC,
+        // context) pushes the pointers of the GUID and the name to a list.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(SEEN_COUNT)))?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(ecx * 8 + l.at(LIST)), eax)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx * 8 + l.at(LIST + 4)), eax)?;
+        a.inc(dword_ptr(l.at(SEEN_COUNT)))?;
+        a.mov(eax, 1)?;
+        a.ret_1(24)?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(ENUM_OK)))?;
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::Val(ENUM_OK), Arg::I(0)];
+        c.com(a, l, D3D, D3D2_ENUM_DEVICES, &args)?;
+        // The first four bytes of what each pointer points at now.
+        for i in 0..6 {
+            a.mov(eax, dword_ptr(l.at(LIST + 4 * i)))?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.mov(dword_ptr(l.at(LIST + 0x20 + 4 * i)), eax)?;
+        }
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("enum_devices_pointers", exe);
+    run_until_done(&mut cpu, data);
+    let n = peek(&cpu, data + CALLS);
+    let r = results(&cpu, data, n);
+    assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    assert_eq!(peek(&cpu, data + SEEN_COUNT), 3);
+    let kept: Vec<u32> = (0..6)
+        .map(|i| peek(&cpu, data + LIST + 0x20 + 4 * i))
+        .collect();
+    let name = |text: &[u8; 4]| u32::from_le_bytes(*text);
+    let [ramp, rgb, hal] = [name(b"Ramp"), name(b"RGB "), name(b"Dire")];
+    let expected = [0xf208_6b20, ramp, 0xa466_5c60, rgb, 0x84e6_3de0, hal];
+    assert_eq!(kept, expected, "{kept:X?}");
+}
+
 // The same scenes on a ToadForce, whose HAL sends them to the card as
 // level 1 commands. The card's pixels are defined
 // (`docs/toadforce-spec.md`), so these are exact.
