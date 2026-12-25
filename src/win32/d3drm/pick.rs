@@ -68,7 +68,10 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     let ray = Ray::new(&viewport::lens(cpu, at), point);
     let mut found_at: Vec<(f64, Pick)> = Vec::new();
-    for (i, (&(node, _), place)) in order.iter().zip(&there).enumerate() {
+    // Of hits of one depth the frames' order decides, and the sort modes
+    // don't count (moving-win98se.txt, "pick order").
+    for i in render::depth_first(&order) {
+        let (node, place) = (order[i].0, &there[i]);
         for mesh in scene::visuals(cpu, node) {
             let found = scene::state(cpu, |s| {
                 let groups = s.meshes.get(&mesh).map(|m| m.groups.iter());

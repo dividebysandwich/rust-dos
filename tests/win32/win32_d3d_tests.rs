@@ -8114,6 +8114,49 @@ fn a_retained_texture_keeps_the_colors_of_its_palette() {
 // Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
 // first, with the frames from the scene down, before anything was drawn.
 // The device and the viewport are found through their lists.
+/// Hits of one depth: Windows goes through a frame's children before the
+/// frame beside it, and lists the last one first
+/// (fixtures/probe-d3drm-places, "deep and its parent's sibling").
+#[test]
+fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
+    const ONE: u32 = 0x64;
+    const TWO: u32 = 0x68;
+    const DEEP: u32 = 0x6c;
+    const OTHER: u32 = 0x70;
+    const PICKED: u32 = 0x74;
+    const FOUND: u32 = 0x78;
+    const IID_RM_MESH: u32 = 0xa80;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        for (at, under) in [(ONE, RM_SCENE), (TWO, RM_SCENE), (DEEP, ONE)] {
+            c.com(a, l, ROOT2, 4, &[Arg::Val(under), Arg::At(at)])?;
+        }
+        let iid = [0xa3a8_0d01u32, 0x11cf_6e12, 0x0000_4aac, 0xa125_38c0];
+        for (i, word) in (0..).zip(iid) {
+            a.mov(dword_ptr(l.at(IID_RM_MESH + 4 * i)), word)?;
+        }
+        let args = [Arg::I(0), Arg::At(IID_RM_MESH), Arg::At(OTHER)];
+        c.com(a, l, RM_MESH, 3, &args)?;
+        c.com(a, l, DEEP, 18, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, TWO, 18, &[Arg::Val(OTHER)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        for i in 0..2 {
+            let args = [Arg::I(i), Arg::At(FOUND + 4 * i), Arg::I(0), Arg::I(0)];
+            c.com(a, l, PICKED, 4, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_pick_order", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let at = |i: u32| peek(&cpu, base + i);
+    assert_eq!([at(FOUND), at(FOUND + 4)], [at(OTHER), at(RM_MESH)]);
+}
+
 #[test]
 fn a_retained_pick_and_the_lists_find_what_is_there() {
     const NEAR: u32 = 0x64;

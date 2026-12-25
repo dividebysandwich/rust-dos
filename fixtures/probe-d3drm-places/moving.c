@@ -420,6 +420,64 @@ static void shown(void) {
     IDirect3DRMFrame3_DeleteChild(f, one); IDirect3DRMFrame3_DeleteChild(f, two);
   }
 }
+/* What Pick gives for hits of one depth, 10, in meshes that are 0 to 4
+   below the scene: in the order that Render draws them, or another? */
+static void pick_order(void) {
+  IDirect3DRMFrame3 *f = third(body), *s = third(scene), *v, *one, *two, *deep, *other;
+  IDirect3DRMMesh *m[4];
+  static const char *what[] = {"deep and its parent's sibling", "deep under a shown frame and a child",
+    "deep, its parent's sibling and that one's child", "the frame's own, deep and a child",
+    "origins at 5 and 15", "origins at 15 and 5", "four, origins at 5 and 15", "four, origins at 15 and 5"};
+  int i, k;
+  char tag[90];
+  for (i = 0; i < 4; ++i) m[i] = square(2, 0, 0);
+  place(body, 0, 0, 0, 1, 0);
+  for (i = 0; i < 8; ++i)
+    for (k = 0; k < 4; ++k) {
+      IDirect3DRMPickedArray *a = NULL;
+      HRESULT hr;
+      DWORD j, n, size;
+      char found[40] = "";
+      v = NULL;
+      one = under(f); two = under(f);
+      if (i == 1) { v = root_frame(); IDirect3DRMFrame3_AddVisual(f, U(v)); }
+      deep = under(i == 1 ? v : one); other = under(two);
+      IDirect3DRMFrame3_SetPosition(one, s, 0, 0, i > 3 ? i & 1 ? 15 : 5 : 10);
+      IDirect3DRMFrame3_SetPosition(two, s, 0, 0, i > 3 ? i & 1 ? 5 : 15 : 10);
+      IDirect3DRMFrame3_SetPosition(deep, i == 1 ? v : s, 0, 0, 10);
+      IDirect3DRMFrame3_SetPosition(other, s, 0, 0, 10);
+      if (i == 3) { place(body, 0, 0, 10, 1, 0); IDirect3DRMFrame3_AddVisual(f, U(m[0]));
+        IDirect3DRMFrame3_SetPosition(one, s, 0, 0, 10); IDirect3DRMFrame3_SetPosition(two, s, 0, 0, 10);
+        IDirect3DRMFrame3_SetPosition(deep, s, 0, 0, 10); }
+      IDirect3DRMFrame3_AddVisual(deep, U(m[1]));
+      IDirect3DRMFrame3_AddVisual(i > 3 ? other : two, U(m[2]));
+      if (i == 2) IDirect3DRMFrame3_AddVisual(other, U(m[3]));
+      if (i > 5) { IDirect3DRMFrame3_AddVisual(deep, U(m[0])); IDirect3DRMFrame3_AddVisual(other, U(m[3])); }
+      IDirect3DRMFrame3_SetSortMode(f, k);
+      IDirect3DRMViewport_ForceUpdate(view, 0, 0, 640, 480);
+      frame("before Pick");
+      hr = IDirect3DRMViewport_Pick(view, 322, 243, &a);
+      size = a ? IDirect3DRMPickedArray_GetSize(a) : 0;
+      for (j = 0; j < size; ++j) {
+        IDirect3DRMVisual *mesh = NULL;
+        IDirect3DRMFrameArray *path = NULL;
+        D3DRMPICKDESC d;
+        IDirect3DRMPickedArray_GetPick(a, j, &mesh, &path, &d);
+        for (n = 0; n < 4; ++n)
+          if ((void *)mesh == (void *)m[n]) wsprintfA(found + lstrlenA(found), " %lu%s", n, d.vPosition.z == 0 ? "?" : "");
+        if (!j || j + 1 == size) line("  z=%08lx", *(DWORD *)&d.vPosition.z);
+        if (path) IDirect3DRMFrameArray_Release(path);
+        if (mesh) IDirect3DRMVisual_Release(mesh);
+      }
+      wsprintfA(tag, "%s, sort %d", what[i], k);
+      line("%s=%08lx:%s", tag, hr, found);
+      if (a) IDirect3DRMPickedArray_Release(a);
+      IDirect3DRMFrame3_SetSortMode(f, 0);
+      if (i == 3) { IDirect3DRMFrame3_DeleteVisual(f, U(m[0])); place(body, 0, 0, 0, 1, 0); }
+      if (v) IDirect3DRMFrame3_DeleteVisual(f, U(v));
+      IDirect3DRMFrame3_DeleteChild(f, one); IDirect3DRMFrame3_DeleteChild(f, two);
+    }
+}
 /* Images whose sides aren't powers of two, and one with an aspect. */
 static void odd_sizes(void) {
   static const int side[][4] = {{100, 50, 1, 1}, {24, 24, 1, 1}, {130, 70, 1, 1}, {300, 200, 1, 1}, {64, 64, 2, 1}, {64, 64, 1, 2}};
@@ -448,6 +506,11 @@ static void odd_sizes(void) {
     t->lpVtbl->SetDecalSize(t, 3, 2);
     t->lpVtbl->SetDecalScale(t, TRUE);
     extent(" scaled, 3 by 2");
+    t->lpVtbl->SetDecalScale(t, FALSE);
+    extent(" without the scale");
+    far_at(20);
+    extent(" without it, farther");
+    far_at(10);
     IDirect3DRMFrame2_DeleteVisual(body, (IDirect3DRMVisual *)t);
   }
 }
@@ -468,6 +531,7 @@ int WINAPI WinMain(HINSTANCE x, HINSTANCE y, LPSTR z, int w) {
     line("# shown"); TRY("shown", shown());
     line("# sizes"); TRY("sizes", sizes());
     line("# odd sizes"); TRY("odd sizes", odd_sizes());
+    line("# pick order"); TRY("pick order", pick_order());
   }
   line("done");
   ExitProcess(0);

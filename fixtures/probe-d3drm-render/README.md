@@ -99,8 +99,8 @@ Color and texture:
   0, 2 and 4 don't.
 - A texture among a frame's visuals is a rectangle, 1 by 1 in the scene or
   as SetDecalSize says. The pixel of SetDecalOrigin is at the frame's
-  place, the top left one at first. Without SetDecalScale it has the
-  image's size in pixels.
+  place, the top left one at first. With SetDecalScale turned off it has
+  the image's size in pixels.
 - Frame3's GetTexture gives the texture's third interface.
 
 Shape:
