@@ -392,6 +392,10 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 /// Glide's, the screen takes the mode's size (`display_changed`).
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    // Whether the mode is on the screen, and not the text screen or a
+    // picture that DirectDraw's or the desktop's palette isn't for.
+    let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
+    let colors = (on && old.2 == 8 && bpp == 8).then(|| screen::colors(cpu));
     // Before the mode set, which clears the new picture's part of video
     // memory. If the adapter has no such mode, the textures stay in
     // system memory, where they work as well.
@@ -404,6 +408,17 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
+    // From one mode of 256 colours to another, the DAC keeps its colours.
+    // Windows writes those that DirectDraw or GDI put there last again,
+    // so it replaces any that the program wrote through the ports. From a
+    // mode of more colours the DAC gets the system palette, even if the
+    // primary surface has a palette still. So it is on Windows 98 SE with
+    // an S3 ViRGE's driver (fixtures/probe-ddraw-exclusive-palette).
+    if let Some(colors) = colors {
+        screen::set_colors(cpu, 0, &colors);
+    } else if owner != GLIDE {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+    }
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
@@ -627,14 +642,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
-/// The DirectDraw object `id` has the screen again after a DOS program
-/// took it: the mode of its primary surface is set again, with its
-/// palette, as Windows 98 SE's DirectDraw does when the window is
-/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
-pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
-    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+/// The DirectDraw object `id` has the screen again after a DOS program or
+/// another program's window took it: the mode it set is set again, with
+/// its primary surface's palette, as Windows 98 SE's DirectDraw does when
+/// the window is restored (fixtures/probe-dos-child-suspended,
+/// `dosscr.c`, and fixtures/probe-ddraw-deactivate). Nothing changes for
+/// an object that set none, or that has set one meanwhile.
+pub fn own_mode_again(cpu: &mut Cpu, id: u32) {
+    let mode = super::directdraw::ddraw(cpu, id).map_or((0, 0, 0), |d| *d.own_mode);
+    let (w, h, bpp) = mode;
+    if w == 0 || state(cpu).display.mode_owner == id && display_mode(cpu) == mode {
         return;
-    };
+    }
+    let palette = primary_of(cpu, id).map_or(0, |(_, p)| p);
     if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
         super::palette::show(cpu, palette);
     }
@@ -872,7 +892,14 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         return;
     }
     display.exclusive = 0;
-    if restore_mode && display.mode_owner == id {
+    // A mode that stays on the screen is still the object's, but one that
+    // went with its window isn't set again after exclusive mode.
+    if let Some(d) = super::directdraw::ddraw(cpu, id)
+        && (restore_mode || *d.deactivated)
+    {
+        *d.own_mode = (0, 0, 0);
+    }
+    if restore_mode && state(cpu).display.mode_owner == id {
         restore(cpu);
         return;
     }

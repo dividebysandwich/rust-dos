@@ -4,6 +4,7 @@
 pub const DOWNLOADS: bool = cfg!(all(feature = "downloads", not(target_arch = "wasm32")));
 
 pub mod almanac;
+pub mod almanac_note;
 pub mod achievements;
 pub mod apm;
 pub mod archive;
@@ -15,6 +16,7 @@ pub mod autospeed;
 pub mod aweutil;
 pub use rust_dos_soundblaster::awe32;
 pub mod batch;
+pub mod beside;
 pub mod bios;
 pub mod boot;
 pub mod boot_command;
@@ -63,6 +65,7 @@ pub mod hardware;
 pub use rust_dos_hostdirs as hostdirs;
 pub mod hostframes;
 pub mod hotkeys;
+pub mod host_guard;
 pub mod hostfs;
 pub mod hostio;
 pub mod hosttime;

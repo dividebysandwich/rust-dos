@@ -72,9 +72,44 @@ fn is_free(folder: &Path) -> bool {
     }
 }
 
-/// The folder to offer for the game `name`: one of its name beside the
-/// installer, with a number where that one has something in it.
-pub fn folder_for(installer: &Path, name: &str) -> PathBuf {
+/// The folder to offer the game's own folder in: the one that holds the
+/// installer's folder, as the player may delete that once the game is
+/// installed. It is the installer's folder itself where the one above
+/// can't be written to or used, as a rule: at the top of a drive or of a
+/// volume mounted in a folder, in the player's `home`, and at the top of
+/// the folder `kept` that all profiles keep to (`games::kept_root`).
+pub fn base_for(installer: &Path, home: Option<&Path>, kept: Option<&Path>) -> PathBuf {
+    let real = |path: &Path| crate::config::resolved(path).unwrap_or(path.to_path_buf());
+    let own = installer.parent().unwrap_or(Path::new(""));
+    let is_own = |path: &Path| real(path) == real(own);
+    own.parent()
+        .filter(|above| same_volume(own, above))
+        .filter(|_| ![home, kept].into_iter().flatten().any(is_own))
+        .unwrap_or(own)
+        .to_path_buf()
+}
+
+/// Whether two folders are on one volume, as far as the host tells: a USB
+/// stick is mounted in a folder on Linux and macOS, and has a letter of
+/// its own on Windows.
+fn same_volume(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let device = |path: &Path| std::fs::metadata(path).ok().map(|m| m.dev());
+        device(a) == device(b)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (a, b);
+        true
+    }
+}
+
+/// The folder to offer in `base` (`base_for`) for the game `name`: one of
+/// its name, with a number where that one has something in it, or
+/// `NAME (installed)` where the installer is in the one of its name.
+pub fn folder_for(installer: &Path, base: &Path, name: &str) -> PathBuf {
     // What no host takes in a name, nor a `[drives]` line in a path.
     let clean: String = name
         .chars()
@@ -84,11 +119,16 @@ pub fn folder_for(installer: &Path, name: &str) -> PathBuf {
         "" => "installed",
         clean => clean,
     };
-    let beside = installer.parent().unwrap_or(Path::new(""));
+    let own = installer.parent().filter(|own| own.parent() == Some(base));
+    let own = own.and_then(Path::file_name).unwrap_or_default();
+    let clean = match own.to_string_lossy().to_lowercase() == clean.to_lowercase() {
+        true => format!("{clean} (installed)"),
+        false => clean.to_string(),
+    };
     (1..)
         .map(|n| match n {
-            1 => beside.join(clean),
-            n => beside.join(format!("{} {}", clean, n)),
+            1 => base.join(&clean),
+            n => base.join(format!("{} {}", clean, n)),
         })
         .find(|folder| is_free(folder))
         .expect("a free number")
@@ -238,13 +278,32 @@ mod tests {
     #[test]
     fn the_folder_offered_is_empty_and_has_a_name_the_host_takes() {
         let dir = dir("folder");
-        let installer = dir.join("setup.exe");
-        assert_eq!(folder_for(&installer, "Game: Two?"), dir.join("Game Two"));
+        let installer = dir.join("installer/setup.exe");
+        let offered = |name: &str| folder_for(&installer, &dir, name);
+        assert_eq!(offered("Game: Two?"), dir.join("Game Two"));
         std::fs::create_dir_all(dir.join("Game")).unwrap();
-        assert_eq!(folder_for(&installer, "Game"), dir.join("Game"));
+        assert_eq!(offered("Game"), dir.join("Game"));
         std::fs::write(dir.join("Game/A.TXT"), "a").unwrap();
-        assert_eq!(folder_for(&installer, "Game"), dir.join("Game 2"));
-        assert_eq!(folder_for(&installer, " "), dir.join("installed"));
+        assert_eq!(offered("Game"), dir.join("Game 2"));
+        assert_eq!(offered(" "), dir.join("installed"));
+        // The installer's own folder isn't a first game of that name.
+        assert_eq!(offered("Installer"), dir.join("Installer (installed)"));
+    }
+
+    /// The game goes outside the installer's folder, but not where the
+    /// player can't write or the profile couldn't use it.
+    #[test]
+    fn the_folder_offered_is_beside_the_installer_s_where_it_can_be() {
+        let dir = dir("base");
+        let own = dir.join("pack");
+        std::fs::create_dir_all(&own).unwrap();
+        let installer = own.join("setup.exe");
+        assert_eq!(base_for(&installer, None, None), dir);
+        assert_eq!(base_for(&installer, Some(&dir), Some(&dir)), dir);
+        assert_eq!(base_for(&installer, Some(&own), None), own);
+        assert_eq!(base_for(&installer, None, Some(&own)), own);
+        let top = dir.ancestors().last().unwrap();
+        assert_eq!(base_for(&top.join("setup.exe"), None, None), top);
     }
 
     /// The profile mounts both folders and runs the installer, the
@@ -281,6 +340,53 @@ mod tests {
         // The same folder again is that game's.
         let again = profile(&installer, "Other", &folder, &library).unwrap_err();
         assert!(again.contains("another game's drive C:"), "{again}");
+    }
+
+    /// The game writes to its own folder, reads the installer's and keeps
+    /// its changes there in the saves, and has nothing else to mount, while
+    /// it installs and once its program is known.
+    #[test]
+    fn the_game_has_its_folder_and_the_installer_s_to_mount_from() {
+        use crate::host_guard::Access;
+        let dir = dir("own drives");
+        for folder in ["home", "Downloads", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let installer = dir.join("Downloads/INSTALL.BAT");
+        std::fs::write(&installer, "").unwrap();
+        let library = dir.join("config");
+        let folder = dir.join("Quake");
+        let made = profile(&installer, "Quake", &folder, &library).unwrap();
+        let id = save(&made, &library).unwrap();
+        let text = &made.files[0].text;
+        let launch = crate::launch::Launch {
+            game: "C:\\QUAKE.EXE".to_string(),
+            ..Default::default()
+        };
+        let make_config::LaunchFit::Added(finished) = make_config::finish_install(text, &launch)
+        else {
+            panic!("not added");
+        };
+        let games = library.join("games");
+        for text in [text, &finished] {
+            assert!(crate::outside_drives::find(&id, text, &games, None).is_none());
+            let base = crate::config::Settings::default();
+            let prepared = crate::games::prepare(&id, &base, text, &games, None).unwrap();
+            let mut cpu = crate::cpu::Cpu::new(dir.join("home"));
+            let drives = crate::config::parse(text, &games, None).drives;
+            assert_eq!(prepared.drives, drives);
+            let notes = crate::games::mount_profile_drives(&mut cpu, &drives, None, None);
+            assert_eq!(notes, Vec::<String>::new());
+            let guard = &cpu.bus.disk.guard;
+            assert_eq!(guard.access(&folder), Some(Access::Write));
+            assert_eq!(guard.access(&dir.join("Downloads")), Some(Access::Kept));
+            assert!(guard.check_write(&installer).is_err());
+            assert_eq!(guard.access(&dir.join("other")), None);
+            assert_eq!(guard.access(&dir.join("home")), None);
+            assert!(cpu.bus.disk.write_whole_file("D:\\NEW.TXT", b"new", None).is_ok());
+            assert!(!dir.join("Downloads/NEW.TXT").exists());
+            assert!(library.join("saves/quake/D/NEW.TXT").exists());
+        }
     }
 
     /// Once the program is known, the profile starts it, and runs the

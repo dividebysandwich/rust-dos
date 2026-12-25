@@ -1845,7 +1845,7 @@ fn changed_settings() -> Settings {
         pause_in_settings: crate::config::PauseInSettings::Never,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
-        almanac_auto: true,
+        almanac: crate::almanac_note::Setting::Apply,
         rewind: true,
         rewind_memory: 512,
         rewind_interval_ms: 5000,
@@ -3043,4 +3043,48 @@ fn a_whole_host_drive_is_mounted_from_the_players_files() {
     assert!(foreign.drives.is_empty(), "{:?}", foreign.drives);
     assert!(foreign.left_out[0].contains("--config rust-dos.conf"), "{:?}", foreign.left_out);
     whole(&load(Some(Path::new(FILE_NAME))).unwrap());
+}
+
+/// A saved drive or setting stays on its line: Linux and macOS take a
+/// file's name with a line break in it.
+#[test]
+fn a_saved_path_is_one_line() {
+    use crate::disk::MountOptions;
+    let path = PathBuf::from("/cds/a\n[drives]\nE=\r/other.iso");
+    let spec = MountSpec { drive: 3, path, opts: MountOptions::default() };
+    let settings = Settings::default();
+    let drives = [(3, Some(spec))];
+    for original in ["", "[drives]\nD=/old\n"] {
+        let text = update_text(original, &settings, &settings, &drives, None);
+        let config = parse(&text, Path::new("/"), None);
+        let letters: Vec<u8> = config.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [3], "{text}");
+    }
+    let baseline = Settings::from_config(&parse("", Path::new("/"), None));
+    let mut changed = baseline.clone();
+    changed.sound.soundfont = Some(PathBuf::from("/fonts/a\n[autoexec]\nX/b.sf2"));
+    for original in ["", "[sound]\nsoundfont=/old.sf2\n"] {
+        let text = update_text(original, &baseline, &changed, &[], None);
+        assert!(text.contains("[autoexec] X"), "{text}");
+        assert!(parse(&text, Path::new("/"), None).autoexec.is_empty(), "{text}");
+    }
+}
+
+/// Writing settings into a profile, as the almanac's are when its game
+/// starts, doesn't look at a drive on another computer: it can be one that
+/// was left out because nobody has allowed it.
+#[cfg(windows)]
+#[test]
+fn saving_settings_stays_off_shares() {
+    let text = "[emulator]\nalmanac_auto=true\ncycles=8000\n[drives]\n\
+                E=\\\\rust-dos.invalid\\share\\a.iso\n";
+    let own = Settings::default();
+    let mut with = own.clone();
+    with.upscaler = Upscaler::Xbrz;
+    with.fullscreen = !own.fullscreen;
+    let before = crate::hostfs::SHARE_CALLS.get();
+    let written = update_profile(text, &own, &with, &[], None);
+    complete_text(text, Path::new("."), &own, &with, &[], None);
+    assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
+    assert!(written.contains("\\\\rust-dos.invalid\\share\\a.iso"), "{written}");
 }

@@ -46,9 +46,11 @@
 //! ```
 //!
 //! A path without a space, short names such as `PROGRA~1` included, makes
-//! the same commands without quotes. Characters that the command line
-//! reads as redirection, or as the end of a path, are an error, with
-//! what to write in their place.
+//! the same commands without quotes. Only a program named after a built-in
+//! command (`EDIT.COM`) gets them all the same, as the shell would run the
+//! command otherwise. Characters that the command line reads as
+//! redirection, or as the end of a path, are an error, with what to write
+//! in their place.
 
 use crate::disk::{DiskController, drive_letter};
 
@@ -237,20 +239,21 @@ pub fn program_commands(disk: &DiskController, drive: u8, name: &str) -> Vec<Str
     vec![format!("{letter}:"), "CD \\".to_string(), program]
 }
 
-/// The batch line that starts the program file `name` in the current
-/// folder. A host's file name may hold what the shell takes for the end
-/// of the program's name or for something else: a space or `=`
-/// (`Setup (1).exe`, `A=B.EXE`), a built-in's name before the dot
-/// (`EDIT.EXE`), a redirection, or the `@` that hides a batch line's
-/// echo. Such a name goes in quotes, which keep it whole and never name
-/// a built-in. Any other goes without, so that a batch file's `%0` has
-/// quotes only where the name needs them.
+/// The batch line that starts the program file `name`, in the current
+/// folder or by its path. A host's file name may hold what the shell
+/// takes for the end of the program's name or for something else: a space
+/// or `=` (`Setup (1).exe`, `A=B.EXE`), a built-in's name, alone or
+/// before the dot (`EDIT`, `EDIT.EXE`), a redirection, or the `@` that
+/// hides a batch line's echo. Such a name goes in quotes, which keep it
+/// whole and never name a built-in. Any other goes without, so that a
+/// batch file's `%0` has quotes only where the name needs them.
 fn program_line(name: &str) -> String {
     // `@` and a label's `:` count at the start of a batch line only. The
     // shell's own readers say what the rest of the name does.
     let whole = !name.starts_with(['@', ':'])
         && crate::exec::take_redirections(name).0 == name
-        && crate::command::split_command(name) == (name, "");
+        && crate::command::split_command(name) == (name, "")
+        && !crate::command::is_builtin(name);
     let name = literal(name);
     if whole { name } else { format!("\"{}\"", name) }
 }
@@ -280,8 +283,8 @@ impl Launch {
             let (drive, folder, name) = split(installer);
             lines.push(drive.to_string());
             lines.push(format!("CD {}", quoted(&literal(folder))));
-            let (game, name) = (quoted(&literal(&self.game)), literal(name));
-            lines.push(format!("IF NOT EXIST {} {}{}", game, call(&name), quoted(&name)));
+            let game = quoted(&literal(&self.game));
+            lines.push(format!("IF NOT EXIST {} {}{}", game, call(name), program_line(name)));
         }
         let (drive, folder, name) = split(&self.game);
         // The game runs in its own folder, by its name, unless `folder`
@@ -295,7 +298,7 @@ impl Launch {
         };
         lines.push(drive.to_string());
         lines.push(format!("CD {}", quoted(&literal(folder))));
-        let program = format!("{}{}", call(name), quoted(&literal(program)));
+        let program = format!("{}{}", call(name), program_line(program));
         lines.push(match &self.args {
             Some(args) => format!("{} {}", program, args),
             None => program,
@@ -327,15 +330,18 @@ impl Launch {
     /// The section as a configuration file writes it, ending in a blank
     /// line.
     pub fn to_section(&self) -> String {
-        let mut text = format!("[launch]\ngame={}\n", self.game);
-        if let Some(folder) = &self.folder {
-            text.push_str(&format!("folder={}\n", folder));
-        }
-        if let Some(installer) = &self.installer {
-            text.push_str(&format!("installer={}\n", installer));
-        }
-        if let Some(args) = &self.args {
-            text.push_str(&format!("args={}\n", args));
+        let mut text = "[launch]\n".to_string();
+        let given = [
+            ("game", Some(&self.game)),
+            ("folder", self.folder.as_ref()),
+            ("installer", self.installer.as_ref()),
+            ("args", self.args.as_ref()),
+        ];
+        for (key, value) in given {
+            if let Some(value) = value {
+                let value = crate::config::on_its_line(value);
+                text.push_str(&format!("{}={}\n", key, value));
+            }
         }
         if self.exit {
             text.push_str("exit=true\n");
@@ -375,7 +381,7 @@ mod tests {
         ] {
             // As the shell reads a batch line it runs.
             let mut batch = crate::batch::Batch::default();
-            batch.append_lines([program_line(name)]);
+            batch.append_lines([program_line(name)], crate::host_guard::Actor::Guest);
             let line = batch.next_line(&[]).expect("a line to run").text;
             assert_eq!(crate::exec::split_pipes(&line), [&*line], "{name}");
             let (command, redirect) = crate::exec::take_redirections(&line);
@@ -387,6 +393,18 @@ mod tests {
         // Quotes only where the name needs them.
         assert_eq!(program_line("DOOM.EXE"), "DOOM.EXE");
         assert_eq!(program_line("100%.EXE"), "100%%.EXE");
+    }
+
+    /// Each value stays on its line, whatever a shortcut's arguments hold.
+    #[test]
+    fn a_line_break_in_the_arguments_doesnt_end_their_line() {
+        let launch = Launch {
+            game: "C:\\GAME.EXE".to_string(),
+            args: Some("-a\r\n\n[drives]\nE=/other".to_string()),
+            ..Default::default()
+        };
+        let text = launch.to_section();
+        assert_eq!(text, "[launch]\ngame=C:\\GAME.EXE\nargs=-a   [drives] E=/other\n\n");
     }
 
     /// A name that the prompt or a Windows program's command line would
@@ -432,6 +450,30 @@ mod tests {
                 "MONSTER.EXE",
             ]
         );
+    }
+
+    /// A game or an installer named after a built-in command is the file,
+    /// and not the command, also without its extension.
+    #[test]
+    fn a_built_ins_name_is_the_file() {
+        let (launch, _, _) = parse(&lines(&[
+            ("game", r"C:\GAME\EDIT.COM"),
+            ("installer", r"D:\COPY.BAT"),
+            ("args", "-x"),
+        ]));
+        assert_eq!(
+            launch.unwrap().commands(),
+            [
+                "D:",
+                r"CD \",
+                r#"IF NOT EXIST C:\GAME\EDIT.COM CALL "COPY.BAT""#,
+                "C:",
+                r"CD \GAME",
+                r#""EDIT.COM" -x"#,
+            ]
+        );
+        let (launch, _, _) = parse(&lines(&[("game", r"C:\GAME\EDIT")]));
+        assert_eq!(launch.unwrap().commands()[2], r#"CALL "EDIT""#);
     }
 
     #[test]

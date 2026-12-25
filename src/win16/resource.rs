@@ -1043,7 +1043,6 @@ pub(super) fn lock_global(cpu: &mut Cpu, handle: u16) -> u16 {
     if let Some(a) = global::get(cpu, handle)
         && a.base != 0
         && a.flags & global::GA_DISCARDABLE == 0
-        && matches!(a.resource.0, Some(Block::Loaded { .. }))
     {
         return global::handle_to_sel(a.handle);
     }

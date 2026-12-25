@@ -1121,6 +1121,8 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
     };
     // Which entries this realization gave one of the palette's colors.
     let mut assigned = [false; 256];
+    // Whether a palette that maps from scratch took one for its own.
+    let mut took = false;
     // The color this realization gives each entry, shown or not.
     let mut given: Vec<u32> = system.iter().map(|&e| rgb(e)).collect();
     // The entries that take an entry of their own, in order.
@@ -1195,6 +1197,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         if uses[i] != USE_STATIC {
             assigned[i] = true;
             if primary || uses[i] == USE_FREE {
+                took = true;
                 uses[i] = USE_SHARED;
                 owners[i] = hpal;
             }
@@ -1239,6 +1242,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         // A palette in the background puts its color only in a free
         // entry; in the others it shows the color they hold.
         if primary || uses[i] == USE_FREE {
+            took = true;
             uses[i] = how;
             owners[i] = hpal;
             system[i] = [e[0], e[1], e[2], 0];
@@ -1276,14 +1280,15 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
             .filter(|&(i, m)| palette.mapping.get(i) != Some(m))
             .count() as u32
     };
-    // In a mode DirectDraw set, its palette may have put other colors in
-    // the DAC: all of the system palette goes there.
-    let differs = |i: &usize| system[*i] != before[*i];
-    let shown = if crate::win32::ddraw::owns_display(cpu) {
-        Some((0, 255))
-    } else {
-        (0..256).find(differs).zip((0..256).rev().find(differs))
-    };
+    // Windows 98 SE, with an S3 ViRGE's driver, puts the whole system
+    // palette in the DAC, over the colors a DirectDraw palette put
+    // there, when a color of it changes, and when a palette that maps
+    // from scratch takes entries of it, even with the colors they had.
+    // A realization that does neither, such as one that only shares
+    // entries or static colors, leaves the DAC alone, in exclusive mode
+    // or not (fixtures/probe-ddraw-exclusive-palette).
+    let recolored = system.iter().zip(&before).any(|(&new, &old)| rgb(new) != rgb(old));
+    let shown = recolored || took;
     let state = gdi(cpu);
     state.system_use = uses;
     state.system_owner = owners;
@@ -1296,8 +1301,8 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         palette.mapping = mapping;
         palette.nearest.0 = nearest;
     }
-    if let Some((first, last)) = shown {
-        show_system_entries(cpu, first, last);
+    if shown {
+        show_system_palette(cpu);
     }
     (changed, primary)
 }
