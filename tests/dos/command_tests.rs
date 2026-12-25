@@ -731,7 +731,7 @@ fn a_program_finds_its_path_in_8_3_names() {
 /// (fixtures/probe-dos-command-line).
 #[test]
 fn a_program_gets_its_arguments_as_they_were_typed() {
-    let base = scratch("raw_command_tail", &[]);
+    let base = scratch("raw_command_tail", &["c"]).join("c");
     fs::write(base.join("T.COM"), [0xCD, 0x20]).unwrap();
     for (line, given) in [
         ("T", ""),
