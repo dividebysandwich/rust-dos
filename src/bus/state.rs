@@ -1772,7 +1772,7 @@ mod tests {
         (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
         (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
         (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
-        (270, 0), // when a window timer's seen message is new again
+        (270, 0xAAB9_0C74_4D68_D773), // when a window timer's seen message is new again
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
