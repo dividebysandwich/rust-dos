@@ -761,7 +761,8 @@ impl ToadForceGl {
     ///
     /// Only the pixels that changed, and not those around them too: a
     /// letter the processor writes over a scene then has the card's
-    /// pixels for its own and the host's right up to it.
+    /// pixels for its own and the host's right up to it. Changes of more
+    /// than `KEYED_RUNS` rectangles go in as whole tiles (`tiles`).
     ///
     /// # Safety
     ///

@@ -1174,8 +1174,9 @@ renderer's shaders and OpenGL calls are those it has without the option.
   processor writes, and draws the software renderer does. The renderer
   keeps the card's pixels it last had in common with card memory and
   replaces only the ones that changed, so the scene around them keeps its
-  detail. If most of a picture changed, as with a film's frame, it is
-  shown from card memory.
+  detail. If they are in more than 4096 separate places, whole tiles of 8
+  by 8 pixels around them are replaced. If most of a picture changed, as
+  with a film's frame, it is shown from card memory.
 - **The limit** is the host's largest texture and 16 million host pixels
   a surface: 1024x768 gets up to 4 times its size and 1600x1200 up to 2.
   If the host can't make a colour and a depth buffer at the scale asked
