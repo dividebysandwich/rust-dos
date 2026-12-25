@@ -3680,7 +3680,10 @@ mod tests {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
         let state = user(&mut cpu);
+        // A class without CS_PARENTDC.
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
         let window = |rect: Rect, style: u32, parent: u32| Window {
+            class,
             style: style | WS_VISIBLE,
             parent,
             rect,
