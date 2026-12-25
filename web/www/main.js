@@ -504,16 +504,15 @@ function showTheme(name) {
   } else {
     layout();
   }
-  orderButtons();
 }
 
-/// Where a theme stacks a dialog's buttons, as theme-tv.css does at this
-/// width, the main one is on top: the buttons then go in the reverse
-/// order, on the page too, so that Tab follows what is seen.
+/// Where the window is so narrow that style.css stacks a dialog's buttons,
+/// the main one is on top: the buttons then go in the reverse order, on
+/// the page too, so that Tab follows what is seen.
 const stacksButtons = matchMedia('(max-width: 560px)');
 
 function orderButtons() {
-  const stacked = theme !== 'default' && stacksButtons.matches;
+  const stacked = stacksButtons.matches;
   const focused = document.activeElement;
   for (const actions of document.querySelectorAll('.dialog-actions')) {
     if (actions.classList.contains('stacked') !== stacked) {
@@ -527,6 +526,7 @@ function orderButtons() {
   }
 }
 stacksButtons.addEventListener('change', orderButtons);
+orderButtons();
 
 showTheme(themeToShow(themePick(), themeAsked, remembered(THEME_KEY, 'default')));
 
@@ -559,7 +559,7 @@ $('theme-choice').addEventListener('change', (event) => {
   showTheme(name);
 });
 
-// The bar's buttons as a menu, which a theme's narrow bar has.
+// The bar's buttons as a menu, which a narrow bar has.
 $('open-menu').addEventListener('click', () => {
   for (const item of $('menu').querySelectorAll('button')) {
     item.textContent = $(item.dataset.for).textContent;

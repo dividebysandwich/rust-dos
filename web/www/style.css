@@ -18,6 +18,13 @@
   --ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
   --gutter: 16px;
+  /* How high what is clicked is at least: as high as its text for a mouse,
+     and high enough for a finger (below, and as a theme sets it). */
+  --target: 0px;
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  :root { --target: 44px; }
 }
 
 * { box-sizing: border-box; }
@@ -28,6 +35,8 @@ body {
   margin: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* As wide as the window, whatever is in it. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--ground);
   color: var(--text);
   font: 14px/1.45 var(--ui);
@@ -46,6 +55,7 @@ button {
   background: var(--panel-raised);
   border: 1px solid var(--rule);
   border-radius: 4px;
+  min-height: var(--target);
   padding: 5px 11px;
   cursor: pointer;
 }
@@ -55,7 +65,8 @@ button:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 1px;
 }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-button.danger { border-color: var(--danger); color: var(--danger); }
+/* What loses files is never the highlighted button. */
+button.danger, #ask-ok.loses { background: var(--panel-raised); border-color: var(--danger); color: var(--danger); font-weight: 400; }
 #sound[aria-pressed="false"] { color: var(--muted); }
 #record[aria-pressed="true"] { color: var(--danger); border-color: var(--danger); }
 
@@ -63,6 +74,7 @@ select {
   background: var(--panel-raised);
   border: 1px solid var(--rule);
   border-radius: 4px;
+  min-height: var(--target);
   padding: 4px 6px;
 }
 
@@ -78,7 +90,7 @@ select {
   border-bottom: 1px solid var(--rule);
 }
 
-/* What only a theme shows. */
+/* What only a small screen or a theme shows. */
 .extra { display: none; }
 
 /* The page's name, which opens Theme. */
@@ -234,8 +246,10 @@ body.embed #stage { padding: 0; background: #000; }
   background: rgb(15 18 21 / 0.82);
 }
 .overlay p { max-width: 42ch; margin: 0; }
+/* A file's, a disk's or a site's name can be longer than a line. */
+.dialog-body p { overflow-wrap: anywhere; }
 /* Over the touch controls, which a small screen has in the same place. */
-#start { z-index: 2; }
+.overlay { z-index: 2; }
 .start-box { display: grid; gap: 14px; justify-items: center; max-width: 100%; max-height: 100%; overflow: auto; }
 #start-commands { margin: 0; padding: 0; list-style: none; text-align: left; font-family: var(--mono); overflow-wrap: anywhere; }
 #loading { background: var(--ground); color: var(--muted); font-family: var(--mono); }
@@ -308,6 +322,8 @@ body.embed #stage { padding: 0; background: #000; }
   gap: 8px;
   justify-items: end;
   max-width: min(460px, calc(100% - 2 * var(--gutter)));
+  /* What is under a message can still be clicked. */
+  pointer-events: none;
   z-index: 10;
 }
 .toast {
@@ -327,15 +343,39 @@ dialog {
   width: min(720px, calc(100% - 2 * var(--gutter)));
   max-height: calc(100% - 48px);
   padding: 0;
+  overflow: hidden;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--rule);
   border-radius: 6px;
 }
+dialog[open] { display: flex; }
 dialog::backdrop { background: rgb(0 0 0 / 0.55); }
 
-.dialog-body { display: grid; gap: 14px; padding: 18px 20px 20px; }
-.dialog-body h2 { margin: 0; font-size: 17px; text-wrap: balance; }
+/* What scrolls in a dialog, between its title and the buttons that close
+   it, which stay in place. */
+.dialog-body {
+  flex: 1;
+  display: grid;
+  /* A row that scrolls by itself, such as a long list, keeps its height. */
+  grid-auto-rows: max-content;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 20px;
+  overflow: auto;
+  /* What has the focus isn't under the title or the buttons. */
+  scroll-padding: 56px 0 calc(var(--target) + 48px);
+}
+.dialog-body h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -20px -8px;
+  padding: 18px 20px 8px;
+  background: var(--panel);
+  font-size: 17px;
+  text-wrap: balance;
+}
 
 .note { margin: 0; color: var(--muted); max-width: 70ch; }
 code { font-family: var(--mono); font-size: 0.95em; }
@@ -353,7 +393,18 @@ input[type="radio"]:focus-visible { outline: 2px solid var(--accent); outline-of
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: -8px -20px 0;
+  padding: 8px 20px 20px;
+  background: var(--panel);
+}
 .dialog-actions .spacer { flex: 1; }
 
 .drive-table-wrap { overflow-x: auto; }
@@ -398,9 +449,136 @@ textarea {
 #ask-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
 #ask-list:empty { display: none; }
 
+/* The bar's menu, under the word that opens it, where a narrow bar or a
+   theme has one. */
+
+#menu {
+  width: max-content;
+  min-width: 200px;
+  max-width: none;
+  max-height: calc(100% - var(--target) - 26px - env(safe-area-inset-top, 0px));
+  margin: calc(var(--target) + 13px + env(safe-area-inset-top, 0px)) auto auto calc(8px + env(safe-area-inset-left, 0px));
+  overflow: auto;
+}
+#menu[open] { display: block; }
+#menu button { display: block; width: 100%; padding: 0 16px; background: none; border: 0; border-radius: 0; text-align: left; }
+#menu button:focus-visible { outline-offset: -2px; }
+#menu hr { height: 1px; margin: 0; border: 0; background: var(--rule); }
+
+/* Phones, upright and on their side, and what a finger needs anywhere. A
+   theme has the same layout, and sets its own gaps and looks. */
+
+/* The bar is one line: the two buttons that show the touch controls stay,
+   and the menu has the rest. All of them, as big as a finger needs, take
+   up to 1100 pixels. */
+@media (max-width: 560px), (max-height: 480px) and (orientation: landscape), (pointer: coarse) and (max-width: 1100px) {
+  .bar { flex-wrap: nowrap; gap: 8px; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
+  .actions { flex: 1; flex-wrap: nowrap; justify-content: flex-end; }
+  #open-menu { display: block; }
+  .actions button:not(#touch-toggle, #keyboard-toggle) { display: none; }
+}
+
+/* Where the status line is short, it stays one line. The speed gives way
+   first, then the drives, which scroll, without a scroll bar that would
+   make the line higher, and last how to release the mouse. The menu's
+   Drives lists all drives. */
+@media (max-width: 560px), (max-height: 480px) and (orientation: landscape) {
+  .status { flex-wrap: nowrap; }
+  .chips { flex: 0 100 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .chip { white-space: nowrap; }
+  .readout { flex: 0 10000 auto; min-width: 0; }
+  #mouse-hint { min-width: 0; }
+  .readout, #mouse-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .chip { padding: 0 9px; }
+  .overlay p { overflow-wrap: anywhere; }
+  .status { padding-top: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* A check box's label is clicked with it. */
+  label:has(input) { display: flex; align-items: center; gap: 8px; min-height: var(--target); }
+  /* Esc and Keys are above the D-pad, beside the picture and not over it. */
+  .touch { display: grid; grid-template: "middle . ." auto "dpad . buttons" auto / auto 1fr auto; align-content: end; align-items: end; gap: 8px; }
+  .pad-middle { grid-area: middle; margin: 0; pointer-events: none; }
+  .pad-middle button { pointer-events: auto; }
+  .pad-buttons { grid-area: buttons; }
+  .dpad { grid-area: dpad; }
+}
+
+/* An upright phone or tablet has room below the picture: the touch controls
+   are there, unless the keyboard takes it. */
+@media (orientation: portrait) {
+  .touch:not(:has(~ .osk:not([hidden]))) { grid-row: 2; }
+}
+/* The messages are at the top there, away from them. */
+@media (orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 560px) {
+  #toasts { top: calc(var(--target) + 17px + env(safe-area-inset-top, 0px)); bottom: auto; align-content: start; }
+}
+
+/* A phone on its side: the bar and the status line share a row, where the
+   status line has what the bar's words leave, and the keyboard's keys are
+   low, so that some of the picture is left. An embedded page has the
+   picture alone. */
+@media (max-height: 480px) and (orientation: landscape) {
+  body:not(.embed) { grid-template: auto minmax(0, 1fr) / minmax(max-content, 1fr) minmax(0, max-content); }
+  body:not(.embed) > #stage { grid-area: 2 / 1 / auto / span 2; }
+  .bar { padding-right: 0; padding-left: max(var(--gutter), env(safe-area-inset-left, 0px)); }
+  .status { grid-area: 1 / 2; padding-right: max(var(--gutter), env(safe-area-inset-right, 0px)); padding-top: env(safe-area-inset-top, 0px); padding-bottom: 0; border: solid var(--rule); border-width: 0 0 1px; }
+  #stage { padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .osk { gap: 2px; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  .osk-key { min-height: 24px; }
+  /* There is no room above the keyboard for the touch controls. */
+  .touch:has(~ .osk:not([hidden])) { display: none; }
+  dialog { max-height: calc(100% - 32px); }
+}
+
 @media (max-width: 560px) {
-  .bar { gap: 6px 12px; }
   .readout { margin-left: 0; }
+  .osk, .osk-row { gap: 2px; }
+  .osk-key { padding: 0; }
+
+  /* A dialog's buttons are in a column, the main one on top (main.js puts
+     them in that order), and one of another kind is apart below. */
+  .dialog-actions { display: grid; }
+  .dialog-actions .spacer { height: 0; }
+  .dialog-actions .spacer:last-child { display: none; }
+
+  /* A check box and its label have a line of their own. Under them the
+     buttons share a line where they fit, and are in a column if not. */
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(17ch, 1fr)); }
+  .row label:has(input), .row button.danger { grid-column: 1 / -1; }
+  .row:has(select) { grid-template-columns: auto minmax(0, 1fr); }
+  .row select ~ button { grid-column: 1 / -1; }
+
+  /* A drive's buttons are on a second line, under what it is. */
+  .drive-table, .drive-table thead, .drive-table tbody { display: block; }
+  .drive-table tr { display: grid; grid-template-columns: 5ch minmax(0, 1fr) minmax(0, 1fr) 7ch; gap: 0 1ch; }
+  .drive-table tbody tr { padding: 8px 0; border-top: 1px solid var(--rule); }
+  .drive-table th, .drive-table td { padding: 0; border: 0; }
+  .drive-table td:nth-child(3) { overflow-wrap: anywhere; }
+  .drive-table th:last-child, .drive-table td.actions-cell { grid-column: 1 / -1; text-align: left; }
+  .drive-table td.actions-cell:not(:empty) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 8px; }
+  .drive-table td.actions-cell button + button { margin: 0; }
+
+  /* All the touch controls in a row, as wide as the picture. */
+  .touch { grid-template: "dpad . middle . buttons" auto / auto 1fr auto 1fr auto; gap: 0; }
+  .pad-middle { flex-direction: column; align-self: center; }
+  .pad-small { min-width: 48px; }
+  .pad-buttons { grid-template-columns: repeat(2, 60px); }
+  .pad-button { width: 60px; height: 60px; }
+}
+
+/* The narrowest phones: Esc and Keys above the rest, and a smaller
+   keyboard. */
+@media (max-width: 380px) {
+  .bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
+  .status { gap: 8px; padding-left: 8px; padding-right: 8px; }
+  .bar button { padding: 5px 8px; }
+  .touch { grid-template: "middle . buttons" auto "dpad . buttons" auto / auto 1fr auto; gap: 8px 0; }
+  .pad-middle { flex-direction: row; }
+  /* There is no room for them above the keyboard, which has its own Esc. */
+  .touch:has(~ .osk:not([hidden])) .pad-middle { display: none; }
+  .osk-key { font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
