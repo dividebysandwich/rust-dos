@@ -1786,19 +1786,34 @@ fn avivideo_put_window_keeps_a_size_of_0() {
     }
 }
 
-/// An AVI opens with "nostatic", also with its device as "avivideo!FILE",
-/// and waveaudio doesn't know the word, as on Windows 98 SE
-/// (fixtures/probe-mciavi-keywords). Dark Seed II opens its movies so.
+/// An AVI opens with "nostatic", with its device after "type" and as
+/// "avivideo!FILE", which is how Dark Seed II opens its movies. Other
+/// devices know none of digitalvideo's words, and the errors come in the
+/// order of Windows 98 SE (fixtures/probe-mciavi-keywords).
 #[test]
 fn an_avi_opens_with_nostatic() {
-    const COMMANDS: [(&str, i32); 5] = [
+    const COMMANDS: [(&str, i32); 19] = [
+        ("open C:\\CLIP.AVI type avivideo alias v nostatic", 0),
+        ("close v", 0),
         ("open avivideo!C:\\CLIP.AVI nostatic alias v", 0),
         ("play v from 0 to 1 wait", 0),
         ("close v", 0),
         ("open new type waveaudio alias w nostatic", 259),
         ("close w", 263),
+        ("open new type waveaudio alias w style child", 259),
+        ("open new type waveaudio alias w parent 5", 259),
+        ("open new type waveaudio nostatic", 299),
+        ("open new alias w nostatic", 263),
+        ("open C:\\NONE.WAV alias w nostatic", 259),
+        ("open C:\\NONE.XYZ alias w nostatic", 263),
+        ("open C:\\NONE.WAV alias w nostatic style", 259),
+        ("open x type nodevice alias w nostatic", 263),
+        ("open sequencer alias w style child", 259),
+        ("open C:\\CLIP.AVI alias w style child", 347),
+        ("open C:\\CLIP.AVI alias w nostatic nostatic", 295),
+        ("open new type waveaudio alias w nostatic nostatic", 259),
     ];
-    let mut data = vec![0u8; 0x140];
+    let mut data = vec![0u8; 0x40 * COMMANDS.len()];
     for (i, (command, _)) in COMMANDS.iter().enumerate() {
         put(&mut data, i * 0x40, command.as_bytes());
     }

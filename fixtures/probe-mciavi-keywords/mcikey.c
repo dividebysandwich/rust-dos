@@ -88,11 +88,27 @@ static const char *const commands[] = {
     "record v test", "break v on 65", "window v state show", "window v stretch", "window v fixed",
 };
 
+/* The opens of other devices, and which error comes first. */
+static const char *const others[] = {
+    "open new type waveaudio alias w parent 5", "open new type waveaudio nostatic", "open new alias w nostatic",
+    "open C:\\PRB\\NONE.WAV alias w nostatic", "open C:\\PRB\\NONE.XYZ alias w nostatic",
+    "open C:\\PRB\\NONE.WAV alias w nostatic style", "open waveaudio alias w nostatic",
+    "open waveaudio alias w style child", "open waveaudio alias w style popup",
+    "open new type waveaudio alias w nostatic nostatic", "open x type nodevice alias w nostatic",
+    "open sequencer alias w", "open sequencer alias w nostatic", "open sequencer alias w style child",
+    "open cdaudio alias w", "open cdaudio alias w nostatic", "open cdaudio alias w style child",
+    "open C:\\PRB\\T.AVI type mpegvideo alias w", "open C:\\PRB\\T.AVI type mpegvideo alias w nostatic",
+    "open C:\\PRB\\T.AVI type mpegvideo alias w style child", "open C:\\PRB\\T.AVI type mpegvideo alias w bogus",
+    "open C:\\PRB\\T.AVI alias w style child", "open C:\\PRB\\T.AVI alias w nostatic nostatic",
+    "open C:\\PRB\\T.AVI nostatic", "open avivideo alias w nostatic",
+};
+
 static void palette(const char *when)
 {
     PALETTEENTRY e[256];
     HDC dc = GetDC(0);
-    int k, n = 0;
+    int k, j, own = 0, n = 0;
+    char front[64];
     GetSystemPaletteEntries(dc, 0, 256, e);
     /* A static color that the picture's own took the place of. */
     for (k = 0; k < 20; k++) {
@@ -101,19 +117,35 @@ static void palette(const char *when)
         if (*(DWORD *)&s << 8 != *(DWORD *)&e[k < 10 ? k : 236 + k] << 8)
             n++;
     }
-    put("  %s: GetSystemPaletteUse %u, static colors gone %d\r\n", when, GetSystemPaletteUse(dc), n);
+    /* The file's colors that are there (make_avi.py). */
+    for (k = 0; k < 256; k++)
+        for (j = 0; j < 256; j++)
+            if (e[j].peRed == 255 - k && e[j].peGreen == (BYTE)(k * 7) && e[j].peBlue == k) {
+                own++;
+                break;
+            }
+    front[0] = 0;
+    GetClassNameA(GetForegroundWindow(), front, sizeof front);
+    put("  %s: GetSystemPaletteUse %u, static colors gone %d, the file's colors there %d, in front %s\r\n", when,
+        GetSystemPaletteUse(dc), n, own, front);
     ReleaseDC(0, dc);
 }
 
-static void movie(const char *flag)
+static void movie(const char *flag, const char *play)
 {
-    char command[128];
+    char command[128], text[64];
+    HWND window = 0;
     int k;
     wsprintfA(command, "open avivideo!C:\\PRB\\T.AVI %s alias v", flag);
     if (mci(command))
         return;
     palette("open");
-    mci("play v from 0 repeat");
+    text[0] = 0;
+    mciSendStringA("status v window handle", text, sizeof text, 0);
+    for (k = 0; text[k]; k++)
+        window = (HWND)((DWORD)window * 10 + text[k] - '0');
+    mci(play);
+    SetForegroundWindow(window);
     for (k = 0; k < 10; k++) {
         Sleep(50);
         pump();
@@ -143,6 +175,9 @@ void start(void)
     mci("close w");
     mci("open new type waveaudio alias w style child");
     mci("close w");
+    for (k = 0; k < sizeof others / sizeof *others; k++)
+        if (!mci(others[k]))
+            mci(k == 23 ? "close C:\\PRB\\T.AVI" : "close w");
     mci("open C:\\PRB\\T.AVI alias v type avivideo");
     for (k = 0; k < sizeof commands / sizeof *commands; k++)
         mci(commands[k]);
@@ -159,8 +194,10 @@ void start(void)
     pump();
     Sleep(500);
     palette("before");
-    movie("");
-    movie("nostatic");
+    movie("", "play v from 0 repeat");
+    movie("nostatic", "play v from 0 repeat");
+    movie("", "play v fullscreen from 0 repeat");
+    movie("nostatic", "play v fullscreen from 0 repeat");
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

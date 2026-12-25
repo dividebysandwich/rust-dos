@@ -13,6 +13,37 @@
 'close w' = 263 ''
 'open new type waveaudio alias w style child' = 259 ''
 'close w' = 263 ''
+'open new type waveaudio alias w parent 5' = 259 ''
+'open new type waveaudio nostatic' = 299 ''
+'open new alias w nostatic' = 263 ''
+'open C:\PRB\NONE.WAV alias w nostatic' = 259 ''
+'open C:\PRB\NONE.XYZ alias w nostatic' = 263 ''
+'open C:\PRB\NONE.WAV alias w nostatic style' = 259 ''
+'open waveaudio alias w nostatic' = 259 ''
+'open waveaudio alias w style child' = 259 ''
+'open waveaudio alias w style popup' = 259 ''
+'open new type waveaudio alias w nostatic nostatic' = 259 ''
+'open x type nodevice alias w nostatic' = 263 ''
+'open sequencer alias w' = 0 '1'
+'close w' = 0 ''
+'open sequencer alias w nostatic' = 259 ''
+'open sequencer alias w style child' = 259 ''
+'open cdaudio alias w' = 266 ''
+'open cdaudio alias w nostatic' = 266 ''
+'open cdaudio alias w style child' = 266 ''
+'open C:\PRB\T.AVI type mpegvideo alias w' = 0 '1'
+'close w' = 0 ''
+'open C:\PRB\T.AVI type mpegvideo alias w nostatic' = 0 '1'
+'close w' = 0 ''
+'open C:\PRB\T.AVI type mpegvideo alias w style child' = 0 '1'
+'close w' = 0 ''
+'open C:\PRB\T.AVI type mpegvideo alias w bogus' = 259 ''
+'open C:\PRB\T.AVI alias w style child' = 347 ''
+'open C:\PRB\T.AVI alias w nostatic nostatic' = 295 ''
+'open C:\PRB\T.AVI nostatic' = 0 '1'
+'close C:\PRB\T.AVI' = 0 ''
+'open avivideo alias w nostatic' = 0 '1'
+'close w' = 0 ''
 'open C:\PRB\T.AVI alias v type avivideo' = 0 '1'
 'capability v can freeze' = 0 'false'
 'capability v can lock' = 0 'false'
@@ -126,21 +157,37 @@
 'window v fixed' = 259 ''
 'close v' = 0 ''
 8 bits: 0
-  before: GetSystemPaletteUse 1, static colors gone 0
+  before: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
 'open avivideo!C:\PRB\T.AVI  alias v' = 0 '1'
-  open: GetSystemPaletteUse 1, static colors gone 0
+  open: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
 'play v from 0 repeat' = 0 ''
-  playing: GetSystemPaletteUse 1, static colors gone 0
+  playing: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
 'stop v' = 0 ''
-  stopped: GetSystemPaletteUse 1, static colors gone 0
+  stopped: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
 'close v' = 0 ''
-  closed: GetSystemPaletteUse 1, static colors gone 0
+  closed: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
 'open avivideo!C:\PRB\T.AVI nostatic alias v' = 0 '1'
-  open: GetSystemPaletteUse 1, static colors gone 0
+  open: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
 'play v from 0 repeat' = 0 ''
-  playing: GetSystemPaletteUse 1, static colors gone 0
+  playing: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
 'stop v' = 0 ''
-  stopped: GetSystemPaletteUse 1, static colors gone 0
+  stopped: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
 'close v' = 0 ''
-  closed: GetSystemPaletteUse 1, static colors gone 0
+  closed: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
+'open avivideo!C:\PRB\T.AVI  alias v' = 0 '1'
+  open: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
+'play v fullscreen from 0 repeat' = 0 ''
+  playing: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
+'stop v' = 0 ''
+  stopped: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
+'close v' = 0 ''
+  closed: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
+'open avivideo!C:\PRB\T.AVI nostatic alias v' = 0 '1'
+  open: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
+'play v fullscreen from 0 repeat' = 0 ''
+  playing: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
+'stop v' = 0 ''
+  stopped: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front AVIWnd
+'close v' = 0 ''
+  closed: GetSystemPaletteUse 1, static colors gone 0, the file's colors there 237, in front Progman
 done

@@ -76,7 +76,14 @@ const OPEN: &[Keyword] = &[
     (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
     (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
     (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
-    // digitalvideo's.
+];
+
+/// OPEN with digitalvideo's own keywords. Only digitalvideo has them: for
+/// another device they are none (fixtures/probe-mciavi-keywords).
+const OPEN_VIDEO: &[Keyword] = &[
+    (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
+    (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
+    (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
     (
         &["style", "child"],
         video::MCI_DGV_OPEN_WS,
@@ -724,6 +731,29 @@ fn parse(mut rest: &[String], table: &[Keyword], p: &mut Parms) -> Result<u32, u
     Ok(flags)
 }
 
+/// An open of `name` with a keyword that OPEN lacks: `rest` read with the
+/// device's own keywords. The errors come in the order of Windows 98 SE
+/// (fixtures/probe-mciavi-keywords): a "new" without its alias, a device
+/// that isn't found, whatever the reason, then the keyword.
+fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, u32> {
+    let has = |word: &str| rest.iter().position(|w| w.eq_ignore_ascii_case(word));
+    if name.eq_ignore_ascii_case("new") && has("alias").is_none() {
+        return Err(MCIERR_NEW_REQUIRES_ALIAS);
+    }
+    let kind = match has("type").and_then(|i| rest.get(i + 1)) {
+        Some(given) => type_of_name(given),
+        None => match name.split_once('!') {
+            Some((given, _)) => type_of_name(given),
+            None => type_of_name(name).or_else(|| type_of_file(name)),
+        },
+    };
+    match kind {
+        None => Err(MCIERR_INVALID_DEVICE_NAME),
+        Some(video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO) => parse(rest, OPEN_VIDEO, p),
+        Some(_) => Err(MCIERR_UNRECOGNIZED_KEYWORD),
+    }
+}
+
 /// The text of what a command returned.
 fn return_text(p: &Parms) -> Option<String> {
     let [b0, b1, b2, b3] = p.ret.to_le_bytes();
@@ -834,6 +864,17 @@ fn send_string(
     };
     let mut flags = match parse(&words[2..], table, &mut p) {
         Ok(f) => f,
+        // A keyword that not every open has may be the device's own.
+        Err(MCIERR_UNRECOGNIZED_KEYWORD) if msg == MCI_OPEN => {
+            p = Parms {
+                callback: hwnd,
+                ..Parms::default()
+            };
+            match parse_device_open(name, &words[2..], &mut p) {
+                Ok(f) => f,
+                Err(e) => return Some(e),
+            }
+        }
         // An info's keywords are its device's, read again once the
         // device is found, which Windows 98 SE's MCI looks for first
         // (fixtures/probe-mciavi-info-version). INFO_ANY takes "upc"
@@ -873,13 +914,6 @@ fn send_string(
             } else {
                 flags |= MCI_OPEN_ELEMENT;
                 p.element = name.clone();
-            }
-            // Only digitalvideo has "nostatic".
-            if flags & video::MCI_DGV_OPEN_NOSTATIC != 0
-                && let Ok((kind, _)) = open_names(flags, &p)
-                && !matches!(kind, video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO)
-            {
-                return Some(MCIERR_UNRECOGNIZED_KEYWORD);
             }
             open(cpu, flags, &mut p, false)
         }
