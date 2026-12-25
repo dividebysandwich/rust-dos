@@ -818,9 +818,9 @@ OleInitialize: 00000000
   with nowhere to write: 00000000
 - a storage with no class, a name with characters that ANSI only comes near to
   WriteFmtUserTypeStg: 00000000
-  CompObj, 84 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF FF FF FF 01 00 00 00 00 00 00 00 F4 39 B2 71 18 00 00 00 42 00 65 00 73 00 74 00 20 00 00 01 22 21 20 00 66 00 69 00 74 00 00 00 00 00 00 00 00 00 00 00
+  CompObj, 72 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0C 00 00 00 42 65 73 74 20 41 99 20 66 69 74 00 FF FF FF FF 01 00 00 00 00 00 00 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
   Ole: 80030002
-  ReadFmtUserTypeStg, format 0001: 00000000, null
+  ReadFmtUserTypeStg, format 0001: 00000000, "Best A™ fit"
   with nowhere to write: 00000000
 - in a process of its own
 CreateDataAdviseHolder(null)
