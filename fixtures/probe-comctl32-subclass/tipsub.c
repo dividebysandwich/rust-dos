@@ -111,7 +111,9 @@ static LRESULT CALLBACK over(HWND h, UINT m, WPARAM wp, LPARAM lp)
 
 static const char *whose(LONG p)
 {
-    return p == (LONG)own ? "W" : p == (LONG)over ? "A" : "COMCTL32's";
+    return p == (LONG)own ? "W" : p == (LONG)over ? "A"
+        : p == (LONG)GetProcAddress(GetModuleHandleA("USER32"), "DefWindowProcA")
+        ? "DefWindowProc" : "COMCTL32's";
 }
 
 static int current(HWND t)
@@ -277,7 +279,7 @@ static void flags_step(const char *what, HWND of, UINT id)
     int got;
     step(what);
     zero(&i, sizeof i);
-    /* Windows 98 SE's COMCTL32 fills no larger one. */
+    /* For a larger one Windows 98 SE's COMCTL32 answers 0. */
     i.cbSize = TTTOOLINFOA_V2_SIZE;
     i.hwnd = of;
     i.uId = id;
@@ -410,6 +412,152 @@ static void shown(const char *what)
     line(buf);
 }
 
+/* Two tools of one place, and which of them the mouse is on. */
+static void one_place(void)
+{
+    static const char *const name[] = { "two rectangles", "a rectangle, then the window",
+        "the window, then a rectangle" };
+    char buf[200];
+    TTHITTESTINFOA hit;
+    int n, got;
+    for (n = 0; n < 3; n++) {
+        fresh("two tools in one place");
+        if (n == 2)
+            tool_as(TTM_ADDTOOLA, top, (UINT)w, TTF_SUBCLASS | TTF_IDISHWND);
+        tool_as(TTM_ADDTOOLA, w, 1, TTF_SUBCLASS);
+        if (n == 0)
+            tool_as(TTM_ADDTOOLA, w, 2, TTF_SUBCLASS);
+        if (n == 1)
+            tool_as(TTM_ADDTOOLA, top, (UINT)w, TTF_SUBCLASS | TTF_IDISHWND);
+        zero(&hit, sizeof hit);
+        hit.hwnd = w;
+        hit.pt.x = hit.pt.y = 5;
+        hit.ti.cbSize = TTTOOLINFOA_V2_SIZE;
+        got = SendMessageA(tip, TTM_HITTESTA, 0, (LPARAM)&hit);
+        wsprintfA(buf, "  %s: TTM_HITTEST gives %d, the %s", name[n], got,
+            hit.ti.uFlags & TTF_IDISHWND ? "window" : hit.ti.uId == 1 ? "first rectangle"
+            : hit.ti.uId == 2 ? "second rectangle" : "none");
+        line(buf);
+        mouse_on();
+        current_tool("  the mouse on it");
+    }
+}
+
+/* TTM_HITTEST with a place for the text, and the W messages. */
+static void with_a_place(void)
+{
+    static LPSTR text[] = { "a tool", (LPSTR)5, LPSTR_TEXTCALLBACKA };
+    static const char *const name[] = { "a string", "a resource's id", "a callback" };
+    char buf[200], place[100];
+    TTTOOLINFOA i;
+    TTHITTESTINFOA hit;
+    int n, wide, got;
+    for (n = 0; n < 3; n++) {
+        fresh("a place for the text");
+        zero(&i, sizeof i);
+        i.cbSize = TTTOOLINFOA_V2_SIZE;
+        i.uFlags = TTF_SUBCLASS;
+        i.hwnd = w;
+        i.uId = 1;
+        i.hinst = GetModuleHandleA(0);
+        SetRect(&i.rect, 0, 0, 100, 60);
+        i.lpszText = text[n];
+        SendMessageA(tip, TTM_ADDTOOLA, 0, (LPARAM)&i);
+        for (wide = 0; wide < 2; wide++) {
+            zero(&hit, sizeof hit);
+            hit.hwnd = w;
+            hit.pt.x = hit.pt.y = 5;
+            hit.ti.cbSize = TTTOOLINFOA_V2_SIZE;
+            hit.ti.lpszText = place;
+            got = SendMessageA(tip, wide ? TTM_HITTESTW : TTM_HITTESTA, 0, (LPARAM)&hit);
+            wsprintfA(buf, "  %s: TTM_HITTEST%s gives %d, flags %X", name[n], wide ? "W" : "A", got,
+                hit.ti.uFlags);
+            line(buf);
+            zero(&i, sizeof i);
+            i.cbSize = TTTOOLINFOA_V2_SIZE + 4;
+            i.hwnd = w;
+            i.uId = 1;
+            i.lpszText = place;
+            got = SendMessageA(tip, wide ? TTM_GETTOOLINFOW : TTM_GETTOOLINFOA, 0, (LPARAM)&i);
+            wsprintfA(buf, "    TTM_GETTOOLINFO%s of 48 bytes gives %d, flags %X, right %d",
+                wide ? "W" : "A", got, i.uFlags, i.rect.right);
+            line(buf);
+        }
+    }
+}
+
+/* A tip that has shown goes in three ways, and a tooltip turned off and on
+ * with the mouse on the tool. */
+static void gone_tips(void)
+{
+    static const char *const how[] = { "TTM_POP", "a button", "its time", "TTM_ACTIVATE FALSE" };
+    POINT p = { 5, 5 };
+    int n;
+    for (n = 0; n < 4; n++) {
+        fresh("a shown tip goes");
+        SendMessageA(tip, TTM_SETDELAYTIME, TTDT_INITIAL, 50);
+        SendMessageA(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, n == 2 ? 600 : 5000);
+        shows = pops = 0;
+        tool(tip, TTM_ADDTOOLA, 7);
+        p.x = p.y = 5;
+        ClientToScreen(w, &p);
+        SetCursorPos(p.x + 100, p.y + 90);
+        wait(100);
+        SetCursorPos(p.x, p.y);
+        wait(300);
+        shown("the mouse on it");
+        if (n == 0)
+            SendMessageA(tip, TTM_POP, 0, 0);
+        else if (n == 1)
+            SendMessageA(w, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(5, 5));
+        else if (n == 2)
+            wait(1500);
+        else
+            SendMessageA(tip, TTM_ACTIVATE, FALSE, 0);
+        shown(how[n]);
+        current_tool("then");
+        wait(1000);
+        shown("a second later");
+        current_tool("then");
+        if (n == 3) {
+            SendMessageA(tip, TTM_ACTIVATE, TRUE, 0);
+            wait(500);
+            shown("TTM_ACTIVATE TRUE");
+            current_tool("then");
+            mouse_on();
+            current_tool("the mouse moved on it");
+            SendMessageA(w, WM_MOUSEMOVE, 0, MAKELONG(200, 90));
+            current_tool("the mouse moved off it");
+        }
+        SetCursorPos(600, 400);
+        wait(100);
+    }
+}
+
+/* The last tool or buddy goes below A, and then A does. */
+static void left_below(void)
+{
+    HWND u;
+    fresh("the last tool deleted below A");
+    tool(tip, TTM_ADDTOOLA, 1);
+    put_over();
+    tool(tip, TTM_DELTOOLA, 1);
+    step("deleted");
+    SetWindowLongA(w, GWL_WNDPROC, (LONG)under);
+    step("A taken away");
+    step("again");
+    fresh("the buddy leaves below A");
+    u = updown();
+    buddy(u, w);
+    put_over();
+    buddy(u, 0);
+    buddy_step("no buddy", u, 0);
+    SetWindowLongA(w, GWL_WNDPROC, (LONG)under);
+    buddy_step("A taken away", u, 0);
+    buddy_step("again", u, 0);
+    DestroyWindow(u);
+}
+
 /* When the current tool goes. */
 static void currents(void)
 {
@@ -441,7 +589,7 @@ static void currents(void)
         POINT p = { 5, 5 };
         fresh(n ? "a shown tip, and its tool moved to the top window" : "a shown tip");
         SendMessageA(tip, TTM_SETDELAYTIME, TTDT_INITIAL, 50);
-        SendMessageA(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 600);
+        SendMessageA(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, n ? 5000 : 600);
         shows = pops = 0;
         if (n)
             tool_as(TTM_ADDTOOLA, top, (UINT)w, TTF_SUBCLASS | TTF_IDISHWND);
@@ -460,8 +608,11 @@ static void currents(void)
             current_tool("changed");
             wait(100);
             shown("a little later");
+            wait(400);
+            shown("half a second later");
+            current_tool("half a second later");
         } else {
-            wait(700);
+            wait(1500);
             shown("after its time");
             current_tool("after its time");
         }
@@ -906,6 +1057,10 @@ void start(void)
     new_info();
     taken_out();
     texts();
+    one_place();
+    with_a_place();
+    gone_tips();
+    left_below();
     currents();
     changed_beside();
     both();

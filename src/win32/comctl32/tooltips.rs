@@ -1162,9 +1162,13 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let result = match msg {
         TTM_ACTIVATE => {
             t.active = wp != 0;
-            // An inactive tooltip has no current tool.
+            // An inactive tooltip has no current tool, and its timers don't
+            // look for one.
             if !t.active {
                 t.tool = -1;
+                for id in [ID_TIMERSHOW, ID_TIMERLEAVE] {
+                    user32::message::kill_timer(cpu, &[hwnd, id]);
+                }
             }
             let hide = !t.active && t.current != -1;
             put(cpu, hwnd, t);

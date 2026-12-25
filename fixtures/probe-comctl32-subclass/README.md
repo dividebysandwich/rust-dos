@@ -49,8 +49,9 @@ machine of `docs/guest-probes.md`.
 - All up-down controls of a buddy have one entry. The last one to take the
   buddy gets the keys. When any of them takes another buddy, the window's
   own procedure is back, and none gets keys.
-- A control that is destroyed leaves the entry: COMCTL32's procedure stays,
-  and the up key goes nowhere, neither to the other control nor to W.
+- A control that is destroyed leaves the entry: COMCTL32's procedure stays.
+  If it was the one that got the keys, the up key goes nowhere then, neither
+  to the other control nor to W.
 - A over the edit control of a label gets WM_DESTROY and WM_NCDESTROY, also
   when the program refuses the edit or destroys the view.
 - TTM_GETCURRENTTOOL gives the tool that the mouse is on at once, before

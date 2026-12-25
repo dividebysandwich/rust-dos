@@ -277,19 +277,24 @@ fn join_chain(cpu: &mut Cpu, target: u32, ours: u32) -> Option<u32> {
         Some(tips) => Some(&mut tips.proc),
         None => st.buddies.get_mut(&target).map(|b| &mut b.proc),
     };
-    if let Some(next) = there {
-        return Some(std::mem::replace(next, ours));
-    }
-    if let Some(w) = user32::user(cpu).window_mut(target) {
-        w.proc = ours;
-    }
-    // The program can have put our procedure back into a window that it had
-    // left. It can't be its own next one, or it would call itself without
-    // end.
-    Some(match proc {
-        proc if proc == ours => user32::address_of(cpu, "DefWindowProcA"),
-        proc => proc,
-    })
+    let proc = match there {
+        Some(next) => std::mem::replace(next, ours),
+        None => {
+            if let Some(w) = user32::user(cpu).window_mut(target) {
+                w.proc = ours;
+            }
+            // The program can have put a procedure of ours back into a
+            // window that it had left. One that comes later in the chain
+            // would call itself without end.
+            let own = ["TooltipsSubclassProc", "UpDownBuddyProc"].map(address_of);
+            if own.contains(&proc) {
+                user32::address_of(cpu, "DefWindowProcA")
+            } else {
+                proc
+            }
+        }
+    };
+    Some(proc)
 }
 
 /// Take `ours` out of the chain of `target`, where `next` comes after it:
