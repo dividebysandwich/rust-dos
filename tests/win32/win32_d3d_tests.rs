@@ -8134,6 +8134,7 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     const CLIPPING: u32 = 136;
     const FACES: u32 = 0x700;
     const ID: u32 = 0xa80;
+    const LAST: u32 = 0xa90;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
         // A group's square at `z`, with sides of twice `half`.
@@ -8195,7 +8196,7 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
             let args = [Arg::I(state), Arg::I(0)];
             c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
         }
-        retained_look(a, l, c, SEEN + 16)?;
+        retained_look(a, l, c, LAST)?;
         read(a, c, STATES + 16)?;
         count = c.next;
         Ok(())

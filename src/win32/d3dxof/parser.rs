@@ -371,9 +371,11 @@ impl<'a> Parser<'a> {
                 }
             }
             // The value of another template ends with a semicolon of its
-            // own, and does without the field's, as in "1;0;," for the two
-            // of a Boolean2d (flags-win98se.txt in
-            // fixtures/probe-d3drm-builder, "semicolons").
+            // own, and does without the field's. In MeshFaceWraps that goes
+            // for the Booleans of a Boolean2d, as in "1;0;,", and for the
+            // whole list (flags-win98se.txt in fixtures/probe-d3drm-builder,
+            // "semicolons"). For other templates Windows loads such a file,
+            // and that it takes the values the same way is assumed.
             if !self.lexer.is_binary()
                 && !self.eat(b';')?
                 && !matches!(field.kind, Kind::Template(_))

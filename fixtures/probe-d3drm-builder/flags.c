@@ -140,6 +140,65 @@ static void both_sides(void) {
     take(m);
   }
 }
+/* Every vertex is past the view's right side, and a corner of the box around
+   them is in the view: one group, or two that each lie outside. */
+static void leaning(void) {
+  static unsigned face[] = {0, 1, 2, 3};
+  static const float at[][2] = {{7, 10}, {27, 50}};
+  int i, j;
+  for (i = 0; i < 4; ++i) {
+    IDirect3DRMMesh *m = square(3, 10, 0);
+    D3DRMVERTEX v[4], first[4];
+    D3DRMGROUPINDEX id;
+    IDirect3DRMMesh_GetVertices(m, 0, 0, 4, v);
+    memcpy(first, v, sizeof v);
+    if (i & 1) {
+      IDirect3DRMMesh_AddGroup(m, 4, 1, 4, face, &id);
+      for (j = 0; j < 4; ++j) { v[j].position.x += 10; first[j].position.x += 30; first[j].position.z = 50; }
+      IDirect3DRMMesh_SetVertices(m, 0, 0, 4, v);
+      IDirect3DRMMesh_SetVertices(m, id, 0, 4, first);
+    } else {
+      /* Its left corners are near and its right ones far. */
+      for (j = 0; j < 4; ++j) {
+        int far_one = v[j].position.x > 0;
+        v[j].position.x = at[far_one][0];
+        v[j].position.z = at[far_one][1];
+      }
+      IDirect3DRMMesh_SetVertices(m, 0, 0, 4, v);
+    }
+    /* The last two are moved into the view, which shows that the states come. */
+    if (i & 2) place(body, -15, 0, 0, 1, 0);
+    set_state(9, 0);
+    put(m);
+    render();
+    line("%s, %s: state 9=%lu", i & 1 ? "two groups" : "one group", i & 2 ? "in the view" : "past the side", state(9));
+    place(body, 0, 0, 0, 1, 0);
+    take(m);
+  }
+}
+/* Drawn with light, in the frame's look with light or without, and then
+   without light: the vertices' own colors, or their normals' bits. */
+static void frames_look(void) {
+  int i, j;
+  for (i = 0; i < 6; ++i) {
+    IDirect3DRMMesh *m = square(3, 10, 0);
+    D3DRMVERTEX v[4];
+    IDirect3DRMMesh_GetVertices(m, 0, 0, 4, v);
+    for (j = 0; j < 4; ++j) { v[j].color = 0xff0000ff; v[j].normal.z = 1; }
+    IDirect3DRMMesh_SetVertices(m, 0, 0, 4, v);
+    put(m);
+    if (i & 1) render();
+    IDirect3DRMFrame2_SetMaterialMode(body, D3DRMMATERIAL_FROMFRAME);
+    IDirect3DRMFrame2_SetColor(body, 0xff000080);
+    if (i & 4) IDirect3DRMMesh_SetGroupQuality(m, 0, D3DRMRENDER_UNLITFLAT);
+    if (i > 1) render();
+    IDirect3DRMFrame2_SetMaterialMode(body, D3DRMMATERIAL_FROMMESH);
+    IDirect3DRMMesh_SetGroupQuality(m, 0, D3DRMRENDER_UNLITFLAT);
+    line("%s, %s", i & 1 ? "its own look first" : "not drawn", i < 2 ? "no frame's look" : i < 4 ? "the frame's, lit" : "the frame's, unlit");
+    frame(" then unlit");
+    take(m);
+  }
+}
 #define TWO "4; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;, 1.0;1.0;0.0;; 2; 3;0,1,2;, 3;2,1,3;;\n"
 #define OWN "template One { <6a1b5d10-3c52-4b0e-9d4e-5a6b7c8d9e01> FLOAT v; }\n" \
             "template Two { <6a1b5d10-3c52-4b0e-9d4e-5a6b7c8d9e02> One a; One b; }\n" \
@@ -193,6 +252,8 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     line("# both sides"); TRY("both sides", both_sides());
     line("# groups"); TRY("groups", groups());
     line("# builder"); TRY("builder", shown_builder());
+    line("# leaning"); TRY("leaning", leaning());
+    line("# frame's look"); TRY("frame's look", frames_look());
   }
   line("done");
   ExitProcess(0);

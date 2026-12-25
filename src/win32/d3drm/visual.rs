@@ -151,9 +151,9 @@ impl Group {
         }
     }
 
-    /// It was drawn with a frame's color and material. Without light that
-    /// gives the vertices other colors, and ends what SetVertices ends
-    /// (flags-win98se.txt, "groups").
+    /// It was drawn with a frame's color and material. Its next drawing with
+    /// its own makes the vertices ready again, and without light that also
+    /// ends its highlights (flags-win98se.txt, "frame's look" and "groups").
     pub fn show_as_frame(&mut self, lit: bool) {
         *self.ready = 0;
         *self.shiny &= lit;

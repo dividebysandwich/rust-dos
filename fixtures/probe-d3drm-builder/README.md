@@ -79,7 +79,8 @@ Load:
   changes nothing.
 - In a text file a value of another template can end without the semicolon
   of its field: MeshFaceWraps takes "1; 1;0;", "1; 1;0;;" and "1; 1;0;;;"
-  ("semicolons" in `flags.c`).
+  ("semicolons" in `flags.c`). Files with such objects of the program's own
+  templates load too, and how Windows reads their values isn't in the log.
 - A material's color is cut off to steps of 255.
 - With vertex colors the color source becomes 1. Points without one are
   white.
@@ -142,12 +143,14 @@ Light off (`unlit.c`):
 - A mesh out of the view changes no render state, with any fill mode. If the
   box around all its groups is in the view, all of them set their states and
   are made ready, and those of the last one stay ("outside", "readied" in
-  `keeps.c`). Two groups on both sides of the view do so too ("both sides" in
-  `flags.c`).
+  `keeps.c`). Two groups on both sides of the view do so too, and vertices
+  that are all past one side of it with a corner of the box inside ("both
+  sides", "leaning" in `flags.c`).
 - Under a frame with D3DRMMATERIAL_FROMFRAME a group without light has the
   frame's color and alpha. Nothing of an earlier drawing counts, and the next
-  one with the mesh's own colors starts anew ("alike"). That ends its state
-  29 too. A group with light keeps its own ("groups" in `flags.c`).
+  one with the mesh's own colors starts anew ("alike"), also when the group
+  had light under the frame ("frame's look" in `flags.c`). Its state 29 ends
+  with that too, but a group with light keeps it ("groups" there).
 - A copy that Clone makes starts anew: its own first drawing decides.
 - CreateMesh gives the vertices the faces' color, so such a mesh from a
   file shows its texture as it is. A builder in the scene does too, and

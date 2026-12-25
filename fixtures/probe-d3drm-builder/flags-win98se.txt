@@ -183,4 +183,22 @@ GetVertexCount: load=00000000
  with a material 1, without 0
 SetName: load=00000000
  with a material 1, without 0
+# leaning
+one group, past the side: state 9=2
+two groups, past the side: state 9=2
+one group, in the view: state 9=2
+two groups, in the view: state 9=2
+# frame's look
+not drawn, no frame's look
+ then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+its own look first, no frame's look
+ then unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+not drawn, the frame's, lit
+ then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+its own look first, the frame's, lit
+ then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+not drawn, the frame's, unlit
+ then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+its own look first, the frame's, unlit
+ then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
 done

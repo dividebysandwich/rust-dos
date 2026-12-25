@@ -537,7 +537,8 @@ enum Seen {
     /// Nothing of the box around its whole mesh. It changes no states then,
     /// whatever its quality is, and its vertices aren't made ready
     /// (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside" and
-    /// "readied", and flags-win98se.txt, "both sides").
+    /// "readied", and flags-win98se.txt, "both sides"
+    /// and "leaning").
     NoMesh,
     /// Nothing of it, but of its mesh's box. Windows treats it as one in the
     /// view.
