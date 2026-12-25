@@ -21,9 +21,10 @@
 //!
 //! A letter with an accent is its letter's glyph with the mark drawn
 //! above or below it, or beside the ascender for the caron of ď, ľ, ť
-//! and Ľ. Characters these don't cover (Greek, Cyrillic, most symbols),
-//! and letters too wide for the width Windows 98 gives them (Š and Ž
-//! have 3 columns in code page 1252), keep the squeezed ROM glyph.
+//! and Ľ. Greek and Cyrillic letters that look like a Latin one take its
+//! glyph, and `sans` draws the others. Characters these don't cover (most
+//! symbols), and letters too wide for the width Windows 98 gives them (Š
+//! and Ž have 3 columns in code page 1252), keep the squeezed ROM glyph.
 
 use crate::win32::convert::{
     ACUTE, BREVE, CARON, CEDILLA, CIRCUMFLEX, DIAERESIS, DOT_ABOVE, DOUBLE_ACUTE, GRAVE, MACRON,
@@ -1255,7 +1256,7 @@ mod tests {
         // A cedilla goes under the baseline.
         let c_cedilla = glyph(0xE7, 5).unwrap();
         assert_ne!(c_cedilla[HEIGHT - 1], 0);
-        // Cyrillic has no glyph here.
+        // Cyrillic has no glyph here (`font::outline_rows`).
         assert_eq!(glyph(0x0436, 5), None);
     }
 }
