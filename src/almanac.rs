@@ -4,7 +4,7 @@
 //!
 //! The settings window asks it for a program's settings and reports the
 //! ones a game played well with (config_ui/almanac.rs). With
-//! `almanac_auto`, a program started from the prompt waits while the
+//! `almanac`, a program started from the prompt waits while the
 //! frontend asks it by the program file's name and checksums, and starts
 //! with what it answers (`ask_first`, `ShellWait::Almanac`); the frontend
 //! puts the user's settings back once it has ended.
@@ -104,7 +104,7 @@ pub const KEYS: [(&str, &str); 46] = [
 /// Whether the almanac's setting `key` of `section` is one of `KEYS`,
 /// under its current name or an old one (`config::OLD_NAMES`), which a
 /// recommendation may still carry and the configuration still reads.
-fn known(section: &str, key: &str) -> bool {
+pub fn known(section: &str, key: &str) -> bool {
     let key = config::renamed(section, key);
     KEYS.iter()
         .any(|&(s, k)| s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key))
@@ -250,6 +250,19 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
         name,
         about: None,
     })
+}
+
+/// `read_from_drives` for a game that is about to start from its profile:
+/// its images lead to no other computer than as they are mounted
+/// (`games::mount_profile_drives`, which has `near` too).
+pub fn read_from_game(
+    drives: &[crate::mount::MountSpec],
+    near: Option<&[std::path::PathBuf]>,
+    path: &str,
+) -> Result<Vec<u8>, String> {
+    // It holds for this thread alone, so not where the caller starts one.
+    let _off = near.map(|near| crate::games::off_other_shares(drives, near));
+    read_from_drives(drives, path)
 }
 
 /// The contents of the file at the full DOS path `path` (`D:\GAME.EXE`)
@@ -550,7 +563,7 @@ impl Candidate {
     }
 }
 
-/// The candidate whose settings a program starts with (`almanac_auto`):
+/// The candidate whose settings a program starts with (`almanac`):
 /// one its file matched by checksum, blessed settings before a consensus.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
@@ -822,20 +835,25 @@ pub fn without_old_desktop(
     }
 }
 
-/// How long a program waits for the almanac at most, in the host's time:
-/// the frontend gives up then (`WAIT_TICKS` is only for a frontend that
-/// doesn't answer at all).
-pub const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long it waits in emulated time, in PIT ticks: longer, as the
-/// machine can run ahead of the host's clock while it waits.
+/// How long a program waits for the almanac at most, in PIT ticks. The
+/// frontend gives up sooner, by the host's clock (main_almanac.rs), which
+/// the machine can run ahead of while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
-/// The prompt's side of `almanac_auto`.
+/// The prompt's side of `almanac`.
 #[derive(Clone, Debug, Default)]
 pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
-    /// sets it, with `almanac_auto` on and no game profile playing.
+    /// sets it, with `almanac` on and no game profile playing.
     pub auto: bool,
+    /// The game that starts from its profile is being looked up: Esc skips
+    /// it, as it does for a program that the prompt waits with.
+    pub looking_up: bool,
+    /// Esc or a click ended the wait.
+    pub skipped: bool,
+    /// The game that plays was started in another way than its profile's
+    /// (a launch configuration): its program isn't the profile's.
+    pub variant: bool,
     /// The program that waited, which runs without asking again.
     pub cleared: Option<String>,
     /// What the frontend made of the answer, which ends the wait.
@@ -846,30 +864,22 @@ pub struct Shell {
 }
 
 /// Before the command line `line` starts the program `command` from the
-/// top-level prompt: with `almanac_auto`, the prompt waits while the
+/// top-level prompt: with `almanac`, the prompt waits while the
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {
+    // Only for the line that waited: a program that has the almanac's
+    // settings now runs with `auto` off, and its next start asks again.
+    let cleared = cpu.almanac.cleared.take();
     if !cpu.almanac.auto || cpu.secondary.is_some() || !cpu.process_stack.is_empty() {
         return false;
     }
     let Some(path) = crate::exec::find_program(cpu, command) else {
         return false;
     };
-    if path.to_ascii_uppercase().ends_with(".BAT")
-        || cpu.almanac.cleared.take().is_some_and(|p| p == path)
-    {
+    if path.to_ascii_uppercase().ends_with(".BAT") || cleared.is_some_and(|p| p == path) {
         return false;
     }
-    let name = path
-        .rsplit(['\\', ':'])
-        .next()
-        .unwrap_or(&path)
-        .to_ascii_uppercase();
-    crate::video::print_string(
-        cpu,
-        &format!("Asking {} about {} (Esc skips)...\r\n", SITE, name),
-    );
     let until = cpu.bus.clock.now_ticks() + WAIT_TICKS;
     cpu.almanac.answer = None;
     let wait = crate::shell::ShellWait::Almanac {
@@ -898,7 +908,7 @@ pub fn tick(cpu: &mut Cpu) -> bool {
     let text = match cpu.almanac.answer.take() {
         Some(text) => text,
         None if cpu.bus.clock.now_ticks() >= *until => {
-            format!("No answer from {}: your own settings", SITE)
+            "no answer".to_string()
         }
         None => return true,
     };
@@ -910,18 +920,30 @@ pub fn tick(cpu: &mut Cpu) -> bool {
 /// with the settings as they are. Whether the wait is over.
 pub fn key(cpu: &mut Cpu, key: u8) -> bool {
     if key == 0x1B {
-        finish(cpu, "Skipped: your own settings");
+        finish(cpu, "skipped");
         return true;
     }
     false
 }
 
-/// The wait is over: say how, and run the command line.
+/// Start what waits for the almanac without its answer, whether the prompt
+/// waits with a program or a game waits to be launched. Whether one did.
+pub fn skip(cpu: &mut Cpu) -> bool {
+    let program = waiting(cpu).is_some();
+    if program {
+        cpu.almanac.answer = Some("skipped".to_string());
+    }
+    cpu.almanac.skipped |= cpu.almanac.looking_up;
+    program || cpu.almanac.looking_up
+}
+
+/// The wait is over: run the command line. The log alone says how, as a
+/// player whose computer is offline has nothing to do about it.
 fn finish(cpu: &mut Cpu, text: &str) {
     let Some(crate::shell::ShellWait::Almanac { line, program, .. }) = cpu.shell_wait.take() else {
         return;
     };
-    crate::video::print_string(cpu, &format!("{}\r\n", text));
+    cpu.bus.log_string(&format!("[ALMANAC] {}: {}", program, text));
     cpu.almanac.cleared = Some(program);
     cpu.pending_command = Some(line);
 }

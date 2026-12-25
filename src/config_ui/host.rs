@@ -53,6 +53,9 @@ pub trait Host {
     fn glide_answer(&mut self, _file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
         Ok(false)
     }
+    /// The player's answer about the almanac's settings for the game that
+    /// waits to start (almanac_box.rs).
+    fn almanac_answer(&mut self, _answer: super::AlmanacAnswer) {}
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())
