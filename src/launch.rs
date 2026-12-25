@@ -206,12 +206,10 @@ fn quoted(text: &str) -> String {
 /// The batch lines that start the program file `name`, as the host has
 /// the name, in the root of the drive `drive`, a mounted host folder.
 ///
-/// A name with a blank goes by its DOS name: a DOS program that starts
-/// itself or its overlay again, by the path it finds after its
-/// environment, may put that on a command line, where a blank ends it.
-/// So does one with a letter beyond ASCII, which the prompt has as a code
-/// page 437 byte and the folder doesn't match, or with a quote, which no
-/// quotes keep.
+/// A name with a blank goes by its DOS name, which a batch file that runs
+/// itself again by its `%0` can put anywhere on a line. So does one with a
+/// letter beyond ASCII, which the prompt has as a code page 437 byte and
+/// the folder doesn't match, or with a quote, which no quotes keep.
 pub fn program_commands(disk: &DiskController, drive: u8, name: &str) -> Vec<String> {
     let letter = drive_letter(drive);
     let alias = if name.is_ascii() && !name.contains([' ', '\t', '"']) {

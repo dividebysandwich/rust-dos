@@ -2353,11 +2353,8 @@ impl Cpu {
             let loaded = self.load_exe(bytes, placement);
             // A Win32 program, with the built-in Windows on, starts from
             // its DOS stub's place, in its DOS process.
-            if loaded
-                && crate::win32::prepare(self, filename, bytes)
-                && let Placement::Child(_) = placement
-            {
-                crate::win32::started_by_exec(self, filename);
+            if loaded {
+                crate::win32::prepare(self, filename, bytes);
             }
             loaded
         } else {
@@ -2385,8 +2382,9 @@ impl Cpu {
         if loaded && !matches!(placement, Placement::Child(_)) {
             // A program started from the shell gets the master environment
             // in the shell's environment area. (EXEC gives a child its own
-            // copy of the parent's environment.)
-            let path = self.program_path(filename);
+            // copy of the parent's environment.) COMMAND.COM runs it by
+            // its path in 8.3 names (fixtures/probe-dos-command-line).
+            let path = crate::win32::short_path(self, &self.program_path(filename));
             self.apply_env_rules();
             let mut block = self.environment_block(&path);
             let layout = crate::dos_data::layout(&self.bus);

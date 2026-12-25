@@ -553,28 +553,38 @@ fn write_module_record(
 }
 
 /// The command line of the Win32 program at `path` that DOS started, as
-/// Windows 98 SE gives it to one that COMMAND.COM starts
-/// (fixtures/probe-dos-command-line): its path in 8.3 names, however it
-/// was typed, in quotes for a program of the GUI subsystem, and the PSP's
-/// command tail, or a blank when that is empty.
+/// Windows 98 SE gives it (fixtures/probe-dos-command-line): its path in
+/// 8.3 names, however it was typed, in quotes for a program of the GUI
+/// subsystem, and the PSP's command tail, after a blank if the tail
+/// doesn't start with one.
 ///
 /// One that a DOS program starts with EXEC, by the name `exec_name`, gets
-/// that name as it is, and a GUI program its folder before a bare one.
+/// that name as it is, and a GUI program the full path of it, in the case
+/// it was given and from the current directory's long name.
 pub fn dos_command_line(cpu: &mut Cpu, path: &str, exec_name: Option<&str>) -> String {
+    use super::kernel32::path::{full_path, short_path};
     let gui = cpu.peek_program_file(path).is_some_and(|file| {
         pe::Headers::parse(&file).is_ok_and(|h| h.subsystem == pe::SUBSYSTEM_GUI)
     });
-    let short = super::kernel32::path::short_path(cpu, path);
     let name = match exec_name {
-        Some(name) if !gui || name.get(1..3) == Some(":\\") => name.to_string(),
-        Some(name) if !name.contains(['\\', '/', ':']) => {
-            format!("{}\\{}", directory_of(&short).trim_end_matches('\\'), name)
+        None => short_path(cpu, path),
+        Some(name) if !gui => name.to_string(),
+        Some(name) => {
+            let (drive, rest) = match name.get(1..2) {
+                Some(":") => name.split_at(2),
+                _ => ("", name),
+            };
+            if rest.starts_with(['\\', '/']) {
+                full_path(cpu, name)
+            } else {
+                let current = crate::interrupts::lfn::long_path(cpu, &format!("{drive}."));
+                full_path(cpu, &format!("{current}\\{rest}"))
+            }
         }
-        _ => short,
     };
     let mut tail = dos_command_tail(cpu);
-    if tail.is_empty() {
-        tail.push(' ');
+    if !tail.starts_with(' ') {
+        tail.insert(0, ' ');
     }
     match gui {
         true => format!("\"{name}\"{tail}"),
@@ -2348,12 +2358,14 @@ mod tests {
             let given = super::dos_command_line(&mut cpu, &path, None);
             assert_eq!(given, line, "{typed}");
         }
-        // Started with EXEC, DEXEC.COM's lines.
+        // Started with EXEC, by the names of the probe's DEXEC lines.
         for (name, arguments, line) in [
             ("C:\\MYTOOL~1.EXE", "   -a  b ", "\"C:\\MYTOOL~1.EXE\"   -a  b "),
             ("mytool~1.exe", "", "\"C:\\mytool~1.exe\" "),
+            (".\\mytool~1.exe", " -a", "\"C:\\mytool~1.exe\" -a"),
+            ("C:/A B/../mytool~1.exe", " -a", "\"C:\\mytool~1.exe\" -a"),
             ("C:\\AB~1\\CHILD.EXE", " -a", "C:\\AB~1\\CHILD.EXE -a"),
-            ("a b\\child.exe", "", "a b\\child.exe "),
+            ("AB~1\\child.exe", "", "AB~1\\child.exe "),
         ] {
             let path = cpu.program_path(name);
             cpu.set_command_tail(0x1000, arguments);

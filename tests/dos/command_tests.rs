@@ -722,7 +722,16 @@ fn a_program_gets_its_arguments_as_they_were_typed() {
         ("T   -a  b  ", "   -a  b  "),
         ("\"T\"  -a", "  -a"),
         ("T/x", "/x"),
-        ("CALL T  -a", "  -a"),
+        ("T,a", ",a"),
+        ("T   ", "   "),
+        ("T >X -b", "  -b"),
+        ("T -a <NUL >X", " -a  "),
+        ("T|T", ""),
+        ("T -a | T", " -a "),
+        ("CALL T  -a  ", "  -a  "),
+        ("LH T /x", " /x"),
+        ("LH T   -a  ", "   -a  "),
+        ("IF EXIST T.COM T  -a  ", "  -a  "),
     ] {
         let mut cpu = Cpu::new(base.clone());
         rust_dos::exec::run_command_line(&mut cpu, line);

@@ -8,6 +8,12 @@ CHILD -a b
 child.exe   -a  b
   gives [C:\PRB\CHILD.EXE -a  b]
   from [C:\PRB\CHILD.EXE]
+CHILD
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+CHILD/x
+  gives [C:\PRB\CHILD.EXE /x]
+  from [C:\PRB\CHILD.EXE]
 "CHILD" -a b
   gives [C:\PRB\CHILD.EXE -a b]
   from [C:\PRB\CHILD.EXE]
@@ -47,6 +53,55 @@ LongProgramName.exe /x
 "C:\PRB\A B"\CHILD.EXE -a b
   gives [C:\PRB\A B\CHILD.EXE -a b]
   from [C:\PRB\A B\CHILD.EXE]
+"C:\PRB\A B\CHILD.EXE" modules
+  gives [C:\PRB\A B\CHILD.EXE modules]
+  from [C:\PRB\A B\CHILD.EXE]
+  dll from [C:\PRB\A B\XLIB.DLL]
+  toolhelp [C:\PRB\A B\CHILD.EXE]
+AB~1\CHILD.EXE modules
+  gives [C:\PRB\AB~1\CHILD.EXE modules]
+  from [C:\PRB\AB~1\CHILD.EXE]
+  dll from [C:\PRB\AB~1\XLIB.DLL]
+  toolhelp [C:\PRB\AB~1\CHILD.EXE]
+"Caf?.exe" /x
+COPY CHILD.EXE "?? x.exe"}NUL
+"?? x.exe" /x
+DEXEC C:\PRB\CHILD.EXE!   -a  b
+  gives [C:\PRB\CHILD.EXE   -a  b]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:\PRB\MYTOOL~1.EXE! -a
+  gives [C:\PRB\MYTOOL~1.EXE -a]
+  from [C:\PRB\MYTOOL~1.EXE]
+DEXEC child.exe!
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+DEXEC child.exe!-a
+  gives [C:\PRB\CHILD.EXE-a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:\PRB\AB~1\CHILD.EXE! -a
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
+DEXEC AB~1\child.exe! -a
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
+DEXEC ..\PRB\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC .\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC \PRB\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:/PRB/child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC c:\prb\..\prb\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
 CD "A B"
 CHILD -a b
   gives [C:\PRB\AB~1\CHILD.EXE -a b]
@@ -54,33 +109,19 @@ CHILD -a b
 "My Tool (1).exe" /x
   gives [C:\PRB\AB~1\MY TOOL (1).EXE /x]
   from [C:\PRB\AB~1\MY TOOL (1).EXE]
+C:\PRB\DEXEC CHILD.EXE! -a
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
 CD ..
 PATH C:\PRB\A B;C:\WINDOWS;C:\WINDOWS\COMMAND
 ONPATH -a b
   gives [C:\PRB\A B\ONPATH.EXE -a b]
   from [C:\PRB\A B\ONPATH.EXE]
-TAIL
-  tail []
-TAIL -a b
-  tail [ -a b]
-TAIL   -a  b
-  tail [ -a  b]
-"TAIL"  -a
-  tail [ -a]
-TAIL/x
-  tail [ /x]
-DEXEC A
-  gives [C:\PRB\CHILD.EXE   -a  b ]
-  from [C:\PRB\CHILD.EXE]
-DEXEC B
-  gives [C:\PRB\MYTOOL~1.EXE -a]
-  from [C:\PRB\MYTOOL~1.EXE]
-DEXEC C
-  gives [C:\PRB\CHILD.EXE]
-  from [C:\PRB\CHILD.EXE]
-DEXEC D
-  gives [C:\PRB\AB~1\CHILD.EXE -a]
-  from [C:\PRB\AB~1\CHILD.EXE]
+PATH C:\PRB\AB~1;C:\WINDOWS;C:\WINDOWS\COMMAND
+ONPATH -a b
+  gives [C:\PRB\AB~1\ONPATH.EXE -a b]
+  from [C:\PRB\AB~1\ONPATH.EXE]
+done
 == a console program
 CHILD
   gives [C:\PRB\CHILD.EXE]
@@ -91,6 +132,12 @@ CHILD -a b
 child.exe   -a  b
   gives [C:\PRB\CHILD.EXE -a  b]
   from [C:\PRB\CHILD.EXE]
+CHILD
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+CHILD/x
+  gives [C:\PRB\CHILD.EXE /x]
+  from [C:\PRB\CHILD.EXE]
 "CHILD" -a b
   gives [C:\PRB\CHILD.EXE -a b]
   from [C:\PRB\CHILD.EXE]
@@ -130,6 +177,55 @@ LongProgramName.exe /x
 "C:\PRB\A B"\CHILD.EXE -a b
   gives [C:\PRB\A B\CHILD.EXE -a b]
   from [C:\PRB\A B\CHILD.EXE]
+"C:\PRB\A B\CHILD.EXE" modules
+  gives [C:\PRB\A B\CHILD.EXE modules]
+  from [C:\PRB\A B\CHILD.EXE]
+  dll from [C:\PRB\A B\XLIB.DLL]
+  toolhelp [C:\PRB\A B\CHILD.EXE]
+AB~1\CHILD.EXE modules
+  gives [C:\PRB\AB~1\CHILD.EXE modules]
+  from [C:\PRB\AB~1\CHILD.EXE]
+  dll from [C:\PRB\AB~1\XLIB.DLL]
+  toolhelp [C:\PRB\AB~1\CHILD.EXE]
+"Caf?.exe" /x
+COPY CHILD.EXE "?? x.exe"}NUL
+"?? x.exe" /x
+DEXEC C:\PRB\CHILD.EXE!   -a  b
+  gives [C:\PRB\CHILD.EXE   -a  b]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:\PRB\MYTOOL~1.EXE! -a
+  gives [C:\PRB\MYTOOL~1.EXE -a]
+  from [C:\PRB\MYTOOL~1.EXE]
+DEXEC child.exe!
+  gives [C:\PRB\CHILD.EXE]
+  from [C:\PRB\CHILD.EXE]
+DEXEC child.exe!-a
+  gives [C:\PRB\CHILD.EXE-a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:\PRB\AB~1\CHILD.EXE! -a
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
+DEXEC AB~1\child.exe! -a
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
+DEXEC ..\PRB\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC .\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC \PRB\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC C:/PRB/child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+DEXEC c:\prb\..\prb\child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
 CD "A B"
 CHILD -a b
   gives [C:\PRB\AB~1\CHILD.EXE -a b]
@@ -137,30 +233,159 @@ CHILD -a b
 "My Tool (1).exe" /x
   gives [C:\PRB\AB~1\MY TOOL (1).EXE /x]
   from [C:\PRB\AB~1\MY TOOL (1).EXE]
+C:\PRB\DEXEC CHILD.EXE! -a
+  gives [C:\PRB\AB~1\CHILD.EXE -a]
+  from [C:\PRB\AB~1\CHILD.EXE]
 CD ..
 PATH C:\PRB\A B;C:\WINDOWS;C:\WINDOWS\COMMAND
 ONPATH -a b
   gives [C:\PRB\A B\ONPATH.EXE -a b]
   from [C:\PRB\A B\ONPATH.EXE]
+PATH C:\PRB\AB~1;C:\WINDOWS;C:\WINDOWS\COMMAND
+ONPATH -a b
+  gives [C:\PRB\AB~1\ONPATH.EXE -a b]
+  from [C:\PRB\AB~1\ONPATH.EXE]
 TAIL
   tail []
+  path [C:\PRB\TAIL.COM]
 TAIL -a b
   tail [ -a b]
+  path [C:\PRB\TAIL.COM]
 TAIL   -a  b
   tail [ -a  b]
+  path [C:\PRB\TAIL.COM]
 "TAIL"  -a
   tail [ -a]
+  path [C:\PRB\TAIL.COM]
 TAIL/x
   tail [ /x]
-DEXEC A
-  gives [C:\PRB\CHILD.EXE   -a  b ]
-  from [C:\PRB\CHILD.EXE]
-DEXEC B
-  gives [C:\PRB\MYTOOL~1.EXE -a]
-  from [C:\PRB\MYTOOL~1.EXE]
-DEXEC C
-  gives [C:\PRB\CHILD.EXE]
-  from [C:\PRB\CHILD.EXE]
-DEXEC D
-  gives [C:\PRB\AB~1\CHILD.EXE -a]
-  from [C:\PRB\AB~1\CHILD.EXE]
+  path [C:\PRB\TAIL.COM]
+TAIL=a
+  tail [ =a]
+  path [C:\PRB\TAIL.COM]
+TAIL,a
+  tail [ ,a]
+  path [C:\PRB\TAIL.COM]
+TAIL;a
+  tail [ ;a]
+  path [C:\PRB\TAIL.COM]
+TAIL^a
+  tail [ a]
+  path [C:\PRB\TAIL.COM]
+TAIL
+  tail []
+  path [C:\PRB\TAIL.COM]
+TAIL 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+  tail [ 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234]
+  path [C:\PRB\TAIL.COM]
+TAIL }X
+  tail []
+  path [C:\PRB\TAIL.COM]
+TAIL }X -b
+  tail [ -b]
+  path [C:\PRB\TAIL.COM]
+TAIL -a }X -b
+  tail [ -a  -b]
+  path [C:\PRB\TAIL.COM]
+TAIL -a}X
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+TAIL -a {NUL }X
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+TAIL!TAIL
+  tail []
+  path [C:\PRB\TAIL.COM]
+  tail []
+  path [C:\PRB\TAIL.COM]
+TAIL -a!TAIL -b
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+  tail [ -b]
+  path [C:\PRB\TAIL.COM]
+TAIL -a ! TAIL -b ! TAIL -c
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+  tail [ -b]
+  path [C:\PRB\TAIL.COM]
+  tail [ -c]
+  path [C:\PRB\TAIL.COM]
+CALL PARM
+  tail []
+  path [C:\PRB\TAIL.COM]
+CALL PARM p
+  tail [ p]
+  path [C:\PRB\TAIL.COM]
+CALL TAIL  -a
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+CALL TAIL/x
+  tail [ /x]
+  path [C:\PRB\TAIL.COM]
+LH TAIL /x
+  tail [ /x]
+  path [C:\PRB\TAIL.COM]
+LH TAIL/x
+  tail [ /x]
+  path [C:\PRB\TAIL.COM]
+LH TAIL   -a
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+LH TAIL
+  tail []
+  path [C:\PRB\TAIL.COM]
+IF EXIST TAIL.COM TAIL  -a
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+FOR V IN (q) DO TAIL  -V
+  tail [ -q]
+  path [C:\PRB\TAIL.COM]
+COMSPEC /C TAIL  -a
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
+COMSPEC /C TAIL/x
+  tail [ /x]
+  path [C:\PRB\TAIL.COM]
+COMSPEC /C TAIL
+  tail []
+  path [C:\PRB\TAIL.COM]
+COPY TAIL.COM "A B\LONGTAIL.COM"}NUL
+"A B\LONGTAIL" -a
+AB~1\longtail.com -a
+W16
+  winmain []
+  tail []
+  from [C:\PRB\W16.EXE]
+W16 -a b
+  winmain [-a b]
+  tail [ -a b]
+  from [C:\PRB\W16.EXE]
+W16   -a  b
+  winmain [-a  b]
+  tail [ -a  b]
+  from [C:\PRB\W16.EXE]
+W16
+  winmain []
+  tail []
+  from [C:\PRB\W16.EXE]
+W16/x
+  winmain [/x]
+  tail [ /x]
+  from [C:\PRB\W16.EXE]
+"C:\PRB\A B\W16.EXE" -a
+  winmain [-a]
+  tail [ -a]
+  from [C:\PRB\A B\W16.EXE]
+DEXEC C:\PRB\W16.EXE!   -a  b
+  winmain [-a  b]
+  tail [   -a  b]
+  from [C:\PRB\W16.EXE]
+DEXEC w16.exe!-a
+  winmain [-a]
+  tail [ -a]
+  from [C:\PRB\W16.EXE]
+DEXEC w16.exe!
+  winmain []
+  tail []
+  from [C:\PRB\W16.EXE]
+done

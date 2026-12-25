@@ -110,9 +110,6 @@ pub struct Program {
     /// command tail, which DOS writes to the PSP after `prepare`, goes
     /// before them. A state saved by an older rust-dos has none.
     pub engine_arguments: crate::savestate::Since<ENGINE_ARGUMENTS, Option<String>>,
-    /// The name that a DOS program gave EXEC. A state doesn't have it: it
-    /// matters only until the program's first instruction.
-    pub exec_name: Option<String>,
 }
 
 /// A session starts the program pending: if it is the session's first,
@@ -582,8 +579,6 @@ crate::state_fields!(Program {
     line,
     win16,
     engine_arguments
-} skip {
-    exec_name
 });
 crate::state_fields!(Boot {
     booted,

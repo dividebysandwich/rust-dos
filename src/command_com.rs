@@ -136,7 +136,7 @@ impl SecondaryShell {
                 match after.chars().next().map(|c| c.to_ascii_uppercase()) {
                     Some('C') | Some('K') => {
                         shell.once = after.starts_with(['C', 'c']);
-                        shell.command = Some(after[1..].trim().to_string());
+                        shell.command = Some(after[1..].trim_start().to_string());
                         break;
                     }
                     _ => {}

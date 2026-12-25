@@ -671,7 +671,9 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
         Actor::Host => crate::beside::Opening::as_player(),
         Actor::Guest => crate::beside::Opening::of_given(&cpu.bus.disk.guard),
     };
-    let builtin = CommandDispatcher::new().dispatch(cpu, command, args);
+    // A built-in that runs another command line hands on all of it.
+    let given = if crate::command::runs_a_line(command) { tail } else { args };
+    let builtin = CommandDispatcher::new().dispatch(cpu, command, given);
     cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
@@ -745,17 +747,18 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
         return crate::video::print_string(cpu, "Intermediate file error during pipe\r\n");
     };
     // The pipe's redirections go after the command's own, and take their
-    // place.
+    // place. No blank comes before them, as a program's command tail would
+    // have it.
     let lines = (1..stages.len())
         .map(|i| match files.get(i) {
-            Some(output) => format!("{} <{} >{}", stages[i].trim_end(), files[i - 1], output),
-            None => format!("{} <{}", stages[i].trim_end(), files[i - 1]),
+            Some(output) => format!("{}<{}>{}", stages[i], files[i - 1], output),
+            None => format!("{}<{}", stages[i], files[i - 1]),
         })
         .collect();
     // Before the first command runs: a batch file or FOR it starts goes on
     // top, and the pipe on after it.
     cpu.batch.push_pipe(lines, files.clone(), cpu.actor);
-    run_command_line(cpu, &format!("{} >{}", stages[0].trim_end(), files[0]));
+    run_command_line(cpu, &format!("{}>{}", stages[0], files[0]));
 }
 
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
@@ -1008,11 +1011,13 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
             .start_batch_file(&path, command, args.trim(), call)
             .then_some(Started::Batch);
     }
-    let short = crate::win32::short_path(cpu, &cpu.program_path(&path));
-    if let Some(dispatch) = cpu.secondary.as_mut() {
+    if cpu.secondary.is_some() {
         // A secondary COMMAND.COM runs it with EXEC, by its full path in
         // 8.3 names (fixtures/probe-dos-command-line).
-        dispatch.exec = Some((short, args.to_string()));
+        let short = crate::win32::short_path(cpu, &cpu.program_path(&path));
+        if let Some(dispatch) = cpu.secondary.as_mut() {
+            dispatch.exec = Some((short, args.to_string()));
+        }
         return Some(Started::Program);
     }
     crate::shell::plant_transient(cpu);
