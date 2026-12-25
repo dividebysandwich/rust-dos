@@ -1910,16 +1910,23 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
 /// events are a ring at [ESP+10h]. For each the walk calls the item under
 /// the pointer, and only after the last does it free them all.
 ///
-/// Mission Briefing plays the campaign's film from inside that call, and
-/// the film's own loop walks the same ring when the mouse is moved or
-/// clicked meanwhile. It frees the events, and the first walk goes on with
-/// one of them. Once its memory has been used for something else, that is
-/// a page fault at 4CBA43, with text for its address.
+/// Mission Briefing plays the campaign's film from inside that call. The
+/// film turns the menu's mouse off, but Esc pressed as the film opens
+/// turns it on again and marks its events as old. The next Esc, which
+/// skips the film, frees the old events (4CBD50) as it goes down, and
+/// after the film the walk goes on with one of them. Once its memory has
+/// been used for something else, that is a page fault at 4CBA43, with text
+/// for its address. The ring can have events again by then: from that
+/// press of Esc to the film's end, the mouse adds new ones to it.
 ///
-/// The fix ends the first walk when the ring is empty after a call. The
-/// room comes from the second load of the ring's address, which EAX has
-/// already; the jump that skips the walk for an empty ring went to that
-/// load and now goes past it.
+/// After each call, the fix looks for the walk's event in the ring. When
+/// it is there, the walk goes on as before. When it isn't, the walk
+/// returns, and new events stay for the next frame's walk. If a new event
+/// has taken the freed one's memory, the walk goes on with the one after
+/// it. The search is in the padding after the walk's jump table. The room
+/// for the jump to it comes from the second load of the ring's address,
+/// which EAX has already; the jump that skips the walk for an empty ring
+/// went to that load and now goes past it.
 ///
 /// The three programs, all from the patch of 15 December 1998, have the
 /// same bytes at other places. SHA-256 of MIAREL.EXE (1364480 bytes):
@@ -1927,11 +1934,21 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
 macro_rules! mia_mouse_events {
     ($walk:literal) => {
         CodePatch {
-            // xor ebx,ebx / mov ebp,[esi+8] / mov eax,[ebp+4].
-            checks: &[Bytes {
-                at: $walk,
-                bytes: &[0x33, 0xDB, 0x8B, 0x6E, 0x08, 0x8B, 0x45, 0x04],
-            }],
+            checks: &[
+                // xor ebx,ebx / mov ebp,[esi+8] / mov eax,[ebp+4].
+                Bytes {
+                    at: $walk,
+                    bytes: &[0x33, 0xDB, 0x8B, 0x6E, 0x08, 0x8B, 0x45, 0x04],
+                },
+                // The return: mov eax,[esp+18h] / pop ebp, edi, esi, ebx /
+                // add esp,0Ch / ret.
+                Bytes {
+                    at: $walk + 0x289,
+                    bytes: &[
+                        0x8B, 0x44, 0x24, 0x18, 0x5D, 0x5F, 0x5E, 0x5B, 0x83, 0xC4, 0x0C, 0xC3,
+                    ],
+                },
+            ],
             irq_handler: None,
             patches: &[
                 (
@@ -1945,9 +1962,9 @@ macro_rules! mia_mouse_events {
                 (
                     // mov esi,[esi] / mov eax,[esp+10h] / cmp esi,eax /
                     // jne to the next event / mov eax,[esp+10h], to
-                    // mov eax,[esp+10h] / cmp [eax],eax / je past the
-                    // walks / mov esi,[esi] / cmp esi,eax / jne to the
-                    // next event.
+                    // mov eax,[esp+10h] / mov ecx,eax / jmp to the
+                    // search / found: mov esi,[esi] / cmp esi,eax / jne
+                    // to the next event.
                     Bytes {
                         at: $walk + 0x251,
                         bytes: &[
@@ -1956,8 +1973,20 @@ macro_rules! mia_mouse_events {
                         ],
                     },
                     &[
-                        0x8B, 0x44, 0x24, 0x10, 0x39, 0x00, 0x74, 0x27, 0x8B, 0x36, 0x3B, 0xF0,
+                        0x8B, 0x44, 0x24, 0x10, 0x8B, 0xC8, 0xEB, 0x7A, 0x8B, 0x36, 0x3B, 0xF0,
                         0x0F, 0x85, 0x9F, 0xFD, 0xFF, 0xFF,
+                    ],
+                ),
+                (
+                    // Padding, to the search: mov ecx,[ecx] / cmp ecx,esi /
+                    // je found / cmp ecx,eax / jne back to the mov / jmp to
+                    // the return.
+                    Bytes {
+                        at: $walk + 0x2D3,
+                        bytes: &[0xCC; 12],
+                    },
+                    &[
+                        0x8B, 0x09, 0x3B, 0xCE, 0x74, 0x80, 0x3B, 0xC8, 0x75, 0xF6, 0xEB, 0xAA,
                     ],
                 ),
             ],
@@ -2419,7 +2448,7 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "mia-skipped-film",
         game: "M.I.A.: Missing in Action 1.02",
-        reason: "using the mouse during a campaign's film can stop the game with a page fault",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
         kind: Kind::Win32ProgramAtLoad {
             program: "MIAREL.EXE",
             size: 1_364_480,
@@ -2429,7 +2458,7 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "mia-skipped-film-sa",
         game: "M.I.A.: Missing in Action 1.02",
-        reason: "using the mouse during a campaign's film can stop the game with a page fault",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
         kind: Kind::Win32ProgramAtLoad {
             program: "MIARELSA.EXE",
             size: 1_431_040,
@@ -2439,7 +2468,7 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "mia-skipped-film-sw",
         game: "M.I.A.: Missing in Action 1.02",
-        reason: "using the mouse during a campaign's film can stop the game with a page fault",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
         kind: Kind::Win32ProgramAtLoad {
             program: "MIARELSW.EXE",
             size: 1_979_904,

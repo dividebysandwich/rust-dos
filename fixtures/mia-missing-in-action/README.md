@@ -26,8 +26,10 @@ file.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3,
   `pentium_ii`, 64 MB, a desktop of 800x600 at 16 bits, 200000 cycles, from
   1999-06-01 12:00:00.
-- **What it reaches:** the game's own fault with the mouse during a film
+- **What it reaches:** the game's own fault after a film that Esc skips
   (`fixtures/probe-mia-film-mouse`), which the game fix `mia-skipped-film`
   is for. The log names the fix as `MIAREL.EXE` loads, and the briefing of
   mission 1.1 is on the screen at the last two stops. Without the fix the
-  game ends with a page fault at 4CBA43, and they show the prompt.
+  game ends with a page fault at 4CBA43, and they show the prompt. The
+  mouse rests from the last Esc on, so the scene doesn't reach new mouse
+  events in the ring; the fix's tests in `tests/win32/win32_tests.rs` do.
