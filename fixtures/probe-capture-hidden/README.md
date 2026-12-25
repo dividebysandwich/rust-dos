@@ -18,14 +18,23 @@ button, what was done, and which window got which message, with what
 GetCapture and GetActiveWindow gave before, right after, once the messages
 were taken, and at the end.
 
-`build.cmd` builds the first with the Visual Studio 2019 Build Tools,
-`build.sh` the second with Open Watcom.
+`nextwin.c` is a Win32 program about what becomes active as the active
+window A goes: with 26 arrangements of other windows it hides A with
+ShowWindow or SetWindowPos, destroys it or minimizes it. Then it does the
+same with a capture in A's child, in a popup that A owns and in a dialog,
+and hides a combo box, or closes its list, with the mouse's button held. It
+logs to `C:\PRB\NEXTWIN.TXT`.
+
+`build.cmd` builds the Win32 programs with the Visual Studio 2019 Build
+Tools, `build.sh` the Win16 one with Open Watcom.
 
 ## Where it ran
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
-  `tools/guest_probe.py`: `results-win98se-86box-32.txt` and `-16.txt`.
-- **rust-dos** with the fix: `results-rust-dos-branch-32.txt` and `-16.txt`.
+  `tools/guest_probe.py`: `results-win98se-86box-32.txt`, `-16.txt` and
+  `-nextwin.txt`.
+- **rust-dos** with the fix: `results-rust-dos-branch-32.txt`, `-16.txt`
+  and `-nextwin.txt`.
 
 ## What Windows 98 SE does
 
@@ -43,6 +52,27 @@ were taken, and at the end.
 - DestroyWindow takes the capture and tells the window nothing.
 - A 32-bit window hears WM_CAPTURECHANGED as it loses the capture, a
   16-bit one doesn't.
+
+From `nextwin.c`:
+
+- As ShowWindow hides A or DestroyWindow destroys it, the window that was
+  active before A becomes active, also when it is another program's. The Z
+  order doesn't matter, nor do B's style and owner. So where the desktop's
+  Progman was active before A, the program is left with no active window,
+  though B is there.
+- SetWindowPos(SWP_HIDEWINDOW) leaves A active.
+- A minimize goes by the Z order: B becomes active wherever it is, but not
+  a tool window, a popup that A owns, or a disabled or minimized window.
+- A program that is left with no active window gets WM_CANCELMODE for the
+  window with the capture. One in the background, which had none before,
+  keeps the capture.
+- A dialog that hides itself or ends keeps its capture.
+- A drop-down list hidden by ShowWindow with the button held closes its list
+  (CBN_SELENDCANCEL, CBN_CLOSEUP, CBN_KILLFOCUS) and lets the capture go.
+  A drop-down combo box, whose edit has the focus, sends nothing and keeps
+  its list open and the capture.
+- CB_SHOWDROPDOWN with 0 while the button is held closes the list, and the
+  combo box keeps the capture.
 
 In the 32-bit program's first case Windows sent the child WM_CANCELMODE
 though the program did nothing. The same case in the 16-bit program and

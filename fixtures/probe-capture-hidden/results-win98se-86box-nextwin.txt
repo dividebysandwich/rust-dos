@@ -1,0 +1,159 @@
+ShowWindow(SW_HIDE), alone: order: (Shell_TrayWnd) A (Progman) | active:none foreground:(ScanregW_ScanregW) | after, active:none | later, active:none foreground:(ScanregW_ScanregW)
+ShowWindow(SW_HIDE), popup, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), overlapped, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), overlapped above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), overlapped below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), overlapped above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), overlapped below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), popup above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), popup below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), captioned popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), captioned popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), tool window above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), tool window below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), topmost popup: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), topmost overlapped: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), popup that A owns: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), popup that A owns, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), A's owner: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), disabled below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), minimized below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), minimized above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), overlapped above, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+ShowWindow(SW_HIDE), overlapped above and active before, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), overlapped below, C overlapped below it: order: (Shell_TrayWnd) A B C (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, alone: order: (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, popup, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, overlapped, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, overlapped above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, overlapped below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, overlapped above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, overlapped below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, popup above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, popup below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, captioned popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, captioned popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, tool window above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, tool window below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, topmost popup: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, topmost overlapped: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, popup that A owns: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, popup that A owns, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, A's owner: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, disabled below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, minimized below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, minimized above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, overlapped above, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+DestroyWindow, overlapped above and active before, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, overlapped below, C overlapped below it: order: (Shell_TrayWnd) A B C (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Progman)
+SetWindowPos(SWP_HIDEWINDOW), alone: order: (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), captioned popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), captioned popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), tool window above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), tool window below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), topmost popup: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), topmost overlapped: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup that A owns: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), popup that A owns, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), A's owner: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), disabled below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), minimized below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), minimized above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped above, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped above and active before, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), overlapped below, C overlapped below it: order: (Shell_TrayWnd) A B C (Progman) | active:A foreground:A | after, active:A | later, active:A foreground:A
+ShowWindow(SW_MINIMIZE), alone: order: (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), popup, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped, shown after it: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), popup above, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), popup below, active before: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), captioned popup above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), captioned popup below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), tool window above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), tool window below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), topmost popup: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), topmost overlapped: order: B (Shell_TrayWnd) A (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), popup that A owns: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), popup that A owns, active before: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), A's owner: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), disabled below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), minimized below: order: (Shell_TrayWnd) A B (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), minimized above: order: (Shell_TrayWnd) B A (Progman) | active:A foreground:A | after, active:none | later, active:none foreground:(Shell_TrayWnd)
+ShowWindow(SW_MINIMIZE), overlapped above, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped above and active before, C overlapped below: order: (Shell_TrayWnd) B A C (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), overlapped below, C overlapped below it: order: (Shell_TrayWnd) A B C (Progman) | active:A foreground:A | after, active:B | later, active:B foreground:B
+a child has the capture, the program's only window hides
+ | before, capture:child active:A foreground:A cancelmode:child capturechanged:child | after, capture:none active:none | later, capture:none active:none
+a child has the capture, the program in the background, its only window hides
+ | before, capture:child active:none foreground:(Shell_TrayWnd) | after, capture:child active:none move:child | later, capture:child active:none capturechanged:child
+DestroyWindow of the child with the capture, with the pointer in it
+ | before, capture:child active:A | after, capture:none active:A move:A | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer on its sibling
+ | before, capture:child active:A | after, capture:none active:A move:sibling | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer on A alone
+ | before, capture:child active:A | after, capture:none active:A move:A | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer outside the program's windows
+ | before, capture:child active:A | after, capture:none active:A | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer in it, long after it hid
+ move:child | before, capture:child active:A | after, capture:none active:A move:A | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer on its sibling, long after it hid
+ move:child | before, capture:child active:A | after, capture:none active:A move:sibling | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer on A alone, long after it hid
+ move:child | before, capture:child active:A | after, capture:none active:A move:A | later, capture:none active:A
+DestroyWindow of the child with the capture, with the pointer outside the program's windows, long after it hid
+ | before, capture:child active:A | after, capture:none active:A | later, capture:none active:A
+ShowWindow(SW_HIDE) of the parent of the child with the capture, B under it
+ | before, capture:child active:A cancelmode:child capturechanged:child | after, capture:none active:none move:B | later, capture:none active:none
+DestroyWindow of the parent of the child with the capture, B under it
+ | before, capture:child active:A cancelmode:child capturechanged:child | after, capture:none active:none move:B | later, capture:none active:none
+a popup B that A owns has the capture, ShowWindow(SW_MINIMIZE) of A
+ | before, capture:B active:A cancelmode:B capturechanged:B | after, capture:none active:none B hidden | later, capture:none active:none
+a popup B that A owns has the capture, ShowWindow(SW_HIDE) of A
+ | before, capture:B active:A cancelmode:B capturechanged:B | after, capture:none active:none B visible move:B | later, capture:none active:none
+a popup B that A owns has the capture, ShowWindow(SW_MINIMIZE) of A, then ShowWindow(SW_HIDE) of B
+ | before, capture:B active:A cancelmode:B capturechanged:B | after, capture:none active:none B hidden | later, capture:none active:none
+a popup B that A owns has the capture, ShowWindow(SW_HIDE) of A, then ShowWindow(SW_HIDE) of B
+ | before, capture:B active:A cancelmode:B capturechanged:B | after, capture:none active:none B hidden | later, capture:none active:none
+a modeless dialog B has the capture, EndDialog
+ | before, capture:B active:B | after, capture:B active:A move:B | later, capture:B active:A capturechanged:B
+a modeless dialog B has the capture, ShowWindow(SW_HIDE)
+ | before, capture:B active:B | after, capture:B active:A move:B | later, capture:B active:A capturechanged:B
+a modeless dialog B has the capture, DestroyWindow
+ | before, capture:B active:B | after, capture:none active:A move:child | later, capture:none active:A
+drop-down list, ShowWindow(SW_HIDE) of the combo box with the button held
+ CBN 7 | down, capture:combo active:A dropped 1 list visible 1 cur 0 CBN 10 CBN 8 CBN 4 | after, capture:none active:A dropped 0 list visible 0 cur 0 move:A | later, capture:none active:A dropped 0 list visible 0 cur 0 move:A move:A | on the second item, capture:none active:A dropped 0 list visible 0 cur 0 up:A | up, capture:none active:A dropped 0 list visible 0 cur 0 move:A down:A up:A | clicked, capture:none active:A dropped 0 list visible 0 cur 0 | later, capture:none active:A dropped 0 list visible 0 cur 0
+drop-down list, ShowWindow(SW_HIDE) of A with the button held
+ CBN 7 | down, capture:combo active:A dropped 1 list visible 1 cur 0 CBN 10 CBN 8 CBN 10 CBN 4 | after, capture:none active:none dropped 0 list visible 0 cur 0 | later, capture:none active:none dropped 0 list visible 0 cur 0 | on the second item, capture:none active:none dropped 0 list visible 0 cur 0 | up, capture:none active:none dropped 0 list visible 0 cur 0 | clicked, capture:none active:none dropped 0 list visible 0 cur 0 | later, capture:none active:none dropped 0 list visible 0 cur 0
+drop-down list, CB_SHOWDROPDOWN 0 with the button held
+ CBN 7 | down, capture:combo active:A dropped 1 list visible 1 cur 0 CBN 10 CBN 8 | after, capture:combo active:A dropped 0 list visible 0 cur 0 | later, capture:combo active:A dropped 0 list visible 0 cur 0 | on the second item, capture:list active:A dropped 0 list visible 0 cur 1 CBN 9 CBN 1 move:A | up, capture:none active:A dropped 0 list visible 0 cur 1 move:A down:A up:A | clicked, capture:none active:A dropped 0 list visible 0 cur 1 | later, capture:none active:A dropped 0 list visible 0 cur 1
+drop-down list, CB_SHOWDROPDOWN 0 with the pointer on the third item
+ CBN 7 | on it, capture:list active:A dropped 1 list visible 1 cur 2 CBN 10 CBN 8 | after, capture:none active:A dropped 0 list visible 0 cur 0 move:A | later, capture:none active:A dropped 0 list visible 0 cur 0
+drop-down, ShowWindow(SW_HIDE) of the combo box with the button held
+ CBN 7 | down, capture:combo active:A dropped 1 list visible 1 cur -1 | after, capture:combo active:A dropped 1 list visible 1 cur -1 | later, capture:combo active:A dropped 1 list visible 1 cur -1 | on the second item, capture:list active:A dropped 1 list visible 1 cur 1 CBN 9 CBN 8 CBN 1 move:A | up, capture:none active:A dropped 0 list visible 0 cur 1 move:A down:A up:A | clicked, capture:none active:A dropped 0 list visible 0 cur 1 | later, capture:none active:A dropped 0 list visible 0 cur 1
+drop-down, ShowWindow(SW_HIDE) of A with the button held
+ CBN 7 | down, capture:combo active:A dropped 1 list visible 1 cur -1 CBN 10 CBN 8 CBN 10 CBN 4 | after, capture:none active:none dropped 0 list visible 0 cur -1 | later, capture:none active:none dropped 0 list visible 0 cur -1 | on the second item, capture:none active:none dropped 0 list visible 0 cur -1 | up, capture:none active:none dropped 0 list visible 0 cur -1 | clicked, capture:none active:none dropped 0 list visible 0 cur -1 | later, capture:none active:none dropped 0 list visible 0 cur -1
+drop-down, CB_SHOWDROPDOWN 0 with the button held
+ CBN 7 | down, capture:combo active:A dropped 1 list visible 1 cur -1 CBN 10 CBN 8 | after, capture:combo active:A dropped 0 list visible 0 cur -1 | later, capture:combo active:A dropped 0 list visible 0 cur -1 | on the second item, capture:list active:A dropped 0 list visible 0 cur 1 CBN 9 CBN 1 move:A | up, capture:none active:A dropped 0 list visible 0 cur 1 move:A down:A up:A | clicked, capture:none active:A dropped 0 list visible 0 cur 1 | later, capture:none active:A dropped 0 list visible 0 cur 1
+drop-down, CB_SHOWDROPDOWN 0 with the pointer on the third item
+ CBN 7 | on it, capture:list active:A dropped 1 list visible 1 cur 2 CBN 10 CBN 8 | after, capture:none active:A dropped 0 list visible 0 cur 0 move:A | later, capture:none active:A dropped 0 list visible 0 cur 0
+done
