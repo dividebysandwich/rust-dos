@@ -245,13 +245,15 @@ impl CardsGl {
     /// for it (`toadforce_on_gl`), or the card's own rasteriser
     /// otherwise. Called every frame: a new machine's card, or one whose
     /// link is to a context that is gone, gets the renderer, and a
-    /// changed setting takes effect. The renderer's setup is marked in
+    /// changed setting takes effect, `scale` (`toadforce_scale`)
+    /// included. The renderer's setup is marked in
     /// `dir` (None marks none). True if the card's picture now comes from
     /// card memory again, which the frontend draws all of then.
     pub fn run_toadforce(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
+        scale: u32,
         dir: Option<&Path>,
     ) -> bool {
         // A frame went by since the renderer was set up, whatever the
@@ -264,8 +266,15 @@ impl CardsGl {
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }
-            if bus.toadforce_hosted() && self.toadforce.linked() {
+            let hosted = bus.toadforce_hosted() && self.toadforce.linked();
+            if hosted && self.toadforce.scale().0 == scale {
                 return false;
+            }
+            if hosted {
+                // Another scale: the renderer starts over from what card
+                // memory then holds.
+                bus.toadforce_set_host(None);
+                bus.vga.mark_dirty_full();
             }
             if self.toadforce.unmade() {
                 let force = renderer == Renderer::OpenGl;
@@ -281,7 +290,7 @@ impl CardsGl {
                     bus.flush_log();
                 }
             }
-            let linked = self.toadforce.link(&self.gl, self.glsl).map_err(str::to_string);
+            let linked = self.toadforce.link(&self.gl, self.glsl, scale).map_err(str::to_string);
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }
@@ -290,7 +299,7 @@ impl CardsGl {
                     bus.toadforce_set_host(Some(link));
                     bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
                     bus.flush_log();
-                    return false;
+                    return hosted;
                 }
                 Err(problem) => {
                     self.toadforce_guard = None;
@@ -347,9 +356,9 @@ impl CardsGl {
     ) -> Option<(glow::Texture, (u32, u32), u32)> {
         if let Some(picture) = toadforce {
             let ramp = picture.ramp.as_ref();
-            let (texture, size) =
+            let shown =
                 self.toadforce.composite(&picture.surface, ramp, screen, base, over)?;
-            return Some((texture, size, 1));
+            return Some(shown);
         }
         let mut voodoo = self.voodoo.borrow_mut();
         let voodoo = voodoo.as_mut()?;

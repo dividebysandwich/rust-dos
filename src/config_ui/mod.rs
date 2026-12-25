@@ -256,6 +256,9 @@ impl Page {
                 Voodoo,
                 VoodooMemory,
                 VoodooScale,
+                // Above the row it shows from 2x up, so that the rows a
+                // key or a click goes to stay where they are.
+                ToadForceScale,
                 VoodooScaleShader,
                 VoodooMsaa,
                 VoodooDither,

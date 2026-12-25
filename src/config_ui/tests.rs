@@ -2036,6 +2036,15 @@ fn one_renderer_row_draws_every_3d_card() {
     };
     assert!(Item::Renderer.shown(&s));
     assert!(!Item::VoodooScale.shown(&s));
+    // Its own size, and the CRT look's lines above 1x, unless the
+    // processor draws.
+    assert!(Item::ToadForceScale.shown(&s) && !Item::VoodooScaleShader.shown(&s));
+    let mut scaled = s.clone();
+    scaled.toadforce_scale = 2;
+    assert!(Item::VoodooScaleShader.shown(&scaled));
+    scaled.renderer = Renderer::Software;
+    assert!(!Item::ToadForceScale.shown(&scaled) && !Item::VoodooScaleShader.shown(&scaled));
+    assert!(!Item::ToadForceScale.shown(&Settings::default()));
     // A machine without a 3D card it draws has none.
     assert!(!Item::Renderer.shown(&Settings::default()));
     assert_eq!(Item::Renderer.applies(), Applies::Now);
@@ -2061,6 +2070,33 @@ fn one_renderer_row_draws_every_3d_card() {
     keys(&mut ui, &mut host, &[UiKey::Right]);
     assert_eq!(host.applied.last().unwrap().renderer, Renderer::Software);
     assert_eq!(Item::Renderer.value(&ui.settings, None), "Software");
+}
+
+/// The ToadForce's size shows the row of the CRT look's lines from 2x
+/// up. Were that row above it, the rows would move down under the cursor
+/// and the pointer, and a second Right or click would turn on a PowerVR
+/// card in place of 3x.
+#[test]
+fn the_toadforces_size_steps_on_with_the_cursor_where_it_is() {
+    use crate::video::adapter::Adapter;
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let settings = Settings {
+        machine: Adapter::ToadForce,
+        ..Settings::default()
+    };
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let row = at(&ui, Item::ToadForceScale).unwrap();
+    assert_eq!(at(&ui, Item::VoodooScaleShader), None);
+    ui.row = row;
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    assert_eq!(host.applied.last().unwrap().toadforce_scale, 2);
+    assert_eq!(at(&ui, Item::VoodooScaleShader), Some(row + 1));
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    let applied = host.applied.last().unwrap();
+    assert_eq!((applied.toadforce_scale, applied.powervr), (3, None));
 }
 
 #[test]
