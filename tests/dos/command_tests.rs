@@ -1152,6 +1152,15 @@ fn output_goes_on_at_the_cursor_a_program_set() {
     assert_eq!(screen(&cpu), "a\n\n          b");
 }
 
+/// The screen's rows as one line: a host path before a phrase can be of any
+/// length, and the phrase then goes on in the next row.
+pub(crate) fn unbroken(cpu: &Cpu) -> String {
+    let cells = cpu.bus.vga.vram_text.iter().step_by(2).take(80 * 25);
+    cells
+        .map(|&b| if b == 0 { ' ' } else { b as char })
+        .collect()
+}
+
 /// Press the keys of `line` and Enter, as a player does, and run the
 /// machine until the line is done.
 fn typed(cpu: &mut Cpu, line: &str) {
@@ -1199,7 +1208,8 @@ fn a_programs_mounts_stay_in_the_given_folders() {
     assert!(cpu.guest_ran);
     typed(&mut cpu, &format!("MOUNT E {}", path("other")));
     typed(&mut cpu, &format!("MAKEIMG {} -t fd_360kb", path("other/x.img")));
-    assert!(screen(&cpu).contains("the settings window"), "{}", screen(&cpu));
+    let text = unbroken(&cpu);
+    assert!(text.contains("the settings window"), "{text}");
     typed(&mut cpu, "Y");
     typed(&mut cpu, &format!("MOUNT D {} -t overlay", path("other")));
     assert!(!there(&cpu, 4) && fs::read_dir(base.join("other")).unwrap().next().is_none());
@@ -1275,6 +1285,7 @@ fn only_what_is_mounted_is_the_machines_once_dos_starts() {
 
     assert!(rust_dos::games::start(&mut cpu, &[], None).is_empty());
     typed(&mut cpu, &format!("MOUNT E \"{}\"", base.join("other").display()));
-    assert!(screen(&cpu).contains("the settings window"), "{}", screen(&cpu));
+    let text = unbroken(&cpu);
+    assert!(text.contains("the settings window"), "{text}");
     assert!(!cpu.bus.disk.is_mounted(4));
 }
