@@ -662,9 +662,10 @@ section covers names that section.
   "Where the OpenGL renderer may differ". Anisotropic filtering differs
   the most. `toadforce_renderer=software` gives the card's own pixels
   on every host.
-- **No picture options.** The OpenGL renderer draws at the card's
-  resolution, without multisampling, with the anisotropy the game sets.
-  There is no counterpart of `voodoo_scale` or `voodoo_msaa`.
+- **Picture options.** `toadforce_scale` has the OpenGL renderer draw at
+  two to four times the card's resolution ("Scaling the picture"). It
+  draws without multisampling, with the anisotropy the game sets: there
+  is no counterpart of `voodoo_msaa`.
 - **A batch the host can't draw.** When the host has no complete
   framebuffer for a target, the batch being drawn is lost, and the
   software renderer draws from the next one on. Only a host whose
@@ -1016,10 +1017,12 @@ directly, at the points where the software renderer would draw them
   passing through card memory.
 - **`BLT` and `FILL`** between surfaces that are current on the GPU run
   there.
-- **Host options** that don't change what the guest reads (an internal
-  resolution scale, multisampling, forced anisotropy, like
-  `voodoo_scale` and `voodoo_msaa`) fit the design, since a read-back
-  can be filtered down to the target's own size. The renderer has none.
+- **Host options** can make the picture better than the card's. The
+  renderer has one, an internal resolution scale ("Scaling the
+  picture"). What the guest reads back then comes from textures sampled
+  at the levels of the larger picture. Multisampling and forced
+  anisotropy, like `voodoo_msaa` and `voodoo_anisotropy`, would fit in
+  the same way.
 
 The renderer is behind `gpu::Host` (`src/toadforce/gl.rs`), on desktop
 OpenGL 3.2, and the window attaches it to the card of a running machine
@@ -1143,6 +1146,56 @@ provide and expect an OpenGL context, and one context serves all of
 them. The renderer sits behind the same kind of interface as
 `voodoo::gpu::GpuLink`, so another back end can be added behind it
 later.
+
+### Scaling the picture
+
+`toadforce_scale` (1 to 4) has the OpenGL renderer draw full-screen games
+at a multiple of the card's resolution (`src/toadforce/gl/scale.rs`).
+The card and the program know nothing of it. At 1, the default, the
+renderer's shaders and OpenGL calls are those it has without the option.
+
+- **What is scaled:** surfaces of the size of the picture on the screen,
+  colour or depth. A draw is scaled if either of its two has that size.
+  The card tells the renderer the size at a mode change and when the
+  renderer is attached (`gpu::Host::screen`). Smaller render targets and
+  the back buffer of a game in a window stay at the card's size, and so
+  does a mode of the video BIOS.
+- **A card pixel is a block** of N by N host pixels. One of them samples
+  where the card samples the pixel, and only that one is read back, so a
+  program reads the edges and colour keys it would read at 1. With pixel
+  centres at whole coordinates (Direct3D 7) it is the block's top left
+  one, and with centres at half ones (OpenGL) the middle one, or at 2 and
+  4 the one right of and below the middle. So a picture drawn as
+  triangles from whole coordinates fills whole blocks up to the screen's
+  edges with either. A cell of the dither's matrix is a block too.
+- **The last column and row:** a program that clips its triangles itself
+  can stop past the last pixel's centre but short of the edge (Heavy Gear
+  II at 639.55 of 640), where the card draws the pixel but the end of its
+  block would stay bare at 3 and 4. So above 1, a side of a triangle
+  between that centre and the edge gets a strip to the edge, with the
+  depth, colours and coordinates the triangle has at the last centres.
+  No pixel's centre is in the strip, so it changes nothing that is read
+  back.
+- **Texture levels** follow the larger picture, so distant textures have
+  more detail. What the program reads back has those levels too.
+- **Pixels from card memory** fill blocks: text and pointers the
+  processor writes, and draws the software renderer does. The renderer
+  keeps the card's pixels it last had in common with card memory and
+  replaces only the ones that changed, so the scene around them keeps its
+  detail. If they are in more than 4096 separate places, whole tiles of 8
+  by 8 pixels around them are replaced. If most of a picture changed, as
+  with a film's frame, it is shown from card memory.
+- **The limit** is the host's largest texture and 16 million host pixels
+  a surface: 1024x768 gets up to 4 times its size and 1600x1200 up to 2.
+  If the host can't make a colour and a depth buffer at the scale asked
+  for, or another surface later on, the renderer takes the next lower one.
+  The log says which scale a mode has, and when it goes down.
+- **At the card's size** are recordings, plain screenshots, and the
+  picture under the settings window, the performance overlay or a
+  monochrome monitor's phosphor, as these read card memory. Draws that
+  the software renderer does have the card's texture levels too. A saved
+  state holds the card's pixels, so after loading one the picture is at 1
+  until the game draws its next frame.
 
 ### Between the card and the host renderer
 
@@ -1633,6 +1686,7 @@ users.
 | `machine` | `svga_toadforce` | |
 | `toadforce_memory` | `32`, `64`, `128` | `64` |
 | `toadforce_renderer` | `auto`, `opengl`, `software` | `auto`: OpenGL where the window has a desktop OpenGL 3.2 context; OpenGL ES and earlier versions draw in software |
+| `toadforce_scale` | 1 to 4 | 1: the card's resolution |
 | `toadforce_gamma` | `off`, 0.1 to 2 | `off`: the picture through the card's ramp alone |
 | `toadforce_identity` | `geforce4_mx`, `toadforce` | `geforce4_mx` |
 

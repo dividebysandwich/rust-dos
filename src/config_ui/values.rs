@@ -201,6 +201,12 @@ pub(super) fn voodoo_opengl(s: &Settings) -> bool {
     s.voodoo_board().is_some() && s.voodoo_renderer() != crate::voodoo::Renderer::Software
 }
 
+/// Whether the machine has a ToadForce whose triangles OpenGL draws where
+/// the window has it (`auto` or `opengl`).
+pub(super) fn toadforce_opengl(s: &Settings) -> bool {
+    s.machine.is_toadforce() && s.toadforce_renderer() != crate::toadforce::Renderer::Software
+}
+
 /// A memory size in KB, as the settings show it.
 pub(super) fn ram_size(kb: u32) -> String {
     match kb {
@@ -366,6 +372,7 @@ impl Item {
                 let sizes = crate::toadforce::regs::MEMORY_SIZES.map(|bytes| bytes >> 20);
                 each(s, sizes, |s, megabytes| s.toadforce_memory = megabytes)
             }
+            ToadForceScale => each(s, [1, 2, 3, 4], |s, scale| s.toadforce_scale = scale),
             ToadForceGamma => each(s, gammas(), |s, gamma| s.toadforce_gamma = gamma),
             ToadForceIdentity => {
                 use crate::win32::identity::ToadForceIdentity;
