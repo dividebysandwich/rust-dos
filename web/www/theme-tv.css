@@ -373,7 +373,8 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
 /* What covers the picture: a box on the desktop while the page loads, and
    over the dimmed picture later. */
 
-.overlay { background: rgb(0 0 0 / 0.5); }
+/* Over the touch controls, which a small screen has in the same place. */
+.overlay { z-index: 2; background: rgb(0 0 0 / 0.5); }
 .overlay p { text-wrap: balance; }
 .overlay button { min-width: 14ch; }
 #loading { background: var(--desktop); }
@@ -529,5 +530,7 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
 @media (max-width: 380px) {
   .touch { grid-template: "middle . buttons" auto "dpad . buttons" auto / auto 1fr auto; gap: 8px 0; }
   .pad-middle { flex-direction: row; gap: 8px; }
+  /* There is no room for them above the keyboard, which has its own Esc. */
+  .touch:has(~ .osk:not([hidden])) .pad-middle { display: none; }
   .osk-key { font-size: 12px; }
 }
