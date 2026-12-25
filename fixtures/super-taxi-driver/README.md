@@ -33,4 +33,4 @@ rust-dos-lock shared --name taxi -- python fixtures/run.py fixtures/super-taxi-d
   blue. A group with the light off that is drawn black shows here.
 - `drive` and later: far houses fade into the fog, the brakes' lights are
   red, and the smoke behind the wheels is see-through.
-- Trees have thin dark edges. Windows 98 SE draws them too.
+- Trees have thin dark edges, as on Windows 98 SE in 86Box.

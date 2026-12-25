@@ -10,7 +10,10 @@ screen, the scene and the samples of the back buffer are those of
 words of their floats. `unlit.c` draws meshes and builders whose quality
 has the light off. Its log is `unlit-win98se.txt`. `again.c` loads second
 files and files that name their objects, copies meshes that were drawn, and
-picks a builder. Its log is `again-win98se.txt`.
+picks a builder. Its log is `again-win98se.txt`. `odd.c` has files with odd
+lists and bent faces, settings that a builder has some of, groups without
+light that are see-through or in a frame's color, and render state 29. Its
+log is `odd-win98se.txt`.
 
 ## Build and run
 
@@ -21,9 +24,8 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c` and `again.c` build and run in the same way and log to
-`C:\UNLIT.TXT` and `C:\AGAIN.TXT`. With
-`-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which the
+`unlit.c`, `again.c` and `odd.c` build and run in the same way and log to
+`C:\UNLIT.TXT`, `C:\AGAIN.TXT` and `C:\ODD.TXT`. With `-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which the
 built-in Windows doesn't have.
 
 MinGW-w64's macros for Translate, SetColorSource and AddMeshBuilder of
@@ -40,9 +42,12 @@ Objects:
 Load:
 
 - It takes the first Mesh object that isn't in a frame. A file without
-  one gives 0x88760311, one that is cut off or has another format
+  one gives 0x88760311, one that is cut off in it or has another version
   0x88760314, and one that isn't there 0x88760313. A null name gives that
-  too.
+  too. An object of a template that nothing declares before the mesh gives
+  0x88760314. What is damaged behind the mesh doesn't count. After a
+  failure the builder has what it had.
+- The builder takes the mesh's name. A second file without one leaves it.
 - What it loads goes behind what the builder has. The texture coordinates
   and the vertex colors of a second file go to the builder's first points,
   though, and those that it has none for keep theirs. With fewer coordinates
@@ -50,40 +55,53 @@ Load:
 - A file's objects go by the ids of their templates, whatever these are
   called there. A material list can name materials that come later or are in
   another object. If one of them isn't in the file, the mesh has none of the
-  list's materials. Of two lists of coordinates the last counts.
+  list's materials. Of two lists of coordinates, normals, colors or materials
+  the last counts, and of two objects with a name the first.
 - Normals of the file are kept as they are, also with another length than
   1. Without them each point gets the mean of the normals of the faces
   around it, made 1 long. A face without an area adds nothing.
-- A corner whose point isn't there is left out. A face whose material
-  isn't there has none. A material list with fewer faces gives the rest
-  its last material.
+- A face's normal is that of its last three corners, also of a face that is
+  bent or turns inwards there ("bent"). With those in line it has none.
+- A corner whose point isn't there is left out, and in a file with normals
+  also one whose normal isn't there. A face without normals in such a file
+  is left without corners.
+- A face whose material isn't there has none. A list with one number has the
+  material of all faces, and one with fewer numbers than there are faces
+  leaves the rest without a material.
+- MeshFaceWraps says for each face how the texture wraps. MaterialWrap
+  changes nothing.
 - A material's color is cut off to steps of 255.
 - With vertex colors the color source becomes 1. Points without one are
   white.
-- The program's function is called for each material with a texture, also
+- The program's function is called for each texture of each material, also
   for one with the same name as another. The builder takes over the
   reference that the function gives. When the function fails, the
   material has no texture and the load succeeds. The output holds
   something else than 0 at the call, and a function that succeeds without
   setting it ends in an access violation, which `builder.c` avoids.
-- Without a function a texture that isn't there is left out.
+- Without a function Windows reads the texture's file itself. One that isn't
+  there is left out.
 - BYNAME and BYPOSITION with a null name give 0x88760316. FIRST and
   ASYNCHRONOUS are taken.
 
 CreateMesh:
 
-- It makes a group for each color, texture and material that faces have,
-  the one that was met last first. Two materials with equal values are
-  two.
+- It makes a group for each color, texture, material and way to wrap that
+  faces have, the one that was met last first. Two materials with equal
+  values are two. Without materials, faces whose color SetColor made the same
+  are in one group.
 - Corners with the same place, normal, texture coordinates and color
   share a vertex.
 - A group whose faces have as many corners each has that number and no
-  counts in its data. Faces with fewer than three corners are left out.
+  counts in its data, unless one of them is bent, turns inwards or has three
+  corners in line. A thousandth is not bent. Faces with fewer than three
+  corners are left out.
 - The mapping has 4 with perspective correction, which a new builder has,
   and the wraps of SetTextureTopology. The quality is the builder's.
-- Without light the normals are zeros. With light and flat shading the
-  first vertex of each face has the face's own normal, and the others
-  zeros. A face whose first vertex is taken begins with another corner.
+- With flat shading the normals are zeros, but for the first vertex of each
+  face if there is light, which has the face's own. A face whose first vertex
+  is taken begins with another corner. Other shading has the builder's
+  normals, with or without light.
 
 Light off (`unlit.c`):
 
@@ -91,13 +109,23 @@ Light off (`unlit.c`):
   whatever the group's color is, with any lights in the scene or none. A
   texture multiplies them. With flat shading a triangle has its first
   vertex's color. Fog covers them as it covers lit ones.
+- In a render mode that blends, the group's alpha decides whether it is
+  blended, and the vertices' alpha how much ("alphas").
 - The first drawing decides what the vertices are made ready for, until
-  the next SetVertices ("lit again"). A group that was lit first and then
-  has the light off is black here. Its color is the bits of its normals'
-  y, and the bits of their z are added while render state 29 is on: that
-  is the 4e79 in `../probe-d3drm-objects/objects-win98se.txt`, from a z of
-  -0.8. A group that had the light off first and is then lit has only the
-  ambient light, as without normals.
+  the next SetVertices, also of one vertex, Translate or Scale ("lit again",
+  "ready"). A mesh out of the view isn't drawn, and that decides nothing. A
+  group that was lit first and then has the light off is black here. Its
+  color is the bits of its normals' y, and the bits of their z are added while
+  render state 29 is on: that is the 4e79 in
+  `../probe-d3drm-objects/objects-win98se.txt`, from a z of -0.8. A group
+  that had the light off first and is then lit has only the ambient light, as
+  without normals.
+- Render state 29 goes on with each group that has a material, and off with
+  each that has neither a material nor light. A group with light and no
+  material leaves it, and so do Render and the end of a frame ("state 29").
+- Under a frame with D3DRMMATERIAL_FROMFRAME a group without light has the
+  frame's color and alpha. Nothing of an earlier drawing counts, and the next
+  one with the mesh's own colors starts anew ("alike").
 - A copy that Clone makes starts anew: its own first drawing decides.
 - CreateMesh gives the vertices the faces' color, so such a mesh from a
   file shows its texture as it is. A builder in the scene does too, and
@@ -106,8 +134,10 @@ Light off (`unlit.c`):
 The rest:
 
 - SetQuality refuses a fill mode past solid with 0x88760316.
-  SetPerspective keeps any value. SetColorSource succeeds with 2 and 3 and
-  changes nothing.
+  SetPerspective keeps any value. SetColorSource takes 2 and 3 as 1.
+- SetTexture, SetMaterial and SetColor count for the faces there are, and
+  leave a new builder's later faces white.
+- Scale leaves the normals, but for the sign of an axis that it turns.
 - AddFaces without normals gives each point the mean of the faces'
   normals, which can be shorter than 1. A point past the end gives
   0x88760316 and adds nothing.
@@ -116,17 +146,19 @@ The rest:
 - GenerateNormals works out the normals that the corners have, and
   without a crease angle doesn't change which corners share one. With a
   crease angle, faces that turn away from each other by more get normals
-  of their own.
-- Empty also turns the perspective correction off.
+  of their own. GenerateNormals2 of the second interface does the same.
+- Empty gives the builder the settings of a new one, but for the perspective
+  correction, which it turns off.
 - Texture3's Changed takes 0x40, 0x80, both and 0, and refuses 0x100 with
   0x88760316. A null rectangle with a count gives 0x80070057.
 - A builder among a frame's visuals is drawn as its mesh is. Pick finds it,
-  and GetPick gives its first interface.
+  and GetPick gives its first interface, the number of the builder's own
+  face, and group 0.
 
 ## What rust-dos does differently
 
-On the built-in Windows `builder.exe`, `unlit.exe` and `again.exe` give the
-same logs but for these:
+On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
+`odd.exe` give the same logs but for these:
 
 - The texture function finds 0 in its output, where Windows leaves what
   was on its stack, 1 here. Both ignore it when the function fails.
@@ -141,9 +173,13 @@ same logs but for these:
   position, end the program with the message for functions that aren't
   written yet.
 - Points without coordinates in a list that ends early keep theirs, where
-  Windows reads what is behind the list.
-- Render state 29 goes back to 0 at other times
-  (`fixtures/probe-d3drm-objects`).
+  Windows reads what is behind the list. The faces behind the end of
+  MeshFaceWraps, and all faces with a material list without numbers, are the
+  same.
+- A texture is only loaded through the program's function. Without one,
+  Windows reads `one.bmp`, and rust-dos logs that it doesn't.
+- Windows holds a reference of a texture or a material for each face, and
+  rust-dos one for all.
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
   other one ("textured" in `unlit.c`'s log).
