@@ -4134,3 +4134,47 @@ fn the_scale_follows_the_mode() {
     let notes = slot.notes().join("\n");
     assert!(notes.contains("1600x1200 is drawn at 2 times"), "{notes}");
 }
+
+/// A surface the host can't make at the mode's scale gets the next
+/// lower one it can, which the mode then has, and the log says so. A
+/// surface that asks for more than the mode has doesn't raise it. What
+/// the host can't make here is a texture wider than its limit, which
+/// fails in `glTexImage2D` as one without memory does.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_surface_the_host_cant_make_lowers_the_scale() {
+    bench!(bench, "toadforce no room");
+    bench.scale.set(4);
+    let mut host = bench.host();
+    // SAFETY: the bench's context is current.
+    let most = unsafe { bench.gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) } as u32;
+    let surface = Surface {
+        offset: 0,
+        pitch: 4 * (most / 2),
+        width: most / 2,
+        height: 1,
+        format: Format::X8R8G8B8,
+    };
+    let make = |host: &mut ToadForceGl| {
+        // SAFETY: as above, and the texture is the host's own.
+        unsafe {
+            host.enter();
+            let (texture, scale) = host.allocate(&surface, 4);
+            host.gl.delete_texture(texture);
+            host.leave();
+            scale
+        }
+    };
+    host.set_screen(Some((SIZE, SIZE)));
+    assert_eq!(host.scale(), (4, 4));
+    host.take_notes();
+    assert_eq!(make(&mut host), 2);
+    assert_eq!(host.scale(), (4, 2));
+    let notes = host.take_notes().join("\n");
+    assert!(notes.contains("drawn at 2 times its size"), "{notes}");
+    // The mode has less by now, and keeps it.
+    host.scaling.scale = 1;
+    assert_eq!(make(&mut host), 2);
+    assert_eq!(host.scale(), (4, 1));
+    assert!(host.take_notes().is_empty());
+}
