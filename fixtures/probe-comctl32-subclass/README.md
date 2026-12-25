@@ -82,7 +82,10 @@ COMCTL32 takes a second place in the chain, and A and COMCTL32 call each
 other. `results-rust-dos-branch.txt` is from the change that this folder
 came with. It differs from Windows 98 SE's log in what WM_SETTEXT returns
 from a window whose procedure the program put back: 1, where Windows gives 0
-and sets the text all the same.
+and sets the text all the same. Of two tools in one place the mouse is on
+the older one, on Windows on the newer. The tip whose time is over still
+shows in this Windows log and was hidden in another run: the probe looks
+100 ms after that time.
 
 ## Running it
 
