@@ -225,6 +225,12 @@ mod tests {
             [PIXEL_SET, PIXEL_SET | white, PIXEL_KEEP, PIXEL_XOR | white]
         );
 
+        // CopyCursor's instance goes first, which the 32-bit one lacks.
+        cpu.bus.guest_write_bytes(base + 12, &[0xFF; 4]);
+        let copy = crate::win16::user::copy_icon(cpu, &[0x1111, h as u32]).unwrap();
+        let copy = resource::icon(cpu, handles::icon32(copy as u16)).unwrap();
+        assert_eq!(contents(cpu, &copy).unwrap()[12..16], [0xFF; 4]);
+
         resource::destroy_icon(cpu, &[cursor]);
         changed(cpu, h);
         assert!(global::get(cpu, shape).is_none());

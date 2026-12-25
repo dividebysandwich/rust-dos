@@ -32,3 +32,8 @@ and draws a CopyCursor of it. `build.sh` builds it with Open Watcom. Run
 - What is written there shows in the next DrawIcon, locked or not, and is in
   a copy. The hot spot can be written too.
 - LoadCursor of the same resource gives the same handle, with the changes.
+
+## What rust-dos does differently
+
+- IDI_HAND is rust-dos's own picture, and an icon's image is in the
+  desktop's format, which was 32 bits in the run and 8 on Windows.

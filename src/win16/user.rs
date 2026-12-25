@@ -7,7 +7,7 @@
 use super::builtin::{Api16, Def, cdecl, register, rust, win32};
 use super::handles::{accel32, icon16, icon32, instance16, instance32, menu32};
 use super::thunk::{self, KIND_DLGPROC, KIND_PLAIN, KIND_WNDPROC};
-use super::{comm, hook, kernel, message};
+use super::{comm, hook, kernel, message, shapes};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
 use crate::win32::gdi32::Rect;
@@ -460,8 +460,8 @@ static APIS: &[Api16] = &[
     rust("WNetGetConnection", 512, "ppp", wnet_error),
     win32("GetDCEx", 359, "wwl", U, "GetDCEx", b'w'),
     win32("DrawIconEx", 394, "wssisswww", U, "DrawIconEx", b'b'),
-    win32("CopyIcon", 368, "ni", U, "CopyIcon", b'i'),
-    win32("CopyCursor", 369, "ni", U, "CopyIcon", b'i'),
+    rust("CopyIcon", 368, "ww", copy_icon),
+    rust("CopyCursor", 369, "ww", copy_icon),
     win32("GetInputState", 335, "", U, "GetInputState", b'b'),
     win32("GetQueueStatus", 334, "w", U, "GetQueueStatus", b'w'),
     rust("SetCommState", 201, "p", comm::set_comm_state),
@@ -509,6 +509,14 @@ static APIS: &[Api16] = &[
     register("keybd_event", 289, keybd_event),
     register("mouse_event", 299, mouse_event),
 ];
+
+/// CopyIcon(instance, icon) and CopyCursor: USER32's takes no instance.
+pub(super) fn copy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = args[1] as u16;
+    shapes::changed(cpu, h);
+    let copy = crate::win32::user32::resource::copy_icon(cpu, &[icon32(h)])?;
+    Some(icon16(copy) as u32)
+}
 
 /// keybd_event, which the keyboard's driver calls: AL the virtual key,
 /// AH 80h when it goes up, BL the scan code, BH 1 for an extended key,
