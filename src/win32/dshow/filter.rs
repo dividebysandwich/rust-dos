@@ -3267,3 +3267,30 @@ crate::state_fields!(Link {
 crate::state_fields!(Decoder { graph });
 crate::state_fields!(Pin { graph });
 crate::state_fields!(TypeEnum { graph, pin, next });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A taken name gets a number of five digits, and so does a filter
+    /// without a name, from 1 on (fixtures/probe-dshow-enum-filters).
+    #[test]
+    fn a_taken_name_gets_the_next_number() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let g = Default::default();
+        let id = super::super::add(&mut cpu, Kind::Graph { g });
+        for (asked, name, renamed) in [
+            (Some("A"), "A", false),
+            (Some("A"), "A 00001", true),
+            (None, "00002", false),
+        ] {
+            let made = name_for(&mut cpu, id, asked.map(String::from));
+            assert_eq!(made, (name.to_string(), renamed));
+            let filter = Filter {
+                name: made.0,
+                ..Filter::default()
+            };
+            graph(&mut cpu, id).expect("a graph").filters.push(filter);
+        }
+    }
+}

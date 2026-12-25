@@ -111,9 +111,10 @@ A value of 9 is one that the method hadn't written yet.
 - A renderer that the program removed and added again keeps the name "Video
   Renderer", where Windows gives it the program's. The graph has no
   IVideoWindow and IBasicVideo then (E_NOINTERFACE), where Windows' methods
-  give VFW_E_NOT_CONNECTED. AddFilter of a filter that is already there
-  gives E_INVALIDARG, where Windows lists it twice, also for a renderer that
-  was added so and then removed.
+  give VFW_E_NOT_CONNECTED, and get_FullScreenMode S_OK. AddFilter of a
+  filter of the program's that is already there gives E_INVALIDARG, where
+  Windows lists it twice. The graph's own renderer can be added so once, and
+  not again after RemoveFilter.
 - Once the renderer's pin is disconnected, get_FullScreenMode gives
   VFW_E_NOT_CONNECTED on the graph too, where Windows gives S_OK and
   OAFALSE. SetPalette and SetColorKey then give
