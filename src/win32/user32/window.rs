@@ -1824,9 +1824,9 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The capture ends as it does when the window hides
                 // (ShowWindow's step 8).
                 t.step = 9;
-                let state = user(cpu);
                 let queue = super::input::current_queue(cpu);
                 let first = t.var(D_FIRST) != 0;
+                let state = user(cpu);
                 if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
                     return send(cpu, capture, WM_CANCELMODE, 0, 0, 9);
                 }
