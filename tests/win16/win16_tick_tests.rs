@@ -314,10 +314,13 @@ fn a_timer_s_message_has_get_tick_count_s_time_with_the_win31_shims() {
     assert_eq!(late, 0, "{log}");
 }
 
+/// Without the shims a task's timer of 10 ms comes at Windows 98's ticks,
+/// 55 ms apart (fixtures/probe-window-timers), give or take the
+/// millisecond in which each message is taken.
 #[test]
-fn a_timer_comes_at_its_period_without_the_shims() {
+fn a_timer_comes_every_55_ms_without_the_shims() {
     let (step, log) = run_code("ticks_timer_98", &timer_period(10), false);
-    assert!((10..=11).contains(&step), "{step}\n{log}");
+    assert!((54..=56).contains(&step), "{step}\n{log}");
 }
 
 /// `step_of(GET_TICK_COUNT)` as the file VAMPIRE.EXE, padded to the game's

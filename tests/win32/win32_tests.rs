@@ -3677,8 +3677,8 @@ fn a_peek_message_loop_that_waits_for_a_timer_is_skipped() {
         a.ret()
     });
     let (stats, ms) = peek_lockstep("peek_timer", image);
-    // The two waits come to 100 ms; the passes run to prove the loops
-    // are a small part of them.
+    // The two waits come to 100 ms or more; the passes run to prove the
+    // loops are a small part of them.
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 

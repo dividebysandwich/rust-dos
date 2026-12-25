@@ -3546,8 +3546,11 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         tid
     };
-    let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
+    // The first message counts the time asked for: with `MIN_ELAPSE`, a
+    // timer of 1 ms set 50 ms after a tick would miss the next one.
+    let elapse = elapse.clamp(1, 0x7FFF_FFFF);
     let due = timer_due(cpu, owner, None, now, elapse);
+    let elapse = elapse.max(MIN_ELAPSE);
     let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {

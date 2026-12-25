@@ -1597,8 +1597,9 @@ fn window_timer_period(elapse: u32) -> u64 {
 /// clock, with the built-in Windows' `uptime` (`uptime_ms`): at the first
 /// tick `elapse` or more after the time by a clock that moves on every 5
 /// ms, as GetTickCount does on Windows 98 SE. The probe found the ticks 55
-/// ms apart in GetTickCount's time. That they are its multiples of 55 is
-/// a guess.
+/// ms apart in GetTickCount's time. Where they fall in it differs from boot
+/// to boot there (fixtures/probe-boot-ticks: 13698 and 13939 ms, 3 and 24
+/// ms after a multiple of 55); here they are its multiples of 55.
 pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32) -> u64 {
     let set = (from / 1000 + uptime) / 5 * 5;
     let due = (set + u64::from(elapse).max(1)).next_multiple_of(TIMER_TICK_MS);
