@@ -1420,7 +1420,7 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     assert_eq!(cpu.errorlevel, 5);
 }
 
-/// With `almanac_auto`, `win game` at the prompt asks the almanac about
+/// With `almanac`, `win game` at the prompt asks the almanac about
 /// the game before it starts, as `game` does.
 #[test]
 fn win_asks_the_almanac_about_the_program_first() {
@@ -1431,4 +1431,24 @@ fn win_asks_the_almanac_about_the_program_first() {
     rust_dos::exec::run_command_line(&mut cpu, "win game");
     let asked = rust_dos::almanac::waiting(&cpu).map(str::to_ascii_uppercase);
     assert!(asked.is_some_and(|p| p.ends_with("GAME.EXE")), "{}", screen(&cpu));
+}
+
+/// A program that starts with the almanac's settings, while nothing else is
+/// looked up, waits again at its next start. It used to start at once then,
+/// with the player's own settings.
+#[test]
+fn a_program_waits_for_the_almanac_at_each_start() {
+    let dir = scratch("almanac_again", &[("GAME.COM", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    for start in 1..=2 {
+        cpu.errorlevel = 0;
+        cpu.almanac.auto = true;
+        rust_dos::exec::run_command_line(&mut cpu, "game");
+        assert!(rust_dos::almanac::waiting(&cpu).is_some(), "start {start}");
+        cpu.almanac.answer = Some("with its settings".into());
+        cpu.almanac.auto = false;
+        assert!(!rust_dos::almanac::tick(&mut cpu));
+        run_batch_files(&mut cpu);
+        assert_eq!(cpu.errorlevel, 4, "start {start}");
+    }
 }

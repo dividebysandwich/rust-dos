@@ -70,9 +70,11 @@ impl Profile {
         let mut out = Vec::new();
         if self == Profile::Exo {
             // As the configurations of collections in this layout have
-            // them: the collection's menu starts the game, so it neither
-            // asks about updates nor takes the screen.
+            // them: the collection's menu starts the game, so it
+            // asks neither about updates nor about settings, and doesn't
+            // take the screen.
             out.push(Setting::new("emulator", "version_check", "never"));
+            out.push(Setting::new("emulator", "almanac", "never"));
             out.push(Setting::new("emulator", "fullscreen", "false"));
         }
         if platform.starts_with("win") {
@@ -224,6 +226,7 @@ struct DiscFiles {
 
 impl DiscFiles {
     fn open(disc: &Path) -> Result<DiscFiles, String> {
+        let _opening = crate::beside::Opening::as_around();
         let image = CdImage::open(disc)?;
         let volume = iso9660::read_volume(&image)?;
         Ok(DiscFiles { image, volume })
@@ -582,6 +585,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
     if !drives.is_empty() {
         out.push_str("[drives]\n");
         for (letter, line) in drives {
+            let line = crate::config::on_its_line(line);
             out.push_str(&format!("{}={}\n", letter, line));
         }
         out.push('\n');
@@ -602,7 +606,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
                 out.push('\n');
             }
             out.push_str("[autoexec]\n");
-            for line in installer_commands(installer) {
+            for line in installer_commands(&crate::config::on_its_line(installer)) {
                 out.push_str(&line);
                 out.push('\n');
             }
@@ -1994,9 +1998,13 @@ mod tests {
         game.comments = vec!["Players' notes: fine\n[autoexec]\ndel x".into()];
         game.settings = vec![Setting::new("emulator", "cycles", "auto\n[autoexec]\ndel x")];
         game.publisher = Some("A\nB".into());
-        let text = text(&game, &about(&game), &[]);
+        // A folder or an installer on a disc, by a name that Linux takes.
+        game.start = Start::Installer("D:\\A\ndel x\\SETUP.EXE".into());
+        let drives = [("C".to_string(), "\"/games/A\n[autoexec]\ndel x\"".to_string())];
+        let text = text(&game, &about(&game), &drives);
         let config = crate::config::parse(&text, Path::new("/"), None);
-        assert!(!config.autoexec.iter().any(|l| l.contains("del")), "{text}");
+        assert!(!config.autoexec.iter().any(|l| l.starts_with("del")), "{text}");
+        assert_eq!(config.drives[0].path, Path::new("/games/A [autoexec] del x"));
         assert!(text.contains("publisher=A B\n"), "{text}");
     }
 

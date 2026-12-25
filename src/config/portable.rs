@@ -3,6 +3,7 @@
 
 use super::Section;
 use crate::mount;
+use crate::printer::PrinterOutput;
 use std::path::{Path, PathBuf};
 
 fn plain(path: &Path) -> PathBuf {
@@ -109,6 +110,43 @@ pub(super) fn is_host_path(section: Section, key: &str, value: &str) -> bool {
     }
 }
 
+/// Whether a program or a batch file may set `key` to `value` while the
+/// machine runs (CONFIG -SET): not the host's files and folders, nor that
+/// what it prints goes to the host's printer, nor that the network card is
+/// on, through which it reaches the host's network, nor whether games are
+/// looked up in the almanac. Nor sections that CONFIG -SET never sets
+/// (`import::dosbox::config_set`): only a save state from elsewhere has a
+/// line for the modem or the LAN. The three are read as the lines of a file
+/// (`with_entries`): in any case, with blanks around them and under old
+/// names, which this does as well.
+pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
+    // One entry is one line, whose key ends at the first `=`.
+    let is_line = |text: &str| !text.contains(char::is_control);
+    if ![section, key, value].into_iter().all(is_line) || key.contains('=') {
+        return false;
+    }
+    let section = Section::parse(section);
+    let key = key.trim().to_ascii_lowercase();
+    let key = super::current_name(section, &key);
+    let value = value.trim();
+    let sets = match section {
+        Section::Emulator | Section::Sound | Section::Joystick | Section::Printer => true,
+        Section::Network => matches!(key, "ipx" | "ne2000" | "nicbase" | "nicirq" | "macaddr"),
+        _ => false,
+    };
+    let printer = section == Section::Printer
+        && key == "output"
+        && PrinterOutput::parse(value.trim_matches('"')) == Some(PrinterOutput::Printer);
+    let players =
+        section == Section::Emulator && matches!(key, "run_lock" | "almanac" | "almanac_auto");
+    let path = players || is_host_path(section, key, value);
+    let own = super::own::HOST_CODE_KEYS.contains(&(section.name(), key));
+    let card = section == Section::Network
+        && key == "ne2000"
+        && super::parse_bool(value) != Some(false);
+    sets && !printer && !path && !own && !card
+}
+
 fn rewrite_value(
     section: Section,
     key: &str,
@@ -124,6 +162,10 @@ fn rewrite_value(
         Some(relative(dir, &resolved).display().to_string())
     };
     match (section, key) {
+        (Section::Game, "parents") => {
+            let of_path = |path: &str| rebase(path).unwrap_or_else(|| path.to_string());
+            return Some(value.split('|').map(of_path).collect::<Vec<_>>().join("|"));
+        }
         (Section::Drives, _) => {
             mount::parse_drive_name(key)?;
             return mount::map_paths(value, rebase);
@@ -143,6 +185,67 @@ fn rewrite_value(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{Settings, with_entries};
+
+    /// CONFIG -SET of a batch file can't open the host to the machine.
+    #[test]
+    fn what_a_guest_may_not_set() {
+        for (section, key, value) in [
+            ("network", "ne2000", "true"),
+            ("printer", "output", "printer"),
+            ("printer", "open_with", "x"),
+            ("sound", "soundfont", "x.sf2"),
+            ("emulator", "guest_mounts", "anywhere"),
+            ("drives", "D", "."),
+            ("Drives ", "D", "."),
+            ("", "ne2000", "true"),
+            ("unknown", "ne2000", "true"),
+        ] {
+            assert!(!guest_may_set(section, key, value), "{section} {key}");
+        }
+        // Each of these a file's parser takes, too.
+        for (section, key, value) in [
+            ("emulator", "win32_dlls", "/dlls"),
+            ("emulator", "win32_fonts", "/fonts"),
+            ("Emulator", " Win32_DLLs ", "/dlls"),
+            ("emulator", "win32_dlls=/dlls", "x"),
+            ("Network", "NE2000", "true"),
+            (" network\t", " ne2000 ", " ON "),
+            ("network", "ne2000", "1"),
+            ("printer", "output", "Printer"),
+            ("PRINTER", "Output", " \"printer\" "),
+            ("vr", "Scene", "scene.glb"),
+            ("serial", "serial1", "modem"),
+            ("serial", "modemlisten", "5000"),
+            ("network", "lanhost", "on"),
+            ("network", "lan", "discover"),
+            ("emulator", "almanac", "apply"),
+            ("Emulator", " Almanac_Auto ", "true"),
+            ("emulator", "cycles", "3000\n[network]\nne2000=true"),
+            ("emulator", "cycles", "3000\r\n[network]\r\nne2000=true"),
+            ("emulator", "cycles=3000\n[network]\nne2000", "true"),
+            ("emulator]\n[network", "ne2000", "true"),
+            ("network]\nne2000=true\n[emulator", "cycles", "3000"),
+        ] {
+            let before = Settings::default();
+            let entry = [section, key, value].map(str::to_string).into();
+            let (after, _) = with_entries(&before, &[entry], Path::new("/"), None);
+            assert_ne!(before, after, "{section} {key} {value}");
+            assert!(!guest_may_set(section, key, value), "{section} {key} {value}");
+        }
+        for (section, key, value) in [
+            ("network", "ne2000", "false"),
+            ("network", "nicirq", "10"),
+            ("emulator", "cycles", "3000"),
+            ("printer", "output", "none"),
+            ("Network", "NE2000", "off"),
+            ("joystick", "joysticktype", "none"),
+            ("sound", "opl", "opl2"),
+            ("emulator", "win32_version", "95"),
+        ] {
+            assert!(guest_may_set(section, key, value), "{section} {key}");
+        }
+    }
 
     #[test]
     fn keep_drive_options_and_patterns() {
