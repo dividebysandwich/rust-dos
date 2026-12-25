@@ -51,8 +51,9 @@ main's is `results-rust-dos-main.txt` and the branch's is
   second call gives the selector beside it. PrestoChangoSelector sets the
   one it is given and leaves the next as it was.
 - AllocSelector(0) gives a selector whose descriptor is no segment's: LAR
-  refuses it. What it holds changes from run to run. SetSelectorBase sets its base, and it stays refused. This probe
-  doesn't make it a segment. The loader in
+  refuses it. What it holds changes from run to run. SetSelectorBase sets
+  its base, and it stays refused. This probe doesn't make it a segment. The
+  loader in
   [probe-win16-self-loading](../probe-win16-self-loading/README.md) does,
   with PrestoChangoSelector, and on Windows 98 SE reads its code from the
   file through it.
@@ -79,5 +80,6 @@ either.
 
 The branch does the same but for two things. AllocSelector(0)'s descriptor
 is empty on rust-dos, where Windows leaves bits of an earlier one in it, so
-SelectorAccessRights gives 0 for it and not 2 or 4. On rust-dos a block stays one after FreeSelector took
-its first selector, so GlobalSize still gives its size.
+SelectorAccessRights gives 0 for it and not 2 or 4. On rust-dos a block
+stays one after FreeSelector took its first selector, so GlobalSize still
+gives its size.
