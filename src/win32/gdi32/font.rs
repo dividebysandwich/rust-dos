@@ -1301,11 +1301,12 @@ fn derived_width(r: &Raster, c: u16) -> i32 {
 
 /// The Latin letter that the Greek or Cyrillic letter `c` looks like.
 pub(super) fn look_alike(c: u16) -> Option<u16> {
-    const TWINS: [(&str, &str); 4] = [
+    const TWINS: [(&str, &str); 5] = [
         ("АВЕЅІЈКМНОРСТХ", "ABESIJKMHOPCTX"),
         ("аеорсухѕіј", "aeopcyxsij"),
         ("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABEZHIKMNOPTYX"),
         ("οϊΪΫ", "oïÏŸ"),
+        ("ЁёЇї", "ËëÏï"),
     ];
     TWINS.iter().find_map(|(own, latin)| {
         let at = own.chars().position(|o| o as u32 == c as u32)?;

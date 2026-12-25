@@ -141,7 +141,7 @@ fn twin(c: u16) -> Option<u16> {
 
 /// The letter and the mark of a Greek or Cyrillic letter with an accent. A
 /// tonos is an acute here, and with a dialytika a circumflex.
-fn accented(c: u16) -> Option<(u16, u16)> {
+pub(super) fn accented(c: u16) -> Option<(u16, u16)> {
     const LETTERS: [(&str, &str, u16); 5] = [
         ("ЃѓЌќ", "ГгКк", ACUTE),
         ("ЎўЙй", "УуИи", BREVE),
