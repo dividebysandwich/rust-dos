@@ -1907,17 +1907,21 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
 
 /// The start of a sound that Hugo: Wild River streams from its data file
 /// (SFX32DIRX.DLL, 34601830), for a slot of 50h bytes: EDI is the slot's
-/// offset, and [ESI+478h] the slots. It fills both halves of the buffer,
-/// half a second each (34601550), before it clears the slot's loop flag
-/// (+19h, at 34601C39) and sets it for a sound that loops.
+/// offset, and [ESI+478h] the slots. The buffer holds two seconds, and a
+/// fill (34601550) writes half a second of it. The game makes the first
+/// two fills before it clears the slot's loop flag (+19h, at 34601C39) and
+/// sets it for a sound that loops.
 ///
-/// So the first fills go by the flag of the slot's last sound. After a
+/// So those two fills go by the flag of the slot's last sound. After a
 /// looping one, such as the cart's in the mine, a sound shorter than the
-/// buffer is filled as if it looped. One shorter than half a second is
-/// read past its end, its position (+40h) goes past its length (+44h), and
-/// for the second half the game asks its heap for the negative rest, gets
-/// 0 and copies from there: a page fault at 346016B9. A game left alone
-/// ends so within a minute or two.
+/// second that they write starts again at its end. A fill takes all it
+/// still needs from the sound's start in one read. For a sound shorter
+/// than a quarter of a second, the first fill's goes past the sound's end
+/// and leaves its position (+40h) past its length (+44h). The second fill
+/// then asks the game's heap for the negative rest, gets 0 and copies from
+/// there: a page fault at 346016B9. One shorter than a third of a second
+/// ends the game there too, in the third fill, as it plays. A game left
+/// alone ends so within a minute or two, with a sound of 0.2 s.
 ///
 /// The fix clears the flag with the slot's streaming flag (+1Ah), before
 /// the fills. The sound then gets its own flag as before. The room comes
