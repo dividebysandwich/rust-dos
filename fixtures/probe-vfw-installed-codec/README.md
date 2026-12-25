@@ -36,13 +36,13 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
 `results-win98se-86box.txt`, with CRLF turned into LF.
 
 - ICOpen opens the driver with OpenDriver, without a parameter: the DLL
-  loads, and gets DRV_LOAD, DRV_ENABLE and a DRV_OPEN whose first
-  parameter is an empty text and whose second is 0. Then MSVFW32 calls
-  the DriverProc itself with a second DRV_OPEN, whose second parameter is
-  an ICOPEN: its size (36), `vidc`, the FourCC in lower case, a dwVersion
-  that is what the stack had, the mode as dwFlags, and zeros. What that
-  returns is the id of every later message. The first DRV_OPEN has the id
-  3, or 4 while the DLL is open already; two DLLs weren't tried. DRV_LOAD, DRV_ENABLE, DRV_DISABLE
+  loads, and gets DRV_LOAD, DRV_ENABLE and a DRV_OPEN whose first parameter
+  is an empty text and whose second is 0. Then MSVFW32 calls the DriverProc
+  itself with a second DRV_OPEN, whose second parameter is an ICOPEN: its
+  size (36), `vidc`, the FourCC in lower case, a dwVersion that is what the
+  stack had, the mode as dwFlags, and zeros. What that returns is the id of
+  every later message. The first DRV_OPEN has the id 3, or 4 while the DLL
+  is open already; two DLLs weren't tried. DRV_LOAD, DRV_ENABLE, DRV_DISABLE
   and DRV_FREE have the id 0.
 - The mode doesn't matter: ICMODE_COMPRESS, ICMODE_DRAW and ICMODE_QUERY
   open the codec too. The type `VIDC` does as `vidc`, and 0 opens
@@ -65,21 +65,22 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
   bytes, whose ckid is 0.
 - ICLocate asks the codec `fccHandler`, then that of `lpbiIn`'s
   biCompression (T.AVI has the same in both, so the log doesn't show which
-  of the film's two MCI gives first), then every line of `[drivers32]` in order, also those it
-  has asked before. It opens each with ICOpen and closes it when it
-  refuses. The question is ICM_DECOMPRESS_QUERY for ICMODE_DECOMPRESS and
-  ICMODE_FASTDECOMPRESS, ICM_COMPRESS_QUERY for the two modes that
-  compress, and ICM_DRAW_QUERY for ICMODE_DRAW. ICMODE_QUERY asks nobody
-  and finds nothing.
+  of the film's two MCI gives first), then every line of `[drivers32]` in
+  order, also those it has asked before. It opens each with ICOpen and
+  closes it when it refuses. The question is ICM_DECOMPRESS_QUERY for
+  ICMODE_DECOMPRESS and ICMODE_FASTDECOMPRESS, ICM_COMPRESS_QUERY for the
+  two modes that compress, and ICM_DRAW_QUERY for ICMODE_DRAW. ICMODE_QUERY
+  asks nobody and finds nothing.
 - MCI's AVIVideo device asks the codecs in ICMODE_FASTDECOMPRESS and,
   when all refuse the film, in ICMODE_DECOMPRESS. If they refuse again,
   the open fails with error 6. T.AVI has no sound, so the log doesn't
   show what a film with sound does then.
-- The device asks the codec for its own format, then for pictures of 8,
-  16 and 24 bits (the colors read back from the screen look like those of a
-  desktop of 256 colors; no other was tried) in the window's size and, when the codec refuses those,
-  in the film's. It decodes every frame of a play, the last one
-  included, and a seek with `wait` has decoded its frame when it returns.
+- The device asks the codec for its own format, then for pictures of 8, 16
+  and 24 bits (the colors read back from the screen look like those of a
+  desktop of 256 colors; no other was tried) in the window's size and, when
+  the codec refuses those, in the film's. It decodes every frame of a play,
+  the last one included, and a seek with `wait` has decoded its frame when
+  it returns.
 
 The built-in Windows plays a film with fewer messages. Its device opens
 the codec once, asks it for its own format and then for 24, 32, 16 and 8
