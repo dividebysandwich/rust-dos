@@ -118,6 +118,10 @@ alone, on the desktop of 16 bits a pixel: the launcher's or the game's.
 In an 8-bit mode the built-in Windows writes the DAC, and leaves it alone,
 at the same steps. What differs:
 
+- On a high-colour desktop, a palette that the launcher realizes behind the
+  game after it came back finds free entries, and puts the system palette
+  in the DAC ("launcher realizes after back" in the second game). On
+  Windows 98 SE none is free there, and the game's colours stay (#5405).
 - The launcher realizes its palette at other moments behind the game with a
   palette of one entry: on Windows 98 SE as another 8-bit mode is set
   ("another 8-bit mode" in the fourth game), and here after
