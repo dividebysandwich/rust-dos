@@ -497,6 +497,7 @@ function showTheme(name) {
       if (link.isConnected) {
         toast(`${sheet} couldn't be loaded, so the page has its default look.`, 'warn');
         showTheme('default');
+        markTheme();
       }
     });
     document.head.append(link);
@@ -513,10 +514,15 @@ const stacksButtons = matchMedia('(max-width: 560px)');
 
 function orderButtons() {
   const stacked = theme !== 'default' && stacksButtons.matches;
+  const focused = document.activeElement;
   for (const actions of document.querySelectorAll('.dialog-actions')) {
     if (actions.classList.contains('stacked') !== stacked) {
       actions.classList.toggle('stacked', stacked);
       actions.append(...[...actions.children].reverse());
+      // A button that is moved loses the focus.
+      if (actions.contains(focused)) {
+        focused.focus();
+      }
     }
   }
 }
@@ -524,10 +530,15 @@ stacksButtons.addEventListener('change', orderButtons);
 
 showTheme(themeToShow(themePick(), themeAsked, remembered(THEME_KEY, 'default')));
 
-function openTheme() {
+/// Mark the theme that shows in the Theme dialog.
+function markTheme() {
   for (const choice of $('theme-choice').querySelectorAll('input')) {
     choice.checked = choice.value === theme;
   }
+}
+
+function openTheme() {
+  markTheme();
   $('theme-note').textContent = themeAsked === null
     ? 'This browser remembers the theme.'
     : "This browser remembers the theme. The page's address asks for one too, with ?theme=, and opens with that one in a new tab.";

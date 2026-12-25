@@ -780,8 +780,10 @@ it. What a player picks in *Theme* wins over the address until the tab is
 closed, so *Save and restart* keeps it. To go back to the default, pick it
 there.
 
-Where the window is narrower than 1100 pixels, the `tv` look puts all of
-the bar's commands but *Touch* and *Keyboard* in a menu (*≡ Menu*).
+Where the window is at most 1160 pixels wide or 480 high, the `tv` look
+puts all of the bar's commands but *Touch* and *Keyboard* in a menu
+(*≡ Menu*). On a phone on its side the on-screen keyboard takes the place
+of the touch controls while it shows.
 
 `theme-tv.css` and the font it uses, in `fonts/`, are downloaded only when
 the theme is shown. The font is rust-dos's own VGA font, made by

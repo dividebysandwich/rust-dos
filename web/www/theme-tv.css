@@ -4,8 +4,9 @@
 
    Everything sits on the 8x16 character grid of the VGA's font: 1ch is a
    column and 1em a row. Space is 8 pixels between a control and its label
-   or neighbour, 16 inside a group and 24 between groups. Frames are borders as thick as the font's box
-   characters, and colours are the VGA's 16, but for --red-ink. */
+   or neighbour, 16 inside a group and 24 between groups. Frames are
+   borders as thick as the font's box characters, and colours are the
+   VGA's 16, but for --red-ink. */
 
 @font-face {
   font-family: "Rust-DOS VGA";
@@ -80,18 +81,21 @@ button {
   border-radius: 0;
   box-shadow: 1ch 7px 0 var(--black);
 }
-button:hover { background: var(--lgreen); }
 button:active { transform: translateX(1ch); box-shadow: none; }
-button:disabled { background: none; color: var(--dgray); box-shadow: none; transform: none; cursor: default; }
 /* Turbo Vision's marks around the default button, which a dialog has one
    of, and none if its main answer loses files. */
 button.primary, .dialog-actions button:only-child { padding: 0 1ch; background: var(--green); color: var(--black); font-weight: 400; }
 button.primary::before, .dialog-actions button:only-child::before { content: "► "; content: "► " / ""; }
 button.primary::after, .dialog-actions button:only-child::after { content: " ◄"; content: " ◄" / ""; }
-button.primary:hover, .dialog-actions button:only-child:hover { background: var(--lgreen); }
 button.danger, #ask-ok.loses { background: var(--red); color: var(--white); }
 #ask-ok.loses::before, #ask-ok.loses::after { content: none; }
-button.danger:hover, #ask-ok.loses:hover { background: var(--dgray); }
+/* Here and below, only for a mouse: what a finger tapped stays :hover until
+   the next tap, and would look held. */
+@media (hover: hover) {
+  button:hover, button.primary:hover, .dialog-actions button:only-child:hover { background: var(--lgreen); }
+  button.danger:hover, #ask-ok.loses:hover { background: var(--dgray); }
+}
+button:disabled { background: none; color: var(--dgray); box-shadow: none; transform: none; cursor: default; }
 button:focus-visible,
 button.primary:focus-visible,
 .dialog-actions button:only-child:focus-visible,
@@ -127,17 +131,26 @@ button.danger:focus-visible,
 .brand { letter-spacing: 0; }
 .actions button::first-letter { color: var(--red-ink); }
 #touch-toggle[aria-pressed="true"]::after, #keyboard-toggle[aria-pressed="true"]::after { content: " √"; content: " √" / ""; }
-.bar button:hover, .chip:hover { background: var(--green); }
+@media (hover: hover) {
+  .bar button:hover, .chip:hover { background: var(--green); }
+}
 #record[aria-pressed="true"], .bar:has(#record[aria-pressed="true"]) #open-menu { background: var(--red); color: var(--white); }
 .bar button:focus-visible, .chip:focus-visible,
 #sound:focus-visible, #record:focus-visible, #touch-toggle:focus-visible, #keyboard-toggle:focus-visible {
   background: var(--blue);
   color: var(--white);
-  outline: none;
+  /* Seen only with forced colours (Windows' contrast themes), which take
+     the background away and give the outline a colour. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
 }
-.actions button:hover::first-letter,
+/* It is red while a recording runs (above), but for the focus. */
+.bar:has(#record[aria-pressed="true"]) #open-menu:focus-visible { background: var(--blue); }
 .actions button:focus-visible::first-letter,
 #record[aria-pressed="true"]::first-letter { color: inherit; }
+@media (hover: hover) {
+  .actions button:hover::first-letter { color: inherit; }
+}
 
 .status {
   gap: 0;
@@ -149,18 +162,35 @@ button.danger:focus-visible,
 .chips { gap: 0; }
 .chip { gap: 1ch; font-size: 16px; }
 .chip b { color: var(--red-ink); }
-.chip:hover b, .chip:focus-visible b { color: inherit; }
+.chip:focus-visible b { color: inherit; }
+@media (hover: hover) {
+  .chip:hover b { color: inherit; }
+}
 .chip .lamp { width: 8px; height: 8px; border-radius: 0; background: var(--dgray); }
 .chip .lamp.on { background: var(--red); box-shadow: none; }
 #mouse-hint { padding: 0 1ch; color: var(--red-ink); }
 .readout { padding: 0 1ch; }
 
 /* Where the bar's words don't fit in a line, the two that show the touch
-   controls stay, and the menu has the rest. */
-@media (max-width: 1100px) {
+   controls stay, and the menu has the rest. The words take 1160 pixels at
+   their longest: "Sound off", "Stop recording" and both check marks. In a
+   low window they share their line with the status line (below). */
+@media (max-width: 1160px), (max-height: 480px) {
   #open-menu { display: block; }
   .actions { justify-content: flex-end; }
   .actions button:not(#touch-toggle, #keyboard-toggle) { display: none; }
+}
+
+/* Where the status line is short, it stays one line. The speed gives way
+   first, then the drives, which scroll, without a scroll bar that would
+   make the line higher, and last how to release the mouse. The menu's
+   Drives lists all drives. */
+@media (max-width: 560px), (max-height: 480px) and (orientation: landscape) {
+  .status { flex-wrap: nowrap; }
+  .chips { flex: 0 100 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .readout { flex: 0 10000 auto; min-width: 0; }
+  #mouse-hint { min-width: 0; }
+  .readout, #mouse-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* The picture, in the double frame of a blue window. The frame is outside
@@ -233,6 +263,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.35); }
 
 code { font-size: 16px; }
 .note { max-width: none; }
+/* A file's, a disk's or a site's name can be longer than a line. */
+.dialog-body p, .overlay p { overflow-wrap: anywhere; }
 
 /* The buttons that close a dialog stay at its bottom while the rest
    scrolls: the main one last, Cancel before it, and one of another kind at
@@ -366,8 +398,10 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
   text-align: left;
 }
 #menu button:active { transform: none; }
-#menu button:hover { background: var(--green); }
-#menu button:focus-visible { background: var(--blue); color: var(--white); outline: none; }
+@media (hover: hover) {
+  #menu button:hover { background: var(--green); }
+}
+#menu button:focus-visible { background: var(--blue); color: var(--white); outline: 2px solid transparent; outline-offset: -2px; }
 #menu hr { height: 1px; margin: 0; border: 0; background: var(--black); }
 
 /* What covers the picture: a box on the desktop while the page loads, and
@@ -414,6 +448,13 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
   gap: 8px 1ch;
   padding: 0;
 }
+/* The stage's padding keeps them clear of a notch and of the home bar. In
+   full screen and in an embedded page it has none, so they have it. */
+#stage:fullscreen .touch, body.embed .touch {
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
 .pad-middle { grid-area: middle; margin: 0; pointer-events: none; }
 .pad-middle button { pointer-events: auto; }
 .pad-buttons { grid-area: buttons; gap: 8px; }
@@ -437,6 +478,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
   font-size: 16px;
   box-shadow: none;
 }
+/* A button that is held is blue, and stays where it is. */
+.pad-button:hover, .pad-small:hover { background: rgb(0 170 0 / 0.85); }
+.pad-button:active, .pad-small:active { transform: none; }
 .pad-small { min-width: 64px; min-height: 48px; padding: 0; }
 #pad-mode[aria-pressed="true"] { color: var(--black); }
 .dpad-arm.down-now, .pad-button.down-now, .pad-small.down-now, #pad-mode.down-now { background: var(--blue); color: var(--white); }
@@ -455,25 +499,26 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
   #toasts { top: calc(var(--target) + 16px + env(safe-area-inset-top, 0px)); bottom: auto; align-content: start; }
 }
 
-/* A phone on its side: the bar and the status line share a row, and the
-   keyboard's keys are low, so that some of the picture is left. */
+/* A phone on its side: the bar and the status line share a row, where the
+   status line has what the bar's words leave, and the keyboard's keys are
+   low, so that some of the picture is left. An embedded page has the
+   picture alone. */
 @media (max-height: 480px) and (orientation: landscape) {
-  body:not(.embed) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  body:not(.embed) { grid-template: auto minmax(0, 1fr) / minmax(max-content, 1fr) minmax(0, max-content); }
+  body:not(.embed) > #stage { grid-area: 2 / 1 / auto / span 2; }
   .status { grid-area: 1 / 2; min-height: 0; padding-top: env(safe-area-inset-top, 0px); padding-bottom: 0; }
   .bar { padding-right: 0; }
-  #stage { grid-area: 2 / 1 / auto / span 2; padding-top: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  #stage { padding-top: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
   .osk { padding-top: 16px; }
   .osk-key { min-height: 24px; }
+  /* There is no room above the keyboard for the touch controls. */
+  .touch:has(~ .osk:not([hidden])) { display: none; }
   dialog { max-height: calc(100% - 32px); }
 }
 
 @media (max-width: 560px) {
   .bar { gap: 0; padding-left: 0; padding-right: 0; }
-  /* One line: where many drives fill it, the speed gives way, and then the
-     drives scroll. The menu's Drives lists them all. */
-  .status { flex-wrap: nowrap; padding-left: 0; padding-right: 0; }
-  .chips { flex-wrap: nowrap; min-width: 0; overflow-x: auto; }
-  .readout { flex: 0 1000 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .status { padding-left: 0; padding-right: 0; }
   #stage { padding: 16px 16px 24px; }
   /* One line each way is all the frame a phone has room for. */
   #screen { box-shadow: 0 0 0 1px var(--blue), 0 0 0 3px var(--white), 0 0 0 6px var(--blue), 8px 8px 0 6px var(--shadow); }
@@ -494,7 +539,13 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
 
   /* A check box and its label have a line of their own. Under them the
      buttons share a line where they fit, and are in a column if not. */
-  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(17ch, 1fr)); align-items: center; }
+  .row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17ch, 1fr));
+    align-items: center;
+    /* The last button's shadow, which ends a column before the frame. */
+    padding-right: 1ch;
+  }
   .row label:has(input) { grid-column: 1 / -1; margin-bottom: -8px; }
   .row button { min-width: 0; }
   .row button.danger { grid-column: 1 / -1; }
