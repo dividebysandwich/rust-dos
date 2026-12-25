@@ -11,7 +11,8 @@
 //! its 0.
 //!
 //! The results, the references and the order of the calls to the
-//! objects are as Windows 98 SE gives them (`fixtures/probe-bind-context`).
+//! objects are as Windows 98 SE gives them (`fixtures/probe-bind-context`),
+//! but for the order in which the last Release lets go of the parameters.
 
 use super::moniker::{get_running_object_table, units_at};
 use super::{calls, dll_index, method, vtable};

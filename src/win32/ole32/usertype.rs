@@ -264,8 +264,9 @@ fn contents(cpu: &mut Cpu, t: &Task) -> Vec<u8> {
     } else {
         super::moniker::units_at(cpu, name).unwrap_or_default()
     };
-    // The Unicode part is there only for a name with a character that the
-    // code page has nothing near to.
+    // The Unicode part is there only for a name that the code page can't
+    // hold. An accented letter that it lacks is written as the bare one, as
+    // on Windows 98 SE (fixtures/probe-ole-data).
     let page = crate::win32::nls::ansi(cpu);
     let mut name = Vec::new();
     let mut wide = Vec::new();

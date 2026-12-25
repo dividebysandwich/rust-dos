@@ -64,8 +64,9 @@ standard machine of `docs/guest-probes.md`.
   metafile of its own, or none if the metafile is gone. The copy of a DIB
   section is a bitmap.
 - A name that the ANSI code page can't hold is in the stream's Unicode
-  part alone, and ReadFmtUserTypeStg gives no name for it. A character that
-  has one near to it there is written as that one.
+  part alone, and ReadFmtUserTypeStg gives no name for it. An accented
+  letter that the page lacks (U+0100) is written as its bare letter. Other
+  characters that have one near to them weren't probed.
 - ReadFmtUserTypeStg gives STG_E_READFAULT for a stream that ends before
   its format, and DV_E_CLIPFORMAT for a format's name of 399 characters or
   more. One of 40 is fine.
