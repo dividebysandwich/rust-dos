@@ -395,7 +395,7 @@ ole32/compobj: skipped compobj.c:1073
 ole32/compobj: skipped compobj.c:1117
 ole32/compobj: skipped compobj.c:1270
 ole32/compobj: skipped compobj.c:1328
-ole32/dragdrop: dragdrop: 16 tests executed (0 marked as todo, 0 failures), 0 skipped.
+ole32/dragdrop: dragdrop: 26 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/dropreg: dropreg: 60 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/hglobalstream: hglobalstream: 93 tests executed (0 marked as todo, 0 failures), 0 skipped.
 ole32/miscstat: miscstat: 33 tests executed (0 marked as todo, 0 failures), 0 skipped.

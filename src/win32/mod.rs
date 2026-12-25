@@ -3120,6 +3120,15 @@ fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<
     not_written_here(cpu, dll, function, failed, "")
 }
 
+/// Say in the log that the program called `function` of the built-in DLL
+/// `dll`, which only stands in for the real one and does `what`.
+fn log_stand_in(cpu: &mut Cpu, dll: &str, function: &str, what: &str) {
+    let caller = peek_32(cpu, cpu.esp()).unwrap_or(0);
+    cpu.bus.log_string(&format!(
+        "[W32] {dll}'s {function} (called from {caller:08X}) is a stand-in: it {what}"
+    ));
+}
+
 /// `not_written`, for a function the built-in DLL has under other
 /// settings. `hint` goes on the end of the message the program ends with,
 /// before its full stop, and names the setting that has the function.
