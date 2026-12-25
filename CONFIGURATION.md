@@ -123,6 +123,32 @@ Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
 The libretro core's own file is the one in the frontend's system folder,
 unless that is in the game's folder.
 
+### A setting's value, its default, or nothing
+
+For each setting, a file says one of three things:
+
+* `cycles=20000`: this value. It stays when a later Rust-DOS has another
+  default, also if you chose the value that is the default today
+  (`cycles=auto`).
+* `cycles=default`: the default of the Rust-DOS that runs, whatever that
+  is. In a game's profile it stands over what your configuration says, and
+  it takes back a line above it in the same file.
+* No line: the file says nothing. A game's profile then leaves the setting
+  to your configuration, and your configuration leaves it to the default.
+
+Every setting takes `default`, except those where the word is a value of
+its own: paths and names (such as `soundfont`, `capture_dir` and `room`)
+and the prompt's colors (`prompt_color` and the others), for which
+`default` is the screen's own. Those take an empty value instead:
+`soundfont=` is the default, over your configuration too.
+
+The settings window writes `default` for what you haven't chosen. Files
+that Rust-DOS 1.11.0 and earlier saved have the default's value there
+instead, and don't say which of them you chose. Rust-DOS takes the values
+in your configuration that equal the default for ones you didn't choose if
+there are 100 or more of them, and writes `default` for them the next time
+you save. If you want one of them to stay, choose it again.
+
 ### Configurations that come with a game
 
 A game's folder or archive can have a configuration of its own. A
@@ -470,6 +496,14 @@ expanded and upper memory and the sound hardware change once no program is
 running, so a game isn't left without the card it set up. The memory size
 takes effect the next time rust-dos starts.
 
+A setting that nobody chose has *default* beside its value and changes
+when a later Rust-DOS has another default. The first entry of a setting's
+list is its default, with the value it has now, such as *default (auto)*.
+Any other entry stays as you picked it, the default's own value too.
+**Del** gives the selected setting its default, and so does Down while you
+type a value (on a gamepad, the button for Enter and then Down). Both are
+at the bottom of the window to click.
+
 **Games > C** shows the active files, which settings take precedence and
 where **F2** (or Ctrl+S) will save. See
 [Which settings win and where F2 saves](TUTORIALS.md#which-settings-win-and-where-f2-saves)
@@ -491,8 +525,9 @@ rows.
 While a profile runs, F2 saves settings you changed to that profile and
 leaves its drive list alone. Otherwise F2 saves the settings of every
 page and changed drives to the active configuration. Settings missing
-from the file get their previous defaults. Comments, `[autoexec]` and
-unchanged command-line options stay as they are. Drives mounted by
+from the file get a line with `default`, apart from those that take [an
+empty value](#a-settings-value-its-default-or-nothing) for it. Comments,
+`[autoexec]` and unchanged command-line options stay as they are. Drives mounted by
 startup commands aren't copied into `[drives]`. Portable mode can rewrite
 absolute host paths relative to the file.
 
@@ -3562,8 +3597,9 @@ The DOS prompt's line editor (see [the prompt](REFERENCE.md#the-prompt)).
   and `suggestion_color` are the colors, each one of `black`, `blue`,
   `green`, `cyan`, `red`, `magenta`, `brown`, `lightgray`, `darkgray`,
   `lightblue`, `lightgreen`, `lightcyan`, `lightred`, `lightmagenta`,
-  `yellow`, `white`, or `default` for the screen's own. They are set only
-  here; the settings window turns them on and off.
+  `yellow`, `white`, or `default` for the screen's own. An empty value
+  is the setting's default. They are set only here; the settings window
+  turns them on and off.
 
 `PROMPT` may color itself with ANSI sequences after `$E`, as with clink:
 `PROMPT $E[1;33m$P$E[0m$G` shows the directory in yellow. Codes 0
@@ -4164,8 +4200,8 @@ to those settings in the base don't reach it:
 1. With no profile running, press **F2** in the settings window. It
    adds a line to your `rust-dos.conf` for each setting that has none or
    only a commented one, as the copy has only what the file sets. A
-   setting left for Rust-DOS to choose, such as `cpu` or `memsize`,
-   still gets no line, and the profile follows the base for it.
+   path or a name that isn't set gets no line, and the profile follows
+   the base for it.
 2. On the **Games** page, choose **+ Import** and pick your
    `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
    marks it as Rust-DOS's own. Every section is copied into a new

@@ -1778,6 +1778,7 @@ fn changed_settings() -> Settings {
         pit2_gate_at_start: true,
     };
     Settings {
+        chosen: Chosen::default(),
         scale: 3,
         fullscreen: true,
         aspect: AspectRatio::FourThree,

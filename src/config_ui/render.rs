@@ -1002,6 +1002,8 @@ impl ConfigUi {
                 }
             }
             hints
+        } else if self.edit.is_some() && self.item().is_some_and(|item| self.has_default(item)) {
+            vec![("Enter", "Set", Enter), ("\u{2193}", "Default", Down), ("Esc", "Cancel", Esc)]
         } else {
             let several = self.item().is_some_and(|item| !item.fields(&self.settings).is_empty());
             let mut hints = match self.item().map(Item::input) {
@@ -1011,7 +1013,7 @@ impl ConfigUi {
                     vec![("\u{2190}\u{2192}", "Change", Right), ("Enter", "Type", Enter)]
                 }
                 Some(Input::Text) => vec![("Enter", "Type", Enter)],
-                Some(Input::File) => vec![("Enter", "Pick", Enter), ("Del", "None", Delete)],
+                Some(Input::File) => vec![("Enter", "Pick", Enter)],
                 Some(Input::Link)
                     if matches!(
                         self.item(),
@@ -1032,6 +1034,15 @@ impl ConfigUi {
                 Some(Input::Link) => vec![("Enter", "Edit", Enter)],
                 None => Vec::new(),
             };
+            let chosen = |item: &Item| {
+                self.has_default(*item) && !self.settings.follows_default(&item.keys())
+            };
+            match self.item().filter(chosen).map(Item::input) {
+                // Left does nothing else there, and a gamepad has it.
+                Some(Input::File) => hints.push(("\u{2190}", "Default", Left)),
+                Some(_) => hints.push(("Del", "Default", Delete)),
+                None => {}
+            }
             if self.item().is_some_and(|item| self.can_follow(item)) {
                 hints.insert(1, ("R", "Main value", Char('r')));
             }

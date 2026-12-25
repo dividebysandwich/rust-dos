@@ -102,7 +102,15 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     // names no game either.
     let mut launch_seen = false;
 
+    // What the lines say of the settings, and the messages there were
+    // before the line above: one that gave a message set nothing.
+    let said = super::chosen::Said::of(text);
+    let mut messages = 0;
     for (index, raw) in text.lines().enumerate() {
+        if index > 0 && warnings.len() + errors.len() == messages {
+            config.named.extend(&said.sets[index - 1]);
+        }
+        messages = warnings.len() + errors.len();
         let mut warn = |msg: String| warnings.push(format!("line {}: {}", index + 1, msg));
         let line = raw.trim();
         // Only whole-line comments: paths may contain '#' or ';'
@@ -116,6 +124,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             if section == Section::Unknown {
                 warn(format!("unknown section [{}]", name.trim().to_ascii_lowercase()));
             }
+            continue;
+        }
+
+        if said.skipped[index] {
+            // A `[vr]` section that names it is a new one (below).
+            let key = line.split_once('=').map_or("", |(key, _)| key.trim());
+            vr_before_auto &= !(section == Section::Vr && key.eq_ignore_ascii_case("msaa"));
             continue;
         }
 
@@ -1001,6 +1016,14 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             }
         }
     }
+    if let Some(sets) = said.sets.last().filter(|_| warnings.len() + errors.len() == messages) {
+        config.named.extend(sets);
+    }
+    if said.defaults.contains(&("emulator", "upscaler")) {
+        // Not the one a look `xbrz` before that line set.
+        config.shader_upscaler = None;
+    }
+    config.defaults = said.defaults;
     warnings.extend(config.sound.check());
     // The [launch] section's commands go after the [autoexec] lines.
     let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);

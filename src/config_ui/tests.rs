@@ -2257,9 +2257,7 @@ fn mouse_sensitivity_steps_through_tenths_from_one_tenth_to_ten() {
         assert!(item.set_text(&mut s, value).is_err());
         assert_eq!(s.mouse_sensitivity, 0.2);
     }
-    assert!(item.clear(&mut s));
-    assert_eq!(s.mouse_sensitivity, 1.0);
-    assert!(!item.clear(&mut s));
+    assert_eq!(item.at_default(&s, &[]).mouse_sensitivity, 1.0);
 }
 
 #[test]

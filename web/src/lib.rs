@@ -316,7 +316,8 @@ impl Machine {
             combined.push('\n');
             combined.push_str(layer);
         }
-        let config = config::parse(&combined, Path::new("/"), None);
+        let over = combined.get(text.len()..).unwrap_or("");
+        let config = config::parse(&combined, Path::new("/"), None).as_main(over);
         let settings = Settings::from_config(&config);
         let mut warnings = own_warnings(&own, false);
         warnings.extend(config.warnings.iter().filter(|w| !w.starts_with("line ")).cloned());

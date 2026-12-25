@@ -560,6 +560,8 @@ pub fn prepare_with_launcher(
         }
         _ => {}
     }
+    let own_win32_depth =
+        own.win32_depth.is_some() || own.says_default("emulator", "windows_color_depth");
     let (install, install_warnings) = crate::install::parse(&own.game_install);
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
@@ -582,7 +584,7 @@ pub fn prepare_with_launcher(
         install,
         registry,
         warnings,
-        own_win32_depth: own.win32_depth.is_some(),
+        own_win32_depth,
         saves_lock: None,
     })
 }

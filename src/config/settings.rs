@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 /// set filled in with its default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// The settings somebody chose although they equal the default.
+    pub chosen: super::Chosen,
     pub scale: u32,
     pub fullscreen: bool,
     pub aspect: AspectRatio,
@@ -220,6 +222,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            chosen: super::Chosen::default(),
             scale: 1,
             fullscreen: false,
             aspect: AspectRatio::None,
@@ -372,7 +375,8 @@ impl Settings {
 
     pub fn from_config(config: &Config) -> Self {
         let default = Self::default();
-        Self {
+        let mut settings = Self {
+            chosen: Default::default(),
             scale: config.scale.unwrap_or(default.scale),
             fullscreen: config.fullscreen.unwrap_or(default.fullscreen),
             aspect: config.aspect.unwrap_or(default.aspect),
@@ -504,7 +508,9 @@ impl Settings {
             vr: config.vr.clone(),
             vfx1: config.vfx1,
             hotkeys: config.hotkeys.clone(),
-        }
+        };
+        settings.chosen = super::Chosen::of(&config.named, &settings);
+        settings
     }
 }
 
