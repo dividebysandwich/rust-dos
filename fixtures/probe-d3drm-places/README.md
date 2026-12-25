@@ -29,6 +29,10 @@ decals of several sizes and blended groups in the fog. Their logs are
 in each render mode of the device and in both orders. It builds and runs
 the same way, to `C:\THROUGH.TXT`, and its log is `through-win98se.txt`.
 
+`nodepth.c` draws groups with the light off in each order and sort mode on
+devices whose target has no depth buffer, the software and the card's. Its
+log is `nodepth-win98se.txt`, from `C:\NODEPTH.TXT`.
+
 ## Build and run
 
 In this folder, with MinGW-w64:
@@ -182,11 +186,17 @@ meshes alike, each frame with all that is below it, and then through the
 frames under it. The sort modes don't count. This shows in hits of one depth
 ("pick order").
 
-No render mode changes the order, also not for groups that show what is behind
-them. Each is drawn in its turn and writes its depth, so it hides what
-comes after it and lies behind it. That holds for the groups of a mesh,
-the meshes of a frame and the frames under one. After mode 2 of the depth
-modes the device is left with its depth test on.
+No render mode that was tried here changes the order, also not for groups
+that show what is behind them. Each is drawn in its turn and writes its
+depth, so it hides what comes after it and lies behind it. (The modes 1 and
+2 together do: see `fixtures/probe-d3drm-builder`, "Render modes".) That
+holds for the groups of a mesh, the meshes of a frame and the frames under
+one. After mode 2 of the depth modes the device is left with its depth test
+on.
+
+Without a depth buffer that is the same: the sort modes order the frames
+(`nodepth.c`, "frames apart"), and a mesh's faces and groups and a frame's
+meshes keep their order. What is drawn last shows.
 
 A light's setters take any value. A point light's brightness is divided by
 constant + linear x distance + quadratic x distance x distance, at each
@@ -204,14 +214,10 @@ folder but for these too:
 - Fog of a quarter and of three quarters is one step off in green (b9e0
   for ba00, 3e00 for 3de0), and in blue too where it is white (f9e7 for
   fa08).
-- After a Render, the render states 27 and 41 are 1 and 42 is 0. Windows
-  has 0, 0 and ffffffff here, and 1 for the first two in
-  `fixtures/probe-d3drm-render`. They don't change the picture.
+- The render state 42 is 0, and ffffffff in Windows, which changes no
+  picture.
 
-`through.exe` draws the same in all its cases. The states 27 and 41 are
-always 1 here, and 0 in Windows when a solid group was drawn last after
-others. Windows then leaves 19 and 20 as the last blended group had them,
-which doesn't count while 27 is 0.
+`through.exe` draws the same in all its cases.
 
 In `corners.exe`, `rest.exe` and `moving.exe`:
 

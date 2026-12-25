@@ -221,6 +221,17 @@ const PUT: &[Keyword] = &[
     (&["frame"], 0x0008_0000, Arg::None),
     (&["video"], 0x0010_0000, Arg::None),
     (&["window"], video::MCI_DGV_PUT_WINDOW, Arg::None),
+    (&["client"], video::MCI_DGV_PUT_CLIENT, Arg::None),
+    (&["at"], video::MCI_DGV_RECT, Arg::Rect),
+];
+
+/// MPEGVideo's put, which hasn't AVIVideo's "client".
+const PUT_MPEG: &[Keyword] = &[
+    (&["source"], video::MCI_DGV_PUT_SOURCE, Arg::None),
+    (&["destination"], video::MCI_DGV_PUT_DESTINATION, Arg::None),
+    (&["frame"], 0x0008_0000, Arg::None),
+    (&["video"], 0x0010_0000, Arg::None),
+    (&["window"], video::MCI_DGV_PUT_WINDOW, Arg::None),
     (&["at"], video::MCI_DGV_RECT, Arg::Rect),
 ];
 
@@ -924,6 +935,7 @@ fn send_string(
                 MCI_PLAY if !is_video => Some(PLAY),
                 MCI_INFO if is_avi => Some(INFO_AVI),
                 MCI_INFO => Some(INFO),
+                video::MCI_PUT if is_video && !is_avi => Some(PUT_MPEG),
                 _ => None,
             };
             let check = |table, q: &mut Parms| parse(&words[2..], table, q);
