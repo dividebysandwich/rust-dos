@@ -109,12 +109,8 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
     let flags = ((template >> 52) & 0xF) as u8;
     for i in 1..count {
         let along = u32::from(i) << 16;
-        let desc = crate::dpmi::descriptor(
-            base.wrapping_add(along),
-            limit - along,
-            access,
-            flags & 0x4,
-        );
+        let desc =
+            crate::dpmi::descriptor(base.wrapping_add(along), limit - along, access, flags & 0x4);
         ldt::write(cpu, system, first + 8 * i, desc);
     }
     first

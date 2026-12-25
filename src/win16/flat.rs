@@ -486,8 +486,7 @@ fn in_use(cpu: &Cpu, a: &Alias) -> bool {
     } else {
         a.window + (a.address & (PAGE - 1))
     };
-    super::win16_ref(cpu)
-        .is_some_and(|p| ldt::base_of(ldt::read(cpu, p.system, a.selector)) == at)
+    super::win16_ref(cpu).is_some_and(|p| ldt::base_of(ldt::read(cpu, p.system, a.selector)) == at)
 }
 
 /// The base 16-bit code set for the Win16 selector `sel`, if the
