@@ -1702,7 +1702,10 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let due = w.paint & PAINT_ERASE != 0;
                 let erase = due && !empty;
                 if empty && due && let Some(w) = state.window_mut(hwnd) {
-                    w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE);
+                    w.paint &= !PAINT_ERASE;
+                    if keep {
+                        w.paint &= !PAINT_DELAYED_ERASE;
+                    }
                 }
                 if !erase && !keep {
                     return None;
@@ -1741,17 +1744,20 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
-                // Nothing to erase on: a due erase is done, as if the
-                // window had done it. BeginPaint in a window that is
-                // covered or minimized gives fErase 0 then, also after an
-                // undone erase.
+                // Nothing to erase on: for BeginPaint a due erase is done, as
+                // if the window had done it. In a window that is covered or
+                // minimized fErase is 0 then, also after an undone erase.
+                // RDW_ERASENOW, GetUpdateRect and GetUpdateRgn leave an undone
+                // one as it is. Windows 98 SE sends the message there, which
+                // isn't done here (fixtures/probe-erase-again).
                 t.step = STEP_ERASED;
-                let done = due
-                    || keep && before_310(cpu, hwnd) && {
-                        let state = user(cpu);
-                        let flags = fix_flags(state, hwnd, DCX_USESTYLE);
-                        visible_region(state, hwnd, flags).is_empty()
-                    };
+                let done = keep
+                    && (due
+                        || before_310(cpu, hwnd) && {
+                            let state = user(cpu);
+                            let flags = fix_flags(state, hwnd, DCX_USESTYLE);
+                            visible_region(state, hwnd, flags).is_empty()
+                        });
                 return erase_done(cpu, t, 1, keep, !done);
             }
             STEP_ERASED => return erase_done(cpu, t, value, keep, false),

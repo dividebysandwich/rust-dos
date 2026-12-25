@@ -54,14 +54,15 @@ machine of `docs/guest-probes.md`.
   erase due, a covered window's fErase stays 1. A minimized window's is 0
   in both cases.
 - ScrollWindow and ScrollWindowEx with SW_ERASE leave the erase to
-  BeginPaint.
+  BeginPaint (`erainv.c` only: `erase16.c` doesn't scroll).
 - In a covered window RDW_ERASENOW and GetUpdateRect still send
   WM_ERASEBKGND. rust-dos sends none there.
 - DefWindowProc returns 0 for a class without a brush.
 - A Win16 program's window does the same (`results-erase16-*.txt`), marked
   for 3.10 as for 4.0. In one marked for 3.0 the window's own hide ends the
   undone erase, its parent's doesn't, and so does BeginPaint while the
-  window is covered. After GetUpdateRect BeginPaint sends the erase there,
+  window is wholly covered, with something to paint (the one covered case
+  that `erase16.c` has). After GetUpdateRect BeginPaint sends the erase there,
   which rust-dos doesn't do. `erainv.c` marked for subsystem 3.10
   (`results-subsystem-3.10-win98se-86box.txt`) gives the same as for 4.0.
 - So a window that invalidates itself in WM_ERASEBKGND without an erase
@@ -73,9 +74,11 @@ erase again, and validating the window ended it.
 `results-rust-dos.txt` is from the change that this folder came with. It
 differs from Windows 98 SE's in what is said above, and where a window goes
 from over another with SWP_NOREDRAW: rust-dos has the one under it painted
-and erased, and Windows 98 SE doesn't. ScrollWindowEx with
-SW_SCROLLCHILDREN leaves a child nothing to paint on Windows 98 SE, and all
-of it in rust-dos. A minimized window is off the screen, at 3000,3000, on
+and erased, and Windows 98 SE doesn't. So it is where a child goes from over
+its parent with WS_CLIPCHILDREN, and in the last lines of the covered cases,
+which therefore don't show what the calls before them left. ScrollWindowEx
+with SW_SCROLLCHILDREN leaves a child nothing to paint on Windows 98 SE, and
+all of it in rust-dos, and of the window itself 10 rows there and 20 here. A minimized window is off the screen, at 3000,3000, on
 Windows 98 SE, and above the bottom of the screen in rust-dos.
 
 ## Running it
