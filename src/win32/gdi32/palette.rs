@@ -1354,7 +1354,8 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
 /// VGA mode has the screen, where GDI draws nowhere and `palette_device`
 /// is false; no probe has checked that.
 fn has_system_palette(cpu: &Cpu) -> bool {
-    dc::device_depth(cpu) == 8 && !crate::win32::ddraw::display::glide_picture(cpu)
+    let glide = cpu.bus.win32.ddraw.display.mode_owner == crate::win32::ddraw::display::GLIDE;
+    dc::device_depth(cpu) == 8 && !glide
 }
 
 /// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
