@@ -136,12 +136,12 @@ the renderer's pin disconnected
   before: ConnectedTo 0, its get_Visible 0, its get_VideoWidth 0, the graph's get_Visible 0, GetWindowHandle 0
   Disconnect = 0
   the graph has: "Video Renderer" "MPEG Video Decoder"
-  then: ConnectedTo 80040209, its get_Visible 80040209, its get_VideoWidth 80040209, the graph's get_Visible 0, GetWindowHandle 0
+  then: ConnectedTo 80040209, its get_Visible 80040209, its get_VideoWidth 80040209, the graph's get_Visible 80040209, GetWindowHandle 0
 the filter before the renderer removed
   RemoveFilter = 0
   its graph: 0
   the graph has: "Video Renderer"
-  the renderer: ConnectedTo 80040209, its get_Visible 80040209, its get_VideoWidth 80040209, the graph's get_Visible 0, GetWindowHandle 0
+  the renderer: ConnectedTo 80040209, its get_Visible 80040209, its get_VideoWidth 80040209, the graph's get_Visible 80040209, GetWindowHandle 0
 the filter before the renderer removed while the film plays
   RemoveFilter = 80040224
   its graph: one
