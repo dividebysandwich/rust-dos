@@ -25,6 +25,11 @@ changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
   look, the focused button gets it, and Enter presses it. A button in a
   child dialog without DS_CONTROL keeps the look. DM_GETDEFID still gives
   the template's button, or IDOK.
+- A control that WM_INITDIALOG hides is passed over, also when it is the
+  one that WM_INITDIALOG got in wParam: the first control with a tab stop
+  that is still visible gets the focus. MechWarrior 4's configuration
+  utility hides its lists there, and opens with Reset Defaults as the
+  default button.
 - With the focus on any other control, the template's default button keeps
   the look, and Enter presses it. A check box and an owner-drawn button
   count as other controls.
