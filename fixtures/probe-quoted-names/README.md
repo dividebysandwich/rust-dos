@@ -27,7 +27,8 @@ standard machine of `docs/guest-probes.md`.
   starts a switch.
 - **Long names:** a copy has its source's long name, also when the line
   names it by its 8.3 one, and a new name keeps its letters' case.
-  Wildcards match long names and 8.3 ones, also on a line without quotes.
+  Wildcards match long names and 8.3 ones, also on a line without quotes,
+  and `DEL "SAVE*"` deletes `SAVE1.DAT` too.
 - **COPY** shows the names of a folder's files, and of those that wildcards
   find, with the folder as it was typed. Files joined as text get an end of
   file mark (1Ah), and so does a copy with `/A`. A file read as text ends at
@@ -102,8 +103,13 @@ reasons:
   has always taken such lines, and players' configurations hold them. So
   `DEL GAME/P` names a file P, where the switch would delete all of GAME's
   files. A switch stands on its own: a `/` and one letter. COPY takes its
-  own right after a name too (`A.TXT/B`), and refuses `/` with more letters
-  on its own, such as `/QQ`.
+  own right after a name too (`A.TXT/B`). COPY and DEL refuse a word of a
+  `/` and more letters (`/QQ`, `/GAME/A.TXT`), which MD, RD, TYPE and REN's
+  first name take for a path from the root. REN refuses a `/` in a new name
+  without quotes, as it does a `\`.
+- **The file after `>`** keeps its text until a built-in command has run, so
+  `SORT <LIST.TXT >LIST.TXT` sorts the list, which Windows 98 SE loses. The
+  file is still made before the command if it isn't there.
 - **Questions:** DEL and COPY ask none, and take `/P` and `/-Y` without
   effect. DEL takes `/Q` and `/F` too, and RD `/Q`, which Windows 98 SE
   refuses as invalid switches (`DEL *.TXT /Q`): players' lines have them

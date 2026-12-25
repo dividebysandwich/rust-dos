@@ -1084,6 +1084,8 @@ fn a_slash_in_a_name_separates_folders() {
         ("RD GAME/EMPTY", &["GAME/EMPTY/"], &[]),
         ("RD /GONE", &["GONE/"], &[]),
         ("RD GONE /Q", &["GONE/"], &[]),
+        ("RD /Q GONE", &["GONE/"], &[]),
+        ("MD /A", &[], &[]),
         ("RD GONE /S", &[], &[]),
         ("RD /S/Q GONE", &[], &[]),
         ("DEL C:/GAME/A.TXT", &["GAME/A.TXT"], &[]),
@@ -1092,6 +1094,8 @@ fn a_slash_in_a_name_separates_folders() {
         ("DEL GAME/*.TXT", &["GAME/A.TXT", "GAME/B.TXT"], &[]),
         // As a switch, this would empty the folder.
         ("DEL GAME/Q", &[], &[]),
+        ("DEL \"GAME\"/Q", &[], &[]),
+        ("DEL GAME/", &["GAME/A.TXT", "GAME/B.TXT", "GAME/C.DAT", "GAME/P"], &[]),
         ("DEL A.TXT/P", &[], &[]),
         ("DEL /GAME", &[], &[]),
         ("DEL GAME /S", &[], &[]),
@@ -1103,7 +1107,7 @@ fn a_slash_in_a_name_separates_folders() {
         ("REN A.TXT /Z.TXT", &[], &[]),
         ("COPY A.TXT GAME/Z.TXT", &[], &["GAME/Z.TXT"]),
         ("COPY A.TXT GAME/Z", &[], &["GAME/Z"]),
-        ("COPY C:/GAME/A.TXT X.TXT/B", &[], &["X.TXT"]),
+        ("COPY C:/GAME/A.TXT /B X.TXT/B", &[], &["GAME/X.TXT"]),
         ("COPY A.TXT/B GAME/Z.TXT /Q", &[], &["GAME/Z.TXT"]),
         ("COPY A.TXT /GAME/Z.TXT", &[], &[]),
         ("COPY A.TXT GAME /QUIET", &[], &[]),
@@ -1132,6 +1136,10 @@ fn a_slash_in_a_name_separates_folders() {
                 let path = file.replace('/', "\\");
                 cpu.bus.disk.write_whole_file(&path, file.as_bytes(), None).unwrap();
             }
+            // A path from the root, from another folder.
+            if line.contains("C:/") || matches!(line, "MD /NEW" | "RD /GONE" | "DEL /GAME") {
+                cpu.bus.disk.set_current_directory("GAME");
+            }
             let printed = run(&mut cpu, &line.replace("C:", if on_image { "D:" } else { "C:" }));
             let mut files = list(&mut cpu, r"\");
             files.extend(list(&mut cpu, r"\GAME\").iter().map(|f| format!("GAME/{f}")));
@@ -1141,8 +1149,14 @@ fn a_slash_in_a_name_separates_folders() {
             wanted.sort();
             assert_eq!(files, wanted, "{line} (image: {on_image}): {printed}");
             for file in FILES.iter().filter(|file| !gone.contains(file)) {
-                let data = cpu.bus.disk.file_data(&file.replace('/', "\\")).unwrap();
-                assert_eq!(data.read().unwrap(), file.as_bytes(), "{line}: {file}");
+                let data = cpu.bus.disk.file_data(&format!("\\{}", file.replace('/', "\\")));
+                assert_eq!(data.unwrap().read().unwrap(), file.as_bytes(), "{line}: {file}");
+            }
+            // What a copy or a new name holds.
+            let from = if line.contains("GAME/A.TXT") { "GAME/A.TXT" } else { "A.TXT" };
+            for file in new.iter().filter(|file| !file.ends_with('/')) {
+                let data = cpu.bus.disk.file_data(&format!("\\{}", file.replace('/', "\\")));
+                assert_eq!(data.unwrap().read().unwrap(), from.as_bytes(), "{line}: {file}");
             }
             if line.starts_with("TYPE") {
                 assert_eq!(printed, "GAME/A.TXT");

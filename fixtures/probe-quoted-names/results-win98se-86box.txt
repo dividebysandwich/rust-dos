@@ -4886,4 +4886,60 @@ File creation error
   My Folder\C.TXT ():c<0D><0A>
   My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
   Empty Folder\ (EMPTYF~1)
+[405] DEL "*"
+All files in directory will be deleted!
+Are you sure (Y/N)?Y
+---
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[406] DEL "My*"
+---
+  A.TXT ():a<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[407] DEL My*
+---
+  A.TXT ():a<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[408] DEL "*e.txt"
+---
+  A.TXT ():a<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[409] DEL "A*"
+@BAT
+---
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[410] COPY "My*" "Empty Folder"
+My File.txt
+        1 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+  Empty Folder\My File.txt (MYFILE~1.TXT):my file<0D><0A>
 done

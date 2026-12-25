@@ -670,9 +670,12 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     });
     // The output file is the one that the name means now, before a CD or a
     // change of the drive.
+    let folder = redirect.output.as_ref().and_then(|(path, _)| {
+        by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.qualify_directory(path))
+    });
     if let Some((path, _)) = &mut redirect.output
         && crate::disk::char_device(path).is_none()
-        && let Some(folder) = cpu.bus.disk.qualify_directory(path)
+        && let Some(folder) = folder
     {
         let name = path.rfind(['\\', '/', ':']).map_or(0, |i| i + 1);
         *path = format!("{}\\{}", folder.trim_end_matches('\\'), &path[name..]);
@@ -692,8 +695,14 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     // command that isn't found, whose message stays on the screen. Wolf
     // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
     // whether POWER.EXE was there or not.
+    //
+    // Before a built-in, a file that is there keeps what it has until the
+    // output replaces it. COMMAND.COM empties it first, so that
+    // `SORT <LIST.TXT >LIST.TXT` loses the list, which rust-dos has always
+    // sorted in place.
+    let keeps = crate::command::is_builtin(command);
     if let Some((path, append)) = &redirect.output
-        && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append))
+        && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append || keeps))
     {
         crate::video::print_string(cpu, "File creation error\r\n");
         return;
@@ -800,8 +809,8 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
 /// (or TMP) names, else at the root of the current drive, else of C:.
 /// None if they can't be made. The directory is in 8.3 names, since a
-/// redirection's name ends at a '/' or a blank (`split_redirections`) and
-/// `SET TEMP=C:/My Temp` has both.
+/// redirection's name ends at a blank (`split_redirections`), as
+/// `SET TEMP=C:/My Temp` has.
 fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     let current = crate::disk::drive_letter(cpu.bus.disk.get_current_drive());
     let directories = [cpu.get_env("TEMP"), cpu.get_env("TMP")]
@@ -962,10 +971,10 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
     }
 }
 
-/// The file a `>` redirection writes to, made empty, or a `>>` one's,
-/// made if it isn't there. A device (NUL, CON) is left alone. Whether the
-/// file could be made.
-fn create_output(bus: &mut Bus, path: &str, append: bool) -> bool {
+/// The file a `>` redirection writes to, made empty, or with `keep`, for
+/// a `>>` one, made if it isn't there. A device (NUL, CON) is left alone.
+/// Whether the file could be made.
+fn create_output(bus: &mut Bus, path: &str, keep: bool) -> bool {
     if crate::disk::char_device(path).is_some() {
         return true;
     }
@@ -976,10 +985,10 @@ fn create_output(bus: &mut Bus, path: &str, append: bool) -> bool {
     }
     // A file another program made since a read that lacked it is there,
     // and >> leaves it as it is (`look_again`).
-    if append {
+    if keep {
         bus.disk.look_again();
     }
-    (append && bus.disk.exists(path))
+    (keep && bus.disk.exists(path))
         || bus.disk.write_whole_file(path, &[], None).is_ok()
 }
 

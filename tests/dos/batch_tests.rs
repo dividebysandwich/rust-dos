@@ -1508,18 +1508,26 @@ fn a_program_waits_for_the_almanac_at_each_start() {
 /// it. Windows 98 SE ends the name there.
 #[test]
 fn a_redirection_takes_a_path_with_slashes() {
-    let root = scratch("slash_output", &[("IN.TXT", b"in")]);
+    let root = scratch("slash_output", &[("LIST.TXT", b"b\r\na\r\n")]);
     let game = root.join("GAME");
     fs::create_dir(&game).unwrap();
     fs::write(game.join("A.TXT"), "a").unwrap();
     let mut cpu = Cpu::new(root.clone());
-    for line in ["ECHO x>C:/FOO", "ECHO y>GAME/FOO", "ECHO z>>GAME/A.TXT", "FIND \"a\" <GAME/A.TXT >/B"] {
+    for line in [
+        "ECHO y>GAME/FOO",
+        "ECHO z>>GAME/A.TXT",
+        "CD GAME",
+        "ECHO x>C:/FOO",
+        "FIND \"a\" <A.TXT >/B",
+        // The list is read before it is written over.
+        "SORT </LIST.TXT >/LIST.TXT",
+    ] {
         exec::run_command_line(&mut cpu, line);
     }
     let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_default();
     assert_eq!([read("FOO"), read("GAME/FOO"), read("GAME/A.TXT")], ["x\r\n", "y\r\n", "az\r\n"]);
     assert!(read("B").contains("az"), "{}", screen(&cpu));
-    assert_eq!(read("IN.TXT"), "in");
+    assert_eq!(read("LIST.TXT"), "a\r\nb\r\n");
     let _ = fs::remove_dir_all(&root);
 }
 

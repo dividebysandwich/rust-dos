@@ -39,6 +39,7 @@ const OTHERWISE: &[&str] = &[
     "REN MY*.* YOUR*.*",
     "REN A*.TXT C*.TXT",
     "DEL LongerN*.text",
+    "DEL My*",
     // A '/' in quotes stands for a '\', also where Windows 98 SE doesn't
     // find a file by it.
     r#"TYPE "My Folder/C.TXT""#,
@@ -73,8 +74,12 @@ const OTHERWISE: &[&str] = &[
     // IF looks before the output file is made.
     "IF NOT EXIST L.TXT ECHO y >L.TXT",
     "IF EXIST NONE.TXT ECHO y >L.TXT",
+    // The file after '>' keeps its text until a built-in has read it.
+    "TYPE A.TXT >A.TXT",
+    "SORT <A.TXT >A.TXT",
     // Questions, which rust-dos's commands don't ask.
     "DEL *.*",
+    r#"DEL "*""#,
     r#"DEL "My Folder""#,
     r#"DEL "My Folder\*.*""#,
     "DEL A.TXT /P",

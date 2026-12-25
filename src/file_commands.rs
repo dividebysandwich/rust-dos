@@ -242,8 +242,8 @@ fn find_files(
         .collect())
 }
 
-/// What a folder's part of a path ends in. A '/' is in a name only when it
-/// was in quotes (`arguments`), and DOS's calls take it for a '\'.
+/// What a folder's part of a path ends in: DOS's calls take a '/' for a
+/// '\' too.
 const SEPARATORS: [char; 3] = ['\\', '/', ':'];
 
 fn has_wildcards(spec: &str) -> bool {

@@ -478,3 +478,10 @@ COPY *.TXT "My Folder"
 @S A.TXT
 TYPE A.TXT
 SORT <"My File.txt" >
+DEL "*"
+DEL "My*"
+DEL My*
+DEL "*e.txt"
+@BAT
+DEL "A*"
+COPY "My*" "Empty Folder"
