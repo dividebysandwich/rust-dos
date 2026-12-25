@@ -187,6 +187,9 @@ pub struct State {
     /// The control word a program gave WIN87EM last, which the module has
     /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
     pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
+    /// Which command tables the MCI drivers have loaded, from number 1
+    /// (`misc::mci_load_command_resource`).
+    pub mci_tables: crate::savestate::Since<{ misc::MCI_TABLES_SAVED }, Vec<bool>>,
     /// The linear address of THHOOK's selector table, once KERNEL has
     /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
     /// again after a load.
@@ -828,7 +831,8 @@ crate::state_fields!(State {
     win31_vmm,
     last_task,
     icm,
-    em_control
+    em_control,
+    mci_tables
 } skip {
     thhook_table
 });

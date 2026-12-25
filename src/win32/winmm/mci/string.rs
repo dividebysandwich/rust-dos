@@ -76,7 +76,14 @@ const OPEN: &[Keyword] = &[
     (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
     (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
     (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
-    // digitalvideo's.
+];
+
+/// OPEN with digitalvideo's own keywords. waveaudio and sequencer don't
+/// know them (fixtures/probe-mciavi-keywords).
+const OPEN_VIDEO: &[Keyword] = &[
+    (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
+    (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
+    (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
     (
         &["style", "child"],
         video::MCI_DGV_OPEN_WS,
@@ -98,6 +105,7 @@ const OPEN: &[Keyword] = &[
         video::MCI_DGV_OPEN_PARENT,
         Arg::Int(Field::Parent),
     ),
+    (&["nostatic"], video::MCI_DGV_OPEN_NOSTATIC, Arg::None),
 ];
 
 const PLAY: &[Keyword] = &[
@@ -734,6 +742,48 @@ fn parse(mut rest: &[String], table: &[Keyword], p: &mut Parms) -> Result<u32, u
     Ok(flags)
 }
 
+/// An open of `name` with a keyword that OPEN lacks: `rest` read with the
+/// device's own keywords. On Windows 98 SE a "new" without its alias and a
+/// device that isn't found come before the keyword's error
+/// (fixtures/probe-mciavi-keywords). Which of the two is first isn't
+/// probed.
+///
+/// waveaudio and sequencer refuse the keywords. cdaudio's error without a
+/// CD drive comes before any keyword's. With a drive it isn't probed, and
+/// rust-dos takes the words.
+fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, u32> {
+    // The word after `key`, which isn't itself the value of another.
+    let after = |key: &str| {
+        let mut words = rest.iter();
+        while let Some(word) = words.next() {
+            if word.eq_ignore_ascii_case(key) {
+                return words.next();
+            }
+            if word.eq_ignore_ascii_case("alias") || word.eq_ignore_ascii_case("type") {
+                words.next();
+            }
+        }
+        None
+    };
+    if name.eq_ignore_ascii_case("new") && after("alias").is_none() {
+        return Err(MCIERR_NEW_REQUIRES_ALIAS);
+    }
+    let kind = match after("type") {
+        Some(given) => type_of_name(given),
+        None => match name.split_once('!') {
+            Some((given, _)) => type_of_name(given),
+            None => type_of_name(name).or_else(|| type_of_file(name)),
+        },
+    };
+    match kind {
+        None => Err(MCIERR_INVALID_DEVICE_NAME),
+        Some(MCI_DEVTYPE_WAVEFORM_AUDIO | MCI_DEVTYPE_SEQUENCER) => {
+            Err(MCIERR_UNRECOGNIZED_KEYWORD)
+        }
+        Some(_) => parse(rest, OPEN_VIDEO, p),
+    }
+}
+
 /// The text of what a command returned.
 fn return_text(p: &Parms) -> Option<String> {
     let [b0, b1, b2, b3] = p.ret.to_le_bytes();
@@ -844,6 +894,17 @@ fn send_string(
     };
     let mut flags = match parse(&words[2..], table, &mut p) {
         Ok(f) => f,
+        // A keyword that not every open has may be the device's own.
+        Err(MCIERR_UNRECOGNIZED_KEYWORD) if msg == MCI_OPEN => {
+            p = Parms {
+                callback: hwnd,
+                ..Parms::default()
+            };
+            match parse_device_open(name, &words[2..], &mut p) {
+                Ok(f) => f,
+                Err(e) => return Some(e),
+            }
+        }
         // An info's keywords are its device's, read again once the
         // device is found, which Windows 98 SE's MCI looks for first
         // (fixtures/probe-mciavi-info-version). INFO_ANY takes "upc"

@@ -407,6 +407,20 @@ pub static MMSYSTEM: Def = Def {
         // Visual Basic programs declare it: Dare to Dream plays its music
         // with it.
         win32("mciExecute", 712, "p", MM, "mciExecute", b'w'),
+        // For QuickTime for Windows' MCI driver, MCIQTW.DRV: Critical Path.
+        rust("DriverCallback", 31, "lwwwlll", driver_callback),
+        rust(
+            "mciLoadCommandResource",
+            705,
+            "wrw",
+            mci_load_command_resource,
+        ),
+        rust(
+            "mciFreeCommandResource",
+            713,
+            "w",
+            mci_free_command_resource,
+        ),
     ],
     library: true,
 };
@@ -2099,6 +2113,106 @@ fn return_after_calls(cpu: &mut Cpu, value: u32, ctx: &Context) -> Option<u32> {
     }
 }
 
+/// DriverCallback(callback, flags, device, message, user, p1, p2): a
+/// driver's call to the program that uses it. A function is called before
+/// this returns; a window or a task is posted the message, with the device
+/// in wParam and `p1` in lParam. AX and DX stay the caller's whatever
+/// became of it, as on Windows 98 SE (fixtures/probe-win16-mcitable).
+fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const DCB_WINDOW: u32 = 1;
+    const DCB_TASK: u32 = 2;
+    const DCB_FUNCTION: u32 = 3;
+    /// The kind of callback; DCB_NOSWITCH (8), which keeps the stack the
+    /// driver is on, is no part of it.
+    const DCB_TYPEMASK: u32 = 7;
+
+    let &[callback, flags, device, msg, user, p1, p2] = args else {
+        unreachable!()
+    };
+    let kept = (cpu.dx() as u32) << 16 | cpu.ax() as u32;
+    match flags & DCB_TYPEMASK {
+        DCB_WINDOW if callback & 0xFFFF != 0 => {
+            let hwnd = callback & 0xFFFF;
+            let ((msg, wp, lp), _) = super::message::posted32(cpu, &[hwnd, msg, device, p1]);
+            crate::win32::user32::message::post_message(cpu, &[hwnd, msg, wp, lp]);
+        }
+        DCB_TASK => {
+            // Without a task the message goes to the running one.
+            let win16 = &cpu.bus.win32.win16;
+            let task = match callback as u16 {
+                0 => super::current_task(cpu),
+                task => super::live_task(win16, task),
+            };
+            if let Some(tid) = task.map(|t| win16.tasks[t].tid) {
+                let ((msg, wp, lp), _) = super::message::posted32(cpu, &[0, msg, device, p1]);
+                crate::win32::user32::message::post_thread_message(cpu, &[tid, msg, wp, lp]);
+            }
+        }
+        DCB_FUNCTION if callback != 0 => {
+            let resume = Context::of(cpu);
+            let long = |v: u32| [(v >> 16) as u16, v as u16];
+            let mut words = vec![device as u16, msg as u16];
+            for v in [user, p1, p2] {
+                words.extend(long(v));
+            }
+            thunk::call16(
+                cpu,
+                callback,
+                &words,
+                0,
+                resume,
+                thunk::THEN_KEEP,
+                Vec::new(),
+            );
+            return None;
+        }
+        _ => {}
+    }
+    Some(kept)
+}
+
+/// mciLoadCommandResource(instance, name, type): the number of a driver's
+/// table of commands, the lowest from 1 that is free, or -1 without the
+/// resource (fixtures/probe-win16-mcitable).
+///
+/// rust-dos's mciSendString doesn't look in the tables, so a driver's own
+/// words are unknown there. The probe doesn't ask what Windows' does.
+fn mci_load_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const NONE: u32 = 0xFFFF;
+    const RT_RCDATA: u16 = 10;
+
+    let name = super::resource::res_id(cpu, args[1]);
+    let kind = rust_dos_ne::ResId::Int(RT_RCDATA);
+    if super::resource::find(cpu, args[0] as u16, &name, &kind) == 0 {
+        cpu.bus.log_string(&format!(
+            "[W16] mciLoadCommandResource: no table {name:?} in {:04X}",
+            args[0]
+        ));
+        return Some(NONE);
+    }
+    let tables = &mut *cpu.bus.win32.win16.mci_tables;
+    let free = tables.iter().position(|used| !used);
+    let at = free.unwrap_or_else(|| {
+        tables.push(false);
+        tables.len() - 1
+    });
+    tables[at] = true;
+    Some(at as u32 + 1)
+}
+
+/// mciFreeCommandResource(table): TRUE for a number that was given out,
+/// free or not (fixtures/probe-win16-mcitable).
+fn mci_free_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let tables = &mut *cpu.bus.win32.win16.mci_tables;
+    let table = (args[0] as usize)
+        .checked_sub(1)
+        .and_then(|at| tables.get_mut(at));
+    Some(table.map_or(0, |used| {
+        *used = false;
+        1
+    }))
+}
+
 /// A task ended: its multimedia timers and the calls queued for it go.
 pub fn task_ended(cpu: &mut Cpu, tid: u32) {
     crate::win32::winmm::timer::task_ended16(cpu, tid);
@@ -2131,6 +2245,10 @@ pub struct Mmsystem {
 /// forgotten on loading: WINMM then tells the program about them by
 /// their linear addresses.
 const MMSYSTEM_SAVED: u16 = 74;
+
+/// The W32 version whose saves have the numbers of the MCI drivers'
+/// command tables (`State::mci_tables`).
+pub const MCI_TABLES_SAVED: u16 = 246;
 
 impl crate::savestate::State for Mmsystem {
     fn save(&self, w: &mut crate::savestate::Writer) {
