@@ -8,8 +8,11 @@ that a bad id. Which ids does each function take?
 FFFFh, FFFFFFFFh, ids with a high word and the handles of a wave and a MIDI
 device that were closed again. Then it calls them with the handles of open
 devices, opens MIDI streams, sends the drivers' volume messages, gives no
-place for an answer, and sets one volume to read another. It writes what
-each returned to `C:\PRB\MAPPER.TXT`, with the name or id it gave.
+place for an answer, and sets one volume to read another. Last it opens a
+wave, MIDI and stream output, a mixer, and a wave and MIDI input, one at a
+time, and calls the caps, volume, id and message functions of every kind
+with each handle. It writes what each returned to `C:\PRB\MAPPER.TXT`, with
+the name or id it gave.
 `build.cmd` builds it with the Visual Studio 2019 Build Tools. Run
 `mapper.exe`.
 
@@ -24,8 +27,9 @@ midiInGetDevCaps out: an earlier version didn't come back from it on Windows
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
   `tools/guest_probe.py`, with a Sound Blaster 16:
   `results-win98se-86box.txt`.
-- **rust-dos**: `results-rust-dos-main.txt` before the change and
-  `results-rust-dos-branch.txt` with it.
+- **rust-dos**: `results-rust-dos-main.txt` before FFFFh was the mapper
+  there, from a build of the probe without the last part (the lines "an
+  open ... handle"), and `results-rust-dos-branch.txt` since.
 - The 16-bit program in the same three places: `results16-*.txt`.
 
 ## What Windows 98 SE does
@@ -54,6 +58,13 @@ midiInGetDevCaps out: an earlier version didn't come back from it on Windows
 - Setting the wave mapper's volume with FFFFh sets device 0's, and
   auxSetVolume of 10000h sets aux device 0's.
 - An open device's handle is above FFFFh.
+- With the handle of an open device of another kind, a wave or MIDI caps
+  function gives 2, and 11 with no place for the answer. The wave and MIDI
+  volume and id functions and the message functions give 5 for it. The aux
+  functions go by the low word, which was no device's here: 2.
+- With a MIDI stream's handle the MIDI volume functions and midiOutMessage
+  give what they give for a MIDI out device's, but midiOutGetDevCaps gives
+  2 and midiOutGetID 5.
 
 For a 16-bit program MMSYSTEM has rules of its own:
 
@@ -86,14 +97,11 @@ For a 16-bit program MMSYSTEM has rules of its own:
   gives 8.
 - The mapper opens with WAVE_FORMAT_DIRECT, where Windows gives 10
   (MMSYSERR_INVALFLAG).
-- midiOutGetID takes a stream's handle, where Windows writes no id.
 - mixerGetID takes FFFFh and ids with a high word for bad ids (2), finds
   the mapper (FFFFFFFFh) on mixer 0, and has the MIDI device on that mixer.
   Windows gives 6 (MMSYSERR_NODRIVER) for the wave and MIDI mapper, 2 for
   an aux one and 5 for a high word. The id each writes with an error
   differs too (#5336).
-- With no place for the answer, a caps function gives 11 for an open
-  device's handle of another kind on Windows, and 5 here.
 - A closed handle isn't given again at once, so in the 16-bit program's
   log the closed MIDI handle is none, where Windows had the open wave
   device behind it.
