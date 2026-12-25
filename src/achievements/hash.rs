@@ -37,17 +37,12 @@ fn hash_dosz(path: &Path, md5: &mut Md5, children: &mut Vec<PathBuf>) -> Result<
     for entry in entries {
         // A .dosz's empty <name>.parent in its root names the archive it
         // goes over; it isn't hashed, so both can be renamed.
-        let name = &entry.raw_name;
-        let is_parent_marker = entry.size == 0
-            && name.len() > 7
-            && name[name.len() - 7..].eq_ignore_ascii_case(b".parent")
-            && !name.contains(&b'/')
-            && !name.contains(&b'\\');
-        if is_parent_marker {
+        let name = String::from_utf8_lossy(&entry.raw_name);
+        let named = crate::archive::parent_marker(&name).filter(|_| entry.size == 0);
+        if let Some(name) = named {
             if parent.is_some() {
                 return Err(format!("{}: more than one parent archive", path.display()));
             }
-            let name = String::from_utf8_lossy(&name[..name.len() - 7]).into_owned();
             parent = Some(path.with_file_name(name));
             continue;
         }

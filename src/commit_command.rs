@@ -13,6 +13,7 @@
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
 use crate::disk::drive_name;
+use crate::host_guard::{Actor, is_system};
 use crate::mount::{display_host_path, parse_drive_name};
 use crate::video::print_string;
 
@@ -71,6 +72,14 @@ fn commit(cpu: &mut Cpu, drive: u8) -> Result<String, String> {
             image.display()
         ));
     }
+    let system = || crate::config::resolved(&image).is_some_and(|image| is_system(&image));
+    if cpu.actor == Actor::Guest && !cpu.bus.disk.guard.is_anywhere() && system() {
+        return Err(format!(
+            "{} is a system that other games can use too.\r\nTo write the changes into it, \
+             start rust-dos again and type COMMIT\r\nbefore a program runs",
+            display_host_path(&image)
+        ));
+    }
     let info = cpu.bus.disk.drive_info(drive);
     // The image of a list that is in the drive, which goes back in after.
     let index = info.as_ref().map_or(0, |info| info.image_index);
@@ -80,6 +89,18 @@ fn commit(cpu: &mut Cpu, drive: u8) -> Result<String, String> {
             name
         )
     })?;
+    let by_guest = cpu.bus.disk.is_by_guest(drive);
+    // A batch file writes only an image that the machine may write, or the
+    // player's own disk as the player lets it be written.
+    let kept = spec.opts.read_only || spec.opts.overlay.is_some();
+    let guard = &cpu.bus.disk.guard;
+    if cpu.actor == Actor::Guest && (by_guest || kept) && guard.check_write(&image).is_err() {
+        return Err(format!(
+            "{} stays as it is: it was mounted read-only,\r\nor its changes are kept apart. To \
+             write them into it, start rust-dos\r\nagain and type COMMIT before a program runs",
+            display_host_path(&image)
+        ));
+    }
     if !crate::hostfs::is_file(&delta) {
         return Ok(format!("Drive {} has no changes to commit", name));
     }
@@ -101,6 +122,7 @@ fn commit(cpu: &mut Cpu, drive: u8) -> Result<String, String> {
             0 => Ok(None),
             index => cpu.bus.select_image(drive, index),
         });
+    cpu.bus.disk.set_by_guest(drive, by_guest);
     let blocks = committed?;
     mounted?;
     Ok(format!(

@@ -1991,7 +1991,7 @@ fn acm_built_in_drivers(core: CoreMode) {
         .iter()
         .flat_map(|s| s.to_le_bytes())
         .collect();
-    let copyright = "Copyright (c) 1992-1998 Microsoft Corporation";
+    let copyright = "Part of rust-dos, free software under the GNU GPL";
     let codec = [0x0332_0000, 0x0400_0000];
     let expected = [
         built_in_details(

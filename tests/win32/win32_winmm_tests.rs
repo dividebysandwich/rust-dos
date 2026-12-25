@@ -632,6 +632,482 @@ fn midi_out_messages_reach_the_mpu_401s_synthesizer() {
     }
 }
 
+/// Set bit `bit` of EBX when the callback was called `count` times.
+fn check_calls(a: &mut CodeAssembler, l: &Layout, count: i32, bit: u32) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(l.at(0)))?;
+    check_eax(a, count, bit)
+}
+
+/// A WAVEFORMATEX: PCM, mono, 22050 Hz, 16 bits.
+const PCM: [u32; 5] = [0x1_0001, 22050, 44100, 0x10_0002, 0];
+
+/// What a program's function does before it counts its call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Function {
+    Counts,
+    /// Longer than its thread's turn.
+    Spins,
+    Sleeps,
+}
+
+/// Calls that give the program's function CALLBACK_FUNCTION's messages,
+/// with how often it was called counted right after each returns. A bit
+/// in the exit code for each count that is right. With `critical` the
+/// caller is time-critical, and bit 3 is midiOutOpen's in place of
+/// midiStreamOpen's.
+fn callbacks_program(function: Function, critical: bool) -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const DEVICE: u32 = 0x08;
+    const FORMAT: u32 = 0x10;
+    const HEADERS: u32 = 0x40;
+    const MIDI_HEADERS: u32 = 0x100;
+    const EVENTS: u32 = 0x200;
+    const SYSEX: u32 = 0x210;
+    const SAMPLES: u32 = 0x400;
+    const FUNCTION: i32 = 0x3_0000;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    let words = |data: &mut [u8], at: u32, words: &[u32]| {
+        for (i, w) in words.iter().enumerate() {
+            put(data, at as usize + 4 * i, &w.to_le_bytes());
+        }
+    };
+    words(&mut data, FORMAT, &PCM);
+    // A note's event in 24 ticks.
+    words(&mut data, EVENTS, &[24, 0, 0x40_3C90]);
+    words(&mut data, SYSEX, &[0x097F_7EF0, 0xF701]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+                "waveOutClose",
+                "midiStreamOpen",
+                "midiOutPrepareHeader",
+                "midiStreamOut",
+                "midiOutReset",
+                "midiStreamStop",
+                "midiStreamClose",
+                "midiOutOpen",
+                "midiOutLongMsg",
+                "midiOutClose",
+            ],
+        ),
+        ("KERNEL32.dll", &["GetTickCount", "SetThreadPriority"]),
+    ];
+    program(imports, &data, |a, l| {
+        let handle = dword_ptr(l.at(HANDLE));
+        if critical {
+            // GetCurrentThread's handle, THREAD_PRIORITY_TIME_CRITICAL.
+            call(a, l.import(17), &[-2, 15])?;
+        }
+        let mut start = a.create_label();
+        a.xor(ebx, ebx)?;
+        // The function's address: what the call after it pushes.
+        a.call(start)?;
+        match function {
+            Function::Counts => {}
+            Function::Spins => {
+                a.push(edi)?;
+                a.call(l.import(16))?;
+                a.lea(edi, dword_ptr(eax + 40))?;
+                let mut again = a.create_label();
+                a.set_label(&mut again)?;
+                a.call(l.import(16))?;
+                a.cmp(eax, edi)?;
+                a.jb(again)?;
+                a.pop(edi)?;
+            }
+            Function::Sleeps => call(a, l.import(0), &[20])?,
+        }
+        a.lock().inc(dword_ptr(l.at(0)))?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(
+            a,
+            l.import(2),
+            &[l.at(HANDLE) as i32, -1, l.at(FORMAT) as i32],
+        )?;
+        check_calls(a, l, 1, 0)?;
+        for i in 0..3 {
+            let header = HEADERS + 32 * i;
+            a.mov(dword_ptr(l.at(header)), l.at(SAMPLES) as i32)?;
+            a.mov(dword_ptr(l.at(header + 4)), 44100)?;
+            for import in [3, 4] {
+                a.push(32)?;
+                a.push(l.at(header) as i32)?;
+                a.push(handle)?;
+                a.call(l.import(import))?;
+            }
+        }
+        a.push(handle)?;
+        a.call(l.import(5))?;
+        check_calls(a, l, 4, 1)?;
+        a.push(handle)?;
+        a.call(l.import(6))?;
+        check_calls(a, l, 5, 2)?;
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(
+            a,
+            l.import(7),
+            &[l.at(HANDLE) as i32, l.at(DEVICE) as i32, 1],
+        )?;
+        if !critical {
+            check_calls(a, l, 6, 3)?;
+        }
+        // Two buffers each time that the reset, the stop and the close
+        // give back.
+        for (end, count, bit) in [(10, 8, 4), (11, 10, 5), (12, 13, 6)] {
+            for i in 0..2 {
+                let header = MIDI_HEADERS + 64 * i;
+                a.mov(dword_ptr(l.at(header)), l.at(EVENTS) as i32)?;
+                a.mov(dword_ptr(l.at(header + 4)), 12)?;
+                a.mov(dword_ptr(l.at(header + 8)), 12)?;
+                for import in [8, 9] {
+                    a.push(64)?;
+                    a.push(l.at(header) as i32)?;
+                    a.push(handle)?;
+                    a.call(l.import(import))?;
+                }
+            }
+            a.push(handle)?;
+            a.call(l.import(end))?;
+            check_calls(a, l, count, bit)?;
+        }
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(a, l.import(13), &[l.at(HANDLE) as i32, 0])?;
+        if critical {
+            check_calls(a, l, 14, 3)?;
+        }
+        a.mov(dword_ptr(l.at(MIDI_HEADERS)), l.at(SYSEX) as i32)?;
+        a.mov(dword_ptr(l.at(MIDI_HEADERS + 4)), 6)?;
+        for import in [8, 14] {
+            a.push(64)?;
+            a.push(l.at(MIDI_HEADERS) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(import))?;
+        }
+        a.push(handle)?;
+        a.call(l.import(15))?;
+        check_calls(a, l, 16, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// WinMM's calls return after the program's function got their messages,
+/// as on Windows 98 SE (fixtures/probe-winmm-callbacks). Disney's Math
+/// Quest with Aladdin ended with "Too many sound buffers playing" when
+/// WOM_DONE came after waveOutReset, and DX-Ball crashed when MOM_DONE
+/// came after midiStreamClose. A slow function is waited for by the resets
+/// and the closes (bits 1, 2, 4, 6 and 7), and with a time-critical caller
+/// by waveOutOpen and midiOutOpen too (bits 0 and 3), but not by
+/// midiStreamStop (bit 5).
+#[test]
+fn calls_return_after_the_function_got_their_messages() {
+    let functions = [
+        // The bits that count, and what they are.
+        (Function::Counts, false, 0xFF, 0xFF),
+        (Function::Spins, false, 0xD6, 0xD6),
+        (Function::Sleeps, false, 0xD6, 0xD6),
+        (Function::Spins, true, 0xFF, 0xDF),
+        (Function::Sleeps, true, 0xFF, 0xDF),
+    ];
+    for core in CORES {
+        for (function, critical, count, bits) in functions {
+            let files = [("T.EXE", callbacks_program(function, critical))];
+            let mut cpu = machine("callbacks", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            let log = printed(&cpu);
+            let got = cpu.errorlevel & count;
+            assert_eq!(got, bits, "{core:?} {function:?} {critical}: {log:?}");
+        }
+    }
+}
+
+/// waveOutReset with three blocks, whose function calls waveOutReset
+/// itself at its first WOM_DONE. The exit code has bit 0 if the inner
+/// reset returned after the calls for the other two, and bit 1 if the
+/// outer one returned after the function did.
+fn reset_in_function_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const DONE: u32 = 0x08;
+    const LEFT: u32 = 0x0C;
+    const FORMAT: u32 = 0x10;
+    const HEADERS: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        let mut end = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        // WOM_DONE.
+        a.cmp(dword_ptr(esp + 8), 0x3BD)?;
+        a.jne(end)?;
+        a.inc(dword_ptr(l.at(DONE)))?;
+        a.cmp(dword_ptr(l.at(DONE)), 1)?;
+        a.jne(end)?;
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(5))?;
+        a.mov(eax, dword_ptr(l.at(DONE)))?;
+        a.mov(dword_ptr(l.at(LEFT)), eax)?;
+        a.set_label(&mut end)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(2), &[l.at(HANDLE) as i32, -1, format])?;
+        for i in 0..3 {
+            let header = HEADERS + 32 * i;
+            a.mov(dword_ptr(l.at(header)), l.at(SAMPLES) as i32)?;
+            a.mov(dword_ptr(l.at(header + 4)), 44100)?;
+            for import in [3, 4] {
+                a.push(32)?;
+                a.push(l.at(header) as i32)?;
+                a.push(dword_ptr(l.at(HANDLE)))?;
+                a.call(l.import(import))?;
+            }
+        }
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(5))?;
+        a.mov(eax, dword_ptr(l.at(LEFT)))?;
+        check_eax(a, 3, 0)?;
+        a.mov(eax, dword_ptr(l.at(DONE)))?;
+        check_eax(a, 3, 1)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A reset in the function makes the calls for the other blocks before it
+/// returns, as on Windows 98 SE (fixtures/probe-winmm-callbacks).
+#[test]
+fn a_reset_in_the_function_makes_the_calls_that_are_left() {
+    for core in CORES {
+        let files = [("T.EXE", reset_in_function_program())];
+        let mut cpu = machine("reset_in_function", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 3, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// waveOutReset while a timer's function waits for an event that the
+/// caller sets after the reset. The exit code has bit 0 if the function
+/// was still waiting then, bit 1 if the reset gave no error, and bit 2 if
+/// the timer's function went on after the event.
+fn reset_in_timer_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const EVENT: u32 = 0x08;
+    const IN_TIMER: u32 = 0x0C;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "Sleep",
+                "ExitProcess",
+                "CreateEventA",
+                "SetEvent",
+                "WaitForSingleObject",
+            ],
+        ),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+                "timeSetEvent",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        let mut timer = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.call(timer)?;
+        a.inc(dword_ptr(l.at(IN_TIMER)))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(l.import(4))?;
+        a.inc(dword_ptr(l.at(IN_TIMER)))?;
+        a.ret_1(20)?;
+        a.set_label(&mut timer)?;
+        a.pop(edi)?;
+        call(a, l.import(2), &[0, 0, 0, 0])?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(5), &[l.at(HANDLE) as i32, -1, format])?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        for import in [6, 7] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+        }
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        call(a, l.import(9), &[5, 1])?;
+        call(a, l.import(0), &[50])?;
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(8))?;
+        check_eax(a, 0, 1)?;
+        a.mov(eax, dword_ptr(l.at(IN_TIMER)))?;
+        check_eax(a, 1, 0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(l.import(3))?;
+        call(a, l.import(0), &[50])?;
+        a.mov(eax, dword_ptr(l.at(IN_TIMER)))?;
+        check_eax(a, 2, 2)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A reset doesn't wait for a timer's function that waits: on Windows 98
+/// SE that one runs on another thread than the device's
+/// (fixtures/probe-winmm-callbacks), so the two can't wait for each
+/// other.
+#[test]
+fn a_reset_does_not_wait_for_a_timers_function() {
+    for core in CORES {
+        let files = [("T.EXE", reset_in_timer_program())];
+        let mut cpu = machine("reset_in_timer", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 7, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// waveOutReset and waveOutClose return when the thread of the functions
+/// has ended, as it has while the DLLs' entry points run at the process's
+/// end. Here the function ends it, at WOM_OPEN or at the WOM_DONE that
+/// waveOutReset waits for. The exit code is 2 after both calls.
+#[test]
+fn a_reset_does_not_wait_for_a_thread_that_ended() {
+    const WOM_OPEN: i32 = 0x3BB;
+    const WOM_DONE: i32 = 0x3BD;
+    for core in CORES {
+        for message in [WOM_OPEN, WOM_DONE] {
+            let files = [("T.EXE", ends_its_thread_program(message))];
+            let mut cpu = machine("reset_thread_ended", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            let log = printed(&cpu);
+            assert_eq!(cpu.errorlevel, 2, "{core:?} {message:#x}: {log:?}");
+        }
+    }
+}
+
+/// The program of the test above, whose function ends its thread at
+/// `message`.
+fn ends_its_thread_program(message: i32) -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess", "ExitThread"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutReset",
+                "waveOutClose",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), message)?;
+        a.jne(other)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.set_label(&mut other)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(3), &[l.at(HANDLE) as i32, -1, format])?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        for import in [6, 7] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+        }
+        call(a, l.import(0), &[50])?;
+        for import in [4, 5] {
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+            a.inc(ebx)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
 const CD_COMMANDS: [&str; 8] = [
     "open cdaudio alias cd",
     "set cd time format tmsf",
@@ -732,6 +1208,158 @@ fn mci_plays_an_audio_track_of_a_cd_image() {
         assert_eq!(lines[2], "stopped");
         assert_eq!(cpu.bus.cdaudio.state(), PlayState::Stopped, "{core:?}");
     }
+}
+
+/// mciExecute shows a command's error in a message box named after the
+/// command's device, and returns FALSE once it is closed; a command that
+/// works shows none (fixtures/probe-mciexecute). A timer's callback notes
+/// the box's caption and text, and ends it.
+#[test]
+fn mci_execute_shows_the_error_in_a_box() {
+    const BAD: u32 = 0x00;
+    const GOOD: u32 = 0x20;
+    const CAPTION: u32 = 0x40;
+    const TEXT: u32 = 0x80;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, BAD as usize, b"play \"no music\" from 5");
+    put(&mut data, GOOD as usize, b"close all");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "USER32.dll",
+            &[
+                "SetTimer",
+                "KillTimer",
+                "GetActiveWindow",
+                "GetWindowTextA",
+                "GetDlgItemTextA",
+                "EndDialog",
+            ],
+        ),
+        ("WINMM.dll", &["mciExecute"]),
+        (
+            "KERNEL32.dll",
+            &["GetStdHandle", "WriteFile", "ExitProcess"],
+        ),
+    ];
+    let image = program(imports, &data, |a, l| {
+        let mut boxed = a.create_label();
+        a.call(boxed)?;
+        // The timer's callback, whose address the call pushes.
+        a.push(ebx)?;
+        a.push(dword_ptr(esp + 16))?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.call(l.import(2))?;
+        a.mov(ebx, eax)?;
+        a.push(0x40)?;
+        a.push(l.at(CAPTION) as i32)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.push(0x80)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.push(0xFFFF)?;
+        a.push(ebx)?;
+        a.call(l.import(4))?;
+        a.push(1)?;
+        a.push(ebx)?;
+        a.call(l.import(5))?;
+        a.pop(ebx)?;
+        a.ret_1(16)?;
+        a.set_label(&mut boxed)?;
+        a.pop(eax)?;
+        a.push(eax)?;
+        a.push(100)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(6), &[l.at(BAD) as i32])?;
+        a.mov(esi, eax)?;
+        call(a, l.import(6), &[l.at(GOOD) as i32])?;
+        // 1 for the good command, and 2 if the bad one gave anything.
+        a.lea(esi, dword_ptr(eax + esi * 2))?;
+        call(a, l.import(7), &[STD_OUTPUT_HANDLE])?;
+        a.push(0)?;
+        a.push(l.at(0xFC) as i32)?;
+        a.push(0xC0)?;
+        a.push(l.at(CAPTION) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        a.push(esi)?;
+        a.call(l.import(9))?;
+        a.int3()
+    });
+    let mut cpu = machine("mci_execute", CORES[0], &[("T.EXE", image)], |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 1, "{text:?}");
+    assert!(text.starts_with("no music"), "{text:?}");
+    let error = "MMSYSTEM263 This is not a registered MCI device.";
+    assert!(text.contains(error), "{text:?}");
+}
+
+/// mciExecute returns TRUE for a play it waited for, as for any command
+/// that works: it gave the 0 that mciSendStringA returns after the wait.
+#[test]
+fn mci_execute_returns_true_after_a_play_it_waits_for() {
+    // A tenth of a second of silence, in IN.WAV's format.
+    let mut wave = riff_in();
+    wave.truncate(40);
+    wave.extend(1102u32.to_le_bytes());
+    wave.resize(44 + 1102, 0x80);
+    put(&mut wave, 4, &(36 + 1102u32).to_le_bytes());
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"play s.wav wait");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        call(a, l.import(1), &[l.at(0) as i32])?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", image), ("S.WAV", wave)];
+    let mut cpu = machine("mci_execute_wait", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 1);
+}
+
+/// mciExecute's box comes up in a program that doesn't import USER32, as
+/// Windows' WINMM imports it: the call of MessageBoxA faulted. Another
+/// thread ends the program with 5 while the box is open; it would end
+/// with 6 if mciExecute returned.
+#[test]
+fn mci_execute_shows_its_box_without_user32() {
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"frobnicate cdaudio");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["CreateThread", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        call(a, l.import(1), &[200])?;
+        call(a, l.import(2), &[5])?;
+        a.int3()?;
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(3), &[l.at(0) as i32])?;
+        call(a, l.import(2), &[6])?;
+        a.int3()
+    });
+    let files = [("T.EXE", image)];
+    let mut cpu = machine("mci_execute_no_user32", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 5);
 }
 
 /// A play from the data track plays from the next audio track, one with

@@ -2,6 +2,9 @@
 //! and envelopes, the reverb and chorus, and the mix. A port of
 //! Nuked-SC55's `pcm.cpp`, which works out the chip from its die; the
 //! arithmetic is kept exactly, 20-bit wrapping included.
+//!
+//! Nuked-SC55 is under the GPL 2.0 or later: Copyright (C) 2021, 2024
+//! nukeykt.
 
 use super::machine::{INT_IRQ0, Machine, set_request};
 use super::rom::{Loaded, Location};

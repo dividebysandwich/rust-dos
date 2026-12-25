@@ -66,3 +66,44 @@ runner `41e6932ad4990d50a181c334e4d900ca`. Replayed from power-on with
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
 | main-menu | wait_frame | 95000000003 | 10216670978 | 14870 |
+
+## Scene: mission
+
+    python fixtures/run.py \
+        fixtures/mechcommander-2/mission.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the scene above up to the main menu. It then clicks
+  Load Game, loads the Carver V campaign that the list offers first,
+  skips the news film with Escape, waits for the first mission to load
+  and orders the three 'Mechs to walk.
+- **Install:** `mission.files.json` has the hashes of a second install of
+  the same disc. Its programs are the same as in `files.json`, and
+  `options.cfg`, `sniff.dat` and `REGISTRY.REG` differ.
+- **What it reaches:** MSVCRT's `__RTDynamicCast`: 1,361 calls by the last
+  stop, counted from the `MSVCRT.__RTDynamicCast` lines of `emulator.log`
+  and their "more" lines.
+- **Limits:** the mission's first seconds, with no fight.
+
+### Results
+
+Build: main at 042a5a6aa. One run from power-on, without the state cache.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 70000 | 70000000003 | 9517673731 | `4edcc001a682881cd1ddbabdf2580f06` | `316a4904ea59c1634021f31ec6cdf645` | 28516 |
+| 80000 | 80000000010 | 9663267578 | `d74c408fcf441331498860837e2290e4` | `dc033d4f0c3fe40077462f6684b07086` | 21551 |
+| main-menu+1000 | 96000000010 | 10258445767 | `594be5c2e405e3b8303bec64d6cd1024` | `f04ceb9a90a3759a50a663203a873283` | 12276 |
+| main-menu+5000 | 100000000010 | 10394295763 | `8d1f951e7fd1f78d420b9bfd331d6f04` | `c305bfd13b08e49d0614426545b348ac` | 12924 |
+| main-menu+15000 | 110000000003 | 11213355010 | `6a0808d7c20bb18604fb3c6fb60d945b` | `6ce660368a7cc37c8dcf9b38bd09b05a` | 32767 |
+| main-menu+25000 | 120000000003 | 12533210218 | `1c57ebb6f5a8f63925d7b2d2f16e8488` | `8d1d7ae206dc04a53525a4e0034bdb88` | 31639 |
+| main-menu+45000 | 140000000003 | 15458814033 | `b78222f353fc5e479bd192ebdbc10ce4` | `8d1d7ae206dc04a53525a4e0034bdb88` | 4656 |
+| main-menu+55000 | 150000000003 | 16928591670 | `c4dd56fee83e23dbd9de3fd6e755c1ec` | `8d1d7ae206dc04a53525a4e0034bdb88` | 5410 |
+| main-menu+65000 | 160000000003 | 18393070548 | `8895bedc6da161389f9913de2031d5cc` | `53593ce382faba9c286daecd73e679f4` | 11537 |
+| main-menu+75000 | 170000000003 | 19857162911 | `6d7db9296e542e272111228f61ef21e2` | `fcea6ab720f5ed14d3e32274f24d03dd` | 11332 |
+| main-menu+90000 | 185000000003 | 21795934104 | `99b93f69e2b40422ebe26783073e78db` | `cbdf5b4087dfc2f565d1fc592416d11b` | 23859 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| main-menu | wait_frame | 95000000003 | 10221298162 | 14869 |

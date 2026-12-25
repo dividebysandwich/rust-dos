@@ -552,6 +552,7 @@ fn without_a_card_its_ports_are_open_bus() {
 }
 
 #[test]
+#[cfg(feature = "gravis-patches")]
 fn programs_find_the_card_and_its_patches_in_the_environment() {
     let mut cpu = Cpu::new(PathBuf::from("."));
     assert_eq!(cpu.get_env("ULTRASND"), Some("240,3,3,5,5"));

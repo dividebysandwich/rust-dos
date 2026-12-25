@@ -57,7 +57,7 @@ crate::state_fields!(Film {
 
 /// The W32 section's version that saves a device's film. An older
 /// state's devices play built-in codecs' films only.
-pub const SAVED: u16 = 232;
+pub const SAVED: u16 = 244;
 
 /// Opens the codec of the film `m`, of the device being opened. None
 /// while the command's calls are made (`video::made`), and Some(None)

@@ -70,25 +70,82 @@ fn with_desc(cpu: &mut Cpu, sel: u16, change: impl FnOnce(u64) -> u64) -> bool {
     true
 }
 
-/// AllocSelector's and function 0000h's selectors: `count` of them, data
-/// segments of 0 bytes at 0 (or, with `copy`, as that one is).
-pub fn alloc_selectors(cpu: &mut Cpu, count: u16, copy: u16) -> u16 {
+/// AllocSelectorArray's and function 0000h's selectors: `count` of them,
+/// data segments of 0 bytes at 0.
+pub fn alloc_selectors(cpu: &mut Cpu, count: u16) -> u16 {
     let Some(first) = cpu.bus.win32.win16.ldt.alloc(count) else {
         return 0;
     };
     let system = system(cpu);
-    let template = if copy != 0 {
-        ldt::read(cpu, system, copy)
-    } else {
-        ldt::segment(0, 0, ldt::ACCESS_DATA)
-    };
+    let empty = ldt::segment(0, 0, ldt::ACCESS_DATA);
     for i in 0..count.max(1) {
-        ldt::write(cpu, system, first + 8 * i, template);
+        ldt::write(cpu, system, first + 8 * i, empty);
     }
     first
 }
 
-/// FreeSelector and function 0001h.
+/// AllocSelector: a run of selectors like `copy`, one for each 64 KB of its
+/// segment, with bases that rise and limits that fall by 64 KB. Of 0 it is
+/// one whose descriptor is empty. (fixtures/probe-win16-allocselector.)
+pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
+    let system = system(cpu);
+    let template = match copy {
+        0 => 0,
+        _ => ldt::read(cpu, system, copy),
+    };
+    let base = ldt::base_of(template);
+    // As GetSelectorLimit gives it: 0 for AllocSelector(0)'s.
+    let limit = limit(cpu, copy);
+    // At most 10000h, which is more than the table holds.
+    let Ok(count) = u16::try_from((limit >> 16) + 1) else {
+        return 0;
+    };
+    let first = alloc_selectors(cpu, count);
+    if first == 0 {
+        return 0;
+    }
+    ldt::write(cpu, system, first, template);
+    let access = (template >> 40) as u8;
+    let flags = ((template >> 52) & 0xF) as u8;
+    for i in 1..count {
+        let along = u32::from(i) << 16;
+        let desc =
+            crate::dpmi::descriptor(base.wrapping_add(along), limit - along, access, flags & 0x4);
+        ldt::write(cpu, system, first + 8 * i, desc);
+    }
+    first
+}
+
+/// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
+/// segment as its limit says now (fixtures/probe-win16-allocselector).
+/// The limit is the one GetSelectorLimit gives, so AllocSelector(0)'s goes
+/// alone. Two things are rust-dos's own choice. The selectors of real-mode
+/// segments stay: the system made them, and `dos::segment_selector` gives
+/// them out again. And one marked as not present goes with its run, where
+/// the probe's program didn't come back from the call on Windows 98 SE.
+pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
+    let count = (limit(cpu, sel) >> 16) + 1;
+    if !free_selector(cpu, sel) {
+        return false;
+    }
+    // AllocSelector gives no run that passes the table's end, so this is
+    // one selector whose limit the program raised, to 4 GB for a flat
+    // segment. It goes alone: on Windows 98 SE a program didn't come back
+    // from freeing one like it (the probe's README).
+    if u32::from(ldt::index(sel)) + count > crate::win32::system::LDT_ENTRIES {
+        return true;
+    }
+    for i in 1..count as u16 {
+        let next = sel + 8 * i;
+        let real = &cpu.bus.win32.win16.real_selectors;
+        if !real.iter().any(|&(_, s)| s | 3 == next | 3) {
+            free_selector(cpu, next);
+        }
+    }
+    true
+}
+
+/// Function 0001h.
 pub fn free_selector(cpu: &mut Cpu, sel: u16) -> bool {
     if !owned(cpu, sel) {
         return false;
@@ -106,7 +163,15 @@ pub fn base(cpu: &Cpu, sel: u16) -> u32 {
     if let Some(base) = super::flat::set_base_of(cpu, sel) {
         return base;
     }
-    super::selector_base(cpu, sel).map_or(0, |(b, _, _)| b)
+    if let Some((base, _, _)) = super::selector_base(cpu, sel) {
+        return base;
+    }
+    // AllocSelector(0)'s descriptor isn't there for LAR, but has the base
+    // that SetSelectorBase gave it (fixtures/probe-win16-allocselector).
+    match super::win16_ref(cpu) {
+        Some(p) if owned(cpu, sel) => ldt::base_of(ldt::read(cpu, p.system, sel)),
+        _ => 0,
+    }
 }
 
 /// Set the base of `sel` to `base`, or to the window of a Win32
@@ -136,7 +201,21 @@ pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
     if let Some(desc) = crate::win32::system::gdt_segment(cpu, system, sel) {
         return desc.limit();
     }
-    super::selector_base(cpu, sel).map_or(0, |(_, l, _)| l)
+    if let Some((_, limit, _)) = super::selector_base(cpu, sel) {
+        return limit;
+    }
+    // LSL gives a code or data segment's of level 3 whether it is present
+    // or not ("the first with limit 1FFFF and not present" in
+    // fixtures/probe-win16-allocselector).
+    const SEGMENT_OF_LEVEL_3: u64 = 0x70 << 40;
+    match super::win16_ref(cpu) {
+        Some(p) if sel & 4 != 0 => {
+            let desc = ldt::read(cpu, p.system, sel);
+            let there = desc & SEGMENT_OF_LEVEL_3 == SEGMENT_OF_LEVEL_3;
+            if there { ldt::limit_of(desc) } else { 0 }
+        }
+        _ => 0,
+    }
 }
 
 /// Set the limit of `sel`. A selector based at a Win32 process's memory
@@ -237,7 +316,7 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
     let bx = w(ctx, EBX);
     match ax {
         0x0000 => {
-            let sel = alloc_selectors(cpu, w(ctx, ECX).max(1), 0);
+            let sel = alloc_selectors(cpu, w(ctx, ECX).max(1));
             if sel == 0 {
                 return Err(NO_DESCRIPTORS);
             }
@@ -261,7 +340,9 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         }
         0x0003 => set_w(ctx, EAX, ldt::AHINCR),
         0x0006 => {
-            if super::selector_base(cpu, bx).is_none() {
+            // One given out has a base even while it isn't present, as
+            // AllocSelector(0)'s once SetSelectorBase set it.
+            if super::selector_base(cpu, bx).is_none() && !owned(cpu, bx) {
                 return Err(BAD_SELECTOR);
             }
             let b = base(cpu, bx);

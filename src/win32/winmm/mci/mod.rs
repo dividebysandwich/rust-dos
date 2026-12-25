@@ -24,6 +24,7 @@
 
 pub mod avi;
 pub mod cdaudio;
+mod errors;
 mod film;
 mod layer3;
 pub mod media;
@@ -621,8 +622,9 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
 }
 
 /// After a command: a play with MCI_WAIT has the thread wait until it
-/// ends. True when the thread waits (the handler returns None).
-pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32) -> bool {
+/// ends, and the function that sent it returns `result` then. True when
+/// the thread waits (the handler returns None).
+pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32, result: u32) -> bool {
     if msg != MCI_PLAY || flags & MCI_WAIT == 0 {
         return false;
     }
@@ -641,11 +643,12 @@ pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32) -> bool {
     let Some(until) = busy_until(cpu, i) else {
         return false;
     };
-    cpu.set_eax(0);
+    cpu.set_eax(result);
     thread::block(
         cpu,
         Wait {
             deadline: Some(until),
+            timeout_result: result,
             ..Wait::default()
         },
     );
@@ -1155,7 +1158,7 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         _ => {}
     }
-    if wait_for_play(cpu, id, msg, flags) {
+    if wait_for_play(cpu, id, msg, flags, 0) {
         return None;
     }
     // A status the device read without changing anything, and with no

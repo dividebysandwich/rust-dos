@@ -6,7 +6,8 @@
 //! characters of code pages 1250 to 1254 and 1257 at the sizes up to 128
 //! pixels where they move off the scaled advance. These roughly match
 //! the real fonts' dimensions, so GDI's text takes as much room as on
-//! Windows.
+//! Windows. `tools/truetype_metrics.py` makes it from `truetype.txt`,
+//! where the numbers can be read and changed.
 //!
 //! Windows' fonts can't be shipped, so where the machine has none of
 //! its own (`outlines`), `font` draws the characters with the outlines
@@ -266,6 +267,22 @@ pub fn size(style: usize, device_height: i32, device_width: i32) -> Size {
         average,
         max,
     }
+}
+
+/// The font `style`'s height and ascent at `ppem` pixels to the em as an
+/// enumeration gives them: the design's, scaled, where a font that is
+/// selected has VDMX's (fixtures/probe-rasterizer-caps).
+pub fn listed_height(style: usize, ppem: i32) -> (i32, i32) {
+    let f = &data().fonts[style];
+    let ascent = scale(f, f.win_ascent, ppem);
+    (ascent + scale(f, f.win_descent, ppem), ascent)
+}
+
+/// The font `style`'s em, cell height and average width in its design
+/// units, as an enumeration's NEWTEXTMETRIC has them.
+pub fn design_sizes(style: usize) -> (i32, i32, i32) {
+    let f = &data().fonts[style];
+    (f.units_per_em, f.win_ascent + f.win_descent, f.average)
 }
 
 /// The font `style` at `ppem` pixels to the em upward and `x_ppem`
