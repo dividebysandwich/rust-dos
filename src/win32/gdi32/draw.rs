@@ -2449,6 +2449,8 @@ struct Picking {
     /// and "2x2 to 3x1: 0 1 1", in results-printer-win98se-86box.txt).
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
+    /// those from a DIB or a DIB section that change no format
+    /// (`shrinks_unmerged`) and
     /// those between a bitmap of the screen's format and another or the
     /// screen, a display DC or a window, where the BLACKONWHITE lines are
     /// their COLORONCOLOR lines, on the 8- and 16-bit desktops and the S3
@@ -2685,6 +2687,36 @@ fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
         Target::Screen | Target::Memory => false,
     };
     surface.drivers(depth) && !page
+}
+
+/// Whether a plain shrink from `src` to `dst` merges no pixels in
+/// BLACKONWHITE and WHITEONBLACK (`Picking::merge`), each with whether it
+/// is the display driver's (`drivers`), on a desktop `depth` bits a pixel.
+/// A shrink merges where its pixels change format on the way, and at 24
+/// bits ("16 555 to 16 555: 5 7 | 5 7" against "16 565 to 16 555: 5 7 |
+/// 0145 2367" and "24 to 24" in fixtures/probe-stretch-sections). The
+/// driver draws DIBs of the screen's format, sections and the ones given
+/// to a function, as its own pixels ("8 to window", "StretchDIBits 8 to
+/// window"), and 8-bit ones on a 16-bit desktop too. GDI does so into a
+/// 16-bit section, but not from another section ("StretchDIBits 8 to 16
+/// 555" against "8 to 16 555"). The driver's own go into a section with
+/// pixels merged ("bitmap to 8").
+fn shrinks_unmerged(src: (&Surface, bool), dst: (&Surface, bool), depth: u32) -> bool {
+    let ((src, from_driver), (dst, to_driver)) = (src, dst);
+    let given = src.target == Target::Memory;
+    let same = src.bpp == dst.bpp && (src.bpp == 8 || src.masks == dst.masks);
+    let same = same && matches!(src.bpp, 8 | 16 | 32);
+    let grows = src.bpp == 8 && dst.bpp == 16;
+    match (from_driver, to_driver) {
+        (true, true) => {
+            depth != 24 && !(src.target == Target::Screen && dst.target == Target::Screen)
+        }
+        (true, false) => false,
+        (false, true) => (given || src.is_dib_section()) && depth != 24 && (same || grows),
+        (false, false) => {
+            dst.is_dib_section() && (same && (given || src.is_dib_section()) || given && grows)
+        }
+    }
 }
 
 /// The source pixels, first and last, that a GDI stretch shows in the
@@ -3441,11 +3473,8 @@ pub fn blit_with(
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
             merge: combine
-                && (from
-                    || to
-                    || depth == 24
-                    || src.surface.target == Target::Screen && c.surface.target == Target::Screen
-                    || rop3 != 0xCC && depth != 8
+                && (!shrinks_unmerged((&src.surface, !from), (&c.surface, !to), depth)
+                    || rop3 != 0xCC && !(src.surface.bpp == 8 && c.surface.bpp == 8)
                     || (x1 < x0) != (sx1 < sx0)
                     || (y1 < y0) != (sy1 < sy0)),
             // Mirrored one way on either axis, monochrome bitmaps pick

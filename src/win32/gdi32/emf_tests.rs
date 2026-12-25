@@ -1693,6 +1693,102 @@ fn a_shrink_mirrored_or_not_through_srccopy_merges_between_bitmaps() {
     assert_eq!(got, [1 << 5, 1 << 7], "BLACKONWHITE");
 }
 
+/// A BLACKONWHITE shrink from a DIB or a DIB section merges the pixels it
+/// leaves out only where their format changes: every SRCCOPY and SRCAND
+/// column of the probe on the Trio64's desktops. 3-D Ultra Pinball shrinks
+/// its table from an 8-bit section, and merged indices were streaks of
+/// other colors.
+#[test]
+fn a_shrink_from_a_section_merges_where_the_format_changes() {
+    let log =
+        include_str!("../../../fixtures/probe-stretch-sections/results-trio64-win98se-86box.txt");
+    let mut m = Machine::new("stretch-sections-merge");
+    let mut lines = 0;
+    for bits in [8, 16, 32] {
+        set_depth(&mut m, bits);
+        let part = log.split(&format!("desktop {bits} bits")).nth(1).unwrap();
+        for line in part.lines().skip(1) {
+            if line.starts_with("desktop") || line == "done" {
+                break;
+            }
+            let (case, shown) = line.split_once(": ").unwrap();
+            let given = case.starts_with("StretchDIBits ");
+            let (from, to) = case
+                .trim_start_matches("StretchDIBits ")
+                .split_once(" to ")
+                .unwrap();
+            let columns = shown.split_once(" | ").unwrap().1;
+            for (want, rop) in columns.split(", ").zip([SRCCOPY, 0x0088_00C6]) {
+                let got = shrink_from(&mut m, from, to, given, rop);
+                assert_eq!(got, want, "{bits} bits, {case}, rop {rop:X}");
+                lines += 1;
+            }
+        }
+    }
+    assert_eq!(lines, 630);
+}
+
+/// 4 by 2 pixels of the probe's kind `from` shrunk to 2 by 1 of the kind
+/// `to`: which source pixels each target pixel has, as the probe writes
+/// it. `given`: with StretchDIBits.
+fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, rop: u32) -> String {
+    let screen = display_dc(m);
+    let make = |m: &mut Machine, kind: &str| {
+        if kind == "window" {
+            return (screen, 0, 0);
+        }
+        let dc = m.call("CreateCompatibleDC", &[screen]);
+        let bitmap = if kind == "bitmap" {
+            m.call("CreateCompatibleBitmap", &[screen, 8, 8])
+        } else {
+            let bits: u32 = kind.split(' ').next().unwrap().parse().unwrap();
+            let fields = if kind == "16 565" { 3 } else { 0 };
+            let mut info = vec![40, 8, 8, bits << 16 | 1, fields, 0, 0, 0, 0, 0];
+            if fields == 3 {
+                info.extend([0xF800, 0x07E0, 0x001F]);
+            } else if bits <= 8 {
+                let last = (1 << bits) - 1;
+                info.extend((0..=last).map(|i| (i * 255 / last) * 0x01_0101));
+            }
+            let info = m.words(0x400, &info);
+            m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0])
+        };
+        m.call("SelectObject", &[dc, bitmap]);
+        let pixels = m.cpu.bus.guest_read_32(m.at + 0x380);
+        (dc, bitmap, pixels)
+    };
+    let (to_dc, to_bitmap, _) = make(m, to);
+    let (from_dc, from_bitmap, pixels) = make(m, from);
+    let (white, black) = (0x00FF_0062, 0x42);
+    let mut shown = [String::new(), String::new()];
+    for k in 0..8 {
+        m.call("PatBlt", &[from_dc, 0, 0, 8, 8, white]);
+        m.call("PatBlt", &[from_dc, k % 4, k / 4, 1, 1, black]);
+        m.call("PatBlt", &[to_dc, 0, 0, 8, 8, white]);
+        m.call("SetStretchBltMode", &[to_dc, 1]);
+        if given {
+            let info = m.at + 0x400;
+            let args = [to_dc, 0, 0, 2, 1, 0, 6, 4, 2, pixels, info, 0, rop];
+            m.call("StretchDIBits", &args);
+        } else {
+            m.call("StretchBlt", &[to_dc, 0, 0, 2, 1, from_dc, 0, 0, 4, 2, rop]);
+        }
+        for (x, shown) in shown.iter_mut().enumerate() {
+            if m.call("GetPixel", &[to_dc, x as u32, 0]) != 0xFF_FFFF {
+                *shown += &k.to_string();
+            }
+        }
+    }
+    for (dc, bitmap) in [(from_dc, from_bitmap), (to_dc, to_bitmap)] {
+        if dc != screen {
+            m.call("DeleteDC", &[dc]);
+            m.call("DeleteObject", &[bitmap]);
+        }
+    }
+    m.call("DeleteDC", &[screen]);
+    shown.join(" ")
+}
+
 /// Mirrored one way, a stretch by one pixel picks as other sizes do, not
 /// leaving the last pixel out: across from the source turned round,
 /// down turned round after ("mirror sweep 24 bits section COLORONCOLOR
