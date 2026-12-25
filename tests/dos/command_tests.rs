@@ -642,6 +642,20 @@ fn command_names_end_where_command_com_ends_them() {
 }
 
 #[test]
+fn the_last_program_is_kept_with_its_full_path() {
+    // The almanac looks a game's program up at its next start, when the
+    // folder it was started in isn't the current one.
+    let base = scratch("last_program_path", &["c/GAME"]);
+    // INT 20h: a program that ends at once.
+    fs::write(base.join("c/GAME/PLAY.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    rust_dos::exec::run_command_line(&mut cpu, "CD GAME");
+    rust_dos::exec::run_command_line(&mut cpu, "play");
+    let last = cpu.almanac.last_program.as_deref();
+    assert_eq!(last, Some("C:\\GAME\\PLAY.COM"));
+}
+
+#[test]
 fn a_program_named_in_quotes_runs_from_a_long_path() {
     // A player types the program's long path in quotes, as Windows 98's
     // COMMAND.COM takes it.
