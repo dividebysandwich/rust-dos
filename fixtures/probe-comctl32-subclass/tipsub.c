@@ -6,7 +6,9 @@
  * GetWindowLong gives, which of the program's own procedures a message
  * reaches (A is the one put over the window's own, W), and which tooltips
  * have a current tool after a WM_MOUSEMOVE, or an up-down control's
- * position after the buddy got the up key. Writes C:\PRB\TIPSUB.TXT. Built
+ * position after the buddy got the up key. Also TTM_SETTOOLINFO with other
+ * flags, and a program that takes COMCTL32's procedure out of the chain or
+ * puts it back. Writes C:\PRB\TIPSUB.TXT. Built
  * without the C runtime (build.cmd). */
 #include <windows.h>
 #include <commctrl.h>
@@ -200,6 +202,153 @@ static void buddies(void)
     buddy_step("the first destroyed", u, u2);
 }
 
+/* A tool with the flags `flags` and the id `id`, which with TTF_IDISHWND is
+ * a window: added, changed or deleted, and the flags the tooltip has. */
+static void tool_as(UINT message, HWND of, UINT id, UINT flags)
+{
+    TTTOOLINFOA i;
+    zero(&i, sizeof i);
+    i.cbSize = sizeof i;
+    i.uFlags = flags;
+    i.hwnd = of;
+    i.uId = id;
+    SetRect(&i.rect, 0, 0, 100, 60);
+    i.lpszText = "a tool";
+    SendMessageA(tip, message, 0, (LPARAM)&i);
+}
+
+static void flags_step(const char *what, HWND of, UINT id)
+{
+    char buf[200];
+    TTTOOLINFOA i;
+    int got;
+    step(what);
+    zero(&i, sizeof i);
+    /* Windows 98 SE's COMCTL32 fills no larger one. */
+    i.cbSize = TTTOOLINFOA_V2_SIZE;
+    i.hwnd = of;
+    i.uId = id;
+    got = SendMessageA(tip, TTM_GETTOOLINFOA, 0, (LPARAM)&i);
+    wsprintfA(buf, "    TTM_GETTOOLINFO gives %d, flags %X", got, i.uFlags);
+    line(buf);
+}
+
+/* TTM_SETTOOLINFO with other flags than TTM_ADDTOOL had. */
+static void new_info(void)
+{
+    fresh("new information without TTF_SUBCLASS");
+    tool_as(TTM_ADDTOOLA, w, 1, TTF_SUBCLASS);
+    flags_step("a tool", w, 1);
+    tool_as(TTM_SETTOOLINFOA, w, 1, 0);
+    flags_step("changed", w, 1);
+    tool_as(TTM_DELTOOLA, w, 1, 0);
+    step("deleted");
+
+    fresh("new information with TTF_SUBCLASS");
+    tool_as(TTM_ADDTOOLA, w, 1, 0);
+    flags_step("a tool", w, 1);
+    tool_as(TTM_SETTOOLINFOA, w, 1, TTF_SUBCLASS);
+    flags_step("changed", w, 1);
+    tool_as(TTM_DELTOOLA, w, 1, 0);
+    step("deleted");
+
+    fresh("new information without TTF_IDISHWND");
+    tool_as(TTM_ADDTOOLA, top, (UINT)w, TTF_SUBCLASS | TTF_IDISHWND);
+    flags_step("a tool", top, (UINT)w);
+    tool_as(TTM_SETTOOLINFOA, top, (UINT)w, TTF_SUBCLASS);
+    flags_step("changed", top, (UINT)w);
+    tool_as(TTM_DELTOOLA, top, (UINT)w, 0);
+    step("deleted");
+}
+
+/* COMCTL32 over A, and the program puts W back past both. */
+static void taken_out(void)
+{
+    HWND u;
+
+    fresh("W put back past A and a tooltip");
+    put_over();
+    tool(tip, TTM_ADDTOOLA, 1);
+    step("A, then a tool");
+    SetWindowLongA(w, GWL_WNDPROC, (LONG)under);
+    step("W put back");
+    tool(tip, TTM_ADDTOOLA, 2);
+    step("a second tool");
+    DestroyWindow(tip);
+    step("the tooltip destroyed");
+    tip = tooltip();
+    tool(tip, TTM_ADDTOOLA, 1);
+    step("a new tooltip's tool");
+
+    fresh("W put back past A and an up-down control");
+    put_over();
+    u = updown();
+    buddy(u, w);
+    buddy_step("A, then the buddy", u, 0);
+    SetWindowLongA(w, GWL_WNDPROC, (LONG)under);
+    buddy_step("W put back", u, 0);
+    buddy(u, w);
+    buddy_step("the buddy again", u, 0);
+    DestroyWindow(u);
+    u = updown();
+    buddy(u, w);
+    buddy_step("a new control's buddy", u, 0);
+    DestroyWindow(u);
+}
+
+/* The program puts COMCTL32's procedure back after it left the chain, in a
+ * process of its own, as it can end that. */
+static void put_back(BOOL of_updown)
+{
+    HWND u;
+    LONG theirs;
+
+    if (!of_updown) {
+        fresh("a tooltip's procedure put back");
+        tool(tip, TTM_ADDTOOLA, 1);
+        theirs = GetWindowLongA(w, GWL_WNDPROC);
+        tool(tip, TTM_DELTOOLA, 1);
+        SetWindowLongA(w, GWL_WNDPROC, theirs);
+        step("put back");
+        tool(tip, TTM_ADDTOOLA, 1);
+        step("a tool");
+        tool(tip, TTM_DELTOOLA, 1);
+        step("the tool deleted");
+    } else {
+        fresh("an up-down control's procedure put back");
+        u = updown();
+        buddy(u, w);
+        theirs = GetWindowLongA(w, GWL_WNDPROC);
+        buddy(u, 0);
+        SetWindowLongA(w, GWL_WNDPROC, theirs);
+        buddy_step("put back", u, 0);
+        buddy(u, w);
+        buddy_step("the buddy", u, 0);
+        buddy(u, 0);
+        buddy_step("no buddy", u, 0);
+    }
+    line("  the process goes on to its end");
+}
+
+static void in_a_process(const char *command)
+{
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    char buf[300];
+    int n = GetModuleFileNameA(0, buf, 260);
+    lstrcpyA(buf + n, command);
+    zero(&si, sizeof si);
+    si.cb = sizeof si;
+    if (!CreateProcessA(0, buf, 0, 0, FALSE, 0, 0, 0, &si, &pi)) {
+        line("  no process");
+        return;
+    }
+    if (WaitForSingleObject(pi.hProcess, 20000) == WAIT_TIMEOUT) {
+        TerminateProcess(pi.hProcess, 1);
+        line("  the process hangs");
+    }
+}
+
 /* A is put over the edit control of a label, and the edit ends. */
 static void edit(const char *name, HWND e, BOOL enter)
 {
@@ -255,8 +404,14 @@ static void labels(void)
 void start(void)
 {
     WNDCLASSA c;
-    CreateDirectoryA("C:\\PRB", 0);
-    DeleteFileA(file);
+    const char *command = GetCommandLineA();
+    char last = command[lstrlenA(command) - 1];
+    BOOL child = last == '1' || last == '2';
+    SetErrorMode(SEM_NOGPFAULTERRORBOX);
+    if (!child) {
+        CreateDirectoryA("C:\\PRB", 0);
+        DeleteFileA(file);
+    }
     InitCommonControls();
     zero(&c, sizeof c);
     c.lpfnWndProc = own;
@@ -265,6 +420,10 @@ void start(void)
     RegisterClassA(&c);
     top = CreateWindowExA(0, "TipOwn", "", WS_POPUP | WS_VISIBLE, 20, 20, 320, 200, 0, 0,
         c.hInstance, 0);
+    if (child) {
+        put_back(last == '2');
+        ExitProcess(0);
+    }
 
     fresh("one tooltip");
     step("no tool");
@@ -339,6 +498,10 @@ void start(void)
 
     buddies();
     labels();
+    new_info();
+    taken_out();
+    in_a_process(" 1");
+    in_a_process(" 2");
 
     line("done");
     ExitProcess(0);

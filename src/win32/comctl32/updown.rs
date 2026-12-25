@@ -756,7 +756,14 @@ fn subclass(cpu: &mut Cpu, bud: u32, updown: u32) {
         b.updown = updown;
         return;
     }
-    buddies.insert(bud, Buddy { updown, proc });
+    // The program can put this procedure back after it has left the chain.
+    // It can't be its own next one, or it would call itself without end:
+    // DefWindowProc is, as on Windows 98 SE.
+    let proc = match proc {
+        proc if proc == ours => user32::address_of(cpu, "DefWindowProcA"),
+        proc => proc,
+    };
+    state(cpu).buddies.insert(bud, Buddy { updown, proc });
     if let Some(w) = user32::user(cpu).window_mut(bud) {
         w.proc = ours;
     }
@@ -785,6 +792,17 @@ fn unsubclass(cpu: &mut Cpu, bud: u32, updown: u32) {
     {
         w.proc = proc;
         state(cpu).buddies.remove(&bud);
+    }
+}
+
+/// The window `hwnd` is gone (`super::window_gone`). A control that went
+/// without WM_DESTROY no longer takes its buddy's keys.
+pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
+    let state = state(cpu);
+    state.updown.remove(&hwnd);
+    state.buddies.remove(&hwnd);
+    for b in state.buddies.values_mut().filter(|b| b.updown == hwnd) {
+        b.updown = 0;
     }
 }
 
@@ -1199,4 +1217,30 @@ pub fn create_up_down_control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let range = (args[9] & 0xFFFF) | (args[10] & 0xFFFF) << 16;
     s.then(T_CREATED, &[args[8], range, args[11] & 0xFFFF]);
     script::run(cpu, UPDOWN, s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::user32::window::Window;
+
+    /// A program can put COMCTL32's procedure back into a window that it
+    /// has left. A control with that window as its buddy doesn't take the
+    /// procedure as the one to call next: it called itself until the stack
+    /// was gone.
+    #[test]
+    fn the_buddys_procedure_is_never_its_own_next_one() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let user = user32::user(&mut cpu);
+        user.new_window(Window::default()).expect("the desktop");
+        let w = Window {
+            proc: super::super::address_of("UpDownBuddyProc"),
+            ..Window::default()
+        };
+        let bud = user.new_window(w).expect("a buddy");
+        subclass(&mut cpu, bud, 0x1234);
+        let next = user32::address_of(&cpu, "DefWindowProcA");
+        let buddy = state(&mut cpu).buddies.get(&bud).cloned();
+        assert_eq!(buddy.map(|b| (b.updown, b.proc)), Some((0x1234, next)));
+    }
 }

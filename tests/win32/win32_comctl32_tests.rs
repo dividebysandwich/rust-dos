@@ -6347,7 +6347,7 @@ fn the_programs_procedure_over_a_labels_edit_control_sees_its_end() {
         "SysTreeView32\0",
         TVS_EDITLABELS,
         [TVM_INSERTITEMA, TVM_EDITLABELA],
-        Res(3),
+        Res(2),
     );
     for (class, style, [insert, edit], item) in [list, tree] {
         let mut d = data();
@@ -6358,12 +6358,13 @@ fn the_programs_procedure_over_a_labels_edit_control_sees_its_end() {
         let mask = if insert == LVM_INSERTITEMA { 0 } else { 8 };
         put32(&mut d, FREE + mask, 1);
         put(&mut d, FREE + 0x80, b"item\0");
+        // A list view without the focus edits no label.
         let calls = [
-            call("InitCommonControls", &[]),
             parent(),
-            child(S_VIEW, style, 200, 90, 1, 1),
-            send(2, insert, I(0), At(FREE)),
-            send(2, edit, I(0), item),
+            child(S_VIEW, style, 200, 90, 0, 1),
+            send(1, insert, I(0), At(FREE)),
+            call("SetFocus", &[Res(1)]),
+            send(1, edit, I(0), item),
             call("SetWindowLongA", &[Res(4), I(GWL_WNDPROC), Over]),
             send(4, WM_KEYDOWN, I(VK_ESCAPE), I(1)),
         ];

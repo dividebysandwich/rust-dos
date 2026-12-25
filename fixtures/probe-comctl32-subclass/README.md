@@ -15,11 +15,14 @@ procedures a message reaches (A is the one put over the window's own, W),
 and then:
 
 - for tooltips, whether each has a current tool (TTM_GETCURRENTTOOL) after
-  the mouse moved onto the tool, or -1 for one that is gone;
+  the mouse moved onto the tool, or -1 for one that is gone, and in three
+  cases the flags that TTM_GETTOOLINFO gives;
 - for up-down controls, their positions after the buddy got the up key;
 - for a label, whether A gets WM_DESTROY (D) and WM_NCDESTROY (N).
 
-A stops passing messages on when it is nested 20 times.
+A stops passing messages on when it is nested 20 times. The cases in which
+the program puts COMCTL32's procedure back itself run in processes of their
+own, as they may not come back.
 
 ## What Windows 98 SE does
 
@@ -38,6 +41,15 @@ machine of `docs/guest-probes.md`.
 - A over the edit control of a label gets WM_DESTROY and WM_NCDESTROY.
 - TTM_GETCURRENTTOOL gives the tool that the mouse is on at once, before
   its tip shows.
+- TTM_SETTOOLINFO changes the flags that TTM_GETTOOLINFO gives, and nothing
+  in the chain. A tool that loses TTF_SUBCLASS goes on getting the mouse's
+  messages, also of a window whose tool was then deleted, which COMCTL32
+  doesn't leave. One that gets TTF_SUBCLASS gets none.
+- Once the program has put W back past A and COMCTL32, COMCTL32 doesn't
+  come into the chain again, not even for a new tooltip or up-down control.
+- COMCTL32's procedure that the program puts back after COMCTL32 left the
+  chain takes the messages, and W gets none. A new tool or buddy works, and
+  the process goes on to its end.
 
 ## What rust-dos does
 
