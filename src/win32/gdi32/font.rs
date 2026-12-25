@@ -6994,7 +6994,7 @@ mod tests {
         let lacks = |c: char, w: i32| match w {
             2 => "їÆøĪīŁō".contains(c),
             3 => "ØøĶ".contains(c),
-            4 => "юψƒĐØæ".contains(c),
+            4 => "юψĐØæ".contains(c),
             _ => false,
         };
         for charset in [

@@ -100,8 +100,8 @@ impl Set {
             // A blank row between the two where there is one to spare.
             Place::Above if first == 0 => return None,
             Place::Above => {
-                if m == BREVE && first < mark.len() {
-                    // Its open row alone would make the stems longer.
+                if m == BREVE && first < mark.len() && mark[0] << x == rows[first] {
+                    // Its open row alone would make the two stems longer.
                     mark.remove(0);
                 }
                 mark.truncate(first);
@@ -931,6 +931,7 @@ const SERIF: &[(char, i32, &str)] = &[
     ('ł', 8, ".#./.#./.#./.##/##./.#./.#./.#."),
     ('Đ', 8, "#####../.#...#./.#....#/####..#/.#....#/.#....#/.#...#./#####.."),
     ('đ', 8, "...#./..###/...#./.###./#..#./#..#./#..#./.####"),
+    ('ƒ', 8, "..##/.#../.#../###./.#../.#../.#../.#../.#../#..."),
     ('„', 1, "#.#/#.#"),
     ('‚', 1, "#/#"),
     ('‹', 4, ".#/#./.#"),
