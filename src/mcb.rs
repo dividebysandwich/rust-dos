@@ -170,7 +170,7 @@ pub fn name_program(bus: &mut Bus, psp: u16, path: &str) {
     let file = path.rsplit(['\\', '/', ':']).next().unwrap_or(path);
     let stem = file.split('.').next().unwrap_or(file).to_ascii_uppercase();
     let mut name = [0u8; 8];
-    for (to, from) in name.iter_mut().zip(stem.bytes()) {
+    for (to, from) in name.iter_mut().zip(crate::dosstr::to_bytes(&stem)) {
         *to = from;
     }
     bus.guest_write_bytes(header_addr(psp.wrapping_sub(1)) + 8, &name);

@@ -556,8 +556,9 @@ fn write_module_record(
 /// Windows 98 SE gives it (fixtures/probe-dos-command-line): its path in
 /// 8.3 names, however it was typed, and the PSP's command tail, after a
 /// blank if the tail doesn't start with one. The path is in quotes for a
-/// program of the GUI subsystem, and for a console one if it has a letter
-/// beyond ASCII (only a disk image has such an 8.3 name).
+/// program of the GUI subsystem, and for a console one if it has a
+/// character beyond ASCII. (Only a disk image has such an 8.3 name, and
+/// the program gets it in DOS's code page, where Windows gives ANSI.)
 ///
 /// One that a DOS program starts with EXEC, by the name `exec_name`, gets
 /// that name as it is, and a GUI program the full path of it, in the case

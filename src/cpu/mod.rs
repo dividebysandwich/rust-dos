@@ -2564,7 +2564,7 @@ impl Cpu {
         }
         block.push(0);
         block.extend_from_slice(&[0x01, 0x00]);
-        block.extend_from_slice(program_path.as_bytes());
+        block.extend(crate::dosstr::to_bytes(program_path));
         block.push(0);
         block
     }

@@ -145,6 +145,10 @@ impl SecondaryShell {
                     }
                     _ => {}
                 }
+                // The next switch can follow without a blank: /E:512/C.
+                let end = after.find([' ', '\t', '/']).unwrap_or(after.len());
+                rest = after[end..].trim_start();
+                continue;
             }
             rest = rest.split_once([' ', '\t']).map_or("", |(_, r)| r.trim_start());
         }
@@ -395,7 +399,9 @@ mod tests {
     fn switches_say_what_it_runs() {
         let shell = SecondaryShell::new(1, " /C GAME  -a \r");
         assert_eq!(shell.command.as_deref(), Some("GAME  -a "));
-        assert_eq!(SecondaryShell::new(1, " /E:512\r/C GAME").command, None);
+        assert_eq!(SecondaryShell::new(1, " /E:512 \r/C GAME").command, None);
+        let shell = SecondaryShell::new(1, " /E:512/C GAME");
+        assert_eq!((shell.once, shell.command.as_deref()), (true, Some("GAME")));
         let shell = SecondaryShell::new(1, " /C DIR /W");
         assert_eq!((shell.once, shell.command.as_deref()), (true, Some("DIR /W")));
         let shell = SecondaryShell::new(1, "C:\\ /E:1024 /k game");

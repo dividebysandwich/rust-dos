@@ -39,7 +39,8 @@ empty `%1 %2 %3`), and `/x`, `=a`, `,a`, `;a` or a tab right after the
 name. A redirection is taken out of the line and the blanks around it
 stay. CALL, IF, FOR, LH, a pipe and `COMMAND.COM /C` change nothing.
 COMMAND.COM's own command tail ends at a CR: in the command after /C, and
-before a /C, which it then doesn't see. An LF doesn't end it.
+before a /C, which it then doesn't see. An LF doesn't end it. A switch
+can follow another without a blank (`/E:512/C`).
 
 **A Win32 program's command line** is a name and that command tail, with
 a blank before it if it doesn't start with one:
@@ -51,8 +52,11 @@ a blank before it if it doesn't start with one:
   and from the current directory's long name, as the disk has it.
 - A GUI program gets it in quotes, and a console program without them,
   also for `A&B.EXE` and `T(1).EXE`. A console program gets them too if
-  the name, or a folder in it, has a letter beyond ASCII (`CAFÉ.EXE`,
-  `ÉT\CHILD.EXE`), from COMMAND.COM and from EXEC.
+  the name before its arguments has a character beyond ASCII (`CAFÉ.EXE`,
+  `ÉT\CHILD.EXE`, `5°.EXE`). For EXEC that is the name it was given:
+  `child.exe`, started from the folder `ÉT`, gets none.
+
+A line longer than a command tail reaches a Win32 program whole.
 
 **The path** after the environment of a DOS program that COMMAND.COM
 starts is the one in 8.3 names.
@@ -80,11 +84,15 @@ the path in 8.3 names, from COMMAND.COM and from EXEC.
   full one. Windows 98 SE has the name that EXEC was given there.
 - A program gets 126 characters of a longer line and a count of 126.
   Windows 98 SE gives the same characters, and counts the CR after them.
+  A Win32 program gets those 126 too, and not the whole line (#LONG).
 - In a host folder, the 8.3 names are ASCII only (`CAF~1.EXE`), so the
-  lines with `CAFÉ.EXE` and the folder `ÉT` start nothing there.
+  lines with characters beyond ASCII start nothing there. On a disk image
+  the 8.3 names start the programs. These get the characters as DOS has
+  them, in the OEM code page, where Windows gives the ANSI ones (#ANSI).
 - A COMMAND.COM without a command doesn't read its lines from a file that
-  its input was redirected to, so `lines.bat` leaves out the line with
-  `BYE.TXT`.
+  its input was redirected to (#STDIN), and waits for a key. `lines.bat`
+  leaves out the lines where a build could stop at that: those with
+  `/E:512/C` and with a CR before the /C.
 
 The probe says nothing of names with characters outside the system's code
 page: its COPY made no file by the name with Greek letters. What rust-dos
