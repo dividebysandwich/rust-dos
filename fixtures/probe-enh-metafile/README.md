@@ -180,7 +180,9 @@ committed with LF.
   min((i * s + a) div d, s - 1) of s, where a is 0 at the same size;
   s - 1 for one pixel more and 0 for one less, when the source and the
   target are both DIBs or both bitmaps and the stretch is within one
-  pixel of the source's size the other way too; s / 2, less 1 across, when
+  pixel of the source's size the other way too (but not with
+  `StretchDIBits` between some DIBs of 8, 16 and 32 bits,
+  `fixtures/probe-stretch-sections`); s / 2, less 1 across, when
   stretching; and s - d / 2, less 1 down the page, when shrinking. In
   `BLACKONWHITE` a shrink ANDs the source pixels each target pixel
   leaves out with the one it shows, but for some from DIBs and DIB

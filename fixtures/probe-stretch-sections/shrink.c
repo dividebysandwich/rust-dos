@@ -100,7 +100,7 @@ static void encode(int k, BYTE all, BYTE odd) {
     *p++ = 1;
 }
 
-/* A shrink of the second part: sizes, which sides run back across and
+/* A stretch of the second part: sizes, which sides run back across and
    down, and the mode. */
 typedef struct {
     int sw, sh, dw, dh;
@@ -111,8 +111,8 @@ typedef struct {
 /* As `one`, for the case c: the source pixels count across, then down. In
    WHITEONBLACK one white pixel in a black source. */
 static void more(HDC to, HDC from, const CASE *c, void *dib, BOOL rle) {
-    COLORREF blank[4], got;
-    char shown[4][12];
+    COLORREF blank[5], got;
+    char shown[5][12];
     BOOL light = c->mode == WHITEONBLACK;
     int k, i, n = c->dw * c->dh;
     for (i = 0; i < n; i++) shown[i][0] = 0;
@@ -152,7 +152,7 @@ static void part2(HDC dc) {
         {2, 4, 1, 2, 0, 0, 1, 0, BLACKONWHITE}, {2, 4, 1, 2, 0, 0, 1, 1, BLACKONWHITE},
         {5, 1, 3, 1, 0, 0, 0, 0, COLORONCOLOR}, {5, 1, 3, 1, 0, 0, 0, 0, BLACKONWHITE},
         {5, 1, 4, 1, 0, 0, 0, 0, COLORONCOLOR}, {5, 1, 4, 1, 0, 0, 0, 0, BLACKONWHITE},
-        {4, 1, 2, 2, 0, 0, 0, 0, BLACKONWHITE}};
+        {4, 1, 2, 2, 0, 0, 0, 0, BLACKONWHITE}, {4, 1, 5, 1, 0, 0, 0, 0, COLORONCOLOR}};
     int s, t, c, i;
     for (t = 0; t < sizeof targets / sizeof targets[0]; t++)
         for (s = 0; s < sizeof sources / sizeof sources[0]; s++) {
@@ -200,7 +200,7 @@ void start(void) {
     put("COLORONCOLOR | BLACKONWHITE SRCCOPY, SRCAND, NOTSRCCOPY, SRCCOPY with the target running back");
     put("more: 4x2 to 2x1 BLACKONWHITE, WHITEONBLACK, BLACKONWHITE both back, source back, 2x4 to 1x2 target up, "
         "both up, 5x1 to 3x1 COLORONCOLOR, BLACKONWHITE, 5x1 to 4x1 COLORONCOLOR, BLACKONWHITE, "
-        "4x1 to 2x2 BLACKONWHITE");
+        "4x1 to 2x2 BLACKONWHITE, 4x1 to 5x1 COLORONCOLOR");
     for (d = 0; d < 4; d++) {
         ZeroMemory(&mode, sizeof mode);
         mode.dmSize = sizeof mode;

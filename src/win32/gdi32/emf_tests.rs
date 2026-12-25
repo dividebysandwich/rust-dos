@@ -1693,19 +1693,59 @@ fn a_shrink_mirrored_or_not_through_srccopy_merges_between_bitmaps() {
     assert_eq!(got, [1 << 5, 1 << 7], "BLACKONWHITE");
 }
 
+/// A stretch of the probe's (`shrink_from`): the source's size and the
+/// target's, whether both run right to left, the stretch mode and the
+/// raster operation.
+#[derive(Clone, Copy)]
+struct Shrink {
+    from: (u32, u32),
+    to: (u32, u32),
+    back: bool,
+    mode: u32,
+    rop: u32,
+}
+
 /// A BLACKONWHITE shrink from a DIB or a DIB section merges the pixels it
 /// leaves out where Windows 98 SE does, mostly where their format changes
 /// (`draw::shrinks_unmerged`): every SRCCOPY and SRCAND column of the
-/// probe on the Trio64's desktops and the ViRGE's 24-bit one, and those
-/// with both sides mirrored. 3-D Ultra Pinball shrinks its table from an
+/// probe on the Trio64's desktops and the ViRGE's 24-bit one, and of its
+/// "more" lines, RLE8 DIBs among them, the shrink not mirrored, with both
+/// sides mirrored, and one pixel less and more in COLORONCOLOR, which
+/// shows whether it leaves out or repeats the last. 3-D Ultra Pinball shrinks its table from an
 /// 8-bit section, and merged indices were streaks of other colors.
 #[test]
 fn a_shrink_from_a_section_merges_where_the_format_changes() {
     let trio =
         include_str!("../../../fixtures/probe-stretch-sections/results-trio64-win98se-86box.txt");
     let virge = include_str!("../../../fixtures/probe-stretch-sections/results-win98se-86box.txt");
+    let plain = Shrink {
+        from: (4, 2),
+        to: (2, 1),
+        back: false,
+        mode: 1,
+        rop: SRCCOPY,
+    };
+    let and = Shrink {
+        rop: 0x0088_00C6,
+        ..plain
+    };
+    let back = Shrink {
+        back: true,
+        ..plain
+    };
+    let by_one = Shrink {
+        from: (5, 1),
+        to: (4, 1),
+        mode: 3,
+        ..plain
+    };
+    let longer = Shrink {
+        from: (4, 1),
+        to: (5, 1),
+        ..by_one
+    };
     let mut m = Machine::new("stretch-sections-merge");
-    let (mut lines, mut both) = (0, 0);
+    let (mut first, mut more) = (0, 0);
     for (bits, log) in [(8, trio), (16, trio), (32, trio), (24, virge)] {
         if bits == 24 {
             // The ViRGE's True Color is 24 bits.
@@ -1721,50 +1761,47 @@ fn a_shrink_from_a_section_merges_where_the_format_changes() {
                 break;
             }
             let (case, shown) = line.split_once(": ").unwrap();
-            let more = case.strip_prefix("more ");
-            if more.is_some_and(|c| c.contains("other") || c.contains("RLE8")) {
-                continue;
-            }
-            let case = more.unwrap_or(case);
+            // The columns after the first part's COLORONCOLOR, or of a
+            // "more" line, and the shrinks they are of.
+            let (case, shown, columns, count) = match case.strip_prefix("more ") {
+                // PatBlt fills its section with other indices than on
+                // Windows (#5337).
+                Some(case) if case.contains("8 other") => continue,
+                Some(case) => {
+                    let columns = vec![(0, plain), (2, back), (8, by_one), (11, longer)];
+                    (case, shown, columns, &mut more)
+                }
+                None => {
+                    let shown = shown.split_once(" | ").unwrap().1;
+                    (case, shown, vec![(0, plain), (1, and)], &mut first)
+                }
+            };
+            let shown: Vec<&str> = shown.split(", ").collect();
             let given = case.starts_with("StretchDIBits ");
             let (from, to) = case
                 .trim_start_matches("StretchDIBits ")
                 .split_once(" to ")
                 .unwrap();
-            if more.is_some() {
-                let want = shown.split(", ").nth(2).unwrap();
-                let got = shrink_from(&mut m, from, to, given, true, SRCCOPY);
-                assert_eq!(got, want, "{bits} bits, {case}, both mirrored");
-                both += 1;
-                continue;
-            }
-            let columns = shown.split_once(" | ").unwrap().1;
-            for (want, rop) in columns.split(", ").zip([SRCCOPY, 0x0088_00C6]) {
-                let got = shrink_from(&mut m, from, to, given, false, rop);
-                assert_eq!(got, want, "{bits} bits, {case}, rop {rop:X}");
-                lines += 1;
+            for (column, how) in columns {
+                let got = shrink_from(&mut m, from, to, given, how);
+                assert_eq!(got, shown[column], "{bits} bits, {case}, column {column}");
+                *count += 1;
             }
         }
     }
-    assert_eq!((lines, both), (840, 236));
+    assert_eq!((first, more), (840, 1040));
 }
 
-/// 4 by 2 pixels of the probe's kind `from` shrunk to 2 by 1 of the kind
-/// `to`: which source pixels each target pixel has, as the probe writes
-/// it. `given`: with StretchDIBits. `back`: both run right to left.
-fn shrink_from(
-    m: &mut Machine,
-    from: &str,
-    to: &str,
-    given: bool,
-    back: bool,
-    rop: u32,
-) -> String {
-    let across = |size: u32| match back {
+/// The shrink `how` from the probe's kind `from` to the kind `to`: which
+/// source pixels, counted across, then down, each target pixel has, as the
+/// probe writes it. `given`: with StretchDIBits.
+fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, how: Shrink) -> String {
+    let ((sw, sh), (dw, dh)) = (how.from, how.to);
+    let across = |size: u32| match how.back {
         true => (size - 1, size.wrapping_neg()),
         false => (0, size),
     };
-    let ((tx, tw), (sx, sw)) = (across(2), across(4));
+    let ((tx, tw), (sx, fw)) = (across(dw), across(sw));
     let screen = display_dc(m);
     let make = |m: &mut Machine, kind: &str| {
         if kind == "window" {
@@ -1791,32 +1828,45 @@ fn shrink_from(
         (dc, bitmap, pixels)
     };
     let (to_dc, to_bitmap, _) = make(m, to);
-    let (from_dc, from_bitmap, pixels) = make(m, from);
+    let rle = from == "RLE8";
+    let (from_dc, from_bitmap, pixels) = make(m, if rle { "8" } else { from });
+    // The codes go past the header and its color table, whose biCompression
+    // (BI_RLE8) and biSizeImage they change.
+    let codes = m.at + 0x900;
+    if rle {
+        m.words(0x410, &[1, rle_but_one(None).len() as u32]);
+    }
+    let bits = if rle { codes } else { pixels };
     let (white, black) = (0x00FF_0062, 0x42);
-    let mut shown = [String::new(), String::new()];
+    let mut shown = vec![String::new(); (dw * dh) as usize];
     // What all white pixels give, which is a gray from 5:5:5 bits.
-    let mut blank = [0; 2];
-    for k in [8, 0, 1, 2, 3, 4, 5, 6, 7] {
+    let mut blank = vec![0; shown.len()];
+    for k in std::iter::once(None).chain((0..sw * sh).map(Some)) {
+        let dark = k.map(|k| (k % sw, k / sw));
         m.call("PatBlt", &[from_dc, 0, 0, 8, 8, white]);
-        if k < 8 {
-            m.call("PatBlt", &[from_dc, k % 4, k / 4, 1, 1, black]);
+        if let Some((x, y)) = dark {
+            m.call("PatBlt", &[from_dc, x, y, 1, 1, black]);
+        }
+        if rle {
+            m.cpu.bus.guest_write_bytes(codes, &rle_but_one(dark));
         }
         m.call("PatBlt", &[to_dc, 0, 0, 8, 8, white]);
-        m.call("SetStretchBltMode", &[to_dc, 1]);
+        m.call("SetStretchBltMode", &[to_dc, how.mode]);
         if given {
             let info = m.at + 0x400;
-            let args = [to_dc, tx, 0, tw, 1, sx, 6, sw, 2, pixels, info, 0, rop];
+            let up = 8 - sh;
+            let args = [to_dc, tx, 0, tw, dh, sx, up, fw, sh, bits, info, 0, how.rop];
             m.call("StretchDIBits", &args);
         } else {
-            let args = [to_dc, tx, 0, tw, 1, from_dc, sx, 0, sw, 2, rop];
+            let args = [to_dc, tx, 0, tw, dh, from_dc, sx, 0, fw, sh, how.rop];
             m.call("StretchBlt", &args);
         }
-        for (x, shown) in shown.iter_mut().enumerate() {
-            let color = m.call("GetPixel", &[to_dc, x as u32, 0]);
-            if k == 8 {
-                blank[x] = color;
-            } else if color != blank[x] {
-                *shown += &k.to_string();
+        for (i, (shown, blank)) in (0u32..).zip(shown.iter_mut().zip(&mut blank)) {
+            let color = m.call("GetPixel", &[to_dc, i % dw, i / dw]);
+            match k {
+                None => *blank = color,
+                Some(k) if color != *blank => *shown += &k.to_string(),
+                Some(_) => {}
             }
         }
     }
@@ -1828,6 +1878,21 @@ fn shrink_from(
     }
     m.call("DeleteDC", &[screen]);
     shown.join(" ")
+}
+
+/// The codes of the probe's RLE8 DIB: 8 by 8 pixels of index 255, each a
+/// run of its own, but for the pixel `dark`, across and down from the top,
+/// of index 0.
+fn rle_but_one(dark: Option<(u32, u32)>) -> Vec<u8> {
+    let mut codes: Vec<u8> = Vec::new();
+    for y in (0..8).rev() {
+        for x in 0..8 {
+            codes.extend([1, if dark == Some((x, y)) { 0 } else { 255 }]);
+        }
+        codes.extend([0, 0]);
+    }
+    codes.extend([0, 1]);
+    codes
 }
 
 /// Mirrored one way, a stretch by one pixel picks as other sizes do, not

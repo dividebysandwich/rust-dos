@@ -2447,6 +2447,13 @@ struct Picking {
     /// section to section COLORONCOLOR 4x2 to 2x1: 5 7", "2x2 to 4x1: 2
     /// 2 3 3", "2x4 to 3x2: 2 2 3 6 6 7", against "4x2 to 4x1: 0 1 2 3"
     /// and "2x2 to 3x1: 0 1 1", in results-printer-win98se-86box.txt).
+    /// A DIB given to StretchDIBits picks into a section as into a window
+    /// where its shrinks go unmerged (`shrinks_unmerged`), without the
+    /// exception ("more StretchDIBits 8 to 8" shows 0 2 3 4 for 5x1 to
+    /// 4x1 and 0 1 1 2 3 for 4x1 to 5x1, "more StretchDIBits 16 555 to 8"
+    /// and "more 8 to 8" 0 1 2 3 and 0 1 2 3 3, in
+    /// fixtures/probe-stretch-sections), and an RLE DIB has it into every
+    /// target probed there, and so into any.
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
     /// some from a DIB or a DIB section (`shrinks_unmerged` has which),
@@ -2698,15 +2705,28 @@ fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
 /// 16-bit section, but not from another section ("StretchDIBits 8 to 16
 /// 555" against "8 to 16 555"). The driver's own go into a section with
 /// pixels merged, its format or not ("bitmap to 8"). With both sides
-/// `mirrored`, only DIBs into a section of their own format go unmerged
-/// ("both back" of "more 8 to window" against "more 8 to 8").
+/// `mirrored`, DIBs go unmerged only into a section of their own format
+/// ("both back" of "more 8 to window" against "more 8 to 8"); the driver's
+/// own go as they do not mirrored ("more bitmap to window").
+/// An RLE DIB goes as pixels of the target's own kind, mirrored or not:
+/// unmerged into every section probed and, but on the 24-bit desktop, into
+/// the driver's ("more StretchDIBits RLE8 to 32", "RLE8 to window"). RLE4,
+/// monochrome bitmaps and sections of 1, 4 and 24 bits weren't probed.
 fn shrinks_unmerged(
-    src: (&Surface, bool),
+    src: (&Source, bool),
     dst: (&Surface, bool),
     mirrored: bool,
     depth: u32,
 ) -> bool {
-    let ((src, from_driver), (dst, to_driver)) = (src, dst);
+    let ((source, from_driver), (dst, to_driver)) = (src, dst);
+    if source.drawn.is_some() {
+        return if to_driver {
+            depth != 24
+        } else {
+            dst.is_dib_section() && matches!(dst.bpp, 8 | 16 | 32)
+        };
+    }
+    let src = &source.surface;
     let given = src.target == Target::Memory;
     let same = src.bpp == dst.bpp && (src.bpp == 8 || src.masks == dst.masks);
     let same = same && matches!(src.bpp, 8 | 16 | 32);
@@ -3474,20 +3494,22 @@ pub fn blit_with(
         let pair = |a: &Surface, b: &Surface| {
             gdi_mono(a) && matches!(b.target, Target::Bitmap(_)) && drivers(cpu, b, depth)
         };
+        // Whether a shrink merges, in the modes that merge.
+        let merges = !shrinks_unmerged(
+            (src, !from),
+            (&c.surface, !to),
+            x1 < x0 && sx1 < sx0 || y1 < y0 && sy1 < sy0,
+            depth,
+        ) || rop3 != 0xCC && !(src.surface.bpp == 8 && c.surface.bpp == 8)
+            || (x1 < x0) != (sx1 < sx0)
+            || (y1 < y0) != (sy1 < sy0);
+        let given = src.surface.target == Target::Memory;
+        let alike = (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface));
         let picking = Picking {
-            ends: (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface))
+            ends: (src.drawn.is_some() || alike && (merges || !given))
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
-            merge: combine
-                && (!shrinks_unmerged(
-                    (&src.surface, !from),
-                    (&c.surface, !to),
-                    x1 < x0 && sx1 < sx0 || y1 < y0 && sy1 < sy0,
-                    depth,
-                )
-                    || rop3 != 0xCC && !(src.surface.bpp == 8 && c.surface.bpp == 8)
-                    || (x1 < x0) != (sx1 < sx0)
-                    || (y1 < y0) != (sy1 < sy0)),
+            merge: combine && merges,
             // Mirrored one way on either axis, monochrome bitmaps pick
             // as others on both ("mono two COLORONCOLOR 9x5 to 7x3 target
             // back across" in results-depth-win98se-86box.txt: rows 1, 2
