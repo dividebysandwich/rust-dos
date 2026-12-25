@@ -134,6 +134,7 @@ pub fn entries(package: &Path) -> Option<(String, Vec<Entry>)> {
             .collect();
         return Some((dir.name.to_string_lossy().into_owned(), entries));
     }
+    let _opening = crate::beside::Opening::as_around();
     let stack = crate::archive::open(package).ok()?;
     let mut folder = None;
     let mut entries: Vec<Entry> = Vec::new();

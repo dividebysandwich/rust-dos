@@ -206,7 +206,7 @@ fn spif_updateinifile_keeps_the_setting_for_the_next_start() {
     let (code, typematic) = run(&dir, program(&calls));
     assert_eq!(code, settings(0, 10));
     assert_eq!(typematic, 0x15);
-    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(dir.join("REGISTRY.REG")).unwrap());
     let key = "[HKEY_USERS\\.Default\\Control Panel\\Keyboard]\r\n\"KeyboardDelay\"=\"0\"\r\n";
     assert!(saved.contains(key), "{}", saved);
     assert!(!saved.contains("KeyboardSpeed"), "{}", saved);

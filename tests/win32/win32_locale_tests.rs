@@ -37,7 +37,16 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetLastError",
         ],
     ),
-    ("USER32.DLL", &["CharUpperBuffA"]),
+    (
+        "USER32.DLL",
+        &[
+            "CharUpperBuffA",
+            "CreateWindowExA",
+            "GetSystemMetrics",
+            "WINNLSEnableIME",
+            "WINNLSGetEnableStatus",
+        ],
+    ),
     (
         "GDI32.DLL",
         &[
@@ -709,8 +718,10 @@ fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
 
 /// Under an East Asian locale (ja-JP), an `ANSI_CHARSET` font (`Arial`, as
 /// created with `lfCharSet = 0` by InstallShield 3) decodes Shift-JIS bytes
-/// and UTF-16 CJK via the system DBCS code page (matching `SHIFTJIS_CHARSET`
-/// output) while `GetTextCharset` keeps `ANSI_CHARSET` (0). Under `en-US`
+/// and UTF-16 CJK via the system DBCS code page while `GetTextCharset`
+/// keeps `ANSI_CHARSET` (0), which `DEFAULT_CHARSET` gives as well.
+/// `SHIFTJIS_CHARSET` gives MS P Gothic
+/// (`fixtures/probe-japanese-faces`). Under `en-US`
 /// or with `RUSSIAN_CHARSET`, single-byte glyphs are used instead (#4370;
 /// exact East Asian Windows 98 SE Font Association details are unprobed,
 /// #4374).
@@ -791,6 +802,8 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
         render("fontassoc_ansi_ja", Win32Locale::JaJp, 0, false);
     let (cs_sjis_ja, cx_sjis_ja, px_sjis_ja) =
         render("fontassoc_sjis_ja", Win32Locale::JaJp, 128, false);
+    let (cs_default_ja, cx_default_ja, px_default_ja) =
+        render("fontassoc_default_ja", Win32Locale::JaJp, 1, false);
     let (cs_ru_ja, _, px_ru_ja) = render("fontassoc_ru_ja", Win32Locale::JaJp, 204, false);
     let (cs_ansi_us, _, px_ansi_us) = render("fontassoc_ansi_us", Win32Locale::EnUs, 0, false);
     let (_, _, px_ansi_ja_w) = render("fontassoc_ansi_ja_w", Win32Locale::JaJp, 0, true);
@@ -798,15 +811,19 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
 
     assert_eq!(cs_ansi_ja, 0);
     assert_eq!(cs_sjis_ja, 128);
+    assert_eq!(cs_default_ja, 0);
     assert_eq!(cs_ru_ja, 204);
     assert_eq!(cs_ansi_us, 0);
     assert!(px_sjis_ja.iter().any(|&b| b != 0));
-    assert_eq!(cx_ansi_ja, cx_sjis_ja);
-    assert_eq!(px_ansi_ja, px_sjis_ja);
-    assert_eq!(px_ansi_ja_w, px_sjis_ja);
-    assert_ne!(px_ansi_us, px_sjis_ja);
-    assert_ne!(px_ansi_us_w, px_sjis_ja);
-    assert_ne!(px_ru_ja, px_sjis_ja);
+    // U+306E is an em wide in MS P Gothic too.
+    assert!(cx_sjis_ja > 0 && cx_sjis_ja <= cx_ansi_ja);
+    assert!(px_ansi_ja.iter().any(|&b| b != 0));
+    assert_eq!(cx_ansi_ja, cx_default_ja);
+    assert_eq!(px_ansi_ja, px_default_ja);
+    assert_eq!(px_ansi_ja_w, px_ansi_ja);
+    assert_ne!(px_ansi_us, px_ansi_ja);
+    assert_ne!(px_ansi_us_w, px_ansi_ja);
+    assert_ne!(px_ru_ja, px_ansi_ja);
 }
 
 /// EnumCalendarInfoA: enumerates calendar info strings (months, abbreviated
@@ -1193,4 +1210,56 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
     assert_eq!(&us[34..37], &[1, 0, 0]);
     assert_ne!(us[37], 0);
     assert_eq!(&us[38..42], &[0, 0, 0, 0]);
+}
+
+/// WINNLSEnableIME and WINNLSGetEnableStatus under `locale`: the statuses
+/// and what the calls gave, before and after the thread has a window, and
+/// the last error at the end. Brandish 4 turns the input method off with
+/// them.
+fn input_method(test: &str, locale: Win32Locale) -> Vec<u32> {
+    use Arg::*;
+    let mut data = vec![0u8; DATA_SIZE];
+    put(&mut data, 0x600, b"STATIC\0");
+    let window = [
+        I(0),
+        At(0x600),
+        At(0x600),
+        I(0x10CF_0000), // WS_OVERLAPPEDWINDOW | WS_VISIBLE
+        I(0),
+        I(0),
+        I(100),
+        I(100),
+        I(0),
+        I(0),
+        I(0),
+        I(0),
+    ];
+    let calls = [
+        call("SetLastError", &[I(77)]),
+        call("WINNLSGetEnableStatus", &[I(0)]),
+        call("WINNLSEnableIME", &[I(0), I(1)]),
+        call("CreateWindowExA", &window),
+        call("SetLastError", &[I(77)]),
+        call("WINNLSGetEnableStatus", &[Res(3)]),
+        call("WINNLSEnableIME", &[Res(3), I(0)]),
+        call("WINNLSGetEnableStatus", &[I(0)]),
+        call("WINNLSEnableIME", &[I(0), I(0)]),
+        call("WINNLSEnableIME", &[I(0), I(5)]),
+        call("WINNLSGetEnableStatus", &[I(0)]),
+        call("GetLastError", &[]),
+        call("GetSystemMetrics", &[I(42)]), // SM_DBCSENABLED
+    ];
+    let (cpu, at) = run(test, locale, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    [&r[1..3], &r[5..]].concat()
+}
+
+/// The results are the ones fixtures/probe-winnls shows on the Japanese
+/// and the English Windows 98 SE.
+#[test]
+fn the_input_methods_flag_is_a_double_byte_windows_own() {
+    let japanese = input_method("ime_ja", Win32Locale::JaJp);
+    assert_eq!(japanese, [0, 0, 1, 1, 0, 0, 0, 1, 77, 1]);
+    let english = input_method("ime_en", Win32Locale::EnUs);
+    assert_eq!(english, [0, 0, 0, 0, 0, 0, 0, 0, 120, 0]);
 }

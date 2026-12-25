@@ -4,6 +4,9 @@
 //! mono becomes stereo by copying each sample to both channels, stereo
 //! becomes mono as the sum of its two channels, clipped, and a rate
 //! changes by dropping or repeating whole frames, with no filter.
+//!
+//! Wine's pcmconverter.c is under the LGPL 2.1 or later: Copyright 2000
+//! Eric Pouech, Copyright 2004 Robert Reif.
 
 /// A PCM format the converter takes: mono or stereo, 8 or 16 bits a
 /// sample, at any rate but 0.

@@ -37,7 +37,7 @@
 //! added filters to it. A graph without an audio renderer has no volume:
 //! IBasicAudio returns E_NOTIMPL.
 
-use super::filter;
+use super::filter::{self, VFW_E_CANNOT_CONNECT};
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
     S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
@@ -2580,13 +2580,18 @@ pub fn get_balance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // The DLL's own functions.
 
-/// The texts AMGetErrorText gives, for the errors the graph returns.
+/// The texts AMGetErrorText gives, for the errors the graph and a
+/// multimedia stream's OpenFile return.
 const ERROR_TEXTS: &[(u32, &str)] = &[
     (
         VFW_E_UNKNOWN_FILE_TYPE,
         "The media type of this file is not recognized.",
     ),
     (VFW_E_NOT_FOUND, "An object or name was not found."),
+    (
+        VFW_E_CANNOT_CONNECT,
+        "There are no filters that can play this data.",
+    ),
     (
         VFW_E_NOT_STOPPED,
         "The operation could not be performed because the filter is not stopped.",
@@ -2755,6 +2760,8 @@ mod tests {
     fn every_error_the_graph_returns_has_a_text() {
         for hr in [
             VFW_E_UNKNOWN_FILE_TYPE,
+            VFW_E_NOT_FOUND,
+            VFW_E_CANNOT_CONNECT,
             VFW_E_NOT_STOPPED,
             VFW_E_WRONG_STATE,
             VFW_E_IN_FULLSCREEN_MODE,

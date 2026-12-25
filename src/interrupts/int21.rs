@@ -153,6 +153,13 @@ pub(crate) fn write_handle(cpu: &mut Cpu, handle: u16, data: &[u8]) -> Result<u1
     write_open_file(cpu, handle, sft, data)
 }
 
+/// Whether what goes to `handle` shows on the machine's screen: its file
+/// is CON, and no redirection of the shell's takes the output.
+pub(crate) fn on_screen(cpu: &mut Cpu, handle: u16) -> bool {
+    let device = file_of(cpu, handle).and_then(|sft| cpu.bus.disk.handle_device(sft));
+    device == Some(CharDevice::Con) && cpu.stdout_capture.is_none()
+}
+
 /// Read up to `count` bytes of the open file `sft` (AH=3Fh on a file),
 /// charging the drive for them. Kernel32's ReadFile and the C runtime's
 /// reads go so to the files they opened, so that `cycles=auto` sees a
@@ -171,10 +178,10 @@ pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Ve
 /// Patch `bytes`, just read from the open file `sft`, as the game fix of
 /// `game_fixes::Kind::FileAtRead` for the file does, if there is one and it
 /// is on. The first read of a file that could have one, by its name and
-/// size, reads the whole file to check it, and `Bus::read_fixes` keeps the
-/// answer. A read whose bytes show that a file found to be the game's was
-/// written since checks the file again. A whole file that can't be read is
-/// tried again at the next read.
+/// size, also reads the bytes that the fix compares, and `Bus::read_fixes`
+/// keeps the answer. A read whose bytes show that a file found to be the
+/// game's was written since checks the file again. A file whose bytes
+/// can't be read is tried again at the next read.
 fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     if !bus.game_fixes {
         return;
@@ -197,10 +204,15 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
             fix
         }
         _ => {
-            let Some(file) = whole_file(bus, sft, size) else {
+            let mut failed = false;
+            let fix = crate::game_fixes::read_fix(&path, size as usize, |at, buf| {
+                let read = read_at(bus, sft, at, buf);
+                failed |= !read;
+                read
+            });
+            if failed {
                 return;
-            };
-            let fix = crate::game_fixes::read_fix(&path, &file);
+            }
             bus.read_fixes.insert((key, size), fix);
             if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
                 bus.log_string(&format!(
@@ -221,16 +233,24 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
-/// The `size` bytes of the open file `sft`, read without moving its
-/// position or charging the drive, or None if they can't be read.
-fn whole_file(bus: &mut crate::bus::Bus, sft: u16, size: u32) -> Option<Vec<u8>> {
-    let position = bus.disk.seek_file(sft, 0, 1).ok()?;
+/// Fill `buf` from `at` in the open file `sft`, without moving its position
+/// or charging the drive, and say whether that worked.
+fn read_at(bus: &mut crate::bus::Bus, sft: u16, at: usize, buf: &mut [u8]) -> bool {
+    let Ok(position) = bus.disk.seek_file(sft, 0, 1) else {
+        return false;
+    };
     let read = bus
         .disk
-        .seek_file(sft, 0, 0)
-        .and_then(|_| bus.disk.read_file(sft, size as usize));
+        .seek_file(sft, at as i64, 0)
+        .and_then(|_| bus.disk.read_file(sft, buf.len()));
     let _ = bus.disk.seek_file(sft, position as i64, 0);
-    read.ok().filter(|file| file.len() == size as usize)
+    match read {
+        Ok(bytes) if bytes.len() == buf.len() => {
+            buf.copy_from_slice(&bytes);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Read up to `count` bytes of the open file `sft` from `offset`, charging
@@ -1241,6 +1261,10 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cmd_tail.push(cpu.bus.guest_read_8(cmd_phys + 1 + i as u32));
                 }
 
+                // DOS copies all of the 128 bytes that a tail can have.
+                let mut tail = [0u8; 0x80];
+                cpu.bus.guest_read_bytes(cmd_phys, &mut tail);
+
                 // The two FCBs of the parameter block (at +06h and +0Ah).
                 let mut fcbs = [[0u8; 16]; 2];
                 for (i, fcb) in fcbs.iter_mut().enumerate() {
@@ -1277,7 +1301,6 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     .next()
                     .is_some_and(|name| name.eq_ignore_ascii_case("COMMAND.COM"));
                 let target_filename = if is_command_com { "Z:\\COMMAND.COM".to_string() } else { filename.clone() };
-                let target_cmd_tail_bytes = cmd_tail.clone();
 
                 // DOS 3.0+ puts a word count of 1 and the program's fully
                 // qualified path after the environment. Programs find their
@@ -1390,11 +1413,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         }
                     }
 
-                    // Write Command Tail to PSP+0x80
-                    let tail_len = target_cmd_tail_bytes.len() as u32;
-                    cpu.bus.guest_write_8(psp_phys + 0x80, tail_len as u8);
-                    cpu.bus.guest_write_bytes(psp_phys + 0x81, &target_cmd_tail_bytes);
-                    cpu.bus.guest_write_8(psp_phys + 0x81 + tail_len, 0x0D);
+                    // The command tail, as the parent has it: DOS puts no CR
+                    // behind it (fixtures/probe-dos-load-memory).
+                    cpu.bus.guest_write_bytes(psp_phys + 0x80, &tail);
 
                     if mode == 0x01 {
                         // Hand the child's entry point and stack, with the
@@ -1718,6 +1739,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 dos_data::write_cds(&mut cpu.bus, drive);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
             } else {
+                crate::ultrasnd::looked_for(cpu, &path);
                 cpu.set_cpu_flag(CpuFlags::CF, true);
                 cpu.set_ax(0x03); // Path not found
             }
@@ -1778,6 +1800,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         _ => Asked::Write,
                     };
                     file_trouble::failed(cpu, asked, &filename, code as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
             }
@@ -1951,6 +1974,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     Err(code) => {
                         // DOS/4GW looks for a DLL along the PATH so.
                         crate::voodoo::overlay::looked_for(cpu, &filename);
+                        crate::ultrasnd::looked_for(cpu, &filename);
                         cpu.set_ax(code as u16);
                         cpu.set_cpu_flag(CpuFlags::CF, true);
                     }
@@ -2443,6 +2467,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                             "[DOS] FindFirst/Next Failed: Pattern='{search_pattern}' Index={index} Error={code:02X}"
                         )
                     });
+                    if ah == 0x4E {
+                        crate::ultrasnd::looked_for(cpu, &search_pattern);
+                    }
                     cpu.set_reg16(Register::AX, code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
@@ -2940,6 +2967,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         _ => Asked::Write,
                     };
                     file_trouble::failed(cpu, asked, &filename, e as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     set_result(cpu, Err(e));
                 }
             }

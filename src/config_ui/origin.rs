@@ -104,7 +104,7 @@ impl Item {
             PadKeyboardHold => ("emulator", &["pad_keyboard_hold"]),
             PauseInSettings => ("emulator", &["pause_in_settings"]),
             VersionCheck => ("emulator", &["version_check"]),
-            AlmanacAuto => ("emulator", &["almanac_auto"]),
+            Almanac => ("emulator", &["almanac"]),
             GameFixes => ("emulator", &["game_fixes"]),
             KnownGoodNotice => ("emulator", &["known_good_notice"]),
             Rewind => ("emulator", &["rewind"]),

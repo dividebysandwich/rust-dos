@@ -1,0 +1,843 @@
+== subsystem 4.0
+Ctl3dRegister 1
+a template's controls, Ctl3dSubclassDlgEx
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+  control 1, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkwk ......
+  control 2, style 50000000, 00000204, 100 by 36, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  control 3, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  control 6, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gk.. ......
+    ..gk.. ......
+a template's controls, Ctl3dSubclassDlgEx, DS_3DLOOK
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+  control 1, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkwk ......
+  control 2, style 50000000, 00000204, 100 by 36, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  control 3, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  control 6, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gk.. ......
+    ..gk.. ......
+no Ctl3d
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 12 5 0 2 0 4
+  the face: C0C0C0
+  control 1, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww.w..
+    ...... ww.w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gkww ......
+    ..gkwk ......
+  control 2, style 50000000, 00000204, 100 by 36, corners from 2 pixels outside
+    ...... ww.w..
+    ...... ww.w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gkww ......
+    ..gkww ......
+  control 3, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww.w..
+    ...... ww.w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gkww ......
+    ..gkww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... wwww..
+    ...... wwww..
+    ..wwww wwww..
+    ..wwww wwww..
+    ..wwww ......
+    ..wwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...k..
+    ...... ...k..
+    ..kkkk ...k..
+    ..k... kkkk..
+    ..k... ......
+    ..k... ......
+  control 6, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gk.. ......
+    ..gk.. ......
+a procedure of the program's, then Ctl3dSubclassDlgEx
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 12 5 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+the same with a white brush for WM_CTLCOLORDLG
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 12 5 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+an edit control with the frame
+  Ctl3dSubclassCtl 1
+  before, 100 by 30, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  moved by SetWindowPos, 100 by 30, corners from 2 pixels outside
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+  the new place, 100 by 30, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  Ctl3dSubclassCtl 1
+  made smaller, 100 by 30, corners from 2 pixels outside
+    ...... ......
+    .ggggg ......
+    .gkkkk ......
+    .gkwww ......
+    .gkwww ......
+    .gkwww ......
+  the new place, 60 by 20, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  Ctl3dSubclassCtl 1
+  hidden by SetWindowPos, 100 by 30, corners from 2 pixels outside
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+  Ctl3dSubclassCtl 1
+  hidden by ShowWindow, 100 by 30, corners from 2 pixels outside
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+  Ctl3dSubclassCtl 1
+  destroyed, 100 by 30, corners from 2 pixels outside
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+    ...... ......
+  Ctl3dSubclassCtl 1
+  raised over a sibling, 100 by 30, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+static controls in a parent with WS_CLIPCHILDREN, painted pink before
+  type 4, inside p, 40 by 30, corners from 2 pixels outside
+    ...... pppw..
+    ...... pppw..
+    ..gggg pppw..
+    ..gppp wwww..
+    ..gppp ......
+    ..gppp ......
+  type 5, inside p, 40 by 30, corners from 2 pixels outside
+    ...... ppgw..
+    ...... ppgw..
+    ..gggg gggw..
+    ..gwww wwww..
+    ..gwpp ......
+    ..gwpp ......
+  type 6, inside p, 40 by 30, corners from 2 pixels outside
+    ...... pppg..
+    ...... pppg..
+    ..wwww pppg..
+    ..wppp gggg..
+    ..wppp ......
+    ..wppp ......
+  type 7, inside p, 40 by 30, corners from 2 pixels outside
+    ...... pppw..
+    ...... pppw..
+    ..gggg pppw..
+    ..gppp wwww..
+    ..gppp ......
+    ..gppp ......
+  type 8, inside p, 40 by 30, corners from 2 pixels outside
+    ...... ppgw..
+    ...... ppgw..
+    ..gggg gggw..
+    ..gwww wwww..
+    ..gwpp ......
+    ..gwpp ......
+  type 9, inside p, 40 by 30, corners from 2 pixels outside
+    ...... pppg..
+    ...... pppg..
+    ..wwww pppg..
+    ..wppp gggg..
+    ..wppp ......
+    ..wppp ......
+  type 12, inside p, 40 by 30, corners from 2 pixels outside
+    ...... ppgw..
+    ...... ppgw..
+    ..gggg gggw..
+    ..gwww wwww..
+    ..gwpp ......
+    ..gwpp ......
+static controls in a parent without WS_CLIPCHILDREN, painted pink before
+  type 4, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  type 5, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ..gw..
+    ...... ..gw..
+    ..gggg gggw..
+    ..gwww wwww..
+    ..gw.. ......
+    ..gw.. ......
+  type 6, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ...g..
+    ...... ...g..
+    ..wwww ...g..
+    ..w... gggg..
+    ..w... ......
+    ..w... ......
+  type 7, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  type 8, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ..gw..
+    ...... ..gw..
+    ..gggg gggw..
+    ..gwww wwww..
+    ..gw.. ......
+    ..gw.. ......
+  type 9, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ...g..
+    ...... ...g..
+    ..wwww ...g..
+    ..w... gggg..
+    ..w... ......
+    ..w... ......
+  type 12, inside ., 40 by 30, corners from 2 pixels outside
+    ...... ..gw..
+    ...... ..gw..
+    ..gggg gggw..
+    ..gwww wwww..
+    ..gw.. ......
+    ..gw.. ......
+the other functions
+  Ctl3dAutoSubclassEx(instance, FFFFh) 1, takes 2; Ctl3dIsAutoSubclass 1
+  Ctl3dUnAutoSubclass 1, takes 0; Ctl3dIsAutoSubclass 0
+  again 1
+  Ctl3dWinIniChange 7EC520A0, takes 0
+  Ctl3dSubclassCtlEx(Button, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dCtlColor(dc, Button, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, ListBox, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Edit, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, ComboBox, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Static, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Static, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Static, the window) 0 style 9 color 000009, takes 2; text 112233 back 445566
+Ctl3dAutoSubclass 1
+auto subclassing, a template's controls
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 12 5 0 2 0 4
+  the face: C0C0C0
+  control 1, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww.w..
+    ...... ww.w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gkww ......
+    ..gkwk ......
+  control 2, style 50000000, 00000204, 100 by 36, corners from 2 pixels outside
+    ...... ww.w..
+    ...... ww.w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gkww ......
+    ..gkww ......
+  control 3, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww.w..
+    ...... ww.w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gkww ......
+    ..gkww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... wwww..
+    ...... wwww..
+    ..wwww wwww..
+    ..wwww wwww..
+    ..wwww ......
+    ..wwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...k..
+    ...... ...k..
+    ..kkkk ...k..
+    ..k... kkkk..
+    ..k... ......
+    ..k... ......
+  control 6, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gk.. ......
+    ..gk.. ......
+auto subclassing after the program's procedure from a hook
+  the dialog's procedure is the program's: 1
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 12 5 0 2 0 4, the dialog procedure 0 12 5 0 2 0 4
+  the face: C0C0C0
+loaded again without Ctl3dUnregister: Ctl3dEnabled 0, Ctl3dIsAutoSubclass 0
+Ctl3dUnregister 1
+again 1
+again 1
+loaded again after too many: Ctl3dRegister 1
+Ctl3dUnregister 1
+== subsystem 3.10
+Ctl3dRegister 1
+a template's controls, Ctl3dSubclassDlgEx
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+  control 1, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwkk wwwww.
+    .gkwkk ......
+  control 2, style 50800000, 00000004, 102 by 34, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 3, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  control 6, style 50800000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...k..
+    ...... ...k..
+    ..kkkk ...k..
+    ..k... kkkk..
+    ..k... ......
+    ..k... ......
+a template's controls, Ctl3dSubclassDlgEx, DS_3DLOOK
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+  control 1, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkwk ......
+  control 2, style 50000000, 00000204, 102 by 36, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  control 3, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ww..w.
+    .ggggg ww..w.
+    .gkkkk ....w.
+    .gkkkk ....w.
+    .gkkww wwwww.
+    .gkkww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  control 6, style 50000000, 00000204, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..gkkk wwww..
+    ..gk.. ......
+    ..gk.. ......
+no Ctl3d
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 12 5 0 2 0 4
+  the face: FFFFFF
+  control 1, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwkk wwwwww
+    wwkwkk wwwwww
+  control 2, style 50800000, 00000004, 102 by 34, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  control 3, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+  control 6, style 50800000, 00000004, 100 by 40, corners from 2 pixels outside
+    wwwwww wwwkww
+    wwwwww wwwkww
+    wwkkkk wwwkww
+    wwkwww kkkkww
+    wwkwww wwwwww
+    wwkwww wwwwww
+a procedure of the program's, then Ctl3dSubclassDlgEx
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 12 5 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+the same with a white brush for WM_CTLCOLORDLG
+  Ctl3dSubclassDlgEx 1
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 12 5 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+an edit control with the frame
+  Ctl3dSubclassCtl 1
+  before, 100 by 30, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  moved by SetWindowPos, 100 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  the new place, 100 by 30, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  Ctl3dSubclassCtl 1
+  made smaller, 100 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wggggg wwwwww
+    wgkkkk wwwwww
+    wgkwww wwwwww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  the new place, 60 by 20, corners from 2 pixels outside
+    wwwwww www.ww
+    wggggg www.ww
+    wgkkkk www.ww
+    wgkwww ....ww
+    wgkwww wwwwww
+    wgkwww wwwwww
+  Ctl3dSubclassCtl 1
+  hidden by SetWindowPos, 100 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  Ctl3dSubclassCtl 1
+  hidden by ShowWindow, 100 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  Ctl3dSubclassCtl 1
+  destroyed, 100 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  Ctl3dSubclassCtl 1
+  raised over a sibling, 100 by 30, corners from 2 pixels outside
+    ...... www.ww
+    .ggggg www.ww
+    .gkkkk www.ww
+    .gkwww ....ww
+    .gkwww wwwwww
+    .gkwww wwwwww
+static controls in a parent with WS_CLIPCHILDREN, painted pink before
+  type 4, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww pppwww
+    wwwwww pppwww
+    wwgggg pppwww
+    wwgppp wwwwww
+    wwgppp wwwwww
+    wwgppp wwwwww
+  type 5, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww ppgwww
+    wwwwww ppgwww
+    wwgggg gggwww
+    wwgwww wwwwww
+    wwgwpp wwwwww
+    wwgwpp wwwwww
+  type 6, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww pppgww
+    wwwwww pppgww
+    wwwwww pppgww
+    wwwppp ggggww
+    wwwppp wwwwww
+    wwwppp wwwwww
+  type 7, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww pppwww
+    wwwwww pppwww
+    wwgggg pppwww
+    wwgppp wwwwww
+    wwgppp wwwwww
+    wwgppp wwwwww
+  type 8, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww ppgwww
+    wwwwww ppgwww
+    wwgggg gggwww
+    wwgwww wwwwww
+    wwgwpp wwwwww
+    wwgwpp wwwwww
+  type 9, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww pppgww
+    wwwwww pppgww
+    wwwwww pppgww
+    wwwppp ggggww
+    wwwppp wwwwww
+    wwwppp wwwwww
+  type 12, inside p, 40 by 30, corners from 2 pixels outside
+    wwwwww ppgwww
+    wwwwww ppgwww
+    wwgggg gggwww
+    wwgwww wwwwww
+    wwgwpp wwwwww
+    wwgwpp wwwwww
+static controls in a parent without WS_CLIPCHILDREN, painted pink before
+  type 4, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwgggg wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+  type 5, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwgwww
+    wwwwww wwgwww
+    wwgggg gggwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+  type 6, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwwgww
+    wwwwww wwwgww
+    wwwwww wwwgww
+    wwwwww ggggww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  type 7, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwwwww
+    wwwwww wwwwww
+    wwgggg wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+  type 8, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwgwww
+    wwwwww wwgwww
+    wwgggg gggwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+  type 9, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwwgww
+    wwwwww wwwgww
+    wwwwww wwwgww
+    wwwwww ggggww
+    wwwwww wwwwww
+    wwwwww wwwwww
+  type 12, inside w, 40 by 30, corners from 2 pixels outside
+    wwwwww wwgwww
+    wwwwww wwgwww
+    wwgggg gggwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+    wwgwww wwwwww
+the other functions
+  Ctl3dAutoSubclassEx(instance, FFFFh) 1, takes 2; Ctl3dIsAutoSubclass 1
+  Ctl3dUnAutoSubclass 1, takes 0; Ctl3dIsAutoSubclass 0
+  again 1
+  Ctl3dWinIniChange 7EC520A0, takes 0
+  Ctl3dSubclassCtlEx(Button, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Button, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ListBox, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Edit, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(ComboBox, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 0) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 1) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 2) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 3) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 4) 1, takes 2, procedure changed 1; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dSubclassCtlEx(Static, 5) 1, takes 2, procedure changed 0; Ctl3dUnsubclassCtl 1, takes 1, procedure back 1; again 1
+  Ctl3dCtlColor(dc, Button, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, ListBox, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Edit, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, ComboBox, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Static, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Static, window and kind) 0 style 9 color 000009, takes 2; text 112233 back 445566
+  Ctl3dCtlColor(dc, Static, the window) 0 style 9 color 000009, takes 2; text 112233 back 445566
+Ctl3dAutoSubclass 1
+auto subclassing, a template's controls
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 0 0 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+  control 1, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwkk wwwww.
+    .gkwkk ......
+  control 2, style 50800000, 00000004, 102 by 34, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 3, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 4, style 50000000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... www.w.
+    .ggggg www.w.
+    .gkkkk www.w.
+    .gkwww ....w.
+    .gkwww wwwww.
+    .gkwww ......
+  control 5, style 50000007, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...w..
+    ...... ...w..
+    ..gggg ...w..
+    ..g... wwww..
+    ..g... ......
+    ..g... ......
+  control 6, style 50800000, 00000004, 100 by 40, corners from 2 pixels outside
+    ...... ...k..
+    ...... ...k..
+    ..kkkk ...k..
+    ..k... kkkk..
+    ..k... ......
+    ..k... ......
+auto subclassing after the program's procedure from a hook
+  the dialog's procedure is the program's: 0
+  WM_CTLCOLOR messages from MSGBOX to STATIC: the program's window procedure 0 12 5 0 0 0 0, the dialog procedure 0 24 10 0 2 0 2
+  the face: C0C0C0
+loaded again without Ctl3dUnregister: Ctl3dEnabled 0, Ctl3dIsAutoSubclass 0
+Ctl3dUnregister 1
+again 1
+again 1
+loaded again after too many: Ctl3dRegister 1
+Ctl3dUnregister 1
+done

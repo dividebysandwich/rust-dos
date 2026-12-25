@@ -589,7 +589,8 @@ fn builtin_node(
         "WINTRUST" => [5, 131, 1877, 3],
         "IPHLPAPI" => [5, 0, 1717, 2],
         // Windows 98 SE's, from Internet Explorer 5.
-        "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" => [5, 0, 2614, 3500],
+        "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" | "URLMON" => [5, 0, 2614, 3500],
+        "CTL3D32" => [2, 31, 0, 0],
         // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).
         "IEXPLORE" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
@@ -784,7 +785,8 @@ fn file_resource(cpu: &mut Cpu, name: &str) -> Result<Resource, u32> {
             // As LoadLibrary finds it (MSIMG32, SHLWAPI, WININET,
             // SHFOLDER and MSXML from Windows 98 on).
             let file_name = super::loader::module_file_name(file);
-            match super::loader::builtin_for(&cpu.bus, &file_name) {
+            let shown = |&i: &usize| !super::dll_files::has_no_file(super::stubs::DLLS[i].name);
+            match super::loader::builtin_for(&cpu.bus, &file_name).filter(shown) {
                 Some(i) if system && !file.is_empty() => {
                     let windows = super::version::shown(&cpu.bus.win32);
                     Ok(builtin_resource(super::stubs::DLLS[i].name, windows))

@@ -497,6 +497,48 @@ fn a_program_the_shell_started_ends_without_a_restore_failure() {
 }
 
 #[test]
+fn a_child_gets_all_of_the_command_tails_128_bytes() {
+    // As its parent has them, without a CR of DOS's, and the parent's PSP
+    // in the bytes DOS has no use for, as on MS-DOS 6.22 and Windows 98 SE
+    // (fixtures/probe-dos-load-memory).
+    #[rustfmt::skip]
+    let parent = [
+        0xB4, 0x4A,             // MOV AH,4Ah: shrink to 1000h paragraphs
+        0xBB, 0x00, 0x10,       // MOV BX,1000h
+        0xCD, 0x21,             // INT 21h
+        0xB8, 0x00, 0x4B,       // MOV AX,4B00h
+        0xBB, 0x00, 0x02,       // MOV BX,0200h
+        0xBA, 0x00, 0x03,       // MOV DX,0300h
+        0xCD, 0x21,             // INT 21h
+    ];
+    let dir = scratch("exec_tail", &[("PARENT.COM", &parent), ("CHILD.COM", &[0xF4])]);
+    let mut cpu = Cpu::new(dir);
+    assert!(cpu.load_executable("PARENT.COM", None));
+    let psp = cpu.current_psp;
+    let base = psp as usize * 16;
+    for (field, at) in [(0x202, 0x280), (0x206, 0x5C), (0x20A, 0x6C)] {
+        cpu.bus.write_16(base + field, at);
+        cpu.bus.write_16(base + field + 2, psp);
+    }
+    let mut tail = [0x5A; 0x80];
+    tail[..3].copy_from_slice(b"\x02 c");
+    cpu.bus.load_bytes(base + 0x280, &tail);
+    let unused = [0x3C, 0x3F, 0x42, 0x4F, 0x53, 0x5B, 0x7C, 0x7F];
+    for at in unused {
+        cpu.bus.write_8(base + at, 0xA5);
+    }
+    cpu.bus.load_bytes(base + 0x300, b"CHILD.COM\0");
+    run_to_hlt(&mut cpu);
+    let child = cpu.current_psp as usize * 16;
+    assert_ne!(child, base);
+    let copied: Vec<u8> = (0x80..0x100).map(|i| cpu.bus.read_8(child + i)).collect();
+    assert_eq!(copied, tail);
+    for at in unused {
+        assert_eq!(cpu.bus.read_8(child + at), 0xA5, "{at:02X}");
+    }
+}
+
+#[test]
 fn a_debugger_the_shell_started_quits_without_running_its_child_and_without_a_restore_failure() {
     #[rustfmt::skip]
     let parent = [
