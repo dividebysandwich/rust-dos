@@ -171,21 +171,11 @@ never came in front.
 `gone-rust-dos-branch.txt` are from the built-in Windows with the owned
 windows' rule, and with the thread's unowned windows kept behind once it
 has ended a message box owned by a window of another thread of its process.
-They are Windows 98 SE's logs but for these cases:
+The logs of `msgbox.c` and `owned.c` are Windows 98 SE's, and the others are
+too but for these cases:
 
-- the box with another program in front stays behind that program,
-  for which there is no evidence yet (#4524);
 - a box with no owner, as the thread's first window, stays behind the
   main window, where Windows 98 SE brings it in front (#4539);
-- in `owned.c`, while a window of the thread that the main thread's
-  window owns is shown without activation, GetActiveWindow and GetFocus
-  in the thread give 0, where Windows 98 SE gives the main thread's
-  active window (#5058);
-- in `gone.c`, where the window in front in the end is Windows 98 SE's
-  in all 86 cases, the second thread doesn't see the main thread's active
-  window (#5058), and for a moment no window is in front after a window of
-  its own is destroyed or hidden, or after its box or dialog ends whose
-  owner the main thread made;
 - in `gone.c`, an owner that was disabled before a message box or a dialog
   from DialogBox is enabled when it ends, where Windows 98 SE leaves it
   disabled, as on main (#5084);
