@@ -442,6 +442,29 @@ pub fn unlock(cpu: &mut Cpu, handle: u16) -> bool {
     }
 }
 
+/// GlobalPageLock: the block's page locks with this one, which adds to
+/// the lock count too (fixtures/probe-win16-globalunwire). None for a
+/// block that is discarded or isn't one.
+pub fn page_lock(cpu: &mut Cpu, handle: u16) -> Option<u8> {
+    let a = arena_mut(&mut cpu.bus.win32.win16, handle).filter(|a| a.base != 0)?;
+    a.page_lock = a.page_lock.saturating_add(1);
+    a.lock = a.lock.saturating_add(1);
+    Some(a.page_lock)
+}
+
+/// GlobalPageUnlock: the page locks left. It takes back only what
+/// GlobalPageLock counted.
+pub fn page_unlock(cpu: &mut Cpu, handle: u16) -> u8 {
+    match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.page_lock > 0 => {
+            a.page_lock -= 1;
+            a.lock = a.lock.saturating_sub(1);
+            a.page_lock
+        }
+        _ => 0,
+    }
+}
+
 /// GlobalSize: the block's size, 0 for a handle that isn't one.
 pub fn size(cpu: &Cpu, handle: u16) -> u32 {
     arena(&cpu.bus.win32.win16, handle).map_or(0, |a| if a.base == 0 { 0 } else { a.size })

@@ -8,12 +8,14 @@ block give, and which of them count?
 ## The program
 
 `unwire.c` is a Win16 program. For a fixed, a moveable and a discardable
-block it calls GlobalWire, GlobalLock or GlobalFix twice, then
-GlobalUnWire, GlobalUnlock or GlobalUnfix three times, in each of the nine
-combinations. It writes a line for each to `C:\PRB\UNWIRE.TXT`: what each
-call gave, and after the slash what GlobalFlags gave then, whose low byte
-is the lock count. The last two lines are a block that is locked with
-GlobalPageLock too, and one that was freed.
+block it calls GlobalWire, GlobalLock, GlobalFix or LockSegment twice, then
+GlobalUnWire, GlobalUnlock, GlobalUnfix or UnlockSegment three times, in
+each of the 16 combinations. It writes a line for each to
+`C:\PRB\UNWIRE.TXT`: what each call gave (not for the segment functions),
+and after the slash what GlobalFlags gave then, whose low byte is the lock
+count. The lines after them are a block that is locked with GlobalPageLock
+too, one that was freed, one that was discarded, and what LockSegment and
+UnlockSegment give.
 
 `build.sh` builds it with Open Watcom.
 
@@ -34,11 +36,17 @@ GlobalPageLock too, and one that was freed.
 - GlobalLock and GlobalUnlock count only for a discardable block. For the
   others GlobalLock gives the pointer, GlobalUnlock gives 0, and the count
   stays as it was, whatever GlobalWire or GlobalFix made it.
+- LockSegment and UnlockSegment count as GlobalLock and GlobalUnlock do,
+  only for a discardable block. Both give the block's handle, for its
+  selector and for -1 (DS), and 0 for a freed block.
 - GlobalPageLock adds to the count too, and GlobalPageUnlock takes it back.
+  They give the page locks there are after the call.
 
 ## What rust-dos does differently
 
-- GlobalPageLock keeps its own count, which GlobalFlags doesn't show.
 - GlobalFix and GlobalUnfix have no result. What they leave in AX differs:
   the same number for all blocks on Windows, the block's selector and 0 on
-  rust-dos.
+  rust-dos. GlobalUnWire of a discarded block leaves that number too, and
+  gives 0 on rust-dos.
+- The handle of a fixed block is its selector on rust-dos, and one less on
+  Windows.
