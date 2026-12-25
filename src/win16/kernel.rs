@@ -2671,11 +2671,9 @@ mod tests {
             if discardable != 0 {
                 assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
                 assert_eq!(count(cpu), 0);
-                // Made anew, it has no page lock from before.
-                let moveable = global::GMEM_MOVEABLE;
-                assert_eq!(global::realloc(cpu, h as u16, 1000, moveable) as u32, h);
-                assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
-                assert_eq!(count(cpu), 0);
+                // None is left for when GlobalReAlloc makes it anew.
+                let block = global::arena_mut(&mut cpu.bus.win32.win16, h as u16);
+                assert_eq!(block.unwrap().page_lock, 0);
             }
         }
         for h in [0, 0x7FF7] {

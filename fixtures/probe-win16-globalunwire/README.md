@@ -81,3 +81,5 @@ the program's own data segment, and what a discard does with page locks.
 - GlobalFlags of the program's data segment has the bit 0400h on Windows,
   which the GMEM_ flags of `windows.h` don't name. rust-dos gives only the
   named ones.
+- TOOLHELP finds a discarded block on rust-dos, with 0 for both locks. On
+  Windows GlobalEntryHandle fails for it.
