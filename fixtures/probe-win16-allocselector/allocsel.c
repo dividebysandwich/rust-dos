@@ -103,6 +103,90 @@ static void one(LPCSTR name, UINT source) {
     put(line);
 }
 
+/* DPMI's function 0006h: the base, or the error. */
+extern DWORD dpmi_base(UINT sel);
+#pragma aux dpmi_base = \
+    "mov ax, 6" \
+    "int 31h" \
+    "jnc done" \
+    "mov dx, ax" \
+    "mov cx, 0EEEEh" \
+    "done:" \
+    "mov ax, dx" \
+    "mov dx, cx" \
+    parm [bx] value [dx ax] modify [cx];
+
+/* Four selectors of FFFh, the first with `limit` and rights set to `set`,
+   freed. */
+static void row(ARRAY array, ACCESS access, DWORD limit, UINT set) {
+    UINT got = array(4);
+    int i;
+    for (i = 0; i < 4; i++) {
+        SetSelectorBase(got + i * 8, origin + 0x120);
+        SetSelectorLimit(got + i * 8, i ? 0xFFF : limit);
+    }
+    if (set) access(got, 1, set);
+    wsprintf(line, "a row of four, the first with limit %lX and rights %02X:", limit, set);
+    run(got, 4);
+    wsprintf(line + lstrlen(line), ", FreeSelector=%d leaves", FreeSelector(got) ? 1 : 0);
+    run(got, 4);
+    put(line);
+    for (i = 0; i < 4; i++)
+        if (rights(got + i * 8)) FreeSelector(got + i * 8);
+}
+
+/* What the review of the change asked. */
+static void more(ARRAY array, ACCESS access) {
+    HGLOBAL h;
+    UINT sel;
+    int i;
+    row(array, access, 0x1FFFF, 0x72);
+    row(array, access, 0x1FFFF, 0xF2);
+
+    sel = AllocSelector(0);
+    SetSelectorBase(sel, 0x12345);
+    wsprintf(line, "AllocSelector(0) with base 12345: DPMI 0006h %lX", dpmi_base(sel));
+    SetSelectorLimit(sel, 0x678);
+    access(sel, 1, 0xF2);
+    lstrcat(line, ", rights set to F2:");
+    show(sel);
+    wsprintf(line + lstrlen(line), " base %lX", GetSelectorBase(sel));
+    put(line);
+    FreeSelector(sel);
+
+    h = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, 200000);
+    sel = HIWORD(GlobalLock(h));
+    lstrcpy(line, "a block of 200000 bytes:");
+    run(sel, 4);
+    wsprintf(line + lstrlen(line), ", FreeSelector of its first=%d leaves", FreeSelector(sel) ? 1 : 0);
+    run(sel, 4);
+    wsprintf(line + lstrlen(line), ", GlobalSize %lu, GlobalFlags %04X", GlobalSize(h), GlobalFlags(h));
+    put(line);
+    wsprintf(line, "  GlobalFree of it gives %s", (LPSTR)(GlobalFree(h) ? "the handle" : "0"));
+    put(line);
+    h = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 200000);
+    sel = HIWORD(GlobalLock(h));
+    wsprintf(line, "one of them, FreeSelector of its second=%d leaves", FreeSelector(sel + 8) ? 1 : 0);
+    run(sel, 4);
+    wsprintf(line + lstrlen(line), ", GlobalSize %lu", GlobalSize(h));
+    wsprintf(line + lstrlen(line), ", GlobalFree gives %s", (LPSTR)(GlobalFree(h) ? "the handle" : "0"));
+    put(line);
+    /* What SelectorAccessRights sets. */
+    {
+        static const UINT rights_of[] = {0xF0, 0x70, 0x92, 0x40F2, 0x80F2, 0xFA, 0xF2, 0};
+        lstrcpy(line, "SelectorAccessRights set to");
+        for (i = 0; i < 8; i++) {
+            sel = array(1);
+            SetSelectorLimit(sel, 0xFFF);
+            wsprintf(line + lstrlen(line), " %X:%X", rights_of[i], access(sel, 1, rights_of[i]) ? 1 : 0);
+            wsprintf(line + lstrlen(line), "/%X", access(sel, 0, 0));
+            wsprintf(line + lstrlen(line), "/%lX", GetSelectorLimit(sel));
+            FreeSelector(sel);
+        }
+        put(line);
+    }
+}
+
 int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how) {
     static const DWORD limits[] = {0, 0xFFF, 0xFFFE, 0xFFFF, 0x10000, 0x1FFFE, 0x1FFFF, 0x20000, 0x436F0};
     HGLOBAL h;
@@ -201,6 +285,7 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how) {
         }
         put(line);
     }
+    if (array) more(array, access);
     put("done");
     return 0;
 }

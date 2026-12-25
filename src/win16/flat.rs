@@ -477,14 +477,17 @@ fn window_of(cpu: &Cpu, sel: u16) -> Option<usize> {
 }
 
 /// Whether the selector still has the address recorded by the alias.
-/// A descriptor can be rebased while its old MapLS record remains.
+/// A descriptor can be rebased while its old MapLS record remains. One
+/// that isn't present counts too: AllocSelector(0)'s gets its base and
+/// limit before its access rights. A freed one is 0, no alias's address.
 fn in_use(cpu: &Cpu, a: &Alias) -> bool {
     let at = if a.pages == 0 {
         a.address
     } else {
         a.window + (a.address & (PAGE - 1))
     };
-    super::selector_base(cpu, a.selector).is_some_and(|(base, _, _)| base == at)
+    super::win16_ref(cpu)
+        .is_some_and(|p| ldt::base_of(ldt::read(cpu, p.system, a.selector)) == at)
 }
 
 /// The base 16-bit code set for the Win16 selector `sel`, if the
@@ -2827,6 +2830,39 @@ mod tests {
                 shared + 0x10
             );
         }
+    }
+
+    /// AllocSelector(0)'s selector gets its base and limit before it is
+    /// present. In a client's task GetSelectorBase gives the base set, and
+    /// the new limit makes the window again.
+    #[test]
+    fn a_selector_that_isnt_present_yet_keeps_its_window() {
+        use crate::win16::dpmi;
+
+        let mut cpu = alias_machine();
+        cpu.bus.win32.win16.clients.push(Client {
+            pid: 2,
+            ..Client::default()
+        });
+        let buffer = with_memory(&mut cpu, 2, |m, bus| {
+            let at = m.reserve(None, 2 * PAGE, PRIVATE, SHARED).unwrap();
+            for i in 0..2 {
+                m.commit_page(bus, at + i * PAGE, PAGE_READWRITE).unwrap();
+                m.write(bus, at + i * PAGE, &[0xA5]).unwrap();
+            }
+            at
+        })
+        .unwrap();
+        let sel = dpmi::alloc_run(&mut cpu, 0);
+        assert_ne!(sel, 0);
+        assert!(dpmi::set_base(&mut cpu, sel, buffer));
+        assert_eq!(dpmi::base(&cpu, sel), buffer);
+        assert!(dpmi::set_limit(&mut cpu, sel, 2 * PAGE - 1));
+        assert_eq!(dpmi::base(&cpu, sel), buffer);
+        let system = cpu.bus.win32.processes[0].system;
+        let window = ldt::base_of(ldt::read(&cpu, system, sel));
+        assert_ne!(window, buffer);
+        assert_eq!(read(&mut cpu, 1, window + PAGE, 1), Some(vec![0xA5]));
     }
 
     /// Rewriting the Win16 selector releases the old Win32 descriptor

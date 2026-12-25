@@ -71,19 +71,15 @@ fn with_desc(cpu: &mut Cpu, sel: u16, change: impl FnOnce(u64) -> u64) -> bool {
 }
 
 /// AllocSelectorArray's and function 0000h's selectors: `count` of them,
-/// data segments of 0 bytes at 0 (or, with `copy`, as that one is).
-pub fn alloc_selectors(cpu: &mut Cpu, count: u16, copy: u16) -> u16 {
+/// data segments of 0 bytes at 0.
+pub fn alloc_selectors(cpu: &mut Cpu, count: u16) -> u16 {
     let Some(first) = cpu.bus.win32.win16.ldt.alloc(count) else {
         return 0;
     };
     let system = system(cpu);
-    let template = if copy != 0 {
-        ldt::read(cpu, system, copy)
-    } else {
-        ldt::segment(0, 0, ldt::ACCESS_DATA)
-    };
+    let empty = ldt::segment(0, 0, ldt::ACCESS_DATA);
     for i in 0..count.max(1) {
-        ldt::write(cpu, system, first + 8 * i, template);
+        ldt::write(cpu, system, first + 8 * i, empty);
     }
     first
 }
@@ -97,12 +93,14 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
         0 => 0,
         _ => ldt::read(cpu, system, copy),
     };
-    let (base, limit) = (ldt::base_of(template), ldt::limit_of(template));
+    let base = ldt::base_of(template);
+    // 0 for a source that isn't present, as GetSelectorLimit gives it.
+    let limit = limit(cpu, copy);
     // At most 10000h, which is more than the table holds.
     let Ok(count) = u16::try_from((limit >> 16) + 1) else {
         return 0;
     };
-    let first = alloc_selectors(cpu, count, 0);
+    let first = alloc_selectors(cpu, count);
     if first == 0 {
         return 0;
     }
@@ -124,21 +122,27 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
 
 /// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
 /// segment as its limit says now (fixtures/probe-win16-allocselector).
+/// The limit is the one GetSelectorLimit gives, so a selector that isn't
+/// present goes alone. The selectors of real-mode segments stay: the
+/// system made them, and `dos::segment_selector` gives them out again.
 pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
-    let system = system(cpu);
-    let limit = ldt::limit_of(ldt::read(cpu, system, sel));
+    let count = (limit(cpu, sel) >> 16) + 1;
     if !free_selector(cpu, sel) {
         return false;
     }
-    for i in 1..=limit >> 16 {
-        let Some(next) = u16::try_from(i)
-            .ok()
-            .and_then(|i| i.checked_mul(8))
-            .and_then(|i| sel.checked_add(i))
-        else {
-            break;
-        };
-        free_selector(cpu, next);
+    // AllocSelector gives no run that passes the table's end, so this is
+    // one selector whose limit the program raised, to 4 GB for a flat
+    // segment. It goes alone. On Windows 98 SE the probe's program never
+    // went on after freeing one like it.
+    if u32::from(ldt::index(sel)) + count > crate::win32::system::LDT_ENTRIES {
+        return true;
+    }
+    for i in 1..count as u16 {
+        let next = sel + 8 * i;
+        let real = &cpu.bus.win32.win16.real_selectors;
+        if !real.iter().any(|&(_, s)| s | 3 == next | 3) {
+            free_selector(cpu, next);
+        }
     }
     true
 }
@@ -300,7 +304,7 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
     let bx = w(ctx, EBX);
     match ax {
         0x0000 => {
-            let sel = alloc_selectors(cpu, w(ctx, ECX).max(1), 0);
+            let sel = alloc_selectors(cpu, w(ctx, ECX).max(1));
             if sel == 0 {
                 return Err(NO_DESCRIPTORS);
             }
@@ -324,7 +328,9 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         }
         0x0003 => set_w(ctx, EAX, ldt::AHINCR),
         0x0006 => {
-            if super::selector_base(cpu, bx).is_none() {
+            // One given out has a base even while it isn't present, as
+            // AllocSelector(0)'s once function 0007h set it.
+            if super::selector_base(cpu, bx).is_none() && !owned(cpu, bx) {
                 return Err(BAD_SELECTOR);
             }
             let b = base(cpu, bx);

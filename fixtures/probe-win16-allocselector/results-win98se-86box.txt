@@ -40,4 +40,11 @@ asking with limit FFFFFFF
 a spare one at 0, limit FFFFFFF: AllocSelector gives one, in a row 4096 0:FFFFFFF/F3, freed leaves none none
 asking with limit 7FFFFFFF
 a spare one at 0, limit 7FFFFFFF: AllocSelector gives 0, in a row 0
+a row of four, the first with limit 1FFFF and rights 72: 120:1FFFF/F3 120:FFF/F3 120:FFF/F3 120:FFF/F3, FreeSelector=0 leaves none none 120:FFF/F3 120:FFF/F3
+a row of four, the first with limit 1FFFF and rights F2: 120:1FFFF/F3 120:FFF/F3 120:FFF/F3 120:FFF/F3, FreeSelector=0 leaves none none 120:FFF/F3 120:FFF/F3
+AllocSelector(0) with base 12345: DPMI 0006h 12345, rights set to F2: none base 12345
+a block of 200000 bytes: 804E0F00:30D3F/F3 804F0F00:20D3F/F3 80500F00:10D3F/F3 80510F00:D3F/F3, FreeSelector of its first=0 leaves none none none none, GlobalSize 0, GlobalFlags 0000
+  GlobalFree of it gives 0
+one of them, FreeSelector of its second=0 leaves 80527160:30D3F/F3 none none none, GlobalSize 200000, GlobalFree gives 0
+SelectorAccessRights set to F0:0/10/FFF 70:0/10/FFF 92:0/12/FFF 40F2:0/4012/FFF 80F2:0/8012/FFFFFF FA:0/1A/FFF F2:0/12/FFF 0:0/0/FFF
 done

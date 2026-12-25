@@ -849,7 +849,7 @@ fn alloc_selector(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn alloc_selector_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(dpmi::alloc_selectors(cpu, args[0] as u16, 0) as u32)
+    Some(dpmi::alloc_selectors(cpu, args[0] as u16) as u32)
 }
 
 fn free_selector(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -895,26 +895,28 @@ fn set_selector_limit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// SelectorAccessRights(sel, set, rights): the access byte and the
-/// flags, or with `set` new ones.
+/// SelectorAccessRights(sel, set, rights): the descriptor's type, with
+/// its S bit, and its D and G flags, or with `set` new ones. The present
+/// bit and the privilege level aren't in what it gives and stay as they
+/// are, so AllocSelector(0)'s selector isn't there afterwards either
+/// (fixtures/probe-win16-allocselector).
 fn selector_access_rights(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    /// The type and the S bit, and G and D, as `args` and `attr` have them.
+    const RIGHTS: u32 = 0xC01F;
+
     let sel = args[0] as u16;
-    let Some((_, _, attr)) = super::selector_base(cpu, sel) else {
-        return Some(0);
-    };
     if args[1] == 0 {
-        return Some(attr as u32);
+        let present = super::selector_base(cpu, sel);
+        return Some(present.map_or(0, |(_, _, attr)| u32::from(attr) & RIGHTS));
     }
-    let rights = args[2] as u16;
-    if let Some((base, limit, _)) = super::selector_base(cpu, sel) {
-        let system = super::win16(cpu).system;
-        let access = rights as u8 | 0x60;
-        ldt::write(
-            cpu,
-            system,
-            sel,
-            crate::dpmi::descriptor(base, limit, access, (rights >> 12) as u8 & 0x4),
-        );
+    // The same bits in the descriptor's high half: the flags are 8 bits up
+    // from the access byte's place there.
+    let place = |rights: u32| u64::from((rights & 0x1F) << 8 | (rights & 0xC000) << 8) << 32;
+    let system = super::win16(cpu).system;
+    let desc = ldt::read(cpu, system, sel);
+    if sel & 4 != 0 && desc != 0 {
+        let desc = desc & !place(RIGHTS) | place(args[2]);
+        ldt::write(cpu, system, sel, desc);
     }
     Some(0)
 }
@@ -2542,7 +2544,7 @@ mod tests {
         win16_process(&mut cpu, &[1]);
         let cpu = &mut cpu;
         let base = 0x2_0000;
-        let source = dpmi::alloc_selectors(cpu, 1, 0);
+        let source = dpmi::alloc_selectors(cpu, 1);
         assert!(dpmi::set_base(cpu, source, base));
         let shown = |cpu: &Cpu, sel: u32| dpmi::limit(cpu, sel as u16);
         for (limit, count) in [(0xFFFF, 1), (0x1_0000, 2), (0x4_36F0, 5)] {
@@ -2573,6 +2575,27 @@ mod tests {
         free_selector(cpu, &[array]);
         assert_eq!(super::super::selector_base(cpu, array as u16 + 8), None);
         assert!(super::super::selector_base(cpu, array as u16 + 16).is_some());
+        // But not one the system keeps for a real-mode segment.
+        let pair = alloc_selector_array(cpu, &[2]).unwrap();
+        let real = pair as u16 + 8;
+        cpu.bus.win32.win16.real_selectors.push((0x1234, real));
+        dpmi::set_limit(cpu, pair as u16, 0x1_FFFF);
+        free_selector(cpu, &[pair]);
+        assert!(super::super::selector_base(cpu, real).is_some());
+        // A flat one of 4 GB, whose run would pass the table's end, goes
+        // alone.
+        let pair = alloc_selector_array(cpu, &[2]).unwrap();
+        dpmi::set_limit(cpu, pair as u16, u32::MAX);
+        assert_eq!(free_selector(cpu, &[pair]), Some(0));
+        assert_eq!(super::super::selector_base(cpu, pair as u16), None);
+        assert!(super::super::selector_base(cpu, pair as u16 + 8).is_some());
+        // One that isn't present has no limit, and goes alone.
+        let pair = alloc_selector_array(cpu, &[2]).unwrap();
+        let system = super::super::win16(cpu).system;
+        let absent = crate::dpmi::descriptor(base, 0x1_FFFF, 0, 0);
+        ldt::write(cpu, system, pair as u16, absent);
+        assert_eq!(free_selector(cpu, &[pair]), Some(0));
+        assert!(super::super::selector_base(cpu, pair as u16 + 8).is_some());
         // Nothing to copy: a selector that isn't there until it is made one.
         let empty = alloc_selector(cpu, &[0]).unwrap();
         assert_ne!(empty, 0);
@@ -2580,6 +2603,37 @@ mod tests {
         set_selector_base(cpu, &[empty, 0x1_2345]);
         assert_eq!(super::super::selector_base(cpu, empty as u16), None);
         assert_eq!(get_selector_base(cpu, &[empty]), Some(0x1_2345));
+        // DPMI's function 0006h gives the same base.
+        let mut ctx = Context::default();
+        ctx.gpr[thunk::EAX] = 0x0006;
+        ctx.gpr[thunk::EBX] = empty;
+        ctx.eflags = 1;
+        assert!(dpmi::int31(cpu, &mut ctx));
+        assert_eq!(ctx.eflags & 1, 0);
+        assert_eq!(ctx.gpr[thunk::ECX] << 16 | ctx.gpr[thunk::EDX], 0x1_2345);
+        // SelectorAccessRights doesn't make it one, and it keeps its base.
+        set_selector_limit(cpu, &[empty, 0x678]);
+        selector_access_rights(cpu, &[empty, 1, 0xF2]);
+        assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        assert_eq!(get_selector_base(cpu, &[empty]), Some(0x1_2345));
+        // What it sets and gives in a data segment, and the limit after it.
+        for (set, got, limit) in [
+            (0xF0, 0x10, 0xFFF),
+            (0x70, 0x10, 0xFFF),
+            (0x92, 0x12, 0xFFF),
+            (0x40F2, 0x4012, 0xFFF),
+            (0x80F2, 0x8012, 0xFF_FFFF),
+            (0xFA, 0x1A, 0xFFF),
+        ] {
+            let one = alloc_selector_array(cpu, &[1]).unwrap();
+            set_selector_limit(cpu, &[one, 0xFFF]);
+            assert_eq!(selector_access_rights(cpu, &[one, 1, set]), Some(0));
+            assert_eq!(selector_access_rights(cpu, &[one, 0, 0]), Some(got));
+            assert_eq!(dpmi::limit(cpu, one as u16), limit, "{set:X}");
+            selector_access_rights(cpu, &[one, 1, 0xF2]);
+            free_selector(cpu, &[one]);
+        }
+        // PrestoChangoSelector makes the empty one a segment.
         let alias = presto_chango_selector(cpu, &[source as u32, empty]);
         assert_eq!(alias, Some(empty));
         assert_eq!(shown(cpu, empty), 0x4_36F0);
