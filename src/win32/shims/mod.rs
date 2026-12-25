@@ -2,9 +2,10 @@
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
 //! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting or
-//! `window_timers=fast`, every program a run starts: each of them gets a set of [`Shim`]s when it
-//! starts, which lives on its process, or for a Win16 program on its task
-//! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
+//! `window_timers=fast`, every program a run starts: each of them gets a
+//! set of [`Shim`]s when it starts, which lives on its process, or for a
+//! Win16 program on its task (`win16::Task16::shims`), so other programs
+//! keep Windows 98's behaviour.
 //! The 16-bit programs share one process, whose shims are the settings': of
 //! a game fix's shims, only those checked on the task change what a Win16
 //! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],

@@ -1252,9 +1252,9 @@ pub fn block(cpu: &mut Cpu, wait: Wait) {
 
 /// When the first of the threads' timed waits that are still to come
 /// ends, a message wait's window timer is due, or an ASPI request the
-/// drive is still working on is done, by the clock's microseconds. A wait whose time has passed but that
-/// hasn't ended, while the system runs code of its own, ends at the next
-/// interrupt and gets no event of its own.
+/// drive is still working on is done, by the clock's microseconds. A wait
+/// whose time has passed but that hasn't ended, while the system runs code
+/// of its own, ends at the next interrupt and gets no event of its own.
 pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
     win32
         .processes
@@ -1265,12 +1265,16 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
             // MsgWaitForMultipleObjects ends at a timer, though its own
             // deadline is only its time-out. One that waits for its
             // objects too (WAITALL) may go on, and looks at the next
-            // interrupt.
+            // interrupt, as one of a program with `FastWindowTimers` does,
+            // which keeps the pace it had in rust-dos 1.11.
             let timer = wait
                 .queue
                 .as_ref()
                 .filter(|_| !wait.all || wait.objects.is_empty())
-                .and_then(|q| super::user32::message::wait_timer(&win32.user, t.id, q));
+                .and_then(|q| super::user32::message::wait_timer(&win32.user, t.id, q))
+                .filter(|_| {
+                    !super::thread_has_shim(win32, t.id, super::shims::Shim::FastWindowTimers)
+                });
             [wait.deadline, timer].into_iter().flatten().min()
         })
         // An ASPI request ends a wait on its event when the drive is done.

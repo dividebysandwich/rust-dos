@@ -5069,19 +5069,24 @@ fn a_timer_set_again_from_another_thread_never_times_out_msg_wait() {
 /// MsgWaitForMultipleObjects with no time-out ends at the thread's window
 /// timer when it is due, at a tick 55 ms from the last, as on Windows 98
 /// SE (fixtures/probe-caret-blink waits that way), and not at the PC's
-/// next timer interrupt, up to 55 ms later.
+/// next timer interrupt, up to 55 ms later. With `window_timers=fast` it
+/// waits for the interrupt, as in rust-dos 1.11: a timer of 40 ms gives a
+/// message every 55 ms there, not every 40.
 #[test]
 fn msg_wait_ends_as_the_thread_s_timer_is_due() {
     let names: &[&str] =
         &["SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA", "GetTickCount"];
     let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
-    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+    let image = |time: bool| program(BASE, false, imports, &[0; 32], |a, l| {
         for value in [0, 40, 0, 0] {
             a.push(value)?;
         }
         a.call(l.import(0))?;
-        // EBX counts the messages, ESI is the latest one's time after a
-        // tick, which are the multiples of 55 of GetTickCount.
+        a.call(l.import(3))?;
+        a.mov(edi, eax)?;
+        // EBX counts the messages, EDI is the time of SetTimer, and ESI is
+        // the latest message's time after a tick, which are the multiples
+        // of 55 of GetTickCount.
         a.mov(ebx, 20)?;
         a.xor(esi, esi)?;
         let mut again = a.create_label();
@@ -5101,6 +5106,7 @@ fn msg_wait_ends_as_the_thread_s_timer_is_due() {
         a.cmp(dword_ptr(l.at(4)), 0x113)?;
         a.jne(again)?;
         a.call(l.import(3))?;
+        a.mov(ebp, eax)?;
         a.xor(edx, edx)?;
         a.mov(ecx, 55)?;
         a.div(ecx)?;
@@ -5110,14 +5116,28 @@ fn msg_wait_ends_as_the_thread_s_timer_is_due() {
         a.set_label(&mut sooner)?;
         a.dec(ebx)?;
         a.jnz(again)?;
-        a.mov(eax, esi)?;
+        // The exit code: ESI, or the time all messages took, in 10 ms.
+        if time {
+            a.mov(eax, ebp)?;
+            a.sub(eax, edi)?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 10)?;
+            a.div(ecx)?;
+        } else {
+            a.mov(eax, esi)?;
+        }
         a.ret()
     });
-    let mut cpu = machine("msg_wait_timer", image);
-    // Each wait ends a batch early, so this takes many.
-    assert!(run_to_exit(&mut cpu, 4000), "the program didn't end");
-    let late = cpu.errorlevel;
+    let run = |test: &str, time, timers| {
+        let mut cpu = machine_with_timers(test, &[("T.EXE", image(time))], timers);
+        // Each wait ends a batch early, so this takes many.
+        assert!(run_to_exit(&mut cpu, 4000), "{test}: the program didn't end");
+        cpu.errorlevel
+    };
+    let late = run("msg_wait_timer", false, WindowTimers::Win98);
     assert!(late <= 1, "a message came {late} ms after its tick");
+    let took = run("msg_wait_timer_fast", true, WindowTimers::Fast);
+    assert!((105..=115).contains(&took), "20 messages took {took}0 ms");
 }
 
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)
