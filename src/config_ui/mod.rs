@@ -1148,7 +1148,8 @@ impl ConfigUi {
         };
         let rows: Vec<Item> = self.page.items().iter().filter(shown).copied().collect();
         let default = Settings::default();
-        let changed = crate::config::changed_keys(&self.settings, &default, self.home.as_deref());
+        let changed =
+            crate::config::changed_values(&self.settings, &default, self.home.as_deref());
         let differs = |item: &Item| item.keys().iter().any(|key| changed.contains(key));
         (rows.len(), rows.iter().filter(|item| differs(item)).count())
     }

@@ -119,7 +119,10 @@ impl Machine {
         let sets = |text: &str, file: &Path| {
             let dir = file.parent().unwrap_or(Path::new("."));
             let own = config::parse(text, dir, home.as_deref());
-            own.memsize.is_some() || processor && own.cpu.is_some()
+            let says = |key: &str| own.says_default("emulator", key);
+            own.memsize.is_some()
+                || says("memsize")
+                || processor && (own.cpu.is_some() || says("cpu"))
         };
         if let Some(game) = &self.game {
             let file = self.profile_file(&game.id);

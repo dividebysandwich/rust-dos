@@ -221,7 +221,12 @@ impl MainHost<'_, '_> {
     /// The player wants no game looked up any more: `almanac=off`, kept in
     /// the configuration file.
     pub(crate) fn turn_almanac_off(&mut self) -> Result<(), String> {
-        let off = |s: &mut Settings| s.almanac = rust_dos::almanac_note::Setting::Off;
+        let off = |s: &mut Settings| {
+            s.almanac = rust_dos::almanac_note::Setting::Off;
+            // Off is the default in a distribution's build, and the
+            // player's own choice from here on.
+            s.choose(&[("emulator", "almanac")]);
+        };
         off(self.settings);
         let before = self.saved.settings.clone();
         off(&mut self.saved.settings);

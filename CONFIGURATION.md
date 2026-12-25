@@ -123,6 +123,35 @@ Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
 The libretro core's own file is the one in the frontend's system folder,
 unless that is in the game's folder.
 
+### A setting's value, its default, or nothing
+
+For each setting, a file says one of three things:
+
+* `cycles=20000`: this value. It stays when a later Rust-DOS has another
+  default, also if you chose the value that is the default today
+  (`cycles=auto`).
+* `cycles=default`: the default of the Rust-DOS that runs, whatever that
+  is. In a game's profile it stands over what your configuration says, and
+  it takes back a line above it in the same file.
+* No line: the file says nothing. A game's profile then leaves the setting
+  to your configuration, and your configuration leaves it to the default.
+
+Every setting takes `default`, except those where the word is a value of
+its own: paths and names (such as `soundfont`, `capture_dir` and `room`)
+and the prompt's colors (`prompt_color` and the others), for which
+`default` is the screen's own. Those take an empty value instead:
+`soundfont=` is the default, over your configuration too. `game_fixes`
+takes both. Write `game_fixes=` in a file that Rust-DOS 1.11.0 reads too:
+with `game_fixes=default` it looks for a fix of that name and doesn't
+start.
+
+The settings window writes `default` for what you haven't chosen. Files
+that Rust-DOS 1.11.0 and earlier saved have the default's value there
+instead, and don't say which of them you chose. Rust-DOS takes the values
+in your configuration that equal the default for ones you didn't choose if
+there are 100 or more of them, and writes `default` for them the next time
+you save. If you want one of them to stay, choose it again.
+
 ### Configurations that come with a game
 
 A game's folder or archive can have a configuration of its own. A
@@ -470,6 +499,14 @@ expanded and upper memory and the sound hardware change once no program is
 running, so a game isn't left without the card it set up. The memory size
 takes effect the next time rust-dos starts.
 
+A setting that nobody chose has *default* beside its value and changes
+when a later Rust-DOS has another default. The first entry of a setting's
+list is its default, with the value it has now, such as *default (auto)*.
+Any other entry stays as you picked it, the default's own value too.
+**Del** gives the selected setting its default, and so does Down while you
+type a value (on a gamepad, the button for Enter and then Down). Both are
+at the bottom of the window to click.
+
 **Games > C** shows the active files, which settings take precedence and
 where **F2** (or Ctrl+S) will save. See
 [Which settings win and where F2 saves](TUTORIALS.md#which-settings-win-and-where-f2-saves)
@@ -491,10 +528,11 @@ rows.
 While a profile runs, F2 saves settings you changed to that profile and
 leaves its drive list alone. Otherwise F2 saves the settings of every
 page and changed drives to the active configuration. Settings missing
-from the file get their previous defaults. Comments, `[autoexec]` and
-unchanged command-line options stay as they are. Drives mounted by
-startup commands aren't copied into `[drives]`. Portable mode can rewrite
-absolute host paths relative to the file.
+from the file get a line with `default`, apart from those that take [an
+empty value](#a-settings-value-its-default-or-nothing) for it. Comments,
+`[autoexec]` and unchanged command-line options stay as they are. Drives
+mounted by startup commands aren't copied into `[drives]`. Portable mode
+can rewrite absolute host paths relative to the file.
 
 ### On-screen keyboard
 
@@ -2239,12 +2277,11 @@ order.
   ([ToadForce](#toadforce)). The settings window of an earlier rust-dos
   wrote `cpu=486` into the configuration file it saved. When the video card
   is changed to the ToadForce in the settings window, a processor older than
-  the Pentium II goes back to **(auto)**, and saving comments out the `cpu`
-  line; a processor picked after that stays. In a file edited by hand,
-  remove the `cpu` line, or press Delete on the processor in the settings
-  window, to have the card's default. A save state keeps the processor it
-  was saved with, so one saved with a ToadForce by an earlier rust-dos loads
-  as a 486.
+  the Pentium II goes back to **(auto)**, and saving writes `cpu=default`; a
+  processor picked after that stays. In a file edited by hand, remove the
+  `cpu` line, or press Delete on the processor in the settings window, to
+  have the card's default. A save state keeps the processor it was saved
+  with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
 * `core` is what runs the programs' instructions: `auto` (the default)
   runs the interpreter, and the dynamic recompiler for a program from the
   moment it switches to protected mode until it ends, as DOSBox's
@@ -2330,18 +2367,18 @@ order.
   `memsize=16` in its game profile. A `memsize` line sets the memory
   whatever the `cpu` and the card are, below these sizes too, for a
   program that runs only with less. The settings window shows `(auto)`
-  beside a size that isn't set, and saving keeps it out of the file, so
-  it follows a later change of `cpu`, `machine` or `builtin_windows`. A
-  file that an earlier version's settings window saved with F2 has a
-  `memsize` line (16, unless it was changed), and that line sets the
-  memory: delete it, or press Delete on the memory's row and then F2, for
-  the default. The log's `MB of memory` line says which of the two the
-  machine started with. Memory above the first megabyte is extended
-  memory for DOS extenders and XMS; XMS 3.0's 32-bit functions and INT
-  15h E801h/E820h report all of it, HIMEM's older calls and the CMOS at
-  most 64 MB, as on a real machine. Save states and rewind hold all of
-  it, so they grow with it. Windows 95 with 512 MB may need its file
-  cache limited (`MaxFileCache` in SYSTEM.INI's `[vcache]`).
+  beside a size that isn't set, and saving writes `memsize=default`, so it
+  follows a later change of `cpu`, `machine` or `builtin_windows`. A file
+  that an earlier version's settings window saved with F2 has a `memsize`
+  line (16, unless it was changed), and that line sets the memory: delete
+  it, or press Delete on the memory's row and then F2, for the default. The
+  log's `MB of memory` line says which of the two the machine started with.
+  Memory above the first megabyte is extended memory for DOS extenders and
+  XMS; XMS 3.0's 32-bit functions and INT 15h E801h/E820h report all of it,
+  HIMEM's older calls and the CMOS at most 64 MB, as on a real machine. Save
+  states and rewind hold all of it, so they grow with it. Windows 95 with
+  512 MB may need its file cache limited (`MaxFileCache` in SYSTEM.INI's
+  `[vcache]`).
 * `ems` gives programs expanded memory (LIM EMS 4.0, INT 67h), which
   many games of the early 1990s want: `true` (the default) or `false`.
   As with EMM386, 16 KB pages of extended memory show through a page
@@ -3574,8 +3611,9 @@ The DOS prompt's line editor (see [the prompt](REFERENCE.md#the-prompt)).
   and `suggestion_color` are the colors, each one of `black`, `blue`,
   `green`, `cyan`, `red`, `magenta`, `brown`, `lightgray`, `darkgray`,
   `lightblue`, `lightgreen`, `lightcyan`, `lightred`, `lightmagenta`,
-  `yellow`, `white`, or `default` for the screen's own. They are set only
-  here; the settings window turns them on and off.
+  `yellow`, `white`, or `default` for the screen's own. An empty value
+  is the setting's default. They are set only here; the settings window
+  turns them on and off.
 
 `PROMPT` may color itself with ANSI sequences after `$E`, as with clink:
 `PROMPT $E[1;33m$P$E[0m$G` shows the directory in yellow. Codes 0
@@ -4176,8 +4214,8 @@ to those settings in the base don't reach it:
 1. With no profile running, press **F2** in the settings window. It
    adds a line to your `rust-dos.conf` for each setting that has none or
    only a commented one, as the copy has only what the file sets. A
-   setting left for Rust-DOS to choose, such as `cpu` or `memsize`,
-   still gets no line, and the profile follows the base for it.
+   path or a name that isn't set gets no line, and the profile follows
+   the base for it.
 2. On the **Games** page, choose **+ Import** and pick your
    `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
    marks it as Rust-DOS's own. Every section is copied into a new

@@ -1,5 +1,6 @@
 //! Writing settings, drives and `[autoexec]` back into configuration text and files.
 
+use super::chosen::{default_is_empty, is_default, lines};
 use super::settings::entries;
 use super::{Config, Section, Settings, TEMPLATE, parse};
 use crate::mount::{MountSpec, mount_spec_value, parse_drive_name};
@@ -315,11 +316,23 @@ pub fn set_keys(text: &str) -> Vec<SettingKey> {
         .collect()
 }
 
-/// The settings that `a` and `b` would write differently.
+/// The settings that `a` and `b` would write differently: also one that
+/// somebody chose and that equals the other's default.
 pub fn changed_keys(a: &Settings, b: &Settings, home: Option<&Path>) -> Vec<SettingKey> {
-    entries(a, home)
-        .into_iter()
-        .zip(entries(b, home))
+    differing(lines(a, home), lines(b, home))
+}
+
+/// The settings whose values differ between `a` and `b`, whoever chose
+/// them.
+pub fn changed_values(a: &Settings, b: &Settings, home: Option<&Path>) -> Vec<SettingKey> {
+    differing(entries(a, home), entries(b, home))
+}
+
+type Entries = Vec<(Section, &'static str, Option<String>)>;
+
+fn differing(a: Entries, b: Entries) -> Vec<SettingKey> {
+    a.into_iter()
+        .zip(b)
         .filter(|((_, _, a), (_, _, b))| a != b)
         .map(|((section, key, _), _)| (section.name(), key))
         .collect()
@@ -334,7 +347,7 @@ pub fn with_keys_of(
 ) -> Settings {
     let mut text = String::new();
     for ((section, key, own), (_, _, theirs)) in
-        entries(settings, home).into_iter().zip(entries(base, home))
+        lines(settings, home).into_iter().zip(lines(base, home))
     {
         let value = if keys.contains(&(section.name(), key)) { theirs } else { own };
         // A setting without a value has no line, as in a file.
@@ -357,6 +370,10 @@ pub fn with_keys_of(
     };
     new.sound.gus.enabled = sound("gus").gus.enabled;
     new.sound.adlibgold_installed = sound("adlibgold").adlibgold_installed;
+    for key in [("sound", "gus"), ("sound", "adlibgold")] {
+        let from = if keys.contains(&key) { base } else { settings };
+        new.chosen.take(key, &from.chosen);
+    }
     new
 }
 
@@ -452,7 +469,8 @@ pub fn update_text(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
-    update(original, baseline, settings, &[], drives, home)
+    let (before, now) = (lines(baseline, home), lines(settings, home));
+    write_changes(original, before, now, None, drives, home)
 }
 
 /// `update_text` for a game profile, which leaves the settings `inherit`
@@ -476,30 +494,54 @@ fn update(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
+    let (before, now) = (lines(baseline, home), lines(settings, home));
+    write_changes(original, before, now, Some(inherit), drives, home)
+}
+
+/// `update_text` for the settings' values alone, whoever chose them: what
+/// a machine ran with (a save state's), where the default of the rust-dos
+/// that reads it says nothing.
+pub fn values_text(baseline: &Settings, settings: &Settings) -> String {
+    write_changes("", entries(baseline, None), entries(settings, None), None, &[], None)
+}
+
+/// `inherit` is for a game profile, a layer over the configuration
+/// (`update_profile`).
+fn write_changes(
+    original: &str,
+    before: Entries,
+    now: Entries,
+    inherit: Option<&[SettingKey]>,
+    drives: &[DriveChange],
+    home: Option<&Path>,
+) -> String {
     // What the file's own lines stand for, for the settings whose old
     // lines it has: a game profile's are a layer over the configuration,
     // and `settings` has the value the layers give together.
     let file = || {
         let own = Settings::from_config(&parse_settings(original, Path::new("."), home));
-        entries(&own, home)
+        lines(&own, home)
     };
     edit_text(original, drives, home, |lines| {
-        let before = entries(baseline, home);
         let mut in_file = None;
-        for (i, ((section, key, mut value), (_, _, old))) in
-            entries(settings, home).into_iter().zip(before).enumerate()
-        {
-            if inherit.contains(&(section.name(), key)) {
+        for (i, ((section, key, value), (_, _, old))) in now.into_iter().zip(before).enumerate() {
+            if inherit.is_some_and(|keys| keys.contains(&(section.name(), key))) {
                 set_key(lines, section, key, None);
                 continue;
             }
-            // A desktop size set back to the version's is `auto` in a game
-            // profile, which then stands over a size the configuration file
-            // has; leaving the line out would let that size through.
-            if key == "windows_resolution" && value.is_none() && old.is_some() {
-                value = Some("auto".to_string());
-            }
-            if value != old {
+            // A path put back to its default is commented out, which keeps
+            // it to be read. Only in a profile does it get an empty value,
+            // to stand over the configuration's: an earlier rust-dos would
+            // take that for a path.
+            let cleared = inherit.is_none()
+                && default_is_empty(section, key)
+                && is_default(section, key, value.as_deref())
+                && has_key(lines, section, key);
+            if value != old && cleared {
+                set_key(lines, section, key, None);
+            } else if value != old {
+                // A setting put back to its default says so (`default`),
+                // and in a profile stands over the configuration's.
                 set_key(lines, section, key, value.as_deref());
             } else if has_replaced(lines, section, key) {
                 // Lines of the settings `key` took the place of get its
@@ -516,9 +558,13 @@ fn update(
 /// `original`, the text of a configuration file whose relative paths are
 /// from `base_dir`, with every setting in it: what changed from `baseline`
 /// to `settings` is written as `update_text` does, and each setting the
-/// file has no line for yet is added with the value the file stood for
-/// without it, the default. So the lines already there that didn't change,
-/// and the command-line options that stand in for them, stay as they are.
+/// file has no line for yet is added with what the file stood for without
+/// it: `default`. So the lines already there that didn't change, and the
+/// command-line options that stand in for them, stay as they are. A
+/// setting whose empty value says that gets no line (`default_is_empty`).
+///
+/// A file that an earlier rust-dos wrote whole has the default's value
+/// where nobody chose one, and gets `default` there (`Config::as_main`).
 pub fn complete_text(
     original: &str,
     base_dir: &Path,
@@ -527,15 +573,26 @@ pub fn complete_text(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
-    let file = Settings::from_config(&parse_settings(original, base_dir, home));
-    edit_text(original, drives, home, |lines| {
-        let before = entries(baseline, home).into_iter().zip(entries(&file, home));
-        for ((section, key, value), ((_, _, old), (_, _, in_file))) in entries(settings, home).into_iter().zip(before) {
-            if value != old {
-                set_key(lines, section, key, value.as_deref());
-            } else if !has_key(lines, section, key) || has_replaced(lines, section, key) {
-                set_key(lines, section, key, in_file.as_deref());
-            }
+    let file = parse_settings(original, base_dir, home);
+    let old_file = file.whole_before_default("");
+    let file = Settings::from_config(&file.as_main(""));
+    let now = lines(settings, home);
+    let before = lines(baseline, home).into_iter().zip(lines(&file, home));
+    edit_text(original, drives, home, |text| {
+        for ((section, key, value), ((_, _, old), (_, _, in_file))) in now.into_iter().zip(before) {
+            let value = if value != old {
+                value
+            } else if !has_key(text, section, key)
+                || has_replaced(text, section, key)
+                || (old_file && is_default(section, key, in_file.as_deref()))
+            {
+                in_file
+            } else {
+                continue;
+            };
+            let unwritten =
+                default_is_empty(section, key) && is_default(section, key, value.as_deref());
+            set_key(text, section, key, value.as_deref().filter(|_| !unwritten));
         }
     })
 }
@@ -545,7 +602,10 @@ pub fn complete_text(
 pub enum Saving<'a> {
     /// Every setting (`complete_text`): the configuration file.
     All,
-    /// What changed (`update_text`).
+    /// What changed (`update_text`). A file that an earlier rust-dos wrote
+    /// whole is written as `All`: with its lines left as they are, a
+    /// setting just chosen would count as one that nobody chose
+    /// (`Config::as_main`).
     Changes,
     /// What changed, in a game profile, which has only the game's own
     /// settings: these are left to the configuration (`update_profile`).
@@ -564,13 +624,14 @@ pub fn save(
     saving: Saving,
 ) -> Result<(), String> {
     let (original, encoding) = read_or_template(path)?;
+    let absolute = crate::hostfs::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let base_dir = absolute.parent().unwrap_or(Path::new(""));
+    let whole = || parse_settings(&original, base_dir, home).whole_before_default("");
     let text = match saving {
-        Saving::All => {
-            let absolute = crate::hostfs::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-            let base_dir = absolute.parent().unwrap_or(Path::new(""));
+        Saving::Changes if !whole() => update_text(&original, baseline, settings, drives, home),
+        Saving::All | Saving::Changes => {
             complete_text(&original, base_dir, baseline, settings, drives, home)
         }
-        Saving::Changes => update_text(&original, baseline, settings, drives, home),
         Saving::Profile(inherit) => update(&original, baseline, settings, inherit, drives, home),
     };
     let text = super::output_text(path.parent().unwrap_or(Path::new(".")), text);
