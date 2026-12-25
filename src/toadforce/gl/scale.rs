@@ -1033,7 +1033,7 @@ mod tests {
         let mut out = Vec::new();
         add_strips(&triangle, half_centre, [640, 480], &mut out);
         let number = |v: &[u8], at: usize| f32::from_ne_bytes(v[at..at + 4].try_into().unwrap());
-        let vertices = out.chunks_exact(gpu::Vertex::BYTES);
+        let vertices = out.as_chunks::<{ gpu::Vertex::BYTES }>().0.iter();
         vertices
             .map(|v| {
                 let [x, y, q, u, t] = [0, 4, 12, 24, 28].map(|at| number(v, at));
