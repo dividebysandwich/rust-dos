@@ -4750,8 +4750,13 @@ pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let input = &mut state.input;
     let step = if args[0] != 0 { 1 } else { -1 };
     let count = input.cursor_counts.get(&own).copied().unwrap_or_default();
+    let hidden = input.cursor_count(queue) < 0;
     input.set_cursor_count(own, i32::from((count as i16).wrapping_add(step)));
-    Some(i32::from(input.cursor_count(queue) as i16) as u32)
+    let count = i32::from(input.cursor_count(queue) as i16);
+    if hidden && count >= 0 {
+        super::cursor::shown_again(cpu);
+    }
+    Some(count as u32)
 }
 
 /// GetDoubleClickTime.

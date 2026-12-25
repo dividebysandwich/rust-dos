@@ -780,6 +780,7 @@ fn to32(
         }
         WM_SETICON => {
             data.push(FIX_NONE);
+            super::shapes::changed(cpu, lp as u16);
             (msg, wp, icon32(lp as u16))
         }
         SBM_SETRANGE if msg16 != msg => {
@@ -808,6 +809,7 @@ fn to32(
         }
         STM_SETICON => {
             data.push(FIX_NONE);
+            super::shapes::changed(cpu, wp as u16);
             (msg, icon32(wp as u16), lp)
         }
         MCI_OPEN if is_mciwnd(cpu, hwnd, target) => {
