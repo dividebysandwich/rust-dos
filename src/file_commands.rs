@@ -8,9 +8,8 @@
 //! (`fixtures/probe-quoted-names`, whose README lists the differences). A
 //! line with quotes runs as a long-name call: its files are found by their
 //! long names too, and new ones keep theirs. A line without quotes keeps to
-//! 8.3 names, for the files it finds by wildcards and the ones it makes.
-//! Windows 98 SE uses long names there too. rust-dos doesn't, since the
-//! batch files of DOS games run by its prompt look for the 8.3 names.
+//! 8.3 names, for the files it finds by wildcards and the ones it makes, as
+//! MS-DOS does. Windows 98 SE uses long names there too.
 
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
@@ -31,8 +30,8 @@ fn error_text(code: u8) -> &'static str {
     }
 }
 
-/// The message for an error with a file's name, as COMMAND.COM prints it:
-/// "Access denied" has a blank at its end.
+/// The message for an error with a file's name. COMMAND.COM's "Access
+/// denied" has a blank at its end.
 fn error_with_name(code: u8, name: &str) -> String {
     let blank = if code == 0x05 { " " } else { "" };
     format!("{}{} - {}", error_text(code), blank, name)
@@ -144,19 +143,20 @@ struct Found {
 /// and with `directories` the directories too, but no hidden or system
 /// ones. A long-name call finds them by their long names and their 8.3
 /// ones. Another call finds 8.3 names, and the file that a whole long name
-/// without a blank names, such as `Readme.first`. With `system`, for COPY,
-/// a whole name also finds a system file.
+/// without a blank names, such as `Readme.first`. With `system`, for COPY
+/// and REN, they find system files too.
 fn find_files(
     cpu: &mut Cpu,
     spec: &str,
     directories: bool,
     system: bool,
 ) -> Result<Vec<Found>, u8> {
-    let left_out: u32 = if system && !has_wildcards(spec) { 0x02 } else { 0x02 | 0x04 };
+    let left_out: u32 = if system { 0x02 } else { 0x02 | 0x04 };
     const DIRECTORY: u32 = 0x10;
     let long = cpu.bus.disk.in_long_name_call();
     if !long {
         let attributes = if directories { DIRECTORY as u16 } else { 0 };
+        let attributes = attributes | if system { 0x04 } else { 0 };
         let listed = cpu.bus.disk.list_directory(spec, attributes);
         let dir = cpu.bus.disk.qualify_directory(spec).ok_or(0x03u8)?;
         let dir = dir.trim_end_matches('\\');
@@ -295,22 +295,28 @@ fn read_file(cpu: &mut Cpu, path: &str, ascii: bool) -> Result<Vec<u8>, u8> {
 struct CopyArgs {
     sources: Vec<String>,
     destination: Option<String>,
-    /// /A before the destination: the sources are text, up to their end
-    /// of file mark; /B: they are binary. None: text when concatenated.
-    ascii_sources: Option<bool>,
+    /// For each source, whether an /A or /B after it, or before it and not
+    /// changed since, says that it is text, up to its end of file mark, or
+    /// binary. None: text when concatenated.
+    ascii_sources: Vec<Option<bool>>,
+    /// /B before the first source: files joined get no end of file mark,
+    /// whatever the switches after it.
+    binary_first: bool,
     /// /A after the destination: it gets an end of file mark; /B, before
-    /// an /A or after it: it gets none. None: as `ascii_sources` says.
+    /// an /A or after it: it gets none. None: as the last source's.
     ascii_destination: Option<bool>,
 }
 
 fn parse_copy(line: &str) -> Result<CopyArgs, String> {
     let mut copy = CopyArgs::default();
     let mut joined = true;
+    let mut ascii_source = None;
     for argument in arguments(line, true) {
         match argument {
             Argument::Plus => joined = true,
             Argument::Name(name) if joined && copy.destination.is_none() => {
                 copy.sources.push(name);
+                copy.ascii_sources.push(ascii_source);
                 joined = false;
             }
             Argument::Name(name) if copy.destination.is_none() => copy.destination = Some(name),
@@ -325,13 +331,18 @@ fn parse_copy(line: &str) -> Result<CopyArgs, String> {
                                 copy.ascii_destination = ascii;
                             }
                         } else {
-                            copy.ascii_sources = ascii;
+                            ascii_source = ascii;
+                            match copy.ascii_sources.last_mut() {
+                                Some(source) => *source = ascii,
+                                None => copy.binary_first = upper == "B",
+                            }
                         }
                     }
-                    // COMMAND.COM passes over a letter it doesn't know,
-                    // and refuses one it knows with more after it.
+                    // COMMAND.COM passes over a letter it doesn't know.
+                    // One it knows with more after it is refused here:
+                    // Windows 98 SE takes "/AX" and refuses "/BC.TXT".
                     ("V" | "Y" | "-Y", _) => {}
-                    (_, None | Some('A' | 'B' | 'V' | 'Y' | '-')) => {
+                    (_, None | Some('A' | 'B' | 'V' | 'Y' | '-' | '?')) => {
                         return Err(format!("Invalid switch - /{}", switch));
                     }
                     _ => {}
@@ -367,15 +378,16 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     }
     // Everything each source stands for. Of sources to join, one that
     // isn't there is passed over without a word, as on Windows 98 SE. With
-    // a destination, that goes for all of them.
-    let mut found: Vec<(String, Found)> = Vec::new();
+    // a destination, that goes for all of them. Without one, the first is
+    // the destination.
+    let mut found: Vec<(String, Found, Option<bool>)> = Vec::new();
     let mut wildcards = false;
-    for source in &copy.sources {
+    for (source, &ascii) in copy.sources.iter().zip(&copy.ascii_sources) {
         let spec = files_spec(cpu, source);
         wildcards |= has_wildcards(&spec);
         let folder = directory_part(&spec);
         let files = find_files(cpu, &spec, false, true).unwrap_or_default();
-        found.extend(files.into_iter().map(|f| (format!("{}{}", folder, f.name), f)));
+        found.extend(files.into_iter().map(|f| (format!("{}{}", folder, f.name), f, ascii)));
         if found.is_empty() && copy.sources.len() == 1 {
             print_string(cpu, &format!("File not found - {}\r\n", spec));
         }
@@ -420,21 +432,26 @@ fn target_of(destination: &str, into_directory: bool, name: &str) -> String {
     }
 }
 
-/// Copy each of `found`, which is a name to show and a file.
+/// Copy each of `found`, which is a name to show, a file, and whether it is
+/// text (`CopyArgs::ascii_sources`).
 fn copy_files(
     cpu: &mut Cpu,
     copy: &CopyArgs,
-    found: &[(String, Found)],
+    found: &[(String, Found, Option<bool>)],
     destination: &str,
     into_directory: bool,
     show_names: bool,
 ) -> usize {
-    // For the screen, the printer or a serial port, a file is text.
+    // For the screen, the printer or a serial port, a file is text unless
+    // a /B says otherwise, also one after the device.
     let device = crate::disk::char_device(destination).is_some();
-    let ascii = copy.ascii_sources.unwrap_or(device);
-    let mark = !device && copy.ascii_destination.unwrap_or(ascii);
     let mut copied = 0;
-    for (shown, file) in found {
+    for (shown, file, ascii) in found {
+        let ascii = match device {
+            true => ascii.or(copy.ascii_destination).unwrap_or(true),
+            false => ascii.unwrap_or(false),
+        };
+        let mark = !device && copy.ascii_destination.unwrap_or(ascii);
         if show_names {
             print_string(cpu, &format!("{}\r\n", shown));
         }
@@ -463,32 +480,40 @@ fn copy_files(
 fn join_files(
     cpu: &mut Cpu,
     copy: &CopyArgs,
-    found: &[(String, Found)],
+    found: &[(String, Found, Option<bool>)],
     destination: &str,
     into_directory: bool,
     wildcards: bool,
 ) -> usize {
-    let ascii = copy.ascii_sources.unwrap_or(true);
-    let mut mark = copy.ascii_destination.unwrap_or(ascii);
+    let last = copy.ascii_sources.last().copied().flatten();
+    let by_sources = !copy.binary_first && last.unwrap_or(true);
+    let mut mark = copy.ascii_destination.unwrap_or(by_sources);
     // The screen, the printer and a serial port get the mark only after
     // the files that wildcards find (fixtures/probe-quoted-names).
-    if crate::disk::char_device(destination).is_some() {
-        mark &= wildcards;
-    }
+    let device = crate::disk::char_device(destination).is_some();
+    mark &= wildcards || !device;
     let target = match &copy.destination {
         Some(_) => target_of(destination, into_directory, &found[0].1.name),
         None => found[0].1.path.clone(),
     };
     let mut data = Vec::new();
-    for (shown, file) in found {
+    // Without a destination and with a first source that isn't there, what
+    // is found first counts as written over, too.
+    let first_missing =
+        copy.destination.is_none() && find_files(cpu, &copy.sources[0], false, true).map_or(true, |f| f.is_empty());
+    for (i, (shown, file, ascii)) in found.iter().enumerate() {
         print_string(cpu, &format!("{}\r\n", shown));
         // By now the file has been written over by those before it.
-        if same_file(cpu, &file.path, &target) && !data.is_empty() {
+        if (i > 0 || first_missing) && same_file(cpu, &file.path, &target) {
             print_string(cpu, "Content of destination lost before copy\r\n");
-            mark = false;
+            if found.len() == 1 {
+                return 1;
+            }
+            mark &= i + 1 < found.len();
             continue;
         }
-        match read_file(cpu, &file.path, ascii) {
+        let after = if device { copy.ascii_destination } else { None };
+        match read_file(cpu, &file.path, ascii.or(after).unwrap_or(true)) {
             Ok(bytes) => data.extend(bytes),
             Err(e) => print_string(cpu, &format!("{}\r\n", error_with_name(e, shown))),
         }
@@ -563,6 +588,10 @@ impl ShellCommand for DelCommand {
     }
 }
 
+fn read_only(cpu: &Cpu, path: &str) -> bool {
+    cpu.bus.disk.get_file_attribute(path).is_ok_and(|attribute| attribute & 1 != 0)
+}
+
 fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let spec = files_spec(cpu, &one_name(line, &["P"])?);
     let files = find_files(cpu, &spec, false, false).map_err(|e| error_text(e).to_string())?;
@@ -579,9 +608,12 @@ fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         };
         match deleted {
             Ok(()) => disk_activity(cpu, &file.path, 0, true),
-            // Of the files that wildcards find, COMMAND.COM passes over
-            // one it can't delete without a word.
-            Err(_) if has_wildcards(&spec) => {}
+            // Of the files that wildcards find, COMMAND.COM passes over a
+            // read-only one without a word.
+            Err(_) if has_wildcards(&spec) && read_only(cpu, &file.path) => {}
+            Err(e) if has_wildcards(&spec) => {
+                print_string(cpu, &format!("{}\r\n", error_with_name(e, &file.name)));
+            }
             Err(e) => return Err(error_text(e).to_string()),
         }
     }
@@ -590,8 +622,7 @@ fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
 
 /// REN (RENAME) old new: give files new names in their directory; with
 /// wildcards, every matching file, after the new name's template. A
-/// directory gets a new name by its name or, as on Windows 98, by wildcards
-/// in quotes. What follows the new name is ignored, as COMMAND.COM does.
+/// directory gets a new name by its name or by wildcards in quotes. What follows the new name is ignored, as COMMAND.COM does.
 pub struct RenCommand;
 impl ShellCommand for RenCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
@@ -609,7 +640,7 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         return Err(format!("Invalid parameter - {}", to));
     }
     let directories = cpu.bus.disk.in_long_name_call() || !has_wildcards(from);
-    let files = match find_files(cpu, from, directories, false) {
+    let files = match find_files(cpu, from, directories, true) {
         Ok(files) if !files.is_empty() => files,
         Ok(_) | Err(0x02) => return Err(format!("File not found - {}", from)),
         Err(e) => return Err(error_text(e).to_string()),
@@ -763,7 +794,8 @@ mod tests {
         let parsed = parse_copy("A.TXT+B.TXT /B C.TXT /A").unwrap();
         assert_eq!(parsed.sources, ["A.TXT", "B.TXT"]);
         assert_eq!(parsed.destination.as_deref(), Some("C.TXT"));
-        assert_eq!((parsed.ascii_sources, parsed.ascii_destination), (Some(false), Some(true)));
+        assert_eq!(parsed.ascii_sources, [None, Some(false)]);
+        assert_eq!(parsed.ascii_destination, Some(true));
         assert_eq!(parse_copy("A + B").unwrap().sources, ["A", "B"]);
         assert_eq!(parse_copy("*.* D:\\ /Y").unwrap().destination.as_deref(), Some("D:\\"));
         // Delimiters and switches in quotes are part of the name.

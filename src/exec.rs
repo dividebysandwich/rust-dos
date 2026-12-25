@@ -640,7 +640,11 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    let (typed, redirect) = split_redirections(cmd);
+    // Each command that a FOR runs makes its own redirections.
+    let (typed, mut redirect) = match split_command(cmd).0.eq_ignore_ascii_case("FOR") {
+        true => (cmd.to_string(), Redirections::default()),
+        false => split_redirections(cmd),
+    };
     let cmd = typed.trim_end().to_string();
     let (command, args) = split_command(&cmd);
     // What a program gets for its command tail has the blanks at the end
@@ -656,27 +660,43 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
         crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
     });
-    // What a built-in reads (the command line of an IF or FOR passes it
-    // on to the command it runs).
-    let outer_input = cpu.stdin_redirect.clone();
-    if let Some(path) = &redirect.input {
-        cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
+    // The output file is the one that the name means now, before a CD or a
+    // change of the drive.
+    if let Some((path, _)) = &mut redirect.output
+        && crate::disk::char_device(path).is_none()
+        && let Some(folder) = cpu.bus.disk.qualify_directory(path)
+    {
+        let name = path.rfind(['\\', '/', ':']).map_or(0, |i| i + 1);
+        *path = format!("{}\\{}", folder.trim_end_matches('\\'), &path[name..]);
+    }
+    // A file to read that isn't there, or one to write that can't be made,
+    // and nothing runs (fixtures/probe-quoted-names).
+    if let Some(path) = &redirect.input
+        && crate::disk::char_device(path).is_none()
+        && by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.file_data(path)).is_none()
+    {
+        crate::video::print_string(cpu, "File not found\r\n");
+        return;
     }
     // The output file is made before the command runs and before a program
     // is looked for, as COMMAND.COM and DOSBox make it: for a program, for
     // a batch file (whose output still goes to the screen) and for a
     // command that isn't found, whose message stays on the screen. Wolf
     // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
-    // whether POWER.EXE was there or not. Where it can't be made, nothing
-    // runs (fixtures/probe-quoted-names). An IF's or FOR's is made after
-    // it, so that `IF NOT EXIST X ECHO Y > X` finds no X.
+    // whether POWER.EXE was there or not. Unlike Windows 98 SE, an IF's is
+    // made after it, so that `IF NOT EXIST X ECHO Y > X` writes Y.
     if let Some((path, append)) = &redirect.output
-        && !crate::command::runs_a_line(command)
+        && !command.eq_ignore_ascii_case("IF")
         && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append))
     {
-        cpu.stdin_redirect = outer_input;
         crate::video::print_string(cpu, "File creation error\r\n");
         return;
+    }
+    // What a built-in reads (the command line of an IF passes it on to the
+    // command it runs).
+    let outer_input = cpu.stdin_redirect.clone();
+    if let Some(path) = &redirect.input {
+        cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
     }
     if redirect.output.is_some() && !to_console {
         cpu.stdout_capture = Some(Vec::new());
@@ -819,8 +839,7 @@ fn by_names_of<R>(cpu: &mut Cpu, redirect: &Redirections, call: impl FnOnce(&mut
 }
 
 /// What a built-in reads from `<file`: the file, nothing from a device
-/// other than CON (or a file that isn't there), or None, the keyboard,
-/// from CON.
+/// other than CON, or None, the keyboard, from CON.
 fn redirected_input(cpu: &Cpu, path: &str) -> Option<Vec<u8>> {
     match crate::disk::char_device(path) {
         Some(crate::disk::CharDevice::Con) => None,
@@ -868,10 +887,12 @@ fn split_redirections(line: &str) -> (String, Redirections) {
                 // (fixtures/probe-quoted-names): `ECHO A>B,C` writes "A,C".
                 let mut name = String::new();
                 let mut in_quotes = false;
+                let mut name_quoted = false;
                 let ends = |c: char| " \t<>|,;=/".contains(c);
                 while let Some(c) = chars.next_if(|&c| in_quotes || !ends(c)) {
                     if c == '"' {
                         in_quotes = !in_quotes;
+                        name_quoted = true;
                         redirect.quoted = true;
                     } else {
                         name.push(c);
@@ -879,7 +900,7 @@ fn split_redirections(line: &str) -> (String, Redirections) {
                 }
                 // `""` is no name, and redirects nothing, and nor does a
                 // '/' right after the '>': `ECHO x>/N` shows "x/N".
-                if name.is_empty() && (redirect.quoted || chars.peek() == Some(&'/')) {
+                if name.is_empty() && (name_quoted || chars.peek() == Some(&'/')) {
                     continue;
                 }
                 if c == '>' {
@@ -938,14 +959,20 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
 /// made if it isn't there. A device (NUL, CON) is left alone. Whether the
 /// file could be made.
 fn create_output(bus: &mut Bus, path: &str, append: bool) -> bool {
-    let is_device = crate::disk::char_device(path).is_some();
+    if crate::disk::char_device(path).is_some() {
+        return true;
+    }
+    // A folder's name, and a read-only file, which >> doesn't add to
+    // either.
+    if bus.disk.get_file_attribute(path).is_ok_and(|attribute| attribute & 0x11 != 0) {
+        return false;
+    }
     // A file another program made since a read that lacked it is there,
     // and >> leaves it as it is (`look_again`).
     if append {
         bus.disk.look_again();
     }
-    is_device
-        || (append && bus.disk.exists(path))
+    (append && bus.disk.exists(path))
         || bus.disk.write_whole_file(path, &[], None).is_ok()
 }
 

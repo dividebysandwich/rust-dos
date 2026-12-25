@@ -30,21 +30,29 @@ standard machine of `docs/guest-probes.md`.
   Wildcards match long names and 8.3 ones, also on a line without quotes.
 - **COPY** shows the names of a folder's files, and of those that wildcards
   find, with the folder as it was typed. Files joined as text get an end of
-  file mark (1Ah), and so does a copy with `/A`. After a source the last
-  `/A` or `/B` counts, after the destination `/B` does. A file read as text
-  ends at its first 1Ah. That goes for files that are joined, for a file
-  that wildcards find and that goes to one name (`COPY *.SAV A.BAK`), and
-  for a copy to the screen, the printer or the serial port. These get no
-  mark, but for the files that wildcards find. Of several sources, one that
-  isn't there is passed over without a word. If none is there and no
-  destination is named, COPY says "Access denied". A letter that isn't a
-  switch of its own (`/Q`) is ignored. A joined file is named after the
-  first source in a folder or behind wildcards.
+  file mark (1Ah), and so does a copy with `/A`. A file read as text ends at
+  its first 1Ah. That goes for files that are joined, for a file that
+  wildcards find and that goes to one name (`COPY *.SAV A.BAK`), and for a
+  copy to the screen, the printer or the serial port, unless `/B` stands
+  before or after its name or after the device. A device gets no mark, but
+  for the files that wildcards find.
+- **`/A` and `/B`** after a source count for it, and before the first one
+  for all. The last one says whether files that are joined get the mark, but
+  with `/B` before the first they get none. After the destination, `/B`
+  counts over `/A`.
+- **Of several sources,** one that isn't there is passed over without a
+  word. If none is there and no destination is named, COPY says "Access
+  denied". The joined file has the name of the first source found, in a
+  folder or behind wildcards. A destination that is also a later source has
+  lost its text, and COPY says so. A letter that isn't a switch (`/Q`) is
+  ignored.
 - **Hidden files** aren't found by COPY, DEL and REN, but TYPE shows one.
-  COPY takes a system file by its name. DEL says "Access denied" for a
-  read-only file, and nothing for one that wildcards find. REN renames it.
+  DEL doesn't find a system file, and the others do. DEL says "Access
+  denied" for a read-only file, and nothing for one that wildcards find. REN
+  renames it.
 - **Questions:** DEL asks before it deletes all files of a folder, from a
-  batch file too, and with `/P` for each file. COPY asks with `/-Y`.
+  batch file too, and with `/P` for each file. COPY asks with `/-Y`, and not
+  without it, in `COMMAND /C` or a batch file.
 - **REN** gives a folder a new name too, ignores what follows the new
   name, and stops at the first name that is taken. A `/` in quotes in the
   new name moves the file, to a path from the folder it was in.
@@ -57,8 +65,15 @@ standard machine of `docs/guest-probes.md`.
 - **After `>` and `<`** a name ends where one of a command does, and the
   rest stays in the line: `ECHO x>N.TXT,y` writes `x,y`. In quotes it can
   hold all of these. Blanks, `,`, `;` and `=` before the name are passed
-  over, and a `/` there makes no redirection. If the file after `>` can't be
-  made, the command doesn't run.
+  over, and a `/` there makes no redirection. The file after `>` is made
+  before the command runs: `TYPE A.TXT >A.TXT` leaves it empty, and
+  `IF NOT EXIST L.TXT ECHO y >L.TXT` writes nothing. If it can't be made (no
+  such folder, a folder's name, a read-only file), or the file after `<`
+  isn't there, the command doesn't run. FOR makes it anew for each command.
+
+Not run: a line typed at the prompt, a drive that isn't there, a full disk,
+and REN with wildcards behind a folder with a dot in its name. The log has no
+file times.
 
 ## What rust-dos does otherwise
 
@@ -71,10 +86,13 @@ reasons:
   `RD "Old Game\"`): rust-dos takes the folder. Windows 98 SE says
   "Invalid directory" or "Path not found". rust-dos has always taken such
   a name in COPY, and players' `[autoexec]` sections can hold such lines.
-- **A line without quotes** keeps to 8.3 names: wildcards match those
-  alone, and new files get them in upper case. REN with wildcards leaves
-  folders out. DOS games' batch files look for the 8.3 names. In a host
-  folder a new name that isn't an 8.3 one stays as it was typed.
+- **A line without quotes** keeps to 8.3 names, as on MS-DOS: wildcards
+  match those alone, and copies and new files get them, in upper case. REN
+  with wildcards leaves folders out. For a new name that is too long, that
+  gives a batch file the name it had on MS-DOS (`LONGERNA.TEX`, where
+  Windows 98 SE makes `LONGER~1.TEX`). The rest is rust-dos's choice, so that
+  a line without quotes does one thing throughout. In a host folder a new
+  name that isn't an 8.3 one stays as it was typed.
 - **A `/` in quotes** finds files too: `DEL "C:/GAME/A.TXT"` deletes one.
   Paths written on Linux and macOS have such names.
 - **Questions:** DEL and COPY ask none, and take `/P` and `/-Y` without
@@ -86,14 +104,19 @@ reasons:
 - **Blanks in messages:** a name is padded with blanks there, which the
   test leaves out, and three messages have a blank more or less.
 - **COPY's odd corners:** a source that is a device, a `+` before the
-  first name, two commas in a row, `A.TXT+,,` (which only appends the end
-  of file mark), and copying more than one file to a folder that isn't
+  first name, two commas in a row, `A.TXT+,,` (which appends an end of
+  file mark), and copying more than one file to a folder that isn't
   there, where rust-dos gives the error for each file, a new name `*.BAK`
   behind a `/`, a letter after a switch (`/AX`), a `+` in the destination's
-  name without quotes, and how often it says "Content of destination lost
-  before copy".
-- **CD** ignores or misreads what follows the folder's name, and a command
-  whose `<` file isn't there runs with nothing to read.
+  name without quotes, how often it says "Content of destination lost
+  before copy" when that file is the last, "Access denied" when no source is
+  there, and the listing that `COPY *.TXT DIR >L.TXT` copies along, which is
+  still empty here.
+- **IF with a file after `>`** makes the file after it has looked, so that
+  `IF NOT EXIST L.TXT ECHO y >L.TXT` writes the line, as players' batch
+  files expect.
+- **CD** ignores or misreads what follows the folder's name, and FOR doesn't
+  show the commands that it runs.
 
 ## Running it
 

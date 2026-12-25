@@ -131,6 +131,7 @@ static void clear_screen(void)
      @ASK      COPYCMD isn't set, so that COPY may ask
      @BAT      the line runs from a batch file
      @EOF      files with an end of file mark (1Ah) in them, too
+     @EMPTY    a file without contents, too
      @LONG     files whose 8.3 names differ more from the long ones, too
      @H NAME, @S NAME, @R NAME
                the file is hidden, a system file or read-only */
@@ -154,7 +155,8 @@ static void set_up(const char *line)
         put("MID.TXT", "one\r\n\x1Atwo\r\n");
         put("END.TXT", "end\r\n\x1A");
         put("ONE.DAT", "bin\x1A" "ary\r\n");
-    } else if (!strcmp(line, "@LONG")) {
+    } else if (!strcmp(line, "@EMPTY")) fclose(fopen("EMPTY.TXT", "wb"));
+    else if (!strcmp(line, "@LONG")) {
         put("My.Old.File.txt", "dots\r\n");
         put("LongerName.text", "longer\r\n");
     } else _dos_setfileattr(line + 3, line[1] == 'H' ? _A_HIDDEN : line[1] == 'S' ? _A_SYSTEM : _A_RDONLY);

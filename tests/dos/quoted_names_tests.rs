@@ -56,6 +56,10 @@ const OTHERWISE: &[&str] = &[
     r#"COPY "" C.TXT"#,
     r#"DEL """#,
     "COPY A.TXT / C.TXT",
+    // An IF's output file is made after it, so that
+    // `IF NOT EXIST X ECHO Y >X` writes Y.
+    r#"IF EXIST A.TXT DEL A.TXT >"No Folder\L.TXT""#,
+    "IF NOT EXIST L.TXT ECHO y >L.TXT",
     // Questions, which rust-dos's commands don't ask.
     "DEL *.*",
     r#"DEL "My Folder""#,
@@ -78,11 +82,13 @@ const OTHERWISE: &[&str] = &[
     "COPY *.TXT CON",
     r#"COPY "A.TXT" "My Folder/*.BAK""#,
     r#"COPY "My Folder" "New Folder\*.*""#,
-    // CD, and a file to read that isn't there.
+    r#"COPY *.TXT "My Folder" >L.TXT"#,
+    "COPY EMPTY.TXT+A.TXT A.TXT",
+    // CD.
     "CD My Folder",
     r#"CD "My Folder" X"#,
-    r#"TYPE <"No File.txt""#,
-    r#"SORT <"No File.txt""#,
+    // FOR doesn't show the commands it runs.
+    "FOR %A IN (1 2) DO ECHO %A >L.TXT",
     // With nothing to read from, SORT waits for the keyboard. The probe
     // answers it.
     r#"SORT <"""#,
@@ -202,6 +208,7 @@ fn set_up(cpu: &mut Cpu, directive: &str) {
             ("ONE.DAT", b"bin\x1Aary\r\n"),
         ],
         "@LONG" => &[("My.Old.File.txt", b"dots\r\n"), ("LongerName.text", b"longer\r\n")],
+        "@EMPTY" => &[("EMPTY.TXT", b"")],
         _ => &[],
     };
     let was = cpu.bus.disk.set_long_name_call(true);

@@ -1502,3 +1502,20 @@ fn a_program_waits_for_the_almanac_at_each_start() {
         assert_eq!(cpu.errorlevel, 4, "start {start}");
     }
 }
+
+/// Each command of a FOR makes its own output file
+/// (fixtures/probe-quoted-names, [382], [383]), and an IF's is made after
+/// the condition is looked at, unlike Windows 98 SE's ([377]).
+#[test]
+fn for_and_if_make_their_output_file() {
+    let root = scratch("for_if_output", &[]);
+    let mut cpu = Cpu::new(root.clone());
+    let read = |name: &str| fs::read_to_string(root.join(name)).ok();
+    exec::run_command_line(&mut cpu, "FOR %A IN (1 2) DO ECHO %A >L.TXT");
+    assert_eq!(read("L.TXT").as_deref(), Some("2 \r\n"));
+    exec::run_command_line(&mut cpu, "IF NOT EXIST M.TXT ECHO y >M.TXT");
+    assert_eq!(read("M.TXT").as_deref(), Some("y \r\n"));
+    exec::run_command_line(&mut cpu, r"FOR %A IN (L.TXT) DO DEL %A >NONE\X.TXT");
+    assert!(read("L.TXT").is_some());
+    let _ = fs::remove_dir_all(&root);
+}
