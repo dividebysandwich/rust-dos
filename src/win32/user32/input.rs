@@ -2116,7 +2116,8 @@ pub fn hidden_in_front(state: &mut State, hwnd: u32) {
 }
 
 /// The active window `hwnd` shows again: what its hiding gave its thread
-/// (`hidden_in_front`) goes, if it is the one in front.
+/// (`hidden_in_front`) goes, if it is the one in front. No probe has this
+/// case: the thread then has what it had before the window hid.
 pub fn shown_in_front_again(state: &mut State, hwnd: u32) {
     if state.foreground_window() == hwnd
         && let Some(w) = state.window(hwnd)

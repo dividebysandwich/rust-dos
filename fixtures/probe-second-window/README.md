@@ -83,7 +83,8 @@ In 33 cases only a step in between differs:
 - A window without activation is on top before the program has looked at its
   messages.
 - Between two threads (`e`) GetForegroundWindow gives no window until the
-  first thread has looked at its messages.
+  first thread has looked at its messages. On Windows such a step gives the
+  window in some runs and none in others.
 
 In the remaining 60 the last state differs too. In 58 of them Windows 98 SE
 keeps the program's window behind. rust-dos lets it come in front (30) or

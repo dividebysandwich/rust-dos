@@ -3049,7 +3049,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
                     // A show or a raise, whose SWP_SHOWWINDOW is gone here if
-                    // the window showed already. Moves weren't probed.
+                    // the window showed already. The probe has a raise to the
+                    // top with that flag, and no move, new frame or raise
+                    // without it (fixtures/probe-second-window).
                     let in_place = flags & (SWP_NOMOVE | SWP_NOSIZE) == SWP_NOMOVE | SWP_NOSIZE;
                     if shown || now_visible && in_place {
                         super::input::showing_in_front(cpu, hwnd);
