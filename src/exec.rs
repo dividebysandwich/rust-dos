@@ -640,8 +640,16 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    // Each command that a FOR runs makes its own redirections.
-    let (typed, mut redirect) = match split_command(cmd).0.eq_ignore_ascii_case("FOR") {
+    // The command that an IF or FOR runs makes the redirections of the line.
+    // For FOR that is what Windows 98 SE does. For IF it is a chosen
+    // departure: there the file after `>` is made before IF looks, so that
+    // `IF NOT EXIST X ECHO Y > X` finds X and writes nothing, and one whose
+    // condition is false still makes the file (fixtures/probe-quoted-names,
+    // [377] to [380]). Here such a line in a player's batch file does what it
+    // says, and a false condition empties no file.
+    let name = split_command(cmd).0;
+    let inner = ["IF", "FOR"].iter().any(|n| name.eq_ignore_ascii_case(n));
+    let (typed, mut redirect) = match inner {
         true => (cmd.to_string(), Redirections::default()),
         false => split_redirections(cmd),
     };
@@ -683,17 +691,14 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     // a batch file (whose output still goes to the screen) and for a
     // command that isn't found, whose message stays on the screen. Wolf
     // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
-    // whether POWER.EXE was there or not. Unlike Windows 98 SE, an IF's is
-    // made after it, so that `IF NOT EXIST X ECHO Y > X` writes Y.
+    // whether POWER.EXE was there or not.
     if let Some((path, append)) = &redirect.output
-        && !command.eq_ignore_ascii_case("IF")
         && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append))
     {
         crate::video::print_string(cpu, "File creation error\r\n");
         return;
     }
-    // What a built-in reads (the command line of an IF passes it on to the
-    // command it runs).
+    // What a built-in reads (a CALL passes it on to the command it runs).
     let outer_input = cpu.stdin_redirect.clone();
     if let Some(path) = &redirect.input {
         cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
@@ -1072,7 +1077,10 @@ pub fn bad_command(cpu: &mut Cpu) {
         console.to_stderr = true;
         console.not_found = true;
     }
+    // On the screen, also for a CALL with its output in a file.
+    let capture = cpu.stdout_capture.take();
     crate::video::print_string(cpu, "Bad command or file name.\r\n");
+    cpu.stdout_capture = capture;
     if let Some(console) = cpu.host_console.as_mut() {
         console.to_stderr = false;
     }

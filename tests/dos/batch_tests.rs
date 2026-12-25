@@ -55,6 +55,7 @@ fn run_until(cpu: &mut Cpu, ms: u64, stop: impl Fn(&Cpu) -> bool) -> bool {
 }
 
 /// Run until the batch files have ended and the prompt is back.
+#[track_caller]
 fn run_batch_files(cpu: &mut Cpu) {
     assert!(
         run_until(cpu, 10_000, |cpu| !cpu.batch.is_active() && cpu.pending_command.is_none() && cpu.shell_idle()),
@@ -1504,18 +1505,25 @@ fn a_program_waits_for_the_almanac_at_each_start() {
 }
 
 /// Each command of a FOR makes its own output file
-/// (fixtures/probe-quoted-names, [382], [383]), and an IF's is made after
-/// the condition is looked at, unlike Windows 98 SE's ([377]).
+/// (fixtures/probe-quoted-names, [382], [383]). An IF's is made when the
+/// command runs, unlike Windows 98 SE's ([377] to [380]): a false condition
+/// leaves the file as it is.
 #[test]
-fn for_and_if_make_their_output_file() {
-    let root = scratch("for_if_output", &[]);
-    let mut cpu = Cpu::new(root.clone());
+fn for_and_if_leave_the_output_file_to_their_command() {
+    let batch = b"@ECHO OFF\r\n\
+        FOR %%A IN (1 2) DO ECHO %%A>L.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO y>M.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO z>M.TXT\r\n\
+        IF EXIST NONE.TXT ECHO z>N.TXT\r\n\
+        IF EXIST M.TXT ECHO more>>M.TXT\r\n\
+        FOR %%A IN (L.TXT) DO DEL %%A >NONE\\X.TXT\r\n";
+    let root = scratch("for_if_output", &[("T.BAT", batch)]);
+    let mut cpu = machine(&root);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
     let read = |name: &str| fs::read_to_string(root.join(name)).ok();
-    exec::run_command_line(&mut cpu, "FOR %A IN (1 2) DO ECHO %A >L.TXT");
-    assert_eq!(read("L.TXT").as_deref(), Some("2 \r\n"));
-    exec::run_command_line(&mut cpu, "IF NOT EXIST M.TXT ECHO y >M.TXT");
-    assert_eq!(read("M.TXT").as_deref(), Some("y \r\n"));
-    exec::run_command_line(&mut cpu, r"FOR %A IN (L.TXT) DO DEL %A >NONE\X.TXT");
-    assert!(read("L.TXT").is_some());
+    assert_eq!(read("L.TXT").as_deref(), Some("2\r\n"), "{}", screen(&cpu));
+    assert_eq!(read("M.TXT").as_deref(), Some("y\r\nmore\r\n"));
+    assert_eq!(read("N.TXT"), None);
     let _ = fs::remove_dir_all(&root);
 }

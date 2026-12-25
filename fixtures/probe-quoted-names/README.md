@@ -67,7 +67,8 @@ standard machine of `docs/guest-probes.md`.
   hold all of these. Blanks, `,`, `;` and `=` before the name are passed
   over, and a `/` there makes no redirection. The file after `>` is made
   before the command runs: `TYPE A.TXT >A.TXT` leaves it empty, and
-  `IF NOT EXIST L.TXT ECHO y >L.TXT` writes nothing. If it can't be made (no
+  `IF NOT EXIST L.TXT ECHO y >L.TXT` writes nothing, and with a false
+  condition the file is made too. If it can't be made (no
   such folder, a folder's name, a read-only file), or the file after `<`
   isn't there, the command doesn't run. FOR makes it anew for each command.
 
@@ -112,9 +113,12 @@ reasons:
   before copy" when that file is the last, "Access denied" when no source is
   there, and the listing that `COPY *.TXT DIR >L.TXT` copies along, which is
   still empty here.
-- **IF with a file after `>`** makes the file after it has looked, so that
-  `IF NOT EXIST L.TXT ECHO y >L.TXT` writes the line, as players' batch
-  files expect.
+- **IF with a file after `>`:** rust-dos looks at the condition first, and
+  the file is made when the command runs. `IF NOT EXIST L.TXT ECHO y >L.TXT`
+  writes the line, and a false condition makes no file and empties none.
+  Players' batch files hold such lines, and this way they do what they say.
+- **ECHO** leaves out the blanks at the end of its text, so
+  `ECHO x >L.TXT` writes "x" where Windows writes "x " ([382]).
 - **CD** ignores or misreads what follows the folder's name, and FOR doesn't
   show the commands that it runs.
 

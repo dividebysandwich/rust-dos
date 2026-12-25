@@ -56,10 +56,9 @@ const OTHERWISE: &[&str] = &[
     r#"COPY "" C.TXT"#,
     r#"DEL """#,
     "COPY A.TXT / C.TXT",
-    // An IF's output file is made after it, so that
-    // `IF NOT EXIST X ECHO Y >X` writes Y.
-    r#"IF EXIST A.TXT DEL A.TXT >"No Folder\L.TXT""#,
+    // IF looks before the output file is made.
     "IF NOT EXIST L.TXT ECHO y >L.TXT",
+    "IF EXIST NONE.TXT ECHO y >L.TXT",
     // Questions, which rust-dos's commands don't ask.
     "DEL *.*",
     r#"DEL "My Folder""#,
@@ -87,8 +86,11 @@ const OTHERWISE: &[&str] = &[
     // CD.
     "CD My Folder",
     r#"CD "My Folder" X"#,
-    // FOR doesn't show the commands it runs.
+    // FOR's commands run on a running machine only: batch_tests has them.
     "FOR %A IN (1 2) DO ECHO %A >L.TXT",
+    r#"FOR %A IN (A.TXT) DO DEL %A >"No Folder\L.TXT""#,
+    // This message ends in a full stop here.
+    "CALL NONE.BAT >L.TXT",
     // With nothing to read from, SORT waits for the keyboard. The probe
     // answers it.
     r#"SORT <"""#,
@@ -145,7 +147,8 @@ fn cases() -> Vec<Case> {
         } else if let Some(row) = text.strip_prefix("CON:") {
             // The screen's text came before the count of files.
             let count = case.printed.len() - 1;
-            case.printed.insert(count, row.to_string());
+            // `screen` shows a control character as a blank.
+            case.printed.insert(count, row.replace("<1A>", " ").trim_end().to_string());
         } else if !text.starts_with("LPT1:") && !text.starts_with("COM1:") {
             case.printed.push(text.trim_end().to_string());
         }
