@@ -19,14 +19,15 @@ file.
 
 - **What it runs:** `MIA.EXE` from power-on, a click on Play M.I.A. at 9 s,
   and Esc at 19, 24, 30 and 36 s for the opening films. At 43 s it opens
-  the folder on the desk, and at 48 s it clicks Mission Briefing. That
-  plays the campaign's film, which Esc skips 400 ms later. A click on OK
-  follows at 53.4 s.
+  the folder on the desk, and at 48 s it clicks Mission Briefing, with Esc
+  400 ms later. The campaign's film is on the screen at 53.4 s (`after1`),
+  where it clicks once more. Esc at 73.4 s ends the film. The last stops
+  are at 80.4 and 88.4 s.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3,
   `pentium_ii`, 64 MB, a desktop of 800x600 at 16 bits, 200000 cycles, from
   1999-06-01 12:00:00.
 - **What it reaches:** the game's own fault with the mouse during a film
   (`fixtures/probe-mia-film-mouse`), which the game fix `mia-skipped-film`
-  is for. The log names the fix as `MIAREL.EXE` loads. With `game_fixes=off`
-  in the configuration, the game ends with a page fault at 4CBA43. With the
-  fix the briefing of mission 1.1 opens, and the mission starts to load.
+  is for. The log names the fix as `MIAREL.EXE` loads, and the briefing of
+  mission 1.1 is on the screen at the last two stops. Without the fix the
+  game ends with a page fault at 4CBA43, and they show the prompt.
