@@ -3004,6 +3004,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     {
                         state.input.capture = 0;
                     }
+                    super::input::hidden_in_front(state, hwnd);
                 }
                 // The window under the cursor gets a move if the window
                 // moved, resized, showed or hid (`input::window_moved`
@@ -3044,9 +3045,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     // or a raise of a window already shown, which the probe
                     // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
-                    if shown {
-                        super::input::showing_in_front(cpu, hwnd);
-                    }
+                    super::input::showing_in_front(cpu, hwnd);
                     let call = if shown && super::input::shown_behind(cpu, hwnd) {
                         "SetActiveWindow"
                     } else {

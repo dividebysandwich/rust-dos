@@ -2083,11 +2083,39 @@ fn may_bring_own_in_front(cpu: &Cpu, hwnd: u32) -> bool {
     may_take_foreground(cpu) || owned_beside_front(cpu, hwnd) || joined_to_front(cpu)
 }
 
-/// The running thread shows the hidden window `hwnd`, which comes in
-/// front. If it is another program's, its thread may then bring one more
-/// window there (`Input::closed_front`), as cases `uy0` and `Xy0` of
-/// fixtures/probe-second-window show. SetForegroundWindow for it doesn't
-/// give that (`XH0`).
+/// The window `hwnd`, which was in front, of the queue `queue`, goes: its
+/// thread may bring its next window there (`Input::closed_front`). One that
+/// was minimized gives nothing (`m` and `N` of fixtures/probe-second-window).
+/// The Help viewer's windows are of the thread that opened them, but another
+/// program's on Windows, and a film's own window is another thread's there
+/// (fixtures/probe-dshow-full-screen).
+fn gone_from_front(state: &mut State, hwnd: u32, queue: u32) {
+    let closed = state
+        .window(hwnd)
+        .filter(|w| w.style & WS_MINIMIZE == 0 && state.queue_key(w.pid, w.tid) == queue)
+        .filter(|_| !super::winhelp::is_viewer_window(state, hwnd))
+        .filter(|_| super::class::of(state, hwnd).is_none_or(|c| c.name != FILM_CLASS))
+        .map(|w| state.own_queue(w.pid, w.tid));
+    if let Some(own) = closed {
+        state.input.give_front(own);
+    }
+}
+
+/// SetWindowPos hid the window `hwnd`. If it is the one in front, it stays
+/// active, and its thread may bring its next window in front all the same,
+/// once a click has given the foreground to another program (`A` of
+/// fixtures/probe-second-window).
+pub fn hidden_in_front(state: &mut State, hwnd: u32) {
+    if state.foreground_window() == hwnd {
+        gone_from_front(state, hwnd, state.input.foreground);
+    }
+}
+
+/// The running thread shows or raises the window `hwnd` with SetWindowPos or
+/// ShowWindow, and it comes in front. If it is another program's, its thread
+/// may then bring one more window there (`Input::closed_front`), as cases
+/// `uy0`, `Xy0`, `X20` and `X30` of fixtures/probe-second-window show.
+/// SetForegroundWindow for it doesn't give that (`XH0`).
 pub fn showing_in_front(cpu: &mut Cpu, hwnd: u32) {
     let pid = super::current_pid(cpu);
     if !may_take_foreground(cpu) {
@@ -3664,23 +3692,18 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let to_tid = state.window(next).map_or(0, |w| w.tid);
     // Only the queue in front gets another queue's window here
-    // (`other_window`), so `hwnd` was in front if it is of this queue. Its
-    // thread may bring its next window there (`Input::closed_front`),
-    // whether the foreground goes to another program or to another thread
-    // of this one (cases `s` and `E` of fixtures/probe-second-window). A
-    // window that was minimized gives nothing (`m` and `N`). The Help
-    // viewer's windows are of the thread that opened them, but another
-    // program's on Windows, and a film's own window is another thread's
-    // there (fixtures/probe-dshow-full-screen).
-    let closed = state
-        .window(hwnd)
-        .filter(|w| w.style & WS_MINIMIZE == 0 && state.queue_key(w.pid, w.tid) == queue)
-        .filter(|_| !super::winhelp::is_viewer_window(state, hwnd))
-        .filter(|_| super::class::of(state, hwnd).is_none_or(|c| c.name != FILM_CLASS))
-        .map(|w| state.own_queue(w.pid, w.tid));
-    if let Some(own) = closed {
-        state.input.give_front(own);
+    // (`other_window`), so `hwnd` was in front if it is of this queue. The
+    // foreground may go to another program or to another thread of this one
+    // (cases `s` and `E` of fixtures/probe-second-window). A dialog or a
+    // message box that ends gives nothing if it goes to its owner (`d` and
+    // `i`), nor may its hiding have (`hidden_in_front`).
+    if how == DIALOG_ENDED && state.window(hwnd).is_some_and(|w| w.owner != 0) {
+        let own = current_own_queue(cpu);
+        user(cpu).input.use_closed_front(own);
+    } else {
+        gone_from_front(state, hwnd, queue);
     }
+    let state = user(cpu);
     state.input.foreground = target;
     let tid = current_tid(cpu);
     post_activation(cpu, target, EV_ACTIVATE, next, tid);
