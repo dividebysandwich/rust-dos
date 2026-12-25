@@ -77,10 +77,12 @@ a limit of FFFFFFFFh, and one marked as not present. Their logs, which
 aren't kept, end before those calls: the program didn't come back from
 either.
 
-The branch does the same but for two things. AllocSelector(0)'s descriptor
-is all zeros on rust-dos. On Windows it isn't, and what SelectorAccessRights
-gives for it was 2, 4 and 6 in three runs, of which only the last one's log
-is kept; rust-dos gives 0. SelectorAccessRights also left other bits in the
-byte with the flags there (2Fh), which it doesn't here. On rust-dos a block
-stays one after FreeSelector took its first selector, so GlobalSize still
-gives its size (#5344).
+The branch does the same but for two things, and for which free selector a
+new one gets ("the next is 3 on" for AllocDStoCSAlias, "the next 7 on" for
+the row of four). AllocSelector(0)'s descriptor is all zeros on rust-dos. On
+Windows it isn't, and what SelectorAccessRights gives for it was 2, 4 and 6
+in three runs, of which only the last one's log is kept; rust-dos gives 0.
+SelectorAccessRights also left other bits in the byte with the flags there
+(2Fh), which it doesn't here. On rust-dos a block stays one after
+FreeSelector took its first selector, so GlobalSize still gives its size
+(#5344).

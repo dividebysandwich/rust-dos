@@ -26,7 +26,7 @@ a spare one, limit 436F0: AllocSelector 120:436F0/F3 none none none none, FreeSe
   the first, limit FFF, freed leaves none none none none none
   the first, limit 1FFFF, freed leaves none none none none none
 a code alias, limit 1FFFF: AllocSelector 120:1FFFF/FB 120:1FFFF/FB, FreeSelector of the first=0 leaves none 120:1FFFF/FB
-  two in a row: -1 selectors apart, AllocDStoCSAlias none, PrestoChangoSelector FFFFD360:2BBF/F3 (0)
+  two in a row: -1 selectors apart, AllocDStoCSAlias none, PrestoChangoSelector FFFFCFE0:2F3F/F3 (0)
 AllocSelectorArray(3): access F3 F3 F3, the first freed: 00 F3 F3
 AllocSelectorArray(4): 120:FFFF/F3 120:FFF/F3 120:FFF/F3 120:FFF/F3, FreeSelector of the first=0 leaves none 120:FFF/F3 120:FFF/F3 120:FFF/F3
 AllocSelectorArray(4): 120:10000/F3 120:FFF/F3 120:FFF/F3 120:FFF/F3, FreeSelector of the first=0 leaves none 120:FFF/F3 120:FFF/F3 120:FFF/F3
@@ -40,4 +40,27 @@ asking with limit FFFFFFF
 a spare one at 0, limit FFFFFFF: AllocSelector gives one, in a row 1 0:FFFFFFF/F3, freed leaves none none
 asking with limit 7FFFFFFF
 a spare one at 0, limit 7FFFFFFF: AllocSelector gives one, in a row 1 0:7FFFFFFF/F3, freed leaves none none
+a row of four, the first with limit 1FFFF and rights 72: 0:0/72 120:FFF/F3 120:FFF/F3 120:FFF/F3, FreeSelector=0 leaves none 120:FFF/F3 120:FFF/F3 120:FFF/F3
+a row of four, the first with limit 1FFFF and rights F2: 120:1FFFF/F2 120:FFF/F3 120:FFF/F3 120:FFF/F3, FreeSelector=0 leaves none 120:FFF/F3 120:FFF/F3 120:FFF/F3
+AllocSelector(0) with base 12345: DPMI 0006h 12345, rights set to F2: 12345:678/F2 base 12345
+a block of 200000 bytes: 15B8BC0:30D3F/F3 15C8BC0:20D3F/F3 15D8BC0:10D3F/F3 15E8BC0:D3F/F3, FreeSelector of its first=0 leaves none 15C8BC0:20D3F/F3 15D8BC0:10D3F/F3 15E8BC0:D3F/F3, GlobalSize 200000, GlobalFlags 0000
+  GlobalFree of it gives 0
+one of them, FreeSelector of its second=0 leaves 15B8BC0:30D3F/F3 none 15D8BC0:10D3F/F3 15E8BC0:D3F/F3, GlobalSize 200000, GlobalFree gives 0
+SelectorAccessRights set to F0:0/F0/FFF 70:0/0/0 92:0/F2/FFF 40F2:0/40F2/FFF 80F2:0/F2/FFF FA:0/FA/FFF F2:0/F2/FFF 0:0/0/0
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to F3: F3 00, 00F3, LAR F3
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to F2: F2 00, 00F2, LAR F2
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to F0: F0 00, 00F0, LAR F0
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 70: 70 00, 0000, LAR 70
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 92: F2 00, 00F2, LAR F2
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 93: F3 00, 00F3, LAR F3
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 40F2: F2 40, 40F2, LAR F2
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 80F2: F2 00, 00F2, LAR F2
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to FA: FA 00, 00FA, LAR FA
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to FB: FB 00, 00FB, LAR FB
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 30F2: F2 00, 00F2, LAR F2
+a new selector's descriptor F3 00, SelectorAccessRights 00F3; set to 0: 60 00, 0000, LAR 00
+AllocSelector(0)'s descriptor F3 00, set to F2 at once: F2 00, with a base: F2 00, with a limit: F2 00
+AllocDStoCSAlias of limit 2FFFF: the next is -2 on
+PrestoChangoSelector of it into the first of two: FB 02 F3 00, limits 2FFFF FFF
+a row of four, the first with limit 1FFFF and not present (000Ch worked): 0:0/73 120:FFF/F3 120:FFF/F3 120:FFF/F3, GetSelectorLimit 0, AllocSelector one 73 01 FB 02, the next -4 on
 done
