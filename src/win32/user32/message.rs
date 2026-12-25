@@ -3902,6 +3902,7 @@ crate::state_fields!(QueueWait {
 pub(crate) mod tests {
     use super::super::input;
     use super::*;
+    use crate::win32::shims::Shims;
 
     /// A timer killed and set over and over beside another leaves no free
     /// places for a program with `FastWindowTimers`, whose new timers go
