@@ -339,13 +339,25 @@ pub fn holds_surfaces(cpu: &Cpu, ending: u32) -> bool {
     })
 }
 
-/// The mode DirectDraw set, which is the screen's (USER32's
+/// The mode DirectDraw or Glide set, which is the screen's (USER32's
 /// `sysparams::display_mode`): width, height and bits a pixel. None
-/// while the display is the desktop's, or Glide's.
+/// while the display is the desktop's.
+///
+/// 3dfx's Glide 2 for a Banshee or Voodoo3 sets its mode through a
+/// DirectDraw object of its own, so Windows' screen takes the size and
+/// windows get WM_DISPLAYCHANGE (fixtures/probe-glide-control-ddraw and
+/// fixtures/probe-glide-screen). A Voodoo Graphics or Voodoo2 shows its
+/// own picture beside the display adapter's, whose mode stays.
 pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     let display = &cpu.bus.win32.ddraw.display;
-    let own = display.mode_owner != GLIDE && !raw_vga_has_display(display.mode_owner);
+    let own = !raw_vga_has_display(display.mode_owner);
     (display.mode.0 != 0 && own).then_some(display.mode)
+}
+
+/// Whether the display's picture is Glide's (`take`), on which nothing
+/// GDI or DirectDraw draws shows.
+pub fn glide_picture(cpu: &Cpu) -> bool {
+    cpu.bus.win32.ddraw.display.mode_owner == GLIDE
 }
 
 /// The modes DirectDraw offers, as width, height and bits a pixel,
@@ -388,10 +400,11 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 }
 
 /// Set the mode for `owner`, any the adapter has: the surfaces in video
-/// memory are lost, and the mouse moves over the picture. Unless it is
-/// Glide's, the screen takes the mode's size (`display_changed`).
+/// memory are lost, the screen takes the mode's size (`display_changed`)
+/// and the mouse moves over the picture.
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    let from_glide = glide_picture(cpu);
     // Whether the mode is on the screen, and not the text screen or a
     // picture that DirectDraw's or the desktop's palette isn't for.
     let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
@@ -423,12 +436,13 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
     // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
-    // screen has gives nothing to paint. Glide's picture isn't GDI's.
-    if owner != GLIDE && display_mode(cpu) != old {
+    // screen has gives nothing to paint. Glide's picture isn't GDI's, so
+    // after it the windows paint again in a mode like Glide's too.
+    if owner != GLIDE && (from_glide || display_mode(cpu) != old) {
         crate::win32::user32::paint::redraw_screen(cpu);
     }
-    // After `display_changed`, which keeps the mouse on the screen as
-    // Windows sees it: a mode Glide set can be larger.
+    // `display_changed` moves the mouse's range only while the desktop
+    // is on the screen.
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w as i32 - 1, 0, h as i32 - 1);
     Some(mode)
