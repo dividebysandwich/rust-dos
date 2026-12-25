@@ -15,10 +15,12 @@ use super::ttf::{Drawn, Metrics, SizeKey, Ttf};
 
 /// The pixels to the em of MS Sans Serif's size `height` pixels high, or
 /// of MS Serif's, and the columns of a stem: its points at 96 dots an inch,
-/// or a pixel more where a serif letter's thin parts need it. None for 8
-/// points and less, whose glyphs `sans8` and `small` have.
+/// or a pixel more where a serif letter's thin parts need it. None for the
+/// sizes that `small` has the glyphs of. `sans8` has those of MS Sans
+/// Serif's 8 points, but for most Greek and Cyrillic letters.
 fn size_of(serif: bool, height: i32) -> Option<(i32, i32)> {
     Some(match (serif, height) {
+        (false, 13) => (11, 1),
         (false, 16) => (13, 1),
         (false, 20) => (16, 1),
         (false, 24) => (19, 2),
@@ -83,7 +85,9 @@ pub fn glyphs(
             if d.stride != 1 || d.rows.len() != height as usize {
                 return None;
             }
-            fit(d, width, stem, joins(c))
+            // The 8-point size keeps the last column free, as `sans8` does.
+            let small = ppem < 13;
+            fit(d, width, stem, small, joins(c))
         })
         .collect()
 }
@@ -101,10 +105,10 @@ fn joins(c: u16) -> bool {
 }
 
 /// The rows of the glyph `d` made to go `width` columns on, the last of
-/// them free unless `whole` lets the glyph have it, and its stems `stem`
-/// columns wide. None where the width would take over half of its columns,
+/// them free unless `whole` or a narrow width lets the glyph have it,
+/// which it never does with `apart`, and its stems `stem` columns wide. None where the width would take over half of its columns,
 /// which leaves nothing to read.
-fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Option<Vec<u64>> {
+fn fit(d: Drawn, width: i32, stem: i32, apart: bool, whole: bool) -> Option<Vec<u64>> {
     let mut rows = d.rows;
     let all = rows.iter().fold(0, |a, r| a | r);
     if all == 0 {
@@ -117,7 +121,7 @@ fn fit(d: Drawn, width: i32, stem: i32, whole: bool) -> Option<Vec<u64>> {
         return None;
     }
     let mut lit = drawn + even_stems(&mut rows, drawn, stem);
-    let whole = whole || width <= 3 || width <= NARROW && lit > width;
+    let whole = !apart && (whole || width <= 3 || width <= NARROW && lit > width);
     let most = (width - i32::from(!whole)).max(1);
     while lit > most {
         let x = plainest(&rows, lit, u32::MAX);
