@@ -984,6 +984,8 @@ struct Beam<'a> {
     to_light: [f32; 3],
     /// Halfway between that and the way to the camera.
     middle: [f32; 3],
+    /// Its attenuation can take some of the diffuse light.
+    fades: bool,
 }
 
 impl Beam<'_> {
@@ -997,6 +999,7 @@ impl Beam<'_> {
             lamp,
             to_light,
             middle,
+            fades: lamp.fades() && lamp.fade != [1.0, 0.0, 0.0],
         }
     }
 }
@@ -1027,10 +1030,10 @@ fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3], place: &Matrix) -
             // point does.
             _ => dot(normal_there, normal(sub(lamp.position, at))),
         };
-        let amount = match lamp.fade {
-            [1.0, 0.0, 0.0] => amount,
-            _ if lamp.fades() => amount * lamp.left(inverse(sub(lamp.position, at), place)),
-            _ => amount,
+        let amount = if beam.fades {
+            amount * lamp.left(inverse(sub(lamp.position, at), place))
+        } else {
+            amount
         };
         for (sum, color) in sum.iter_mut().zip(lamp.color) {
             *sum += color * amount.max(0.0);

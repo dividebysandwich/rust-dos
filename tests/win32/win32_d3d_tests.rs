@@ -8111,9 +8111,6 @@ fn a_retained_texture_keeps_the_colors_of_its_palette() {
     assert_eq!(peek(&cpu, base + SEEN), 0x61a0);
 }
 
-// Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
-// first, with the frames from the scene down, before anything was drawn.
-// The device and the viewport are found through their lists.
 /// Hits of one depth: Windows goes through a frame's children before the
 /// frame beside it, and lists the last one first
 /// (fixtures/probe-d3drm-places, "deep and its parent's sibling").
@@ -8157,6 +8154,9 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     assert_eq!([at(FOUND), at(FOUND + 4)], [at(OTHER), at(RM_MESH)]);
 }
 
+// Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
+// first, with the frames from the scene down, before anything was drawn.
+// The device and the viewport are found through their lists.
 #[test]
 fn a_retained_pick_and_the_lists_find_what_is_there() {
     const NEAR: u32 = 0x64;
