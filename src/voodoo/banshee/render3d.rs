@@ -2422,31 +2422,56 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn gpu_reads_of_row_after_row_leave_the_frames_to_software() {
-        // MechWarrior 3 reads every row of each finished frame, and would
-        // wait for the whole frame: the third row brings back the rest,
-        // and the next frames are drawn beside the program, with nothing
-        // to read back.
+    fn gpu_reads_of_row_after_row_leave_the_frames_to_the_gpu_in_batches() {
+        // MechWarrior 3 reads every row of each finished frame: the third
+        // row brings back the rest. The frames stay on the GPU, which gets
+        // the later ones while the program builds them, so that the read
+        // doesn't wait for all of the drawing (#4962).
+        use super::super::super::gpu::BATCH;
         let log = Rc::default();
         let mut v = gpu_frame_in_linear_buffer(&log);
         draw_frame(&mut v, B);
         for frame in 0..6 {
             let buffer = [A, B][frame % 2];
-            draw_frame(&mut v, buffer);
+            let before = gpu_only(&v);
             log.borrow_mut().clear();
+            draw_picture(&mut v, buffer);
+            for _ in 0..BATCH {
+                rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+            }
+            assert_eq!(gpu_only(&v) - before, 3 + 2 * BATCH as u64, "frame {frame}");
+            let starts = log.borrow().iter().filter(|l| *l == "start").count();
+            assert_eq!(starts, if frame == 0 { 0 } else { 2 }, "frame {frame}");
             for y in 10..40 {
                 v.banshee_linear_load(buffer + y * 1280, 2);
             }
             let key = Some(buffer / 2);
-            let mut expected = Vec::new();
-            if frame < 2 {
-                expected = ["10..11", "11..12", "0..10", "12..64"]
-                    .map(|rows| format!("read {key:?} {rows}"))
-                    .to_vec();
-            }
-            assert_eq!(reads(&log), expected, "frame {frame}");
+            let rows = ["10..11", "11..12", "0..10", "12..64"];
+            assert_eq!(reads(&log), rows.map(|rows| format!("read {key:?} {rows}")));
+            reg3d(&mut v, LEFT_OVERLAY_BUF, buffer);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
         }
-        assert_eq!(gpu_only(&v), 12, "the frames after are software's");
+        assert_eq!(v.describe(Now::default())["gpu_batches"], 10);
+    }
+
+    #[test]
+    fn gpu_reads_of_whole_frames_in_a_window_leave_them_to_software() {
+        // A program that copies its frames to a window shows none of them
+        // itself, so the second frame it reads whole is a second wait.
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        for frame in 0..4 {
+            draw_picture(&mut v, A);
+            log.borrow_mut().clear();
+            let before = gpu_only(&v);
+            for y in 0..64 {
+                v.banshee_linear_load(A + y * 1280, 2);
+            }
+            assert_eq!(reads(&log).is_empty(), frame > 1, "frame {frame}");
+            draw_picture(&mut v, A);
+            assert_eq!(gpu_only(&v) - before, if frame == 0 { 3 } else { 0 }, "frame {frame}");
+        }
     }
 
     /// The pixels of the recording's `Pixels` commands in `frame`, one by

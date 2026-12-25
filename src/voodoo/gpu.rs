@@ -129,6 +129,9 @@ pub trait GpuLink {
     /// Do `commands`, the recording so far, now.
     fn run(&mut self, commands: Vec<Command>);
 
+    /// Have the GPU start on what `run` gave it, without waiting for more.
+    fn start(&mut self) {}
+
     /// Bytes of the renderer's copy of the card's memory from byte `at`
     /// on, into `out`. False, with `out` as it was, if the renderer has
     /// no copy to read them from (it went).
@@ -169,6 +172,9 @@ pub struct Gpu {
     period: Option<u64>,
     /// Pages only the GPU had were lost, which the log said.
     lost: bool,
+    /// Batches of jobs handed over as the program built a frame
+    /// (`Voodoo::gpu_batch`).
+    batches: u64,
 }
 
 /// The program's waits for the GPU to give back rows of the colour
@@ -196,16 +202,29 @@ struct Waits {
     left: u32,
     /// The same from the next time they turn hot.
     hold: u32,
+    /// Frames, this one included, that the program is taken to read whole,
+    /// as it did one lately (`WHOLE_FRAMES`).
+    whole: u32,
+    /// The jobs left to the GPU since the last batch (`BATCH`).
+    jobs: u32,
 }
 
-/// Reads back of a buffer with nothing drawn in between that make it hot
-/// (`Voodoo::gpu_wait`): more than the source and the destination of a
-/// copy.
+/// Reads back of a buffer with nothing drawn in between after which all of
+/// it comes back (`Voodoo::gpu_wait`): more than the source and the
+/// destination of a copy.
 const MANY_READS: u32 = 3;
 
-/// The most rows a program reads in a frame that stays with the GPU: two
-/// bands of tiles.
+/// The most rows a program reads in a frame before the whole buffer comes
+/// back: two bands of tiles.
 const FEW_ROWS: u32 = 64;
+
+/// Frames after a read of a whole buffer that go to the GPU in batches.
+/// The next such read starts them again.
+const WHOLE_FRAMES: u32 = 30;
+
+/// The jobs of a batch (`Voodoo::gpu_batch`): MechWarrior 3's frames in a
+/// fight have about 1500.
+pub(crate) const BATCH: u32 = 200;
 
 /// The most periods `Waits::hold` counts.
 const HOLD: u32 = 7;
@@ -218,10 +237,13 @@ impl Waits {
         self.buffer = None;
         self.rows = 0;
         self.flushed = self.flushed.saturating_sub(1);
+        self.whole = self.whole.saturating_sub(1);
+        self.jobs = 0;
     }
 
     /// Colour buffers turn hot.
     fn turn_hot(&mut self) {
+        self.whole = 0;
         if !std::mem::replace(&mut self.turned, true) {
             self.left = self.hold;
             self.hold = (self.hold * 2 + 1).min(HOLD);
@@ -605,6 +627,36 @@ impl Voodoo {
         for (start, end) in bytes.into_iter().flatten() {
             gpu.tracker.drawn_in_buffer(start, end);
         }
+        if gpu.waits.whole > 0 {
+            gpu.waits.jobs += 1;
+            if gpu.waits.jobs >= BATCH {
+                gpu.waits.jobs = 0;
+                drop(gpu);
+                self.gpu_batch();
+            }
+        }
+    }
+
+    /// Hand the renderer what is recorded so far and have the GPU start on
+    /// it, for a program that reads its frames whole (`gpu_wait`): the GPU
+    /// draws a frame while the program builds it, so that the read waits
+    /// for the last jobs alone. The renderer gets the same commands in the
+    /// same order as at the read or the frame's end.
+    fn gpu_batch(&self) {
+        let Some(commands) = self.mirror.borrow_mut().as_mut().map(|m| m.take_commands()) else {
+            return;
+        };
+        let gpu = &mut *self.gpu.borrow_mut();
+        if let Some(link) = gpu.link.as_mut() {
+            link.run(commands);
+            link.start();
+            gpu.batches += 1;
+        }
+    }
+
+    /// For `/api/status`: the batches so far (`gpu_batch`).
+    pub(crate) fn gpu_batches(&self) -> u64 {
+        self.gpu.borrow().batches
     }
 
     /// A Banshee's triangle draws with texels from memory that is or was
@@ -783,11 +835,12 @@ impl Voodoo {
     /// and shows none, so the buffer it reads every frame turns hot.
     ///
     /// A program that reads more of its frames (`MANY_READS`, `FEW_ROWS`)
-    /// turns the buffer hot at once. MechWarrior 3 reads every row, to
-    /// blend its cockpit in: the emulated CPU would stand still while the
-    /// GPU gets the frame, draws it and sends it back, some 4 ms, where
-    /// the workers draw it beside the CPU. The whole buffer comes back
-    /// then, as each row would be a trip to the GPU otherwise.
+    /// gets the whole buffer back, as each row would be a trip to the GPU
+    /// otherwise. MechWarrior 3 reads every row once a frame, to blend its
+    /// cockpit in. That leaves the frames to the GPU too, but the emulated
+    /// CPU would stand still while the GPU gets the frame, draws it and
+    /// sends it back. So the next frames go to the GPU in batches as the
+    /// program builds them (`gpu_batch`), as the workers would get them.
     ///
     /// What the program reads stays hot, which would leave its frames to
     /// software for good after two waits in one of them. So the colour
@@ -830,13 +883,16 @@ impl Voodoo {
         // Every job that tests depth in hot rows is drawn here, over the
         // colours of the jobs before it.
         let depth = gpu.tracker.aux_hot(&key);
-        if many || again || depth || waits.flushed > 0 {
+        let often = again || depth || waits.flushed > 0;
+        if often {
             waits.turn_hot();
+        } else if many {
+            waits.whole = WHOLE_FRAMES;
         }
+        let hot = often || gpu.tracker.hot_in(first, last);
         if many {
-            return ((start.min(first), end.max(last)), true);
+            return ((start.min(first), end.max(last)), hot);
         }
-        let hot = again || depth || waits.flushed > 0 || gpu.tracker.hot_in(first, last);
         (asked, hot)
     }
 
@@ -1888,6 +1944,10 @@ impl GpuLink for TestRenderer {
 
     fn run(&mut self, commands: Vec<Command>) {
         self.0.borrow_mut().push(format!("run {}", commands.len()));
+    }
+
+    fn start(&mut self) {
+        self.0.borrow_mut().push("start".to_string());
     }
 
     fn read(&mut self, _at: u32, _out: &mut [u8]) -> bool {

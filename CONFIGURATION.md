@@ -1530,10 +1530,11 @@ something reads the card's memory (a game reading the frame buffer or
 blitting from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
 screenshot, the debugger) the rows it reads are read back from OpenGL, at
 the card's resolution and in its 16 bits a pixel. A read waits for the GPU.
-A game that reads a few rows of a frame once, when it is drawn, stays with
-OpenGL (MechWarrior 4 reads one byte). One that reads more of it
-(MechWarrior 3 blends its cockpit into every row), or that reads, draws and
-reads again before the card shows the frame, would wait too long, so the
+A game that reads its frame once, when it is drawn, stays with OpenGL.
+MechWarrior 4 reads one byte. MechWarrior 3 blends its cockpit into every
+row: OpenGL then gets the frame's triangles in batches while the game builds
+it, so that less is left to wait for at the read. A game that reads, draws
+and reads again before the card shows the frame would wait too often, so the
 triangles into the buffer it read are drawn in software instead, where a
 read waits only for the worker threads. After a second, and then every few
 seconds, OpenGL draws again, to see if the game still does that. So it goes

@@ -2824,6 +2824,7 @@ impl Voodoo {
         // What draws the card's 3D now (`renderer`), as the ToadForce's
         // status names its own.
         v["renderer"] = self.renderer().name().into();
+        v["gpu_batches"] = self.gpu_batches().into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();

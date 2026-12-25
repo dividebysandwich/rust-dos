@@ -2284,6 +2284,8 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   last read of that buffer) and `gpu_read_rows_undrawn` (not drawn
   since, which a cache of the rows read would have had). A game with many
   undrawn rows would gain from such a cache; one with few wouldn't.
+  `gpu_batches` counts the batches of triangles OpenGL got ahead of the
+  read, for a game that reads its frames whole.
   `gpu_alpha` turns true once a triangle read alpha planes OpenGL doesn't
   have: alpha written with another colour buffer, by the CPU or by the
   blitter, or a depth test against them. From then on every job is drawn
