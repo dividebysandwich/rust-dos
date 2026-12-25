@@ -129,9 +129,9 @@ pub struct Input {
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
     /// The threads, each by the queue of its own (`State::own_queue`),
     /// whose window in front was destroyed or hidden, which gave the
-    /// foreground to another thread. The next window that each activates
-    /// itself comes in front, whatever took the input meanwhile. One that
-    /// another program shows for it comes there without using that up
+    /// foreground to another thread, or whose window another program
+    /// showed in front. The next window that each activates itself comes
+    /// in front, whatever took the input meanwhile
     /// (fixtures/probe-second-window).
     pub closed_front: Since<CLOSED_FRONT_SAVED, Vec<u32>>,
     /// The Win16 process, whose tasks share an input queue.
@@ -1769,23 +1769,23 @@ impl Input {
         last.or(group.iter().copied().min()).unwrap_or(own)
     }
 
-    /// Whether a thread of the queue `queue` may bring its next window in
-    /// front, as its window there closed (`closed_front`).
-    fn has_closed_front(&self, queue: u32) -> bool {
-        self.closed_front
-            .iter()
-            .any(|&own| self.group_key(own) == queue)
+    /// The thread whose own queue is `own` may bring its next window in
+    /// front (`closed_front`). No other thread may for it, neither one of
+    /// its program nor one whose input it shares (cases `G`, `H`, `J` and
+    /// `L` of fixtures/probe-second-window). The Win16 tasks have one queue,
+    /// so one task's right would be every task's, and no probe ran one.
+    fn give_front(&mut self, own: u32) {
+        if own != 0 && own != WIN16_QUEUE && !self.closed_front.contains(&own) {
+            self.closed_front.push(own);
+        }
     }
 
-    /// The threads of the queue `queue` have used up what `closed_front`
-    /// gave them. Whether one of them had it.
-    fn use_closed_front(&mut self, queue: u32) -> bool {
-        let mut closed = std::mem::take(&mut *self.closed_front);
-        let before = closed.len();
-        closed.retain(|&own| self.group_key(own) != queue);
-        let used = closed.len() < before;
-        *self.closed_front = closed;
-        used
+    /// The thread whose own queue is `own` has used up what `closed_front`
+    /// gave it. Whether it had it.
+    fn use_closed_front(&mut self, own: u32) -> bool {
+        let before = self.closed_front.len();
+        self.closed_front.retain(|&o| o != own);
+        self.closed_front.len() < before
     }
 
     /// The active window and the focus of the queue `queue`.
@@ -1884,6 +1884,12 @@ impl State {
 pub fn current_queue(cpu: &Cpu) -> u32 {
     let user = &cpu.bus.win32.user;
     user.queue_key(super::current_pid(cpu), current_tid(cpu))
+}
+
+/// The queue the running thread has when it is attached to no other.
+fn current_own_queue(cpu: &Cpu) -> u32 {
+    let user = &cpu.bus.win32.user;
+    user.own_queue(super::current_pid(cpu), current_tid(cpu))
 }
 
 fn process_cursor_queue(win32: &Win32, process: &crate::win32::Process) -> u32 {
@@ -2053,7 +2059,7 @@ fn may_take_foreground(cpu: &Cpu) -> bool {
         || foreground == queue
         || last_input
         || input.launched.contains(&pid)
-        || input.has_closed_front(queue)
+        || input.closed_front.contains(&current_own_queue(cpu))
     {
         return true;
     }
@@ -2070,9 +2076,27 @@ fn may_take_foreground(cpu: &Cpu) -> bool {
 /// Whether the running thread may bring its own window `hwnd` in front
 /// with SetForegroundWindow, which ShowWindow and WS_VISIBLE go through
 /// too: it may bring any window there, or the program in front owns this
-/// one, whoever started the running program (`owned_beside_front`).
+/// one or another of the thread's, whoever started the running program
+/// (`owned_beside_front`, `joined_to_front`).
 fn may_bring_own_in_front(cpu: &Cpu, hwnd: u32) -> bool {
-    may_take_foreground(cpu) || owned_beside_front(cpu, hwnd)
+    may_take_foreground(cpu) || owned_beside_front(cpu, hwnd) || joined_to_front(cpu)
+}
+
+/// The running thread shows the hidden window `hwnd`, which comes in
+/// front. If it is another program's, its thread may then bring one more
+/// window there (`Input::closed_front`), as cases `uy0` and `Xy0` of
+/// fixtures/probe-second-window show. SetForegroundWindow for it doesn't
+/// give that (`XH0`).
+pub fn showing_in_front(cpu: &mut Cpu, hwnd: u32) {
+    let pid = super::current_pid(cpu);
+    if !may_take_foreground(cpu) {
+        return;
+    }
+    let state = user(cpu);
+    if let Some(w) = state.window(hwnd).filter(|w| w.pid != pid) {
+        let own = state.own_queue(w.pid, w.tid);
+        state.input.give_front(own);
+    }
 }
 
 /// The foreground moved to or from the queue `queue` while another
@@ -2350,10 +2374,10 @@ pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows 98 SE does so for a window that CreateWindowEx makes, for a
 /// WS_CHILD window that SetParent moves, though not for a popup, and for a
 /// window that gets the owner with SetWindowLong
-/// (fixtures/probe-thread-activation). It does so for windows of two
-/// processes too (fixtures/probe-second-window, steps `p` and `r`), which
-/// this doesn't do yet: `owned_beside_front` only brings such a window in
-/// front. Not for 16-bit tasks, which share a queue already, or for a
+/// (fixtures/probe-thread-activation). CreateWindowEx does so for windows
+/// of two processes too (fixtures/probe-second-window, steps `p` and `r`),
+/// which this doesn't do yet: `owned_beside_front` and `joined_to_front`
+/// only let such a thread bring its windows in front. Not for 16-bit tasks, which share a queue already, or for a
 /// client's task (flat.rs), which takes no messages between its calls.
 pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
     let win32 = &cpu.bus.win32;
@@ -2743,8 +2767,9 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     let input = &cpu.bus.win32.user.input;
     if input.launched.contains(&super::current_pid(cpu))
-        || input.has_closed_front(current_queue(cpu))
+        || input.closed_front.contains(&current_own_queue(cpu))
         || owned_beside_front(cpu, hwnd)
+        || joined_to_front(cpu)
     {
         F_FOREGROUND
     } else {
@@ -2759,11 +2784,13 @@ fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
 /// by it (fixtures/probe-thread-msgbox, `owned.c`). InstallShield 6's
 /// wizard opens its pages for the setup's main window while a disabled
 /// popup of the main thread is in front. A window whose owners are all the
-/// running thread's own stays behind (`gone.c`).
+/// running thread's own stays behind (`gone.c`). Between a Win16 task and a
+/// Win32 program it doesn't apply: no probe has two such programs.
 fn owned_beside_front(cpu: &Cpu, hwnd: u32) -> bool {
     let state = &cpu.bus.win32.user;
     let foreground = state.input.foreground;
-    if foreground == 0 || foreground == current_queue(cpu) {
+    let queue = current_queue(cpu);
+    if foreground == 0 || foreground == queue || [foreground, queue].contains(&WIN16_QUEUE) {
         return false;
     }
     let owner = |h: u32| state.window(h).map_or(0, |w| w.owner);
@@ -2773,6 +2800,22 @@ fn owned_beside_front(cpu: &Cpu, hwnd: u32) -> bool {
         .take(limit)
         .take_while(|&h| h != 0)
         .any(|h| state.window_queue(h) == foreground)
+}
+
+/// Whether the program in front, another than the running one, owns a
+/// top-level window of the running thread's (`owned_beside_front`). On
+/// Windows 98 SE the two threads share an input queue from then on, and the
+/// thread's unowned windows come in front too (cases `ui0` and `uj0` of
+/// fixtures/probe-second-window).
+fn joined_to_front(cpu: &Cpu) -> bool {
+    let state = &cpu.bus.win32.user;
+    let (pid, tid) = (super::current_pid(cpu), current_tid(cpu));
+    let own = |h: u32| state.window(h).is_some_and(|w| w.owner != 0 && w.tid == tid);
+    queue_pid(cpu, state.input.foreground) != pid
+        && state
+            .top_levels()
+            .into_iter()
+            .any(|h| own(h) && owned_beside_front(cpu, h))
 }
 
 /// Whether the foreground queue is another thread's of the running
@@ -3050,12 +3093,13 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         post_activation(cpu, from, EV_DEACTIVATE, 0, tid);
                     }
                 }
-                // The thread's own activation uses up what its closed
-                // window gave it (`Input::closed_front`). One that another
-                // program asked for, which comes without F_FOREGROUND,
-                // doesn't (case `uw0` of fixtures/probe-second-window).
+                // An activation that may take the foreground, the thread's
+                // own or a user's click, uses up its right to
+                // (`Input::closed_front`). One that another program asked
+                // for comes without F_FOREGROUND and doesn't.
                 if hwnd != 0 && flags & F_FOREGROUND != 0 {
-                    let used = user(cpu).input.use_closed_front(queue);
+                    let own = current_own_queue(cpu);
+                    let used = user(cpu).input.use_closed_front(own);
                     if used && flags & F_SWITCHED != 0 {
                         cpu.bus.log_string(&format!(
                             "[W32] Window {hwnd:08X} comes in front, where its program had one before"
@@ -3507,11 +3551,12 @@ pub fn set_foreground_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // not (cases B, C, E and R of fixtures/probe-ddraw-launcher).
     let pid = super::current_pid(cpu);
     if target != from && target != 0 && queue_pid(cpu, target) != pid {
+        let own = current_own_queue(cpu);
         let input = &mut user(cpu).input;
         input.launched.retain(|&id| id != pid);
         // So does what a closed window gave the thread (cases `nz0` and
         // `sz0` of fixtures/probe-second-window).
-        input.use_closed_front(queue);
+        input.use_closed_front(own);
     }
     let state = user(cpu);
     let from_tid = state.window(state.foreground_window()).map_or(0, |w| w.tid);
@@ -3620,19 +3665,17 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // (`other_window`), so `hwnd` was in front if it is of this queue. Its
     // thread may bring its next window there (`Input::closed_front`),
     // whether the foreground goes to another program or to another thread
-    // of this one (cases `s` and `e` of fixtures/probe-second-window). A
-    // window that was minimized gives nothing. The Win16 tasks share a
-    // queue, so one task's right would be every task's, and no probe ran
-    // one.
+    // of this one (cases `s` and `E` of fixtures/probe-second-window). A
+    // window that was minimized gives nothing (`m` and `N`). The Help
+    // viewer's windows are of the thread that opened them, but another
+    // program's on Windows.
     let closed = state
         .window(hwnd)
         .filter(|w| w.style & WS_MINIMIZE == 0 && state.queue_key(w.pid, w.tid) == queue)
-        .map(|w| state.own_queue(w.pid, w.tid))
-        .filter(|&own| own != WIN16_QUEUE);
-    if let Some(own) = closed
-        && !state.input.closed_front.contains(&own)
-    {
-        state.input.closed_front.push(own);
+        .filter(|_| !super::winhelp::is_viewer_window(state, hwnd))
+        .map(|w| state.own_queue(w.pid, w.tid));
+    if let Some(own) = closed {
+        state.input.give_front(own);
     }
     state.input.foreground = target;
     let tid = current_tid(cpu);
@@ -6397,34 +6440,34 @@ mod tests {
         }
     }
 
-    /// What a thread's closed window gave it (`Input::closed_front`) stays
-    /// the thread's own while it shares another thread's queue: it still
-    /// brings the thread's window in front then, is used up there, and
-    /// doesn't go to the other thread when they part.
+    /// What a thread's closed window gave it (`Input::closed_front`) is that
+    /// thread's alone, also while it shares another thread's queue: only it
+    /// may bring a window in front then
+    /// (fixtures/probe-second-window, cases `J` and `L`).
     #[test]
-    fn what_a_closed_window_gave_follows_its_thread_through_a_join() {
+    fn what_a_closed_window_gave_stays_with_its_thread_in_a_join() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        two_threads_with_windows(&mut cpu);
+        let (one, _) = two_threads_with_windows(&mut cpu);
         let state = user(&mut cpu);
-        state.input.closed_front.push(11);
+        state.input.give_front(11);
         state.join(11, 10);
         assert_eq!(state.queue_key(1, 11), 10);
-        assert!(state.input.has_closed_front(10));
-        state.part(11, 10);
-        assert!(state.input.has_closed_front(11));
-        assert!(!state.input.has_closed_front(10));
-        state.join(11, 10);
-        assert!(state.input.use_closed_front(10));
-        state.part(11, 10);
-        assert!(!state.input.has_closed_front(11));
+        for (thread, flags) in [(0, 0), (1, F_FOREGROUND)] {
+            cpu.bus.win32.processes[0].current = Some(thread);
+            assert_eq!(launcher_foreground(&cpu, one), flags);
+        }
+        let state = user(&mut cpu);
+        assert!(!state.input.use_closed_front(10));
+        assert!(state.input.use_closed_front(11));
         assert!(!state.input.use_closed_front(11));
     }
 
     /// A window that a window of the program in front owns may come in
     /// front as another program activates or shows it, also when the one
-    /// in front didn't start that program. One with no owner or with an
-    /// owner of the running program's own may not
-    /// (fixtures/probe-second-window, steps `p`, `r`, `a` and `o`).
+    /// in front didn't start that program (`YT0` of
+    /// fixtures/probe-second-window). One with no owner or with an owner of
+    /// the running program's own may not (`Yf0`, `xo0`), unless the thread
+    /// has a window that the program in front owns (`ui0`, `uj0`).
     #[test]
     fn a_window_that_the_program_in_front_owns_comes_in_front() {
         use crate::win32::Process;
@@ -6451,13 +6494,16 @@ mod tests {
             };
             state.new_window(w).expect("a window")
         });
-        let tops = vec![setup, other, unowned, by_setup, by_own];
-        state.window_mut(DESKTOP).unwrap().children = tops;
-        assert_eq!(launcher_foreground(&cpu, by_setup), F_FOREGROUND);
-        assert!(may_bring_own_in_front(&cpu, by_setup));
+        state.window_mut(DESKTOP).unwrap().children = vec![setup, other, unowned, by_own];
         for hwnd in [unowned, by_own] {
             assert_eq!(launcher_foreground(&cpu, hwnd), 0);
             assert!(!may_bring_own_in_front(&cpu, hwnd));
+        }
+        let state = user(&mut cpu);
+        state.window_mut(DESKTOP).unwrap().children.push(by_setup);
+        for hwnd in [by_setup, unowned, by_own] {
+            assert_eq!(launcher_foreground(&cpu, hwnd), F_FOREGROUND);
+            assert!(may_bring_own_in_front(&cpu, hwnd));
         }
     }
 
