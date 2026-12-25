@@ -24,10 +24,10 @@ SetWindowPos(SWP_HIDEWINDOW)
  | before:child active:frame | after:child active:frame move:child | settled:child move:child | end:child capturechanged:child
 button held,
 ShowWindow(SW_HIDE) of its parent
- down:child | before:child active:frame | after:child active:top move:child | settled:child move:child up:child | end:child capturechanged:child
+ down:child | before:child active:frame cancelmode:child capturechanged:child | after:none active:top move:child | settled:none | end:none
 no button,
 ShowWindow(SW_HIDE) of its parent
- | before:child active:frame | after:child active:top move:child | settled:child move:child | end:child capturechanged:child
+ | before:child active:frame cancelmode:child capturechanged:child | after:none active:top move:child | settled:none | end:none
 button held,
 SetWindowPos(SWP_HIDEWINDOW) of its parent
  down:child | before:child active:frame | after:child active:frame move:child | settled:child move:child up:child | end:child capturechanged:child
@@ -81,7 +81,7 @@ a top-level window, ShowWindow(SW_HIDE) of the active one
  down:top | before:top active:top | after:top active:top | settled:top move:top up:top | end:top capturechanged:top
 no button,
 a top-level window, ShowWindow(SW_HIDE) of the active one
- | before:top active:frame | after:top active:top | settled:top move:top | end:top capturechanged:top
+ | before:top active:frame cancelmode:top capturechanged:top | after:none active:top | settled:none move:top | end:none
 button held,
 a top-level window that is active, ShowWindow(SW_HIDE)
  down:top | before:top active:top | after:top active:frame move:top | settled:top move:top up:top | end:top capturechanged:top

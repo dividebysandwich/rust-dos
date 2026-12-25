@@ -90,7 +90,8 @@ typedef struct {
     int more;
 } CASE;
 enum { ACTIVE_BEFORE = 1, OWNED = 2, DISABLED = 4, MINIMIZED = 8, C_TOO = 16, HIDDEN_B = 32, OWNER = 64,
-       A_POPUP = 128, C_BEFORE = 256, SHELL_BEFORE = 512 };
+       A_POPUP = 128, C_BEFORE = 256, SHELL_BEFORE = 512,
+       C_ON_TOP = 1024, C_ANEW = 2048 };
 
 #define POPUP (WS_POPUP | WS_BORDER)
 static const CASE cases[] = {
@@ -128,6 +129,16 @@ static const CASE cases[] = {
     {"owner of the popup A, active before C", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | A_POPUP | ACTIVE_BEFORE | C_TOO | C_BEFORE},
     {"active before the shell", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | SHELL_BEFORE},
     {"active before the shell, A a popup", WS_OVERLAPPEDWINDOW, 0, 0, A_POPUP | ACTIVE_BEFORE | SHELL_BEFORE},
+    /* The window active before against another one above it. */
+    {"active before, C above it", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | C_TOO},
+    {"active before, C above A", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | C_TOO | C_ON_TOP},
+    {"active before, C above it, A a popup", WS_OVERLAPPEDWINDOW, 0, 0, A_POPUP | ACTIVE_BEFORE | C_TOO},
+    /* The window active before can't be active any more. */
+    {"tool window, active before, C above it", WS_POPUP | WS_CAPTION, WS_EX_TOOLWINDOW, 0, ACTIVE_BEFORE | C_TOO},
+    {"active before and disabled, C above it", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | DISABLED | C_TOO},
+    {"active before and minimized, C above it", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | MINIMIZED | C_TOO},
+    {"below another C, the C active before destroyed", WS_OVERLAPPEDWINDOW, 0, 0, C_TOO | C_BEFORE | C_ANEW},
+    {"A's owner below another C, the C active before destroyed", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | C_TOO | C_BEFORE | C_ANEW},
 };
 
 #define ONLY_Z (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
@@ -162,9 +173,14 @@ static void next(const CASE *k, int how) {
     SetForegroundWindow(a);
     settle();
     if (b && !(k->more & ACTIVE_BEFORE)) ShowWindow(b, k->more & MINIMIZED ? SW_SHOWMINNOACTIVE : SW_SHOWNOACTIVATE);
+    if ((k->more & ACTIVE_BEFORE) && (k->more & MINIMIZED)) ShowWindow(b, SW_SHOWMINNOACTIVE);
+    if (k->more & C_ANEW) {
+        DestroyWindow(c);
+        c = window(0, WS_OVERLAPPEDWINDOW, 300, NULL);
+    }
     if (c) {
         ShowWindow(c, SW_SHOWNOACTIVATE);
-        SetWindowPos(c, a, 0, 0, 0, 0, ONLY_Z);
+        SetWindowPos(c, k->more & C_ON_TOP ? HWND_TOP : a, 0, 0, 0, 0, ONLY_Z);
     }
     if (k->place > 0) SetWindowPos(b, HWND_TOP, 0, 0, 0, 0, ONLY_Z);
     if (k->place < 0) SetWindowPos(b, a, 0, 0, 0, 0, ONLY_Z);

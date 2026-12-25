@@ -140,7 +140,7 @@ pub struct Input {
     pub closed_front: Since<CLOSED_FRONT_SAVED, Vec<u32>>,
     /// The window that was last activated in the foreground, and the one
     /// that was active before it, which is activated again as the first
-    /// hides or is destroyed (`before_active`).
+    /// goes (`before_active`).
     pub fronts: Since<FRONTS_SAVED, [u32; 2]>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
@@ -3828,16 +3828,23 @@ fn next_owner(state: &State, hwnd: u32, how: u32, usable: impl Fn(u32) -> bool) 
 }
 
 /// The window that was active before `hwnd`, the foreground's active one,
-/// or 0 if it can't be active now. Windows 98 SE activates it as `hwnd`
-/// hides or is destroyed, unless `hwnd` is a popup with an owner, and not
-/// as it is minimized (fixtures/probe-capture-hidden, `nextwin.c`).
-pub fn before_active(state: &State, hwnd: u32) -> u32 {
+/// or 0 if it can't be active as `hwnd` goes as `how` says; None where
+/// there was none, or a dialog ends. Windows 98 SE activates it wherever
+/// it is in the Z order, unless `hwnd` is a popup that goes to its owner:
+/// also a tool window or a minimized one as `hwnd` hides or is destroyed,
+/// but neither as `hwnd` is minimized (fixtures/probe-capture-hidden,
+/// `nextwin.c`).
+fn before_active(state: &State, hwnd: u32, how: u32) -> Option<u32> {
     let [last, before] = *state.input.fronts;
-    let usable = last == hwnd
-        && before != hwnd
-        && state.foreground_window() == hwnd
-        && can_activate(state, before);
-    if usable { before } else { 0 }
+    let known = last == hwnd && before != 0 && before != hwnd;
+    if !known || how == DIALOG_ENDED || state.foreground_window() != hwnd {
+        return None;
+    }
+    let usable = match how {
+        MINIMIZED => can_activate(state, before),
+        _ => can_activate_minimized(state, before),
+    };
+    Some(if usable { before } else { 0 })
 }
 
 /// Whether `hwnd` is the foreground's active window, no window was active
@@ -3870,9 +3877,10 @@ pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> 
 }
 
 /// The window ActivateOtherWindow activates when `hwnd`, the running
-/// thread's active window, goes, or 0 for none. As it hides or is
-/// destroyed, a popup goes to its owner, and an overlapped window to the
-/// one active before it, of any program, even when it has an owner
+/// thread's active window, goes, or 0 for none. A popup that hides or is
+/// destroyed goes to its owner. Any other window goes to the one active
+/// before it, of any program, even when it has an owner, and to the next
+/// one in the Z order if that can't be active any more
 /// (fixtures/probe-capture-hidden, `nextwin.c`).
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     let queue = current_queue(cpu);
@@ -3886,17 +3894,13 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
             && can_activate_minimized(state, h)
             && (foreground || state.window_queue(h) == queue)
     };
-    let before = if matches!(how, HIDDEN | DESTROYED) {
-        before_active(state, hwnd)
-    } else {
-        0
-    };
+    let before = before_active(state, hwnd, how);
     let owner = next_owner(state, hwnd, how, usable_min);
     let tops = state.top_levels();
     let reached = foreground || state.window_queue(owner) == queue;
-    if owner != 0 && reached && (before == 0 || is_popup(state, hwnd)) {
+    if owner != 0 && reached && (before.is_none() || is_popup(state, hwnd)) {
         owner
-    } else if before != 0 {
+    } else if let Some(before) = before.filter(|&h| h != 0) {
         before
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h
@@ -3910,8 +3914,8 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
 
 /// The window `hwnd` is about to be freed without DestroyWindow's
 /// messages, as a DLL's own window can be: if it is the active window of
-/// the foreground queue, the window ActivateOtherWindow would pick, its
-/// owner first, is activated by its thread when it next looks for
+/// the foreground queue, its owner, else the next window of the queue in
+/// the Z order, is activated by its thread when it next looks for
 /// messages. A queue in the background has nothing to activate until the
 /// foreground comes back to it.
 pub fn pass_activation_on(cpu: &mut Cpu, hwnd: u32) {
@@ -5953,9 +5957,33 @@ mod tests {
             assert_eq!(next(alone, 0, how), top);
         }
         for h in [alone, a, popup] {
-            assert_eq!(next(h, peer, MINIMIZED), top);
+            assert_eq!(next(h, peer, MINIMIZED), peer);
+            assert_eq!(next(h, 0, MINIMIZED), top);
+            assert_eq!(next(h, GONE, MINIMIZED), top);
+        }
+        // The one before has gone: the Z order, not the owner.
+        for how in [HIDDEN, DESTROYED] {
+            assert_eq!(next(a, GONE, how), top);
+            assert_eq!(next(popup, GONE, how), owner);
         }
         let state = user(&mut cpu);
+        // The one before is a tool window or minimized: only a minimize
+        // passes over it.
+        state.activation_mut(1).active = alone;
+        state.input.foreground = 1;
+        *state.input.fronts = [alone, peer];
+        for (style, ex_style) in [(WS_MINIMIZE, 0), (0, WS_EX_TOOLWINDOW)] {
+            let w = user(&mut cpu).window_mut(peer).unwrap();
+            (w.style, w.ex_style) = (WS_VISIBLE | style, ex_style);
+            assert_eq!(other_window(&cpu, alone, HIDDEN), peer);
+            assert_eq!(other_window(&cpu, alone, DESTROYED), peer);
+            assert_eq!(other_window(&cpu, alone, MINIMIZED), top);
+        }
+        let w = user(&mut cpu).window_mut(peer).unwrap();
+        (w.style, w.ex_style) = (WS_VISIBLE | WS_DISABLED, 0);
+        assert_eq!(other_window(&cpu, alone, HIDDEN), top);
+        let state = user(&mut cpu);
+        state.window_mut(peer).unwrap().style = WS_VISIBLE;
         for (h, first) in [(popup, false), (a, true), (alone, true)] {
             let queue = state.window_queue(h);
             state.activation_mut(queue).active = h;

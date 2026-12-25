@@ -56,7 +56,10 @@ Tools, `build.sh` the Win16 one with Open Watcom.
 From `nextwin.c`:
 
 - As ShowWindow hides A or DestroyWindow destroys it, the window that was
-  active before A becomes active, wherever it is in the Z order. So where the
+  active before A becomes active, wherever it is in the Z order: also with
+  C above it or above A, and also when it is a tool window or minimized by
+  then. If it is disabled or was destroyed, the next window in the Z order
+  becomes active, not A's owner, where A is overlapped. So where the
   desktop's Progman was active before A, the program is left with no active
   window, though B is there, and even where B owns A.
 - A popup (WS_POPUP) with an owner goes to the owner instead, whether
@@ -64,11 +67,14 @@ From `nextwin.c`:
   popup A" and the two cases like it). Every window that goes in `gone.c` of
   `fixtures/probe-thread-msgbox` is such a popup.
 - In the second case, "popup, shown after it", hiding A activates B, which
-  wasn't active before. The window that was, in the case before it, had
-  gone by then. The Z order decides there, I think.
+  wasn't active before: the window that was, in the case before it, had
+  gone by then, so the Z order decides, as after "the C active before
+  destroyed".
 - SetWindowPos(SWP_HIDEWINDOW) leaves A active.
-- A minimize goes by the Z order: B becomes active wherever it is, but not
-  a tool window, a popup that A owns, or a disabled or minimized window.
+- A minimize goes back to the window active before too, also when C is
+  above it or A is a popup with an owner. If that is the desktop's Progman,
+  a tool window, or a disabled or minimized window, it goes by the Z order,
+  and passes over such windows and a popup that A owns there too.
 - A program that is left with no active window gets WM_CANCELMODE for the
   window with the capture. One in the background, which had none before,
   keeps the capture.
@@ -87,10 +93,18 @@ which starts the program at that moment.
 
 ## What rust-dos does differently
 
-- When ShowWindow hides "frame" while it is active, Windows activates none
-  of the program's windows, though "top" is still there. rust-dos
-  activates "top", so the capture stays. (When "top" hides while it is
-  active, both activate "frame".)
+- The built-in Windows has no desktop program, so no Progman that was
+  active before the program's first window. Where Windows goes back to it
+  and leaves the program with no active window, rust-dos activates the
+  owner of the window that goes, else the next window in the Z order: "top"
+  as "frame" hides, and B in 40 of the first 132 cases of `nextwin.c` and in
+  three of its capture cases. The capture ends there as on Windows. In the
+  other cases the same window ends up active on both.
+- `nextwin.c` doesn't get its program into the background in rust-dos, where
+  there is no taskbar to bring to the front. So the case of the capture of a
+  program in the background shows nothing about rust-dos.
+- As ShowWindow hides the window of a combo box whose list is open, Windows
+  sends CBN_SELENDCANCEL twice, and rust-dos once.
 - A drop-down combo box that ShowWindow hides with the button held closes
   its list, with the three notifications: ShowWindow takes the focus from
   its edit, which Windows seems to leave there.
