@@ -11,9 +11,12 @@ patch was found. `files.json` pins the program, its libraries, its
 high scores and the registry. The disc is a data track, given as a CUE.
 
 `drive.plan.json` lets the first pictures and the title pass, picks the
-menu's fourth line, which starts a game at once, waits for the taxi to be
-shown from all sides, and drives off: along the road, with the brakes, and
-to the left until the taxi stands beside the road.
+menu's fourth line, which starts a game at once, and drives off with the
+taxi that is offered first: along the road, with the brakes, and to the
+left until the taxi stands beside the road. It waits for three places in
+the program, where it shows the menu, offers the taxis and starts the
+drive, and counts its later stops from there, since loading takes longer
+in some builds than in others.
 
 Set `$drive` to the installed C: folder, `$disc` to the CUE, `$exe` to the
 emulator and `$runs` to a work folder outside the checkout. Use a new

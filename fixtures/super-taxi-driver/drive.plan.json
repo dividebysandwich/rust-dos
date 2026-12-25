@@ -55,7 +55,7 @@
    "shot": "presents"
   },
   {
-   "ms": 24000,
+   "ms": 28000,
    "shot": "title"
   },
   {
@@ -64,11 +64,21 @@
     {
      "type": "key",
      "key": "esc"
+    },
+    {
+     "type": "wait_address",
+     "lin": "0040A2DB",
+     "label": "menu",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 40000,
+   "after": {
+    "wait": "menu",
+    "ms": 4000,
+    "limit_ms": 64000
+   },
    "input": [
     {
      "type": "key",
@@ -94,31 +104,59 @@
    "shot": "menu"
   },
   {
-   "ms": 45000,
+   "after": {
+    "wait": "menu",
+    "ms": 9000,
+    "limit_ms": 69000
+   },
    "input": [
     {
      "type": "key",
      "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "0040A045",
+     "label": "choose",
+     "timeout_ms": 45000
     }
    ],
    "shot": "start"
   },
   {
-   "ms": 52000,
+   "after": {
+    "wait": "choose",
+    "ms": 4000,
+    "limit_ms": 120000
+   },
    "shot": "taxi"
   },
   {
-   "ms": 60000,
+   "after": {
+    "wait": "choose",
+    "ms": 10000,
+    "limit_ms": 126000
+   },
    "input": [
     {
      "type": "key",
      "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00403530",
+     "label": "driving",
+     "timeout_ms": 45000
     }
    ],
    "shot": "taxi-turned"
   },
   {
-   "ms": 68000,
+   "after": {
+    "wait": "driving",
+    "ms": 1500,
+    "limit_ms": 176500
+   },
    "input": [
     {
      "type": "key",
@@ -138,11 +176,19 @@
    "shot": "drive"
   },
   {
-   "ms": 70000,
+   "after": {
+    "wait": "driving",
+    "ms": 3500,
+    "limit_ms": 178500
+   },
    "shot": "on-the-way"
   },
   {
-   "ms": 73000,
+   "after": {
+    "wait": "driving",
+    "ms": 6500,
+    "limit_ms": 181500
+   },
    "input": [
     {
      "type": "key",
@@ -162,11 +208,19 @@
    "shot": "fast"
   },
   {
-   "ms": 74000,
+   "after": {
+    "wait": "driving",
+    "ms": 7500,
+    "limit_ms": 182500
+   },
    "shot": "brakes"
   },
   {
-   "ms": 76000,
+   "after": {
+    "wait": "driving",
+    "ms": 9500,
+    "limit_ms": 184500
+   },
    "input": [
     {
      "type": "key",
@@ -200,11 +254,19 @@
    "shot": "stands"
   },
   {
-   "ms": 78000,
+   "after": {
+    "wait": "driving",
+    "ms": 11500,
+    "limit_ms": 186500
+   },
    "shot": "turned"
   },
   {
-   "ms": 80000,
+   "after": {
+    "wait": "driving",
+    "ms": 13500,
+    "limit_ms": 188500
+   },
    "shot": "beside-the-road"
   }
  ]
