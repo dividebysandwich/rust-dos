@@ -8402,6 +8402,7 @@ GetCharABCWidths
 GetGlyphOutline
 GetKerningPairs
 CreateHalftonePalette
+FastWindowFrame
 
 MODULE KEYBOARD
 ToAscii
