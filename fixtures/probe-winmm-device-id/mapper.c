@@ -110,6 +110,40 @@ static void open_midi(LPCSTR how, UINT device) {
     put(line);
 }
 
+/* The functions that give an answer, with no place for it: the errors for
+   each id, for closed handles and for those of open devices. */
+static void nowhere(void) {
+    static LPCSTR names[] = {"waveOutGetDevCaps", "midiOutGetDevCaps", "auxGetDevCaps", "waveInGetDevCaps",
+        "midiInGetDevCaps", "waveOutGetVolume", "midiOutGetVolume", "auxGetVolume"};
+    HWAVEOUT wave = NULL;
+    HMIDIOUT midi = NULL;
+    int f, i;
+    waveOutOpen(&wave, 0, &format, 0, 0, 0);
+    midiOutOpen(&midi, 0, 0, 0, 0);
+    for (f = 0; f < 8; f++) {
+        wsprintfA(line, "no place for the answer, %s:", names[f]);
+        for (i = 0; i < IDS + 2; i++) {
+            DWORD id = i < IDS ? ids[i] : i == IDS ? (DWORD)wave : (DWORD)midi;
+            UINT r = 999;
+            switch (f) {
+            case 0: r = waveOutGetDevCapsA(id, NULL, sizeof(WAVEOUTCAPSA)); break;
+            case 1: r = midiOutGetDevCapsA(id, NULL, sizeof(MIDIOUTCAPSA)); break;
+            case 2: r = auxGetDevCapsA(id, NULL, sizeof(AUXCAPSA)); break;
+            case 3: r = waveInGetDevCapsA(id, NULL, sizeof(WAVEINCAPSA)); break;
+            case 4: r = midiInGetDevCapsA(id, NULL, sizeof(MIDIINCAPSA)); break;
+            case 5: r = waveOutGetVolume((HWAVEOUT)id, NULL); break;
+            case 6: r = midiOutGetVolume((HMIDIOUT)id, NULL); break;
+            case 7: r = auxGetVolume(id, NULL); break;
+            }
+            if (i < IDS - 2) wsprintfA(line + lstrlenA(line), " %lX=%u", id, r);
+            else add(i == IDS - 2 ? "closed wave" : i == IDS - 1 ? "closed MIDI" : i == IDS ? "open wave" : "open MIDI", r);
+        }
+        put(line);
+    }
+    waveOutClose(wave);
+    midiOutClose(midi);
+}
+
 /* The rest: open handles, streams, the volume messages by id, and which
    device's volume a set one is. */
 static void more(void) {
@@ -195,6 +229,7 @@ void start(void) {
         put(line);
     }
     more();
+    nowhere();
     put("done");
     ExitProcess(0);
 }
