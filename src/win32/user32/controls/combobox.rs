@@ -809,12 +809,7 @@ impl Ctx {
             // the list isn't open yet.
             if user(cpu).input.capture == self.hwnd {
                 self.out.call(cpu, "ReleaseCapture", &[]);
-                // A list that closed with the button down, as when the
-                // owner hides the combo box, doesn't get the capture: it
-                // would take the next click unseen.
-                if self.c.state & CBF_DROPPED != 0 {
-                    self.out.call(cpu, "SetCapture", &[self.c.list]);
-                }
+                self.out.call(cpu, "SetCapture", &[self.c.list]);
             }
         }
         if self.c.state & CBF_BUTTONDOWN != 0 {
@@ -830,10 +825,6 @@ impl Ctx {
         if self.c.state & CBF_BUTTONDOWN != 0 && !self.c.button_rect.contains(x, y) {
             self.c.state &= !CBF_BUTTONDOWN;
             self.repaint_button(cpu);
-        }
-        // A closed list tracks nothing.
-        if self.c.state & CBF_DROPPED == 0 {
-            return;
         }
         let state = user(cpu);
         let list = self.c.list;
