@@ -1696,7 +1696,7 @@ fn a_shrink_mirrored_or_not_through_srccopy_merges_between_bitmaps() {
 /// A stretch of the probe's (`shrink_from`): the source's size and the
 /// target's, whether both run right to left, the stretch mode and the
 /// raster operation.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Shrink {
     from: (u32, u32),
     to: (u32, u32),
@@ -1778,13 +1778,16 @@ fn a_shrink_from_a_section_merges_where_the_format_changes() {
                 }
             };
             let shown: Vec<&str> = shown.split(", ").collect();
-            let given = case.starts_with("StretchDIBits ");
+            let way = match case.starts_with("StretchDIBits ") {
+                true => Way::Given,
+                false => Way::Dc,
+            };
             let (from, to) = case
                 .trim_start_matches("StretchDIBits ")
                 .split_once(" to ")
                 .unwrap();
             for (column, how) in columns {
-                let got = shrink_from(&mut m, from, to, given, how);
+                let got = shrink_from(&mut m, from, to, way, how);
                 assert_eq!(got, shown[column], "{bits} bits, {case}, column {column}");
                 *count += 1;
             }
@@ -1793,10 +1796,100 @@ fn a_shrink_from_a_section_merges_where_the_format_changes() {
     assert_eq!((first, more), (840, 1040));
 }
 
+/// A DIB that an enhanced metafile's STRETCHBLT record has is stretched as
+/// pixels of the target's own kind, whatever its format, as Windows 98 SE
+/// does it: each such line of the probe on the ViRGE's desktops. Main
+/// merged the pixels a shrink left out into sections and windows.
+#[test]
+fn a_metafiles_blit_stretches_as_pixels_of_the_targets_kind() {
+    let log = include_str!("../../../fixtures/probe-stretch-sections/reach-win98se-86box.txt");
+    let plain = Shrink {
+        from: (4, 2),
+        to: (2, 1),
+        back: false,
+        mode: 1,
+        rop: SRCCOPY,
+    };
+    let and = Shrink {
+        rop: 0x0088_00C6,
+        ..plain
+    };
+    let color = Shrink { mode: 3, ..plain };
+    let by_one = Shrink {
+        from: (5, 1),
+        to: (4, 1),
+        ..color
+    };
+    let longer = Shrink {
+        from: (4, 1),
+        to: (5, 1),
+        ..color
+    };
+    let mut m = Machine::new("metafile-blit-stretch");
+    let mut count = 0;
+    for bits in [8, 16, 24] {
+        if bits == 24 {
+            // The ViRGE's True Color is 24 bits.
+            *m.cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+            m.cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor24;
+            crate::win32::user32::paint::ensure_desktop(&mut m.cpu);
+        } else {
+            set_depth(&mut m, bits);
+        }
+        let part = log.split(&format!("desktop {bits} bits")).nth(1).unwrap();
+        let part = part.split("desktop ").next().unwrap();
+        for line in part.lines() {
+            let Some(line) = line.strip_prefix("record STRETCHBLT of ") else {
+                continue;
+            };
+            let (kinds, shown) = line.split_once(": ").unwrap();
+            let (from, to) = kinds.split_once(" to ").unwrap();
+            if from == "RLE8" {
+                continue;
+            }
+            for (how, shown) in [plain, and, color, by_one, longer]
+                .into_iter()
+                .zip(shown.split(", "))
+            {
+                let got = shrink_from(&mut m, from, to, Way::Record, how);
+                assert_eq!(got, shown, "{bits} bits, {kinds}, {how:?}");
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 3 * 5 * 7 * 5);
+}
+
+/// How the probe's shrinks are made: from a DC, with StretchDIBits, or by
+/// playing a STRETCHBLT record.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Dc,
+    Given,
+    Record,
+}
+
+/// An enhanced metafile that sets the stretch mode and has a STRETCHBLT
+/// record of the DIB with the header and table `info` and the pixels
+/// `bits`, from its top left corner.
+fn blit_record(how: Shrink, info: &[u32], bits: &[u32]) -> Vec<u32> {
+    const SETSTRETCHBLTMODE: u32 = 21;
+    const STRETCHBLT: u32 = 77;
+    /// The record up to its DIB, in bytes.
+    const HEAD: u32 = 108;
+    let ((sw, sh), (dw, dh)) = (how.from, how.to);
+    let (one, size) = (1f32.to_bits(), 4 * info.len() as u32);
+    let mut blit = vec![0, 0, dw - 1, dh - 1, 0, 0, dw, dh, how.rop, 0, 0];
+    blit.extend([one, 0, 0, one, 0, 0, 0xFF_FFFF, 0]);
+    blit.extend([HEAD, size, HEAD + size, 4 * bits.len() as u32, sw, sh]);
+    blit.extend(info.iter().chain(bits));
+    metafile(&[(SETSTRETCHBLTMODE, &[how.mode]), (STRETCHBLT, &blit)])
+}
+
 /// The shrink `how` from the probe's kind `from` to the kind `to`: which
 /// source pixels, counted across, then down, each target pixel has, as the
-/// probe writes it. `given`: with StretchDIBits.
-fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, how: Shrink) -> String {
+/// probe writes it.
+fn shrink_from(m: &mut Machine, from: &str, to: &str, way: Way, how: Shrink) -> String {
     let ((sw, sh), (dw, dh)) = (how.from, how.to);
     let across = |size: u32| match how.back {
         true => (size - 1, size.wrapping_neg()),
@@ -1811,6 +1904,8 @@ fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, how: Shrink) 
         let dc = m.call("CreateCompatibleDC", &[screen]);
         let bitmap = if kind == "bitmap" {
             m.call("CreateCompatibleBitmap", &[screen, 8, 8])
+        } else if kind == "mono" {
+            m.call("CreateBitmap", &[8, 8, 1, 1, 0])
         } else {
             let bits: u32 = kind.split(' ').next().unwrap().parse().unwrap();
             let fields = if kind == "16 565" { 3 } else { 0 };
@@ -1853,7 +1948,26 @@ fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, how: Shrink) 
         }
         m.call("PatBlt", &[to_dc, 0, 0, 8, 8, white]);
         m.call("SetStretchBltMode", &[to_dc, how.mode]);
-        if given {
+        if way == Way::Record {
+            let words = |m: &mut Machine, at: u32, n: u32| -> Vec<u32> {
+                (0..n)
+                    .map(|i| m.cpu.bus.guest_read_32(at + 4 * i))
+                    .collect()
+            };
+            let depth = m.cpu.bus.guest_read_32(m.at + 0x40C) >> 16;
+            let colors = match depth {
+                8 => 256,
+                _ if from == "16 565" => 3,
+                _ => 0,
+            };
+            let info = words(m, m.at + 0x400, 10 + colors);
+            let dib = words(m, pixels, 8 * depth / 4);
+            let data = blit_record(how, &info, &dib);
+            let h = m.load(&data);
+            let rect = m.words(0x200, &FULL.map(|v| v as u32));
+            m.call("PlayEnhMetaFile", &[to_dc, h, rect]);
+            m.call("DeleteEnhMetaFile", &[h]);
+        } else if way == Way::Given {
             let info = m.at + 0x400;
             let up = 8 - sh;
             let args = [to_dc, tx, 0, tw, dh, sx, up, fw, sh, bits, info, 0, how.rop];

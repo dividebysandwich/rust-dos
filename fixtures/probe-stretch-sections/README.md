@@ -71,8 +71,33 @@ merge ("StretchDIBits 16 555 to 8"). Where they don't, it shows 0 2 3 4 and
 0 1 1 2 3, as into a window ("StretchDIBits 8 to 8"). RLE8 pixels leave out
 or repeat the last into every target.
 
-Metafiles' DIB records weren't probed here. rust-dos draws them by the same
-rules.
+## Metafile records and other ways to call
+
+`reach.c` is a second program, whose log on the ViRGE is
+`reach-win98se-86box.txt`. It draws DIBs into a window, a bitmap of the
+screen's format, sections of 8, 16 and 32 bits and a monochrome bitmap:
+
+- with StretchDIBits, with the STRETCHDIBITS, STRETCHBLT and BITBLT records
+  of an enhanced metafile, and with a Windows metafile's records 0F43h, 0B41h
+  and 0940h;
+- with StretchDIBits in more ways: 13 sizes, directions, modes and raster
+  operations, for RLE4, top-down and DIB_PAL_COLORS DIBs too.
+
+The log shows:
+
+- A STRETCHDIBITS record gives what the call does in every line.
+- A STRETCHBLT or BITBLT record gives what StretchDIBits does with an RLE8
+  DIB, whatever the DIB's format: it is stretched as pixels of the target's
+  own kind.
+- A Windows metafile's records give what the call does, but for two kinds.
+  A 16-bit DIB with BI_BITFIELDS shows nothing in any of them. A 32-bit one
+  in record 0F43h shows its pixels one place to the left. rust-dos draws
+  both as the call does.
+- RLE4 goes as RLE8, and a top-down or DIB_PAL_COLORS DIB as its bottom-up or
+  DIB_RGB_COLORS one.
+- With both sides running back, a DIB that goes unmerged into a section
+  leaves out or repeats the last pixel in a stretch by one, where running
+  forward it leaves out or repeats another ("call of 8 to 8").
 
 ## What rust-dos does
 
