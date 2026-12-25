@@ -113,6 +113,8 @@ others come from, so a game's configuration can't set them:
 * `print_command` and `open_with` of [`[printer]`](#printer) and `mt32lib`
   of [`[sound]`](#sound), which start a program of your computer or load a
   library;
+* `guest_mounts` of [`[emulator]`](#emulator), which lets batch files and
+  programs mount any folder;
 * `hostaccess` of [`[network]`](#network), and the numbers of
   [`[phonebook]`](#phonebook) that may call this computer.
 
@@ -127,19 +129,18 @@ A game's folder or archive can have a configuration of its own. A
 `rust-dos.conf` found in the working directory, a [game
 package](GAME-PACKAGES.md) and an imported game can use only what is in
 their own folder or archive: the drives and `-overlay` folders of
-`[drives]`, and settings such as `docpath` and `soundfont`. The systems in
-your `os` folder are allowed by name, but not with `-inplace`. One that is
-a folder or a floppy image has to be mounted with `-ro` or `-overlay`,
-unless the game's changes are kept apart (`overlay=true`). `launcher=` in
-`[game]`, which reads another configuration, isn't used. A `.dosz` can go
-over another `.dosz` beside it; for an archive with another ending,
-Rust-DOS asks.
+`[drives]`, the images of a `BOOT` line in `[autoexec]`, and settings such
+as `docpath` and `soundfont`. The systems in your `os` folder are allowed by
+name, but not with `-inplace`. One that is a folder or a floppy image has to
+be mounted with `-ro` or `-overlay`, unless the game's changes are kept
+apart (`overlay=true`). `launcher=` in `[game]`, which reads another
+configuration, isn't used. A `.dosz` can go over another `.dosz` beside it;
+for an archive with another ending, Rust-DOS asks.
 
-Only what the configuration names itself is checked. A `MOUNT` command in
-its `[autoexec]` or in a batch file of the game mounts any folder without
-a question, and a link in a mounted folder leads to where it points. The
-`MOUNT` lines of a DOSBox configuration become drives as it is imported,
-so they are checked. The game profiles in a `games` folder beside a
+`MOUNT` in its `[autoexec]` or in a batch file of the game follows the
+rules in [What programs can mount](#what-programs-can-mount). The `MOUNT`
+lines of a DOSBox configuration become drives as it is imported, so they
+are checked here. The game profiles in a `games` folder beside a
 `rust-dos.conf` in the working directory keep to that directory as the
 file does. A game that you import there, or whose drives you allow, uses
 them until you close Rust-DOS; with `--config rust-dos.conf` they are
@@ -150,6 +151,16 @@ directory, and are there again when you start in the same one. If saves
 from an earlier version lie beside the file, a message says how to use
 them.
 
+A game can write to its own disk images and to the sheets of its CD
+images. If one of them starts to use a file in another folder after you
+imported the game (an image that takes its data from there, or a sheet
+through a link), Rust-DOS names the file and asks before the game starts.
+So it does if a `BOOT` line names a file of your computer that you weren't
+asked about. If you say no, the game doesn't start. A yes is kept in the
+game's profile (`parents=` in `[game]`, with `|` between several), and you
+are asked again only about other files. With `--hidden` nobody can answer,
+and the game doesn't start.
+
 A message over the picture and the log name each line that isn't used. If
 you trust the file, allow it:
 
@@ -159,10 +170,12 @@ you trust the file, allow it:
 * For a game's drives, answer the question that Rust-DOS asks as you
   import the game or drop it onto the window. It lists each drive with its
   full folder and whether the game may change files there. Leaving them
-  out is the default. A game whose C: was left out asks again when you
-  start it.
+  out is the default. A game that can't start without what was left out,
+  its C: or the disk that its `BOOT` line starts, asks again at each start.
 * On the command line, `--import PATH` with `--hidden` lists the drives
-  and leaves them out; `--allow-outside-drives` allows them.
+  and leaves them out; `--allow-outside-drives` allows them. A game given
+  as `PATH` alone with `--hidden` starts without them too, unless its C:
+  or the disk it boots is among them.
 * In a game's profile (`games/<name>.conf`), a line that was left out
   starts with `#outside `. Take that away to use the line.
 
@@ -187,6 +200,64 @@ installed games, the save states, the downloaded phone book and the
 prompt's history. The folder `states` beside a configuration file in
 use is Rust-DOS's, and so is `folders` beside your own: a game that is on
 a drive with them can't make or change files there.
+
+### What programs can mount
+
+You can mount any folder and disk image of your computer: in `[drives]`
+and `[autoexec]` of your own configuration, in the settings window, and at
+the prompt until the first program runs. A program can type and write
+batch files as you do. So these mount only what is in the folders and
+images that you mounted since Rust-DOS started, or that you allowed for
+the game:
+
+* batch files, `C:\AUTOEXEC.BAT` among them;
+* the commands of a game's profile, and the `[autoexec]` of a
+  `rust-dos.conf` found in the working directory;
+* what is typed at the prompt once a program has run, or a save state of
+  an earlier start was loaded.
+
+While a game from the Games page or from its package runs, only the
+drives mounted for it count: the folder that was C: before isn't open to
+it. When it ends, your own drives count again. A save state or a rewind
+brings back what the machine could mount when it was saved. If Rust-DOS
+was started again since, only the drives of the state count.
+
+If your own `C:\AUTOEXEC.BAT` mounts folders outside C:, put them in your
+configuration instead. The message that names the folder also gives the
+line for `[drives]` and the file it goes in.
+
+This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
+read-only stays so, however it is mounted again. With your whole C: as
+the emulated C:, all of it can be mounted.
+
+Where a game's changes are kept in its saves, so are those to a folder
+or an image of it that its batch file mounts by its path on your
+computer: in `mounts` there. Without such a place, a mount of a folder
+whose changes you keep apart with `-overlay` is read-only, and says so.
+
+The systems in your `os` folder are found by name. A game's changes to an
+image go to a file beside it, and those to a system that is a folder to
+the game's saves. After a program has run, `COMMIT` doesn't write
+changes into these images, since your other games use them too, nor into
+an image that you mounted with `-ro` or `-overlay`, or whose changes are
+in the game's saves: start Rust-DOS again and type `COMMIT` first.
+
+To use another folder while a program or batch file has the prompt, open
+the settings window with **Ctrl+F12** and choose **Drives**, then **+
+Mount a drive**. Or put `guest_mounts=anywhere` in `[emulator]` of your
+own configuration: it lifts these rules and the one for links below.
+
+A symbolic link or a junction in a mounted folder is followed only if it
+leads to a folder that you mounted too, and not from a folder that
+programs can write to one you mounted read-only. Programs don't see the
+others, and the log names each. The first time that one is asked for by its
+name, a message over the picture gives the line for `[drives]` that mounts
+the folder it leads to.
+
+`CONFIG -SET` in a batch file can't change settings that name files or
+folders of your computer, send printed pages to its printer, or switch
+the NE2000 network card on. It says so, and the batch file goes on. Set
+`ne2000=true` yourself for a game that needs the card.
 
 ## Portable mode
 
@@ -2882,6 +2953,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
+* `guest_mounts` says what batch files and programs can mount: `inside`
+  (the default), only what is in the folders you mounted, or `anywhere`.
+  It is read from your own file only. See [What programs can
+  mount](#what-programs-can-mount).
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
@@ -3250,7 +3325,10 @@ The IPX driver of the built-in DOS and the LAN of rust-dos instances (see
   260, 280, 2A0, 2C0, 320, 340 or 360), `nicirq` its IRQ (default 10;
   also 3, 4, 5, 7, 9, 11 or 15), and `macaddr` its Ethernet address:
   `auto` (the default, a new one each start) or one like
-  `02:00:5E:12:34:56`. See [Network card](#network-card).
+  `02:00:5E:12:34:56`. A game's own configuration can turn the card on;
+  `hostaccess` keeps your computer out of its reach all the same. A save
+  state doesn't: one of a machine with the card loads only where
+  `ne2000=true` is set, and says so. See [Network card](#network-card).
 * `hostaccess` lets programs in the machine reach this computer itself,
   by the network card and by the modem: `false` (the default) or `true`.
   See [What programs can reach](#what-programs-can-reach). It is read at
@@ -4808,7 +4886,10 @@ If a program looks for `C:\GAME\PLAY.EXE`, make the folder that contains
 `GAME` drive C:. For example, if the file is in `DOS Files\GAME`, start
 Rust-DOS with `rust-dos --dir "DOS Files"`. To keep that choice, put
 `C = "DOS Files"` under `[drives]` in the configuration file. A relative
-path there starts at the folder containing the configuration file.
+path there starts at the folder containing the configuration file. The
+settings window does the same: under **Ctrl+F12 > Drives**, press
+**Enter** on C:, choose the folder and **Mount**, then press **F2** to
+keep it for the next start.
 
 At the DOS prompt, C: already has a folder. To change it as in DOSBox,
 unmount it first. If C: is current, the prompt switches to Z:. Mount the
