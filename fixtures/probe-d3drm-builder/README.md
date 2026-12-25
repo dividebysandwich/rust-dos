@@ -13,7 +13,9 @@ files and files that name their objects, copies meshes that were drawn, and
 picks a builder. Its log is `again-win98se.txt`. `odd.c` has files with odd
 lists and bent faces, settings that a builder has some of, groups without
 light that are see-through or in a frame's color, and render state 29. Its
-log is `odd-win98se.txt`.
+log is `odd-win98se.txt`. `modes.c` draws see-through and textured groups in
+each render mode, on new devices and after another mode. Its log is
+`modes-win98se.txt`.
 
 ## Build and run
 
@@ -24,9 +26,10 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c`, `again.c` and `odd.c` build and run in the same way and log to
-`C:\UNLIT.TXT`, `C:\AGAIN.TXT` and `C:\ODD.TXT`. With `-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which the
-built-in Windows doesn't have.
+`unlit.c`, `again.c`, `odd.c` and `modes.c` build and run in the same way
+and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT` and `C:\MODES.TXT`.
+With `-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which
+the built-in Windows doesn't have.
 
 MinGW-w64's macros for Translate, SetColorSource and AddMeshBuilder of
 the third interface don't compile, so those are called through the vtable.
@@ -109,8 +112,8 @@ Light off (`unlit.c`):
   whatever the group's color is, with any lights in the scene or none. A
   texture multiplies them. With flat shading a triangle has its first
   vertex's color. Fog covers them as it covers lit ones.
-- In a render mode that blends, the group's alpha decides whether it is
-  blended, and the vertices' alpha how much ("alphas").
+- The group's alpha decides whether it is blended, and the vertices' alpha
+  how much ("alphas").
 - The first drawing decides what the vertices are made ready for, until
   the next SetVertices, also of one vertex, Translate or Scale ("lit again",
   "ready"). A mesh out of the view isn't drawn, and that decides nothing. A
@@ -133,6 +136,19 @@ Light off (`unlit.c`):
 - CreateMesh gives the vertices the faces' color, so such a mesh from a
   file shows its texture as it is. A builder in the scene does too, and
   SetColorRGB changes what it shows.
+
+Render modes (`modes.c`):
+
+- A group with a texture or an alpha of less than 1 turns on the render
+  states 27, blending, and 41, color keys. Any other group turns them off,
+  and so does a decal without a color key.
+- With render mode 1, alone or with others, Render sets the states 19 and 20
+  to 5 and 6, the factors that blend by the alpha. In no other mode are they
+  set: a group is drawn with those that the device has. A new device's draw
+  it solid. Those of an earlier mode 1 or of the program stay, also for the
+  next device of Retained Mode on this one of Direct3D.
+- With mode 2 and 1 together, see-through groups wait for the device's
+  Update, which draws them ("sorted").
 
 The rest:
 
@@ -183,6 +199,8 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
   Windows reads `one.bmp`, and rust-dos logs that it doesn't.
 - Windows holds a reference of a texture or a material for each face, and
   rust-dos one for all faces that look alike.
+- With the render modes 2 and 1 together, see-through groups are drawn at
+  once and in their turn, where Windows draws them at Update.
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
   other one ("textured" in `unlit.c`'s log).

@@ -212,14 +212,10 @@ folder but for these too:
 - Fog of a quarter and of three quarters is one step off in green (b9e0
   for ba00, 3e00 for 3de0), and in blue too where it is white (f9e7 for
   fa08).
-- After a Render, the render states 27 and 41 are 1 and 42 is 0. Windows
-  has 0, 0 and ffffffff here, and 1 for the first two in
-  `fixtures/probe-d3drm-render`. They don't change the picture.
+- The render state 42 is 0, and ffffffff in Windows, which changes no
+  picture.
 
-`through.exe` draws the same in all its cases. The states 27 and 41 are
-always 1 here, and 0 in Windows when a solid group was drawn last after
-others. Windows then leaves 19 and 20 as the last blended group had them,
-which doesn't count while 27 is 0.
+`through.exe` draws the same in all its cases.
 
 In `corners.exe`, `rest.exe` and `moving.exe`:
 

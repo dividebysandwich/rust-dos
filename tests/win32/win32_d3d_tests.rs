@@ -8186,6 +8186,91 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     assert_ne!(seen[3], 0, "without clipping");
 }
 
+// Windows 98 SE, odd-win98se.txt in fixtures/probe-d3drm-builder, "state
+// 29". Retained Mode keeps for itself whether highlights are added: a lit
+// group without a material leaves what the last one with a material turned
+// on, whatever the program set since. One without light turns it off.
+#[test]
+fn retained_highlights_stay_on_whatever_the_program_sets() {
+    const MATERIAL: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa10;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    const SPECULARENABLE: u32 = 29;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        // The group's quality, and what the program sets before it is drawn.
+        for (i, (quality, state)) in [(0x89, 0), (0x80, 1), (0x89, 1)].into_iter().enumerate() {
+            c.com(a, l, RM_MESH, 19, &[Arg::I(0), Arg::I(quality)])?;
+            let args = [Arg::I(SPECULARENABLE), Arg::I(state)];
+            c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+            retained_look(a, l, c, SEEN)?;
+            let args = [Arg::I(SPECULARENABLE), Arg::At(STATES + 4 * i as u32)];
+            c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_highlights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let states = [0, 4, 8].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [1, 0, 0]);
+}
+
+// Windows 98 SE, modes-win98se.txt in fixtures/probe-d3drm-builder. A group
+// with an alpha of less than 1 is drawn with the factors that the device has.
+// Render mode 1 sets them, and going back to 0 leaves them, so that the group
+// still shows what is behind it. The program can set them too.
+#[test]
+fn a_retained_group_blends_by_the_factors_that_are_left() {
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa20;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0x80ff_0000)])?;
+        for (i, mode) in [0, 1, 0, 0, 2].into_iter().enumerate() {
+            if i == 3 {
+                // SRCBLEND and DESTBLEND: one and zero.
+                for (state, factor) in [(19, 2), (20, 1)] {
+                    let args = [Arg::I(state), Arg::I(factor)];
+                    c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+                }
+            }
+            c.com(a, l, WRAPPER, 36, &[Arg::I(mode)])?;
+            retained_look(a, l, c, SEEN + 4 * i as u32)?;
+        }
+        c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &[Arg::I(27), Arg::At(STATES)])?;
+        // A solid group turns the blending off.
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xffff_0000)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &[Arg::I(27), Arg::At(STATES + 4)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_factors", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let (solid, half) = (seen[0], seen[1]);
+    assert!(half != 0 && half < solid, "{seen:X?}");
+    assert_eq!(seen, [solid, half, half, solid, solid, solid], "{seen:X?}");
+    assert_eq!([0, 4].map(|i| peek(&cpu, base + STATES + i)), [1, 0]);
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-objects/objects-win98se.txt,
 // "textured, no material": a texel of the palette color (128, 64, 0) under
 // four fifths of white, which is 102, 51 and 0. The Voodoo3 cuts that to
@@ -8756,9 +8841,9 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(BUILDER)])?;
         // The mesh has a group from each file. They were lit at first, which
         // leaves them the bits of the normals' y and z as their two colors:
-        // 0, and 0xbf800000 for -1. The second one shows since the builder's
-        // material left the device adding highlights, with its light off
-        // too. A new mesh shows its vertices' own color.
+        // 0, and 0xbf800000 for -1. The second one is added since the groups
+        // have a material, with their light off too. A new mesh shows its
+        // vertices' own color.
         c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
         retained_look(a, l, c, SEEN + 16)?;

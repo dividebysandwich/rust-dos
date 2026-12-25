@@ -500,9 +500,9 @@ struct Part {
     colors: Vec<(u32, u32)>,
 }
 
-fn read(mesh: d3dxof::mesh::Mesh) -> Part {
+fn read(mut mesh: d3dxof::mesh::Mesh) -> Part {
     let mut builder = Builder {
-        name: mesh.name.unwrap_or_default(),
+        name: mesh.name.take().unwrap_or_default(),
         ..Builder::default()
     };
     let points = mesh.points.iter().map(|at| Point {
@@ -511,14 +511,14 @@ fn read(mesh: d3dxof::mesh::Mesh) -> Part {
     });
     builder.points = points.collect();
     let mut materials = Vec::new();
-    for (i, material) in mesh.materials.iter().enumerate() {
+    for (i, material) in mesh.materials.iter_mut().enumerate() {
         builder.looks.push(Look {
             color: packed(material.color),
             ..Look::default()
         });
         // That of two files the second texture stays isn't in the logs.
-        for file in &material.textures {
-            builder.files.push((i as u32, file.clone()));
+        for file in std::mem::take(&mut material.textures) {
+            builder.files.push((i as u32, file));
         }
         let own = Material::with(material.power, material.specular, material.emissive);
         materials.push(own);

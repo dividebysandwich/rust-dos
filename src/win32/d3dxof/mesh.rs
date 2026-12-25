@@ -94,8 +94,9 @@ const PARTS: [u8; 8] = [0x8f, 0x52, 0, 0x40, 0x33, 0x35, 0x94, 0xa3];
 /// as is a list of more materials than `MOST_MATERIALS`.
 pub(in crate::win32) const LONGEST_NAME: usize = 1023;
 const MOST_MATERIALS: usize = 1 << 16;
-/// And one of more textures in a material than any file has.
-const MOST_TEXTURES: usize = 16;
+/// And one whose materials name more textures than any file has, all taken
+/// together: a list can name one material any number of times.
+const MOST_TEXTURES: usize = 4096;
 
 /// A material and the names of its textures' files.
 #[derive(Clone, Debug, Default)]
@@ -292,12 +293,17 @@ fn read_materials<'a>(list: &'a Object, index: &Index<'a>) -> Option<Vec<Materia
     }
     let mut read: HashMap<*const Object, Material> = HashMap::new();
     let mut materials = Vec::new();
+    let mut textures = 0;
     let objects = index.children(list).flatten();
     for object in objects.filter(|child| child.guid == MATERIAL) {
         let material = match read.entry(std::ptr::from_ref(object)) {
             Entry::Occupied(before) => before.get().clone(),
             Entry::Vacant(new) => new.insert(read_material(object, index)?).clone(),
         };
+        textures += material.textures.len();
+        if textures > MOST_TEXTURES {
+            return None;
+        }
         materials.push(material);
     }
     Some(materials)
@@ -474,8 +480,24 @@ mod tests {
         assert_eq!(mesh.points.len(), 3);
     }
 
-    /// A name that no file can have is damage: a list can name its material
-    /// thousands of times, and each would hold the name.
+    /// A list that names one material thousands of times holds as many copies
+    /// of its textures' names, so there is an end to both.
+    #[test]
+    fn too_many_textures_in_a_list_fail() {
+        for (times, reads) in [(MOST_TEXTURES, true), (MOST_TEXTURES + 1, false)] {
+            let file = format!(
+                "xof 0302txt 0032
+                Material M {{ 1.0;0.0;0.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;;
+                TextureFilename {{ \"a\"; }} }}
+                Mesh {{ 3; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;; 1; 3;0,1,2;;
+                MeshMaterialList {{ 1; 1; 0;; {} }} }}",
+                "{M} ".repeat(times)
+            );
+            assert_eq!(first_mesh(file.as_bytes()).is_ok(), reads, "{times}");
+        }
+    }
+
+    /// A name that no file can have is damage.
     #[test]
     fn a_texture_name_longer_than_a_path_fails() {
         for (length, reads) in [(LONGEST_NAME, true), (LONGEST_NAME + 1, false)] {

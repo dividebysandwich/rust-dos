@@ -434,17 +434,13 @@ struct Saved {
 
 /// The render states that every render leaves on the device, as the
 /// probe's log has them.
-const STATES: [(u32, u32); 10] = [
+const STATES: [(u32, u32); 6] = [
     (d3d::RS_ZENABLE, 1),
     (d3d::RS_ZWRITEENABLE, 1),
-    (d3d::RS_SRCBLEND, 2),
-    (d3d::RS_DESTBLEND, 1),
     (d3d::RS_TEXTUREMAPBLEND, 2),
     (d3d::RS_CULLMODE, 3),
     (d3d::RS_ZFUNC, 4),
-    (RS_ALPHABLEND, 1),
     (d3d::RS_FOGENABLE, 0),
-    (RS_COLORKEY, 1),
 ];
 const RS_ALPHABLEND: u32 = 27;
 const RS_COLORKEY: u32 = 41;
@@ -459,6 +455,14 @@ fn set_state(cpu: &mut Cpu, device: u32, state: u32, value: u32) {
 fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     for (state, value) in STATES {
         set_state(cpu, view.device, state, value);
+    }
+    // Only this mode sets the factors. In the others see-through groups go
+    // by those the device has: the program's, those of an earlier mode, or
+    // a new device's, which draw them solid (modes-win98se.txt in
+    // fixtures/probe-d3drm-builder).
+    if view.mode & BLENDEDTRANSPARENCY != 0 {
+        set_state(cpu, view.device, d3d::RS_SRCBLEND, 5);
+        set_state(cpu, view.device, d3d::RS_DESTBLEND, 6);
     }
     // What the last group that changed it left, whatever the program set
     // since. On a new device it is off.
@@ -558,9 +562,7 @@ fn draw_group(
     }
     let look = Look {
         surface: *surface,
-        // Mode 0 draws every group solid. The others blend one by its
-        // alpha.
-        through: view.mode != 0 && color >> 24 != 0xff,
+        blends: *surface != 0 || color >> 24 != 0xff,
         mapping: group.mapping,
         quality: group.quality,
         gloss: match shown.material {
@@ -736,8 +738,9 @@ fn shines(cpu: &mut Cpu, view: &View, look: &Look) {
 /// How triangles are drawn.
 struct Look {
     surface: u32,
-    /// Blended by their alpha.
-    through: bool,
+    /// Drawn with the device's blending and color keys on, as a group with
+    /// a texture or an alpha of less than 1 is, and a decal with a color key.
+    blends: bool,
     /// The group's D3DRMMAPPING and quality.
     mapping: u32,
     quality: u32,
@@ -793,8 +796,8 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
         (d3d::RS_SHADEMODE, shade),
         (d3d::RS_WRAPU, look.mapping & 1),
         (d3d::RS_WRAPV, look.mapping >> 1 & 1),
-        (d3d::RS_SRCBLEND, if look.through { 5 } else { 2 }),
-        (d3d::RS_DESTBLEND, if look.through { 6 } else { 1 }),
+        (RS_ALPHABLEND, u32::from(look.blends)),
+        (RS_COLORKEY, u32::from(look.blends)),
         (d3d::RS_ZENABLE, u32::from(look.depth)),
     ] {
         set_state(cpu, view.device, state, value);
@@ -807,6 +810,8 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     }
 }
 
+/// D3DRMRENDERMODE_BLENDEDTRANSPARENCY.
+const BLENDEDTRANSPARENCY: u32 = 1;
 /// D3DRMMAP_PERSPCORRECT.
 const PERSPECTIVE: u32 = 4;
 
@@ -859,7 +864,7 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     set_view(cpu, IDENTITY);
     let look = Look {
         surface: shown.surface,
-        through: false,
+        blends: texture.transparent != 0,
         mapping: PERSPECTIVE,
         quality: visual::GOURAUD,
         gloss: None,
