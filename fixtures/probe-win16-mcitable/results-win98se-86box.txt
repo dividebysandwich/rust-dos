@@ -1,0 +1,52 @@
+load PRBTAB, type 0: 1
+load PRBTAB again, type 0: 2
+load PRBTWO, type 0: 3
+load a name that isn't there, type 0: -1
+load PRBTAB with a type, type 522: 4
+free 2: 1
+free 2: 1
+load PRBTAB after that, type 0: 2
+free 1: 1
+free 1: 1
+free 3: 1
+load PRBTWO after those, type 0: 1
+free 100: 0
+free -1: 0
+DriverCallback none, flags 0, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback none, with a window, flags 0, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback a function, flags 3, p2 55556666 = AX 7777 DX 8888, at once: [function: 1234 405 11112222 33334444 55556666]
+  once messages are read:
+DriverCallback a function, flags B, p2 55556666 = AX 7777 DX 8888, at once: [function: 1234 405 11112222 33334444 55556666]
+  once messages are read:
+DriverCallback no function, flags 3, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback a window, flags 1, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read: [window: 1234 405 33334444 0 0]
+DriverCallback no window, flags 1, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback a window that isn't there, flags 1, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback the task, flags 2, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read: [task: 1234 405 33334444 0 0]
+DriverCallback no task, flags 2, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read: [task: 1234 405 33334444 0 0]
+DriverCallback flags 4, flags 4, p2 55556666 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback a window, flags 1, p2 55550000 = AX 7777 DX 8888, at once:
+  once messages are read: [window: 1234 405 33334444 0 0]
+DriverCallback a function, flags 3, p2 55550000 = AX 7777 DX 8888, at once: [function: 1234 405 11112222 33334444 55550000]
+  once messages are read:
+DriverCallback none, flags 0, p2 55550000 = AX 7777 DX 8888, at once:
+  once messages are read:
+DriverCallback no window, flags 1, p2 1234 = AX 7777 DX 8888, at once:
+  once messages are read:
+free 0: 0
+free 1: 1
+free 2: 1
+free 3: 1
+free 4: 1
+free 5: 0
+load PRBTAB without an instance, type 0: -1
+done

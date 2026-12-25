@@ -8491,6 +8491,7 @@ GetCharABCWidths
 GetGlyphOutline
 GetKerningPairs
 CreateHalftonePalette
+FastWindowFrame
 
 MODULE KEYBOARD
 ToAscii
@@ -8712,6 +8713,9 @@ mciDriverYield
 mciDriverNotify
 DrvDefDriverProc
 mciExecute
+DriverCallback
+mciLoadCommandResource
+mciFreeCommandResource
 
 MODULE LZEXPAND
 LZCopy

@@ -80,9 +80,12 @@ pub const MCI_DGV_SETVIDEO_PALHANDLE: u32 = 0x4007;
 /// MCI_SETAUDIO's item.
 pub const MCI_DGV_SETAUDIO_ITEM: u32 = 0x0080_0000;
 
-/// MCI_OPEN's flags of digitalvideo: the window's style and parent.
+/// MCI_OPEN's flags of digitalvideo: the window's style and parent, and
+/// "nostatic", which MCIAVI takes. The static colors stay in the system
+/// palette as without it (fixtures/probe-mciavi-keywords).
 pub const MCI_DGV_OPEN_WS: u32 = 0x0001_0000;
 pub const MCI_DGV_OPEN_PARENT: u32 = 0x0002_0000;
+pub const MCI_DGV_OPEN_NOSTATIC: u32 = 0x0004_0000;
 
 /// MCI_PLAY's.
 const MCI_DGV_PLAY_REPEAT: u32 = 0x0001_0000;
@@ -139,6 +142,7 @@ pub const MCI_FORMAT_FRAMES: u32 = 3;
 
 const MCIERR_NONAPPLICABLE_FUNCTION: u32 = 302;
 const MCIERR_NO_WINDOW: u32 = 346;
+const MCIERR_CREATEWINDOW: u32 = 347;
 /// MCIAVI's private error for a second mark with a different user value.
 const MCIERR_AVI_SIGNAL_IN_USE: u32 = 0x0001_0200;
 
@@ -717,7 +721,14 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         {
             return NEEDS_CALL;
         }
-        return MCIERR_NO_WINDOW;
+        // "style child" without a parent makes none, and MCIAVI says so
+        // with this error (fixtures/probe-mciavi-keywords). Another reason
+        // to have none isn't probed and gives the same.
+        return if is_mpeg(cpu, i) {
+            MCIERR_NO_WINDOW
+        } else {
+            MCIERR_CREATEWINDOW
+        };
     }
     let v = video(cpu, i);
     v.hwnd = hwnd;

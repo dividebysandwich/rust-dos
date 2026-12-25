@@ -170,17 +170,19 @@ const WIN32_VERSION: u16 = 260;
 /// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
 /// (`d3drm::scene::BUILDERS_SAVED`). The installed video codecs that a
 /// process has open and the codecs of MCI's films are missing through 243
-/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), and the
+/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), the
 /// window that Glide made as large as its mode through 244
-/// (`glide::window::WINDOW_SAVED`). Which of a filter graph's filters
-/// joined it after RenderFile's, and the enumerators of its filters, are
-/// missing through 245 (`dshow::graph::NEWER_SAVED`).
+/// (`glide::window::WINDOW_SAVED`), and the numbers of the 16-bit MCI
+/// drivers' command tables through 245 (`win16::misc::MCI_TABLES_SAVED`).
+/// Which of a filter graph's filters joined it after RenderFile's, and the
+/// enumerators of its filters, are missing through 246
+/// (`dshow::graph::NEWER_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 105] = [
+const WIN32_LOADS: [u16; 106] = [
     136,
     137,
     138,
@@ -285,6 +287,7 @@ const WIN32_LOADS: [u16; 105] = [
     243,
     244,
     245,
+    246,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1768,7 +1771,8 @@ mod tests {
         (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
         (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
         (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
-        (260, 0xB785_65A6_96B0_E8E8), // DirectShow's enumerators of a graph's filters
+        (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
+        (260, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
