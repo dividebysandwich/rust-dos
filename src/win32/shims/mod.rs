@@ -1,15 +1,16 @@
 //! Compatibility shims: API behaviours of an older Windows that some
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
-//! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting,
-//! every program a run starts: each of them gets a set of [`Shim`]s when it
+//! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting or
+//! `window_timers=fast`, every program a run starts: each of them gets a set of [`Shim`]s when it
 //! starts, which lives on its process, or for a Win16 program on its task
 //! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
-//! The 16-bit programs share one process, whose shims are the setting's: of
+//! The 16-bit programs share one process, whose shims are the settings': of
 //! a game fix's shims, only those checked on the task change what a Win16
 //! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],
 //! [`Shim::Win31FileDialog`], [`Shim::Win31DibCosts`],
-//! [`Shim::Win31ResourceCosts`], and [`Shim::Win31Vmm`], which a task
+//! [`Shim::Win31ResourceCosts`], [`Shim::FastWindowTimers`], which is
+//! checked on a Win32 process too, and [`Shim::Win31Vmm`], which a task
 //! starting with it gives the whole Win16 process until it ends, as it is
 //! the machine's on Windows 3.1.
 //!
@@ -99,6 +100,7 @@ impl Shim {
         Shim::Win31FileDialog,
         Shim::Win31DibCosts,
         Shim::Win31ResourceCosts,
+        Shim::FastWindowTimers,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -117,6 +119,7 @@ impl Shim {
             Shim::Win31FileDialog => "Windows 3.1's file dialog, the name in lower case",
             Shim::Win31DibCosts => "Windows 3.1's time for SetDIBits and its family",
             Shim::Win31ResourceCosts => "Windows 3.1's time for KERNEL's resource functions",
+            Shim::FastWindowTimers => "window timers at their own periods, from 10 ms",
         }
     }
 
@@ -133,6 +136,13 @@ impl Shim {
                 | Shim::Win31DibCosts
                 | Shim::Win31ResourceCosts
         )
+    }
+
+    /// Whether a Win16 task finds the shim when a game fix gives it to its
+    /// program: those checked on a task alone, and `FastWindowTimers`,
+    /// which is checked on the thread that a timer belongs to.
+    pub fn is_for_tasks(self) -> bool {
+        self.is_task_only() || self == Shim::FastWindowTimers
     }
 
     const fn bit(self) -> u32 {
@@ -268,6 +278,8 @@ mod tests {
             assert!(n >= 5, "the row of {name} has five cells");
             let checked = if shim.is_task_only() {
                 "`task`"
+            } else if shim.is_for_tasks() {
+                "`process`, `task`"
             } else {
                 "`process`"
             };
@@ -277,7 +289,12 @@ mod tests {
                 .filter(|&&(_, set)| set.has(shim))
                 .map(|&(set_name, _)| format!("`{set_name}`"))
                 .collect();
-            assert_eq!(row[n - 2], sets.join(", "), "sets of {name}");
+            let sets = if sets.is_empty() {
+                "none".to_string()
+            } else {
+                sets.join(", ")
+            };
+            assert_eq!(row[n - 2], sets, "sets of {name}");
             let fixes: Vec<String> = crate::game_fixes::FIXES
                 .iter()
                 .filter(|f| match f.kind {

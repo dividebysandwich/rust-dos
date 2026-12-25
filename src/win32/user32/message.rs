@@ -3520,8 +3520,9 @@ pub(super) const MIN_ELAPSE: u32 = 10;
 /// milliseconds is due that is set at `now`, or, with `was`, whose message
 /// due then is taken at `now`: at a tick of the PC's timer for a Win16
 /// task with the shim `Win31Ticks`, as on Windows 3.1
-/// (`idle::win31_timer_due`), and at one of Windows 98's, 55 ms apart, for
-/// others (`idle::window_timer_due`, `idle::window_timer_again`).
+/// (`idle::win31_timer_due`), `elapse` after `now` for a program with the
+/// shim `FastWindowTimers`, and at one of Windows 98's ticks, 55 ms apart,
+/// for others (`idle::window_timer_due`, `idle::window_timer_again`).
 pub(super) fn timer_due(
     cpu: &Cpu,
     owner: u32,
@@ -3531,6 +3532,9 @@ pub(super) fn timer_due(
 ) -> u64 {
     if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
         return crate::idle::win31_timer_due(now, elapse);
+    }
+    if crate::win32::thread_has_shim(&cpu.bus.win32, owner, Shim::FastWindowTimers) {
+        return now + u64::from(elapse.max(MIN_ELAPSE)) * 1000;
     }
     match was {
         Some(due) => crate::idle::window_timer_again(due, now, elapse),

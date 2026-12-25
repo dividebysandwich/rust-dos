@@ -6,7 +6,9 @@ gives a program that behaviour while every other program keeps Windows
 98's (`src/win32/shims/`). A program gets shims from its game fix
 (`game_fixes::Kind::Shims`) or, with every program a run starts,
 from the `windows_shims` setting, which names a set (`win31`, `win32s`;
-[CONFIGURATION.md](../CONFIGURATION.md#emulator)).
+[CONFIGURATION.md](../CONFIGURATION.md#emulator)). `FastWindowTimers` is
+in no set and no older Windows had it: `window_timers=fast` gives it to
+every program.
 
 Before you write a fix for a program made for Windows 3.1 or Win32s,
 look here for a shim that already does what it needs, and give the
@@ -18,14 +20,15 @@ names every shim, with where it is checked, its sets and the game fixes
 that have it.
 
 Where a shim is checked decides which programs it reaches. All 16-bit
-programs share one process, the Win16 process, whose shims are the
-`windows_shims` setting's. A shim checked on a task (`task` below)
+programs share one process, the Win16 process, whose shims are those of
+the settings. A shim checked on a task (`task` below)
 reaches 16-bit programs alone: a game fix gives it to its program's
 task, and a Win32 program given it finds nothing of it. `Win31Vmm` is
 the exception among them: a task that starts with it gives it to every
 16-bit program until none of them runs. A shim checked on the process
 (`process`) reaches a Win32 program from its game fix, and 16-bit
-programs only through the setting.
+programs only through the setting. One checked on both reaches either
+from its game fix.
 
 | Shim | What the program gets | Checked on | Sets | Game fixes |
 |---|---|---|---|---|
@@ -38,3 +41,4 @@ programs only through the setting.
 | `Win31FileDialog` | The old-style file dialog shows a Win16 task's file name in lower case and lowers it in the program's buffer, as Windows 3.1's did | `task` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
 | `Win31DibCosts` | A Win16 task's SetDIBits, CreateDIBitmap with CBM_INIT, SetDIBitsToDevice and StretchDIBits into the display's format, and SetDIBits of uncompressed bits into a monochrome bitmap (CreateDIBitmap with CBM_INIT of black-and-white bits: the conversion to the display's format), take Windows for Workgroups 3.11's time with S3's Trio64 driver as measured, where each colour of a DIB's table is matched to the DC's palette on every call on a desktop of 256 colours (twice by StretchDIBits) and a call that draws to the window converts only the part it draws (`src/win32/shims/win31/dib_costs.rs`) | `task` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `nfl-football-win31-ticks` |
 | `Win31ResourceCosts` | A Win16 task's FindResource, SizeofResource, LoadResource and LockResource take Windows for Workgroups 3.11's measured time; the shim charges LoadResource some 7 ms on a 486 for reading a non-discardable resource of 8,100 bytes or more again, as the probe's loop took (`src/win16/resource.rs`) | `task` | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `nfl-football-win31-ticks` |
+| `FastWindowTimers` | A window timer (SetTimer) comes when its own period has passed, 10 ms at the least, counted from when the program takes the message before, as in rust-dos 1.11, where Windows 98 SE sends it at ticks 55 ms apart; WM_MOUSEHOVER, the caret and an animation control with ACS_TIMER go by it too. A Win16 task with `Win31Ticks` keeps Windows 3.1's ticks | `process`, `task` | none | none |

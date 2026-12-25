@@ -504,6 +504,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                     .join(", ")
                             )),
                         },
+                        "window_timers" => match WindowTimers::parse(value) {
+                            Some(timers) => config.window_timers = Some(timers),
+                            None => warn(format!("invalid {lower} '{value}' (win98 or fast)")),
+                        },
                         "windows_color_depth" => match DesktopDepth::parse(value) {
                             Some(depth) => config.win32_depth = Some(depth),
                             None => warn(format!(
