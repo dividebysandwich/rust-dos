@@ -899,8 +899,12 @@ impl ConfigUi {
             self.almanac_hints()
         } else if self.disc_game.is_some() {
             self.disc_game_hints()
-        } else if self.installer_game.is_some() {
-            vec![("Tab", "Next", Tab), ("Enter", "Install", Enter), ("Esc", "Cancel", Esc)]
+        } else if let Some(view) = &self.installer_game {
+            vec![
+                ("Tab", "Next", Tab),
+                ("Enter", view.enter_hint(), Enter),
+                ("Esc", "Cancel", Esc),
+            ]
         } else if self.confirm_launch.is_some() {
             vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if self.confirm_delete.is_some() {

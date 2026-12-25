@@ -159,10 +159,13 @@ first: an installer often needs the files beside it.
 
 - **Game's name**: what the Games page lists it as.
 - **Install into**: an empty folder for the game, which becomes its
-  **C:**. It is made if it isn't there. *Browse...* picks another.
+  **C:**. It is made if it isn't there. *Browse...* picks another. Keep
+  it outside the installer's folder, which you may want to delete.
 - **Install** makes the profile and runs the installer. Its folder is
   **D:**, and stays as it is: what an installer writes there goes to the
   game's saves. If it asks for a drive, take **C**.
+- The game can read all of the installer's folder, so give the installer
+  a folder of its own, away from your other downloads.
 
 When the installer has ended, the window lists the programs it
 installed. Pick the one that starts the game: from then on **Enter** on
