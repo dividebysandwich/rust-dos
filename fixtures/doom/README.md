@@ -344,3 +344,35 @@ The keyboard reads the pad at the host's frames and times its hold by
 the host's clock, so the run isn't deterministic: it waits for the
 prompt and for DOOM's graphics mode, and leaves time between the steps.
 The pictures it takes (`osk-*.png` in WORK) stay out of the repository.
+
+## Scene: joystick
+
+For DOOM's own joystick code. `joystick.plan.json` (setup `svga`) picks
+Keyboard + Joystick in `SETUP.EXE`, does the calibration DOOM asks for as
+it starts (centre, upper left, lower right), and plays E1M1: 2 s at rest,
+0.7 s of the stick up, left, right and down, and 3 s at rest.
+
+    python fixtures/run.py fixtures/doom/joystick.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME --arg game=DIR
+
+The view stands still while the stick is at rest, and each direction
+moves it. It reaches the game port (`GamePort::read` in
+`src/joystick.rs`), which DOOM polls itself.
+
+### Results
+
+The branch `fix/gameport-axes-apart` at e4eabb24a (quick profile, on
+Windows). Main at 30ff6bb17 (release) gives the same picture at every
+stop, with other instruction counts:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 1 | 1010550 | 0 | none | `12e4b83d8baa7b832119af9bdf5d9f13` |
+| 30000 | 30000000000 | 380259434 | `db039af1ae0f370d57314bf879371d8f` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 40000 | 40000000000 | 546986254 | `91c9b82a244e3bcf610a69154cd3619e` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 42000 | 42000000000 | 580506217 | `05436ebac01a359b25fcfac3051601a6` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 43200 | 43200000000 | 600724256 | `d740300131b1436365aa0cbc21b5240f` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 44400 | 44400000000 | 620806026 | `abd4e558d89305f28b9069b78ab5211a` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 45600 | 45600000000 | 640875132 | `f4207074cdd2a04beb37955f497d04a3` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 46800 | 46800000100 | 661014908 | `334404cfeec06d79816e496f50dec2e8` | `7efcc73e42cab747a408c4fcaa5049e9` |
+| 49800 | 49800000000 | 711131351 | `7174b102192d957b3b2b61c98338ba95` | `7efcc73e42cab747a408c4fcaa5049e9` |

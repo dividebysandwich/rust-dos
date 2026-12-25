@@ -1,0 +1,319 @@
+{
+ "cycles": 20000,
+ "start_time": "1992-05-05 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "pad": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "vga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_poll",
+     "device": "keyboard",
+     "label": "prompt"
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "b"
+     ]
+    },
+    {
+     "type": "type",
+     "text": "WOLF3D\n"
+    },
+    {
+     "type": "wait_mode",
+     "timeout_ms": 20000,
+     "label": "wolf3d"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "detected",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_left",
+      "lstick_up"
+     ],
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "b"
+     ],
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_left",
+      "lstick_up"
+     ],
+     "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_right",
+      "lstick_down"
+     ],
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "a"
+     ],
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_right",
+      "lstick_down"
+     ],
+     "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "calibrated"
+  },
+  {
+   "ms": 33000,
+   "shot": "menu-at-rest",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "start"
+  },
+  {
+   "ms": 52000,
+   "shot": "rest",
+   "input": [
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_up"
+     ],
+     "hold_ms": 700
+    }
+   ]
+  },
+  {
+   "ms": 53200,
+   "shot": "up",
+   "input": [
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_left"
+     ],
+     "hold_ms": 700
+    }
+   ]
+  },
+  {
+   "ms": 54400,
+   "shot": "left",
+   "input": [
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_right"
+     ],
+     "hold_ms": 700
+    }
+   ]
+  },
+  {
+   "ms": 55600,
+   "shot": "right",
+   "input": [
+    {
+     "type": "pad",
+     "inputs": [
+      "lstick_down"
+     ],
+     "hold_ms": 700
+    }
+   ]
+  },
+  {
+   "ms": 56800,
+   "shot": "down"
+  },
+  {
+   "ms": 59800,
+   "shot": "rest-again"
+  }
+ ]
+}
