@@ -1348,14 +1348,12 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     }
 }
 
-/// Whether the display has a system palette: with a desktop of 256
-/// colours, but not behind Glide, whose mode on a Voodoo3 has 16 bits
-/// (fixtures/probe-system-palette-entries). It has one also while a raw
-/// VGA mode has the screen, where GDI draws nowhere and `palette_device`
-/// is false; no probe has checked that.
+/// Whether the display has a system palette, as RC_PALETTE of
+/// GetDeviceCaps says (`dc::device_depth`). It has one also while a raw VGA
+/// mode has the screen, where GDI draws nowhere and `palette_device` is
+/// false; no probe has checked that.
 fn has_system_palette(cpu: &Cpu) -> bool {
-    let glide = cpu.bus.win32.ddraw.display.mode_owner == crate::win32::ddraw::display::GLIDE;
-    dc::device_depth(cpu) == 8 && !glide
+    dc::device_depth(cpu) == 8
 }
 
 /// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
@@ -1406,7 +1404,7 @@ pub fn get_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SetSystemPaletteUse(hdc, use): the use it had, also for a value that
-/// it doesn't know, which changes nothing. SYSPAL_ERROR on a screen without
+/// it doesn't know, which changes nothing here. SYSPAL_ERROR on a screen without
 /// a palette, which keeps its static colors, and for no DC, as on Windows
 /// 98 SE (fixtures/probe-system-palette-entries). On a palette device,
 /// SYSPAL_NOSTATIC leaves black and white the only static colors, and
@@ -2227,32 +2225,22 @@ mod tests {
         }
     }
 
-    /// While Glide has the screen, its mode of 16 bits has no palette,
-    /// whatever desktop is behind it. A desktop of 256 colours keeps its
-    /// own while DISPDIB's VGA mode shows.
+    /// A desktop of 256 colours keeps its system palette while DISPDIB's
+    /// VGA mode shows, as RC_PALETTE of GetDeviceCaps says.
     #[test]
-    fn glides_mode_has_no_system_palette() {
-        use crate::win32::ddraw::display::{DISPDIB, GLIDE};
+    fn a_256_colour_desktop_keeps_its_system_palette_behind_a_vga_mode() {
         const OUT: u32 = 0x0010_0000;
-        for (owner, mode) in [(GLIDE, (640, 480, 16)), (DISPDIB, (320, 200, 8))] {
-            let (mut cpu, hdc) = palette_machine();
-            gdi(&mut cpu).system_palette[10] = entry_of(0x12_3456);
-            let display = &mut cpu.bus.win32.ddraw.display;
-            display.mode = mode;
-            display.mode_owner = owner;
-            let entries = get_system_palette_entries(&mut cpu, &[hdc, 10, 1, OUT]);
-            assert_eq!(entries, Some(1));
-            let entry = cpu.bus.guest_read_32(OUT);
-            let uses = get_system_palette_use(&mut cpu, &[hdc]);
-            let set = set_system_palette_use(&mut cpu, &[hdc, SYSPAL_NOSTATIC]);
-            if owner == GLIDE {
-                assert_eq!(entry, HALFTONE[10] | 4 << 24);
-                assert_eq!([uses, set], [Some(SYSPAL_ERROR); 2]);
-            } else {
-                assert_eq!(entry, 0x12_3456);
-                assert_eq!([uses, set], [Some(SYSPAL_STATIC); 2]);
-            }
-        }
+        let (mut cpu, hdc) = palette_machine();
+        gdi(&mut cpu).system_palette[10] = entry_of(0x12_3456);
+        let display = &mut cpu.bus.win32.ddraw.display;
+        display.mode = (320, 200, 8);
+        display.mode_owner = crate::win32::ddraw::display::DISPDIB;
+        assert!(!palette_device(&cpu));
+        let entries = get_system_palette_entries(&mut cpu, &[hdc, 10, 1, OUT]);
+        assert_eq!(entries, Some(1));
+        assert_eq!(cpu.bus.guest_read_32(OUT), 0x12_3456);
+        let uses = get_system_palette_use(&mut cpu, &[hdc]);
+        assert_eq!(uses, Some(SYSPAL_STATIC));
     }
 
     /// Without a buffer the call gives the size of the DC's palette.

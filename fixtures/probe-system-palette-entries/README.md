@@ -28,10 +28,12 @@ in 86Box, whose driver has no mode of 24 bits.
   leaves the buffer and the last error alone.
 - GetSystemPaletteUse and SetSystemPaletteUse give 0 (SYSPAL_ERROR) on a
   desktop without a palette, and GetDeviceCaps' SIZEPALETTE is 0. On a
-  desktop with one, SetSystemPaletteUse gives the use it had, also for a
-  value that it doesn't know, which changes nothing.
+  desktop with one, SetSystemPaletteUse gives the use it had. 3, 0 and 99 leave
+  SYSPAL_STATIC as it is; they weren't tried from SYSPAL_NOSTATIC, which
+  rust-dos keeps too.
 - While Glide is open on a desktop of 256 colors, the screen has 16 bits, no
-  palette and the halftone colors.
+  palette and the halftone colors. rust-dos does so once Glide's mode is
+  Windows' mode (#5351).
 
 On the desktop of 8 bits the log doesn't show where the 236 other colors
 come from. No program needs to have realized them: entries 100 and 200 are

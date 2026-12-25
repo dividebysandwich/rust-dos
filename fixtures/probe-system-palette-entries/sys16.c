@@ -1,6 +1,6 @@
 /* SYS16.EXE: GetSystemPaletteEntries and GetSystemPaletteUse of a 16-bit
-   program (GDI.375 and GDI.374) on the desktop it is started on. Appends to
-   C:\SYS16.TXT. */
+   program (GDI.375 and GDI.374) on the desktop it is started on. Writes
+   C:\SYS16.TXT. The log is from a desktop of 8 bits. */
 #include <windows.h>
 
 static HFILE log;
