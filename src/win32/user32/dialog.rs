@@ -24,7 +24,7 @@ use super::message::{
     WM_ACTIVATE, WM_CHAR, WM_CHARTOITEM, WM_CLOSE, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR,
     WM_CTLCOLORDLG, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, WM_ENTERIDLE, WM_ENTERMENULOOP,
     WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_INITDIALOG,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL, WM_PAINT,
     WM_QUERYDRAGICON, WM_QUIT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR,
     WM_TIMER, WM_USER, WM_VKEYTOITEM,
 };
@@ -1762,14 +1762,23 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         201 => call_api(cpu, "PeekMessageA", &[msg, 0, 0, 0, PM_REMOVE], 202),
         202 => {
-            if value != 0 {
-                let message = cpu.bus.guest_read_32(msg + 4);
+            // The help viewer's own box, Version Information, doesn't wait
+            // until the viewer's caller has nothing to paint: on Windows
+            // the viewer is another program. The WM_PAINT goes on after the
+            // dialog shows, since an internal one wouldn't come again.
+            let message = cpu.bus.guest_read_32(msg + 4);
+            let caller_paints = value != 0
+                && message == WM_PAINT
+                && t.var(C_FIRST) != 0
+                && super::winhelp::is_viewer_window(user(cpu), hwnd);
+            if value != 0 && !caller_paints {
                 return goto(if message == WM_QUIT { 210 } else { 206 });
             }
             // The dialog shows the first time the queue is empty.
             if t.var(C_FIRST) != 0 {
                 t.set(C_FIRST, 0);
-                return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], 203);
+                let then = if caller_paints { 206 } else { 203 };
+                return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], then);
             }
             goto(203)
         }

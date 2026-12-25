@@ -29,6 +29,7 @@ const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
+const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const OPEN_DISC_VERSION: u16 = 1;
 const IMAGES_VERSION: u16 = 1;
@@ -166,15 +167,16 @@ const WIN32_VERSION: u16 = 244;
 /// device was opened as the mapper is missing through 240
 /// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
 /// depth modes and lights' attenuation are missing through 241
-/// (`d3drm::scene::FOG_SAVED`). The installed video codecs that a process
-/// has open and the codecs of MCI's films are missing through 243
+/// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
+/// (`d3drm::scene::BUILDERS_SAVED`). The installed video codecs that a
+/// process has open and the codecs of MCI's films are missing through 243
 /// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 102] = [
+const WIN32_LOADS: [u16; 103] = [
     136,
     137,
     138,
@@ -276,6 +278,7 @@ const WIN32_LOADS: [u16; 102] = [
     240,
     241,
     242,
+    243,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -488,6 +491,8 @@ impl Bus {
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             // The printer is the host's: loading a state takes back no
             // paper.
@@ -638,6 +643,13 @@ impl Bus {
         let discs = disk.saved_discs();
         if !discs.is_empty() {
             w.section(b"ODSC", OPEN_DISC_VERSION, |w| discs.save(w));
+        }
+        // The discs that joined those drives were mounted from, only with
+        // any, so other states are as they were. Before the drives, which get
+        // them as they are mounted.
+        let joined = disk.saved_joined();
+        if !joined.is_empty() {
+            w.section(b"JOIN", JOINED_VERSION, |w| joined.save(w));
         }
         // The images that a booted system writes to, only with any, so
         // other states are as they were. Before the drives, which are
@@ -951,6 +963,8 @@ impl Bus {
             power_ons: _,
             setup_requested: _,
             drives_active: _,
+            disks_in: _,
+            last_disc_drive: _,
             audio_out: _,
             printer: _,
             spool: _,
@@ -1168,6 +1182,10 @@ impl Bus {
             let mut discs = Vec::new();
             discs.load(&mut r.section(b"ODSC", OPEN_DISC_VERSION)?)?;
             disk.discs_from_state = Some(discs);
+        }
+        disk.joined_from_state.clear();
+        if r.next_is(b"JOIN") {
+            disk.joined_from_state.load(&mut r.section(b"JOIN", JOINED_VERSION)?)?;
         }
         disk.images_from_state.clear();
         if r.next_is(b"DIMG") {
@@ -1741,7 +1759,8 @@ mod tests {
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
         (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
-        (244, 0x0914_5A83_36A0_AA5E), // the open installed video codecs, the codecs of MCI's films
+        (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
+        (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

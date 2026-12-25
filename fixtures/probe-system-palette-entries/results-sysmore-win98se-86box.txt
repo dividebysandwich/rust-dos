@@ -1,0 +1,170 @@
+16 bits
+  screen: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  memory: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  memory, a palette of 236 selected: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  memory, a palette of 236 realized: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+  deleted DC: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  bitmap: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  palette: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  window's handle: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  12345678h: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  NULL: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  information context: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  metafile: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  enhanced metafile: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  DIB.DRV's DC 0
+  window: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  window, a palette of 236 selected: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, a palette of 236 realized: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+  window, a palette of 4 selected: count 4, of 3 from 5 4, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, a palette of 4 realized: count 4, of 3 from 5 4, entries 256, error 4660, use 0, error 4660
+  window, a palette of 256 selected: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, a palette of 256 realized: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+  window: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 3 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 0 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 99 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 20
+  window, SYSPAL_NOSTATIC, a palette of 256 selected: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, SYSPAL_NOSTATIC, a palette of 256 realized: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+  NULL: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 3 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 0 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 99 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 0
+  grSstWinOpen 1, now 16 bits, caps FFFFEEF9
+  screen behind Glide: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+32 bits
+  screen: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  memory: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  memory, a palette of 236 selected: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  memory, a palette of 236 realized: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+  deleted DC: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  bitmap: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  palette: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  window's handle: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  12345678h: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  NULL: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  information context: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  metafile: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  enhanced metafile: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  DIB.DRV's DC 0
+  window: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+  window, a palette of 236 selected: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, a palette of 236 realized: count 236, of 3 from 5 236, entries 256, error 4660, use 0, error 4660
+  window, a palette of 4 selected: count 4, of 3 from 5 4, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, a palette of 4 realized: count 4, of 3 from 5 4, entries 256, error 4660, use 0, error 4660
+  window, a palette of 256 selected: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, a palette of 256 realized: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+  window: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 3 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 0 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 99 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 20
+  window: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 20
+  window, SYSPAL_NOSTATIC, a palette of 256 selected: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+    RealizePalette 0
+  window, SYSPAL_NOSTATIC, a palette of 256 realized: count 256, of 3 from 5 256, entries 256, error 4660, use 0, error 4660
+  NULL: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 3 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 0 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 99 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 0
+  grSstWinOpen 1, now 16 bits, caps FFFFEEF9
+  screen behind Glide: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+8 bits
+  screen: count 20, of 3 from 5 20, entries 256, error 4660, use 1, error 4660
+  memory: count 20, of 3 from 5 20, entries 256, error 4660, use 1, error 4660
+  memory, a palette of 236 selected: count 236, of 3 from 5 236, entries 256, error 4660, use 1, error 4660
+    RealizePalette 236
+  memory, a palette of 236 realized: count 236, of 3 from 5 236, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  deleted DC: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  bitmap: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  palette: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  window's handle: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  12345678h: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  NULL: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  information context: count 20, of 3 from 5 20, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  metafile: count 0, of 3 from 5 0, entries 0, error 4660, use 0, error 4660
+    256 differ from the screen's, first 0: EEEEEE/EE
+  enhanced metafile: count 20, of 3 from 5 20, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  DIB.DRV's DC 0
+  window: count 20, of 3 from 5 20, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  window, a palette of 236 selected: count 236, of 3 from 5 236, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+    RealizePalette 236
+  window, a palette of 236 realized: count 236, of 3 from 5 236, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  window, a palette of 4 selected: count 4, of 3 from 5 4, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+    RealizePalette 4
+  window, a palette of 4 realized: count 4, of 3 from 5 4, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  window, a palette of 256 selected: count 256, of 3 from 5 256, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+    RealizePalette 256
+  window, a palette of 256 realized: count 256, of 3 from 5 256, entries 256, error 4660, use 1, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+  window: SetSystemPaletteUse 2 gives 1, error 4660, then use 2, count 20
+  window: SetSystemPaletteUse 1 gives 2, error 4660, then use 1, count 20
+  window: SetSystemPaletteUse 3 gives 1, error 4660, then use 1, count 20
+  window: SetSystemPaletteUse 0 gives 1, error 4660, then use 1, count 20
+  window: SetSystemPaletteUse 99 gives 1, error 4660, then use 1, count 20
+  window: SetSystemPaletteUse 2 gives 1, error 4660, then use 2, count 20
+  window: SetSystemPaletteUse 1 gives 2, error 4660, then use 1, count 20
+  window, SYSPAL_NOSTATIC, a palette of 256 selected: count 256, of 3 from 5 256, entries 256, error 4660, use 2, error 4660
+    236 differ from the screen's, first 10: 01FF4D/00
+    RealizePalette 256
+  window, SYSPAL_NOSTATIC, a palette of 256 realized: count 256, of 3 from 5 256, entries 256, error 4660, use 2, error 4660
+    254 differ from the screen's, first 1: 01FF4D/00
+  NULL: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 3 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 0 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 99 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 2 gives 0, error 4660, then use 0, count 0
+  NULL: SetSystemPaletteUse 1 gives 0, error 4660, then use 0, count 0
+  grSstWinOpen 1, now 16 bits, caps FFFFEEF9
+  screen behind Glide: count 20, of 3 from 5 20, entries 256, error 4660, use 0, error 4660
+    236 differ from the screen's, first 10: 040404/04
+done

@@ -32,6 +32,7 @@ pub mod video_bus;
 
 pub use verite::bios as verite_bios;
 pub use mach64::bios as mach64_bios;
+pub use drives::NextDisc;
 
 pub trait Device {
     /// Return the set of I/O ports this device owns.
@@ -504,6 +505,12 @@ pub struct Bus {
     /// The drives read or written since the front end last looked (bit n
     /// for drive n), for its activity lights.
     pub drives_active: u32,
+    /// The drives another disk went into since the front end last looked
+    /// (bit n for drive n), for its message.
+    pub disks_in: u32,
+    /// The CD-ROM or floppy drive that was read or changed last, whose
+    /// disc the front end offers to change.
+    pub last_disc_drive: Option<u8>,
     /// What MSCDEX keeps between calls.
     pub mscdex: crate::interrupts::mscdex::MscdexState,
     /// Mixed output (44.1 kHz stereo, interleaved) rendered up to
