@@ -500,7 +500,7 @@ pub fn list_host(
     place: &str,
 ) -> Vec<InstalledGroup> {
     let mut groups = Vec::new();
-    let Some(tree) = Tree::new(c) else {
+    let Some(tree) = Tree::new(c, drives) else {
         return groups;
     };
     let registry = tree.read(crate::win32::registry::FILE.trim_start_matches("C:\\"));
@@ -570,7 +570,7 @@ pub fn programs_on(cpu: &mut Cpu, c: &crate::mount::MountSpec) -> Vec<InstalledI
         return items;
     }
     let mut found = Vec::new();
-    if let Some(tree) = Tree::new(c) {
+    if let Some(tree) = Tree::new(c, &[]) {
         tree.programs("", 0, &mut found);
     }
     found.sort_by_key(|(size, item)| (is_setup(&item.title), std::cmp::Reverse(*size)));
@@ -585,15 +585,16 @@ struct Tree(crate::overlay::Overlay);
 
 impl Tree {
     /// The files of `spec`, a folder; None for an image.
-    fn new(spec: &crate::mount::MountSpec) -> Option<Tree> {
+    fn new(spec: &crate::mount::MountSpec, drives: &[crate::mount::MountSpec]) -> Option<Tree> {
         if !spec.path.is_dir() {
             return None;
         }
         // An overlay folder that isn't there has no changes, and isn't
         // made by reading.
         let upper = spec.opts.overlay.clone().filter(|o| o.is_dir());
-        let lower = crate::overlay::Folder(spec.path.clone());
-        crate::overlay::Overlay::new(Box::new(lower), upper)
+        let guard = crate::host_guard::HostGuard::of(drives.iter().chain([spec]));
+        let lower = crate::overlay::Folder::new(spec.path.clone(), guard.clone());
+        crate::overlay::Overlay::guarded(Box::new(lower), upper, guard)
             .ok()
             .map(Tree)
     }
@@ -814,7 +815,7 @@ impl Host<'_> {
             return self.c.read(rest);
         }
         let spec = self.drives.iter().find(|d| d.drive == drive)?;
-        if let Some(tree) = Tree::new(spec) {
+        if let Some(tree) = Tree::new(spec, self.drives) {
             return tree.read(rest);
         }
         let same = cpu
@@ -948,6 +949,37 @@ mod tests {
         assert_eq!(strs(&found), want);
         let found = target(link("C:\\WINDOWS\\GAME.PIF", "", ""), |_| None);
         assert!(!found.3);
+    }
+
+    /// The list shows what a link on C: leads to when the game mounts that
+    /// folder too, as the machine will, and nothing of another folder.
+    #[test]
+    fn a_link_shows_what_the_games_drives_have() {
+        let dir = crate::test_dir::path("installed-links");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c", "data"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::write(dir.join("data/A.TXT"), "a").unwrap();
+        if !crate::hostfs::tests::link_folder(&dir.join("data"), &dir.join("c/DATA")) {
+            return;
+        }
+        let spec = |drive, folder| crate::mount::MountSpec {
+            drive,
+            path: dir.join(folder),
+            opts: Default::default(),
+        };
+        let c = spec(2, "c");
+        let shown = |drives: &[_]| Tree::new(&c, drives).unwrap().find("DATA\\A.TXT").is_some();
+        assert!(!shown(&[]));
+        assert!(shown(&[spec(3, "data")]));
+        // Nor are its programs offered to start a game that was installed.
+        for file in ["c/GAME.EXE", "data/OTHER.EXE"] {
+            std::fs::write(dir.join(file), "MZ").unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("c"));
+        let found = programs_on(&mut cpu, &c).into_iter().map(|i| i.path);
+        assert_eq!(found.collect::<Vec<_>>(), ["C:\\GAME.EXE"]);
     }
 
     /// A program at a path a `[launch]` can't take (no drive, or a name

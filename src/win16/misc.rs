@@ -404,6 +404,9 @@ pub static MMSYSTEM: Def = Def {
         rust("mciDriverYield", 710, "w", mcidrv::mci_driver_yield),
         rust("mciDriverNotify", 711, "www", mcidrv::mci_driver_notify),
         rust("DrvDefDriverProc", 1104, "lwwll", def_driver_proc),
+        // Visual Basic programs declare it: Dare to Dream plays its music
+        // with it.
+        win32("mciExecute", 712, "p", MM, "mciExecute", b'w'),
     ],
     library: true,
 };

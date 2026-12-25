@@ -15,7 +15,7 @@ use crate::win32::gdi32::surface::{Surface, Target, ddb_stride};
 use crate::win32::user32::resource::{self, Icon};
 
 /// The W32 version whose saves have the blocks (`State::shapes`).
-pub const SHAPES_SAVED: u16 = 240;
+pub const SHAPES_SAVED: u16 = 241;
 
 /// A CURSORSHAPE: the hot spot, the size, the bytes a row of the AND mask
 /// (words), the planes and the bits a pixel (bytes).
@@ -180,7 +180,6 @@ pub fn changed(cpu: &mut Cpu, h: u16) {
 mod tests {
     use super::*;
     use crate::win32::user32;
-    use crate::win32::with_memory;
 
     /// The handle of a cursor locks as a CURSORSHAPE, and the cursor has
     /// what the program wrote there. EcoQuest 2 writes its pointer into a
@@ -189,7 +188,7 @@ mod tests {
     fn a_cursor_has_the_bits_written_into_its_memory() {
         let mut cpu = crate::win16::flat::tests::alias_machine();
         let cpu = &mut cpu;
-        let heap = with_memory(cpu, 1, |m, bus| {
+        let heap = crate::win16::flat::with_memory(cpu, 1, |m, bus| {
             crate::win32::heap::Heap::create(m, bus, 0, 0x40_0000).unwrap()
         });
         cpu.bus.win32.win16.heap = heap.unwrap();

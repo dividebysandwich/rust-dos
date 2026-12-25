@@ -1091,6 +1091,11 @@ fn drives_mount_and_unmount() {
     keys(&mut ui, &mut host, &[Enter, Enter]);
     assert!(host.mounts.last().unwrap().1);
 
+    // Another folder as C: is kept once it is saved, and the page says so.
+    keys(&mut ui, &mut host, &[Home, Enter, Enter]);
+    assert_eq!(host.mounts.last().unwrap().0.drive, 2);
+    assert!(status(&ui).0.contains("F2 keeps it for the next start"), "{:?}", status(&ui));
+
     // C: and Z: stay.
     keys(&mut ui, &mut host, &[Home, Delete]);
     assert!(status(&ui).1);
