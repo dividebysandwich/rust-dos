@@ -35,6 +35,99 @@ static IDirect3DRMMesh *tinted(float h, float z, DWORD color, float x, float y, 
   IDirect3DRMMesh_SetGroupColor(m, 0, 0xff808080);
   return m;
 }
+/* The state after the first Renders of a device, and what else a program
+   can do with one. Nothing that is drawn before the end has a material. */
+static void first_renders(void) {
+  IDirect3DRMMesh *m = tinted(3, 10, 0xff0000ff, 0, 0, -1);
+  IDirect3DRMDevice2 *other = NULL;
+  IDirect3DRMViewport *seen = NULL;
+  IDirect3DRMMaterial *k = NULL;
+  HRESULT hr;
+  int i;
+  line("before, state %lu", state_29());
+  IDirect3DRMViewport_Clear(view);
+  line("cleared, state %lu", state_29());
+  put(m);
+  lit_state("first, lit");
+  IDirect3DDevice2_SetRenderState(dev, 29, 1);
+  lit_state("the program's 1, lit");
+  lit_state("again");
+  IDirect3DRMDevice2_SetBufferCount(rdev, 2);
+  line("buffers, state %lu", state_29());
+  lit_state(" lit");
+  IDirect3DRMDevice2_SetRenderMode(rdev, D3DRMRENDERMODE_BLENDEDTRANSPARENCY);
+  line("mode, state %lu", state_29());
+  lit_state(" lit");
+  IDirect3DRMDevice2_SetRenderMode(rdev, 0);
+  lit_state(" back, lit");
+  IDirect3DRMDevice2_SetQuality(rdev, D3DRMRENDER_GOURAUD);
+  lit_state("quality, lit");
+  IDirect3DRMViewport_SetProjection(view, D3DRMPROJECT_ORTHOGRAPHIC);
+  lit_state("projection, lit");
+  IDirect3DRMViewport_SetProjection(view, D3DRMPROJECT_PERSPECTIVE);
+  lit_state(" back, lit");
+  hr = IDirect3DRM2_CreateViewport(rm, (IDirect3DRMDevice *)rdev, (IDirect3DRMFrame *)cam, 0, 0, 80, 60, &seen);
+  line("viewport=%08lx, state %lu", hr, state_29());
+  if (!hr) {
+    IDirect3DRMViewport_Render(seen, (IDirect3DRMFrame *)scene);
+    line(" its Render, state %lu", state_29());
+    IDirect3DRMViewport_Release(seen);
+  }
+  lit_state(" lit");
+  hr = IDirect3DRM2_CreateDeviceFromD3D(rm, d3d, dev, &other);
+  line("device=%08lx same=%d, state %lu", hr, other == rdev, state_29());
+  lit_state(" lit");
+  if (!hr) {
+    seen = NULL;
+    hr = IDirect3DRM2_CreateViewport(rm, (IDirect3DRMDevice *)other, (IDirect3DRMFrame *)cam, 0, 0, 80, 60, &seen);
+    if (!hr) {
+      IDirect3DRMViewport_Render(seen, (IDirect3DRMFrame *)scene);
+      line(" its Render=%08lx, state %lu", hr, state_29());
+      IDirect3DDevice2_SetRenderState(dev, 29, 1);
+      IDirect3DRMViewport_Render(seen, (IDirect3DRMFrame *)scene);
+      line(" the program's 1, state %lu", state_29());
+      IDirect3DRMViewport_Release(seen);
+    }
+    line(" left=%lu, state %lu", IDirect3DRMDevice2_Release(other), state_29());
+    lit_state(" lit");
+  }
+  IDirect3DRM3_CreateMaterial(rm3, 5, (void *)&k);
+  IDirect3DRMMesh_SetGroupMaterial(m, 0, k);
+  /* A mesh that is never in the view, with wraps of its own. */
+  place(body, 1000, 0, 0, 1, 0);
+  IDirect3DRMMesh_SetGroupMapping(m, 0, D3DRMMAP_WRAPU | D3DRMMAP_WRAPV);
+  for (i = 0; i < 2; ++i) {
+    DWORD u = 0xdead, p = 0xdead;
+    lit_state("out of the view, a material");
+    IDirect3DDevice2_GetRenderState(dev, 5, &u);
+    IDirect3DDevice2_GetRenderState(dev, 4, &p);
+    line(" wrap u %lu, perspective %lu", u, p);
+    /* Then only some of it is outside. */
+    if (!i) place(body, 6, 0, 0, 1, 0);
+  }
+  IDirect3DRMMesh_SetGroupMapping(m, 0, D3DRMMAP_PERSPCORRECT);
+  place(body, 0, 0, 0, 1, 0);
+  lit_state("a material");
+  IDirect3DRMMesh_SetGroupMaterial(m, 0, NULL);
+  lit_state(" none");
+  /* Out of the view, each kind after the other state. */
+  place(body, 1000, 0, 0, 1, 0);
+  IDirect3DRMMesh_SetGroupQuality(m, 0, D3DRMRENDER_UNLITFLAT);
+  lit_state("out of the view, unlit");
+  IDirect3DRMMesh_SetGroupMaterial(m, 0, k);
+  lit_state(" a material");
+  IDirect3DRMMesh_SetGroupMaterial(m, 0, NULL);
+  place(body, 0, 0, 0, 1, 0);
+  lit_state("in it, unlit");
+  IDirect3DRMMesh_SetGroupMaterial(m, 0, k);
+  IDirect3DRMFrame2_SetMaterialMode(body, D3DRMMATERIAL_FROMFRAME);
+  lit_state("a frame's color, a material");
+  IDirect3DRMMesh_SetGroupQuality(m, 0, D3DRMRENDER_GOURAUD);
+  lit_state(" lit");
+  IDirect3DRMFrame2_SetMaterialMode(body, D3DRMMATERIAL_FROMMESH);
+  take(m);
+  IDirect3DRMMaterial_Release(k);
+}
 /* Lit first with a material, then changed: the state and the picture. */
 static void gloss(void) {
   static const char *const what[] = {"unlit, a material", "unlit, none", "lit, none", "nothing shown"};
@@ -160,11 +253,16 @@ static void ready(void) {
   "4; 3;0,1,2;, 3;2,1,3;, 3;2,3,4;, 3;4,3,5;;\n"
 #define STRIP2 "4; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;, 1.0;1.0;0.0;; 2; 3;0,1,2;, 3;2,1,3;;\n"
 #define RGB_LIST PLAIN("1.0", "0.0", "0.0") PLAIN("0.0", "1.0", "0.0") PLAIN("0.0", "0.0", "1.0") "}\n"
+#define EIGHT PLAIN("0.0", "0.0", "0.0") PLAIN("1.0", "0.0", "0.0") PLAIN("0.0", "1.0", "0.0") PLAIN("1.0", "1.0", "0.0") \
+  PLAIN("0.0", "0.0", "1.0") PLAIN("1.0", "0.0", "1.0") PLAIN("0.0", "1.0", "1.0") PLAIN("0.5", "0.5", "0.5") "}\n"
 #define NAMED(n, r, g, b) "Material " n " { " r ";" g ";" b ";1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; }\n"
 static void odd_lists(void) {
   static const Case c[] = {
     {"two indices for four faces", "Mesh { " STRIP "MeshMaterialList { 3; 2; 0,1;;\n" RGB_LIST "}\n"},
     {"two indices for four faces, 1 0", "Mesh { " STRIP "MeshMaterialList { 3; 2; 1,0;;\n" RGB_LIST "}\n"},
+    {"three indices for four faces", "Mesh { " STRIP "MeshMaterialList { 8; 3; 5,6,7;;\n" EIGHT "}\n"},
+    {"two indices for four faces, eight materials", "Mesh { " STRIP "MeshMaterialList { 8; 2; 5,6;;\n" EIGHT "}\n"},
+    {"one index for four faces, eight materials", "Mesh { " STRIP "MeshMaterialList { 8; 1; 5;;\n" EIGHT "}\n"},
     {"no index", "Mesh { " STRIP "MeshMaterialList { 3; 0; ;\n" RGB_LIST "}\n"},
     {"two lists of materials", "Mesh { " THREE "MeshMaterialList { 1; 1; 0;;\n" PLAIN("1.0", "0.0", "0.0") "}\n"
      "MeshMaterialList { 1; 1; 0;;\n" PLAIN("0.0", "1.0", "0.0") "} }\n"},
@@ -250,6 +348,33 @@ static void settings_kept(void) {
   b = fresh();
   LOG("one without an area=%08lx", IDirect3DRMMeshBuilder3_AddFaces(b, 4, at, 0, NULL, flat, NULL));
   inside(b);
+  mesh_of(b);
+  IDirect3DRMMeshBuilder3_Release(b);
+  b = fresh();
+  {
+    IDirect3DRMMaterial2 *k = NULL;
+    IDirect3DRM3_CreateMaterial(rm3, 7, &k);
+    line("a material, wraps and no perspective=%08lx %08lx %08lx", IDirect3DRMMeshBuilder3_SetMaterial(b, k),
+         IDirect3DRMMeshBuilder3_SetTextureTopology(b, TRUE, FALSE), IDirect3DRMMeshBuilder3_SetPerspective(b, FALSE));
+    IDirect3DRMMeshBuilder3_AddFaces(b, 4, at, 0, NULL, plain, NULL);
+    line("then faces, material=%lu", refs(k));
+    mesh_of(b);
+    line("again=%08lx", IDirect3DRMMeshBuilder3_SetTextureTopology(b, TRUE, FALSE));
+    IDirect3DRMMeshBuilder3_AddFaces(b, 4, at, 0, NULL, plain, NULL);
+    mesh_of(b);
+    IDirect3DRMMeshBuilder3_Release(b);
+    IDirect3DRMMaterial2_Release(k);
+  }
+  b = fresh();
+  for (i = 0; i < 5; ++i) {
+    if (i == 0) { load(b, as_binary(cases[0].text, file), 0); load(b, as_binary(cases[0].text, file), 0); }
+    if (i == 1) IDirect3DRMMeshBuilder3_Scale(b, 2, 3, 4);
+    if (i == 2) b->lpVtbl->Translate(b, 10, 20, 30);
+    if (i == 3) IDirect3DRMMeshBuilder3_SetColorRGB(b, .5f, .25f, 1);
+    if (i == 4) IDirect3DRMMeshBuilder3_SetTextureTopology(b, TRUE, FALSE);
+    line("two loads, step %d", i);
+    mesh_of(b);
+  }
   IDirect3DRMMeshBuilder3_Release(b);
   b = fresh();
   load_text(b, "Mesh { " FOUR "MeshNormals { 2; 0.6;0.0;-0.8;, 0.0;0.0;-2.0;; 1; 4;0,1,0,1;; } }\n");
@@ -469,6 +594,7 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     line("# given"); TRY("given", given());
     light(D3DRMLIGHT_AMBIENT, .5f, .5f, .5f, scene);
     light(D3DRMLIGHT_DIRECTIONAL, .8f, .8f, .8f, scene);
+    line("# first"); TRY("first", first_renders());
     line("# alphas"); TRY("alphas", alphas());
     line("# ready"); TRY("ready", ready());
     line("# picks"); TRY("picks", picks_two());

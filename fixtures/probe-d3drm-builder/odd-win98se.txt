@@ -66,6 +66,105 @@ one without an area=00000000
  f 3 0 0 1 1 2 2 3 0 0 0 0 1 1 0
  t0 0 0 c ffffffff; t1 0 0 c ffffffff; t2 0 0 c ffffffff; t3 0 0 c ffffffff;
  box=00000000 0 0 0 to 2 2 4
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=2 per=3 size=6: 0 1 2 0 0 1
+  color=ffffffff mapping=4 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 beaaaaab t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 00000000 bf000000 t 0 0 c ffffffff
+  2 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+a material, wraps and no perspective=00000000 00000000 00000000
+then faces, material=1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 1 0 3
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n bf000000 00000000 bf000000 t 0 0 c ffffffff
+  1 at 0 2 0 n bf000000 00000000 bf000000 t 0 0 c ffffffff
+  2 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  3 at 0 0 4 n bf800000 00000000 00000000 t 0 0 c ffffffff
+again=00000000
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 1 0 3
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n bf000000 00000000 bf000000 t 0 0 c ffffffff
+  1 at 0 2 0 n bf000000 00000000 bf000000 t 0 0 c ffffffff
+  2 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  3 at 0 0 4 n bf800000 00000000 00000000 t 0 0 c ffffffff
+ group 1=00000000 v=4 f=2 per=3 size=6: 0 1 2 1 0 3
+  color=ffffffff mapping=1 quality=89 texture=0 material=0
+  0 at 0 0 0 n bf000000 00000000 bf000000 t 0 0 c ffffffff
+  1 at 0 2 0 n bf000000 00000000 bf000000 t 0 0 c ffffffff
+  2 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  3 at 0 0 4 n bf800000 00000000 00000000 t 0 0 c ffffffff
+ texture one.bmp arg=77 out=1
+ texture one.bmp arg=77 out=1
+two loads, step 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=7 f=2 per=4 size=8: 0 1 2 3 0 4 5 6
+  color=ffff7f3f mapping=4 quality=89 texture=0 material=1
+  power=5 specular=0 0.5 1 emissive=0 0 0
+  0 at -1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  1 at 1 1 0 n 00000000 00000000 bf800000 t 1 0 c ffff7f3f
+  2 at 1 -1 0 n 00000000 00000000 bf800000 t 1 1 c ffff7f3f
+  3 at -1 -1 0 n 00000000 00000000 bf800000 t 0 1 c ffff7f3f
+  4 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  5 at 1 -1 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  6 at -1 -1 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+two loads, step 1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=7 f=2 per=4 size=8: 0 1 2 3 0 4 5 6
+  color=ffff7f3f mapping=4 quality=89 texture=0 material=1
+  power=5 specular=0 0.5 1 emissive=0 0 0
+  0 at -2 3 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  1 at 2 3 0 n 00000000 00000000 bf800000 t 1 0 c ffff7f3f
+  2 at 2 -3 0 n 00000000 00000000 bf800000 t 1 1 c ffff7f3f
+  3 at -2 -3 0 n 00000000 00000000 bf800000 t 0 1 c ffff7f3f
+  4 at 2 3 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  5 at 2 -3 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  6 at -2 -3 0 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+two loads, step 2
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=7 f=2 per=4 size=8: 0 1 2 3 0 4 5 6
+  color=ffff7f3f mapping=4 quality=89 texture=0 material=1
+  power=5 specular=0 0.5 1 emissive=0 0 0
+  0 at 8 23 30 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  1 at 12 23 30 n 00000000 00000000 bf800000 t 1 0 c ffff7f3f
+  2 at 12 17 30 n 00000000 00000000 bf800000 t 1 1 c ffff7f3f
+  3 at 8 17 30 n 00000000 00000000 bf800000 t 0 1 c ffff7f3f
+  4 at 12 23 30 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  5 at 12 17 30 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+  6 at 8 17 30 n 00000000 00000000 bf800000 t 0 0 c ffff7f3f
+two loads, step 3
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=7 f=2 per=4 size=8: 0 1 2 3 0 4 5 6
+  color=ff7f3fff mapping=4 quality=89 texture=0 material=1
+  power=5 specular=0 0.5 1 emissive=0 0 0
+  0 at 8 23 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+  1 at 12 23 30 n 00000000 00000000 bf800000 t 1 0 c ff7f3fff
+  2 at 12 17 30 n 00000000 00000000 bf800000 t 1 1 c ff7f3fff
+  3 at 8 17 30 n 00000000 00000000 bf800000 t 0 1 c ff7f3fff
+  4 at 12 23 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+  5 at 12 17 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+  6 at 8 17 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+two loads, step 4
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=7 f=2 per=4 size=8: 0 1 2 3 0 4 5 6
+  color=ff7f3fff mapping=5 quality=89 texture=0 material=1
+  power=5 specular=0 0.5 1 emissive=0 0 0
+  0 at 8 23 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+  1 at 12 23 30 n 00000000 00000000 bf800000 t 1 0 c ff7f3fff
+  2 at 12 17 30 n 00000000 00000000 bf800000 t 1 1 c ff7f3fff
+  3 at 8 17 30 n 00000000 00000000 bf800000 t 0 1 c ff7f3fff
+  4 at 12 23 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+  5 at 12 17 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
+  6 at 8 17 30 n 00000000 00000000 bf800000 t 0 0 c ff7f3fff
 scale=00000000
  vertices=4 normals=2 faces=1 quality=89 perspective=1 source=0
  geometry=00000000 v=4 n=2 f=10
@@ -171,6 +270,86 @@ two indices for four faces, 1 0=00000000
   0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
   1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
   2 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ff00ff00
+three indices for four faces=00000000
+ vertices=6 normals=6 faces=4 quality=89 perspective=1 source=0
+ geometry=00000000 v=6 n=6 f=29
+ v | 00000000 00000000 00000000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 3f800000 3f800000 00000000 | 40000000 00000000 00000000 | 40000000 3f800000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf7fffff | 00000000 00000000 bf7fffff | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 3 2 2 1 1 3 3 3 2 2 3 3 4 4 3 4 4 3 3 5 5 0
+ t0 0 0 c ffffffff; t1 0 0 c ffffffff; t2 0 0 c ffffffff; t3 0 0 c ffffffff; t4 0 0 c ffffffff; t5 0 0 c ffffffff;
+ box=00000000 0 0 0 to 2 1 0
+ mesh=00000000 null=0
+ groups=4 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=4 quality=89 texture=0 material=0
+  0 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 1 1 0 n 00000000 00000000 bf7fffff t 0 0 c ffffffff
+  2 at 2 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ff7f7f7f mapping=4 quality=89 texture=0 material=1
+  power=0 specular=0 0 0 emissive=0 0 0
+  0 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ff7f7f7f
+  1 at 1 1 0 n 00000000 00000000 bf7fffff t 0 0 c ff7f7f7f
+  2 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ff7f7f7f
+ group 2=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ff00ffff mapping=4 quality=89 texture=0 material=1
+  power=0 specular=0 0 0 emissive=0 0 0
+  0 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ff00ffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ff00ffff
+  2 at 1 1 0 n 00000000 00000000 bf7fffff t 0 0 c ff00ffff
+ group 3=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffff00ff mapping=4 quality=89 texture=0 material=1
+  power=0 specular=0 0 0 emissive=0 0 0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  2 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ffff00ff
+two indices for four faces, eight materials=00000000
+ vertices=6 normals=6 faces=4 quality=89 perspective=1 source=0
+ geometry=00000000 v=6 n=6 f=29
+ v | 00000000 00000000 00000000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 3f800000 3f800000 00000000 | 40000000 00000000 00000000 | 40000000 3f800000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf7fffff | 00000000 00000000 bf7fffff | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 3 2 2 1 1 3 3 3 2 2 3 3 4 4 3 4 4 3 3 5 5 0
+ t0 0 0 c ffffffff; t1 0 0 c ffffffff; t2 0 0 c ffffffff; t3 0 0 c ffffffff; t4 0 0 c ffffffff; t5 0 0 c ffffffff;
+ box=00000000 0 0 0 to 2 1 0
+ mesh=00000000 null=0
+ groups=3 refs=1
+ group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 2 1 3
+  color=ffffffff mapping=4 quality=89 texture=0 material=0
+  0 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ffffffff
+  1 at 1 1 0 n 00000000 00000000 bf7fffff t 0 0 c ffffffff
+  2 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  3 at 2 1 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ff00ffff mapping=4 quality=89 texture=0 material=1
+  power=0 specular=0 0 0 emissive=0 0 0
+  0 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ff00ffff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ff00ffff
+  2 at 1 1 0 n 00000000 00000000 bf7fffff t 0 0 c ff00ffff
+ group 2=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffff00ff mapping=4 quality=89 texture=0 material=1
+  power=0 specular=0 0 0 emissive=0 0 0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  2 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ffff00ff
+one index for four faces, eight materials=00000000
+ vertices=6 normals=6 faces=4 quality=89 perspective=1 source=0
+ geometry=00000000 v=6 n=6 f=29
+ v | 00000000 00000000 00000000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 3f800000 3f800000 00000000 | 40000000 00000000 00000000 | 40000000 3f800000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf7fffff | 00000000 00000000 bf7fffff | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 3 2 2 1 1 3 3 3 2 2 3 3 4 4 3 4 4 3 3 5 5 0
+ t0 0 0 c ffffffff; t1 0 0 c ffffffff; t2 0 0 c ffffffff; t3 0 0 c ffffffff; t4 0 0 c ffffffff; t5 0 0 c ffffffff;
+ box=00000000 0 0 0 to 2 1 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=4 per=3 size=12: 0 1 2 2 1 3 2 3 4 4 3 5
+  color=ffff00ff mapping=4 quality=89 texture=0 material=1
+  power=0 specular=0 0 0 emissive=0 0 0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  1 at 0 1 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  2 at 1 0 0 n 00000000 00000000 bf7fffff t 0 0 c ffff00ff
+  3 at 1 1 0 n 00000000 00000000 bf7fffff t 0 0 c ffff00ff
+  4 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
+  5 at 2 1 0 n 00000000 00000000 bf800000 t 0 0 c ffff00ff
 no index=00000000
  vertices=6 normals=6 faces=4 quality=89 perspective=1 source=0
  geometry=00000000 v=6 n=6 f=29
@@ -505,6 +684,40 @@ no material=00000000 refs=1
   3 at 1 1 0 n 00000000 00000000 bf800000 t 0 0 c 40102030
   4 at 2 0 0 n 00000000 00000000 bf800000 t 0 0 c 40102030
 left=1 1
+# first
+before, state 1
+cleared, state 1
+first, lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+the program's 1, lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+again, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+buffers, state 0
+ lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+mode, state 0
+ lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+ back, lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+quality, lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+projection, lit, state 0: a534 a534 a534 a534 a534 a534 a534 a534 a534
+ back, lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+viewport=00000000, state 0
+ its Render, state 0
+ lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+device=00000000 same=0, state 0
+ lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+ its Render=00000000, state 0
+ the program's 1, state 0
+ left=0, state 0
+ lit, state 0: a534 a534 a534 a534 a534 a534 a534 0000 0000
+out of the view, a material, state 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ wrap u 0, perspective 0
+out of the view, a material, state 1: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ wrap u 1, perspective 0
+a material, state 1: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+ none, state 1: a534 a534 a534 a534 a534 a534 a534 0000 0000
+out of the view, unlit, state 1: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ a material, state 1: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+in it, unlit, state 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+a frame's color, a material, state 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+ lit, state 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
 # alphas
 mode 0, group ff vertices ff, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
 mode 0, group ff vertices ff, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
@@ -513,14 +726,14 @@ mode 0, group ff vertices 40, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
 mode 0, group ff vertices 40, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
 mode 0, group ff vertices 40, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
 mode 0, group 40 vertices ff, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
-mode 0, group 40 vertices ff, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
-mode 0, group 40 vertices ff, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
-mode 0, group 40 vertices 40, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
-mode 0, group 40 vertices 40, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
-mode 0, group 40 vertices 40, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
-mode 0, group 40 vertices c0, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
-mode 0, group 40 vertices c0, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
-mode 0, group 40 vertices c0, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+mode 0, group 40 vertices ff, lit 05e8 05e8 05e8 05e8 05e8 05e8 05e8 0000 0000
+mode 0, group 40 vertices ff, unlit 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+mode 0, group 40 vertices 40, unlit 45e0 45e0 45e0 45e0 45e0 45e0 45e0 0000 0000
+mode 0, group 40 vertices 40, lit 05e8 05e8 05e8 05e8 05e8 05e8 05e8 0000 0000
+mode 0, group 40 vertices 40, unlit 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+mode 0, group 40 vertices c0, unlit c1e0 c1e0 c1e0 c1e0 c1e0 c1e0 c1e0 0000 0000
+mode 0, group 40 vertices c0, lit 05e8 05e8 05e8 05e8 05e8 05e8 05e8 0000 0000
+mode 0, group 40 vertices c0, unlit 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
 mode 0, group ff vertices 0, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
 mode 0, group ff vertices 0, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
 mode 0, group ff vertices 0, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
@@ -528,10 +741,10 @@ mode 0, frame's alpha ff, vertices ff 001f 001f 001f 001f 001f 001f 001f 0000 00
  lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
 mode 0, frame's alpha ff, vertices 40 001f 001f 001f 001f 001f 001f 001f 0000 0000
  lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
-mode 0, frame's alpha 80, vertices ff 001f 001f 001f 001f 001f 001f 001f 0000 0000
- lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
-mode 0, frame's alpha 80, vertices 40 001f 001f 001f 001f 001f 001f 001f 0000 0000
- lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, frame's alpha 80, vertices ff 03f0 03f0 03f0 03f0 03f0 03f0 03f0 0000 0000
+ lit 03f0 03f0 03f0 03f0 03f0 03f0 03f0 0000 0000
+mode 0, frame's alpha 80, vertices 40 03f0 03f0 03f0 03f0 03f0 03f0 03f0 0000 0000
+ lit 03f0 03f0 03f0 03f0 03f0 03f0 03f0 0000 0000
 mode 1, group ff vertices ff, unlit f800 f800 f800 f800 f800 f800 f800 0000 0000
 mode 1, group ff vertices ff, lit 001f 001f 001f 001f 001f 001f 001f 0000 0000
 mode 1, group ff vertices ff, unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000

@@ -66,8 +66,8 @@ Load:
   also one whose normal isn't there. A face without normals in such a file
   is left without corners.
 - A face whose material isn't there has none. A list with one number has the
-  material of all faces, and one with fewer numbers than there are faces
-  leaves the rest without a material.
+  material of all faces. One with two or three numbers for four faces leaves
+  the rest without a material.
 - MeshFaceWraps says for each face how the texture wraps. MaterialWrap
   changes nothing.
 - A material's color is cut off to steps of 255.
@@ -93,8 +93,8 @@ CreateMesh:
 - Corners with the same place, normal, texture coordinates and color
   share a vertex.
 - A group whose faces have as many corners each has that number and no
-  counts in its data, unless one of them is bent, turns inwards or has three
-  corners in line. A thousandth is not bent. Faces with fewer than three
+  counts in its data, unless one with four corners or more is bent, turns
+  inwards or has three corners in line. A thousandth is not bent. Faces with fewer than three
   corners are left out.
 - The mapping has 4 with perspective correction, which a new builder has,
   and the wraps of SetTextureTopology. The quality is the builder's.
@@ -122,7 +122,10 @@ Light off (`unlit.c`):
   without normals.
 - Render state 29 goes on with each group that has a material, and off with
   each that has neither a material nor light. A group with light and no
-  material leaves it, and so do Render and the end of a frame ("state 29").
+  material leaves it. Retained Mode keeps this for itself: Render begins with
+  what the last group left, or with 0 on a new device, whatever the program
+  set since ("first", "state 29").
+- A mesh out of the view changes no render state ("first").
 - Under a frame with D3DRMMATERIAL_FROMFRAME a group without light has the
   frame's color and alpha. Nothing of an earlier drawing counts, and the next
   one with the mesh's own colors starts anew ("alike").
@@ -135,8 +138,8 @@ The rest:
 
 - SetQuality refuses a fill mode past solid with 0x88760316.
   SetPerspective keeps any value. SetColorSource takes 2 and 3 as 1.
-- SetTexture, SetMaterial and SetColor count for the faces there are, and
-  leave a new builder's later faces white.
+- SetMaterial, SetColor and SetTextureTopology count for the faces there
+  are, and not for later ones.
 - Scale leaves the normals, but for the sign of an axis that it turns.
 - AddFaces without normals gives each point the mean of the faces'
   normals, which can be shorter than 1. A point past the end gives
@@ -164,11 +167,11 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
   was on its stack, 1 here. Both ignore it when the function fails.
 - The root has 10 references after a mesh builder is made where Windows
   has 12. One more adds one in both.
-- A normal worked out from a face can be bf800000 where Windows has
-  bf7fffff, and 0 where it has -0.
-- After two loads into one builder and SetColor, which makes the faces'
-  materials equal, CreateMesh keeps two groups where Windows makes one of
-  them, whose vertices the faces share. Both draw the same.
+- A normal worked out from a face can differ in the last bit (bf800000 for
+  bf7fffff, bf3504f3 for bf3504f4), and is 0 where Windows has -0.
+- After two loads of one file into a builder, CreateMesh gives two groups
+  where Windows gives one, whose vertices the faces share ("two loads").
+  Both draw the same.
 - AddFaces with an array for the new faces, and Load by a name or a
   position, end the program with the message for functions that aren't
   written yet.
@@ -179,7 +182,7 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
 - A texture is only loaded through the program's function. Without one,
   Windows reads `one.bmp`, and rust-dos logs that it doesn't.
 - Windows holds a reference of a texture or a material for each face, and
-  rust-dos one for all.
+  rust-dos one for all faces that look alike.
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
   other one ("textured" in `unlit.c`'s log).

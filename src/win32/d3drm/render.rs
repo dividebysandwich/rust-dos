@@ -257,12 +257,9 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let saved = begin(cpu, &view);
     let clip = leaves_out(cpu, &view).then(|| pipeline::multiply(&view.view, &view.projection));
-    let mut unsent = None;
     for shown in &shown {
         if let Some(texture) = scene::state(cpu, |s| s.textures.get(&shown.mesh).cloned()) {
-            if draw_decal(cpu, &view, shown, &texture) {
-                unsent = None;
-            }
+            draw_decal(cpu, &view, shown, &texture);
             continue;
         }
         // The group is out of its mesh while it is drawn, which saves a
@@ -277,21 +274,14 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         let mut group = Group::default();
         swap(cpu, &mut group);
-        match draw_group(cpu, &view, clip.as_ref(), &lamps, shown, &group) {
-            Sent::Drawn => {
-                unsent = None;
-                if !shown.from_frame {
-                    group.make_ready(group.quality & LIGHT_ON != 0);
-                }
+        if draw_group(cpu, &view, clip.as_ref(), &lamps, shown, &group) {
+            if shown.from_frame {
+                *group.ready = 0;
+            } else {
+                group.make_ready(group.quality & LIGHT_ON != 0);
             }
-            Sent::Hidden(look) => unsent = Some(look),
-            Sent::Empty => {}
         }
         swap(cpu, &mut group);
-    }
-    // The last group leaves its states on the device, drawn or not.
-    if let Some(look) = unsent {
-        prepare(cpu, &view, &look);
     }
     end(cpu, &view, saved);
     Some(0)
@@ -470,6 +460,10 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     for (state, value) in STATES {
         set_state(cpu, view.device, state, value);
     }
+    // What the last group that changed it left, whatever the program set
+    // since. On a new device it is off.
+    let shone = scene::state(cpu, |s| s.shone.contains(&view.wrapper));
+    set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
     let fog_mode = d3d::get(cpu, view.device)?.state(d3d::RS_FOGVERTEXMODE);
     if let Some(fog) = view.fog {
         set_state(cpu, view.device, d3d::RS_FOGENABLE, 1);
@@ -536,18 +530,10 @@ const LIGHT_ON: u32 = 8;
 const FILL: u32 = 0x1c0;
 const SHADE: u32 = 7;
 
-/// What became of a group.
-enum Sent {
-    Drawn,
-    /// None of it is in the view: nothing was lit or drawn, and the device
-    /// doesn't have these states yet.
-    Hidden(Look),
-    /// It has no triangles, so it sets no states.
-    Empty,
-}
-
 /// Light a group and draw it, unless `clip`, the way from the scene to the
-/// clip space, is there and shows that none of it is in the view.
+/// clip space, is there and shows that none of it is in the view. True if
+/// it was drawn. Without that the device's states stay as they are
+/// (odd-win98se.txt in fixtures/probe-d3drm-builder, "first").
 fn draw_group(
     cpu: &mut Cpu,
     view: &View,
@@ -555,7 +541,7 @@ fn draw_group(
     lamps: &[Lamp],
     shown: &Shown,
     group: &Group,
-) -> Sent {
+) -> bool {
     let Shown {
         place,
         color,
@@ -568,7 +554,7 @@ fn draw_group(
     let material = shown.material.as_ref().filter(|_| lit);
     let order = triangles(group);
     if order.is_empty() {
-        return Sent::Empty;
+        return false;
     }
     let look = Look {
         surface: *surface,
@@ -589,8 +575,7 @@ fn draw_group(
     let solid = !matches!(group.quality & FILL, 0 | 0x40);
     if solid && clip.is_some_and(|clip| hidden(clip, place, &group.vertices)) {
         count(cpu, view, group.vertices.len(), order.len() / 3);
-        shines(cpu, view, &look);
-        return Sent::Hidden(look);
+        return false;
     }
     let under = material.and_then(Material::ambient);
     let under = under.map_or(base, |color| color.map(|c| 255.0 * c));
@@ -658,7 +643,7 @@ fn draw_group(
         })
         .collect();
     send(cpu, view, &vertices, &order, look);
-    Sent::Drawn
+    true
 }
 
 /// Whether every one of a group's vertices is outside the same plane of the
@@ -739,6 +724,12 @@ fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
 fn shines(cpu: &mut Cpu, view: &View, look: &Look) {
     if let Some(on) = look.gloss {
         set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(on));
+        scene::state(cpu, |s| {
+            s.shone.retain(|&at| at != view.wrapper);
+            if on {
+                s.shone.push(view.wrapper);
+            }
+        });
     }
 }
 
@@ -824,11 +815,9 @@ const PERSPECTIVE: u32 = 4;
 /// place. SetDecalSize counts in the scene. With SetDecalScale turned off it
 /// doesn't count, and the image has its own size in pixels
 /// (moving-win98se.txt). The logs have no decal on a turned frame.
-///
-/// False without a surface, when it sets no states.
-fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> bool {
+fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     if shown.surface == 0 {
-        return false;
+        return;
     }
     let place = &shown.place;
     let at = frame::transform::moved([place[12], place[13], place[14]], &view.view);
@@ -879,7 +868,6 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> b
     };
     send(cpu, view, &vertices, &[0, 1, 2, 0, 2, 3], look);
     set_view(cpu, view.view);
-    true
 }
 
 /// A channel of a lit color, which every one of the logs agrees with.

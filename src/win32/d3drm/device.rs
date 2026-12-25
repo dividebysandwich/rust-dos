@@ -384,6 +384,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::scene::state(cpu, |s| {
         s.render_modes.remove(&at);
         s.buffers.remove(&at);
+        s.shone.retain(|&device| device != at);
         s.devices.retain(|&device| device != at);
     });
     let owner = cpu.bus.guest_read_32(at + ROOT);

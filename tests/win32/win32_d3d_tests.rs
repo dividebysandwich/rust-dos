@@ -8116,11 +8116,12 @@ fn a_retained_material_gives_a_group_a_highlight() {
     assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0, 0x0841], "{seen:X?}");
 }
 
-// A group that is out of the view isn't lit or sent, which a program must
-// not notice: the device has its states and counts its vertices, and with
-// clipping off, a group past the far plane is drawn.
+// A group that is out of the view isn't lit or sent. On Windows 98 SE it
+// leaves the device's states too (odd-win98se.txt in
+// fixtures/probe-d3drm-builder, "first"). The device counts its vertices,
+// and with clipping off, a group past the far plane is drawn.
 #[test]
-fn a_retained_group_out_of_the_view_leaves_its_states() {
+fn a_retained_group_out_of_the_view_changes_no_states() {
     const MATERIAL: u32 = 0x6c;
     const SEEN: u32 = 0xa00;
     const STATES: u32 = 0xa10;
@@ -8175,7 +8176,7 @@ fn a_retained_group_out_of_the_view_leaves_its_states() {
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
     let states = [0, 4].map(|i| peek(&cpu, base + STATES + i));
-    assert_eq!(states, [1, 1], "wrapping and highlights");
+    assert_eq!(states, [0, 0], "wrapping and highlights");
     let counted = |at: u32| peek(&cpu, base + COUNTS + at);
     assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
     assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
@@ -8778,6 +8779,17 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
         c.com(a, l, RM_SCENE, 56, &[Arg::I(0xff00_ff00)])?;
         c.com(a, l, RM_SCENE, 59, &[Arg::I(2)])?;
         retained_look(a, l, c, SEEN + 32)?;
+        // It also makes the vertices of a mesh that was lit start anew, so
+        // that they show their own color afterwards ("alike" there).
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        c.com(a, l, BUILDER, 30, &[Arg::I(0x89)])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        for (mode, quality) in [(0, 0x89), (2, 0x89), (0, 0x80)] {
+            c.com(a, l, RM_SCENE, 59, &[Arg::I(mode)])?;
+            c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(quality)])?;
+            retained_look(a, l, c, SEEN + 36)?;
+        }
         count = c.next;
         Ok(())
     });
@@ -8786,9 +8798,9 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
     let r = &results(&cpu, base, count)[10..];
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
     assert_eq!(other, [BAD_FILE, 8, 2], "{r:X?}");
-    let seen: Vec<u32> = (0..9).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let seen: Vec<u32> = (0..10).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
     let blue = 0x001f;
-    let expected = [blue, 0, blue, blue, 0x8000, blue, 0, blue, 0x07e0];
+    let expected = [blue, 0, blue, blue, 0x8000, blue, 0, blue, 0x07e0, blue];
     assert_eq!(seen, expected, "{seen:X?}");
     let [found, made] = [FOUND, BUILDER].map(|at| peek(&cpu, base + at));
     // CreateMeshBuilder of the second root gives the second interface.

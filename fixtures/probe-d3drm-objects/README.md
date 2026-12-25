@@ -68,7 +68,9 @@ What it draws:
   point light.
 - Render state 29 is 1 after a Render with a material, also of a group with
   the light off. When it goes back to 0 is in `fixtures/probe-d3drm-builder`
-  ("Light off").
+  ("Light off"). One line isn't explained by that: after "no material left"
+  it is 0 here, and rust-dos has 1. The program made and released a second
+  Retained Mode device on the same immediate device before.
 
 Lists, buffers and the device:
 

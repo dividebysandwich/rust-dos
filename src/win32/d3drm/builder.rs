@@ -516,7 +516,7 @@ fn read(mesh: d3dxof::mesh::Mesh) -> Part {
             color: packed(material.color),
             ..Look::default()
         });
-        // Of two files the program's second texture stays.
+        // That of two files the second texture stays isn't in the logs.
         for file in &material.textures {
             builder.files.push((i as u32, file.clone()));
         }

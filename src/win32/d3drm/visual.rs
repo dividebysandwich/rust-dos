@@ -133,9 +133,10 @@ const FOR_NO_LIGHT: u32 = 2;
 impl Group {
     /// Make the vertices ready for a first drawing, with or without light.
     ///
-    /// Windows keeps them so until the next SetVertices, whatever the
-    /// quality becomes (fixtures/probe-d3drm-builder, unlit-win98se.txt,
-    /// "lit again"). A vertex for light has its normal's y and z where one
+    /// Windows keeps them so until the next SetVertices, Translate or Scale
+    /// or a drawing in a frame's color, whatever the quality becomes
+    /// (fixtures/probe-d3drm-builder, unlit-win98se.txt, "lit again", and
+    /// odd-win98se.txt, "ready" and "alike"). A vertex for light has its normal's y and z where one
     /// without has its two colors.
     pub fn make_ready(&mut self, lit: bool) {
         if *self.ready == 0 {
@@ -1013,8 +1014,8 @@ fn no_vertices(cpu: &mut Cpu, this: u32, id: u32, first: u32, count: u32) -> Opt
     (size == 0 || end.is_none_or(|end| end > size)).then_some(BAD_VALUE)
 }
 
-/// Change each coordinate of a mesh's vertices. The normals stay. That
-/// they are made ready again, as after SetVertices, isn't in the logs.
+/// Change each coordinate of a mesh's vertices. The normals stay. They are
+/// made ready again, as after SetVertices.
 fn move_vertices(cpu: &mut Cpu, args: &[u32], f: impl Fn(f32, f32) -> f32) -> Option<u32> {
     let done = with_mesh(cpu, args[0], |mesh| {
         for group in &mut mesh.groups {
