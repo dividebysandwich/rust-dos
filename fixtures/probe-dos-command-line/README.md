@@ -129,4 +129,5 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 rust-dos has no `C:\COMMAND.COM` for a Windows program to start, so there
 `lines.bat` runs the same lines at the prompt, with the copies made
-first. `results-rust-dos-main.txt` is from main (1bc75ef89).
+first. `results-rust-dos-main.txt` is from main (1bc75ef89), and
+`results-rust-dos-branch.txt` from the change of #5321.
