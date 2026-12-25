@@ -250,6 +250,9 @@ ValidateRect of an erase after an undone one
 RDW_VALIDATE | RDW_NOERASE of an erase after an undone one
   invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
   invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+ScrollWindow
+  ScrollWindow sends 0
+  then: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,10
 ScrollWindowEx with a child
   ScrollWindowEx sends 0
   then the window: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,10
