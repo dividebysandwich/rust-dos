@@ -45,6 +45,13 @@ static void run(UINT first, int count) {
     for (i = 0; i < count; i++) show(first + i * 8);
 }
 
+/* Free a selector, and not the ones after it, which FreeSelector takes
+   along as far as the limit goes. */
+static void alone(UINT sel) {
+    SetSelectorLimit(sel, 0xFFF);
+    FreeSelector(sel);
+}
+
 /* What is left of a run after one of it is freed: the second of it, or
    the first once it has another limit. */
 static void freed(UINT source, UINT which, DWORD limit) {
@@ -84,15 +91,15 @@ static void one(LPCSTR name, UINT source) {
     }
     got = AllocDStoCSAlias(source);
     lstrcat(line, ", AllocDStoCSAlias");
-    run(got, count);
-    for (i = 0; i < count; i++)
-        if (rights(got + i * 8)) FreeSelector(got + i * 8);
+    /* One selector only: what follows it may be another's. */
+    show(got);
+    alone(got);
     got = AllocSelector(SELECTOROF((LPSTR)line));
     other = PrestoChangoSelector(source, got);
     lstrcat(line, ", PrestoChangoSelector");
     show(got);
     wsprintf(line + lstrlen(line), " (%s)", (LPSTR)(other == got ? "the one given" : other ? "another" : "0"));
-    FreeSelector(got);
+    alone(got);
     put(line);
 }
 
@@ -149,6 +156,26 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how) {
         wsprintf(line + lstrlen(line), ", the first freed: %02X %02X %02X", rights(got) >> 8, rights(got + 8) >> 8,
                  rights(got + 16) >> 8);
         put(line);
+    }
+    /* The same with a limit of more than 64 KB in the first: does it take
+       selectors along that are others'? */
+    if (array) {
+        static const DWORD first[] = {0xFFFF, 0x10000, 0x1FFFF, 0x20000};
+        int k;
+        for (k = 0; k < 4; k++) {
+            got = array(4);
+            for (i = 0; i < 4; i++) {
+                SetSelectorBase(got + i * 8, origin + 0x120);
+                SetSelectorLimit(got + i * 8, i ? 0xFFF : first[k]);
+            }
+            lstrcpy(line, "AllocSelectorArray(4):");
+            run(got, 4);
+            wsprintf(line + lstrlen(line), ", FreeSelector of the first=%d leaves", FreeSelector(got) ? 1 : 0);
+            run(got, 4);
+            put(line);
+            for (i = 0; i < 4; i++)
+                if (rights(got + i * 8)) FreeSelector(got + i * 8);
+        }
     }
     /* More than the table has room for, or nearly: what it gives, and how
        many selectors there are from it. */

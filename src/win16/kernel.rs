@@ -2567,10 +2567,19 @@ mod tests {
         free_selector(cpu, &[run]);
         assert_eq!(super::super::selector_base(cpu, run as u16 + 8), None);
         assert_eq!(shown(cpu, run + 16), 0x2_36F0);
+        // Selectors that follow it go with it, whoever has them.
+        let array = alloc_selector_array(cpu, &[3]).unwrap();
+        dpmi::set_limit(cpu, array as u16, 0x1_0000);
+        free_selector(cpu, &[array]);
+        assert_eq!(super::super::selector_base(cpu, array as u16 + 8), None);
+        assert!(super::super::selector_base(cpu, array as u16 + 16).is_some());
         // Nothing to copy: a selector that isn't there until it is made one.
         let empty = alloc_selector(cpu, &[0]).unwrap();
         assert_ne!(empty, 0);
         assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        set_selector_base(cpu, &[empty, 0x1_2345]);
+        assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        assert_eq!(get_selector_base(cpu, &[empty]), Some(0x1_2345));
         let alias = presto_chango_selector(cpu, &[source as u32, empty]);
         assert_eq!(alias, Some(empty));
         assert_eq!(shown(cpu, empty), 0x4_36F0);

@@ -28,7 +28,7 @@ Open Watcom.
 Windows 98 SE ran in 86Box 6.0 on the standard machine of
 [guest-probes.md](../../docs/guest-probes.md), from an installed disk
 image, by `tools/guest_probe.py`. Its log is `results-win98se-86box.txt`,
-main's is `results-rust-dos-main.txt` (@@MAIN@@) and the branch's is
+main's is `results-rust-dos-main.txt` and the branch's is
 `results-rust-dos-branch.txt`. All have CRLF turned into LF.
 
 - AllocSelector gives one selector for each 64 KB of the source, as its
@@ -38,7 +38,9 @@ main's is `results-rust-dos-main.txt` (@@MAIN@@) and the branch's is
 - It gives 0 for a source whose run doesn't fit the table (7FFFFFFFh).
 - FreeSelector frees the selector it gets and the ones after it, as many
   as the present limit of that selector covers. The second of a run takes
-  the rest with it and leaves the first.
+  the rest with it and leaves the first. It doesn't look whose they are:
+  the first of AllocSelectorArray's four takes the second along once its
+  limit is 10000h, and two of them at 20000h.
 - AllocDStoCSAlias and PrestoChangoSelector set one selector, with the
   source's whole limit.
 - AllocSelector(0) gives a selector whose descriptor is empty: LAR refuses
@@ -47,4 +49,6 @@ main's is `results-rust-dos-main.txt` (@@MAIN@@) and the branch's is
 - Of AllocSelectorArray's three, each given a limit of FFFh, FreeSelector
   of the first frees that one alone.
 
-@@DIFF@@
+The branch does the same. What SelectorAccessRights gives for the empty
+descriptor differs: Windows gave 2 in one run and 4 in the next, and
+rust-dos gives 0.

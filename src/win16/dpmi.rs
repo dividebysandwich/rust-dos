@@ -70,8 +70,8 @@ fn with_desc(cpu: &mut Cpu, sel: u16, change: impl FnOnce(u64) -> u64) -> bool {
     true
 }
 
-/// AllocSelectorArray's and function 0000h's selectors: `count` of them, data
-/// segments of 0 bytes at 0 (or, with `copy`, as that one is).
+/// AllocSelectorArray's and function 0000h's selectors: `count` of them,
+/// data segments of 0 bytes at 0 (or, with `copy`, as that one is).
 pub fn alloc_selectors(cpu: &mut Cpu, count: u16, copy: u16) -> u16 {
     let Some(first) = cpu.bus.win32.win16.ldt.alloc(count) else {
         return 0;
@@ -161,7 +161,15 @@ pub fn base(cpu: &Cpu, sel: u16) -> u32 {
     if let Some(base) = super::flat::set_base_of(cpu, sel) {
         return base;
     }
-    super::selector_base(cpu, sel).map_or(0, |(b, _, _)| b)
+    if let Some((base, _, _)) = super::selector_base(cpu, sel) {
+        return base;
+    }
+    // AllocSelector(0)'s descriptor isn't there for LAR, but has the base
+    // that SetSelectorBase gave it (fixtures/probe-win16-allocselector).
+    match super::win16_ref(cpu) {
+        Some(p) if owned(cpu, sel) => ldt::base_of(ldt::read(cpu, p.system, sel)),
+        _ => 0,
+    }
 }
 
 /// Set the base of `sel` to `base`, or to the window of a Win32
