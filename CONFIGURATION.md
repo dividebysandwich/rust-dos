@@ -4281,7 +4281,9 @@ The profile has:
 - the installer's folder as D:, with what is written there kept in
   `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
   doesn't start when that folder is gone: remove the `D=` line and
-  `[launch]`'s `installer=` before you delete it;
+  `[launch]`'s `installer=` before you delete it. The folder that the
+  window offers to install into is inside it, so check first that the
+  `C=` line names a folder elsewhere;
 - for a Windows installer, a Voodoo3, a Pentium II with 128 MB and the
   built-in Windows 98 SE. A DOS game keeps the settings of your
   configuration.
@@ -4314,7 +4316,7 @@ setup's script does. To find out:
 
 1. List the set's file groups, and each file with the groups that hold
    it, with
-   [`rust-dos unpack --list`](#unpacking-installshield-installers).
+   [`rust-dos unpack --list`](#unpacking-installer-archives).
 2. In an installation of the game, find a few files of each group. The
    folder under the install folder they are in is that group's
    `FOLDER`.
