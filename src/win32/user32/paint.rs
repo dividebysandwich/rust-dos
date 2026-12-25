@@ -1702,10 +1702,7 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let due = w.paint & PAINT_ERASE != 0;
                 let erase = due && !empty;
                 if empty && due && let Some(w) = state.window_mut(hwnd) {
-                    w.paint &= !PAINT_ERASE;
-                    if keep {
-                        w.paint &= !PAINT_DELAYED_ERASE;
-                    }
+                    w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE);
                 }
                 if !erase && !keep {
                     return None;
