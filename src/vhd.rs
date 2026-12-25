@@ -399,6 +399,7 @@ fn differencing_header(file: &File) -> Option<[u8; 1024]> {
 /// looks too, are the user's own and left out. For who mounts an image
 /// that came from elsewhere.
 pub(crate) fn parent_paths(path: &Path) -> Vec<PathBuf> {
+    let _opening = crate::beside::Opening::as_around();
     let mut found: Vec<PathBuf> = Vec::new();
     // Images can name each other in a circle.
     let mut seen = std::collections::HashSet::new();
@@ -463,18 +464,29 @@ fn find_parent(file: &File, header: &[u8; 1024], path: Option<&Path>) -> Result<
     }
     let mut other = None;
     for (i, candidate) in candidates.into_iter().enumerate() {
-        if path.is_some_and(|p| p == candidate) || !is_there(&candidate) {
+        if path.is_some_and(|p| p == candidate)
+            || crate::beside::may_read(&candidate).is_err()
+            || !is_there(&candidate)
+        {
             continue;
         }
-        let Ok((image, layer)) = crate::diskimage::open_read_only(&candidate) else { continue };
-        match &image {
-            crate::diskimage::ImageFile::Vhd(vhd) if vhd.id == wanted => {
-                return Ok(Parent { image: Box::new(image), _layer: layer });
+        let parent = crate::beside::if_taken(|| {
+            let (image, layer) = crate::diskimage::open_read_only(&candidate).ok()?;
+            match &image {
+                crate::diskimage::ImageFile::Vhd(vhd) if vhd.id == wanted => {
+                    crate::beside::opened(&candidate);
+                    Some(Parent { image: Box::new(image), _layer: layer })
+                }
+                _ => {
+                    if i < named {
+                        other.get_or_insert(candidate);
+                    }
+                    None
+                }
             }
-            _ if i < named => {
-                other.get_or_insert(candidate);
-            }
-            _ => {}
+        });
+        if let Some(parent) = parent {
+            return Ok(parent);
         }
     }
     Err(match other {

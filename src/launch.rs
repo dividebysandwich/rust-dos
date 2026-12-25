@@ -330,15 +330,18 @@ impl Launch {
     /// The section as a configuration file writes it, ending in a blank
     /// line.
     pub fn to_section(&self) -> String {
-        let mut text = format!("[launch]\ngame={}\n", self.game);
-        if let Some(folder) = &self.folder {
-            text.push_str(&format!("folder={}\n", folder));
-        }
-        if let Some(installer) = &self.installer {
-            text.push_str(&format!("installer={}\n", installer));
-        }
-        if let Some(args) = &self.args {
-            text.push_str(&format!("args={}\n", args));
+        let mut text = "[launch]\n".to_string();
+        let given = [
+            ("game", Some(&self.game)),
+            ("folder", self.folder.as_ref()),
+            ("installer", self.installer.as_ref()),
+            ("args", self.args.as_ref()),
+        ];
+        for (key, value) in given {
+            if let Some(value) = value {
+                let value = crate::config::on_its_line(value);
+                text.push_str(&format!("{}={}\n", key, value));
+            }
         }
         if self.exit {
             text.push_str("exit=true\n");
@@ -378,7 +381,7 @@ mod tests {
         ] {
             // As the shell reads a batch line it runs.
             let mut batch = crate::batch::Batch::default();
-            batch.append_lines([program_line(name)]);
+            batch.append_lines([program_line(name)], crate::host_guard::Actor::Guest);
             let line = batch.next_line(&[]).expect("a line to run").text;
             assert_eq!(crate::exec::split_pipes(&line), [&*line], "{name}");
             let (command, redirect) = crate::exec::take_redirections(&line);
@@ -390,6 +393,18 @@ mod tests {
         // Quotes only where the name needs them.
         assert_eq!(program_line("DOOM.EXE"), "DOOM.EXE");
         assert_eq!(program_line("100%.EXE"), "100%%.EXE");
+    }
+
+    /// Each value stays on its line, whatever a shortcut's arguments hold.
+    #[test]
+    fn a_line_break_in_the_arguments_doesnt_end_their_line() {
+        let launch = Launch {
+            game: "C:\\GAME.EXE".to_string(),
+            args: Some("-a\r\n\n[drives]\nE=/other".to_string()),
+            ..Default::default()
+        };
+        let text = launch.to_section();
+        assert_eq!(text, "[launch]\ngame=C:\\GAME.EXE\nargs=-a   [drives] E=/other\n\n");
     }
 
     /// A name that the prompt or a Windows program's command line would

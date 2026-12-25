@@ -138,9 +138,12 @@ impl MainHost<'_, '_> {
         for warning in &prepared.warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
-        if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
-            games::overlay_drives(&mut prepared, id, &saves)?;
-        }
+        let games = self.saved.file.as_deref().and_then(|f| games_dir(Some(f)));
+        let saves = games.map(|games| games::saves_dir(&games));
+        let game_saves = match &saves {
+            Some(saves) => games::overlay_drives(&mut prepared, id, saves)?,
+            None => None,
+        };
         for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
             let warning =
                 format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
@@ -158,7 +161,11 @@ impl MainHost<'_, '_> {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        let failed = games::mount_profile_drives(self.cpu, &prepared.drives);
+        let failed = {
+            let (drives, near) = (&prepared.drives, prepared.near.as_deref());
+            games::mount_profile_drives(self.cpu, drives, game_saves, near)
+        };
+        self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
             // A drive that can't be set up ends the start, as a missing
             // path does above: the game would run without it. The rest
@@ -365,7 +372,7 @@ impl MainHost<'_, '_> {
         }
         let mut header = slots::header(self.cpu, &hardware, game);
         header.deterministic = self.deterministic.map(|start| start.format("%Y-%m-%d %H:%M:%S").to_string());
-        (header, picture, savestate::machine::save(self.cpu))
+        (header, picture, savestate::machine::save_to_file(self.cpu))
     }
 
     /// Save the machine to slot `slot`. Its state is taken now; a thread
@@ -525,7 +532,10 @@ impl MainHost<'_, '_> {
                         let side = savestate::overlays::carried(path, media, &saved.drive);
                         let (Some(side), Some(below)) = (side, &saved.folder) else { continue };
                         if let Some(medium) = now.iter_mut().find(|m| m.drive == saved.drive) {
-                            medium.files = savestate::overlays::shown_files(std::path::Path::new(below), &side, path);
+                            let below = std::path::Path::new(below);
+                            let guard = &self.cpu.bus.disk.guard;
+                            medium.files =
+                                savestate::overlays::shown_files(below, &side, path, guard);
                         }
                     }
                 }
@@ -579,7 +589,7 @@ impl MainHost<'_, '_> {
     fn load_state(&mut self, path: &std::path::Path, header: slots::Header, state: &[u8]) -> Result<slots::Header, String> {
         let (old_settings, old_hardware) = (self.settings.clone(), self.machine.clone());
         // With the memory the state has, which it brings (bus/state.rs).
-        let mut hardware = slots::loaded_settings(&header, self.settings);
+        let mut hardware = slots::loaded_settings(&header, self.settings)?;
         // The speed isn't the machine's hardware: outside deterministic
         // mode the machine goes on at the speed it runs at (`--cycles`,
         // the configuration's, the last one the window or /api/speed set).
@@ -1029,7 +1039,7 @@ impl Host for MainHost<'_, '_> {
             *self.confirm_launch = Some(id.to_string());
             return Ok("Choose whether to close the running program".to_string());
         }
-        if self.outside_drives(id).is_some_and(|asked| asked.has_c()) {
+        if self.outside_drives(id).is_some_and(|asked| asked.needed().is_some()) {
             *self.outside = Some(id.to_string());
             return Ok("Choose whether the game may use its drives".to_string());
         }
@@ -1331,9 +1341,10 @@ impl Host for MainHost<'_, '_> {
                 })
                 .collect();
             let lines = config::update_text("", settings, settings, &drives, home.as_deref());
-            let mut text = format!("# group={}\n{}", group.name, lines);
+            let mut text = format!("# group={}\n{}", config::on_its_line(&group.name), lines);
             if let Some(path) = portable_launcher(self.saved.file.as_deref()) {
-                text.push_str(&format!("\n[game]\nlauncher={}\n", path.display()));
+                let path = config::on_its_line(&path.to_string_lossy());
+                text.push_str(&format!("\n[game]\nlauncher={}\n", path));
             }
             // The folder itself, whatever way to it C: was given.
             let real = c_full.canonicalize().unwrap_or(c_full.clone());
