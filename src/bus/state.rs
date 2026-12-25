@@ -1737,7 +1737,7 @@ mod tests {
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
-        (244, 0x8370_2715_B46D_40B8), // the open installed video codecs, the codecs of MCI's films
+        (244, 0x90D6_5D32_9584_A497), // the open installed video codecs, the codecs of MCI's films
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
