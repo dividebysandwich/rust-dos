@@ -178,8 +178,9 @@ pub fn settings(
     }
     // The options write only a `renderer` line, whose value replaces the
     // file's, as one layer over another would.
-    let text = format!("{}\n{}", base.text, options.config_text());
-    let parsed = config::parse(&text, base.dir(), home.as_deref());
+    let options = options.config_text();
+    let text = format!("{}\n{}", base.text, options);
+    let parsed = config::parse(&text, base.dir(), home.as_deref()).as_main(&options);
     // The warning for rust-dos.conf's old renderer lines names the line
     // to write in their place: the file's own value, not the options'.
     let deprecation = |c: &config::Config| c.renderer().and_then(|r| c.renderer_deprecation(r));
