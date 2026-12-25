@@ -35,14 +35,14 @@ the Visual Studio 2019 Build Tools. Run `mapper.exe`.
   without, and 5 for the rest: for an unknown message and for the one that
   gets the volume. With an open device's handle an unknown message gives 8
   (MMSYSERR_NOTSUPPORTED).
-- With no place for the answer, the caps functions and auxGetVolume give 11
-  before they look whether a small id has a device.
+- With no place for the answer, waveOutGetDevCaps, midiOutGetDevCaps and
+  auxGetVolume give 11 before they look whether a small id has a device.
 - waveOutGetID and midiOutGetID give FFFFFFFFh for a device opened as the
   mapper with any of these ids, and waveOutGetID for device 0 opened with
   WAVE_MAPPED. The caps of such a handle are the mapper's.
 - midiStreamOpen takes the ids that midiOutOpen takes.
-- Setting the mapper's volume with FFFFh sets device 0's, and auxSetVolume
-  of 10000h sets aux device 0's.
+- Setting the wave mapper's volume with FFFFh sets device 0's, and
+  auxSetVolume of 10000h sets aux device 0's.
 - An open device's handle is above FFFFh.
 
 ## What rust-dos does differently
@@ -55,8 +55,9 @@ the Visual Studio 2019 Build Tools. Run `mapper.exe`.
   gives 0 for both.
 - Handles are small numbers. One that was closed still gives 5, and so
   does an id that is a multiple of 4 from 1000h up to the last handle.
-- midiOutMessage with an open device's handle gets the volume, where
-  Windows gives 11.
+- For the message that gets the volume, sent to an open device's handle,
+  Windows gives 11. midiOutMessage gets the volume, and waveOutMessage
+  gives 8.
 - The mapper opens with WAVE_FORMAT_DIRECT, where Windows gives 10
   (MMSYSERR_INVALFLAG).
 - midiOutGetID takes a stream's handle, where Windows writes no id.

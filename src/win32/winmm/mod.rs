@@ -680,6 +680,7 @@ mod tests {
         let handle = cpu.bus.guest_read_32(at);
         let sent = midi::midi_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
         assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        assert_eq!(midi::midi_out_close(cpu, &[handle]), Some(MMSYSERR_NOERROR));
         // 11025 Hz, 8 bits, mono; WAVE_MAPPED opens the mapper.
         for (i, word) in [0x1_0001, 11025, 11025, 0x8_0001, 0].iter().enumerate() {
             cpu.bus.guest_write_32(at + 0x40 + 4 * i as u32, *word);
@@ -692,8 +693,10 @@ mod tests {
         assert_eq!(wave::wave_out_get_id(cpu, &[handle, at]), Some(0));
         assert_eq!(cpu.bus.guest_read_32(at), MAPPER);
         for id in [0, 0xFFFF, MAPPER, 0x1_0000, 0x1_FFFF] {
-            let opened = midi::midi_out_open(cpu, &[0, id, 0, 0, 0]);
-            assert_eq!(opened, Some(MMSYSERR_INVALPARAM), "{id:X}");
+            let opened = midi::midi_out_open(cpu, &[at, id, 0, 0, 0]);
+            assert_eq!(opened, Some(MMSYSERR_NOERROR), "{id:X}");
+            let handle = cpu.bus.guest_read_32(at);
+            assert_eq!(midi::midi_out_close(cpu, &[handle]), Some(MMSYSERR_NOERROR));
         }
         assert_eq!(
             mixer::aux_get_volume(cpu, &[0x1_0000, at]),
