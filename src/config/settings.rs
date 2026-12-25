@@ -2,7 +2,8 @@
 
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
-    Section, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    Section, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
+    WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;

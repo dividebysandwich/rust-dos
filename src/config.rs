@@ -81,7 +81,7 @@ pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
-    Win32Trace, WindowsVersion,
+    Win32Trace, WindowTimers, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.

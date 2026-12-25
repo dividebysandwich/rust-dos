@@ -4,6 +4,7 @@
 //! their code assembled with iced.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowTimers;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
@@ -154,8 +155,18 @@ fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
 /// A machine with the built-in Windows on, T.EXE of `files` loaded from
 /// the shell, and what it prints kept.
 fn machine_with(test: &str, files: &[(&str, Vec<u8>)]) -> Box<Cpu> {
+    machine_with_timers(test, files, WindowTimers::Win98)
+}
+
+/// `machine_with`, with the setting `window_timers` at `timers`.
+fn machine_with_timers(
+    test: &str,
+    files: &[(&str, Vec<u8>)],
+    timers: WindowTimers,
+) -> Box<Cpu> {
     let mut cpu = Cpu::new(scratch(test, files));
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.window_timers = timers;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -194,7 +205,12 @@ fn printed(cpu: &Cpu) -> String {
 
 /// Run `program` to its end; its exit code and what it printed.
 fn run(test: &str, program: Vec<u8>) -> (u8, String) {
-    let mut cpu = machine(test, program);
+    run_with_timers(test, program, WindowTimers::Win98)
+}
+
+/// `run`, with the setting `window_timers` at `timers`.
+fn run_with_timers(test: &str, program: Vec<u8>, timers: WindowTimers) -> (u8, String) {
+    let mut cpu = machine_with_timers(test, &[("T.EXE", program)], timers);
     assert!(
         run_to_exit(&mut cpu, 200),
         "the program didn't end: {:?}",
@@ -4043,7 +4059,7 @@ fn a_peek_message_loop_finds_the_window_another_thread_makes() {
 /// (fixtures/probe-window-timers), while each one's handler works for 45
 /// ms. Mayday: Conflict Earth draws in such a handler and moves its game on
 /// only when PeekMessage finds nothing. With 40 ms from one message to the
-/// next, it never did.
+/// next, as `window_timers=fast` has it, it never does.
 #[test]
 fn a_window_timer_leaves_time_for_a_program_whose_handler_works_longer_than_its_period() {
     let names: &[&str] = &["SetTimer", "PeekMessageA"];
@@ -4100,8 +4116,10 @@ fn a_window_timer_leaves_time_for_a_program_whose_handler_works_longer_than_its_
         a.imul_2(eax, ebp)?;
         a.ret()
     });
-    let (code, _) = run("timer_leaves_time", image);
+    let (code, _) = run("timer_leaves_time", image.clone());
     assert!((219..=221).contains(&code), "exit code {code}");
+    let (code, _) = run_with_timers("timer_leaves_none", image, WindowTimers::Fast);
+    assert_eq!(code, 0, "every look found a message");
 }
 
 /// A thread sets a timer on a window of the program's main thread, as Age
@@ -5046,6 +5064,57 @@ fn a_timer_set_again_from_another_thread_never_times_out_msg_wait() {
     });
     let (code, _) = run("timer_other_thread_msg_wait", image);
     assert_eq!(code, 0x30);
+}
+
+/// MsgWaitForMultipleObjects with no time-out ends at the thread's window
+/// timer when it is due, at a tick 55 ms from the last, as on Windows 98
+/// SE (fixtures/probe-caret-blink waits that way), and not at the PC's
+/// next timer interrupt, up to 55 ms later.
+#[test]
+fn msg_wait_ends_as_the_thread_s_timer_is_due() {
+    let names: &[&str] =
+        &["SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA", "GetTickCount"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        // EBX counts the messages, ESI is the latest one's time after a
+        // tick, which are the multiples of 55 of GetTickCount.
+        a.mov(ebx, 20)?;
+        a.xor(esi, esi)?;
+        let mut again = a.create_label();
+        let mut sooner = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0xFF, -1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(1))?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jz(again)?;
+        a.cmp(dword_ptr(l.at(4)), 0x113)?;
+        a.jne(again)?;
+        a.call(l.import(3))?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 55)?;
+        a.div(ecx)?;
+        a.cmp(edx, esi)?;
+        a.jbe(sooner)?;
+        a.mov(esi, edx)?;
+        a.set_label(&mut sooner)?;
+        a.dec(ebx)?;
+        a.jnz(again)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, _) = run("msg_wait_timer", image);
+    assert!(code <= 1, "a message came {code} ms after its tick");
 }
 
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)

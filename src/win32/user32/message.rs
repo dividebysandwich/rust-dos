@@ -500,17 +500,24 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     {
         return true;
     }
-    if mask & QS_TIMER != 0
-        && state.timers.iter().any(|t| {
-            t.tid == tid
-                && t.due <= now
-                && (!*wait.new_only || !*t.seen)
-                && timer_wanted(state, t, f)
-        })
-    {
-        return true;
+    wait_timer(state, tid, wait).is_some_and(|due| due <= now)
+}
+
+/// When the first of the timers of `tid` that end `wait` is due.
+pub(crate) fn wait_timer(state: &State, tid: u32, wait: &QueueWait) -> Option<u64> {
+    if wait.mask & QS_TIMER == 0 {
+        return None;
     }
-    false
+    state
+        .timers
+        .iter()
+        .filter(|t| {
+            t.tid == tid
+                && (!*wait.new_only || !*t.seen)
+                && timer_wanted(state, t, &wait.filter)
+        })
+        .map(|t| t.due)
+        .min()
 }
 
 /// The queue status bit of an input message.
@@ -3621,6 +3628,7 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     }
     if owner != tid {
         wake_for_timer(cpu, owner, hwnd, system, due);
+        thread::schedule_waits(&mut cpu.bus);
     }
     // A wait for messages wakes in time for it.
     thread::wake(cpu);
@@ -3637,9 +3645,8 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
 /// set again or killed meanwhile only looks early. A wait of
 /// MsgWaitForMultipleObjects keeps its deadline: that is its time-out,
 /// which returns WAIT_TIMEOUT when the queue has nothing, so an earlier
-/// one would end even an INFINITE wait if the timer went or moved. As
-/// with the thread's own timers, it sees this one at the next interrupt
-/// after the timer is due.
+/// one would end even an INFINITE wait if the timer went or moved. The
+/// system wakes it as the timer is due (`thread::wait_due`).
 fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) {
     let probe = Timer {
         hwnd,
@@ -3676,7 +3683,6 @@ fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) 
         return;
     };
     wait.deadline = Some(wait.deadline.map_or(due, |d| d.min(due)));
-    thread::schedule_waits(&mut cpu.bus);
 }
 
 /// KillTimer(hwnd, id).

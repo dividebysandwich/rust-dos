@@ -3,8 +3,8 @@
 use super::types::parse_bool;
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
-    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
-    parse_mouse_sensitivity,
+    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
+    WindowsVersion, parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::disk::DRIVE_Z;

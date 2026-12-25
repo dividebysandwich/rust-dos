@@ -86,6 +86,14 @@ pub enum Shim {
     /// more is charged some 7 ms on a 486 for reading it again, as the
     /// probe's loop took ([`win31`], `win16::resource`).
     Win31ResourceCosts = 8,
+    /// A window timer comes when its own period has passed since the
+    /// program took its last message, 10 ms at the least, as in rust-dos
+    /// 1.11, not at Windows 98's ticks, 55 ms apart
+    /// (`user32::message::timer_due`). WM_MOUSEHOVER, the caret and
+    /// animation controls with ACS_TIMER go by it too. No older Windows
+    /// had it, so it is in no set: `window_timers=fast` gives it to every
+    /// program. A Win16 task with [`Shim::Win31Ticks`] keeps Windows 3.1's.
+    FastWindowTimers = 9,
 }
 
 impl Shim {

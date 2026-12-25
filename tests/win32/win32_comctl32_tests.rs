@@ -675,13 +675,18 @@ fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
 
 /// `machine`, with the built-in Windows of `version`.
 fn machine_on(test: &str, program: Vec<u8>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
+    machine_with(test, program, |cpu| cpu.bus.win32.version = version)
+}
+
+/// `machine`, with `set` changing its settings before the program starts.
+fn machine_with(test: &str, program: Vec<u8>, set: impl FnOnce(&mut Cpu)) -> Box<Cpu> {
     let base = drive_c(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
-    cpu.bus.win32.version = version;
+    set(&mut cpu);
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -5815,7 +5820,8 @@ fn an_animation_control_plays_an_rle8_clip() {
 /// timers, a frame every 110 ms, as on Windows 98 SE
 /// (fixtures/probe-window-timers, tmmore.c). Without it the clip doesn't
 /// wait for the ticks there either: it takes the 100 ms here, and some 14
-/// ms more in the probe, which doesn't show why.
+/// ms more in the probe, which doesn't show why. With `window_timers=fast`
+/// both take the 100 ms.
 #[test]
 fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
     use Arg::*;
@@ -5831,7 +5837,13 @@ fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
     const LAST: u32 = FREE + 0x20;
     let frame = |c: u8| vec![4, c, 0, 0, 4, c, 0, 0, 0, 1];
     let clip = rle8_avi(4, 2, &[[0, 0, 255], [255, 0, 0]], &[frame(0), frame(1)]);
-    for (style, test, time) in [(0, "animate_pace", 300), (ACS_TIMER, "animate_ticks", 330)] {
+    use rust_dos::config::WindowTimers;
+    let runs = [
+        (0, WindowTimers::Win98, "animate_pace", 300),
+        (ACS_TIMER, WindowTimers::Win98, "animate_ticks", 330),
+        (ACS_TIMER, WindowTimers::Fast, "animate_fast", 300),
+    ];
+    for (style, timers, test, time) in runs {
         let mut d = data();
         strings(&mut d);
         put(&mut d, S_ANIMATE, b"SysAnimate32\0");
@@ -5849,7 +5861,7 @@ fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
             next(LAST),
         ];
         let (exe, at) = program(&d, &calls);
-        let cpu = machine(test, exe);
+        let cpu = machine_with(test, exe, |cpu| cpu.bus.win32.window_timers = timers);
         fs::write(drive_c(test).join("A.AVI"), &clip).unwrap();
         let (cpu, at) = run_machine(cpu, at);
         let r = results(&cpu, at, calls.len());

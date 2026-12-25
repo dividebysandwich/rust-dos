@@ -324,6 +324,24 @@ fn a_timer_comes_every_55_ms_without_the_shims() {
     assert!((54..=56).contains(&step), "{step}\n{log}");
 }
 
+/// With `window_timers=fast` it comes at its own period, and a task with
+/// Windows 3.1's shims keeps Windows 3.1's ticks.
+#[test]
+fn a_timer_comes_at_its_period_with_window_timers_fast_but_not_with_the_win31_shims() {
+    let fast = |test: &str, win31: bool| {
+        run_with(test, program(&timer_period(10), CODE), |cpu, _| {
+            cpu.bus.win32.window_timers = rust_dos::config::WindowTimers::Fast;
+            if win31 {
+                cpu.bus.win32.shims = shims::win31::WIN31;
+            }
+        })
+    };
+    let (step, log) = fast("ticks_timer_fast", false);
+    assert!((9..=11).contains(&step), "{step}\n{log}");
+    let (step, log) = fast("ticks_timer_fast_win31", true);
+    assert!(is_tick(step), "{step}\n{log}");
+}
+
 /// `step_of(GET_TICK_COUNT)` as the file VAMPIRE.EXE, padded to the game's
 /// size, or a byte past it when `wrong_size`.
 fn as_vampire(wrong_size: bool) -> Vec<u8> {
