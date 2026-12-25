@@ -70,16 +70,18 @@ machine of `docs/guest-probes.md`.
   BeginPaint and EndPaint, it paints without end, here too.
 
 `results-rust-dos-main.txt` is from main at 08fe71741. BeginPaint sent the
-erase again, and validating the window ended it.
-`results-rust-dos.txt` is from the change that this folder came with. It
-differs from Windows 98 SE's in what is said above, and where a window goes
-from over another with SWP_NOREDRAW: rust-dos has the one under it painted
-and erased, and Windows 98 SE doesn't. So it is where a child goes from over
-its parent with WS_CLIPCHILDREN, and in the last lines of the covered cases,
-which therefore don't show what the calls before them left. ScrollWindowEx
-with SW_SCROLLCHILDREN leaves a child nothing to paint on Windows 98 SE, and
-all of it in rust-dos, and of the window itself 10 rows there and 20 here. A minimized window is off the screen, at 3000,3000, on
-Windows 98 SE, and above the bottom of the screen in rust-dos.
+erase again, and validating the window ended it. `results-rust-dos.txt` is
+from the change that this folder came with, and so are the
+`results-erase16-*rust-dos.txt`. It differs from Windows 98 SE's in what is
+said above, and where a window goes from over another with SWP_NOREDRAW:
+rust-dos has the one under it painted and erased, and Windows 98 SE doesn't.
+So it is where a child goes from over its parent with WS_CLIPCHILDREN, and
+in the last lines of the covered cases, which therefore don't show what the
+calls before them left. ScrollWindowEx with SW_SCROLLCHILDREN leaves a child
+nothing to paint on Windows 98 SE, and all of it in rust-dos, and of the
+window itself 10 rows there and 20 here. A minimized window is off the
+screen, at 3000,3000, on Windows 98 SE, and above the bottom of the screen
+in rust-dos.
 
 ## Running it
 
