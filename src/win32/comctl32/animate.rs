@@ -14,9 +14,11 @@
 //! with ACN_START and ACN_STOP. Clicks go through the control to the
 //! window under it (HTTRANSPARENT). Windows plays the clip on a thread
 //! of its own unless ACS_TIMER is set; here a timer always does, which
-//! draws the same frames. Without ACS_TIMER it keeps the clip's own pace,
-//! as the thread does, and with it the timer comes at the ticks of window
-//! timers (fixtures/probe-window-timers).
+//! draws the same frames. With ACS_TIMER it comes at the ticks of window
+//! timers, and without it at the clip's own pace, as the thread doesn't
+//! wait for the ticks. On Windows 98 SE the thread's frames took 14 to 23
+//! ms more than the clip asks for, on average, which may be the drawing
+//! (fixtures/probe-window-timers).
 //!
 //! Ported from Wine's animate.c:
 //!

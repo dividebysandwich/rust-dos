@@ -314,9 +314,10 @@ fn a_timer_s_message_has_get_tick_count_s_time_with_the_win31_shims() {
     assert_eq!(late, 0, "{log}");
 }
 
-/// Without the shims a task's timer of 10 ms comes at Windows 98's ticks,
-/// 55 ms apart (fixtures/probe-window-timers), give or take the
-/// millisecond in which each message is taken.
+/// Without the shims a task's timer of 10 ms comes at the ticks that a
+/// Win32 program's timers come at on Windows 98 SE, 55 ms apart
+/// (fixtures/probe-window-timers), give or take the millisecond in which
+/// each message is taken. No probe has run a 16-bit program's timer there.
 #[test]
 fn a_timer_comes_every_55_ms_without_the_shims() {
     let (step, log) = run_code("ticks_timer_98", &timer_period(10), false);

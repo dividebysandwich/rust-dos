@@ -44,8 +44,12 @@ The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
   frame on average for one of 83 ms and those of 100 ms, 165 ms for one of
   143, 220 ms for those of 167 and 200. Without ACS_TIMER, where it plays on
   a thread of its own, the clip of 83 ms takes 97 ms on average, less than
-  two ticks. The frames there come 9 to 23 ms late, which may be the time
-  the drawing takes, and the probe sees each one up to 13 ms late.
+  two ticks. So the thread doesn't wait for the ticks, but it doesn't keep
+  the clip's pace either: a frame takes 14 to 23 ms more than the clip asks
+  for, on average over each clip. That may be the time the drawing takes, or
+  the probe's own loop, which reads the picture all the time and sees each
+  frame up to 13 ms late. These averages leave out the first time of each
+  row and the gaps of two frames or more, where the picture didn't change.
 
 The first rows of the first two logs (period 0, and period 1 set 1 to 13 ms
 after a tick) are from while Windows was still busy starting the program,
@@ -58,4 +62,8 @@ way.
 The ticks aren't at multiples of 55 of GetTickCount. In two boots of
 `../probe-boot-ticks`, WM_TIMER came at 13698 and at 13939 ms, 3 and 24 ms
 after one. The caret's timer of 500 ms, a system timer, comes every 550 ms
-too (`../probe-caret-blink`). Windows 95 wasn't tried.
+too (`../probe-caret-blink`).
+
+Windows 95 wasn't tried, nor was a 16-bit program's timer on Windows 98.
+`../probe-win16-ticks/timers.c` is a 16-bit program that sets timers, and
+the only real Windows it has run on is Windows for Workgroups 3.11.
