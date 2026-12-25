@@ -20,7 +20,7 @@ which isn't here. `results-win98se-86box.txt` is Windows 98 SE's log, from
 - With this file the viewer first shows a dialog of its own over the hidden
   frame. The dialog shows and is in front, whether the caller rests or always
   paints. The frame shows once HELP_QUIT has closed the dialog.
-- The caller that always paints gets no WM_TIMER: 20 a second at rest, none
+- The caller that always paints gets no WM_TIMER: 18 a second at rest, none
   in 15 seconds then.
 - The caller's loop takes no message for a window that isn't its own.
 
