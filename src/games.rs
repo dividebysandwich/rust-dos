@@ -3479,9 +3479,6 @@ mod tests {
         assert!(prepare("empty", &base, "[game]\nname=Empty\n", Path::new("/"), None).is_err());
     }
 
-    /// The upscaler is a setting of its own, however the configuration
-    /// spells it: a profile's look goes with it, before and after the
-    /// settings window has rewritten an old `shader=xbrz` line.
     /// A game that has the almanac's settings runs on the default machine
     /// where neither they nor the profile name another, and nothing of that
     /// is written.
@@ -3505,6 +3502,9 @@ mod tests {
         assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
     }
 
+    /// The upscaler is a setting of its own, however the configuration
+    /// spells it: a profile's look goes with it, before and after the
+    /// settings window has rewritten an old `shader=xbrz` line.
     #[test]
     fn a_profile_s_crt_look_goes_with_the_base_s_upscaler() {
         use crate::video::shader::{Shader, Upscaler};
