@@ -16,7 +16,7 @@
 use super::marshal::{self, MARSHAL_SAVED};
 use super::{
     DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of,
-    current_tid, read_words, set_error, string_at, user, write_words,
+    current_tid, read_words, set_error, string_at, user, winhelp, write_words,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -1991,14 +1991,20 @@ fn take_message(
         })
     };
     // On Windows the help viewer is a program of its own, which shows its
-    // window whatever the caller does. So the timer that shows it here
-    // doesn't wait until the caller has nothing to paint: Hard Truck's
-    // menu always has.
-    let reveal = due_timer(state, super::winhelp::reveals);
+    // window, paints and scrolls whatever the caller does. So its paints
+    // come first here, then its timers, and neither waits until the
+    // caller has nothing to paint: Hard Truck's menu always has.
+    let mut dirty = None;
+    if f.wants_message(WM_PAINT) {
+        dirty = paint_window(state, tid, f.hwnd);
+        if dirty.is_some() && f.hwnd == 0 {
+            dirty = winhelp::window_to_paint(state, tid).or(dirty);
+        }
+    }
+    let viewer_timer = due_timer(state, |state, t| winhelp::is_in_viewer(state, t.hwnd));
     // WM_PAINT.
-    if reveal.is_none()
-        && f.wants_message(WM_PAINT)
-        && let Some(hwnd) = paint_window(state, tid, f.hwnd)
+    if let Some(hwnd) = dirty
+        && (viewer_timer.is_none() || winhelp::is_in_viewer(state, hwnd))
     {
         // A WM_PAINT that only an internal paint asked for comes once:
         // taken from the queue, it takes the internal paint back, so a
@@ -2022,7 +2028,7 @@ fn take_message(
         return Some((m, Taken::Made));
     }
     // WM_TIMER.
-    let i = match reveal {
+    let i = match viewer_timer {
         Some(i) => i,
         None => due_timer(state, |_, _| true)?,
     };
@@ -4991,6 +4997,62 @@ pub(crate) mod tests {
         let b = state.new_window(window()).expect("window B");
         state.window_mut(DESKTOP).unwrap().children = vec![a, b];
         (a, b)
+    }
+
+    /// The help viewer's WM_PAINTs and timers come before its caller's
+    /// WM_PAINT, though the caller's window is above the viewer's and
+    /// always has something to paint, as Hard Truck's menu has. On
+    /// Windows the viewer is a program of its own, which paints, and
+    /// scrolls while an arrow of its scroll bar is held, whatever the
+    /// caller does. No `Viewer` goes with the windows, as after a state
+    /// is loaded.
+    #[test]
+    fn the_help_viewers_messages_come_before_its_callers_paints() {
+        use super::super::class;
+        use super::super::paint::PAINT_INTERNAL;
+        use super::super::window::{WS_CHILD, WS_VISIBLE, Window};
+        // The next message, with the caller's window to paint again.
+        fn next(cpu: &mut Cpu, caller: u32) -> Option<(u32, u32)> {
+            user(cpu).window_mut(caller).unwrap().paint = PAINT_INTERNAL;
+            let taken = take_message(cpu, 1, Filter::default(), true, None);
+            taken.map(|(m, _)| (m.hwnd, m.message))
+        }
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        assert!(state.help.viewer.is_none());
+        state.queue_mut(1);
+        let frame_class = class::find_system(state, winhelp::FRAME_CLASS).unwrap();
+        let topic_class = class::find_system(state, winhelp::TOPIC_CLASS).unwrap();
+        let window = |class, style, parent| Window {
+            tid: 1,
+            class,
+            style: style | WS_VISIBLE,
+            parent,
+            paint: PAINT_INTERNAL,
+            ..Window::default()
+        };
+        let caller = state.new_window(window(0, 0, DESKTOP)).unwrap();
+        let frame = state.new_window(window(frame_class, 0, DESKTOP)).unwrap();
+        let topic = window(topic_class, WS_CHILD, frame);
+        let topic = state.new_window(topic).unwrap();
+        state.window_mut(DESKTOP).unwrap().children = vec![caller, frame];
+        state.window_mut(frame).unwrap().children = vec![topic];
+        assert_eq!(next(&mut cpu, caller), Some((frame, WM_PAINT)));
+        assert_eq!(next(&mut cpu, caller), Some((topic, WM_PAINT)));
+        assert_eq!(next(&mut cpu, caller), Some((caller, WM_PAINT)));
+        // A timer of the caller's waits for its paints, as on Windows.
+        for (hwnd, system) in [(caller, false), (topic, true)] {
+            user(&mut cpu).timers.push(Timer {
+                hwnd,
+                tid: 1,
+                elapse: 50,
+                system,
+                ..Timer::default()
+            });
+        }
+        assert_eq!(next(&mut cpu, caller), Some((topic, WM_SYSTIMER)));
+        assert_eq!(next(&mut cpu, caller), Some((caller, WM_PAINT)));
     }
 
     /// A look for window B that finds nothing makes A's posted message

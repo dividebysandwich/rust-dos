@@ -209,23 +209,34 @@ const K_REVEAL: u32 = 11;
 /// the caller's even when the caller raises and activates its own after
 /// the call. Interstate '76's setup does that once it is back from its
 /// Help button's handler, after one more pass of its message loop. A
-/// timer's message comes only when the queue has no other but WM_PAINT
-/// (`reveals`), and not before REVEAL_DELAY. The delay is a guess at how
-/// long WINHLP32 takes to start, not a measurement. A window another
-/// thread made is shown inside WinHelpA (`show_step`). The ids fit in 16
-/// bits, since a Win16 caller's message loop keeps only those of a
-/// WM_TIMER's wParam.
+/// timer's message comes only when the queue has no other but the
+/// caller's WM_PAINT (`is_in_viewer`), and not before REVEAL_DELAY. The
+/// delay is a guess at how long WINHLP32 takes to start, not a
+/// measurement. A window another thread made is shown inside WinHelpA
+/// (`show_step`). The ids fit in 16 bits, since a Win16 caller's message
+/// loop keeps only those of a WM_TIMER's wParam.
 const REVEAL_TIMER: u32 = 0x5200;
 const REVEAL_DELAY: u32 = 100;
 const WM_TIMER: u32 = 0x0113;
 
-/// Whether `t` is the timer that shows the viewer's window. A message
-/// queue gives its WM_TIMER before a WM_PAINT.
-pub(super) fn reveals(state: &super::State, t: &super::message::Timer) -> bool {
-    let shows = [SW_SHOWNORMAL, SW_RESTORE].map(|show| REVEAL_TIMER + show);
-    !t.system
-        && shows.contains(&t.id)
-        && state.help.viewer.as_ref().is_some_and(|v| v.frame == t.hwnd)
+/// Whether the window `hwnd` is in the viewer: its frame, its popup or a
+/// child of one. On Windows the viewer is a program of its own, which
+/// shows its window, paints and scrolls whatever the caller does. Here
+/// the caller's message queue gives these windows' WM_PAINTs and timers
+/// before the caller's own WM_PAINTs (`message::take_message`). The
+/// viewer is told by its class: a loaded state has its windows and their
+/// timers, but no `Viewer`.
+pub(super) fn is_in_viewer(state: &super::State, hwnd: u32) -> bool {
+    is_viewer_frame(state, state.top_level(hwnd))
+}
+
+/// The first window in the viewer that the thread `tid` has to paint.
+pub(super) fn window_to_paint(state: &super::State, tid: u32) -> Option<u32> {
+    let mut viewers = state
+        .top_levels()
+        .into_iter()
+        .filter(|&h| is_viewer_frame(state, h));
+    viewers.find_map(|h| super::message::paint_window(state, tid, h))
 }
 
 /// The scratch space of the task: strings, a PAINTSTRUCT, a SCROLLINFO.
