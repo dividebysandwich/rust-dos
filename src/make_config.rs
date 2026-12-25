@@ -1846,10 +1846,9 @@ mod tests {
             settings: Profile::Exo.base_settings("win32"),
             start: Start::Launch(Launch {
                 game: r"C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE".into(),
-                folder: None,
                 installer: Some(r"D:\SETUP.EXE".into()),
-                args: None,
                 exit: true,
+                ..Launch::default()
             }),
             ..Game::default()
         }

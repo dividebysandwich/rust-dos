@@ -22,7 +22,7 @@ fn scratch(name: &str) -> PathBuf {
     }
     let ran = |name: &str| format!("@ECHO {name} %1>>C:\\RAN.TXT\r\n");
     let install = format!(
-        "{}IF EXIST C:\\CANCEL GOTO END\r\nMD \"C:\\MY GAME\"\r\nC:\r\n\
+        "{}IF EXIST C:\\CANCEL GOTO END\r\nC:\r\n\
          CD \"\\MY GAME\"\r\nCOPY D:\\GAME.BAT GAME.BAT\r\n:END\r\n",
         ran("INSTALL")
     );
@@ -30,7 +30,9 @@ fn scratch(name: &str) -> PathBuf {
         ("INSTALL.BAT", install),
         ("GAME.BAT", ran("GAME")),
         ("P1.BAT", ran("P1")),
-        ("My Patches/P 2.BAT", format!("{}@IF EXIST \"P 2.BAT\" ECHO own folder>>C:\\RAN.TXT\r\n", ran("P2"))),
+        // It finds what is beside it.
+        ("My Patches/P 2.BAT", format!("{}@TYPE P2.TXT>>C:\\RAN.TXT\r\n", ran("P2"))),
+        ("My Patches/P2.TXT", "own folder\r\n".to_string()),
         ("P3.BAT", ran("P3")),
     ] {
         fs::write(base.join("d").join(file), text).unwrap();
@@ -99,6 +101,7 @@ const FIRST: [&str; 5] = ["INSTALL /Q", "P1", "P2 /S", "own folder", "GAME /G"];
 /// Everything that happens to a game with patches, on the drive C: of
 /// `cpu`.
 fn plays_through(cpu: &mut Cpu, drive: &str) {
+    cpu.bus.disk.long_name_call(|disk| disk.create_directory("C:\\MY GAME")).unwrap();
     // The installer is cancelled: no patch runs, and nothing is noted.
     cpu.bus.disk.write_whole_file("C:\\CANCEL", b"", None).unwrap();
     assert_eq!(start(cpu, PATCHES), ["INSTALL /Q"], "{drive}");
@@ -165,6 +168,7 @@ fn patches_run_once_on_a_disk_image() {
 #[test]
 fn a_missing_patch_leaves_the_game_to_start() {
     let base = scratch("missing");
+    fs::create_dir(base.join("c/My Game")).unwrap();
     let mut cpu = machine(&base);
     let patches = "patch=E:\\GONE.EXE\npatch=D:\\LATER.BAT\npatch=D:\\P1.BAT\n";
     assert_eq!(start(&mut cpu, patches), ["INSTALL /Q", "P1", "GAME /G"]);
@@ -194,6 +198,7 @@ fn a_file_of_the_games_isnt_written() {
 #[test]
 fn a_patch_that_restarts_the_machine_runs_once() {
     let base = scratch("restart");
+    fs::create_dir(base.join("c/My Game")).unwrap();
     // OUT 64h, FEh: the keyboard controller resets the CPU.
     fs::write(base.join("d/RESET.COM"), [0xB0, 0xFE, 0xE6, 0x64, 0xCD, 0x20]).unwrap();
     let mut cpu = Cpu::new(base.join("c"));

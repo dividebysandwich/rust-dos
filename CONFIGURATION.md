@@ -3977,7 +3977,8 @@ then the game. Later starts run only the game. A patch you add to a game
 that is installed already runs at the next start.
 
 - **How rust-dos knows.** It lists the patches it has started in
-  `RDPATCH.TXT`, in the folder of the game's program.
+  `RDPATCH.TXT`, in the folder of the game's program. `EDIT RDPATCH.TXT` at
+  the prompt there shows it and changes it.
 - **To run a patch again**, for example one you cancelled by mistake, delete
   its line in `RDPATCH.TXT`. rust-dos can't see whether a patch did its
   work, so it doesn't start one a second time by itself. To run all of them
