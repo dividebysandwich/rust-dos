@@ -66,6 +66,18 @@ AB~1\CHILD.EXE modules
   dll from [C:\PRB\AB~1\XLIB.DLL]
   toolhelp [C:\PRB\AB~1\CHILD.EXE]
 "Caf?.exe" modules
+"A&B.EXE" -a
+  gives [C:\PRB\A&B.EXE -a]
+  from [C:\PRB\A&B.EXE]
+"T(1).EXE" -a
+  gives [C:\PRB\T(1).EXE -a]
+  from [C:\PRB\T(1).EXE]
+?T\CHILD.EXE -a
+?.EXE -a
+5?.EXE -a
+CHILD 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+  gives [C:\PRB\CHILD.EXE 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234]
+  from [C:\PRB\CHILD.EXE]
 CHILD=a
   gives [C:\PRB\CHILD.EXE =a]
   from [C:\PRB\CHILD.EXE]
@@ -116,6 +128,20 @@ DEXEC c:\prb\..\prb\child.exe! -a
 DEXEC C:\PRB\A B\CHILD.EXE! -a
   gives [C:\PRB\A B\CHILD.EXE -a]
   from [C:\PRB\A B\CHILD.EXE]
+DEXEC CAF?.EXE! -a
+DEXEC C:\PRB\CAF?.EXE! -a
+DEXEC ?T\CHILD.EXE! -a
+DEXEC A&B.EXE! -a
+  gives [C:\PRB\A&B.EXE -a]
+  from [C:\PRB\A&B.EXE]
+DEXEC T(1).EXE! -a
+  gives [C:\PRB\T(1).EXE -a]
+  from [C:\PRB\T(1).EXE]
+CD ?T
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+CD ..
 CD "Long Folder"
 CHILD modules
   gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
@@ -231,6 +257,18 @@ AB~1\CHILD.EXE modules
   dll from [C:\PRB\AB~1\XLIB.DLL]
   toolhelp [C:\PRB\AB~1\CHILD.EXE]
 "Caf?.exe" modules
+"A&B.EXE" -a
+  gives [C:\PRB\A&B.EXE -a]
+  from [C:\PRB\A&B.EXE]
+"T(1).EXE" -a
+  gives [C:\PRB\T(1).EXE -a]
+  from [C:\PRB\T(1).EXE]
+?T\CHILD.EXE -a
+?.EXE -a
+5?.EXE -a
+CHILD 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+  gives [C:\PRB\CHILD.EXE 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234]
+  from [C:\PRB\CHILD.EXE]
 CHILD=a
   gives [C:\PRB\CHILD.EXE =a]
   from [C:\PRB\CHILD.EXE]
@@ -281,6 +319,20 @@ DEXEC c:\prb\..\prb\child.exe! -a
 DEXEC C:\PRB\A B\CHILD.EXE! -a
   gives [C:\PRB\A B\CHILD.EXE -a]
   from [C:\PRB\A B\CHILD.EXE]
+DEXEC CAF?.EXE! -a
+DEXEC C:\PRB\CAF?.EXE! -a
+DEXEC ?T\CHILD.EXE! -a
+DEXEC A&B.EXE! -a
+  gives [C:\PRB\A&B.EXE -a]
+  from [C:\PRB\A&B.EXE]
+DEXEC T(1).EXE! -a
+  gives [C:\PRB\T(1).EXE -a]
+  from [C:\PRB\T(1).EXE]
+CD ?T
+C:\PRB\DEXEC child.exe! -a
+  gives [C:\PRB\CHILD.EXE -a]
+  from [C:\PRB\CHILD.EXE]
+CD ..
 CD "Long Folder"
 CHILD modules
   gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
@@ -449,6 +501,12 @@ DEXEC C:\COMMAND.COM! /C TAIL~
 DEXEC C:\COMMAND.COM! /C TAIL -a@
   tail [ -a]
   path [C:\PRB\TAIL.COM]
+DEXEC C:\COMMAND.COM! /C TAIL -a~b
+  tail [ -ab]
+  path [C:\PRB\TAIL.COM]
+DEXEC C:\COMMAND.COM! /E:512 /C TAIL -a {BYE.TXT
+  tail [ -a]
+  path [C:\PRB\TAIL.COM]
 TAIL } X -b
   tail [ -b]
   path [C:\PRB\TAIL.COM]
@@ -500,4 +558,18 @@ DEXEC w16.exe!
   winmain []
   tail []
   from [C:\PRB\W16.EXE]
+DEXEC C:\PRB\AB~1\W16.EXE! -a
+  winmain [-a]
+  tail [ -a]
+  from [C:\PRB\AB~1\W16.EXE]
+DEXEC ab~1\w16.exe! -a
+  winmain [-a]
+  tail [ -a]
+  from [C:\PRB\AB~1\W16.EXE]
+CD "A B"
+C:\PRB\DEXEC w16.exe! -a
+  winmain [-a]
+  tail [ -a]
+  from [C:\PRB\AB~1\W16.EXE]
+CD ..
 done

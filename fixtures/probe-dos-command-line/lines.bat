@@ -106,8 +106,9 @@ ECHO CD ?T>>C:\PRB\DOSCMD.TXT
 CD T
 ECHO C:\PRB\DEXEC child.exe! -a>>C:\PRB\DOSCMD.TXT
 C:\PRB\DEXEC child.exe! -a
+REM A host folder has no 8.3 name with that letter: back to PRB either way
 ECHO CD ..>>C:\PRB\DOSCMD.TXT
-CD ..
+CD \PRB
 ECHO CD "Long Folder">>C:\PRB\DOSCMD.TXT
 CD "Long Folder"
 ECHO CHILD modules>>C:\PRB\DOSCMD.TXT

@@ -56,7 +56,8 @@ a blank before it if it doesn't start with one:
   `ÉT\CHILD.EXE`, `5°.EXE`). For EXEC that is the name it was given:
   `child.exe`, started from the folder `ÉT`, gets none.
 
-A line longer than a command tail reaches a Win32 program whole.
+From COMMAND.COM, a line longer than a command tail reaches a Win32
+program whole.
 
 **The path** after the environment of a DOS program that COMMAND.COM
 starts is the one in 8.3 names.
@@ -84,13 +85,13 @@ the path in 8.3 names, from COMMAND.COM and from EXEC.
   full one. Windows 98 SE has the name that EXEC was given there.
 - A program gets 126 characters of a longer line and a count of 126.
   Windows 98 SE gives the same characters, and counts the CR after them.
-  A Win32 program gets those 126 too, and not the whole line (#LONG).
+  A Win32 program gets those 126 too, and not the whole line (#5345).
 - In a host folder, the 8.3 names are ASCII only (`CAF~1.EXE`), so the
   lines with characters beyond ASCII start nothing there. On a disk image
   the 8.3 names start the programs. These get the characters as DOS has
-  them, in the OEM code page, where Windows gives the ANSI ones (#ANSI).
+  them, in the OEM code page, where Windows gives the ANSI ones (#5346).
 - A COMMAND.COM without a command doesn't read its lines from a file that
-  its input was redirected to (#STDIN), and waits for a key. `lines.bat`
+  its input was redirected to (#5347), and waits for a key. `lines.bat`
   leaves out the lines where a build could stop at that: those with
   `/E:512/C` and with a CR before the /C.
 
@@ -98,7 +99,7 @@ The probe says nothing of names with characters outside the system's code
 page: its COPY made no file by the name with Greek letters. What rust-dos
 does there is its own choice: where the long path has such a character,
 GetModuleFileNameA gives the 8.3 one, and so does the command line of a
-GUI program that EXEC starts by a relative name.
+GUI program that EXEC starts by a relative name (#5346).
 
 ## Running it
 
@@ -120,4 +121,4 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 rust-dos has no `C:\COMMAND.COM` for a Windows program to start, so there
 `lines.bat` runs the same lines at the prompt, with the copies made
-first. `results-rust-dos-main.txt` is from main (8425db521).
+first. `results-rust-dos-main.txt` is from main (1bc75ef89).
