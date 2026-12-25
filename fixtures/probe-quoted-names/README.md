@@ -96,10 +96,19 @@ reasons:
   name that isn't an 8.3 one stays as it was typed.
 - **A `/` in quotes** finds files too: `DEL "C:/GAME/A.TXT"` deletes one.
   Paths written on Linux and macOS have such names.
+- **A `/` in a name without quotes** separates folders as well
+  (`DEL C:/GAME/A.TXT`, `ECHO x>GAME/A.TXT`), also right after a name.
+  Windows 98 SE starts a switch there, or ends the name after `>`. rust-dos
+  has always taken such lines, and players' configurations hold them. So
+  `DEL GAME/P` names a file P, where the switch would delete all of GAME's
+  files. A switch stands on its own: a `/` and one letter. COPY takes its
+  own right after a name too (`A.TXT/B`), and refuses `/` with more letters
+  on its own, such as `/QQ`.
 - **Questions:** DEL and COPY ask none, and take `/P` and `/-Y` without
-  effect. DEL takes `/Q` too, which Windows 98 SE refuses as an invalid
-  switch (`DEL *.TXT /Q`): players' lines have it from `cmd.exe`, and it
-  asks for what DEL does here anyway.
+  effect. DEL takes `/Q` and `/F` too, and RD `/Q`, which Windows 98 SE
+  refuses as invalid switches (`DEL *.TXT /Q`): players' lines have them
+  from `cmd.exe`, and they ask for what DEL and RD do here anyway. `/S`,
+  which promises subfolders, is refused.
 - **The order of files** in a host folder is that of their names. A host
   folder has no hidden and system attributes, and the host decides whether a
   read-only file can be deleted, so the test runs the lines about them on

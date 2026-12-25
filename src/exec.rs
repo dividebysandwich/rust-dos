@@ -893,7 +893,10 @@ fn split_redirections(line: &str) -> (String, Redirections) {
                 let mut name = String::new();
                 let mut in_quotes = false;
                 let mut name_quoted = false;
-                let ends = |c: char| " \t<>|,;=/".contains(c);
+                // COMMAND.COM ends it at a '/' too. Here that separates
+                // folders, as in `ECHO x>C:/GAME/A.TXT`, a line that
+                // players' configurations have.
+                let ends = |c: char| " \t<>|,;=".contains(c);
                 while let Some(c) = chars.next_if(|&c| in_quotes || !ends(c)) {
                     if c == '"' {
                         in_quotes = !in_quotes;
@@ -903,9 +906,8 @@ fn split_redirections(line: &str) -> (String, Redirections) {
                         name.push(c);
                     }
                 }
-                // `""` is no name, and redirects nothing, and nor does a
-                // '/' right after the '>': `ECHO x>/N` shows "x/N".
-                if name.is_empty() && (name_quoted || chars.peek() == Some(&'/')) {
+                // `""` is no name, and redirects nothing.
+                if name.is_empty() && name_quoted {
                     continue;
                 }
                 if c == '>' {

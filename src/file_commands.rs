@@ -9,7 +9,8 @@
 //! line with quotes runs as a long-name call: its files are found by their
 //! long names too, and new ones keep theirs. A line without quotes keeps to
 //! 8.3 names, for the files it finds by wildcards and the ones it makes, as
-//! MS-DOS does. Windows 98 SE uses long names there too.
+//! MS-DOS does. Windows 98 SE uses long names there too. A '/' separates
+//! folders, in quotes or not, where it can (`arguments`).
 
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
@@ -41,52 +42,83 @@ fn error_with_name(code: u8, name: &str) -> String {
 #[derive(Debug, PartialEq, Eq)]
 enum Argument {
     Name(String),
+    /// A word that starts with a '/' outside quotes and is more than a
+    /// switch: a path from the root, such as `/GAME/A.TXT`.
+    Rooted(String),
     /// The text after the '/'.
     Switch(String),
     /// The '+' between two of COPY's sources.
     Plus,
 }
 
-/// The arguments on a file command's line. Blanks, commas, semicolons and
-/// equals signs stand between them, a '/' starts a switch right after a
-/// name too, and with `joins`, for COPY, so does a '+'. In double quotes
-/// all of these are part of the name. A name can be quoted in part, and
-/// `""` is no name. The blanks are a space and a tab alone: `line` has a
-/// char for each byte (`dosstr`), and à and á, 85h and A0h in code page
-/// 437, are chars that Unicode counts as blanks.
-fn arguments(line: &str, joins: bool) -> Vec<Argument> {
-    let mut found = Vec::new();
+/// One word of a command line, or COPY's '+'.
+#[derive(Default)]
+struct Word {
+    text: String,
+    /// Where `text` has a '/' that wasn't in quotes.
+    slashes: Vec<usize>,
+    plus: bool,
+}
+
+/// The words on a file command's line. Blanks, commas, semicolons and
+/// equals signs stand between them, and with `joins`, for COPY, so does a
+/// '+'. In double quotes all of these are part of the word. A word can be
+/// quoted in part, and `""` is none. The blanks are a space and a tab
+/// alone: `line` has a char for each byte (`dosstr`), and à and á, 85h and
+/// A0h in code page 437, are chars that Unicode counts as blanks.
+fn words(line: &str, joins: bool) -> Vec<Word> {
+    let mut found = vec![Word::default()];
     let mut quoted = false;
-    let mut name = String::new();
-    let end_name = |name: &mut String, found: &mut Vec<Argument>| {
-        if !name.is_empty() {
-            found.push(Argument::Name(std::mem::take(name)));
-        }
-    };
-    let ends = |c: char| matches!(c, ' ' | '\t' | ',' | ';' | '=');
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
+    for c in line.chars() {
+        let word = found.last_mut().unwrap();
         match c {
             '"' => quoted = !quoted,
-            _ if quoted => name.push(c),
-            '/' => {
-                end_name(&mut name, &mut found);
-                let mut switch = String::new();
-                while let Some(c) = chars.next_if(|&c| !ends(c) && c != '/' && !(joins && c == '+'))
-                {
-                    switch.push(c);
+            '+' if joins && !quoted => {
+                found.push(Word { plus: true, ..Word::default() });
+                found.push(Word::default());
+            }
+            ' ' | '\t' | ',' | ';' | '=' if !quoted => found.push(Word::default()),
+            _ => {
+                if c == '/' && !quoted {
+                    word.slashes.push(word.text.len());
                 }
-                found.push(Argument::Switch(switch));
+                word.text.push(c);
             }
-            '+' if joins => {
-                end_name(&mut name, &mut found);
-                found.push(Argument::Plus);
-            }
-            c if ends(c) => end_name(&mut name, &mut found),
-            c => name.push(c),
         }
     }
-    end_name(&mut name, &mut found);
+    found.retain(|word| word.plus || !word.text.is_empty());
+    found
+}
+
+/// The arguments on a file command's line (`words`). COMMAND.COM starts a
+/// switch at each '/' outside quotes. Here a '/' separates folders where it
+/// can: rust-dos has always taken `DEL C:/GAME/A.TXT`, players'
+/// configurations have such lines, and `DEL GAME/Q` as a switch would
+/// delete all of GAME's files. A switch is a word of a '/' and one letter,
+/// or of several of those (`/F/Q`). Right after a name, only COPY, with
+/// `joins`, has switches, its own alone: `A.TXT/B`.
+fn arguments(line: &str, joins: bool) -> Vec<Argument> {
+    let switch = |s: &str| s.len() < 2 || joins && s.eq_ignore_ascii_case("-Y");
+    let copys = |s: &str| ["A", "B", "V", "Y", "-Y"].iter().any(|t| s.eq_ignore_ascii_case(t));
+    let mut found = Vec::new();
+    for Word { mut text, slashes, plus } in words(line, joins) {
+        let first = slashes.first().copied();
+        let after = |i: usize| text[i + 1..].split('/').map(str::to_string).collect::<Vec<_>>();
+        match first {
+            _ if plus => found.push(Argument::Plus),
+            Some(0) if after(0).iter().all(|s| switch(s)) => {
+                found.extend(after(0).into_iter().map(Argument::Switch));
+            }
+            Some(0) => found.push(Argument::Rooted(text)),
+            Some(i) if joins && after(i).iter().all(|s| copys(s)) => {
+                let switches = after(i).into_iter().map(Argument::Switch);
+                text.truncate(i);
+                found.push(Argument::Name(text));
+                found.extend(switches);
+            }
+            _ => found.push(Argument::Name(text)),
+        }
+    }
     found
 }
 
@@ -96,7 +128,7 @@ fn names(line: &str, switches: &[&str]) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     for argument in arguments(line, false) {
         match argument {
-            Argument::Name(name) => names.push(name),
+            Argument::Name(name) | Argument::Rooted(name) => names.push(name),
             Argument::Switch(s) if switches.iter().any(|t| s.eq_ignore_ascii_case(t)) => {}
             Argument::Switch(s) => return Err(format!("Invalid switch - /{}", s)),
             Argument::Plus => {}
@@ -321,6 +353,8 @@ fn parse_copy(line: &str) -> Result<CopyArgs, String> {
             }
             Argument::Name(name) if copy.destination.is_none() => copy.destination = Some(name),
             Argument::Name(_) => return Err("Too many parameters".to_string()),
+            // No path from the root here: `/QUIET` would become a file.
+            Argument::Rooted(switch) => return Err(format!("Invalid switch - {}", switch)),
             Argument::Switch(switch) => {
                 let upper = switch.to_ascii_uppercase();
                 match (upper.as_str(), upper.chars().next()) {
@@ -339,10 +373,8 @@ fn parse_copy(line: &str) -> Result<CopyArgs, String> {
                         }
                     }
                     // COMMAND.COM passes over a letter it doesn't know.
-                    // One it knows with more after it is refused here:
-                    // Windows 98 SE takes "/AX" and refuses "/BC.TXT".
                     ("V" | "Y" | "-Y", _) => {}
-                    (_, None | Some('A' | 'B' | 'V' | 'Y' | '-' | '?')) => {
+                    (_, None | Some('-' | '?')) => {
                         return Err(format!("Invalid switch - /{}", switch));
                     }
                     _ => {}
@@ -581,8 +613,10 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
 /// DEL (ERASE) files: a name, a name with wildcards, or a directory for
 /// all of its files. Unlike COMMAND.COM it asks no question, for a whole
 /// directory or with /P, so it takes /P and ignores it. It takes `cmd.exe`'s
-/// /Q (no question for wildcards) as well, which Windows 98 SE's refuses
-/// as an invalid switch: a player's line that has it does what it says.
+/// /Q (no question for wildcards) and /F (read-only files too, which it
+/// leaves) as well, which Windows 98 SE's refuses as invalid switches: a
+/// player's line that has them deletes the files, as it always has here.
+/// /S promises the files of subfolders, and is refused.
 pub struct DelCommand;
 impl ShellCommand for DelCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
@@ -595,7 +629,14 @@ fn read_only(cpu: &Cpu, path: &str) -> bool {
 }
 
 fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
-    let spec = files_spec(cpu, &one_name(line, &["P", "Q"])?);
+    // `DEL /OLD` can be a switch it doesn't have as well as a folder, whose
+    // files it would delete.
+    for argument in arguments(line, false) {
+        if let Argument::Rooted(word) = argument {
+            return Err(format!("Invalid switch - {}", word));
+        }
+    }
+    let spec = files_spec(cpu, &one_name(line, &["P", "Q", "F"])?);
     let files = find_files(cpu, &spec, false, false).map_err(|e| error_text(e).to_string())?;
     if files.is_empty() {
         return Err("File not found".to_string());
@@ -639,7 +680,8 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         return Err("Required parameter missing".to_string());
     };
     // Windows 98 SE takes a '/' here, in quotes, and moves the file.
-    if to.contains(['\\', ':']) {
+    let slash = words(line, false).get(1).is_some_and(|word| !word.slashes.is_empty());
+    if slash || to.contains(['\\', ':']) {
         return Err(format!("Invalid parameter - {}", to));
     }
     let directories = cpu.bus.disk.in_long_name_call() || !has_wildcards(from);
@@ -739,12 +781,13 @@ impl ShellCommand for MdCommand {
     }
 }
 
-/// RD (RMDIR) directory, which has to be empty.
+/// RD (RMDIR) directory, which has to be empty. It takes `cmd.exe`'s /Q (no
+/// question) and ignores it. /S would promise the whole tree.
 pub struct RdCommand;
 impl ShellCommand for RdCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         run_line(cpu, args, |cpu, line| {
-            let dir = one_name(line, &[])?;
+            let dir = one_name(line, &["Q"])?;
             cpu.bus.disk.remove_directory(&dir).map_err(|_| {
                 "Invalid path, not directory,\r\nor directory not empty".to_string()
             })
@@ -807,6 +850,30 @@ mod tests {
         assert_eq!(parsed.destination.as_deref(), Some(r"D/E\F.TXT"));
         assert!(parse_copy("A B C").is_err());
         assert!(parse_copy("").is_err());
+    }
+
+    #[test]
+    fn a_slash_separates_folders_unless_it_is_a_switch() {
+        let one = |line| one_name(line, &["P", "Q", "F"]);
+        for path in ["C:/GAME/A.TXT", "GAME/A.TXT", "GAME/P", "GAME/Q", "GAME/", "/GAME", "/A/BC"] {
+            assert_eq!(one(path).as_deref(), Ok(path));
+        }
+        for line in ["A.TXT /Q", "/q A.TXT", "/F/Q A.TXT /P"] {
+            assert_eq!(one(line).as_deref(), Ok("A.TXT"), "{line}");
+        }
+        assert_eq!(one("GAME /S"), Err("Invalid switch - /S".to_string()));
+        assert_eq!(one("GAME /Q/S"), Err("Invalid switch - /S".to_string()));
+
+        let copied = |line| parse_copy(line).map(|c| (c.sources.join("+"), c.destination.unwrap()));
+        let pair = |a: &str, b: &str| Ok((a.to_string(), b.to_string()));
+        assert_eq!(copied("A.TXT GAME/Z.TXT"), pair("A.TXT", "GAME/Z.TXT"));
+        assert_eq!(copied("C:/GAME/A.TXT X.TXT/Y"), pair("C:/GAME/A.TXT", "X.TXT"));
+        assert_eq!(copied("A.TXT GAME/Z"), pair("A.TXT", "GAME/Z"));
+        assert_eq!(copied("A.TXT/B+GAME/B.TXT/A/V X.TXT /Q"), pair("A.TXT+GAME/B.TXT", "X.TXT"));
+        for switch in ["/QUIET", "/GAME/Z.TXT", "/AX", "/", "/?"] {
+            let line = format!("A.TXT {switch}");
+            assert_eq!(copied(&line), Err(format!("Invalid switch - {switch}")));
+        }
     }
 
     #[test]

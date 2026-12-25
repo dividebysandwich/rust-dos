@@ -52,6 +52,20 @@ const OTHERWISE: &[&str] = &[
     r#"REN "My Folder/C.TXT" D.TXT"#,
     r#"REN "My Folder/C.TXT" "Empty Folder/C.TXT""#,
     r#"TYPE "My Folder/""#,
+    // Outside quotes a '/' separates folders too, where Windows 98 SE
+    // starts a switch.
+    "TYPE A.TXT/X",
+    r#"MD "New Folder"/X"#,
+    "COPY A.TXT/BC.TXT",
+    "REN A.TXT/X B.TXT",
+    "ECHO x>N.TXT/y",
+    "ECHO x>/N.TXT",
+    "DEL A.TXT/X",
+    r#"RD "Empty Folder"/X"#,
+    "DEL MYFOLD~1/C.TXT",
+    "MD MYFOLD~1/SUB",
+    "ECHO x>MYFOLD~1/N.TXT",
+    "COPY /QQ A.TXT C.TXT",
     // A blank more or less in a message.
     r#"COPY "" C.TXT"#,
     r#"DEL """#,

@@ -1071,6 +1071,88 @@ fn del_takes_q_and_deletes() {
     assert!(left("KEEP.TXT"));
 }
 
+/// Lines with a '/' in a name that isn't in quotes, which rust-dos has
+/// always taken for a folder's. Windows 98 SE starts a switch there. Each
+/// line has the files it may change, and all others stay.
+#[test]
+fn a_slash_in_a_name_separates_folders() {
+    #[rustfmt::skip]
+    const LINES: &[(&str, &[&str], &[&str])] = &[
+        // The line, what goes, and what comes.
+        ("MD C:/GAME/NEW", &[], &["GAME/NEW/"]),
+        ("MD /NEW", &[], &["NEW/"]),
+        ("RD GAME/EMPTY", &["GAME/EMPTY/"], &[]),
+        ("RD /GONE", &["GONE/"], &[]),
+        ("RD GONE /Q", &["GONE/"], &[]),
+        ("RD GONE /S", &[], &[]),
+        ("RD /S/Q GONE", &[], &[]),
+        ("DEL C:/GAME/A.TXT", &["GAME/A.TXT"], &[]),
+        ("DEL GAME/A.TXT", &["GAME/A.TXT"], &[]),
+        ("DEL GAME/P", &["GAME/P"], &[]),
+        ("DEL GAME/*.TXT", &["GAME/A.TXT", "GAME/B.TXT"], &[]),
+        // As a switch, this would empty the folder.
+        ("DEL GAME/Q", &[], &[]),
+        ("DEL A.TXT/P", &[], &[]),
+        ("DEL /GAME", &[], &[]),
+        ("DEL GAME /S", &[], &[]),
+        ("DEL A.TXT B.TXT", &[], &[]),
+        ("DEL /F/Q A.TXT", &["A.TXT"], &[]),
+        ("DEL A.TXT /F", &["A.TXT"], &[]),
+        ("REN GAME/A.TXT Z.TXT", &["GAME/A.TXT"], &["GAME/Z.TXT"]),
+        ("REN A.TXT GAME/Z.TXT", &[], &[]),
+        ("REN A.TXT /Z.TXT", &[], &[]),
+        ("COPY A.TXT GAME/Z.TXT", &[], &["GAME/Z.TXT"]),
+        ("COPY A.TXT GAME/Z", &[], &["GAME/Z"]),
+        ("COPY C:/GAME/A.TXT X.TXT/B", &[], &["X.TXT"]),
+        ("COPY A.TXT/B GAME/Z.TXT /Q", &[], &["GAME/Z.TXT"]),
+        ("COPY A.TXT /GAME/Z.TXT", &[], &[]),
+        ("COPY A.TXT GAME /QUIET", &[], &[]),
+        ("TYPE GAME/A.TXT", &[], &[]),
+    ];
+    const FILES: [&str; 6] = ["A.TXT", "B.TXT", "GAME/A.TXT", "GAME/B.TXT", "GAME/C.DAT", "GAME/P"];
+    let list = |cpu: &mut Cpu, folder: &str| {
+        let entries = cpu.bus.disk.list_directory(&format!("{folder}*.*"), 0x10).unwrap();
+        let entries = entries.into_iter().filter(|e| !e.filename.starts_with('.'));
+        let name = |dir: bool, name: String| format!("{name}{}", if dir { "/" } else { "" });
+        entries.map(|e| name(e.is_dir, e.filename)).collect::<Vec<_>>()
+    };
+    for on_image in [false, true] {
+        for (n, &(line, gone, new)) in LINES.iter().enumerate() {
+            let base = scratch(&format!("slash_{on_image}_{n}"), &["c"]);
+            let mut cpu = Cpu::new(base.join("c"));
+            if on_image {
+                let image = DiskImage::blank_hard_disk("slash.img", 16 << 20, None).unwrap();
+                cpu.bus.mount_disk_image(3, image, MountOptions::default()).unwrap();
+                rust_dos::exec::run_command_line(&mut cpu, "D:");
+            }
+            for folder in ["GAME", r"GAME\EMPTY", "GONE"] {
+                cpu.bus.disk.create_directory(folder).unwrap();
+            }
+            for file in FILES {
+                let path = file.replace('/', "\\");
+                cpu.bus.disk.write_whole_file(&path, file.as_bytes(), None).unwrap();
+            }
+            let printed = run(&mut cpu, &line.replace("C:", if on_image { "D:" } else { "C:" }));
+            let mut files = list(&mut cpu, r"\");
+            files.extend(list(&mut cpu, r"\GAME\").iter().map(|f| format!("GAME/{f}")));
+            files.sort();
+            let mut wanted = [&FILES[..], &["GAME/", "GONE/", "GAME/EMPTY/"], new].concat();
+            wanted.retain(|file| !gone.contains(file));
+            wanted.sort();
+            assert_eq!(files, wanted, "{line} (image: {on_image}): {printed}");
+            for file in FILES.iter().filter(|file| !gone.contains(file)) {
+                let data = cpu.bus.disk.file_data(&file.replace('/', "\\")).unwrap();
+                assert_eq!(data.read().unwrap(), file.as_bytes(), "{line}: {file}");
+            }
+            if line.starts_with("TYPE") {
+                assert_eq!(printed, "GAME/A.TXT");
+            } else if gone.is_empty() && new.is_empty() {
+                assert!(!printed.is_empty(), "{line}");
+            }
+        }
+    }
+}
+
 /// CLS puts the cursor at the top left, and what is printed next starts
 /// there, as MS-DOS's COMMAND.COM has it in a batch file: GOG's launchers
 /// clear the screen in `[autoexec]` and then draw their menus.

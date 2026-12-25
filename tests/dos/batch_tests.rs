@@ -1504,6 +1504,25 @@ fn a_program_waits_for_the_almanac_at_each_start() {
     }
 }
 
+/// A '/' after `>` and `<` separates folders, as rust-dos has always had
+/// it. Windows 98 SE ends the name there.
+#[test]
+fn a_redirection_takes_a_path_with_slashes() {
+    let root = scratch("slash_output", &[("IN.TXT", b"in")]);
+    let game = root.join("GAME");
+    fs::create_dir(&game).unwrap();
+    fs::write(game.join("A.TXT"), "a").unwrap();
+    let mut cpu = Cpu::new(root.clone());
+    for line in ["ECHO x>C:/FOO", "ECHO y>GAME/FOO", "ECHO z>>GAME/A.TXT", "FIND \"a\" <GAME/A.TXT >/B"] {
+        exec::run_command_line(&mut cpu, line);
+    }
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_default();
+    assert_eq!([read("FOO"), read("GAME/FOO"), read("GAME/A.TXT")], ["x\r\n", "y\r\n", "az\r\n"]);
+    assert!(read("B").contains("az"), "{}", screen(&cpu));
+    assert_eq!(read("IN.TXT"), "in");
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// Each command of a FOR makes its own output file
 /// (fixtures/probe-quoted-names, [382], [383]). An IF's is made when the
 /// command runs, unlike Windows 98 SE's ([377] to [380]): a false condition
