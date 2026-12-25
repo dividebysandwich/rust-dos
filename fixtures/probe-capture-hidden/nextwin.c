@@ -91,7 +91,7 @@ typedef struct {
 } CASE;
 enum { ACTIVE_BEFORE = 1, OWNED = 2, DISABLED = 4, MINIMIZED = 8, C_TOO = 16, HIDDEN_B = 32, OWNER = 64,
        A_POPUP = 128, C_BEFORE = 256, SHELL_BEFORE = 512,
-       C_ON_TOP = 1024, C_ANEW = 2048 };
+       C_ON_TOP = 1024, C_ANEW = 2048, C_LOW = 4096, B_LEFT = 8192 };
 
 #define POPUP (WS_POPUP | WS_BORDER)
 static const CASE cases[] = {
@@ -139,6 +139,10 @@ static const CASE cases[] = {
     {"active before and minimized, C above it", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | MINIMIZED | C_TOO},
     {"below another C, the C active before destroyed", WS_OVERLAPPEDWINDOW, 0, 0, C_TOO | C_BEFORE | C_ANEW},
     {"A's owner below another C, the C active before destroyed", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | C_TOO | C_BEFORE | C_ANEW},
+    {"below A, another C above A, the C active before destroyed", WS_OVERLAPPEDWINDOW, 0, 0, C_TOO | C_BEFORE | C_ANEW | C_ON_TOP},
+    {"owner of the popup A, C below it active before", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | A_POPUP | C_TOO | C_BEFORE | C_LOW},
+    /* B was active after A, and the program minimized it. */
+    {"minimized while it was active, C below A", WS_OVERLAPPEDWINDOW, 0, 0, C_TOO | B_LEFT},
 };
 
 #define ONLY_Z (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
@@ -184,6 +188,12 @@ static void next(const CASE *k, int how) {
     }
     if (k->place > 0) SetWindowPos(b, HWND_TOP, 0, 0, 0, 0, ONLY_Z);
     if (k->place < 0) SetWindowPos(b, a, 0, 0, 0, 0, ONLY_Z);
+    if (k->more & C_LOW) SetWindowPos(c, b, 0, 0, 0, 0, ONLY_Z);
+    if (k->more & B_LEFT) {
+        SetForegroundWindow(b);
+        settle();
+        ShowWindow(b, SW_MINIMIZE);
+    }
     if (k->more & DISABLED) EnableWindow(b, FALSE);
     settle();
     wsprintf(line, "%s, %s:", hows[how], k->what);
