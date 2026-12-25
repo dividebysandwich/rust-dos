@@ -441,9 +441,9 @@ fn get_data(cpu: &mut Cpu, t: &mut Task) -> Next {
             .map(|i| cpu.bus.guest_read_32(t.scratch + S_FORMAT + 4 * i))
             .collect();
         let gotten = t.vars.get(GOTTEN..).unwrap_or_default();
-        let mut entries = gotten.chunks_exact(ENTRY);
-        let same = entries.find(|e| e[..MEDIUM] == format[..] && format[1] == 0);
-        if let Some(entry) = same.map(<[u32]>::to_vec) {
+        let (entries, _) = gotten.as_chunks::<ENTRY>();
+        let same = entries.iter().find(|e| e[..MEDIUM] == format[..] && format[1] == 0);
+        if let Some(&entry) = same {
             put_medium(cpu, t, &entry[MEDIUM..]);
             return notify(cpu, t);
         }
