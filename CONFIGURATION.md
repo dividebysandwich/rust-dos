@@ -232,9 +232,9 @@ the emulated C:, all of it can be mounted.
 
 A disc that you put in with [Ctrl+F4](#changing-discs) or drop on the
 window counts as mounted by you, also in a drive that a batch file
-mounted. One that Ctrl+F4 found brings along the files in its folder: if
-its CUE sheet names a track elsewhere, mount it in the settings window,
-under **Drives**.
+mounted. One that Ctrl+F4 found brings along the files in its folder. If
+it needs one elsewhere (its track is a link, or it holds the changes to
+another disk), mount it in the settings window, under **Drives**.
 
 Where a game's changes are kept in its saves, so are those to a folder
 or an image of it that its batch file mounts by its path on your

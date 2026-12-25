@@ -131,7 +131,13 @@ impl Delta {
             Err(Mismatch::Changes(e)) if read_only => Err(e),
             Err(Mismatch::Changes(e)) => {
                 let time = crate::hosttime::now().format("%Y%m%d-%H%M%S");
-                let aside = with_suffix(path, &format!(".stale-{}", time));
+                // Two in one second don't get one name.
+                let mut names = (1..=MOST_PLACES).map(|n| match n {
+                    1 => with_suffix(path, &format!(".stale-{time}")),
+                    _ => with_suffix(path, &format!(".stale-{time}-{n}")),
+                });
+                let aside = names.find(|name| !hostfs::exists(name));
+                let aside = aside.ok_or_else(|| format!("{e} (and it can't be set aside)"))?;
                 hostfs::rename(path, &aside).map_err(|io| format!("{} (and it can't be set aside: {})", e, io))?;
                 NOTES.with(|notes| notes.borrow_mut().push(format!("{}; it is set aside as {}", e, aside.display())));
                 Self::open_as_is(base, path, read_only).map_err(Mismatch::into_message)

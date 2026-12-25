@@ -768,21 +768,21 @@ fn machine_with_floppies(base: &Path, by_guest: bool, given: &[&str]) -> Box<Cpu
         fs::create_dir_all(base.join(folder)).unwrap();
     }
     let mut floppy = vec![0; 368_640];
-    fs::write(base.join("discs/G DISK1.IMG"), &floppy).unwrap();
+    fs::write(base.join("discs/G DISK1.VFD"), &floppy).unwrap();
     floppy.extend(crate::vhd::fixed_footer(368_640));
     let parent = std::path::absolute(base.join("private/base.vhd")).unwrap();
     fs::write(&parent, &floppy).unwrap();
     let id = crate::vhd::image_id(&floppy[368_640..]);
     let parent = parent.display().to_string();
     let second = crate::vhd::make_differencing(368_640, 1 << 20, id, &parent);
-    fs::write(base.join("discs/G DISK2.IMG"), second).unwrap();
+    fs::write(base.join("discs/G DISK2.VFD"), second).unwrap();
     let mut cpu = machine(base, MountOptions::default());
     let guard = cpu.bus.disk.guard.clone();
     for path in given {
         guard.give(&base.join(path), Access::Write);
     }
     let _opening = by_guest.then(|| Opening::of_given(&guard));
-    let first = base.join("discs/G DISK1.IMG");
+    let first = base.join("discs/G DISK1.VFD");
     cpu.bus.mount_drive(numbered_drive(0), &first, MountOptions::default(), false).unwrap();
     assert_eq!(cpu.bus.disk.is_by_guest(numbered_drive(0)), by_guest);
     cpu
@@ -850,8 +850,8 @@ fn a_picked_disc_is_the_players_yes() {
     for by_guest in [false, true] {
         let base = scratch("picked").join(by_guest.to_string());
         let drive = numbered_drive(0);
-        let mut cpu = machine_with_floppies(&base, by_guest, &["discs/G DISK1.IMG"]);
-        let second = base.join("discs/G DISK2.IMG");
+        let mut cpu = machine_with_floppies(&base, by_guest, &["discs/G DISK1.VFD"]);
+        let second = base.join("discs/G DISK2.VFD");
         let private = base.join("private/base.vhd");
         let why = cpu.bus.insert_disc(drive, &second, Picked::Offered).unwrap_err();
         assert!(why.contains("under Drives"), "{why}");
@@ -909,44 +909,43 @@ fn a_floppy_joins_a_batch_files_drive_with_no_more_rights() {
 #[test]
 fn a_state_from_elsewhere_brings_only_given_discs() {
     let base = scratch("joined_state");
-    let first = ["discs/G DISK1.IMG"];
-    let second = base.join("discs/G DISK2.IMG");
-    let private = base.join("private/base.vhd");
-    let drive = numbered_drive(0);
-    let mut cpu = machine_with_floppies(&base, true, &first);
-    cpu.bus.insert_disc(drive, &second, Picked::Named).unwrap();
+    let first = ["discs/G CD1.CUE", "discs/1.BIN"];
+    let second = base.join("discs/G CD2.CUE");
+    let track = base.join("discs/2.BIN");
+    let mut cpu = machine_with_set(&base, true, &first);
+    cpu.bus.insert_disc(3, &second, Picked::Named).unwrap();
     let second_in = as_another_session(|| save(&cpu));
-    cpu.bus.select_image(drive, 0).unwrap();
+    cpu.bus.select_image(3, 0).unwrap();
     let first_in = as_another_session(|| save(&cpu));
     drop(cpu);
 
-    let mut cpu = machine_with_floppies(&base, true, &first);
+    let mut cpu = machine_with_set(&base, true, &first);
     cpu.bus.disk.foreign_state = true;
     let why = load(&mut cpu, &second_in).unwrap_err().to_string();
-    assert!(why.contains("G DISK2.IMG is outside"), "{why}");
-    assert!(!has(&cpu, &second) && !has(&cpu, &private));
-    assert_eq!(cpu.bus.disk.images(drive).unwrap().0.len(), 1);
+    assert!(why.contains("G CD2.CUE is outside"), "{why}");
+    assert!(!has(&cpu, &second) && !has(&cpu, &track));
+    assert_eq!(cpu.bus.disk.images(3).unwrap().0.len(), 1);
     cpu.bus.disk.foreign_state = true;
     load(&mut cpu, &first_in).unwrap();
-    assert_eq!(cpu.bus.disk.images(drive).unwrap().0.len(), 1);
-    assert!(!has(&cpu, &second) && !has(&cpu, &private));
+    assert_eq!(cpu.bus.disk.images(3).unwrap().0.len(), 1);
+    assert!(!has(&cpu, &second) && !has(&cpu, &track));
 
-    // The image is given, and the disk that it is over isn't.
-    cpu.bus.disk.guard.give(&second, Access::Write);
+    // The sheet is given, and its track isn't.
+    cpu.bus.disk.guard.give(&second, Access::Read);
     let why = load(&mut cpu, &second_in).unwrap_err().to_string();
-    assert!(why.contains("base.vhd is outside"), "{why}");
+    assert!(why.contains("2.BIN is outside"), "{why}");
     cpu.bus.disk.foreign_state = true;
-    cpu.bus.disk.guard.give(&second, Access::Write);
-    cpu.bus.disk.guard.give(&private, Access::Read);
+    cpu.bus.disk.guard.give(&second, Access::Read);
+    cpu.bus.disk.guard.give(&track, Access::Read);
     load(&mut cpu, &second_in).unwrap();
-    assert_eq!(cpu.bus.disk.images(drive).unwrap().1, 1);
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
 
-    let mut cpu = machine_with_floppies(&base, true, &first);
+    let mut cpu = machine_with_set(&base, true, &first);
     load(&mut cpu, &second_in).unwrap();
-    assert_eq!(cpu.bus.disk.images(drive).unwrap().1, 1);
-    assert!(cpu.bus.disk.is_by_guest(drive));
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+    assert!(cpu.bus.disk.is_by_guest(3));
     for at in [0, 1] {
-        cpu.bus.select_image(drive, at).unwrap();
+        cpu.bus.select_image(3, at).unwrap();
     }
 }
 
