@@ -8,3 +8,4 @@ or white as written, read off 86Box's picture (tools/guest_probe.py --shot):
 6 GlobalUnlock, ShowCursor(FALSE), ShowCursor(TRUE): white
 7 GlobalUnlock, SetCursor(NULL), SetCursor of the handle: white
 8 GlobalUnlock, SetCursorPos somewhere else: black
+9 GlobalUnlock, SetCursor of the arrow, SetCursor of the handle: white

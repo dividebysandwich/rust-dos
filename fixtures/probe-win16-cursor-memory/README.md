@@ -55,8 +55,13 @@ each `CURSHOW` with `--shot`, for a picture.
 - GlobalWire gives the same pointer too, and counts, as GlobalFix does.
   GlobalUnWire and GlobalUnfix take it back. GlobalUnlock gives 0.
   GlobalHandle gives the handle and the selector for either.
-- GlobalReAlloc gives the same handle, with the picture. FreeResource and
-  GlobalFree of a cursor from CreateCursor give 0, and it is gone.
+- GlobalReAlloc gives the same handle, with the picture.
+- GlobalFree gives 0 and the cursor is gone (GlobalSize gives 0 and it draws
+  nothing), also with the selector, for one from LoadCursor and for one of
+  the system's. LoadCursor then gives the handle of the one that is gone. The
+  built-in Windows loads it anew.
+- FreeResource gives 0. A cursor from CreateCursor is gone, and one from
+  LoadCursor stays.
 - The masks can be written after the unlock.
 - A width or a height written there stays in the header, through an unlock
   and a lock too, and DrawIcon then draws nothing of the picture where the

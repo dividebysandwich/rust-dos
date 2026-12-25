@@ -5,7 +5,8 @@
    SetCursor of the same handle, 4 SetCursor of it while it is locked,
    5 all of it between ShowCursor(FALSE) and ShowCursor(TRUE), 6 GlobalUnlock
    and then both of these, 7 GlobalUnlock, SetCursor(NULL) and SetCursor of
-   the handle, 8 GlobalUnlock and SetCursorPos somewhere else. It writes
+   the handle, 8 GlobalUnlock and SetCursorPos somewhere else, 9 GlobalUnlock,
+   SetCursor of the arrow and SetCursor of the handle. It writes
    C:\PRB\CURSHOW.TXT, and stays for a picture of the screen. The mouse
    doesn't move, but in 8. */
 #include <string.h>
@@ -55,7 +56,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     if (how == 6) ShowCursor(FALSE);
     if (how == 5 || how == 6) ShowCursor(TRUE);
     if (how == 7) SetCursor(NULL);
-    if (how == 7) SetCursor(h);
+    if (how == 9) SetCursor(LoadCursor(NULL, IDC_ARROW));
+    if (how == 7 || how == 9) SetCursor(h);
     if (how == 8) SetCursorPos(400, 300);
     if (how == 3 || how == 4) SetCursor(h);
     wsprintf(line, "how %d, the memory %s\r\ndone\r\n", how, (LPSTR)(p ? "written" : "missing"));

@@ -2073,7 +2073,7 @@ fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = args[0] as u16;
-    if shapes::free(cpu, h) {
+    if shapes::free_resource(cpu, h) {
         return Some(0);
     }
     Some(resource::free(cpu, h) as u32)

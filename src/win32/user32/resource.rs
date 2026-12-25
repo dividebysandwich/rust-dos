@@ -1723,6 +1723,21 @@ pub fn destroy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// A 16-bit program frees the memory of the icon or cursor `handle`, which
+/// destroys a shared one too.
+pub(crate) fn free_memory(cpu: &mut Cpu, handle: u32) {
+    if let Some(ic) = icon(cpu, handle) {
+        free_icon(cpu, handle, &ic);
+    }
+}
+
+/// Makes the icon or cursor `handle` one that LoadIcon or LoadCursor gave.
+#[cfg(test)]
+pub(crate) fn share(cpu: &mut Cpu, handle: u32) {
+    let i = ((handle - ICON_BASE) / STEP) as usize;
+    user(cpu).icons[i].as_mut().unwrap().shared = true;
+}
+
 fn free_icon(cpu: &mut Cpu, handle: u32, ic: &Icon) {
     crate::win16::shapes::destroyed(cpu, handle);
     for b in ic.bitmaps() {

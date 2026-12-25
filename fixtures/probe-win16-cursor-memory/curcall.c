@@ -130,6 +130,14 @@ static void calls(LPCSTR name, HCURSOR h) {
     put(line);
 }
 
+/* What is left of the cursor h, which lost `value` to the call `name`. */
+static void left(LPCSTR name, HGLOBAL value, HCURSOR h) {
+    wsprintf(line, "%s: %s, size %lu, flags %04X, drawn", name,
+             (LPSTR)(!value ? "0" : value == (HGLOBAL)h ? "the handle" : "another"), GlobalSize(h), GlobalFlags(h));
+    drawn(h, 0);
+    put(line);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     HCURSOR h, copy;
     BYTE FAR *p;
@@ -232,10 +240,29 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     put(line);
     DestroyCursor(h);
     h = make();
-    i = (int)GlobalFree(h);
-    wsprintf(line, "GlobalFree: %s, flags %04X", (LPSTR)(i == 0 ? "0" : i == (int)h ? "the handle" : "another"),
-             GlobalFlags(h));
-    put(line);
+    left("nothing", 0, h);
+    left("GlobalFree", GlobalFree(h), h);
+    h = make();
+    i = SELECTOROF(GlobalLock(h));
+    GlobalUnlock(h);
+    left("GlobalFree of the selector", GlobalFree((HGLOBAL)i), h);
+    h = make();
+    left("DestroyCursor", (HGLOBAL)!DestroyCursor(h), h);
+    h = LoadCursor(inst, "TEST");
+    left("FreeResource of a loaded one", (HGLOBAL)FreeResource(h), h);
+    h = LoadCursor(inst, "TEST");
+    left("  loaded again", 0, h);
+    left("GlobalFree of a loaded one", GlobalFree(h), h);
+    h = LoadCursor(inst, "TEST");
+    left("  loaded again", 0, h);
+    h = LoadCursor(NULL, IDC_CROSS);
+    left("the system's cross", 0, h);
+    left("  FreeResource", (HGLOBAL)FreeResource(h), h);
+    h = LoadCursor(NULL, IDC_CROSS);
+    left("  loaded again", 0, h);
+    left("  GlobalFree", GlobalFree(h), h);
+    h = LoadCursor(NULL, IDC_CROSS);
+    left("  loaded again", 0, h);
     put("done");
     return 0;
 }

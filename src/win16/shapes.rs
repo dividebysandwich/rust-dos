@@ -152,7 +152,7 @@ pub fn block(cpu: &mut Cpu, h: u16) -> u16 {
 /// The handle of the icon or cursor whose block `block` is, or `block`.
 pub fn handle(cpu: &Cpu, block: u16) -> u16 {
     let shapes = &cpu.bus.win32.win16.shapes;
-    let shape = shapes.iter().find(|s| s.block == block);
+    let shape = shapes.iter().find(|s| s.block == block && s.icon != 0);
     shape.map_or(block, |s| s.icon)
 }
 
@@ -170,14 +170,33 @@ pub fn moved(cpu: &mut Cpu, old: u16, new: u16) -> u16 {
     }
 }
 
-/// GlobalFree and FreeResource destroy the icon or cursor `h`, as
-/// DestroyCursor does (`curcall.c`). Whether it is one.
+/// The icon or cursor that `h` is the handle, the block or the selector of.
+fn owner(cpu: &mut Cpu, h: u16) -> Option<u32> {
+    let h = match global::handle_of(cpu, h) {
+        0 => h,
+        block => handle(cpu, block),
+    };
+    icon(cpu, h).map(|_| handles::icon32(h))
+}
+
+/// GlobalFree destroys the icon or cursor `h`, one that LoadCursor gave
+/// and the system's too (`curcall.c`). Whether it is one.
 pub fn free(cpu: &mut Cpu, h: u16) -> bool {
-    if icon(cpu, h).is_none() {
-        return false;
+    let owner = owner(cpu, h);
+    if let Some(handle) = owner {
+        resource::free_memory(cpu, handle);
     }
-    resource::destroy_icon(cpu, &[handles::icon32(h)]);
-    true
+    owner.is_some()
+}
+
+/// FreeResource destroys the icon or cursor `h` as DestroyCursor does,
+/// which keeps one that LoadCursor gave (`curcall.c`). Whether it is one.
+pub fn free_resource(cpu: &mut Cpu, h: u16) -> bool {
+    let owner = owner(cpu, h);
+    if let Some(handle) = owner {
+        resource::destroy_icon(cpu, &[handle]);
+    }
+    owner.is_some()
 }
 
 /// The block of the icon `h` goes.
@@ -234,7 +253,8 @@ pub fn changed(cpu: &mut Cpu, h: u16) {
         return;
     };
     let len = shape.bytes.len();
-    if (a.size as usize) < len {
+    // Discarded, or made smaller.
+    if a.base == 0 || (a.size as usize) < len {
         return;
     }
     let Some(bytes) = super::peek(cpu, a.base, len) else {
@@ -360,7 +380,18 @@ mod tests {
             assert!(free(cpu, handles::icon16(other)));
             assert!(resource::icon(cpu, other).is_none());
         }
-        assert!(!free(cpu, new));
+        // FreeResource leaves one that LoadCursor gave, GlobalFree doesn't,
+        // which takes the selector too.
+        let other = resource::create_cursor(cpu, &args).unwrap();
+        resource::share(cpu, other);
+        let sel = global::handle_to_sel(block(cpu, handles::icon16(other)));
+        assert!(free_resource(cpu, handles::icon16(other)));
+        assert!(resource::icon(cpu, other).is_some());
+        assert!(free(cpu, sel));
+        assert!(resource::icon(cpu, other).is_none());
+        // Its block, which goes later, is no icon's now.
+        let left = global::handle_of(cpu, sel);
+        assert_eq!(handle(cpu, left), left);
 
         // Destroyed: a new cursor that gets the handle has a block of its
         // own, and nothing of the old one's.
