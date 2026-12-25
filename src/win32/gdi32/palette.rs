@@ -1352,8 +1352,7 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
 /// it copied, or with no `entries` the 20 static colors' count.
 ///
 /// A desktop without a palette has the halftone palette's colors here,
-/// with PC_NOCOLLAPSE on those that aren't static, which Get Medieval's
-/// level editor draws its levels with
+/// with PC_NOCOLLAPSE on those that aren't static
 /// (fixtures/probe-system-palette-entries).
 pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const PC_NOCOLLAPSE: u8 = 4;
@@ -2181,9 +2180,8 @@ mod tests {
     /// The 256 entries on a desktop of 16 bits are the halftone
     /// palette's, the 236 that aren't static with PC_NOCOLLAPSE, as
     /// Windows 98 SE gives them (fixtures/probe-system-palette-entries).
-    /// Get Medieval's level editor draws with them; with 236 of them
-    /// black its levels had 20 colors. With no buffer the count is 20,
-    /// at 8 bits too, and with no DC everything is 0.
+    /// With no buffer the count is 20, at 8 bits too, and with no DC
+    /// everything is 0.
     #[test]
     fn a_desktop_without_a_palette_has_256_system_colors() {
         use crate::config::DesktopDepth;

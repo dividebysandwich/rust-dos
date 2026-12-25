@@ -1,10 +1,10 @@
 # GetSystemPaletteEntries on desktops with and without a palette
 
-Get Medieval's level editor takes the 256 colors it draws with from
-GetSystemPaletteEntries, on a desktop of 16 bits a pixel too. `syspal.c`
-calls it and its relatives on desktops of 16, 24, 32 and 8 bits, for the
-screen, a memory DC, a window and no DC, and logs the results, the last
-error and the entries. Build it with OpenWatcom:
+A program can ask GetSystemPaletteEntries for the 256 colors of the screen
+on a desktop of 16 bits a pixel too (#5303). `syspal.c` calls it and its
+relatives on desktops of 16, 24, 32 and 8 bits, for the screen, a memory
+DC, a window and no DC, and logs the results, the last error and the
+entries. Build it with OpenWatcom:
 
     wcl386 -bt=nt -l=nt_win -fe=syspal.exe syspal.c gdi32.lib user32.lib
 
