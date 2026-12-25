@@ -99,6 +99,7 @@ impl Bus {
         for (unit, lba, sectors) in activity {
             let Some(drive) = self.fdc_drive(unit) else { continue };
             self.drives_active |= 1 << drive;
+            self.disc_used(drive);
             let bytes = sectors.saturating_mul(crate::diskimage::SECTOR_SIZE as u32);
             self.activity.io_bytes += bytes as u64;
             let per_track = self.disk.bios_image(drive).map_or(1, |disk| disk.geometry().sectors.max(1) as u64);

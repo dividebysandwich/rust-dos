@@ -2812,7 +2812,9 @@ fn a_program_finds_its_command_line_version_and_modules() {
         }),
     );
     assert_eq!(code, 7);
-    assert!(text.ends_with("T.EXE"), "{}", text);
+    // The blank after the name of a program that DOS starts, which has no
+    // arguments here.
+    assert!(text.ends_with("T.EXE "), "{}", text);
 }
 
 /// Static TLS: the program's variable, as its template has it, through

@@ -267,6 +267,12 @@ pub fn share_of(path: &Path) -> Option<(String, String)> {
     Some((lower(server), lower(share)))
 }
 
+/// Whether `path` leads to a share of another computer that `from` isn't
+/// on. A device's path can lead to any.
+pub fn is_other_share(path: &Path, from: &Path) -> bool {
+    is_share(path) && share_of(path).is_none_or(|share| share_of(from) != Some(share))
+}
+
 thread_local! {
     /// The shares that paths may lead to, while `keep_off_shares` holds.
     static SHARES: RefCell<Option<Vec<(String, String)>>> = const { RefCell::new(None) };
