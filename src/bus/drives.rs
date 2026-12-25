@@ -8,8 +8,9 @@ use crate::disk::{Discs, Picked};
 /// What `Bus::next_disc` did or needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NextDisc {
-    /// Drives have other disks now, or couldn't take them: a line for each.
-    Changed(Vec<String>),
+    /// Drives have other disks now, or couldn't take them: a line for each,
+    /// with its drive. `Bus::disks_in` has those that got another.
+    Changed(Vec<(u8, String)>),
     /// The player has to pick the disc for this drive.
     Choose(u8),
     /// No drive has a disc that could be changed.
@@ -477,8 +478,13 @@ impl Bus {
     pub fn next_disc(&mut self, within: Option<&std::path::Path>) -> NextDisc {
         let lists = self.list_drives();
         if !lists.is_empty() {
-            let changed = lists.into_iter().flat_map(|d| self.swap_images_in(Some(d)));
-            return NextDisc::Changed(changed.collect());
+            let mut lines = Vec::new();
+            for drive in lists {
+                self.disks_in &= !(1 << drive);
+                let told = self.swap_images_in(Some(drive));
+                lines.extend(told.into_iter().map(|line| (drive, line)));
+            }
+            return NextDisc::Changed(lines);
         }
         let drives = self.disc_drives();
         let last = self.last_disc_drive.filter(|d| drives.contains(d));
@@ -487,18 +493,25 @@ impl Bus {
         let Some(drive) = last.or_else(first) else {
             return NextDisc::Nothing;
         };
-        let set = self.disc_set(drive);
-        if !set.is_empty() {
-            self.join_discs(drive, &set);
-        } else if let Some((images, _)) = self.disk.images(drive) {
+        let images = |bus: &Self| bus.disk.images(drive).unwrap_or_default().0.to_vec();
+        let mut discs = self.disc_set(drive);
+        if discs.is_empty() {
             // Without those that joined and are gone since.
-            let images = images.to_vec();
-            let _ = self.disk.set_images(drive, &images);
+            let _ = self.disk.set_images(drive, &images(self));
+            if self.disc_is_chosen(drive, within) {
+                return NextDisc::Choose(drive);
+            }
         }
-        if self.disc_is_chosen(drive, within) {
-            return NextDisc::Choose(drive);
-        }
-        NextDisc::Changed(self.swap_images_in(Some(drive)))
+        // The set in its order, and then the others that were in.
+        let rest: Vec<_> = images(self)
+            .into_iter()
+            .filter(|i| !discs.contains(i))
+            .collect();
+        discs.extend(rest);
+        self.disks_in &= !(1 << drive);
+        let changed = self.disk.swap_among(drive, &discs);
+        let told = self.selected(drive, changed).unwrap_or_else(Some);
+        NextDisc::Changed(told.into_iter().map(|line| (drive, line)).collect())
     }
 
     /// Whether `next_disc` has the player pick the disc for `drive`: it has
@@ -518,19 +531,6 @@ impl Bus {
     fn disc_in(&self, drive: u8) -> Option<(std::path::PathBuf, DriveKind)> {
         let (images, at) = self.disk.images(drive)?;
         Some((images[at].clone(), self.disk.drive_kind(drive)?))
-    }
-
-    /// Add the images of `set`, in its order, to those `drive` changes
-    /// between.
-    fn join_discs(&mut self, drive: u8, set: &[std::path::PathBuf]) {
-        let Some((images, _)) = self.disk.images(drive) else {
-            return;
-        };
-        let mut list = set.to_vec();
-        list.extend(images.iter().filter(|image| !set.contains(image)).cloned());
-        if let Err(e) = self.disk.set_images(drive, &list) {
-            self.log_string(&format!("[DISK] {}", e));
-        }
     }
 
     /// Put the image at `path`, which the player picked, in `drive` in

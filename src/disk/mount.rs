@@ -22,6 +22,8 @@ pub struct Discs {
     pub images: Vec<PathBuf>,
     /// Which one is in.
     pub at: usize,
+    /// The kind of the drive that had them.
+    kind: DriveKind,
     /// The files that were opened with them (beside.rs).
     beside: Vec<PathBuf>,
 }
@@ -88,11 +90,18 @@ impl DiskController {
         match self.drives[drive as usize].as_ref() {
             Some(d @ Drive { mount: Some(spec), read_only, images, beside, .. }) => {
                 let mut opts = spec.opts.clone();
-                opts.read_only |= *read_only && !images.is_empty();
+                // A CD is only read, and so is an archive without a folder
+                // for its changes.
+                opts.read_only |= d.kind == DriveKind::CdRom;
+                opts.read_only |= *read_only && !images.is_empty() && d.overlay.is_some();
                 // The mount doesn't name those that joined its own.
                 let joined = images.iter().filter(|image| !d.own_images().contains(image));
                 opts.more_images.extend(joined.cloned());
                 self.guard.mounted(drive, &spec.path, &opts, beside);
+                // Another image that can't be written protects no other.
+                if let Some(image) = images.get(d.image).filter(|_| *read_only) {
+                    self.guard.write_protected(drive, image);
+                }
             }
             _ => self.guard.unmounted(drive),
         }
@@ -190,7 +199,9 @@ impl DiskController {
                 }
                 images.push(canonical);
             }
-            let others = self.others(drive, &images);
+            // The files open on what is in the drive now are closed.
+            let stays = |sft, open: &OpenFile| !Self::goes_with_drive(sft, open, drive);
+            let others = self.others(drive, &images, stays);
             let (kind, storage, volume_label, writable) =
                 Self::open_image(drive, &images[0], &opts, &others, self.cd_pregap)?;
             self.close_drive_files(drive);
@@ -508,13 +519,27 @@ impl DiskController {
         Some(crate::diskdelta::place(path, &Self::plain_delta(path, opts)?, others))
     }
 
-    /// What else is in the drives as `drive` has `images`.
-    pub(super) fn others(&self, drive: u8, images: &[PathBuf]) -> Others {
+    /// What else is in the drives as `drive` has `images`, and written by
+    /// the open files that stay so: one on a disk that is out of its drive
+    /// goes on writing to it.
+    pub(super) fn others(
+        &self,
+        drive: u8,
+        images: &[PathBuf],
+        stays: impl Fn(u16, &OpenFile) -> bool,
+    ) -> Others {
         let rest = || (0..DRIVE_SLOTS).filter(|&d| d != drive).filter_map(|d| self.drive(d));
-        let written = |d: &Drive| d.disk()?.delta_path().map(Path::to_path_buf);
+        let open = self.open_files.iter().filter(|&(&sft, open)| stays(sft, open));
+        let open = open.filter_map(|(_, open)| match &open.data {
+            OpenData::Fat { volume, .. } => Some(volume.disk()),
+            _ => None,
+        });
+        let written = |disk: &Rc<DiskImage>| {
+            Some((disk.path().to_path_buf(), disk.delta_path()?.to_path_buf()))
+        };
         Others {
             images: rest().flat_map(|d| &d.images).chain(images).cloned().collect(),
-            written: rest().filter_map(written).collect(),
+            written: rest().filter_map(Drive::disk).chain(open).filter_map(written).collect(),
         }
     }
 
@@ -769,6 +794,37 @@ impl DiskController {
         self.select_image(drive, (d.image + 1) % d.images.len())
     }
 
+    /// `swap_image` with `images`, the one in among them, for the drive to
+    /// change between from here on.
+    pub fn swap_among(&mut self, drive: u8, images: &[PathBuf]) -> Result<Option<String>, String> {
+        self.or_as_before(drive, |disk| {
+            disk.set_images(drive, images)?;
+            disk.swap_image(drive)
+        })
+    }
+
+    /// Do `change`, which puts another image in `drive`. If it fails, the
+    /// drive has the images it had and the machine what it was given: one
+    /// that didn't go in isn't the machine's.
+    fn or_as_before<T>(
+        &mut self,
+        drive: u8,
+        change: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let before = self
+            .images(drive)
+            .map(|(images, _)| images.to_vec())
+            .unwrap_or_default();
+        let rights = self.guard.rights();
+        let changed = change(self);
+        if changed.is_err() {
+            let _ = self.set_images(drive, &before);
+            self.guard.put_back(rights);
+            self.host_dirs.forget();
+        }
+        changed
+    }
+
     /// The images of a drive mounted from images, and which one is in.
     pub fn images(&self, drive: u8) -> Option<(&[PathBuf], usize)> {
         self.drive(drive).filter(|d| !d.images.is_empty()).map(|d| (d.images.as_slice(), d.image))
@@ -815,19 +871,10 @@ impl DiskController {
         path: &Path,
         picked: Picked,
     ) -> Result<Option<String>, String> {
-        let Some(d) = self.drive(drive).filter(|d| !d.images.is_empty()) else {
+        if self.images(drive).is_none() {
             return Err("The drive isn't mounted from a disk image".to_string());
-        };
-        let before = d.images.clone();
-        let rights = self.guard.rights();
-        let inserted = self.insert_picked(drive, path, picked);
-        if inserted.is_err() {
-            let _ = self.set_images(drive, &before);
-            // An image that didn't go in isn't the machine's.
-            self.guard.put_back(rights);
-            self.host_dirs.forget();
         }
-        inserted
+        self.or_as_before(drive, |disk| disk.insert_picked(drive, path, picked))
     }
 
     fn insert_picked(
@@ -868,6 +915,33 @@ impl DiskController {
         self.select_opened(drive, at, opening).map_err(advised)
     }
 
+    /// The disk of the image at `path`, if files that were opened on it
+    /// before it left its drive are still open. They go on writing to it,
+    /// and a second one over the same image would give out the same free
+    /// clusters, and the same blocks of a delta file, for others.
+    fn disk_in_use(
+        &self,
+        drive: u8,
+        path: &Path,
+    ) -> Option<(DriveKind, Storage, String, bool)> {
+        let volume = self.open_files.values().find_map(|open| match &open.data {
+            OpenData::Fat { volume, .. } => Some(volume).filter(|v| v.disk().path() == path),
+            _ => None,
+        })?;
+        let disk = volume.disk();
+        let kind = if disk.is_floppy() {
+            DriveKind::Floppy
+        } else {
+            DriveKind::HardDisk
+        };
+        // A drive by number has the disk's sectors alone (`raw_storage`).
+        let (storage, label) = match drive_number(drive) {
+            Some(_) => (Storage::Raw(disk.clone()), String::new()),
+            None => (Storage::Fat(volume.clone()), volume.label().unwrap_or_default()),
+        };
+        Some((kind, storage, label, disk.writable()))
+    }
+
     /// `select_image`, with the image opened as `opening` says.
     fn select_opened(
         &mut self,
@@ -884,10 +958,13 @@ impl DiskController {
         }
         let path = d.images[index].clone();
         let opts = d.options_of(index);
-        let others = self.others(drive, &d.images);
+        let others = self.others(drive, &d.images, |_, _| true);
+        let opened = match self.disk_in_use(drive, &path) {
+            Some(disk) => Ok(disk),
+            None => Self::open_image(drive, &path, &opts, &others, self.cd_pregap),
+        };
         let (kind, storage, volume_label, writable) =
-            Self::open_image(drive, &path, &opts, &others, self.cd_pregap)
-                .map_err(|e| opening.refused().unwrap_or(e))?;
+            opened.map_err(|e| opening.refused().unwrap_or(e))?;
         let beside = opening.opened();
         let d = self.drives[drive as usize].as_mut().unwrap();
         if kind != d.kind {
@@ -968,7 +1045,12 @@ impl DiskController {
     pub fn discs(&self, drive: u8) -> Option<Discs> {
         let d = self.drive(drive).filter(|d| !d.images.is_empty())?;
         let images = d.images.iter().map(|i| d.shown(i.clone())).collect();
-        Some(Discs { images, at: d.image, beside: d.beside.clone() })
+        Some(Discs {
+            images,
+            at: d.image,
+            kind: d.kind,
+            beside: d.beside.clone(),
+        })
     }
 
     /// `discs`, if others joined those it was mounted from (`set_images`).
@@ -978,8 +1060,12 @@ impl DiskController {
 
     /// Have `drive` change between its images and `discs`, which it or
     /// another mount of it had: with the files that were opened with those,
-    /// which they need again.
+    /// which they need again. A drive that is of another kind now can't
+    /// take them.
     pub fn keep_discs(&mut self, drive: u8, discs: &Discs) -> Result<(), String> {
+        if self.drive_kind(drive) != Some(discs.kind) {
+            return Ok(());
+        }
         let (now, at) = self.images(drive).unwrap_or_default();
         let now = now.get(at).cloned();
         let mut list: Vec<_> = discs.images.iter().map(|i| self.unshown(drive, i)).collect();

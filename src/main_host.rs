@@ -500,23 +500,15 @@ impl MainHost<'_, '_> {
                 return (vec![self.cpu.bus.no_disc_text()], None);
             }
         };
-        for line in &lines {
+        for (_, line) in &lines {
             eprintln!("[DISK] {}", line);
             self.cpu.bus.log_string(&format!("[DISK] {}", line));
         }
-        let changed = self.cpu.bus.disks_in;
-        let mut messages: Vec<String> = self
-            .cpu
-            .bus
-            .disc_drives()
-            .into_iter()
-            .filter(|d| changed & 1 << d != 0)
-            .map(|d| self.disc_changed(d))
-            .collect();
-        // What couldn't be changed, or a booted system's disc of a folder.
-        if messages.is_empty() {
-            messages = lines;
-        }
+        let key = self.swap_key();
+        let (bus, key) = (&mut self.cpu.bus, key.as_deref());
+        let messages = self
+            .disc_notices
+            .key_changed(bus, lines, key, within.as_deref());
         (messages, None)
     }
 

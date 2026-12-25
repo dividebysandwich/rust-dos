@@ -699,6 +699,24 @@ impl DiskController {
         here.map(|o| o.layer.root().join(&inner)).ok_or_else(|| display_host_path(&shown))
     }
 
+    /// The image `joiner` of the state, which joined those of `drive`, as
+    /// this machine has it. None for one that isn't there. The host isn't
+    /// asked about the one in the drive, which stays once its file is gone
+    /// too (a load that fails goes back to it), nor about one that a state
+    /// from elsewhere names outside of what the machine was given: it can
+    /// be on another computer, and `put_discs` refuses it.
+    fn joiner_here(&self, drive: u8, joiner: &Path) -> Option<PathBuf> {
+        let now = self.drive(drive).and_then(|d| d.images.get(d.image));
+        let shown = display_host_path(joiner);
+        if let Some(now) = now.filter(|now| display_host_path(now) == shown) {
+            return Some(now.clone());
+        }
+        if self.foreign_state && self.guard.access(joiner).is_none() {
+            return Some(joiner.to_path_buf());
+        }
+        crate::hostfs::canonicalize(joiner).ok()
+    }
+
     /// Mount `drive` as the state has it, where it differs, with the disk
     /// of its list in it that the state has. A folder drive that `folders`
     /// names is mounted from the host folder it gives, and one that
@@ -902,7 +920,7 @@ impl DiskController {
         let here = found(true).or_else(|| found(false));
         let here = here.and_then(|at| Some(self.drive(drive)?.images[at].clone()));
         let goes_in = match (here, &joiner) {
-            (None, Some(joiner)) => Some(crate::hostfs::canonicalize(joiner).map_err(|_| {
+            (None, Some(joiner)) => Some(self.joiner_here(drive, joiner).ok_or_else(|| {
                 StateError::Media(format!(
                     "drive {} can't have {} back: it isn't there (moved or deleted since the \
                      state was saved?)",
@@ -979,7 +997,7 @@ impl DiskController {
         });
         let delta = match at == d.image {
             true => d.disk().and_then(|disk| disk.delta_path().map(Path::to_path_buf)),
-            false => Self::delta_for(image, &opts, &self.others(drive, &d.images)).or_else(|| {
+            false => self.delta_out_of_drive(drive, image, &opts).or_else(|| {
                 let beside =
                     d.kind == DriveKind::HardDisk && !opts.in_place && below.is_none();
                 beside.then(|| crate::diskdelta::beside(image))
@@ -988,6 +1006,14 @@ impl DiskController {
         let (shown, copy) = below.unwrap_or_else(|| (image.clone(), None));
         let written = delta.or(copy).unwrap_or_else(|| shown.clone());
         Some((shown, written))
+    }
+
+    /// The delta file that `image` of `drive`, which isn't in, would get.
+    fn delta_out_of_drive(&self, drive: u8, image: &Path, opts: &MountOptions) -> Option<PathBuf> {
+        let others = self.others(drive, &self.drive(drive)?.images, |_, _| true);
+        // It can be looked into, as the drive changes to it.
+        let _opening = self.opening_beside(drive, image);
+        Self::delta_for(image, opts, &others)
     }
 
     /// Whether what the state has beside it of the disk in `drive` may go

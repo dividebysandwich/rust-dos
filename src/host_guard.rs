@@ -285,6 +285,19 @@ impl HostGuard {
         self.0.borrow_mut().mounted.insert(drive, roots);
     }
 
+    /// The image at `path`, one of those that `drive` has mounted, can only
+    /// be read, whatever the mount says.
+    pub fn write_protected(&self, drive: u8, path: &Path) {
+        let Some(image) = Self::root(path, Access::Read, false) else {
+            return;
+        };
+        let mut given = self.0.borrow_mut();
+        let roots = given.mounted.get_mut(&drive).into_iter().flatten();
+        for root in roots.filter(|root| !root.overlay && root.path == image.path) {
+            root.access = Access::Read;
+        }
+    }
+
     /// `drive` has nothing mounted now.
     pub fn unmounted(&self, drive: u8) {
         let mut given = self.0.borrow_mut();

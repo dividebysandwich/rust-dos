@@ -9,8 +9,10 @@
 //! volume labels carry the same numbers. In doubt images aren't a set:
 //! the chooser (`config_ui::insert_disc`) has them all.
 
+use crate::beside::Opening;
 use crate::bus::Bus;
 use crate::disk::DriveKind;
+use crate::host_guard::HostGuard;
 use crate::hostfs;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +146,9 @@ fn in_folder(
     };
     found.retain(of_folder);
     if kind == DriveKind::Floppy {
-        // By what they hold: `.img` is every kind's.
+        // By what they hold: `.img` is every kind's. One is opened with
+        // what lies in the folder alone, as nobody has picked it.
+        let _opening = Opening::of_given(&HostGuard::default().with_folder(folder));
         let floppy = |path: &PathBuf| {
             let found = crate::diskimage::detect(path, DriveKind::HardDisk);
             matches!(found, Ok(crate::diskimage::ImageKind::Floppy))
@@ -388,6 +392,29 @@ impl Notices {
         }
     }
 
+    /// The messages for what Ctrl+F4 changed (`Bus::next_disc`): that of
+    /// `changed` for each drive that got another disc, and its own line for
+    /// one that couldn't, or for a booted system's disc of a folder.
+    pub fn key_changed(
+        &mut self,
+        bus: &mut Bus,
+        lines: Vec<(u8, String)>,
+        key: Option<&str>,
+        within: Option<&Path>,
+    ) -> Vec<String> {
+        let went_in = bus.disks_in;
+        let drives = bus.disc_drives();
+        lines
+            .into_iter()
+            .map(
+                |(drive, line)| match went_in & (1 << drive) != 0 && drives.contains(&drive) {
+                    true => self.changed(bus, drive, key, within),
+                    false => line,
+                },
+            )
+            .collect()
+    }
+
     /// The messages for the drives that got a disc otherwise since the last
     /// call, such as at a game's start: one for each disc that has others
     /// to change to, or others of the same game to pick from, and none for
@@ -533,7 +560,7 @@ mod tests {
         put("each/tactics/Game (Tactics CD).bin");
         put("each/other/Another Game.cue");
         let within = |root: &Path| choices(&play, DriveKind::CdRom, Some(root));
-        assert_eq!(choices(&play, DriveKind::CdRom, None), [tactics.clone()]);
+        assert_eq!(choices(&play, DriveKind::CdRom, None), std::slice::from_ref(&tactics));
         assert_eq!(within(&base.join("each")), [tactics]);
         assert!(within(&base.join("each/play")).is_empty(), "a package's folder isn't left");
     }
@@ -729,6 +756,35 @@ mod tests {
         assert_eq!(bus.disc_text(first).0, "Disk 0: disk 2 of 2");
     }
 
+    /// The images beside a floppy are opened to see what they are, a CD's
+    /// with its subchannel file: it isn't offered for the floppy's drive.
+    #[test]
+    fn a_cds_files_beside_a_floppy_are_no_floppies() {
+        let base = crate::test_dir::path("disc_sets").join("mixed");
+        std::fs::create_dir_all(&base).unwrap();
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        std::fs::write(base.join("Game.sub"), vec![0u8; disc.len() / 2048 * 96]).unwrap();
+        std::fs::write(base.join("Game.img"), disc).unwrap();
+        for name in ["Boot.img", "Save.img"] {
+            std::fs::write(base.join(name), vec![0u8; 368_640]).unwrap();
+        }
+        let mut bus = Bus::new(base.clone());
+        let first = crate::disk::numbered_drive(0);
+        let opts = crate::disk::MountOptions {
+            kind: DriveKind::Floppy,
+            ..Default::default()
+        };
+        bus.mount_drive(first, &base.join("Boot.img"), opts, true)
+            .unwrap();
+        assert_eq!(bus.next_disc(None), NextDisc::Choose(first));
+        let names: Vec<String> = bus
+            .disc_choices(first, None)
+            .iter()
+            .map(|p| stem(p))
+            .collect();
+        assert_eq!(names, ["Save"]);
+    }
+
     /// While a drive has a list, Ctrl+F4 changes no other, and no message
     /// says that it does.
     #[test]
@@ -746,6 +802,60 @@ mod tests {
         assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
         assert_eq!(bus.disk.images(3).unwrap().1, 0);
         assert_eq!(bus.disk.images(4).unwrap().1, 1);
+    }
+
+    /// Two drives have lists, and the next disc of one is gone: the player
+    /// hears of that too, beside the disc that went in the other.
+    #[test]
+    fn a_disc_that_cannot_go_in_is_told_beside_one_that_did() {
+        let names = ["A.iso", "B.iso", "C.iso", "D.iso"];
+        let (mut bus, discs) = with_discs("one_fails", &names);
+        for (drive, at) in [(3, 0), (4, 2)] {
+            let opts = crate::disk::MountOptions {
+                kind: DriveKind::CdRom,
+                more_images: vec![discs[at + 1].clone()],
+                ..Default::default()
+            };
+            bus.mount_drive(drive, &discs[at], opts, true).unwrap();
+        }
+        std::fs::remove_file(&discs[1]).unwrap();
+        let NextDisc::Changed(lines) = bus.next_disc(None) else {
+            panic!("both have lists");
+        };
+        let told = Notices::default().key_changed(&mut bus, lines, None, None);
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!(told[0].contains("B.iso"), "{told:?}");
+        assert_eq!(told[1], "E: D, disc 2 of 2");
+    }
+
+    /// The settings window's Drives page can put a CD in the place of a
+    /// floppy or hard disk image: that is no disc for the drive any more,
+    /// and Ctrl+F4 goes round the CDs without it.
+    #[test]
+    fn a_drive_of_another_kind_keeps_no_discs() {
+        let names = ["Game (Disc 1).iso", "Game (Disc 2).iso"];
+        let (mut bus, discs) = with_discs("other_kind", &names);
+        let spec = crate::makeimg::ImageSpec {
+            preset: crate::makeimg::preset("fd_360kb"),
+            ..Default::default()
+        };
+        let floppy = discs[0].with_file_name("data.img");
+        let plan = crate::makeimg::plan(&spec).unwrap();
+        crate::makeimg::write(&floppy, &plan, false).unwrap();
+        let opts = |kind| crate::disk::MountOptions {
+            kind,
+            ..Default::default()
+        };
+        bus.mount_drive(3, &floppy, opts(DriveKind::Floppy), true)
+            .unwrap();
+        let before = bus.disk.discs(3).unwrap();
+        bus.mount_drive(3, &discs[0], opts(DriveKind::CdRom), true)
+            .unwrap();
+        bus.keep_discs(3, &before);
+        for wanted in [2, 1, 2] {
+            assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
+            assert_eq!(bus.disc_text(3).0, format!("D: disc {wanted} of 2"));
+        }
     }
 
     /// Without a disc image that could be changed, Ctrl+F4 says so.

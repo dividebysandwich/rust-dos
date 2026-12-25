@@ -812,9 +812,33 @@ fn a_disc_that_joins_brings_only_its_own_folder() {
     let NextDisc::Changed(told) = cpu.bus.next_disc(None) else {
         panic!("a set");
     };
-    assert!(told[0].contains("base.vhd") && told[0].contains("under Drives"), "{told:?}");
-    assert_eq!(cpu.bus.disk.images(drive).unwrap().1, 0);
-    assert!(!has(&cpu, &private));
+    let line = &told[0].1;
+    assert!(
+        line.contains("base.vhd") && line.contains("under Drives"),
+        "{told:?}"
+    );
+    // The machine and the drive are as they were.
+    assert_eq!(cpu.bus.disk.images(drive).unwrap().0.len(), 1);
+    assert!(!has(&cpu, &private) && !has(&cpu, &base.join("discs/G DISK2.VFD")));
+}
+
+/// Another disc of a set can have a track that is a link out of its folder:
+/// it stays out.
+#[test]
+fn a_disc_that_joins_follows_no_link_out_of_its_folder() {
+    let base = scratch("joins_link");
+    let mut cpu = machine_with_set(&base, false, &[]);
+    fs::create_dir_all(base.join("private")).unwrap();
+    fs::rename(base.join("discs/2.BIN"), base.join("private/2.BIN")).unwrap();
+    if !link_file(&base.join("private/2.BIN"), &base.join("discs/2.BIN")) {
+        return;
+    }
+    let NextDisc::Changed(told) = cpu.bus.next_disc(None) else {
+        panic!("a set");
+    };
+    assert!(told[0].1.contains("under Drives"), "{told:?}");
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 0);
+    assert!(!has(&cpu, &base.join("private/2.BIN")) && !has(&cpu, &base.join("discs/G CD2.CUE")));
 }
 
 /// In a drive that a batch file mounted, a set goes on by itself only with
@@ -947,6 +971,99 @@ fn a_state_from_elsewhere_brings_only_given_discs() {
     for at in [0, 1] {
         cpu.bus.select_image(3, at).unwrap();
     }
+}
+
+/// A state from elsewhere can name a disc on another computer: only a look
+/// at it would sign in there.
+#[cfg(windows)]
+#[test]
+fn a_state_from_elsewhere_looks_for_no_disc_on_another_computer() {
+    let base = scratch("joined_share");
+    let first = ["discs/G CD1.CUE", "discs/1.BIN"];
+    let mut cpu = machine_with_set(&base, true, &first);
+    cpu.bus
+        .insert_disc(3, &base.join("discs/G CD2.CUE"), Picked::Named)
+        .unwrap();
+    let second = cpu.bus.disk.images(3).unwrap().0[1].clone();
+    let state = as_another_session(|| save(&cpu));
+    drop(cpu);
+
+    let second = crate::mount::display_host_path(&second);
+    let (share, name) = (r"\\127.0.0.1\none\", r"\G CD2.CUE");
+    let filler = "x".repeat(second.len() - share.len() - name.len());
+    let state = replace(&state, &second, &format!("{share}{filler}{name}"));
+    let mut cpu = machine_with_set(&base, true, &first);
+    cpu.bus.disk.foreign_state = true;
+    let calls = crate::hostfs::SHARE_CALLS.get();
+    let why = load(&mut cpu, &state).unwrap_err().to_string();
+    assert!(why.contains("G CD2.CUE is outside"), "{why}");
+    assert_eq!(crate::hostfs::SHARE_CALLS.get(), calls);
+}
+
+/// A load that fails goes back to the machine from before it, whose disc
+/// can be gone from the host since it went in.
+#[test]
+fn a_failed_load_goes_back_to_a_joined_disc_that_is_gone() {
+    let base = scratch("joined_gone");
+    let mut cpu = machine_with_set(&base, false, &[]);
+    assert!(matches!(cpu.bus.next_disc(None), NextDisc::Changed(_)));
+    let state = save(&cpu);
+    fs::remove_file(base.join("discs/G CD2.CUE")).unwrap();
+    assert!(load(&mut cpu, &state[..state.len() / 2]).is_err());
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+    load(&mut cpu, &state).unwrap();
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+}
+
+/// A write-protected floppy that the player puts in a batch file's drive
+/// is that alone: the one before it is written again once it is back.
+#[test]
+fn a_write_protected_floppy_protects_no_other() {
+    let base = scratch("protected_floppy");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let images = ["one.img", "two.img"].map(|name| base.join(name));
+    for image in &images {
+        fs::write(image, vec![0; 368_640]).unwrap();
+    }
+    let drive = numbered_drive(0);
+    let mut cpu = machine(&base, MountOptions::default());
+    let guard = cpu.bus.disk.guard.clone();
+    guard.give(&images[0], Access::Write);
+    let opening = Opening::of_given(&guard);
+    cpu.bus
+        .mount_drive(drive, &images[0], MountOptions::default(), false)
+        .unwrap();
+    drop(opening);
+
+    let writable = |cpu: &Cpu| cpu.bus.disk.bios_image(drive).unwrap().writable();
+    hostfs::set_readonly(&images[1], true).unwrap();
+    let inserted = cpu.bus.insert_disc(drive, &images[1], Picked::Named);
+    let (protected, access) = (!writable(&cpu), guard.access(&images[1]));
+    hostfs::set_readonly(&images[1], false).unwrap();
+    inserted.unwrap();
+    if protected {
+        assert_eq!(access, Some(Access::Read));
+    }
+    assert_eq!(guard.access(&images[0]), Some(Access::Write));
+    cpu.bus.select_image(drive, 0).unwrap();
+    assert!(writable(&cpu));
+}
+
+/// An image in an archive is only read without a folder for its changes,
+/// and the machine may do no more with the archive.
+#[test]
+fn an_archive_without_a_folder_for_changes_is_only_read() {
+    let base = scratch("archive_read");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let archive = base.join("disk.zip");
+    let disk = vec![0; 368_640];
+    let zip = rust_dos_zip::tests::zip(&[("DISK.IMG", &disk, false)]);
+    fs::write(&archive, zip).unwrap();
+    let mut cpu = machine(&base, MountOptions::default());
+    cpu.bus
+        .mount_drive(numbered_drive(0), &archive, MountOptions::default(), false)
+        .unwrap();
+    assert_eq!(cpu.bus.disk.guard.access(&archive), Some(Access::Read));
 }
 
 /// A state names a drive's own view in no way that `MOUNT` wouldn't take.

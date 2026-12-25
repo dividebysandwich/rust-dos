@@ -5773,6 +5773,139 @@ fn change_between(base: &Path, images: &[PathBuf], opts: MountOptions) {
     }
 }
 
+/// A program can have a file open on the floppy that is no longer in the
+/// drive: what it writes there and what goes to the one with the same name
+/// that is in now are kept apart, whichever is written first.
+#[test]
+fn a_file_open_on_a_floppy_keeps_its_changes_from_another_of_that_name() {
+    let base = scratch("alike_open");
+    let images = ["Disk 1", "Disk 2"].map(|folder| base.join(folder).join("GAME.IMG"));
+    let spec = crate::makeimg::ImageSpec {
+        preset: crate::makeimg::preset("fd_360kb"),
+        ..Default::default()
+    };
+    let plan = crate::makeimg::plan(&spec).unwrap();
+    for image in &images {
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        crate::makeimg::write(image, &plan, false).unwrap();
+        let mut disk = DiskController::new(base.clone());
+        disk.mount(0, image, MountOptions::default(), false)
+            .unwrap();
+        let file = disk.create_file("A:\\SAVE.DAT", PSP).unwrap();
+        disk.write_file(file, b"none").unwrap();
+        disk.close_file(file);
+    }
+    for (saves, first_is_first) in [("one", true), ("two", false)] {
+        let mut disk = DiskController::new(base.clone());
+        let overlay = Some(base.join(saves));
+        let more_images = vec![images[1].clone()];
+        let opts = MountOptions {
+            overlay,
+            more_images,
+            ..MountOptions::default()
+        };
+        disk.mount(0, &images[0], opts, false).unwrap();
+        let on_first = disk.open_file("A:\\SAVE.DAT", 2, PSP).unwrap();
+        disk.select_image(0, 1).unwrap();
+        let on_second = disk.open_file("A:\\SAVE.DAT", 2, PSP).unwrap();
+        let mut writes = [(on_first, b"1st "), (on_second, b"2nd ")];
+        if !first_is_first {
+            writes.reverse();
+        }
+        for (file, bytes) in writes {
+            assert_eq!(disk.write_file(file, bytes), Ok(4), "{saves}");
+            disk.close_file(file);
+        }
+        for (at, bytes) in [(0, b"1st "), (1, b"2nd ")] {
+            disk.select_image(0, at).unwrap();
+            assert_eq!(read_all(&mut disk, "A:\\SAVE.DAT"), bytes, "{saves}");
+        }
+    }
+}
+
+/// A file that stays open on a floppy while another is in the drive is on
+/// the same disk as the files made there once it is back: what both write
+/// is there, in the image and in a delta file.
+#[test]
+fn a_floppy_that_comes_back_is_the_disk_of_its_open_files() {
+    let base = scratch("comes_back");
+    let spec = crate::makeimg::ImageSpec {
+        preset: crate::makeimg::preset("fd_360kb"),
+        ..Default::default()
+    };
+    let plan = crate::makeimg::plan(&spec).unwrap();
+    let images = ["disk1.img", "disk2.img"].map(|name| base.join(name));
+    for image in &images {
+        crate::makeimg::write(image, &plan, false).unwrap();
+    }
+    for overlay in [None, Some(base.join("saves"))] {
+        let mut disk = DiskController::new(base.clone());
+        let opts = MountOptions {
+            overlay,
+            more_images: vec![images[1].clone()],
+            ..MountOptions::default()
+        };
+        disk.mount(0, &images[0], opts, false).unwrap();
+        let first = disk.create_file("A:\\FIRST.DAT", PSP).unwrap();
+        assert_eq!(disk.write_file(first, &[1; 1500]), Ok(1500));
+        disk.select_image(0, 1).unwrap();
+        disk.select_image(0, 0).unwrap();
+        let second = disk.create_file("A:\\SECOND.DAT", PSP).unwrap();
+        assert_eq!(disk.write_file(second, &[2; 1500]), Ok(1500));
+        assert_eq!(disk.write_file(first, &[1; 1500]), Ok(1500));
+        disk.close_file(second);
+        disk.close_file(first);
+        disk.select_image(0, 1).unwrap();
+        disk.select_image(0, 0).unwrap();
+        assert_eq!(read_all(&mut disk, "A:\\FIRST.DAT"), [1u8; 3000]);
+        assert_eq!(read_all(&mut disk, "A:\\SECOND.DAT"), [2u8; 1500]);
+    }
+}
+
+/// An image in an archive has the name that another on the host has: the
+/// changes of that one aren't set aside for it.
+#[test]
+fn an_archives_floppy_leaves_the_changes_of_one_called_alike() {
+    let base = scratch("alike_archive");
+    let image = base.join("GAME.IMG");
+    fs::write(&image, vec![1; 368_640]).unwrap();
+    let inside = vec![2; 368_640];
+    let zip = crate::archive::zip::tests::zip(&[("GAME.IMG", &inside, true)]);
+    fs::write(base.join("game.zip"), zip).unwrap();
+    let drive = numbered_drive(0);
+    let opts = MountOptions {
+        overlay: Some(base.join("saves")),
+        ..MountOptions::default()
+    };
+    let mounted = |path: &Path| {
+        let mut disk = DiskController::new(base.clone());
+        disk.mount(drive, path, opts.clone(), false).unwrap();
+        disk
+    };
+    let sector = |disk: &DiskController| {
+        let mut sector = [0u8; 512];
+        disk.bios_image(drive)
+            .unwrap()
+            .read(10, &mut sector)
+            .unwrap();
+        sector[0]
+    };
+    let write = |disk: &DiskController, byte: u8| {
+        disk.bios_image(drive)
+            .unwrap()
+            .write(10, &[byte; 512])
+            .unwrap();
+    };
+    write(&mounted(&image), 0xA1);
+    let archive = mounted(&base.join("game.zip"));
+    assert_eq!(sector(&archive), 2);
+    write(&archive, 0xA2);
+    drop(archive);
+    assert_eq!(sector(&mounted(&image)), 0xA1);
+    assert_eq!(sector(&mounted(&base.join("game.zip"))), 0xA2);
+    assert_eq!(fs::read_dir(base.join("saves")).unwrap().count(), 2);
+}
+
 /// Before each had a file of its own, the changes of two floppies called
 /// alike went to one: it is that of the disk written last, and the other's
 /// was set aside, or both were. Each finds its own again, whichever goes in

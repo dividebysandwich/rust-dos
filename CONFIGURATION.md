@@ -5405,6 +5405,10 @@ names the key once. Which disc Ctrl+F4 puts in depends on the drive:
   changes every drive with a list to its next disk, as in DOSBox, and
   leaves the other drives alone.
 
+The other discs aren't found for an image in an archive, or for one that a
+batch file mounts from a drive with an [`-overlay`](#mounting-drives)
+folder: pick them with *Pick another file...*, or mount a list.
+
 A drive without a list is changed by itself: the one that was read or
 changed last. You can also drop an image on the window while a program
 runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
