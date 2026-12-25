@@ -3904,13 +3904,15 @@ Write the paths by the long names the setup shows, spaces included: the
 commands put a path with a space in double quotes, as COMMAND.COM in Windows
 95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
 at the prompt shows them) are accepted too, alone or mixed with long ones in
-one path, and a path without a space makes its commands without quotes. A
-name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
-short name. Keep `[autoexec]` for what has to happen before, such as `SET`
-lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
-that starts in another way (from its CD's menu program, or with a batch file
-that picks its options). A Windows setup run from the CD needs no `SET` line
-there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+one path, and a path without a space makes its commands without quotes,
+unless the program has the name of a built-in command (`EDIT.COM`): the
+quotes then start the program and not the command. A name that holds `+`,
+`,`, `;`, `=`, `[` or `]` has to be written as its short name. Keep
+`[autoexec]` for what has to happen before, such as `SET` lines or a
+`MOUNT`, and write the whole of `[autoexec]` yourself for a game that starts
+in another way (from its CD's menu program, or with a batch file that picks
+its options). A Windows setup run from the CD needs no `SET` line there: it
+gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
 file. A `[launch]` that names no `game`, or a path that isn't a full DOS
