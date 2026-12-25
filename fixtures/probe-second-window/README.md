@@ -48,15 +48,22 @@ top, after each step.
 
 ## What rust-dos does
 
-`results-rust-dos.txt` is from a build with the rule. 62 of the 102 cases
-are the same in every step. In 12 of the others only a step in between
-differs: the program doesn't share the setup's input queue, so
-GetActiveWindow and GetFocus give it no window, or a window without
-activation is on top before the program has looked at its messages.
+`results-rust-dos.txt` is from a build with the rule, and
+`results-rust-dos-main.txt` from main at 08fe71741, without it. On main 35
+of the 110 cases are the same in every step and 52 end the same. With the
+rule 63 are the same in every step and 80 end the same.
 
-In the remaining 28 the last state differs too. They are the ones where the
-click in the setup keeps the program's window behind on Windows 98 SE: `b`,
-`x`, `m` and the third window of `u`, with every way to open the window but
-the two with an owner (`p`, `r`) and the setup's own (`w`). rust-dos lets
-the window come in front, or leaves it on top without the foreground
-(#5140).
+In 17 cases only a step in between differs:
+
+- The program doesn't share the setup's input queue, so GetActiveWindow and
+  GetFocus give it no window.
+- A window without activation is on top before the program has looked at its
+  messages.
+- Between two threads (`e`) GetForegroundWindow gives no window until the
+  first thread has looked at its messages.
+
+In the remaining 30 the last state differs too. They are the ones where
+Windows 98 SE keeps the program's window behind: `b`, `x`, `m` and the third
+window of `u`, with every way to open the window but the two with an owner
+(`p`, `r`) and the setup's own (`w`), and `nz0` and `sz0`. rust-dos lets the
+window come in front, or leaves it on top without the foreground (#5140).
