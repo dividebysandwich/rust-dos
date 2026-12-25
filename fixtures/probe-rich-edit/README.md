@@ -139,10 +139,10 @@ character (0 for the last line) and how far down the window it is. With a
 - 2.0 wraps a text where 1.0 does, and its first line is as far down as
   1.0's (#5382).
 - In 1.0, Arial and MS Sans Serif at 8 points wrap some lines a word later.
-  At 10 to 14 points, and in Times New Roman, all lines of `wrap.c` start
-  at the same characters (#5382). In a paragraph with a hanging indent and
-  a tab, lines are up to 8 pixels wider and wrap elsewhere at 12 points too,
-  as the licenses of three games showed.
+  At 10 to 14 points, and in Times New Roman, all lines of `wrap.c` start at
+  the same characters. In a paragraph with a hanging indent and a tab, lines
+  have other widths and wrap elsewhere at the sizes of three games' licenses
+  too (#5382).
 - The text of 2.0 has a CR and an LF for each break. The real control has
   a CR alone, so its character numbers after a break are lower.
 - Both controls draw the selection in the highlight's colors. The real 1.0
