@@ -48,4 +48,43 @@ the edit control of a label
   a list view's, Enter: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
   a tree view's, Esc: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
   a tree view's, Enter: A gets D, the control is gone, its procedure was COMCTL32's or USER32's
+new information without TTF_SUBCLASS
+  a tool: procedure COMCTL32's, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 10
+  changed: procedure COMCTL32's, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 0
+  deleted: procedure COMCTL32's, message to W, current tool 0 -1
+new information with TTF_SUBCLASS
+  a tool: procedure W, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 0
+  changed: procedure W, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 10
+  deleted: procedure W, message to W, current tool 0 -1
+new information without TTF_IDISHWND
+  a tool: procedure COMCTL32's, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 11
+  changed: procedure COMCTL32's, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 10
+  deleted: procedure COMCTL32's, message to W, current tool 0 -1
+W put back past A and a tooltip
+  A, then a tool: procedure COMCTL32's, message to AW, current tool 0 -1
+  W put back: procedure W, message to W, current tool 0 -1
+  a second tool: procedure COMCTL32's, message to W, current tool 0 -1
+  the tooltip destroyed: procedure W, message to W, current tool -1 -1
+  a new tooltip's tool: procedure COMCTL32's, message to W, current tool 0 -1
+W put back past A and an up-down control
+  A, then the buddy: procedure COMCTL32's, message to AW, positions 1 -1
+  W put back: procedure W, message to W, positions 1 -1
+  the buddy again: procedure COMCTL32's, message to W, positions 2 -1
+  a new control's buddy: procedure COMCTL32's, message to W, positions 1 -1
+a tooltip's procedure put back
+  put back: procedure COMCTL32's, message to , current tool 0 -1
+  a tool: procedure COMCTL32's, message to , current tool 0 -1
+  the tool deleted: procedure COMCTL32's, message to , current tool 0 -1
+  the process goes on to its end
+an up-down control's procedure put back
+  put back: procedure COMCTL32's, message to , positions 0 -1
+  the buddy: procedure COMCTL32's, message to , positions 0 -1
+  no buddy: procedure COMCTL32's, message to , positions 0 -1
+  the process goes on to its end
 done

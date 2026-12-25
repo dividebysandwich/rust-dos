@@ -1374,6 +1374,8 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             let update = msg == TTM_UPDATETIPTEXTA || msg == TTM_UPDATETIPTEXTW;
             let tool = &mut t.tools[n as usize];
+            let target = subclass_target(tool.flags, tool.hwnd, tool.id);
+            let mut moved = false;
             if !update {
                 tool.flags = with_subclassing(w[1], subclassing(tool.flags));
                 tool.hwnd = w[2];
@@ -1382,14 +1384,24 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if w[0] >= V2_SIZE {
                     tool.lparam = w[10];
                 }
+                moved = subclassing(tool.flags)
+                    && subclass_target(tool.flags, tool.hwnd, tool.id) != target;
             }
             tool.inst = w[8];
             tool.kind = kind;
             tool.text = text;
             tool.res = res;
+            // The window it was subclassed for has no tool any more, so the
+            // mouse is on none.
+            if moved && t.tool == n {
+                t.tool = -1;
+            }
             let (current, active, track_active) = (t.current, t.active, t.track_active);
             put(cpu, hwnd, t);
-            if current == n {
+            if current == n && moved {
+                let ops = hide_ops(cpu, hwnd, S_HDR);
+                s.ops.extend(ops);
+            } else if current == n {
                 // The tip shown changes with it.
                 let track = update && !active && track_active;
                 let ops = show_ops(cpu, hwnd, track);
