@@ -42,8 +42,10 @@ midiInGetDevCaps out, from which it didn't come back on Windows 98 SE.
   without, and 5 for the rest: for an unknown message and for the one that
   gets the volume. With an open device's handle an unknown message gives 8
   (MMSYSERR_NOTSUPPORTED).
-- With no place for the answer, waveOutGetDevCaps, midiOutGetDevCaps and
-  auxGetVolume give 11 before they look whether a small id has a device.
+- With no place for the answer, the caps and volume functions give 11
+  before they look whether a small id has a device. A number above FFFFh
+  that is no handle gives 5 still, but for the aux functions, which give 11
+  for every id.
 - waveOutGetID and midiOutGetID give FFFFFFFFh for a device opened as the
   mapper with any of these ids, and waveOutGetID for device 0 opened with
   WAVE_MAPPED. The caps of such a handle are the mapper's.
@@ -85,6 +87,8 @@ For a 16-bit program MMSYSTEM has rules of its own:
 - mixerGetID takes FFFFh and ids with a high word for bad ids (2), finds
   the mapper (FFFFFFFFh) on mixer 0, and has the MIDI device on that mixer.
   Windows gives 6 (MMSYSERR_NODRIVER) for the mapper and 5 for a high word.
-  For an input that isn't there, a function gives 2 for every id.
+  With no input device, waveInOpen and midiInOpen give 2 for every id.
+- With no place for the answer, a caps function gives 11 for an open
+  device's handle of another kind on Windows, and 5 here.
 - MMSYSTEM has no waveOutMessage and midiOutMessage on rust-dos (9999 in
   the log).

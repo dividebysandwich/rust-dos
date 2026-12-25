@@ -861,12 +861,12 @@ pub fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at, size] = args else {
         unreachable!()
     };
-    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
-        return Some(MMSYSERR_BADDEVICEID);
-    };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
+    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
+        return Some(MMSYSERR_BADDEVICEID);
+    };
     let support = if aux.stereo {
         AUXCAPS_VOLUME | AUXCAPS_LRVOLUME
     } else {

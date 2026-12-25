@@ -579,6 +579,7 @@ pub fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
     let device = match device_of(cpu, id) {
         Ok(device) => device,
+        Err(MMSYSERR_BADDEVICEID) if at == 0 => return Some(MMSYSERR_INVALPARAM),
         Err(error) => return Some(error),
     };
     if at == 0 {
@@ -670,7 +671,7 @@ pub fn midi_in_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// midiInGetDevCapsA and midiInOpen: no device.
+/// midiInOpen, and a 16-bit midiInGetDevCaps: no device.
 pub fn midi_in_bad_device(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(MMSYSERR_BADDEVICEID)
 }

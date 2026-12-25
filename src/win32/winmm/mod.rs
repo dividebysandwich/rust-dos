@@ -96,7 +96,7 @@ static APIS: &[Api] = &[
     stdcall("midiOutCachePatches", 74, 4, midi::not_supported),
     stdcall("midiOutCacheDrumPatches", 73, 4, midi::not_supported),
     stdcall("midiInGetNumDevs", 65, 0, midi::midi_in_get_num_devs),
-    stdcall("midiInGetDevCapsA", 60, 3, midi::midi_in_bad_device),
+    stdcall("midiInGetDevCapsA", 60, 3, input_get_dev_caps),
     stdcall("midiInOpen", 67, 5, midi::midi_in_bad_device),
     stdcall("midiInClose", 59, 1, midi::midi_in_bad_handle),
     stdcall("midiInPrepareHeader", 68, 3, midi::midi_in_bad_handle),
@@ -249,8 +249,8 @@ static APIS: &[Api] = &[
     stdcall("waveOutGetPlaybackRate", 170, 2, wave::wave_out_pitch),
     stdcall("waveOutSetPlaybackRate", 180, 2, wave::wave_out_pitch),
     stdcall("waveInGetNumDevs", 152, 0, wave::wave_in_get_num_devs),
-    stdcall("waveInGetDevCapsA", 147, 3, wave::wave_in_bad_device),
-    stdcall("waveInGetDevCapsW", 148, 3, wave::wave_in_bad_device),
+    stdcall("waveInGetDevCapsA", 147, 3, input_get_dev_caps),
+    stdcall("waveInGetDevCapsW", 148, 3, input_get_dev_caps),
     stdcall("waveInOpen", 155, 6, wave::wave_in_bad_device),
     stdcall("waveInClose", 146, 1, wave::wave_in_bad_handle),
     stdcall("waveInPrepareHeader", 156, 3, wave::wave_in_bad_handle),
@@ -338,6 +338,19 @@ fn no_message(cpu: &Cpu, id: u32) -> u32 {
         Ok(_) => MMSYSERR_INVALPARAM,
         Err(error) => error,
     }
+}
+
+/// waveInGetDevCaps(id, caps, size) and midiInGetDevCaps: there is no input
+/// device. A number that no id can be is a bad handle, as for the output
+/// devices.
+fn input_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, at) = (args[0], args[1]);
+    Some(match device_id(id) {
+        Ok(_) if at == 0 => no_message(cpu, id),
+        Ok(MAPPER) => MMSYSERR_BADDEVICEID,
+        Ok(id) => no_device(cpu, id),
+        Err(error) => error,
+    })
 }
 
 /// The device an id names for a function that opens one, or for an aux
@@ -649,8 +662,15 @@ mod tests {
     fn a_device_id_of_ffffh_is_the_mapper() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let cpu = &mut cpu;
-        // Closing a device looks for the running process.
-        crate::win32::user32::message::tests::process_with_threads(cpu, &[1]);
+        // Opening a device makes the process's multimedia thread, unless it
+        // has one.
+        crate::win32::user32::message::tests::process_with_threads(cpu, &[1, 2]);
+        let thread = callback::MmThread {
+            pid: crate::win32::user32::current_pid(cpu),
+            tid: 2,
+            ..Default::default()
+        };
+        cpu.bus.win32.winmm.threads.push(thread);
         let at = 0x2_0000;
         // What the caps functions give, with no place for the answer too,
         // and the message functions.
@@ -668,6 +688,14 @@ mod tests {
                 assert_eq!(call(cpu, &[id, at, 52]), Some(caps), "{id:X}");
                 assert_eq!(call(cpu, &[id, 0, 52]), Some(nowhere), "{id:X}");
             }
+            let volumes: [Call; 2] = [wave::wave_out_get_volume, midi::midi_out_get_volume];
+            for call in volumes {
+                assert_eq!(call(cpu, &[id, at]), Some(caps), "{id:X}");
+                assert_eq!(call(cpu, &[id, 0]), Some(nowhere), "{id:X}");
+            }
+            assert_eq!(input_get_dev_caps(cpu, &[id, 0, 48]), Some(nowhere));
+            // An aux function needs a place whatever the id.
+            assert_eq!(mixer::aux_get_dev_caps(cpu, &[id, 0, 48]), Some(11));
             let calls: [Call; 3] = [
                 wave::wave_out_message,
                 midi::midi_out_message,

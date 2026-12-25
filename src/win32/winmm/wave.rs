@@ -899,8 +899,10 @@ pub fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// waveOutGetVolume(id or handle, out).
 pub fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if let Err(error) = device_of(cpu, args[0]) {
-        return Some(error);
+    match device_of(cpu, args[0]) {
+        Err(MMSYSERR_BADDEVICEID) if args[1] == 0 => return Some(MMSYSERR_INVALPARAM),
+        Err(error) => return Some(error),
+        Ok(_) => {}
     }
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(MMSYSERR_INVALPARAM);
@@ -1031,7 +1033,7 @@ pub fn wave_in_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// waveInGetDevCaps and waveInOpen: no device has the ID.
+/// waveInOpen: no device has the ID.
 pub fn wave_in_bad_device(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(MMSYSERR_BADDEVICEID)
 }
