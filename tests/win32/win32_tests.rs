@@ -22239,7 +22239,8 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
 /// paint reports it too (bit 6), and so does the next one (bits 4 and 5),
 /// and one after the window was validated (bit 3). Minimized and
 /// invalidated with an erase, the window has nothing to erase on, and
-/// fErase is 0 (bit 7).
+/// fErase is 0 (bit 7). ScrollWindowEx with SW_ERASE sends no
+/// WM_ERASEBKGND (bit 8), but the next BeginPaint does (bits 9 and 10).
 #[test]
 fn begin_paint_reports_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
@@ -22252,6 +22253,7 @@ fn begin_paint_reports_an_erase_the_window_did_not_do() {
         "InvalidateRect",
         "ValidateRect",
         "ShowWindow",
+        "ScrollWindowEx",
     ];
     let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
     let mut d = Data::default();
@@ -22331,6 +22333,17 @@ fn begin_paint_reports_an_erase_the_window_did_not_do() {
         a.call(f("ValidateRect"))?;
         invalidate(a)?;
         paint(a, 1, 3)?;
+        const SW_INVALIDATE_ERASE: i32 = 6;
+        for value in [SW_INVALIDATE_ERASE, 0, 0, 0, 0, 10, 0] {
+            a.push(value)?;
+        }
+        a.push(esi)?;
+        a.call(f("ScrollWindowEx"))?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
+        bit_if_equal(a, 8)?;
+        paint(a, 1, 9)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 10)?;
         a.push(6)?; // SW_MINIMIZE
         a.push(esi)?;
         a.call(f("ShowWindow"))?;
@@ -22342,7 +22355,7 @@ fn begin_paint_reports_an_erase_the_window_did_not_do() {
         a.mov(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("keep_erase", exe).0 & 0xFF, 0xFF);
+    assert_eq!(run("keep_erase", exe).0 & 0x7FF, 0x7FF);
 }
 
 /// An erase sent outside BeginPaint, as at a show, counts for fErase as

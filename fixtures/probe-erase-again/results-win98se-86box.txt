@@ -191,4 +191,70 @@ DefWindowProc's erase
   invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
   without one, invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
   invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+minimized after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  at 3000,3000, then nothing
+  minimized: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+minimized after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  at 3000,3000, then InvalidateRect(FALSE)
+  minimized: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+minimized after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  at 3000,3000, then InvalidateRect(TRUE)
+  minimized: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+covered after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  then nothing
+  covered: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+covered after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  then InvalidateRect(FALSE)
+  covered: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+covered after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  then InvalidateRect(TRUE)
+  covered: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+covered after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  then RDW_ERASENOW
+  covered, the call sends 1
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+covered after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  then GetUpdateRect
+  covered, the call sends 1
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+a part covered after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated TRUE under the cover: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+only the border, after an undone erase
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,98,78
+  its border invalidated: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,98,78
+WS_CLIPCHILDREN, under its own child
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  covered, invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+WS_CLIPCHILDREN, under its own child
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  covered, invalidated TRUE: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+ValidateRect of an erase after an undone one
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+RDW_VALIDATE | RDW_NOERASE of an erase after an undone one
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+ScrollWindow
+  ScrollWindow sends 0
+  then: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,10
+ScrollWindowEx with a child
+  ScrollWindowEx sends 0
+  then the window: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,10
+  then its child: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
 done

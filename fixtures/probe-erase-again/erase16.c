@@ -60,6 +60,8 @@ static void begin(HINSTANCE self, LPCSTR name)
 int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
 {
     WNDCLASS c;
+    HWND parent, cover;
+    HDC dc;
     int i, n;
     memset(&c, 0, sizeof(c));
     c.lpfnWndProc = proc;
@@ -99,6 +101,54 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
         then_false();
         DestroyWindow(hwnd);
     }
+
+    begin(self, "a child, its parent hidden");
+    parent = hwnd;
+    answer = 1;
+    hwnd = CreateWindow("ERASE16", "", WS_CHILD | WS_VISIBLE, 10, 10, 50, 40, parent, 0, self, NULL);
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE, gives 0");
+    ShowWindow(parent, SW_HIDE);
+    SetWindowPos(parent, 0, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOREDRAW | SWP_NOSIZE | SWP_NOMOVE
+                 | SWP_NOZORDER | SWP_NOACTIVATE);
+    then_false();
+    DestroyWindow(parent);
+
+    for (i = 0; i < 2; i++) {
+        begin(self, "covered");
+        cover = CreateWindowEx(WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 10, 10, 200, 200,
+                               0, 0, self, NULL);
+        InvalidateRect(hwnd, NULL, i);
+        paint(i ? "covered, invalidated TRUE" : "covered, invalidated FALSE");
+        SetWindowPos(cover, 0, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOREDRAW | SWP_NOSIZE | SWP_NOMOVE
+                     | SWP_NOZORDER | SWP_NOACTIVATE);
+        DestroyWindow(cover);
+        then_false();
+        DestroyWindow(hwnd);
+    }
+
+    begin(self, "minimized");
+    ShowWindow(hwnd, SW_MINIMIZE);
+    paint("minimized");
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE");
+    DestroyWindow(hwnd);
+
+    begin(self, "RDW_ERASENOW, GetUpdateRect and its own WM_ERASEBKGND");
+    answer = 1;
+    RedrawWindow(hwnd, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW);
+    paint("RDW_ERASENOW, gives 1");
+    answer = 0;
+    InvalidateRect(hwnd, NULL, TRUE);
+    GetUpdateRect(hwnd, NULL, TRUE);
+    paint("GetUpdateRect, gives 0");
+    answer = 1;
+    dc = GetDC(hwnd);
+    SendMessage(hwnd, WM_ERASEBKGND, (WPARAM)dc, 0);
+    ReleaseDC(hwnd, dc);
+    then_false();
+    DestroyWindow(hwnd);
 
     lstrcpy(line, "done\r\n");
     put();

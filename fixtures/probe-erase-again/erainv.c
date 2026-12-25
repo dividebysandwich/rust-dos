@@ -429,6 +429,136 @@ static void part3(void)
     DestroyWindow(hwnd);
 }
 
+static HWND cover_it(int width)
+{
+    return CreateWindowExA(WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 10, 10, width, 200,
+                           0, 0, 0, 0);
+}
+
+/* The cover goes, and the window under it isn't to paint for it. */
+static void uncover(HWND cover)
+{
+    SetWindowPos(cover, 0, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOREDRAW | SWP_NOSIZE | SWP_NOMOVE
+                 | SWP_NOZORDER | SWP_NOACTIVATE);
+    DestroyWindow(cover);
+}
+
+/* A window with this style that didn't do its last erase. */
+static void styled(const char *name, DWORD style)
+{
+    begin(name, 0);
+    DestroyWindow(hwnd);
+    hwnd = CreateWindowExA(0, "ERAINV", "", WS_POPUP | style, 20, 20, 100, 80, 0, 0, 0, 0);
+    ShowWindow(hwnd, SW_SHOW);
+    ValidateRect(hwnd, NULL);
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE");
+}
+
+/* What ends an undone erase while there is nothing to erase on. */
+static void part4(void)
+{
+    static const char *how[] = { "nothing", "InvalidateRect(FALSE)", "InvalidateRect(TRUE)",
+        "RDW_ERASENOW", "GetUpdateRect" };
+    RECT part = { 10, 10, 40, 40 }, border = { -1, -1, 100, 0 }, r;
+    HWND cover, child;
+    int i, n;
+
+    for (i = 0; i < 3; i++) {
+        begin("minimized after an undone erase", 1);
+        ShowWindow(hwnd, SW_MINIMIZE);
+        GetWindowRect(hwnd, &r);
+        wsprintfA(line, "  at %ld,%ld, then %s\r\n", r.left, r.top, how[i]);
+        put();
+        if (i)
+            InvalidateRect(hwnd, NULL, i == 2);
+        paint("minimized");
+        DestroyWindow(hwnd);
+    }
+
+    for (i = 0; i < 5; i++) {
+        begin("covered after an undone erase", 1);
+        cover = cover_it(200);
+        wsprintfA(line, "  then %s\r\n", how[i]);
+        put();
+        n = erases;
+        if (i == 3)
+            RedrawWindow(hwnd, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW);
+        else if (i)
+            InvalidateRect(hwnd, NULL, i != 1);
+        if (i == 4)
+            GetUpdateRect(hwnd, NULL, TRUE);
+        if (i >= 3)
+            sent("covered, the call", n);
+        else
+            paint("covered");
+        uncover(cover);
+        then_false();
+        DestroyWindow(hwnd);
+    }
+
+    begin("a part covered after an undone erase", 1);
+    cover = cover_it(60);
+    InvalidateRect(hwnd, &part, TRUE);
+    paint("invalidated TRUE under the cover");
+    uncover(cover);
+    then_false();
+    DestroyWindow(hwnd);
+
+    styled("only the border, after an undone erase", WS_BORDER);
+    RedrawWindow(hwnd, &border, 0, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+    paint("its border invalidated");
+    then_false();
+    DestroyWindow(hwnd);
+
+    for (i = 0; i < 2; i++) {
+        styled("WS_CLIPCHILDREN, under its own child", WS_CLIPCHILDREN);
+        child = CreateWindowExA(0, "STATIC", "", WS_CHILD, 0, 0, 100, 80, hwnd, 0, 0, 0);
+        SetWindowPos(child, 0, 0, 0, 0, 0, SHOW_ONLY);
+        ValidateRect(hwnd, NULL);
+        InvalidateRect(hwnd, NULL, i);
+        paint(i ? "covered, invalidated TRUE" : "covered, invalidated FALSE");
+        SetWindowPos(child, 0, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOREDRAW | SWP_NOSIZE | SWP_NOMOVE
+                     | SWP_NOZORDER | SWP_NOACTIVATE);
+        then_false();
+        DestroyWindow(hwnd);
+    }
+
+    for (i = 0; i < 2; i++) {
+        begin(i ? "RDW_VALIDATE | RDW_NOERASE of an erase after an undone one"
+                : "ValidateRect of an erase after an undone one", 1);
+        InvalidateRect(hwnd, NULL, TRUE);
+        if (i)
+            RedrawWindow(hwnd, NULL, 0, RDW_VALIDATE | RDW_NOERASE);
+        else
+            ValidateRect(hwnd, NULL);
+        then_false();
+        DestroyWindow(hwnd);
+    }
+
+    begin("ScrollWindow", 0);
+    answer = 1;
+    n = erases;
+    ScrollWindow(hwnd, 0, 10, NULL, NULL);
+    sent("ScrollWindow", n);
+    paint("then");
+    DestroyWindow(hwnd);
+
+    begin("ScrollWindowEx with a child", 0);
+    cover = hwnd;
+    child = CreateWindowExA(0, "ERAINV", "", WS_CHILD | WS_VISIBLE, 10, 10, 50, 40, cover, 0, 0, 0);
+    ValidateRect(cover, NULL);
+    ValidateRect(child, NULL);
+    answer = 1;
+    n = erases;
+    ScrollWindowEx(cover, 0, 10, NULL, NULL, 0, NULL, SW_INVALIDATE | SW_ERASE | SW_SCROLLCHILDREN);
+    sent("ScrollWindowEx", n);
+    paint("then the window");
+    hwnd = child;
+    paint("then its child");
+    DestroyWindow(cover);
+}
+
 void start(void)
 {
     static WNDCLASSA c;
@@ -448,6 +578,7 @@ void start(void)
         }
     part2();
     part3();
+    part4();
     lstrcpyA(line, "done\r\n");
     put();
     CloseHandle(out);

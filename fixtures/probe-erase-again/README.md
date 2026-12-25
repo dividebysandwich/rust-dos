@@ -9,7 +9,7 @@ an erase, and returns 0. rust-dos sent WM_ERASEBKGND again at each
 BeginPaint, so the window painted without end, and the game's timer, which
 ends the wait after the film, never came.
 
-`erainv.c` has three parts:
+`erainv.c` has four parts:
 
 1. A window that invalidates all or a part of itself in WM_ERASEBKGND or
    between BeginPaint and EndPaint, with and without an erase, and whose
@@ -26,6 +26,10 @@ ends the wait after the film, never came.
    the program itself. The other way round, an erase that is done after an
    undone one. RDW_VALIDATE with RDW_NOERASE, an erase that is due while
    the window is covered or minimized, and DefWindowProc's own erase.
+4. What ends an undone erase while there is nothing to erase on: the window
+   minimized, covered, partly covered, under its own child with
+   WS_CLIPCHILDREN, or invalidated on its border alone; and after a
+   validated erase. ScrollWindow, and ScrollWindowEx with a child.
 
 `erase16.c` asks a part of that for a Win16 program.
 
@@ -43,20 +47,36 @@ machine of `docs/guest-probes.md`.
   a WM_ERASEBKGND returns something else.
 - BeginPaint sends no WM_ERASEBKGND for it. Only an invalidation with an
   erase, or a show, brings one.
-- With an erase due in a window that is covered or minimized, BeginPaint
-  sends none and fErase is 0, also after an undone erase.
-- ScrollWindowEx with SW_ERASE leaves the erase to BeginPaint.
+- With an erase due that has nothing to erase on, BeginPaint sends none
+  and fErase is 0, also after an undone erase: in a window that is covered,
+  where its invalid part is, by another or by its own child, or that has
+  only its border to paint. It stays 0 in the next BeginPaint. Without an
+  erase due, a covered window's fErase stays 1. A minimized window's is 0
+  in both cases.
+- ScrollWindow and ScrollWindowEx with SW_ERASE leave the erase to
+  BeginPaint.
+- In a covered window RDW_ERASENOW and GetUpdateRect still send
+  WM_ERASEBKGND. rust-dos sends none there.
 - DefWindowProc returns 0 for a class without a brush.
-- A Win16 program's window does the same (`results-erase16-*.txt`), but in
-  one made for Windows 3.x a hide ends the undone erase: fErase is 0 then,
-  also while the window is hidden. Marked for 4.0, the same program gets 1.
+- A Win16 program's window does the same (`results-erase16-*.txt`), marked
+  for 3.10 as for 4.0. In one marked for 3.0 the window's own hide ends the
+  undone erase, its parent's doesn't, and so does BeginPaint while the
+  window is covered. After GetUpdateRect BeginPaint sends the erase there,
+  which rust-dos doesn't do. `erainv.c` marked for subsystem 3.10
+  (`results-subsystem-3.10-win98se-86box.txt`) gives the same as for 4.0.
 - So a window that invalidates itself in WM_ERASEBKGND without an erase
   paints once more, and then its timer comes. With an erase, or between
   BeginPaint and EndPaint, it paints without end, here too.
 
 `results-rust-dos-main.txt` is from main at 08fe71741. BeginPaint sent the
 erase again, and validating the window ended it.
-`results-rust-dos.txt` is from the change that this folder came with.
+`results-rust-dos.txt` is from the change that this folder came with. It
+differs from Windows 98 SE's in what is said above, and where a window goes
+from over another with SWP_NOREDRAW: rust-dos has the one under it painted
+and erased, and Windows 98 SE doesn't. ScrollWindowEx with
+SW_SCROLLCHILDREN leaves a child nothing to paint on Windows 98 SE, and all
+of it in rust-dos. A minimized window is off the screen, at 3000,3000, on
+Windows 98 SE, and above the bottom of the screen in rust-dos.
 
 ## Running it
 
@@ -64,4 +84,6 @@ erase again, and validating the window ended it.
 it with `tools/guest_probe.py` as in `docs/guest-probes.md`: put it at
 `C:\PRB\ERAINV.EXE`, read `C:\PRB\ERAINV.TXT` and wait for `done`.
 `build16.sh` builds ERASE16.EXE with OpenWatcom, marked for Windows 3.0; for
-the other log, the version in its NE header (3Eh and 3Fh) was set to 4.0.
+the other logs, the version in its NE header (3Eh and 3Fh) was set to 3.10
+and 4.0. ERAINV.EXE's subsystem version (48h in its optional header) was set
+to 3.10 for that log.
