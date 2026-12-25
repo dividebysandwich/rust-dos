@@ -19,7 +19,8 @@ the attributes of what it was to make or remove.
 - `|`, `<`, `>` and control characters give ERROR_BAD_PATHNAME (161)
   in any part, taken out or not, and before a missing drive's error.
 - FindFirstChangeNotificationA gives 2 for a directory that isn't there,
-  also when the one it would be in isn't, and 5 without the drive.
+  also when the one it would be in isn't. Without the drive it gives 5,
+  or 2 if a wildcard stays.
 
 `win32_path_wildcard_tests.rs` replays every line but the ones that name
 `BOOTLOG.TXT`, which is the first file in the probe machine's C:\. It

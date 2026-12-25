@@ -95,7 +95,8 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     let Some(path) = path_arg(cpu, name)? else {
         return Some(FALSE);
     };
-    if has_wildcards(&path) {
+    // Unlike the other calls, it looks at the path as it was given.
+    if has_wildcards(&string_at(cpu, name)?) {
         set_error(cpu, ERROR_INVALID_NAME);
         return Some(FALSE);
     }
