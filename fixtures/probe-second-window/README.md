@@ -28,11 +28,16 @@ top, after each step.
   program had no first window (`x`).
 - It works once: after another click in the setup, a third window stays
   behind it (`u`).
+- It works between two threads of one program too: the foreground goes to
+  the first thread's window, and the second thread's next one comes in front
+  (`e`).
+- It is gone once the program has put the third program's window in front
+  itself: its own next window stays behind (`nz0`, `sz0`).
 - A window that the setup shows for the program (`w`) comes in front once
   the program looks at its messages, but not while the third program is in
-  front (`t`). That doesn't use the one time up: the third window of `uw0`,
-  which the program shows itself after another click in the setup, comes in
-  front.
+  front (`t`). That doesn't use the one time up: the third window of `uw0`
+  and `uy0`, which the program shows itself after another click in the
+  setup, comes in front.
 - A window whose owner is the setup's window, which is in front (steps `p`
   and `r`), comes in front in all cases, `b`, `x` and `m` included. The
   program's thread shares the setup's input queue from the time it makes

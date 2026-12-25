@@ -720,6 +720,65 @@ mw0 after the setup's click fg=setup active=none focus=none top=setup
 mw0 made fg=setup active=none focus=none top=setup
 mw0 shown fg=none active=none focus=none top=setup
 mw0 later fg=two active=two focus=two top=two
+ef0 the setup fg=setup active=setup focus=setup top=setup
+ef0 first fg=one active=one focus=one top=one
+ef0 gone fg=back active=none focus=none top=back
+ef0 made fg=two active=two focus=button top=back
+ef0 shown fg=two active=two focus=button top=two
+ef0 later fg=two active=two focus=button top=two
+ea0 the setup fg=setup active=setup focus=setup top=setup
+ea0 first fg=one active=one focus=one top=one
+ea0 gone fg=back active=none focus=none top=back
+ea0 made fg=two active=two focus=two top=back
+ea0 shown fg=two active=two focus=two top=two
+ea0 later fg=two active=two focus=two top=two
+eg0 the setup fg=setup active=setup focus=setup top=setup
+eg0 first fg=one active=one focus=one top=one
+eg0 gone fg=back active=none focus=none top=back
+yes
+eg0 made fg=two active=two focus=two top=back
+eg0 shown fg=two active=two focus=two top=two
+eg0 later fg=two active=two focus=two top=two
+es0 the setup fg=setup active=setup focus=setup top=setup
+es0 first fg=one active=one focus=one top=one
+es0 gone fg=back active=none focus=none top=back
+es0 made fg=back active=none focus=none top=back
+es0 shown fg=two active=two focus=two top=two
+es0 later fg=two active=two focus=two top=two
+ev0 the setup fg=setup active=setup focus=setup top=setup
+ev0 first fg=one active=one focus=one top=one
+ev0 gone fg=back active=none focus=none top=back
+ev0 made fg=two active=two focus=two top=two
+ev0 shown fg=two active=two focus=two top=two
+ev0 later fg=two active=two focus=two top=two
+uy0 the setup fg=setup active=setup focus=setup top=setup
+uy0 first fg=one active=one focus=one top=one
+uy0 gone fg=none active=none focus=none top=setup
+uy0 after the setup's click fg=setup active=none focus=none top=setup
+uy0 made fg=setup active=none focus=none top=setup
+uy0 shown fg=none active=none focus=none top=two
+uy0 later fg=two active=two focus=two top=two
+uy0 after another click fg=setup active=none focus=none top=setup
+uy0 third made fg=two active=two focus=two top=setup
+uy0 third shown fg=two active=two focus=two top=two
+uy0 third later fg=two active=two focus=two top=two
+nz0 the setup fg=setup active=setup focus=setup top=setup
+nz0 first fg=one active=one focus=one top=one
+nz0 gone fg=none active=none focus=none top=setup
+yes
+nz0 the third's put in front fg=third active=none focus=none top=setup
+nz0 made fg=third active=two focus=button top=setup
+nz0 shown fg=third active=two focus=button top=setup
+nz0 later fg=third active=two focus=button top=setup
+sz0 the setup fg=setup active=setup focus=setup top=setup
+sz0 first fg=one active=one focus=one top=one
+sz0 gone fg=none active=none focus=none top=setup
+sz0 after the setup's click fg=setup active=none focus=none top=setup
+yes
+sz0 the third's put in front fg=third active=none focus=none top=setup
+sz0 made fg=third active=two focus=button top=setup
+sz0 shown fg=third active=two focus=button top=setup
+sz0 later fg=third active=two focus=button top=setup
 nd0 the setup fg=setup active=setup focus=setup top=setup
 nd0 ended by the timer fg=none active=none focus=none top=setup
 nd0 made fg=two active=two focus=button top=setup

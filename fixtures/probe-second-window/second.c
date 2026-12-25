@@ -22,6 +22,12 @@
  *     SetActiveWindow, p and r the same with the setup's window as the
  *     owner; w has the setup call ShowWindow for the second window;
  *   when: 0 at once, 1 after half a second of messages.
+ * Other cases, with 0 at once:
+ *   e and a step: another window of the program is there, and a second
+ *     thread has the first and the second window;
+ *   uy0: as uw0, with SetFocus for the third window;
+ *   nz0 and sz0: as nf0 and sf0, and once the first window is gone (and the
+ *     setup clicked) the program puts the third program's in front.
  * The cases nd0 and kd0 have dialogs instead: DialogBox ends, and
  * CreateDialog's WM_INITDIALOG gives a button the focus and returns FALSE,
  * as MFC's CDialog::DoModal does. */
@@ -30,7 +36,7 @@
 static const char file[] = "C:\\PRB\\SECOND.TXT";
 static const char exe[] = "C:\\PRB\\SECOND.EXE";
 static WNDCLASSA wc;
-static HWND one, two, button;
+static HWND one, two, button, back;
 static int input;
 
 static void line(const char *text)
@@ -54,6 +60,8 @@ static const char *who(HWND w)
         return "two";
     if (w == button)
         return "button";
+    if (w == back)
+        return "back";
     if (w == FindWindowA("SecondProbe", "setup"))
         return "setup";
     if (w == FindWindowA("SecondProbe", "third program"))
@@ -221,6 +229,12 @@ static void program(const char *name)
     }
     if (name[2] == '1')
         pump(500, 0);
+    if (step == 'z') {
+        line(SetForegroundWindow(FindWindowA("SecondProbe", "third program")) ? "yes" : "no");
+        pump(300, 0);
+        record(name, "the third's put in front");
+        step = 'f';
+    }
     two = CreateWindowExA(0, wc.lpszClassName, "two",
         WS_OVERLAPPEDWINDOW | (step == 'v' ? WS_VISIBLE : 0),
         100, 100, 200, 200, owner, NULL, wc.hInstance, NULL);
@@ -233,7 +247,7 @@ static void program(const char *name)
     else if (step == 'g')
         line(SetForegroundWindow(two) ? "yes" : "no");
     record(name, "made");
-    if (step == 'w')
+    if (step == 'w' || step == 'y')
         SendMessageA(setup, WM_APP, (WPARAM)two, 0);
     else if (step != 'v')
         ShowWindow(two, SW_SHOWNORMAL);
@@ -247,7 +261,7 @@ static void program(const char *name)
         two = CreateWindowExA(0, wc.lpszClassName, "three",
             WS_OVERLAPPEDWINDOW | (step == 'v' ? WS_VISIBLE : 0),
             100, 100, 200, 200, NULL, NULL, wc.hInstance, NULL);
-        if (step == 'f')
+        if (step == 'f' || step == 'y')
             SetFocus(two);
         else if (step == 'a')
             SetActiveWindow(two);
@@ -260,6 +274,25 @@ static void program(const char *name)
         pump(300, 0);
         record(name, "third later");
     }
+}
+
+static DWORD WINAPI second_thread(void *name)
+{
+    program(name);
+    return 0;
+}
+
+/* A window of the program's first thread, and the case in a second one. */
+static void threads(const char *name)
+{
+    DWORD id;
+    HANDLE t;
+    back = CreateWindowExA(0, wc.lpszClassName, "back", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        80, 80, 240, 240, NULL, NULL, wc.hInstance, NULL);
+    pump(200, 0);
+    t = CreateThread(NULL, 0, second_thread, (void *)name, 0, &id);
+    while (WaitForSingleObject(t, 0) == WAIT_TIMEOUT)
+        pump(20, 0);
 }
 
 static void run(const char *name)
@@ -333,7 +366,10 @@ void start(void)
         ExitProcess(0);
     }
     if (arg) {
-        program(arg);
+        if (*arg == 'e')
+            threads(arg);
+        else
+            program(arg);
         ExitProcess(0);
     }
     close_welcome();
@@ -352,6 +388,14 @@ void start(void)
                 name[3] = 0;
                 run(name);
             }
+    run("ef0");
+    run("ea0");
+    run("eg0");
+    run("es0");
+    run("ev0");
+    run("uy0");
+    run("nz0");
+    run("sz0");
     run("nd0");
     run("kd0");
     PostMessageA(FindWindowA("SecondProbe", "third program"), WM_DESTROY, 0, 0);

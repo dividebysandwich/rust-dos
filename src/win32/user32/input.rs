@@ -3509,7 +3509,8 @@ pub fn set_foreground_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if target != from && target != 0 && queue_pid(cpu, target) != pid {
         let input = &mut user(cpu).input;
         input.launched.retain(|&id| id != pid);
-        // No probe tried this for what a closed window gave the thread.
+        // So does what a closed window gave the thread (cases `nz0` and
+        // `sz0` of fixtures/probe-second-window).
         input.use_closed_front(queue);
     }
     let state = user(cpu);
@@ -3619,11 +3620,10 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // (`other_window`), so `hwnd` was in front if it is of this queue. Its
     // thread may bring its next window there (`Input::closed_front`),
     // whether the foreground goes to another program or to another thread
-    // of this one. Between threads of one program, `msgbox.c` and
-    // `first.c` of fixtures/probe-thread-msgbox show it for windows made
-    // visible; no probe tried SetFocus or SetActiveWindow there. A window
-    // that was minimized gives nothing. The Win16 tasks share a queue, so
-    // one task's right would be every task's, and no probe ran one.
+    // of this one (cases `s` and `e` of fixtures/probe-second-window). A
+    // window that was minimized gives nothing. The Win16 tasks share a
+    // queue, so one task's right would be every task's, and no probe ran
+    // one.
     let closed = state
         .window(hwnd)
         .filter(|w| w.style & WS_MINIMIZE == 0 && state.queue_key(w.pid, w.tid) == queue)
