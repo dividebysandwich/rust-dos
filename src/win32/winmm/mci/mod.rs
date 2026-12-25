@@ -676,8 +676,16 @@ pub fn close_device(cpu: &mut Cpu, i: usize) {
 /// MCI_OPEN: open a device of the running process. `auto` for one a
 /// command string opens for itself. Its id is in `p.ret`.
 pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
+    match open_names(flags, p) {
+        Ok((kind, element)) => open_kind(cpu, flags, p, kind, element, auto),
+        Err(e) => e,
+    }
+}
+
+/// The device type and the element that MCI_OPEN's flags and `p` name.
+pub fn open_names(flags: u32, p: &Parms) -> Result<(u32, String), u32> {
     if flags & MCI_OPEN_ELEMENT_ID != 0 {
-        return MCIERR_UNSUPPORTED_FUNCTION;
+        return Err(MCIERR_UNSUPPORTED_FUNCTION);
     }
     let element = if flags & MCI_OPEN_ELEMENT != 0 {
         p.element.clone()
@@ -694,18 +702,18 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
             let id = p.open_type_id & 0xFFFF;
             match installed().into_iter().find(|&(t, _)| device_type(t) == id) {
                 Some((t, _)) => t,
-                None => return MCIERR_INVALID_DEVICE_NAME,
+                None => return Err(MCIERR_INVALID_DEVICE_NAME),
             }
         } else {
             match type_of_name(&p.open_type) {
                 Some(t) => t,
-                None => return MCIERR_INVALID_DEVICE_NAME,
+                None => return Err(MCIERR_INVALID_DEVICE_NAME),
             }
         }
     } else if let Some(t) = type_name_given {
         match type_of_name(&t) {
             Some(t) => t,
-            None => return MCIERR_INVALID_DEVICE_NAME,
+            None => return Err(MCIERR_INVALID_DEVICE_NAME),
         }
     } else if !element.is_empty() {
         // A device's name as the element, or a file with an extension
@@ -713,17 +721,17 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
         match type_of_name(&element).or_else(|| type_of_file(&element)) {
             Some(t) => {
                 if type_of_name(&element).is_some() {
-                    return open_kind(cpu, flags, p, t, String::new(), auto);
+                    return Ok((t, String::new()));
                 }
                 t
             }
-            None if element.contains('.') => return MCIERR_EXTENSION_NOT_FOUND,
-            None => return MCIERR_INVALID_DEVICE_NAME,
+            None if element.contains('.') => return Err(MCIERR_EXTENSION_NOT_FOUND),
+            None => return Err(MCIERR_INVALID_DEVICE_NAME),
         }
     } else {
-        return MCIERR_MISSING_PARAMETER;
+        return Err(MCIERR_MISSING_PARAMETER);
     };
-    open_kind(cpu, flags, p, kind, element, auto)
+    Ok((kind, element))
 }
 
 fn open_kind(

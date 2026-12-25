@@ -1786,6 +1786,46 @@ fn avivideo_put_window_keeps_a_size_of_0() {
     }
 }
 
+/// An AVI opens with "nostatic", also with its device as "avivideo!FILE",
+/// and waveaudio doesn't know the word, as on Windows 98 SE
+/// (fixtures/probe-mciavi-keywords). Dark Seed II opens its movies so.
+#[test]
+fn an_avi_opens_with_nostatic() {
+    const COMMANDS: [(&str, i32); 5] = [
+        ("open avivideo!C:\\CLIP.AVI nostatic alias v", 0),
+        ("play v from 0 to 1 wait", 0),
+        ("close v", 0),
+        ("open new type waveaudio alias w nostatic", 259),
+        ("close w", 263),
+    ];
+    let mut data = vec![0u8; 0x140];
+    for (i, (command, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendStringA"]),
+        // MCIAVI opens with USER32's and GDI32's help.
+        ("USER32.dll", &["GetDesktopWindow"]),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // EBX gets a bit for each command that gives its error.
+        a.xor(ebx, ebx)?;
+        for (i, &(_, error)) in COMMANDS.iter().enumerate() {
+            call(a, l.import(1), &[l.at(i as u32 * 0x40) as i32, 0, 0, 0])?;
+            check_eax(a, error, i as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("avistatic", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, (1 << COMMANDS.len()) - 1);
+}
+
 /// What "sysinfo ... installname" answers, as Windows 98 SE's MCI did in
 /// fixtures/probe-mci-sysinfo: an open device's driver name, "all"
 /// refused, and a device type that isn't open refused.

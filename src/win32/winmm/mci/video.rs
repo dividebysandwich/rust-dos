@@ -79,9 +79,12 @@ pub const MCI_DGV_SETVIDEO_PALHANDLE: u32 = 0x4007;
 /// MCI_SETAUDIO's item.
 pub const MCI_DGV_SETAUDIO_ITEM: u32 = 0x0080_0000;
 
-/// MCI_OPEN's flags of digitalvideo: the window's style and parent.
+/// MCI_OPEN's flags of digitalvideo: the window's style and parent, and
+/// "nostatic", which MCIAVI takes and leaves the system palette as it is
+/// with (fixtures/probe-mciavi-keywords).
 pub const MCI_DGV_OPEN_WS: u32 = 0x0001_0000;
 pub const MCI_DGV_OPEN_PARENT: u32 = 0x0002_0000;
+pub const MCI_DGV_OPEN_NOSTATIC: u32 = 0x0004_0000;
 
 /// MCI_PLAY's.
 const MCI_DGV_PLAY_REPEAT: u32 = 0x0001_0000;

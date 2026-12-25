@@ -98,6 +98,7 @@ const OPEN: &[Keyword] = &[
         video::MCI_DGV_OPEN_PARENT,
         Arg::Int(Field::Parent),
     ),
+    (&["nostatic"], video::MCI_DGV_OPEN_NOSTATIC, Arg::None),
 ];
 
 const PLAY: &[Keyword] = &[
@@ -872,6 +873,13 @@ fn send_string(
             } else {
                 flags |= MCI_OPEN_ELEMENT;
                 p.element = name.clone();
+            }
+            // Only digitalvideo has "nostatic".
+            if flags & video::MCI_DGV_OPEN_NOSTATIC != 0
+                && let Ok((kind, _)) = open_names(flags, &p)
+                && !matches!(kind, video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO)
+            {
+                return Some(MCIERR_UNRECOGNIZED_KEYWORD);
             }
             open(cpu, flags, &mut p, false)
         }
