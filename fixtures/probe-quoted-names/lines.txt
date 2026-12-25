@@ -1,0 +1,227 @@
+COPY A.TXT "My Folder\B.TXT"
+COPY "My File.txt" C.TXT
+COPY "My File.txt" "My Folder"
+COPY "My File.txt" "My Folder\"
+COPY "My File.txt" "New Name.txt"
+COPY "My Folder\*.*" .
+COPY "My Folder" "Other Folder"
+COPY "My Folder\Long Name.txt"
+COPY "*.txt" "My Folder"
+COPY My" "File.txt C.TXT
+COPY "My Folder"\C.TXT "My Folder"\D.TXT
+COPY A.TXT New Name.txt
+COPY "My File.txt" C.TXT D.TXT
+COPY "My File.txt"
+COPY "No File.txt" C.TXT
+COPY "No Folder\A.TXT" C.TXT
+COPY A.TXT "No Folder\C.TXT"
+COPY A.TXT "No Folder\"
+COPY "A.TXT"+"My File.txt" J.TXT
+COPY A.TXT + "My File.txt" "Joined File.txt"
+COPY "A.TXT+My File.txt" J.TXT
+COPY "A+B.txt" C.TXT
+COPY "A,B.txt" C.TXT
+COPY A.TXT,C.TXT
+COPY A.TXT;C.TXT
+COPY A.TXT=C.TXT
+COPY "A.TXT","My Folder"
+COPY "A.TXT""C.TXT"
+COPY "My File.txt"/B C.TXT/A
+COPY /B "My File.txt" "My Folder" /V
+COPY "A/B.TXT" C.TXT
+COPY /Q "My File.txt" C.TXT
+COPY ""
+COPY "" C.TXT
+COPY A.TXT ""
+COPY
+COPY "My File.txt" CON
+COPY "My File.txt" "NUL"
+COPY "My File.txt" *.bak
+COPY "My File.txt" "*.bak"
+REN "My File.txt" NEW.TXT
+REN A.TXT "New Name.txt"
+REN "My Folder\Long Name.txt" "Other Name.txt"
+REN "My Folder" "Your Folder"
+REN "My Folder" YF
+REN "*.txt" "*.bak"
+REN "My File.txt" *.bak
+REN A.TXT "My File.txt"
+REN A.TXT New Name.txt
+REN "My File.txt" "My Folder\X.TXT"
+REN "My File.txt" "MY FILE.TXT"
+REN A.TXT,C.TXT
+REN "A.TXT""C.TXT"
+REN "My File.txt"
+REN "No File.txt" C.TXT
+REN "My File.txt" ""
+REN My" "File.txt C.TXT
+TYPE "My File.txt"
+TYPE "My Folder\Long Name.txt"
+TYPE "My Folder"\C.TXT
+TYPE My File.txt
+TYPE A.TXT "My File.txt"
+TYPE "No File.txt"
+TYPE "No Folder\A.TXT"
+TYPE "My Folder"
+TYPE A.TXT,
+TYPE A.TXT/X
+TYPE "A,B.txt"
+TYPE "*.txt"
+TYPE ""
+TYPE
+DEL "My File.txt"
+DEL "My Folder\Long Name.txt"
+DEL "My Folder\*.txt"
+DEL "My Folder"\C.TXT
+DEL "*.txt"
+DEL "My File.txt" A.TXT
+DEL My File.txt
+DEL "No File.txt"
+DEL "No Folder\A.TXT"
+DEL ""
+DEL "A,B.txt"
+DEL A.TXT,
+MD "New Folder"
+MD "New Folder\Sub Folder"
+MD "My Folder\Sub Folder"
+MD "My Folder"\Sub
+MD New Folder
+MD "My Folder"
+MD "A.TXT"
+MD ""
+MD "New Folder"/X
+RD "Empty Folder"
+RD "My Folder"
+RD "No Folder"
+RD "My File.txt"
+RD Empty Folder
+RD "Empty Folder" "My Folder"
+RD ""
+COPY *.TXT "My Folder"
+COPY *.TXT MYFOLD~1
+COPY "My Folder\*.*" "*.bak"
+COPY "My Folder" .
+COPY "My Folder"
+COPY MYFOLD~1\*.* .
+COPY MYFILE~1.TXT C.TXT
+COPY MYFILE~1.TXT MYFOLD~1
+COPY A.TXT "c.txt"
+COPY a.txt c.txt
+COPY A.TXT LongerName.text
+COPY "A.TXT" "LongerName.text"
+COPY "My File.txt" "My File.txt"
+COPY "My File.txt" MYFILE~1.TXT
+COPY A.TXT "My File.txt"
+COPY /X A.TXT C.TXT
+COPY "NUL" C.TXT
+COPY A.TXT "My Folder\*.*"
+COPY A.TXT "."
+COPY A.TXT "C:"
+COPY A.TXT+
+COPY +A.TXT C.TXT
+COPY A.TXT/BC.TXT
+COPY "My File.txt"C.TXT
+REN "My Folder\*.*" *.bak
+REN A.TXT "My Folder"
+REN A.TXT B.TXT C.TXT
+REN A.TXT/X B.TXT
+REN "A.TXT" "C:B.TXT"
+REN *.TXT "New *.txt"
+TYPE "My File.txt","A.TXT"
+TYPE "My Folder\*.*"
+DEL "My File.txt","A.TXT"
+DEL A.TXT B.TXT
+DEL "No Folder"
+MD "New Folder" "Newer Folder"
+MD "New Folder\"
+RD "Empty Folder\"
+RD "Empty Folder"\
+CD "My Folder"
+ECHO x>"New File.txt"
+ECHO x>>"My File.txt"
+ECHO x>"My Folder"\N.TXT
+ECHO x>"New File.txt"y
+ECHO x>N.TXT,y
+ECHO x>N.TXT;y
+ECHO x>N.TXT=y
+ECHO x>N.TXT/y
+ECHO x>""
+ECHO x>
+FIND "m" <"My File.txt"
+SORT <"My File.txt" >"Sorted File.txt"
+IF EXIST "My File.txt" ECHO yes
+COPY A.TXT MYFOLD~1\
+COPY A.TXT "MYFOLD~1\"
+COPY A.TXT C:\
+COPY A.TXT "C:\"
+COPY A.TXT "My Folder"\
+COPY MYFOLD~1\ .
+COPY "My Folder\" .
+COPY "My Folder" "New Folder\*.*"
+COPY /A A.TXT C.TXT
+COPY A.TXT/A C.TXT
+COPY A.TXT/B C.TXT/A
+COPY /B A.TXT+"My File.txt" J.TXT
+COPY A.TXT+"My File.txt" J.TXT/B
+COPY A.TXT+"My File.txt"
+COPY A.TXT/B+"My File.txt" J.TXT
+COPY *.TXT ALL
+COPY *.TXT/B ALL
+COPY /Z A.TXT C.TXT
+COPY /1 A.TXT C.TXT
+COPY /QQ A.TXT C.TXT
+COPY A.TXT /Q/X C.TXT
+COPY A.TXT / C.TXT
+COPY A.TXT,,C.TXT
+COPY A.TXT+,, 
+COPY "Empty Folder" C.TXT
+COPY "Empty Folder\*.*" C.TXT
+COPY "My Folder" "Empty Folder"
+COPY "No*.txt" "My Folder"
+COPY "My File.txt"+"No File.txt" J.TXT
+COPY "No File.txt"+"My File.txt" J.TXT
+COPY C:\PRB\FILES.BAT "My Folder"
+COPY C:\PRB\F*.BAT "My Folder"
+COPY "C:\PRB\F*.BAT" "My Folder"
+COPY C:F*.TXT "My Folder"
+COPY "A*.*" "B*.*"
+COPY "?.TXT" "My Folder"
+REN MYFOLD~1 YF
+REN *.TXT *.BAK
+REN "My*.*" "Your*.*"
+REN "My Folder\No File.txt" X.TXT
+REN "No Folder\A.TXT" X.TXT
+REN "My Folder"\C.TXT "D.TXT"
+REN "Empty Folder" "My Folder"
+REN "A.TXT" "a.txt"
+REN "A.TXT" "A.TXT"
+TYPE "A.TXT" /X
+TYPE NUL
+TYPE "NUL"
+TYPE A.TXT;
+TYPE =A.TXT
+TYPE "My Folder"\
+DEL "My*.*"
+DEL "No*.*"
+DEL "?.TXT"
+DEL *.TXT
+DEL /X A.TXT
+DEL A.TXT/X
+MD "New Folder" /X
+MD "New Folder",
+MD
+RD
+RD "Empty Folder"/X
+RD "Empty Folder",
+CD My Folder
+CD "No Folder"
+CD "My Folder" X
+IF EXIST "No File.txt" ECHO yes
+ECHO x >"My Folder\New File.txt" y
+ECHO x>"No Folder\N.TXT"
+ECHO x>"LongerName.text"
+ECHO x>LongerName.text
+TYPE <"No File.txt"
+SORT <"No File.txt"
+ECHO "x>N.TXT"
+ECHO x>"N.TXT

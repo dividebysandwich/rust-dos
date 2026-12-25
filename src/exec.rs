@@ -663,7 +663,8 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     // on to the command it runs).
     let outer_input = cpu.stdin_redirect.clone();
     if let Some(path) = &redirect.input {
-        cpu.stdin_redirect = redirected_input(cpu, path);
+        cpu.stdin_redirect =
+            by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
     }
     // What the command mounts, and what lies beside that, is opened for the
     // player or for what the machine was given (beside.rs).
@@ -685,7 +686,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(captured) = cpu.stdout_capture.take()
         && builtin
     {
-        write_redirected(cpu, &redirect, &captured);
+        by_names_of(cpu, &redirect, |cpu| write_redirected(cpu, &redirect, &captured));
     }
     if builtin {
         // Built-in command executed. The shell continues.
@@ -704,11 +705,13 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     // `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
     // whether POWER.EXE was there or not.
     if let Some((path, append)) = &redirect.output {
-        create_output(&mut cpu.bus, path, *append);
+        by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append));
     }
     match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
-        Some(Started::Program) => redirect_program(cpu, &redirect),
+        Some(Started::Program) => {
+            by_names_of(cpu, &redirect, |cpu| redirect_program(cpu, &redirect));
+        }
         Some(Started::Batch) => {}
     }
 }
@@ -795,6 +798,19 @@ fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     None
 }
 
+/// Run `call`, which opens or makes the files of `redirect`, as a long-name
+/// call if their names are in quotes.
+fn by_names_of<R>(
+    cpu: &mut Cpu,
+    redirect: &Redirections,
+    call: impl FnOnce(&mut Cpu) -> R,
+) -> R {
+    let was = cpu.bus.disk.set_long_name_call(redirect.quoted);
+    let result = call(cpu);
+    cpu.bus.disk.set_long_name_call(was);
+    result
+}
+
 /// What a built-in reads from `<file`: the file, nothing from a device
 /// other than CON (or a file that isn't there), or None, the keyboard,
 /// from CON.
@@ -813,6 +829,10 @@ pub struct Redirections {
     pub output: Option<(String, bool)>,
     /// `<file`.
     pub input: Option<String>,
+    /// Whether one of the names is in double quotes, which go: the files
+    /// are then found and made by their long names, as COMMAND.COM in
+    /// Windows 95 and 98 does for `>"My File.txt"`.
+    pub quoted: bool,
 }
 
 /// A command line without its redirections (`>file`, `>>file`, `<file`),
@@ -837,9 +857,22 @@ fn split_redirections(line: &str) -> (String, Redirections) {
             '>' | '<' if !quoted => {
                 let append = c == '>' && chars.next_if_eq(&'>').is_some();
                 while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+                // The name ends where a command's argument does
+                // (fixtures/probe-quoted-names): `ECHO A>B,C` writes "A,C".
                 let mut name = String::new();
-                while let Some(c) = chars.next_if(|c| !matches!(c, ' ' | '\t' | '<' | '>' | '|')) {
-                    name.push(c);
+                let mut in_quotes = false;
+                let ends = |c: char| " \t<>|,;=/".contains(c);
+                while let Some(c) = chars.next_if(|&c| in_quotes || !ends(c)) {
+                    if c == '"' {
+                        in_quotes = !in_quotes;
+                        redirect.quoted = true;
+                    } else {
+                        name.push(c);
+                    }
+                }
+                // `""` is no name, and redirects nothing.
+                if name.is_empty() && redirect.quoted {
+                    continue;
                 }
                 if c == '>' {
                     redirect.output = Some((name, append));

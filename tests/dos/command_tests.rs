@@ -226,7 +226,7 @@ fn unmount_c_releases_the_old_folder_before_mounting_another() {
     assert_eq!(run(&mut cpu, "MOUNT -u C"), "Drive C: has been unmounted");
     assert_eq!(run(&mut cpu, "CD"), "Z:\\");
     assert!(cpu.bus.disk.read_file(handle, 1).is_err());
-    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found");
+    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found - C:\\MARK.TXT");
     assert!(run(&mut cpu, &mount).starts_with("Drive C: is mounted"));
     run(&mut cpu, "C:");
     assert_eq!(run(&mut cpu, "TYPE MARK.TXT"), "replacement");
@@ -561,7 +561,7 @@ fn type_reads_drive_qualified_paths() {
         .unwrap();
 
     assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\A.TXT"), "line one\nline two");
-    assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\NONE.TXT"), "File not found");
+    assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\NONE.TXT"), "File not found - D:\\SUB\\NONE.TXT");
 }
 
 #[test]
@@ -916,7 +916,7 @@ fn copy_copies_files_to_names_and_directories() {
     assert_eq!(fs::read(base.join("c/sub/A.BAK")).unwrap(), b"alpha");
     // Joining, as text up to the end of file mark.
     assert_eq!(run(&mut cpu, "COPY A.TXT+B.TXT AB.TXT"), "A.TXT\nB.TXT\n        1 file(s) copied");
-    assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta");
+    assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta\x1A");
     assert_eq!(run(&mut cpu, "COPY A.TXT A.TXT"), "File cannot be copied onto itself\n        0 file(s) copied");
     assert_eq!(fs::read(base.join("c/A.TXT")).unwrap(), b"alpha");
     assert_eq!(run(&mut cpu, "COPY NONE.TXT X.TXT"), "File not found - NONE.TXT\n        0 file(s) copied");
@@ -938,7 +938,7 @@ fn del_ren_md_rd_and_vol() {
         let new = base.join("c").join(format!("{stem}.BAK"));
         assert_eq!(fs::read(new).unwrap(), old.as_bytes(), "{stem}");
     }
-    assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "Duplicate file name or file not found");
+    assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "File not found - NONE.X");
     run(&mut cpu, "DEL *.BAK");
     for name in ["ONE.BAK", "TWO.BAK"] {
         assert!(!base.join("c").join(name).try_exists().unwrap(), "{name}");
