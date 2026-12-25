@@ -376,11 +376,15 @@ const DEPTHS: [u16; 4] = [24, 32, 16, 8];
 /// own: a handle to the codec that decompresses a film of the format
 /// `lpbiIn`, ready for ICM_DECOMPRESS, with the format it gives the
 /// pictures in at `lpbiOut`, which has room for a BITMAPINFOHEADER and
-/// 256 colours; or 0. The codec's own choice of format is asked for
-/// first, as Windows 98 SE's AVIFIL32, DrawDib and MCIAVI do
-/// (`fixtures/probe-vfw-installed-codec`). They then ask for the formats
-/// the screen takes best. Here the pictures are drawn from 24 bits, so
-/// that is asked for first, and 8 bits, in the codec's colours, last.
+/// 256 colours; or 0. As MCIAVI does on Windows 98 SE
+/// (`fixtures/probe-vfw-installed-codec`), it asks the codecs in
+/// ICMODE_FASTDECOMPRESS and, when all refuse, in ICMODE_DECOMPRESS, and
+/// asks the one it finds for its own choice of format first. MCIAVI then
+/// asks for the formats the screen takes best, in the film's size. Here
+/// the pictures are drawn from 24 bits, so that is asked for first, and
+/// 8 bits, in the codec's colours (ICM_DECOMPRESS_GET_PALETTE), last. The
+/// size is always the film's, with the rows from the bottom, which is
+/// what the caller has room for.
 pub fn film_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut vars = vec![OP_FILM];
     vars.extend_from_slice(args);
@@ -393,15 +397,20 @@ fn film_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     const V_NEXT: usize = 5;
     let (handler, input, output, hic) = (t.var(1), t.var(2), t.var(3), t.var(V_HIC));
     let send = msvfw32::address_of(cpu, "ICSendMessage");
+    let locate = msvfw32::address_of(cpu, "ICLocate");
     match t.step {
         0 => {
-            let locate = msvfw32::address_of(cpu, "ICLocate");
             let mode = msvfw32::ICMODE_FASTDECOMPRESS;
             let args = [ICTYPE_VIDEO, handler, input, 0, mode];
             return Next::call(locate, &args, 1);
         }
-        1 if value == 0 => return Next::Done(0),
-        1 => {
+        1 if value == 0 => {
+            let mode = msvfw32::ICMODE_DECOMPRESS;
+            let args = [ICTYPE_VIDEO, handler, input, 0, mode];
+            return Next::call(locate, &args, 7);
+        }
+        7 if value == 0 => return Next::Done(0),
+        1 | 7 => {
             t.set(V_HIC, value);
             // A codec that gives no format is asked for the film's size.
             let mut header = [0; 40];
@@ -412,7 +421,13 @@ fn film_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let args = [value, ICM_DECOMPRESS_GET_FORMAT, input, output];
             return Next::call(send, &args, 2);
         }
-        3 if value == ICERR_OK => {
+        // The last depth, 8 bits: the codec can leave the colours out of
+        // its own format. One that doesn't know the message has them there.
+        3 if value == ICERR_OK && t.var(V_NEXT) as usize == DEPTHS.len() => {
+            let args = [hic, msvfw32::ICM_DECOMPRESS_GET_PALETTE, input, output];
+            return Next::call(send, &args, 8);
+        }
+        3 | 8 if value == ICERR_OK || t.step == 8 => {
             let args = [hic, ICM_DECOMPRESS_BEGIN, input, output];
             return Next::call(send, &args, 4);
         }
@@ -427,9 +442,11 @@ fn film_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         return Next::call(msvfw32::address_of(cpu, "ICClose"), &[hic], 6);
     };
     t.set(V_NEXT, n + 1);
-    let width = cpu.bus.guest_read_32(output + 4);
-    let height = cpu.bus.guest_read_32(output + 8);
+    let side = |cpu: &mut Cpu, at| (cpu.bus.guest_read_32(input + at) as i32).unsigned_abs();
+    let (width, height) = (side(cpu, 4), side(cpu, 8));
     let size = super::codec::dib_size(depth, width, height).unwrap_or(0);
+    cpu.bus.guest_write_32(output + 4, width);
+    cpu.bus.guest_write_32(output + 8, height);
     cpu.bus.guest_write_16(output + 14, depth);
     cpu.bus.guest_write_32(output + 16, 0);
     cpu.bus.guest_write_32(output + 20, size);

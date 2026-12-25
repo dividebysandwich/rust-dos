@@ -16,13 +16,12 @@ use super::{avi, device};
 use crate::cpu::Cpu;
 use crate::win32::winmm::callback;
 
-/// The block: the film's format and the picture's, each a
-/// BITMAPINFOHEADER with up to 256 colours; the ICDECOMPRESS; then the
-/// frame's bytes and the picture.
-const INPUT: u32 = 0;
-const OUTPUT: u32 = 0x430;
-const REQUEST: u32 = 0x860;
-const DATA: u32 = 0x880;
+/// The block: the picture's format, a BITMAPINFOHEADER with up to 256
+/// colours; the ICDECOMPRESS; the film's format; then the frame's bytes
+/// (`data_at`) and the picture.
+const OUTPUT: u32 = 0;
+const REQUEST: u32 = 0x430;
+const INPUT: u32 = 0x450;
 const FORMAT: usize = 40 + 4 * 256;
 
 const ICM_DECOMPRESS: u32 = 0x400D;
@@ -35,7 +34,9 @@ const GPTR: u32 = 0x40;
 
 /// A film's codec: its HIC, the block, where the block has the picture,
 /// the frame the picture is, the frame the thread decodes now, and the
-/// one the device waits for while it doesn't play.
+/// one the device waits for while it doesn't play. `began` is when the
+/// frame being decoded was asked for, and `rest` when the next one can be,
+/// in the devices' microseconds.
 #[derive(Clone, Debug, Default)]
 pub struct Film {
     pub hic: u32,
@@ -44,6 +45,8 @@ pub struct Film {
     pub at: Option<u32>,
     pub decoding: Option<u32>,
     pub wanted: Option<u32>,
+    pub began: u64,
+    pub rest: u64,
 }
 
 crate::state_fields!(Film {
@@ -52,12 +55,22 @@ crate::state_fields!(Film {
     picture,
     at,
     decoding,
-    wanted
+    wanted,
+    began,
+    rest
 });
 
 /// The W32 section's version that saves a device's film. An older
 /// state's devices play built-in codecs' films only.
 pub const SAVED: u16 = 244;
+
+/// Where the block has the frame's bytes: after the film's format, whole
+/// as the file has it. A codec can keep data of its own there, which
+/// makes it longer than a header with its colours.
+fn data_at(video: &avi::Video) -> u32 {
+    let format = video.format_bytes().len().max(FORMAT);
+    INPUT + (format as u32).next_multiple_of(16)
+}
 
 /// Opens the codec of the film `m`, of the device being opened. None
 /// while the command's calls are made (`video::made`), and Some(None)
@@ -66,10 +79,8 @@ pub(super) fn open(cpu: &mut Cpu, m: &Media) -> Option<Option<Film>> {
     let Kind::Avi(video) = &m.video else {
         return Some(None);
     };
-    let mut format = video.format_bytes();
-    format.truncate(FORMAT);
-    let data = DATA + video.largest_frame().next_multiple_of(16);
-    let size = data + m.width.next_multiple_of(4) * m.height * 4;
+    let picture = data_at(video) + video.largest_frame().next_multiple_of(16);
+    let size = picture + m.width.next_multiple_of(4) * m.height * 4;
     let kernel = |cpu: &Cpu, name| crate::win32::kernel32::address_of(cpu, name);
     let alloc = kernel(cpu, "GlobalAlloc");
     let block = super::video::made_at(cpu, alloc, &[GPTR, size], &[])?;
@@ -77,9 +88,14 @@ pub(super) fn open(cpu: &mut Cpu, m: &Media) -> Option<Option<Film>> {
         return Some(None);
     }
     crate::win32::loader::map_builtin_named(cpu, "MSVFW32.DLL");
-    cpu.bus.guest_write_bytes(block + INPUT, &format);
     let args = [video.handler(), block + INPUT, block + OUTPUT];
     let open = crate::win32::vfw::msvfw32::address_of(cpu, "FilmOpen");
+    // The command runs again after each of its calls. Without a codec the
+    // block is freed by then, and may be the program's.
+    if !super::video::was_made(cpu, open, &args) {
+        let format = video.format_bytes();
+        cpu.bus.guest_write_bytes(block + INPUT, &format);
+    }
     let hic = super::video::made_at(cpu, open, &args, &[])?;
     if hic == 0 {
         let free = kernel(cpu, "GlobalFree");
@@ -89,28 +105,53 @@ pub(super) fn open(cpu: &mut Cpu, m: &Media) -> Option<Option<Film>> {
     Some(Some(Film {
         hic,
         block,
-        picture: block + data,
+        picture: block + picture,
         ..Film::default()
     }))
+}
+
+/// The calls that close a film's codec and free its block, each a
+/// function and its arguments.
+fn closing(cpu: &Cpu, film: &Film) -> [(u32, Vec<u32>); 3] {
+    use crate::win32::vfw::msvfw32::address_of;
+    let send = address_of(cpu, "ICSendMessage");
+    let shut = address_of(cpu, "ICClose");
+    let free = crate::win32::kernel32::address_of(cpu, "GlobalFree");
+    [
+        (send, vec![film.hic, ICM_DECOMPRESS_END, 0, 0]),
+        (shut, vec![film.hic]),
+        (free, vec![film.block]),
+    ]
 }
 
 /// Closes the codec of a device that closes, and frees its block, once
 /// the calls queued before are made. Those of a process that ended go
 /// unmade.
 pub(super) fn close(cpu: &mut Cpu, pid: u32, film: &Film) {
-    use crate::win32::vfw::msvfw32::address_of;
-    let send = address_of(cpu, "ICSendMessage");
-    let shut = address_of(cpu, "ICClose");
-    let free = crate::win32::kernel32::address_of(cpu, "GlobalFree");
-    callback::queue_call(cpu, pid, send, [film.hic, ICM_DECOMPRESS_END, 0, 0]);
-    callback::queue_call(cpu, pid, shut, [film.hic]);
-    callback::queue_call(cpu, pid, free, [film.block]);
+    for (address, args) in closing(cpu, film) {
+        callback::queue_call(cpu, pid, address, args);
+    }
+}
+
+/// Closes the codec of a film whose device doesn't open after all, and
+/// frees its block. None while the command's calls are made
+/// (`video::made`).
+pub(super) fn give_up(cpu: &mut Cpu, film: &Film) -> Option<()> {
+    for (address, args) in closing(cpu, film) {
+        super::video::made_at(cpu, address, &args, &[])?;
+    }
+    Some(())
 }
 
 /// On the multimedia thread: the call it made for the device `i` is
 /// done, and the one for the next frame on the way to `target` is
 /// queued. True once the picture is `target`.
-pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32) -> bool {
+///
+/// The thread is time critical, so nothing else of the program runs while
+/// its codec does. A codec that takes longer for a frame than the film
+/// shows it would keep the program from its input until the film ends, so
+/// the thread rests after each frame for as long as the frame took.
+pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32, now: u64) -> bool {
     let Kind::Avi(video) = &m.video else {
         return false;
     };
@@ -120,8 +161,10 @@ pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32) -> bool {
     };
     if let Some(done) = film.decoding.take() {
         film.at = Some(done);
+        film.rest = now + now.saturating_sub(film.began);
     }
     let (hic, block, picture) = (film.hic, film.block, film.picture);
+    let bytes = block + data_at(video);
     while film.at != Some(target) {
         let n = video.next_frame(film.at, target);
         let (data, key) = video.frame(n);
@@ -130,18 +173,15 @@ pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32) -> bool {
             film.at = Some(n);
             continue;
         }
+        if now < film.rest {
+            return false;
+        }
         film.decoding = Some(n);
+        film.began = now;
         let flags = if key { 0 } else { ICDECOMPRESS_NOTKEYFRAME };
-        let request = [
-            flags,
-            block + INPUT,
-            block + DATA,
-            block + OUTPUT,
-            picture,
-            0,
-        ];
+        let request = [flags, block + INPUT, bytes, block + OUTPUT, picture, 0];
         let len = data.len() as u32;
-        cpu.bus.guest_write_bytes(block + DATA, data);
+        cpu.bus.guest_write_bytes(bytes, data);
         cpu.bus.guest_write_32(block + INPUT + 20, len);
         for (k, value) in request.into_iter().enumerate() {
             let at = block + REQUEST + 4 * k as u32;

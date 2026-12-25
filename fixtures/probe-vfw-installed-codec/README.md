@@ -34,7 +34,6 @@ Windows 98 SE ran in 86Box 6.0 on the standard machine of
 copy of an installed disk image with DirectX 7, with the program started
 from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
 `results-win98se-86box.txt`, with CRLF turned into LF.
-`results-rust-dos.txt` is the built-in Windows' of groups 1 to 3.
 
 - ICOpen opens the driver with OpenDriver, without a parameter: the DLL
   loads, and gets DRV_LOAD, DRV_ENABLE and a DRV_OPEN whose first
@@ -42,14 +41,18 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
   the DriverProc itself with a second DRV_OPEN, whose second parameter is
   an ICOPEN: its size (36), `vidc`, the FourCC in lower case, a dwVersion
   that is what the stack had, the mode as dwFlags, and zeros. What that
-  returns is the id of every later message.
+  returns is the id of every later message. The first DRV_OPEN has the id
+  3, or 4 while another driver is open, where the built-in Windows gives
+  0. DRV_LOAD, DRV_ENABLE, DRV_DISABLE and DRV_FREE have the id 0.
 - The mode doesn't matter: ICMODE_COMPRESS, ICMODE_DRAW and ICMODE_QUERY
   open the codec too. The type `VIDC` does as `vidc`, and 0 opens
   nothing.
 - A driver that returns 0 to DRV_LOAD or to either DRV_OPEN isn't opened,
-  and its DLL goes again. One that returns 0 to DRV_ENABLE is opened all
-  the same. With no file, ICOpen returns 0 and the last error is 2, and
-  with no DriverProc 127.
+  and its DLL goes again: at once after DRV_LOAD, after DRV_DISABLE and
+  DRV_FREE for the first DRV_OPEN, and after CloseDriver's messages for
+  the second. One that returns 0 to DRV_ENABLE is opened all the same.
+  With no file, ICOpen returns 0 and the last error is 2, and with no
+  DriverProc 127.
 - ICClose sends DRV_CLOSE with the id of the second DRV_OPEN, and
   CloseDriver then one with that of the first, and with the DLL's last
   handle DRV_DISABLE and DRV_FREE.
@@ -66,6 +69,14 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
   ICMODE_FASTDECOMPRESS, ICM_COMPRESS_QUERY for the two modes that
   compress, and ICM_DRAW_QUERY for ICMODE_DRAW. ICMODE_QUERY asks nobody
   and finds nothing.
+- MCI's AVIVideo device asks the codecs in ICMODE_FASTDECOMPRESS and,
+  when all refuse the film, in ICMODE_DECOMPRESS. If they refuse again,
+  the open fails with error 6. T.AVI has no sound, so the log doesn't
+  show what a film with sound does then.
+- The device asks the codec for its own format, then for pictures of 8,
+  16 and 24 bits in the window's size and, when the codec refuses those,
+  in the film's. It decodes every frame of a play, the last one
+  included, and a seek with `wait` has decoded its frame when it returns.
 
 One earlier observation isn't in the log: ICGetInfo with no ICINFO
 ended the program with a page fault.

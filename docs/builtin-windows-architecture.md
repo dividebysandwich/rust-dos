@@ -872,8 +872,8 @@ code: its DriverProc gets the messages that Windows 98 SE's MSVFW32 sends
 (`fixtures/probe-vfw-installed-codec`). Mayday: Conflict Earth starts its
 campaign only with the one it installs. MCI's AVIVideo device plays films
 with such a codec as well (`winmm/mci/film.rs`): the process's multimedia
-thread calls it for each frame. AVIStreamGetFrame and DrawDib use the
-built-in codecs only.
+thread calls it for each frame. AVIStreamGetFrame, DrawDib and the
+ICSeqCompress functions use the built-in codecs only.
 
 ## Sound and input
 

@@ -326,6 +326,14 @@ pub fn made_at(cpu: &mut Cpu, target: u32, args: &[u32], strings: &[(u32, &str)]
     made_with_old_args(cpu, target, args, strings, None)
 }
 
+/// Whether the command has made the call of the function at `target`
+/// with `args`, and so runs again after it.
+pub fn was_made(cpu: &mut Cpu, target: u32, args: &[u32]) -> bool {
+    let made = &calls(cpu).made;
+    made.iter()
+        .any(|(c, _)| c.target == target && c.args == args)
+}
+
 fn made_with_old_args(
     cpu: &mut Cpu,
     target: u32,
@@ -601,9 +609,10 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     if let Some(m) = &media {
         calls(cpu).media = Some((element.clone(), m.clone()));
     }
-    // A film for a codec that the program installed: without one, its
-    // sound plays, and a film without sound doesn't open, as on Windows
-    // 98 SE (fixtures/probe-vfw-installed-codec).
+    // A film for a codec that the program installed. Without one, a film
+    // without sound doesn't open, as on Windows 98 SE
+    // (fixtures/probe-vfw-installed-codec). One with sound, which the
+    // probe didn't try, plays that alone.
     let mut opened = None;
     let media = match media {
         Some(m) if m.needs_codec() => {
@@ -696,6 +705,11 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         return NEEDS_CALL;
     };
     if hwnd == 0 {
+        if let Some(film) = &opened
+            && film::give_up(cpu, film).is_none()
+        {
+            return NEEDS_CALL;
+        }
         return MCIERR_NO_WINDOW;
     }
     let v = video(cpu, i);
@@ -763,11 +777,17 @@ fn signal_due(v: &Video) -> Option<u64> {
 /// ends.
 pub fn next_due(d: &Device) -> Option<u64> {
     let v = &d.video;
+    // Between two frames of an installed codec the thread rests
+    // (`film::decode`), unless the call for one is still to be made.
+    let rest = v.film.as_ref().map_or(0, |f| match f.decoding {
+        Some(_) => 0,
+        None => f.rest,
+    });
     if v.film.as_ref().is_some_and(|f| f.wanted.is_some()) {
-        return Some(0);
+        return Some(rest);
     }
     let started = v.started?;
-    let end = end_at(d)?;
+    let end = end_at(d)?.max(rest);
     let signal = signal_due(v).unwrap_or(end);
     if v.hwnd == 0 {
         return Some(end.min(signal));
@@ -788,14 +808,14 @@ pub fn next_due(d: &Device) -> Option<u64> {
     let next = v.drawn.map_or(0, |n| n + 1);
     let at = m.frame_shown_ms(next) as u64;
     let due = started + at.saturating_sub(v.pos as u64) * 1000;
-    Some(due.min(end).min(signal))
+    Some(due.max(rest).min(end).min(signal))
 }
 
 /// The open device `i` at the time `now`: its frame drawn, and true when
 /// its play ended.
 pub fn poll(cpu: &mut Cpu, i: usize, now: u64) -> bool {
     if video(cpu, i).film.is_some() {
-        decode(cpu, i);
+        decode(cpu, i, now);
     }
     if video(cpu, i).started.is_none() {
         return false;
@@ -829,25 +849,37 @@ pub fn poll(cpu: &mut Cpu, i: usize, now: u64) -> bool {
         start(cpu, i);
         return false;
     }
+    // An installed codec that was late hasn't decoded the last frame yet:
+    // the thread draws it once it is there (`decode`).
+    if v.film.is_some() {
+        draw(cpu, i, None);
+    }
     true
 }
 
 /// On the multimedia thread, the installed codec's next frame on the
 /// way to the one the play is at, or the one wanted while the device
 /// doesn't play, which is drawn when it is there.
-fn decode(cpu: &mut Cpu, i: usize) {
+fn decode(cpu: &mut Cpu, i: usize, now: u64) {
     let Some(m) = media(cpu, i).filter(|m| m.needs_codec()) else {
+        // The file isn't there any more after a restore. A frame still
+        // wanted would keep the thread busy (`next_due`).
+        if let Some(film) = video(cpu, i).film.as_mut() {
+            film.wanted = None;
+        }
         return;
     };
+    // The file read again after a restore can have fewer frames.
+    let last = m.frames.saturating_sub(1);
     let wanted = video(cpu, i).film.as_ref().and_then(|f| f.wanted);
     let target = if video(cpu, i).started.is_some() {
         m.frame_at(position(cpu, i) as u64)
     } else if let Some(wanted) = wanted {
-        wanted
+        wanted.min(last)
     } else {
         return;
     };
-    if film::decode(cpu, i, &m, target) && wanted.is_some() {
+    if film::decode(cpu, i, &m, target, now) && wanted.is_some() {
         if let Some(film) = video(cpu, i).film.as_mut() {
             film.wanted = None;
         }

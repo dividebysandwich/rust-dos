@@ -51,6 +51,8 @@ pub struct Video {
     /// the program installed (film.rs): the stream's fccHandler and its
     /// format as the file has it.
     installed: Option<(u32, Vec<u8>)>,
+    /// Whether the file has an index, which says what the key frames are.
+    indexed: bool,
 }
 
 impl Video {
@@ -82,9 +84,14 @@ impl Video {
     }
 
     /// The frame to decode next on the way to `target`, by a codec that
-    /// decoded `at` last.
+    /// decoded `at` last. In a file without an index any frame can need
+    /// the one before, so none is left out.
     pub fn next_frame(&self, at: Option<u32>, target: u32) -> u32 {
-        let key = key_frame(self, target);
+        let key = if self.indexed {
+            key_frame(self, target)
+        } else {
+            0
+        };
         match at {
             Some(at) if at < target && at + 1 >= key => at + 1,
             _ => key,
@@ -173,12 +180,17 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
             BI_RLE8 => bits == 8,
             _ => codec::supported(&format),
         };
-        // MCIAVI looks for a codec that the program installed.
-        let installed = (!plays && !directshow && compression > BI_BITFIELDS)
+        // MCIAVI looks for a codec that the program installed. A stream
+        // without a frame has nothing to decode, and leaves the sound.
+        let coded = compression > BI_BITFIELDS && !s.chunks.is_empty();
+        let installed = (!plays && !directshow && coded)
             .then(|| (le32(&s.header, 4).unwrap_or(0), f.clone()));
         if (plays || installed.is_some()) && (1..=MAX_SIZE).contains(&w) && (1..=MAX_SIZE).contains(&h) {
             let mut palette = Vec::new();
-            if bits == 8 {
+            // An installed codec's film without a colour table is drawn as
+            // one of more bits is, in the codec's colours.
+            let table = f.len() > le32(f, 0)? as usize;
+            if bits == 8 && (table || installed.is_none()) {
                 let size = le32(f, 0)? as usize;
                 let used = match le32(f, 32)? {
                     0 => 256,
@@ -202,6 +214,7 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
                 top_down: height < 0 && compression == BI_RGB,
                 palette,
                 installed,
+                indexed: file.indexed,
             });
         }
     }
@@ -399,7 +412,8 @@ fn flip(dib: &[u8], stride: usize) -> Vec<u8> {
 
 /// The bottom-up DIB of the header and colours `info`, `size` large, as
 /// 24-bit rows from the top. `read` gives its bits, of the length it is
-/// asked for.
+/// asked for. None for a depth `uncompressed` doesn't read: the header is
+/// in the program's memory, where anything can write to it.
 pub fn picture_of(
     info: &[u8],
     size: (u32, u32),
@@ -410,6 +424,9 @@ pub fn picture_of(
         palette: codec::Format::parse(info)?.palette,
         ..Video::default()
     };
+    if !matches!(video.bits, 8 | 16 | 24 | 32) {
+        return None;
+    }
     let bits = read(dib_stride(size.0 as i32, video.bits as u32) * size.1 as usize);
     uncompressed(&video, size, &bits)
 }
@@ -672,6 +689,25 @@ pub mod tests {
         for (n, want) in [(2, blue), (0, red), (1, red)] {
             let rows = p.frame(v, (6, 4), n).unwrap();
             assert_eq!(rows[..3], want, "frame {n}");
+        }
+    }
+
+    /// A film for an installed codec: its frames are decoded from the
+    /// key frame the index gives, and without an index, where every
+    /// frame's flags say it is one, in turn. Its format has no colour
+    /// table, so it has no colours either.
+    #[test]
+    fn an_installed_codecs_film_goes_by_its_index() {
+        let bih = bitmap_info(4, 2, 8, u32::from_le_bytes(*b"TEST"), &[]);
+        let frames = [true, false, true, false].map(|key| (vec![1, 2], key));
+        for (index, late, first) in [(true, 2, 2), (false, 1, 0)] {
+            let file = avi_file(&bih, &frames, &pcm_format(), &[0x80; 10], index);
+            let m = parse(&file).unwrap();
+            let Kind::Avi(v) = &m.video else { panic!() };
+            assert!(v.needs_codec() && v.colors().is_empty());
+            assert_eq!(v.next_frame(Some(0), 3), late, "index: {index}");
+            assert_eq!(v.next_frame(None, 3), first, "index: {index}");
+            assert_eq!(v.next_frame(Some(2), 3), 3, "index: {index}");
         }
     }
 
