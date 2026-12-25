@@ -915,6 +915,19 @@ impl DiskController {
         self.select_opened(drive, at, opening).map_err(advised)
     }
 
+    /// The drive that files on the image at `path` were opened in and that
+    /// has another image in now, if any still are and it isn't `drive`.
+    pub fn left_open(&self, drive: u8, path: &Path) -> Option<u8> {
+        let path = hostfs::canonicalize(path).ok()?;
+        self.open_files.values().find_map(|open| match &open.data {
+            OpenData::Fat { volume, .. } if volume.disk().path() == path => {
+                let holds = self.drive(open.drive).is_some_and(|d| d.holds(&path));
+                (open.drive != drive && !holds).then_some(open.drive)
+            }
+            _ => None,
+        })
+    }
+
     /// The disk of the image at `path`, if files that were opened on it
     /// before it left its drive are still open. They go on writing to it,
     /// and a second one over the same image would give out the same free

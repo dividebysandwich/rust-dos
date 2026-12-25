@@ -926,6 +926,34 @@ fn a_floppy_joins_a_batch_files_drive_with_no_more_rights() {
     }
 }
 
+/// An image that joined a drive and is out of it can be mounted as another
+/// drive, but not while a file on it is open: both would write to it.
+#[test]
+fn an_image_with_open_files_is_mounted_nowhere_else() {
+    let base = scratch("left_open");
+    fs::create_dir_all(base.join("c")).unwrap();
+    let preset = crate::makeimg::preset("fd_360kb");
+    let spec = crate::makeimg::ImageSpec { preset, ..Default::default() };
+    let plan = crate::makeimg::plan(&spec).unwrap();
+    let images = ["one.img", "two.img"].map(|name| base.join(name));
+    for image in &images {
+        crate::makeimg::write(image, &plan, false).unwrap();
+    }
+    let mut cpu = machine(&base, MountOptions::default());
+    let bus = &mut cpu.bus;
+    bus.mount_drive(0, &images[0], MountOptions::default(), false).unwrap();
+    bus.insert_disc(0, &images[1], Picked::Named).unwrap();
+    let open = bus.disk.create_file("A:\\OPEN.DAT", PSP).unwrap();
+    bus.select_image(0, 0).unwrap();
+    let mount = |bus: &mut crate::bus::Bus| {
+        bus.mount_drive(1, &images[1], MountOptions::default(), false)
+    };
+    let why = mount(bus).unwrap_err();
+    assert!(why.contains("files open") && why.contains("drive A"), "{why}");
+    bus.disk.close_file(open);
+    mount(bus).unwrap();
+}
+
 /// The discs that joined a drive are only paths in a state. From elsewhere,
 /// one that the machine wasn't given stays out: the state isn't loaded if
 /// that one is in the drive, and loses it if not. The player's own state

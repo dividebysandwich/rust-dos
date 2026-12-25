@@ -586,9 +586,16 @@ fn share_behind(path: &Path) -> Option<PathBuf> {
 }
 
 /// Whether the link `path` leads to another computer than its folder is on:
-/// even a look at what is behind it would reach that one.
+/// even a look at what is behind it would reach that one. The folder is one
+/// that is looked into anyway, and can itself be behind a link to a share.
 pub(crate) fn leads_to_other_share(path: &Path) -> bool {
-    share_behind(path).is_some_and(|to| hostfs::share_of(&to) != hostfs::share_of(path))
+    if share_behind(path).is_none() {
+        return false;
+    }
+    let folder = path.parent().and_then(|folder| hostfs::canonicalize(folder).ok());
+    let there = folder.zip(path.file_name()).map(|(folder, name)| folder.join(name));
+    let there = there.as_deref().unwrap_or(path);
+    share_behind(there).is_some_and(|to| hostfs::is_other_share(&to, there))
 }
 
 /// The files that the image at `path` is opened with (beside.rs): none for

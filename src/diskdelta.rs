@@ -749,16 +749,12 @@ fn nearness(path: &Path, image: &Path) -> usize {
         .count()
 }
 
+/// Whether `a`, which a delta file can name, is `b`. The file can have come
+/// with a game, and only looking for what it names on another computer
+/// would sign in there.
 fn same_file(a: &Path, b: &Path) -> bool {
     let real = |path: &Path| hostfs::canonicalize(path).ok();
-    a == b || !is_elsewhere(a, b) && real(a).zip(real(b)).is_some_and(|(a, b)| a == b)
-}
-
-/// Whether `a`, which a delta file can name, is on another computer than
-/// `b`. The file can have come with a game, and only looking for what it
-/// names would sign in there.
-fn is_elsewhere(a: &Path, b: &Path) -> bool {
-    hostfs::is_share(a) && hostfs::share_of(a) != hostfs::share_of(b)
+    a == b || !hostfs::is_other_share(a, b) && real(a).zip(real(b)).is_some_and(|(a, b)| a == b)
 }
 
 /// Before each image had a delta file of its own, one's was set aside
@@ -784,7 +780,7 @@ pub fn bring_back(image: &Path, plain: &Path, to: &Path, may: impl Fn(&Path) -> 
     let of_another = |path: &PathBuf| {
         base_named_in(path).is_some_and(|named| {
             !hostfs::is_layer(&named)
-                && !is_elsewhere(&named, image)
+                && !hostfs::is_other_share(&named, image)
                 && hostfs::is_file(&named)
                 && !same_file(&named, image)
         })
@@ -1082,16 +1078,18 @@ mod tests {
             .unwrap()
             .write_at(0, &[1; 512])
             .unwrap();
-        let mut file = std::fs::read(&plain).unwrap();
-        let share = br"\\127.0.0.1\none\base.img";
-        file[BASE_PATH..BASE_PATH + 2].copy_from_slice(&(share.len() as u16).to_le_bytes());
-        file[BASE_PATH + 2..BASE_PATH + 2 + share.len()].copy_from_slice(share);
-        std::fs::write(&plain, file).unwrap();
-        let calls = hostfs::SHARE_CALLS.get();
-        // It fits the image all the same, as after a move.
-        assert_eq!(place(&base, &plain, &Others::default()), plain);
-        bring_back(&base, &plain, &dir.join("base.img.2.rdelta"), |_| true);
-        assert_eq!(hostfs::SHARE_CALLS.get(), calls);
+        let file = std::fs::read(&plain).unwrap();
+        for share in [r"\\127.0.0.1\none\base.img", r"\\.\UNC\127.0.0.1\none\base.img"] {
+            let mut file = file.clone();
+            file[BASE_PATH..BASE_PATH + 2].copy_from_slice(&(share.len() as u16).to_le_bytes());
+            file[BASE_PATH + 2..BASE_PATH + 2 + share.len()].copy_from_slice(share.as_bytes());
+            std::fs::write(&plain, file).unwrap();
+            let calls = hostfs::SHARE_CALLS.get();
+            // It fits the image all the same, as after a move.
+            assert_eq!(place(&base, &plain, &Others::default()), plain);
+            bring_back(&base, &plain, &dir.join("base.img.2.rdelta"), |_| true);
+            assert_eq!(hostfs::SHARE_CALLS.get(), calls, "{share}");
+        }
     }
 
     #[test]

@@ -501,6 +501,8 @@ impl DiskController {
             true => Opening::of_given(&guard),
             false => Opening::as_around(),
         };
+        // Nor is what it names looked for on another computer.
+        let _off = self.foreign_state.then(|| guard.off_other_shares());
         self.host_dirs.forget();
         self.other_images.clear();
         // Taken by this load alone: a failed load's roll back to the

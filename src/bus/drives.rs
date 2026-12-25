@@ -28,6 +28,14 @@ impl Bus {
         replace: bool,
     ) -> Result<std::path::PathBuf, String> {
         self.shared_in_use(drive)?;
+        // Those go on writing to it, as another drive would.
+        for image in std::iter::once(path).chain(opts.more_images.iter().map(|i| i.as_path())) {
+            if let Some(other) = self.disk.left_open(drive, image) {
+                let image = crate::mount::display_host_path(image);
+                let other = crate::disk::drive_name(other);
+                return Err(format!("{image} has files open that belong to drive {other}"));
+            }
+        }
         let boot = opts.boot;
         // A folder mounted on the letter of a booted system's CD-ROM drive
         // goes in as a disc made from it.
