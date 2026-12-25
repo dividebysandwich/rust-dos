@@ -2718,7 +2718,7 @@ crate::state_fields!(Back {
 });
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::win16::global;
     use crate::win32::Process;
@@ -2727,7 +2727,8 @@ mod tests {
     };
     use crate::win32::system::{LDT_ENTRIES, LDT_OFFSET};
 
-    fn alias_machine() -> Box<Cpu> {
+    /// Two processes with LDTs, the first Win16's own.
+    pub(in crate::win16) fn alias_machine() -> Box<Cpu> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         init_test_pool(&mut cpu.bus);
         for id in [1, 2] {
