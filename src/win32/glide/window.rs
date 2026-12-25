@@ -29,7 +29,7 @@ use crate::win32::task::{self, Next, Task};
 use crate::win32::user32::{self, sysparams};
 
 /// The save-state version from which Glide keeps the window it resized.
-pub const WINDOW_SAVED: u16 = 244;
+pub const WINDOW_SAVED: u16 = 245;
 
 /// A window, or 0, and a width and height: in `State::window` the one that
 /// Glide made as large as its mode with the mode's size, for `tell` the one

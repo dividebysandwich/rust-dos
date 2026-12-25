@@ -37,7 +37,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 244;
+const WIN32_VERSION: u16 = 245;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -167,7 +167,7 @@ const WIN32_VERSION: u16 = 244;
 /// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
 /// depth modes and lights' attenuation are missing through 241
 /// (`d3drm::scene::FOG_SAVED`). The window that Glide made as large as its
-/// mode is missing through 243 (`glide::window::WINDOW_SAVED`).
+/// mode is missing through 244 (`glide::window::WINDOW_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1740,7 +1740,7 @@ mod tests {
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
         (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
-        (244, 0x4A65_4793_429B_45E6), // the window Glide made as large as its mode
+        (245, 0x4A65_4793_429B_45E6), // the window Glide made as large as its mode
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
