@@ -49,6 +49,9 @@ pub const LAUNCHED_SAVED: u16 = 183;
 /// The W32 version that saves the threads whose unowned windows open
 /// behind (`Input::boxed`).
 pub const BOXED_SAVED: u16 = 204;
+/// The W32 version that saves the window that was active in front, and the
+/// one before it (`Input::fronts`).
+pub const FRONTS_SAVED: u16 = 242;
 /// The W32 version that saves what Win16's EnableHardwareInput was given
 /// (`Input::hardware_input`), and the messages' extra information
 /// (`Queue::extras`).
@@ -124,6 +127,10 @@ pub struct Input {
     /// unowned windows open behind that process's window in front
     /// (`shown_behind`).
     pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
+    /// The window that was last activated in the foreground, and the one
+    /// that was active before it, which is activated again as the first
+    /// hides or is destroyed (`before_active`).
+    pub fronts: Since<FRONTS_SAVED, [u32; 2]>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
     pub capture: u32,
@@ -1848,8 +1855,21 @@ impl State {
                 a.focus = 0;
             }
         }
+        self.forget_fronts(gone);
+    }
+
+    /// The windows `gone` says went are none that was active before.
+    pub fn forget_fronts(&mut self, gone: impl Fn(u32) -> bool) {
+        for h in self.input.fronts.iter_mut() {
+            if *h != 0 && gone(*h) {
+                *h = GONE;
+            }
+        }
     }
 }
+
+/// In `Input::fronts`, a window that went. A new one may have its handle.
+const GONE: u32 = u32::MAX;
 
 /// The running thread's input queue.
 pub fn current_queue(cpu: &Cpu) -> u32 {
@@ -3029,6 +3049,9 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(previous);
                 }
                 state.activation_mut(queue).active = hwnd;
+                if hwnd != 0 && state.input.foreground == queue && state.input.fronts[0] != hwnd {
+                    *state.input.fronts = [hwnd, state.input.fronts[0]];
+                }
                 if hwnd != 0 {
                     // Track the most recently activated popup on the
                     // root owner for GetLastActivePopup
@@ -3551,11 +3574,12 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     start_switch(cpu, 0, Some(to_tid), None)
 }
 
-/// Why a window goes, for ActivateOtherWindow: it is hidden or minimized,
-/// it is destroyed, or it is a dialog that EndDialog ended.
+/// Why a window goes, for ActivateOtherWindow: it is hidden, it is
+/// destroyed, it is a dialog that EndDialog ended, or it is minimized.
 pub const HIDDEN: u32 = 0;
 pub const DESTROYED: u32 = 1;
 pub const DIALOG_ENDED: u32 = 2;
+pub const MINIMIZED: u32 = 3;
 
 /// The owner that is activated when `hwnd` goes as `how` says, or 0 for
 /// none, where `usable` accepts a visible and enabled window. On Windows
@@ -3576,6 +3600,38 @@ fn next_owner(state: &State, hwnd: u32, how: u32, usable: impl Fn(u32) -> bool) 
     }
 }
 
+/// The window that was active before `hwnd`, the foreground's active one,
+/// or 0 if it can't be active now. Windows 98 SE activates it, whichever
+/// program it is of, as `hwnd` hides or is destroyed, and not as it is
+/// minimized (fixtures/probe-capture-hidden, `nextwin.c`).
+pub fn before_active(state: &State, hwnd: u32) -> u32 {
+    let [last, before] = *state.input.fronts;
+    let usable = last == hwnd
+        && before != hwnd
+        && state.foreground_window() == hwnd
+        && can_activate(state, before);
+    if usable { before } else { 0 }
+}
+
+/// Whether `hwnd` is the foreground's active window and no window was
+/// active before it. On Windows the shell's was: `hwnd`'s program then
+/// has no active window once `hwnd` hides or is destroyed. Here there is
+/// no shell, and another window of the program becomes active.
+pub fn first_active(state: &State, hwnd: u32) -> bool {
+    *state.input.fronts == [hwnd, 0] && state.foreground_window() == hwnd
+}
+
+/// The window with the capture that gets WM_CANCELMODE as the active
+/// window of `queue` hid, was minimized or is destroyed: the program has
+/// no active window left, or would have none on Windows
+/// (`first_active`). A program behind has none before either, and its
+/// window keeps the capture (fixtures/probe-capture-hidden).
+pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> {
+    let capture = state.input.capture;
+    let lost = first || state.activation(queue).active == 0;
+    (lost && capture != 0 && state.window_queue(capture) == queue).then_some(capture)
+}
+
 /// The window ActivateOtherWindow activates when `hwnd`, the running
 /// thread's active window, goes, or 0 for none.
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
@@ -3590,6 +3646,12 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
             && can_activate_minimized(state, h)
             && (foreground || state.window_queue(h) == queue)
     };
+    if matches!(how, HIDDEN | DESTROYED) {
+        let before = before_active(state, hwnd);
+        if before != 0 {
+            return before;
+        }
+    }
     let owner = next_owner(state, hwnd, how, usable_min);
     let tops = state.top_levels();
     if owner != 0 && (foreground || state.window_queue(owner) == queue) {
@@ -4882,6 +4944,7 @@ crate::state_fields!(Input {
     cursor_counts,
     attached,
     boxed,
+    fronts,
     hardware_input
 } skip {
     recentred,
@@ -5149,6 +5212,7 @@ mod tests {
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
             input.boxed.save(&mut newer);
+            input.fronts.save(&mut newer);
             input.hardware_input.save(&mut newer);
             w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);

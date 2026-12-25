@@ -1661,6 +1661,9 @@ const D_LIST: usize = 3;
 /// The window activated next, while the palette is to go, before the
 /// list is there.
 const D_NEXT: usize = 3;
+/// Whether the window was the first one active (`input::first_active`),
+/// before the list is there.
+const D_FIRST: usize = 4;
 
 /// DestroyWindow(hwnd).
 pub fn destroy_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1797,6 +1800,9 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the owner of a popup hidden so and destroyed is active.
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
+                    let first = super::input::first_active(user(cpu), hwnd);
+                    t.set(D_FIRST, first as u32);
+                    t.step = 11;
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
@@ -1810,9 +1816,20 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             10 => {
-                t.step = 9;
+                t.step = 11;
                 let args = [t.var(D_NEXT), hwnd];
-                return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 9);
+                return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 11);
+            }
+            11 => {
+                // The capture ends as it does when the window hides
+                // (ShowWindow's step 8).
+                t.step = 9;
+                let state = user(cpu);
+                let queue = current_queue(cpu);
+                let first = t.var(D_FIRST) != 0;
+                if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, 9);
+                }
             }
             9 => {
                 if !user(cpu).is_window(hwnd) {
@@ -1959,6 +1976,9 @@ const S_UNFOCUSED: usize = 13;
 /// The window that SW_MINIMIZE's ActivateOtherWindow activates (step
 /// 4), or 0, which RestoreDefaultPalette is given.
 const S_ACTIVATED: usize = 14;
+/// Whether the active window that hides was the first one active
+/// (`input::first_active`), for step 8.
+const S_CANCEL: usize = 15;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -2300,26 +2320,26 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
                     t.step = 8;
+                    let first = super::input::first_active(user(cpu), hwnd);
+                    t.set(S_CANCEL, first as u32);
                     let args = [hwnd, super::input::HIDDEN];
                     return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                 }
                 t.step = 6;
             }
             8 => {
-                // With no other window of the program activated, the one
+                // When the program loses the foreground so, its window
                 // that has the capture gets WM_CANCELMODE, whose
                 // DefWindowProc answer releases it. A window hidden
-                // otherwise keeps it (fixtures/probe-capture-hidden). A
-                // queue that lost the foreground has no active window by
-                // now (DeactivateQueue), and one that was behind already
-                // may have activated another window of its own.
-                t.step = 6;
+                // otherwise keeps it (fixtures/probe-capture-hidden).
+                // A queue that lost the foreground has no active window
+                // by now (DeactivateQueue).
+                t.step = if cmd == SW_HIDE { 6 } else { 4 };
                 let state = user(cpu);
-                let capture = state.input.capture;
                 let queue = state.window_queue(hwnd);
-                let none_active = state.activation(queue).active == 0;
-                if none_active && capture != 0 && state.window_queue(capture) == queue {
-                    return send(cpu, capture, WM_CANCELMODE, 0, 0, 6);
+                let first = t.var(S_CANCEL) != 0;
+                if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, t.step);
                 }
             }
             6 => {
@@ -2396,10 +2416,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // The window ActivateOtherWindow picks. One of
                         // another thread is activated by that thread
                         // later, so the foreground window isn't it yet.
-                        let next = super::input::other_window(cpu, hwnd, super::input::HIDDEN);
+                        let next = super::input::other_window(cpu, hwnd, super::input::MINIMIZED);
                         t.set(S_ACTIVATED, next);
-                        let args = [hwnd, super::input::HIDDEN];
-                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 4);
+                        let args = [hwnd, super::input::MINIMIZED];
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                     }
                 }
                 // A window with a palette was minimized. Windows 98 passes
