@@ -68,6 +68,11 @@ results.
 
 ### Results
 
+The plan's `config` is main's frame at 0dd64c1e0. F1Config's dialog asks
+for Tahoma. Builds before #5194 drew it in System, larger and with OK in
+another place. It is still taller than on Windows 98 SE (#5381). The
+tables are an older build's:
+
 Build: main at 5a8e4794. Two runs of it gave the same results on one
 PC, and met all six waits at the same times. That doesn't show that
 they always repeat. The hashes are XXH3-128 of the picture's dimensions

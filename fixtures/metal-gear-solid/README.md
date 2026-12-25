@@ -93,12 +93,13 @@ The tables are that build's. The plans wait for newer frames, main's at
 8425db521: `4a18d14a6cf02b8772596892` for `install-type`,
 `e99eedd7bead531d3e1324c8` for `folder`, `daf5289367bd09cc50e2096d` for
 `readme`, `6abbb2ca0f09b7b68a0f2515` for `last-page`,
-`2443f861ad42a7c33c622125` for `license-page` and
-`f72998d92d3758760b38013c` for `video-message`. They differ from the
-tables' in three ways: the 16x16 icon in the game's caption is the large
-one averaged, as Windows does (`fixtures/probe-class-icon`), the license
-text keeps its fonts and sizes, and pixels between 16-bit bitmaps and the
-screen are converted as Windows 98 SE converts them.
+`6f2e93427848c46f088fc9b0`, main's at 0dd64c1e0, for `license-page` and
+`f72998d92d3758760b38013c` for `video-message`. They differ from the tables'
+in four ways: the license asks for Arial Narrow and gets Arial (#5194), as
+on Windows 98 SE, the 16x16 icon in the game's caption is the large one
+averaged, as Windows does (`fixtures/probe-class-icon`), the license text
+keeps its fonts and sizes, and pixels between 16-bit bitmaps and the screen
+are converted as Windows 98 SE converts them.
 
 ### setup
 

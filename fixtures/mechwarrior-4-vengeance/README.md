@@ -63,25 +63,31 @@ registers all four bundled TrueType fonts: `ABAEXBC.TTF`, `ARLRDBD.TTF`,
 
 ### Results
 
-Build: main at b80ed71ac. One run from power-on, without the state cache.
+Build: main at 0dd64c1e0. One run from power-on, without the state cache.
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Triangles |
 |---|---|---|---|---|---|
-| `boot` | 1000000010 | 40462773 | `a2ecb7ac6c99b02b8c42b8e4dfee3142` | 0 | 0 |
-| `config-util` | 11720000003 | 1283107550 | `bde81998e3fe42343ce1615b311ceec9` | 0 | 0 |
-| `eula` | 12190000010 | 1323302419 | `d923f4aa1018c9028aeb07d34edce80f` | 0 | 0 |
-| `intro-fmv` | 21998143603 | 1453275214 | `0b71b22dc902f38c10487b2c8d7a688a` | 550 | 2198 |
-| `create-pilot` | 27993159563 | 1752098277 | `d25d1e5a8a2c6a28e38b7988dd6383b6` | 838 | 145986 |
-| `roster` | 29990000003 | 1801420764 | `37812c019a81ea256bc37880fba23249` | 958 | 175298 |
+| `boot` | 1000000010 | 40472993 | `c6ab673aee755652467791f030873ae3` | 0 | 0 |
+| `config-util` | 11750000003 | 1288618446 | `e18fbd918561e7f1e9b6882c53f5421a` | 0 | 0 |
+| `eula` | 12200000010 | 1325701812 | `91eea58bfa5200af32813d0890ac7288` | 0 | 0 |
+| `intro-fmv` | 22000000010 | 1455619243 | `0b71b22dc902f38c10487b2c8d7a688a` | 549 | 2198 |
+| `create-pilot` | 28000000003 | 1755099809 | `1ef1dfea621858fe46439458ee6bb766` | 837 | 145534 |
+| `roster` | 30006045943 | 1804259719 | `026da1208da4433de5cdb6b4b1ff41f6` | 957 | 174872 |
 
-The hashes of the waits are the plan's, from main at 8425db521, which draws
-the license in the font and color its file asks for. The times are the
-older build's.
+Two changes of the built-in Windows show in the pictures that are waited
+for, and builds before them stop at these waits:
+
+- Reset Defaults in the configuration dialog, which has the focus, has
+  the border of a default button (#5177), as on Windows 98 SE, also when
+  the dialog hides the lists before it (`fixtures/probe-dialog-default-button`).
+- The license is in "Times", which gives Times New Roman (#5194), and
+  wraps where Windows 98 SE wraps it (`wrap.c` in
+  `fixtures/probe-rich-edit`).
 
 | Wait | `wait_frame` hash | Met at (ns) | Instructions | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|---|
-| `config-util` | `1e34352a47366657abd3d020` | 11520000003 | 1253107998 | 10509 | 35000 |
-| `eula` | `1dcd4dc72424de81cfe16eb9` | 11990000010 | 1323293732 | 160 | 10000 |
+| `config-util` | `574018116400671011512ef4` | 11550000003 | 1258618782 | 10539 | 35000 |
+| `eula` | `412412eb0cbf194ded982c77` | 12000000010 | 1325693108 | 140 | 10000 |
 
 On main before #4661 (d6bc4bae3) the scene stops at `config-util`: the
 log has `MW4.ICD needs MSVCRT.DLL's function isleadbyte (called from
@@ -118,70 +124,70 @@ scene's.
 
 ### Results
 
-Build: main at b80ed71ac. One run of each setup, from power-on without the
+Build: main at 0dd64c1e0. One run of each setup, from power-on without the
 state cache.
 
 `voodoo3`:
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Triangles |
 |---|---|---|---|---|---|
-| `config-util` | 11720000003 | 1283107550 | `bde81998e3fe42343ce1615b311ceec9` | 0 | 0 |
-| `create-pilot` | 27993159563 | 1752098277 | `d25d1e5a8a2c6a28e38b7988dd6383b6` | 838 | 145986 |
-| `roster` | 32590000003 | 1889363501 | `4803a042a843c774c0ce00f697e6eca5` | 1105 | 228592 |
-| `menu` | 36190000010 | 2249568296 | `35c8fdbb8466bdd6b607360bbfdd67a2` | 1280 | 387208 |
-| `instant-action` | 39990000003 | 2524896624 | `bd407a804789c3b79e79bf9df5649d38` | 1441 | 549390 |
-| `cockpit` | 97990000003 | 11133830058 | `cdbd05440da769a6c5aed17e33cebafa` | 2972 | 4172551 |
-| `quiet` | 107990000003 | 12624095349 | `2d8d4f6161d0f7e2fc822c1650aeb269` | 3141 | 5095032 |
-| `arrive` | 127990000003 | 15600432553 | `ba13c50fc1a8fc6e2297470ab85b4ff9` | 3476 | 6919705 |
-| `fight-1` | 142990000003 | 17838200502 | `f6a656877324fd7755660f33c38e2f0f` | 3692 | 8079016 |
-| `fight-2` | 157990000003 | 20077543869 | `e7b7c68cdf551e203479c99b6bc3210f` | 3888 | 9236739 |
-| `end` | 158990000003 | 20226790809 | `a196a28cd1d78423c292a1e2521a5d4d` | 3903 | 9312248 |
+| `config-util` | 11750000003 | 1288618446 | `e18fbd918561e7f1e9b6882c53f5421a` | 0 | 0 |
+| `create-pilot` | 28000000003 | 1755099809 | `1ef1dfea621858fe46439458ee6bb766` | 837 | 145534 |
+| `roster` | 32611306563 | 1892476985 | `4ebe6f029263ea27c47a0aaf63f8fa20` | 1105 | 228226 |
+| `menu` | 36200000003 | 2252433849 | `cacbe41eeb0890f9f126512e9e6fffca` | 1280 | 386572 |
+| `instant-action` | 40000000010 | 2528153328 | `bd407a804789c3b79e79bf9df5649d38` | 1440 | 549144 |
+| `cockpit` | 98000000003 | 11136438807 | `5cb921c5221f9f363ff6ff85fca7e4f2` | 2971 | 4170327 |
+| `quiet` | 108000000003 | 12626958970 | `2d4747f3a1b16c864e83beae5da7a8eb` | 3139 | 5089994 |
+| `arrive` | 128000000003 | 15605618781 | `fb4e7134d74678efb6b864fb5d9ca349` | 3445 | 6877075 |
+| `fight-1` | 143000000003 | 17842036771 | `f9698dc4f71815dfbfde979d47f1ffd8` | 3655 | 8156584 |
+| `fight-2` | 158000000003 | 20081349811 | `80b8da212c8faa2f34f8dddeeed25aa4` | 3855 | 9372312 |
+| `end` | 159000000003 | 20230686787 | `158e4000f8591fc379f1d820fb12dafd` | 3866 | 9435463 |
 
 `toadforce`:
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Primitives |
 |---|---|---|---|---|---|
-| `config-util` | 11700000003 | 1283102308 | `a4f5e15cffe9a352b83def2c41c38e26` | 0 | 0 |
-| `create-pilot` | 27980379383 | 1752021818 | `ec73f6f08dc4528a5d46fd717afd0460` | 835 | 130164 |
-| `roster` | 32576405510 | 1889177693 | `88884d0788f32dbd045f766c209f4b31` | 1102 | 202168 |
-| `menu` | 36170000003 | 2246889848 | `7ab31a5cb587751b74d73b27a7be1bfd` | 1276 | 321932 |
-| `instant-action` | 39970000003 | 2521615248 | `1b2dba52c3dd8f21502893b641f84e95` | 1435 | 475462 |
-| `cockpit` | 97970000003 | 11130483519 | `d2957c762b9a7b03f5470fbe010df115` | 2965 | 4094964 |
-| `quiet` | 107970000003 | 12620946262 | `0e80ecbb16f22ab987cb0373275b8834` | 3133 | 5005552 |
-| `arrive` | 127970000003 | 15597463177 | `f0d4c741a03b5bbc3d064aa99ccd0ede` | 3459 | 6740748 |
-| `fight-1` | 142970000003 | 17833356313 | `51f606514d12ddfa744272fedc479be3` | 3728 | 7830285 |
-| `fight-2` | 157970000003 | 20068716941 | `56d4adb10e5d04cca7ed454c81b97f8d` | 4050 | 8825963 |
-| `end` | 158970000003 | 20217806908 | `d6f5de2ee04b99154d337bfd3a2ebdd0` | 4073 | 8899684 |
+| `config-util` | 11710000003 | 1285687755 | `fd4153ee19a31ab933765039c41431ae` | 0 | 0 |
+| `create-pilot` | 27980000003 | 1754894151 | `278f1cca917875251f1181673a64856d` | 835 | 131052 |
+| `roster` | 32588438343 | 1891854193 | `71291a5bc3306a925b68658a5917084c` | 1102 | 202814 |
+| `menu` | 36180000010 | 2251543614 | `a7bf9c08da569fed5be3de113f3ede11` | 1276 | 323770 |
+| `instant-action` | 39980000010 | 2526292093 | `1b2dba52c3dd8f21502893b641f84e95` | 1435 | 477300 |
+| `cockpit` | 97980000003 | 11134825720 | `b8f18f490204c1a8f124ef153b3686d7` | 2962 | 4091277 |
+| `quiet` | 107980000003 | 12625057264 | `9af83444afc7637fb609e70a0f9991aa` | 3132 | 5003362 |
+| `arrive` | 127980000003 | 15603591545 | `4b0ff8764715269aebae10aa9724b163` | 3461 | 6775718 |
+| `fight-1` | 142980000003 | 17840681756 | `12508f1eeb73e4b64cac5fb6010d323f` | 3687 | 8107026 |
+| `fight-2` | 157980000003 | 20078868886 | `e540c19c35d4521297c589b37b1259f4` | 3900 | 9409614 |
+| `end` | 158980000003 | 20228293064 | `46e1d532c05c6567893e520eb847291d` | 3911 | 9494971 |
 
 `voodoo3-opengl`, on a GeForce RTX 4080. Its pictures are the GPU's, so
 no hashes are given:
 
 | Stop | Emulated time (ns) | Instructions | Flips | Triangles | Left to the GPU | Read backs |
 |---|---|---|---|---|---|---|
-| `config-util` | 11720000003 | 1283107550 | 0 | 0 | 0 | 0 |
-| `create-pilot` | 27993159563 | 1752098277 | 838 | 145986 | 0 | 0 |
-| `roster` | 32590000003 | 1889363501 | 1105 | 228592 | 0 | 0 |
-| `menu` | 36190000010 | 2249568296 | 1280 | 387208 | 0 | 0 |
-| `instant-action` | 39990000003 | 2524896624 | 1441 | 549390 | 0 | 0 |
-| `cockpit` | 97990000003 | 11133830058 | 2972 | 4172551 | 1808121 | 764 |
-| `quiet` | 107990000003 | 12624095349 | 3141 | 5095032 | 2270097 | 848 |
-| `arrive` | 127990000003 | 15600432553 | 3476 | 6919705 | 3184542 | 1015 |
-| `fight-1` | 142990000003 | 17838200502 | 3692 | 8079016 | 3761553 | 1124 |
-| `fight-2` | 157990000003 | 20077543869 | 3888 | 9236739 | 4342287 | 1222 |
-| `end` | 158990000003 | 20226790809 | 3903 | 9312248 | 4379490 | 1229 |
+| `config-util` | 11750000003 | 1288618446 | 0 | 0 | 0 | 0 |
+| `create-pilot` | 28000000003 | 1755099809 | 837 | 145534 | 0 | 0 |
+| `roster` | 32611306563 | 1892476985 | 1105 | 228226 | 0 | 0 |
+| `menu` | 36200000003 | 2252433849 | 1280 | 386572 | 0 | 0 |
+| `instant-action` | 40000000010 | 2528153328 | 1440 | 549144 | 0 | 0 |
+| `cockpit` | 98000000003 | 11136438807 | 2971 | 4170327 | 3617319 | 762 |
+| `quiet` | 108000000003 | 12626958970 | 3139 | 5089994 | 4537324 | 846 |
+| `arrive` | 128000000003 | 15605618781 | 3445 | 6877075 | 6325017 | 999 |
+| `fight-1` | 143000000003 | 17842036771 | 3655 | 8156584 | 7604946 | 1104 |
+| `fight-2` | 158000000003 | 20081349811 | 3855 | 9372312 | 8821074 | 1204 |
+| `end` | 159000000003 | 20230686787 | 3866 | 9435463 | 8884247 | 1209 |
 
 `toadforce-opengl`, on the same card:
 
 | Stop | Emulated time (ns) | Instructions | Flips | Primitives |
 |---|---|---|---|---|
-| `config-util` | 11700000003 | 1283102308 | 0 | 0 |
-| `create-pilot` | 27980379383 | 1752021818 | 835 | 130164 |
-| `roster` | 32576405510 | 1889177693 | 1102 | 202168 |
-| `menu` | 36170000003 | 2246889848 | 1276 | 321932 |
-| `instant-action` | 39970000003 | 2521615248 | 1435 | 475462 |
-| `cockpit` | 97970000003 | 11130483519 | 2965 | 4094964 |
-| `quiet` | 107970000003 | 12620946262 | 3133 | 5005552 |
-| `arrive` | 127970000003 | 15597463177 | 3459 | 6740748 |
-| `fight-1` | 142970000003 | 17833356313 | 3728 | 7830285 |
-| `fight-2` | 157970000003 | 20068716941 | 4050 | 8825963 |
-| `end` | 158970000003 | 20217806908 | 4073 | 8899684 |
+| `config-util` | 11710000003 | 1285687755 | 0 | 0 |
+| `create-pilot` | 27980000003 | 1754894151 | 835 | 131052 |
+| `roster` | 32588438343 | 1891854193 | 1102 | 202814 |
+| `menu` | 36180000010 | 2251543614 | 1276 | 323770 |
+| `instant-action` | 39980000010 | 2526292093 | 1435 | 477300 |
+| `cockpit` | 97980000003 | 11134825720 | 2962 | 4091277 |
+| `quiet` | 107980000003 | 12625057264 | 3132 | 5003362 |
+| `arrive` | 127980000003 | 15603591545 | 3461 | 6775718 |
+| `fight-1` | 142980000003 | 17840681756 | 3687 | 8107026 |
+| `fight-2` | 157980000003 | 20078868886 | 3900 | 9409614 |
+| `end` | 158980000003 | 20228293064 | 3911 | 9494971 |

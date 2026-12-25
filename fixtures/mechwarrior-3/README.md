@@ -26,125 +26,130 @@ tracks.
 setups. The built-in Windows 98 SE at 800x600 in 16 bits, `pentium_ii`,
 128 MB, 150000 cycles, from 1999-06-01 12:00:00.
 
-- **What it runs:** `MECH3.EXE` from power-on. At the menu, a pilot named
-  A, then Instant Action: Big Lake, Battle, the player and three
-  lancemates against four enemies, all of them Annihilators. The mission
-  starts by `cockpit`. From `quiet` the 'Mech turns to the enemies,
-  targets the nearest one and walks. At `crest` it stops, with the
-  enemies about 300 m away in front of it, and fires until `fight-8`. On
-  the Voodoo3 one enemy is destroyed by `fight-4` and another by
-  `fight-6`. On the ToadForce the fight goes another way: one enemy is
-  destroyed by `fight-4`, and the player's 'Mech is down at the end.
+- **What it runs:** `MECH3.EXE` from power-on. Escape ends the film before
+  the menu. There, a pilot named A, then Instant Action: Big Lake, Battle,
+  the player and three lancemates against four enemies, all of them
+  Annihilators. The mission starts by `cockpit`. From `quiet` the 'Mech
+  turns to the enemies, targets the nearest one and walks. At `crest` it
+  stops, with the enemies about 300 m away in front of it, and fires until
+  `fight-8`. On the Voodoo3 one enemy is destroyed by `fight-3`, and the
+  player's 'Mech is knocked over by `fight-8`. On the ToadForce it is
+  knocked over by `fight-3` and up again by `fight-4`, where one enemy is
+  destroyed.
 - **Setups:** `voodoo3` and `toadforce` draw in software, the same on
   every host. `voodoo3-opengl` and `toadforce-opengl` draw on the host's
   GPU, as in play, and are the ones to profile. The pictures waited for
   are 2D ones, the same on both renderers.
 - **What it reaches:** a fight at 640x480 through Direct3D, with eight
   'Mechs. The game locks each finished frame and blends its compass and
-  crosshair into it. On a Voodoo3 with OpenGL, main then draws the whole
-  fight in software too, so that these reads don't wait for the GPU
-  (#4962): the read backs all come by `cockpit`.
-- **Limits:** the game acts on the pixels it reads, so where those come
-  from OpenGL the instructions can differ from the software setups' and
-  between two GPUs, as `toadforce-opengl`'s do in the fight. The menus'
-  small text lacks its thin strokes (#4956), and the film before the menu
-  doesn't play (#4829). From the map on, the input comes at fixed times,
-  since the pictures move.
+  crosshair into it. On a Voodoo3 with OpenGL, main then draws nearly the
+  whole fight in software too, so that these reads don't wait for the GPU
+  (#4962): from time to time it leaves a few frames to the GPU, 1% of the
+  triangles.
+- **Limits:** the game acts on the pixels it reads, so where those come from
+  OpenGL the instructions can differ from the software setups' and between
+  two GPUs, as `voodoo3-opengl`'s do in the fight. The menus' small text
+  lacks its thin strokes (#4956). From the map on, the input comes at fixed
+  times, since the pictures move.
+- **The film:** the game opens `intro.avi` on the disc twice at once, for
+  its sound and for its pictures. Builds before #5175 refused the second
+  open and went straight to the menu. Windows 98 SE doesn't check a CD's
+  files for sharing (`fixtures/probe-cd-change`), so it plays there too.
 
 ### Results
 
-Build: main at b80ed71ac. One run of each setup, from power-on without the
-state cache.
+Build: main at 0dd64c1e0. Two runs of each setup, from power-on without the
+state cache, gave the same results.
 
 `voodoo3`:
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Triangles |
 |---|---|---|---|---|---|
-| `menu` | 6737107390 | 861056484 | `13125462ae8ed83eede7d408081c834e` | 65 | 0 |
-| `pilot` | 7512907376 | 883751532 | `6da99061eafbb8e4b06c740bfd60a79b` | 110 | 0 |
-| `pilot-name` | 7961037170 | 903045437 | `f14f3d14ef9c13d02cf76e3f5c8020eb` | 135 | 0 |
-| `instant-action` | 8789171850 | 929240487 | `ee0b9db8e6ec40d63f743c8209336ba7` | 183 | 0 |
-| `mechs` | 14694918670 | 1014397389 | `914f3c0d0364c7eef8a9b9e7a88590af` | 537 | 0 |
-| `map` | 22401503610 | 1492886528 | `f3187c58b3a2d324ea9ec4e8e79efae1` | 880 | 0 |
-| `cockpit` | 34401000003 | 2865557981 | `fab3835b1bb772776c4903899671f3c9` | 1280 | 300345 |
-| `quiet` | 38401000003 | 3445035871 | `4f199fbf919a6508959d9cccf32c859e` | 1394 | 437159 |
-| `walk` | 44401000003 | 4315650174 | `858b9b5d2b92e51a79c1701fd0bc571d` | 1550 | 695924 |
-| `crest` | 51401000003 | 5331745875 | `3c81828e539ff0ba50becc4515b78232` | 1728 | 967066 |
-| `fight-1` | 58401000003 | 6350532643 | `e1e165bea2fb2ac84ab0ebefea79ee66` | 1894 | 1239550 |
-| `fight-2` | 65401000003 | 7369737762 | `75762a819d7046859de84ef9d63db45b` | 2056 | 1538745 |
-| `fight-3` | 72401000003 | 8392397741 | `5407f9f593cbf07ead83a4093c6cbd38` | 2200 | 1806986 |
-| `fight-4` | 79401000003 | 9412721356 | `53d63a21fe5b7eee70d39be66dc93e5d` | 2362 | 2110930 |
-| `fight-5` | 86401000003 | 10430398330 | `403c53d05b6122589b57dc382c719d8c` | 2540 | 2415845 |
-| `fight-6` | 93401000003 | 11449862375 | `a9cd2e7263def6bfe90fc8265c06ac9e` | 2705 | 2716624 |
-| `fight-7` | 100401000003 | 12465816948 | `f853ee55360d2e286c9c329a0256b816` | 2887 | 3073537 |
-| `fight-8` | 107401000003 | 13485531102 | `5c941ea05db7db9c1c0a87ab0c55c77e` | 3049 | 3395022 |
+| `menu` | 6803840710 | 732418833 | `b5da52c0ffc2b87e61c50e42efd5fe3c` | 139 | 0 |
+| `pilot` | 7580000003 | 755158448 | `87e853ad95c2258c1cea01cedc0d3adb` | 185 | 0 |
+| `pilot-name` | 8010000003 | 773653370 | `56c9e8fd3928a0bf03c173dcb805a5b3` | 209 | 0 |
+| `instant-action` | 8827000003 | 799735029 | `8910a341290f6af3000ce575d1eb45a3` | 256 | 0 |
+| `mechs` | 14744972223 | 884985140 | `78d538bae4ae4cce835fb597e186b547` | 610 | 0 |
+| `map` | 22451555490 | 1363538557 | `b9fb54cdb602f83de8736d455ecd0447` | 953 | 0 |
+| `cockpit` | 34451000003 | 2738310608 | `eabc494649d356c1c30a598b6e1b720a` | 1352 | 300334 |
+| `quiet` | 38451000003 | 3317665859 | `da6d81bee5fcc172378551421e825aef` | 1467 | 437939 |
+| `walk` | 44451000003 | 4187813032 | `af94ef5e77da96f60768e9b92aea25c0` | 1626 | 684678 |
+| `crest` | 51451000003 | 5203623802 | `83c88461cf5598e07023f67067616db9` | 1804 | 946502 |
+| `fight-1` | 58451000003 | 6220375180 | `4b97ac1e8dcd25140798e53f50b81ad9` | 1980 | 1217539 |
+| `fight-2` | 65451000003 | 7238770503 | `cf803eb54683dabd72dc9b00250833cc` | 2149 | 1511737 |
+| `fight-3` | 72451000003 | 8262157888 | `56bc98143c1229e1cae531e9de062cc1` | 2290 | 1772290 |
+| `fight-4` | 79451000003 | 9280333356 | `6616375b555463a6b42325a6ebf5eb17` | 2459 | 2077476 |
+| `fight-5` | 86451000003 | 10298333773 | `d6586d5c63eb670b54a6a8e68cf53483` | 2629 | 2375395 |
+| `fight-6` | 93451000003 | 11316079570 | `95af205d75115fe9e1ce50e808ad0051` | 2800 | 2670634 |
+| `fight-7` | 100451000003 | 12335886325 | `97d282b8ccbc50c624cc98bb2c5d43c4` | 2960 | 2947413 |
+| `fight-8` | 107451000003 | 13360174340 | `a0430f5dc5a3055b11e0ea2dbfc1384e` | 3093 | 3128333 |
 
 `toadforce`:
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Primitives |
 |---|---|---|---|---|---|
-| `menu` | 6747270970 | 861244368 | `13125462ae8ed83eede7d408081c834e` | 66 | 0 |
-| `pilot` | 7522618376 | 883939418 | `6da99061eafbb8e4b06c740bfd60a79b` | 111 | 0 |
-| `pilot-name` | 7970748170 | 903233323 | `f14f3d14ef9c13d02cf76e3f5c8020eb` | 136 | 0 |
-| `instant-action` | 8797350823 | 929428361 | `ee0b9db8e6ec40d63f743c8209336ba7` | 184 | 0 |
-| `mechs` | 14697386863 | 1014590257 | `914f3c0d0364c7eef8a9b9e7a88590af` | 538 | 0 |
-| `map` | 22363184230 | 1492351079 | `f3187c58b3a2d324ea9ec4e8e79efae1` | 879 | 0 |
-| `cockpit` | 34356000296 | 2864583354 | `1cc890d73d11449e4f6823050c290a51` | 1278 | 299925 |
-| `quiet` | 38356000003 | 3443949086 | `279670e47bbaac5b61c711b8670236ad` | 1393 | 436328 |
-| `walk` | 44356000003 | 4314095528 | `752046bc2b8f6bf253983e10ebe145fc` | 1552 | 682946 |
-| `crest` | 51356000003 | 5329866066 | `3678f931007c6fec2780c111a31aaead` | 1730 | 945583 |
-| `fight-1` | 58356000003 | 6346663410 | `fbe67c276b786e2d7cfae644ab44c55e` | 1906 | 1215389 |
-| `fight-2` | 65356000136 | 7365014838 | `3b2023d3883a63cbdca39876cca1c373` | 2075 | 1512106 |
-| `fight-3` | 72356000003 | 8388102509 | `2a6eede15471109825df74b10be70852` | 2218 | 1772564 |
-| `fight-4` | 79356000003 | 9408581306 | `acae8b39d7b908bbf22c740c202adf8e` | 2375 | 2056457 |
-| `fight-5` | 86356000003 | 10426306679 | `2890c7bc2b9134d7bd96399b504079b7` | 2546 | 2341895 |
-| `fight-6` | 93356000003 | 11443703754 | `28c2cfa37a35f7128ab24f6892b7f9d6` | 2719 | 2624233 |
-| `fight-7` | 100356000003 | 12463964334 | `9bc68900247adf0300458781e4db8d39` | 2875 | 2878973 |
-| `fight-8` | 107356000003 | 13488248280 | `c0d6c2ebc6f0030375c8de5f902e089a` | 3009 | 3070667 |
+| `menu` | 6797274236 | 732431995 | `b5da52c0ffc2b87e61c50e42efd5fe3c` | 139 | 0 |
+| `pilot` | 7572623330 | 755127045 | `87e853ad95c2258c1cea01cedc0d3adb` | 184 | 0 |
+| `pilot-name` | 8020733510 | 774418008 | `56c9e8fd3928a0bf03c173dcb805a5b3` | 209 | 0 |
+| `instant-action` | 8847354090 | 800613046 | `8910a341290f6af3000ce575d1eb45a3` | 257 | 0 |
+| `mechs` | 14747390970 | 885774924 | `78d538bae4ae4cce835fb597e186b547` | 611 | 0 |
+| `map` | 22396521136 | 1363218220 | `b9fb54cdb602f83de8736d455ecd0447` | 951 | 0 |
+| `cockpit` | 34388000003 | 2737064900 | `3757c21b9e69597d12de682c4c685ff1` | 1350 | 298415 |
+| `quiet` | 38388000003 | 3316420287 | `619d0822ca9df6f8caf8ba67b0615a12` | 1465 | 435891 |
+| `walk` | 44388000003 | 4186563798 | `cd19f333f322795b75f8acdb5543bbaf` | 1624 | 682293 |
+| `crest` | 51388000003 | 5202377646 | `6fdf1ce441dc024b3db89f7ca0801532` | 1802 | 943103 |
+| `fight-1` | 58388000003 | 6219229003 | `ef011ba8655747cd67780c61b57d905e` | 1977 | 1214002 |
+| `fight-2` | 65388000003 | 7237730252 | `be42bb6e06fb728cbebadc330e3767f9` | 2146 | 1506377 |
+| `fight-3` | 72388000003 | 8263603128 | `4bf6e05188d4f8822dcc42232d0299ab` | 2272 | 1679824 |
+| `fight-4` | 79388000003 | 9283242390 | `5c6e5439cb6ba892c2ef54057168777f` | 2432 | 1780253 |
+| `fight-5` | 86388000003 | 10306505860 | `62abfb4320e1d91b4f360832451dd2dc` | 2576 | 2028918 |
+| `fight-6` | 93388000003 | 11325371070 | `5a478d232f49b3a936b157348a849904` | 2743 | 2314130 |
+| `fight-7` | 100388000003 | 12349194689 | `4bf73d2f8c1de91e69fc6fdd416524d3` | 2881 | 2549171 |
+| `fight-8` | 107388000003 | 13370733945 | `599b45603e2f3df1a54c48b9ee91590c` | 3030 | 2851074 |
 
 `voodoo3-opengl`, on a GeForce RTX 4080. Its pictures are the GPU's, so
 no hashes are given:
 
 | Stop | Emulated time (ns) | Instructions | Flips | Triangles | Left to the GPU | Read backs |
 |---|---|---|---|---|---|---|
-| `menu` | 6737107390 | 861056484 | 65 | 0 | 0 | 0 |
-| `pilot` | 7512907376 | 883751532 | 110 | 0 | 0 | 0 |
-| `pilot-name` | 7961037170 | 903045437 | 135 | 0 | 0 | 0 |
-| `instant-action` | 8789171850 | 929240487 | 183 | 0 | 0 | 0 |
-| `mechs` | 14694918670 | 1014397389 | 537 | 0 | 0 | 0 |
-| `map` | 22401503610 | 1492886528 | 880 | 0 | 0 | 0 |
-| `cockpit` | 34401000003 | 2865557981 | 1280 | 300345 | 8 | 720 |
-| `quiet` | 38401000003 | 3445035871 | 1394 | 437159 | 8 | 720 |
-| `walk` | 44401000003 | 4315650174 | 1550 | 695924 | 8 | 720 |
-| `crest` | 51401000003 | 5331745875 | 1728 | 967066 | 8 | 720 |
-| `fight-1` | 58401000003 | 6350532643 | 1894 | 1239550 | 8 | 720 |
-| `fight-2` | 65401000003 | 7369737762 | 2056 | 1538745 | 8 | 720 |
-| `fight-3` | 72401000003 | 8392397741 | 2200 | 1806986 | 8 | 720 |
-| `fight-4` | 79401000003 | 9412721356 | 2362 | 2110930 | 8 | 720 |
-| `fight-5` | 86401000003 | 10430398330 | 2540 | 2415845 | 8 | 720 |
-| `fight-6` | 93401000003 | 11449862375 | 2705 | 2716624 | 8 | 720 |
-| `fight-7` | 100401000003 | 12465816948 | 2887 | 3073537 | 8 | 720 |
-| `fight-8` | 107401000003 | 13485531102 | 3049 | 3395022 | 8 | 720 |
+| `menu` | 6803840710 | 732418833 | 139 | 0 | 0 | 0 |
+| `pilot` | 7580000003 | 755158448 | 185 | 0 | 0 | 0 |
+| `pilot-name` | 8010000003 | 773653370 | 209 | 0 | 0 | 0 |
+| `instant-action` | 8827000003 | 799735029 | 256 | 0 | 0 | 0 |
+| `mechs` | 14744972223 | 884985140 | 610 | 0 | 0 | 0 |
+| `map` | 22451555490 | 1363538557 | 953 | 0 | 0 | 0 |
+| `cockpit` | 34451000003 | 2738310608 | 1352 | 300334 | 4186 | 30 |
+| `quiet` | 38451000003 | 3317665859 | 1467 | 437939 | 4186 | 30 |
+| `walk` | 44451000003 | 4187813050 | 1626 | 684676 | 6877 | 38 |
+| `crest` | 51451000003 | 5203623874 | 1804 | 946502 | 9812 | 46 |
+| `fight-1` | 58451000003 | 6220369940 | 1980 | 1217519 | 12031 | 54 |
+| `fight-2` | 65451000003 | 7238769983 | 2149 | 1511653 | 15517 | 62 |
+| `fight-3` | 72451000003 | 8263215922 | 2284 | 1752403 | 18880 | 70 |
+| `fight-4` | 79451000003 | 9281362766 | 2453 | 2049782 | 22033 | 78 |
+| `fight-5` | 86451000003 | 10299024937 | 2625 | 2341126 | 22033 | 78 |
+| `fight-6` | 93451000003 | 11316740504 | 2796 | 2629421 | 25416 | 86 |
+| `fight-7` | 100451000003 | 12336503158 | 2956 | 2898404 | 28759 | 94 |
+| `fight-8` | 107451000003 | 13360868591 | 3088 | 3089548 | 32961 | 102 |
 
 `toadforce-opengl`, on the same card:
 
 | Stop | Emulated time (ns) | Instructions | Flips | Primitives |
 |---|---|---|---|---|
-| `menu` | 6747270970 | 861244368 | 66 | 0 |
-| `pilot` | 7522618376 | 883939418 | 111 | 0 |
-| `pilot-name` | 7970748170 | 903233323 | 136 | 0 |
-| `instant-action` | 8797350823 | 929428361 | 184 | 0 |
-| `mechs` | 14697386863 | 1014590257 | 538 | 0 |
-| `map` | 22363184230 | 1492351079 | 879 | 0 |
-| `cockpit` | 34356000296 | 2864583354 | 1278 | 299925 |
-| `quiet` | 38356000003 | 3443949086 | 1393 | 436328 |
-| `walk` | 44356000003 | 4314095528 | 1552 | 682946 |
-| `crest` | 51356000003 | 5329866066 | 1730 | 945583 |
-| `fight-1` | 58356000003 | 6346663410 | 1906 | 1215389 |
-| `fight-2` | 65356000083 | 7365014830 | 2075 | 1512106 |
-| `fight-3` | 72356000003 | 8388102509 | 2218 | 1772564 |
-| `fight-4` | 79356000003 | 9408581306 | 2375 | 2056457 |
-| `fight-5` | 86356000003 | 10426306679 | 2546 | 2341899 |
-| `fight-6` | 93356000003 | 11443703754 | 2719 | 2624237 |
-| `fight-7` | 100356000003 | 12463964334 | 2875 | 2878977 |
-| `fight-8` | 107356000003 | 13488400801 | 3008 | 3070101 |
+| `menu` | 6797274236 | 732431995 | 139 | 0 |
+| `pilot` | 7572623330 | 755127045 | 184 | 0 |
+| `pilot-name` | 8020733510 | 774418008 | 209 | 0 |
+| `instant-action` | 8847354090 | 800613046 | 257 | 0 |
+| `mechs` | 14747390970 | 885774924 | 611 | 0 |
+| `map` | 22396521136 | 1363218220 | 951 | 0 |
+| `cockpit` | 34388000003 | 2737064900 | 1350 | 298415 |
+| `quiet` | 38388000003 | 3316420287 | 1465 | 435891 |
+| `walk` | 44388000003 | 4186563798 | 1624 | 682293 |
+| `crest` | 51388000003 | 5202377646 | 1802 | 943103 |
+| `fight-1` | 58388000003 | 6219229003 | 1977 | 1214002 |
+| `fight-2` | 65388000003 | 7237730252 | 2146 | 1506377 |
+| `fight-3` | 72388000003 | 8263603128 | 2272 | 1679824 |
+| `fight-4` | 79388000003 | 9283242390 | 2432 | 1780253 |
+| `fight-5` | 86388000003 | 10306505860 | 2576 | 2028920 |
+| `fight-6` | 93388000003 | 11325371070 | 2743 | 2314132 |
+| `fight-7` | 100388000003 | 12349194689 | 2881 | 2549173 |
+| `fight-8` | 107388000003 | 13370733945 | 3030 | 2851080 |

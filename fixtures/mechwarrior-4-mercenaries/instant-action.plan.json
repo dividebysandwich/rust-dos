@@ -39,7 +39,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "b46c5873ae0e436cba27b46f",
+     "hash": "87b7dd8f87cab29729cb14b6",
      "label": "config",
      "timeout_ms": 60000
     }
@@ -63,7 +63,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "8d12bcbb8fe327cc204fa66f",
+     "hash": "a9e3672eaf66f4fffc543db4",
      "label": "eula",
      "timeout_ms": 30000
     }

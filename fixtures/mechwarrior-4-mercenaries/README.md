@@ -58,6 +58,11 @@ and Disc 1's `.cue`/`.bin`.
 
 ### Results
 
+The plan waits for main's frames at 0dd64c1e0 in `config`, where the
+focused Reset Defaults has the border of a default button (#5177), and in
+`eula`, whose text asks for Arial Narrow and gets Arial (#5194), as on
+Windows 98 SE. The tables are an older build's, which drew both otherwise:
+
 Build: `origin/main` release build `fa02a7e75`
 (`fa02a7e756a7a97d2b935b6bdcee453fc96c77a9`), built with
 `cargo build --release --bin rust-dos` (XXH3-128
