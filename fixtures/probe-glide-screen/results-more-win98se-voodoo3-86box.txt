@@ -1,0 +1,310 @@
+ChangeDisplaySettings 800x600x16: 0
+a popup of 300x200 at 10,20
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00580055, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    back 0003 00000000 00680069, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+the same window again
+  before: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+    back 0003 00000000 00590056, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    back 0003 00000000 006A006B, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+a captioned window of 400x300 at 30,40
+  before: screen 800x600, gdi 800x600x16, window 30,40-430,340 style 14CF0000/00000100, clip 0,0-800,600, front window
+    window 0003 00000000 00170004, screen 800x600
+    window 0005 00000000 023D0318, screen 800x600
+    back 0003 00000000 005A0057, screen 640x480
+    window 0005 00000000 01C50278, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 14CF0000/00000108, clip 0,0-640,480, front window
+  close
+    back 0003 00000000 006B006C, screen 800x600
+    window 0005 00000000 023D0318, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 14CF0000/00000100, clip 0,0-800,600, front window
+a maximized window
+  before: screen 800x600, gdi 800x600x16, window -4,-4-804,576 style 15CF0000/00000100, clip 0,0-800,600, front window
+    window 0003 00000000 003F0022, screen 800x600
+    window 0005 00000000 01110188, screen 800x600
+    back 0003 00000000 005B0058, screen 640x480
+    window 0003 00000000 0038001D, screen 640x480
+    window 0003 00000000 00170004, screen 640x480
+    window 0005 00000000 01C50278, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 14CF0000/00000108, clip 0,0-640,480, front window
+  close
+    back 0003 00000000 006C006D, screen 800x600
+    window 0005 00000000 023D0318, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 14CF0000/00000100, clip 0,0-800,600, front window
+a hidden window
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 84000000/00000000, clip 0,0-800,600, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0018 00000001 00000000, screen 800x600
+    back 0003 00000000 005C0059, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    back 0003 00000000 006D006E, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+its child window
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+  grSstWinOpen 0
+  open: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+no window (0), it is in front
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 005D005A, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 006F0070, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+the window, another of the program in front
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front back
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0006 00000000 00000184, screen 800x600
+    window 0006 00000001 00000134, screen 800x600
+    back 0003 00000000 005E005B, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00700071, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+no window (0), another of the program in front
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front back
+    back 0003 00000000 00170004, screen 800x600
+    back 0005 00000000 023D0318, screen 800x600
+    window 0003 00000000 00110009, screen 640x480
+    back 0005 00000000 01C50278, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 9,17-309,217 style 94000000/00000000, clip 0,0-640,480, front back
+  close
+    back 0005 00000000 023D0318, screen 800x600
+    window 0003 00000000 0015000B, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 11,21-311,221 style 94000000/00000000, clip 0,0-800,600, front back
+  the first window after it: screen 800x600, gdi 800x600x16, window 11,21-311,221 style 94000000/00000000, clip 0,0-800,600, front back
+a handle that is no window
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+  grSstWinOpen 0
+  open: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+800x600, the desktop's mode, with a clip
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-500,400, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+  grSstWinOpen 1
+  open: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000008, clip 0,0-800,600, front window
+  close
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+640x480, then 640x480 again, then 1024x768, without a close
+    back 0003 00000000 00580055, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  grSstWinOpen 1
+  the second: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+    window 0005 00000000 03000400, screen 1024x768
+    back 0003 00000000 007F0086, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+    window 001C 00000001 FFFE83CB, screen 1024x768
+  the third: screen 1024x768, gdi 1024x768x16, window 0,0-1024,768 style 94000000/00000008, clip 0,0-1024,768, front window
+    back 0003 00000000 0069006B, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-1024,768 style 94000000/00000000, clip 0,0-800,600, front window
+resolution 1 (320x240)
+  before: screen 800x600, gdi 800x600x16, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0005 00000000 00F00140, screen 320x240
+    window 007E 00000010 00F00140, screen 320x240
+    back 007E 00000010 00F00140, screen 320x240
+  grSstWinOpen 1
+  open: screen 320x240, gdi 320x240x16, window 0,0-320,240 style 94000000/00000008, clip 0,0-320,240, front window
+  close
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00E40106, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+resolution 2 (400x256)
+  before: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+  grSstWinOpen 0
+  open: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000008, clip 0,0-800,600, front window
+resolution 3 (512x384)
+  before: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000008, clip 0,0-800,600, front window
+    back 0003 00000000 004F0074, screen 512x384
+    window 0005 00000000 01800200, screen 512x384
+    window 007E 00000010 01800200, screen 512x384
+    back 007E 00000010 01800200, screen 512x384
+  grSstWinOpen 1
+  open: screen 512x384, gdi 512x384x16, window 0,0-512,384 style 94000000/00000008, clip 0,0-512,384, front window
+  close
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 006F00B3, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+resolution 14 (400x300)
+  before: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+    window 0005 00000000 04B00640, screen 1600x1200
+    back 0003 00000000 00C70162, screen 1600x1200
+    window 007E 00000010 04B00640, screen 1600x1200
+    back 007E 00000010 04B00640, screen 1600x1200
+  grSstWinOpen 1
+    window 001C 00000001 FFFE83CB, screen 1600x1200
+  open: screen 1600x1200, gdi 1600x1200x16, window 0,0-1600,1200 style 94000000/00000008, clip 0,0-1600,1200, front window
+  close
+    back 0003 00000000 007000B4, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x16, window 0,0-1600,1200 style 94000000/00000000, clip 0,0-800,600, front window
+while Glide is open
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 005F0092, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  grSstControl DEACTIVATE 1
+  deactivated: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  grSstControl ACTIVATE 1
+  activated: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+    window 0005 00000000 03000400, screen 1024x768
+    back 0003 00000000 008A00E7, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+ChangeDisplaySettings 1024x768x16: 0
+    window 001C 00000001 FFFE83CB, screen 1024x768
+  another mode set: screen 1024x768, gdi 1024x768x16, window 0,0-1024,768 style 94000000/00000008, clip 0,0-1024,768, front window
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  ChangeDisplaySettings NULL 0
+  the registry's mode set: screen 1024x768, gdi 1024x768x16, window 0,0-1024,768 style 94000000/00000008, clip 0,0-1024,768, front window
+  grGlideShutdown
+  shut down: screen 1024x768, gdi 1024x768x16, window 0,0-1024,768 style 94000000/00000008, clip 0,0-1024,768, front window
+ChangeDisplaySettings 800x600x16: 0
+grGlideShutdown without a close
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00610093, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  grGlideShutdown
+    back 0003 00000000 007400B7, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  shut down: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+ChangeDisplaySettings 800x600x8: 0
+on that desktop
+  before: screen 800x600, gdi 800x600x8, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00620094, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 007500B8, screen 800x600
+    window 007E 00000008 02580320, screen 800x600
+    back 007E 00000008 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x8, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+ChangeDisplaySettings 800x600x32: 0
+on that desktop
+  before: screen 800x600, gdi 800x600x32, window 10,20-310,220 style 94000000/00000000, clip 0,0-800,600, front window
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00630095, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  close
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 007600B9, screen 800x600
+    window 007E 00000020 02580320, screen 800x600
+    back 007E 00000020 02580320, screen 800x600
+  closed: screen 800x600, gdi 800x600x32, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+ChangeDisplaySettings 800x600x16: 0
+Glide 3, 640x480
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 00640096, screen 640x480
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  grEnable GR_PASSTHRU
+  passed through: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+  grDisable GR_PASSTHRU
+  Glide's again: screen 640x480, gdi 640x480x16, window 0,0-640,480 style 94000000/00000008, clip 0,0-640,480, front window
+    window 0005 00000000 02580320, screen 800x600
+    back 0003 00000000 007700BB, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  grSstWinClose 1
+  closed: screen 800x600, gdi 800x600x16, window 0,0-800,600 style 94000000/00000000, clip 0,0-800,600, front window
+done

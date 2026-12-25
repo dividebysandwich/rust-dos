@@ -828,6 +828,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A booted game's second floppy, which joined the first in its drive,
+    /// goes back into its own image with a state in a run that has only the
+    /// first. The first joins it there as well.
+    #[test]
+    fn a_floppy_that_joined_a_booted_one_goes_back_into_its_own_image() {
+        let dir = crate::test_dir::path("joined-floppies");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("slot.state");
+        let images = ["disk1.img", "disk2.img"].map(|name| dir.join(name));
+        for (image, byte) in images.iter().zip([1u8, 2]) {
+            std::fs::write(image, booter(byte)).unwrap();
+        }
+        let on_host = |image: usize| std::fs::read(&images[image]).unwrap()[100 * 512];
+        let mut first = booted_from(&[&images[0]], Default::default());
+        first.bus.disk.set_images(UNIT_0, &images).unwrap();
+        first.bus.disk.select_image(UNIT_0, 1).unwrap();
+        first.bus.disk.keep_journals(true);
+        write_sector(&first, 0xA2);
+        let state = save(&first);
+        crate::savestate::disks::save_copies(&first, &file).unwrap();
+        write_sector(&first, 0xA3);
+        drop(first);
+
+        let mut second = booted_from(&[&images[0]], Default::default());
+        load_with_disks(&mut second, &state, &file).unwrap();
+        assert_eq!((on_host(0), on_host(1)), (1, 0xA2));
+        let (listed, at) = second.bus.disk.images(UNIT_0).unwrap();
+        assert_eq!((listed.len(), at), (2, 1));
+        drop(second);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_state_without_rc_has_none_to_come_back() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));

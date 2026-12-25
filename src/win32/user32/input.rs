@@ -51,7 +51,7 @@ pub const LAUNCHED_SAVED: u16 = 183;
 pub const BOXED_SAVED: u16 = 204;
 /// The W32 version that saves the window that was active in front, and the
 /// one before it (`Input::fronts`).
-pub const FRONTS_SAVED: u16 = 242;
+pub const FRONTS_SAVED: u16 = 247;
 /// The W32 version that saves what Win16's EnableHardwareInput was given
 /// (`Input::hardware_input`), and the messages' extra information
 /// (`Queue::extras`).

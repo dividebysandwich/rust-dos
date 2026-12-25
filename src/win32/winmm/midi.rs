@@ -232,12 +232,15 @@ pub fn is_handle(cpu: &Cpu, handle: u32) -> bool {
     find(cpu, handle).is_some()
 }
 
-/// The device a device id or handle names: 0 or MIDI_MAPPER, or None.
-fn device_of(cpu: &Cpu, id: u32) -> Option<u32> {
+/// The device a device id or handle names: 0 or MIDI_MAPPER, or the error.
+fn device_of(cpu: &Cpu, id: u32) -> Result<u32, u32> {
     if let Some(i) = find(cpu, id) {
-        return Some(cpu.bus.win32.winmm.midi.outs[i].device);
+        return Ok(cpu.bus.win32.winmm.midi.outs[i].device);
     }
-    (id == 0 || id == MIDI_MAPPER).then_some(id)
+    match super::device_id(id)? {
+        id @ (0 | MIDI_MAPPER) => Ok(id),
+        id => Err(super::no_device(cpu, id)),
+    }
 }
 
 /// The volume scale (left, right) of what the synthesizer plays: the
@@ -339,8 +342,15 @@ pub fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at, size] = args else {
         unreachable!()
     };
-    let Some(device) = device_of(cpu, id) else {
-        return Some(MMSYSERR_BADDEVICEID);
+    let device = match device_of(cpu, id) {
+        Ok(device) => device,
+        Err(MMSYSERR_BADDEVICEID) if at == 0 => return Some(MMSYSERR_INVALPARAM),
+        // An open wave device's handle isn't a bad one ("open wave=11" in
+        // fixtures/probe-winmm-device-id).
+        Err(_) if at == 0 && super::wave::is_handle(cpu, id) => {
+            return Some(MMSYSERR_INVALPARAM);
+        }
+        Err(error) => return Some(error),
     };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
@@ -393,6 +403,7 @@ fn open(
     flags: u32,
     stream: bool,
 ) -> Option<u32> {
+    let id = super::device_id_to_open(id);
     if id != 0 && id != MIDI_MAPPER {
         return Some(MMSYSERR_BADDEVICEID);
     }
@@ -571,8 +582,10 @@ pub fn midi_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// midiOutGetVolume(id or handle, volume).
 pub fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
-    let Some(device) = device_of(cpu, id) else {
-        return Some(MMSYSERR_INVALHANDLE);
+    let device = match device_of(cpu, id) {
+        Ok(device) => device,
+        Err(MMSYSERR_BADDEVICEID) if at == 0 => return Some(MMSYSERR_INVALPARAM),
+        Err(error) => return Some(error),
     };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
@@ -594,8 +607,9 @@ pub fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// device behind it too.
 pub fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, volume] = args else { unreachable!() };
-    let Some(device) = device_of(cpu, id) else {
-        return Some(MMSYSERR_INVALHANDLE);
+    let device = match device_of(cpu, id) {
+        Ok(device) => device,
+        Err(error) => return Some(error),
     };
     let m = midi(cpu);
     if device == MIDI_MAPPER {
@@ -631,11 +645,14 @@ pub fn midi_get_error_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// midiOutMessage(handle, message, p1, p2): the driver's messages that
-/// have functions of their own.
+/// have functions of their own. They need an open device, not an id.
 pub fn midi_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, msg, p1, p2] = args else {
         unreachable!()
     };
+    if find(cpu, handle).is_none() {
+        return Some(super::no_message(cpu, handle));
+    }
     match msg {
         MODM_DATA => midi_out_short_msg(cpu, &[handle, p1]),
         MODM_LONGDATA => midi_out_long_msg(cpu, &[handle, p1, p2]),
@@ -644,7 +661,6 @@ pub fn midi_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MODM_SETVOLUME => midi_out_set_volume(cpu, &[handle, p1]),
         MODM_PREPARE => midi_out_prepare_header(cpu, &[handle, p1, p2]),
         MODM_UNPREPARE => midi_out_unprepare_header(cpu, &[handle, p1, p2]),
-        _ if find(cpu, handle).is_none() => Some(MMSYSERR_INVALHANDLE),
         _ => Some(MMSYSERR_NOTSUPPORTED),
     }
 }
@@ -660,7 +676,7 @@ pub fn midi_in_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// midiInGetDevCapsA and midiInOpen: no device.
+/// midiInOpen, and a 16-bit midiInGetDevCaps: no device.
 pub fn midi_in_bad_device(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(MMSYSERR_BADDEVICEID)
 }
