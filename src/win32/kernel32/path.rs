@@ -1783,12 +1783,12 @@ mod tests {
         let dir = crate::test_dir::path("path-enter-directory");
         std::fs::create_dir_all(dir.join("WP/DIR/SUB")).unwrap();
         let mut cpu = Cpu::new(dir);
-        let name = "C:\WP\DIR\*.*\..";
+        let name = r"C:\WP\DIR\*.*\..";
         assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));
         assert_eq!(change_directory(&mut cpu, name), Ok(()));
-        assert_eq!(current_directory(&cpu, 2), "C:\WP\DIR");
-        assert_eq!(enter_directory(&mut cpu, "C:\WP\DIR\SUB\..."), Ok(()));
-        assert_eq!(current_directory(&cpu, 2), "C:\WP");
+        assert_eq!(current_directory(&cpu, 2), r"C:\WP\DIR");
+        assert_eq!(enter_directory(&mut cpu, r"C:\WP\DIR\SUB\..."), Ok(()));
+        assert_eq!(current_directory(&cpu, 2), r"C:\WP");
         let name = "C:\\NONE\\A|B";
         assert_eq!(change_directory(&mut cpu, name), Err(ERROR_BAD_PATHNAME));
         assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));
