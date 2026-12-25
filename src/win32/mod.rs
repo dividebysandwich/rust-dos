@@ -3299,6 +3299,8 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         }
         last_words(cpu);
         cpu.bus.win32.user = user32::State::default();
+        // What it kept is by window handles, which start over.
+        cpu.bus.win32.comctl32 = comctl32::State::default();
         cpu.bus.win32.gdi = gdi32::State::default();
         cpu.bus.win32.ole = ole32::State::default();
         cpu.bus.win32.oleaut32 = oleaut32::State::default();
