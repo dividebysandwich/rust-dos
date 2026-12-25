@@ -631,28 +631,28 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
 
 /// The name the graph gives a filter: the one asked for, or one made
 /// from a number when it is NULL or taken, and whether it was taken.
-/// Windows 98 SE's numbers have five digits, and the names of the graph's
-/// own renderer and decoder are taken too
-/// (fixtures/probe-dshow-enum-filters).
+/// Windows 98 SE's numbers have five digits, from 1 on, and its own
+/// renderer's name is taken too (fixtures/probe-dshow-enum-filters). So is
+/// the decoder's here.
 fn name_for(cpu: &mut Cpu, id: u32, asked: Option<String>) -> (String, bool) {
-    let mut own = Vec::new();
-    if super::renderer::present(cpu, id) {
-        own = vec![super::renderer::NAME, DECODER_NAME];
-    }
+    let own = match asked.as_deref() {
+        Some(super::renderer::NAME) => super::renderer::present(cpu, id),
+        Some(DECODER_NAME) => decoder(cpu, id) != 0,
+        _ => false,
+    };
     let Some(g) = graph(cpu, id) else {
         return (String::new(), false);
     };
-    let taken = |g: &super::graph::Graph, n: &str| {
-        own.contains(&n) || g.filters.iter().any(|f| f.name == n)
-    };
+    let taken = |g: &super::graph::Graph, n: &str| g.filters.iter().any(|f| f.name == n);
     if let Some(name) = &asked
+        && !own
         && !taken(g, name)
     {
         return (name.clone(), false);
     }
     loop {
-        let n = g.name_index;
         g.name_index = g.name_index.wrapping_add(1);
+        let n = g.name_index;
         let name = match &asked {
             Some(a) => format!("{a} {n:05}"),
             None => format!("{n:05}"),

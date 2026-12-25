@@ -60,7 +60,8 @@ A value of 9 is one that the method hadn't written yet.
 - The renderer that left the graph gives VFW_E_NOT_CONNECTED from
   IVideoWindow and IBasicVideo. So it does once its own pin is
   disconnected, or the filter before it has left, or once it is added again
-  without a connection. Its IOverlay goes on answering.
+  without a connection. Its IOverlay goes on answering once its own pin is
+  disconnected.
 - The renderer has no overlay: SetPalette and SetColorKey give
   VFW_E_NOT_OVERLAY_CONNECTION. GetPalette has the 256 colours of a display
   with a palette, and VFW_E_NO_PALETTE_AVAILABLE with 16 and 24 bits per
@@ -86,8 +87,6 @@ A value of 9 is one that the method hadn't written yet.
 - The filter's own get_ and put_FullScreenMode give E_NOTIMPL, and its
   get_Visible and get_WindowStyle work while the graph's full-screen mode is
   on. The graph's give VFW_E_IN_FULLSCREEN_MODE then.
-- Run with the renderer's own pin disconnected ended the program with a
-  fault. That step isn't in `enumflt.c`.
 
 ## What rust-dos does
 
@@ -104,20 +103,26 @@ A value of 9 is one that the method hadn't written yet.
   (E_NOTIMPL). GetPalette gives VFW_E_NO_PALETTE_AVAILABLE on every
   display, as IBasicVideo's palette methods do here.
 - GetVideoPosition gives the same place while the film runs. In Windows
-  the picture is then 3 pixels higher than while it was stopped, unless
-  the program has moved the window.
+  the picture is then 3 pixels higher than while it was stopped, but not in
+  the case where the program showed the window before Run.
 - The renderer's pin disconnects also in the case in which Windows says
-  that the graph isn't stopped, and a renderer that the program removed
-  can't be added again (E_INVALIDARG). Run without a renderer fails here,
-  since the graph has nothing else to run.
+  that the graph isn't stopped. Run without a renderer fails here, since the
+  graph has nothing else to run.
+- A renderer that the program removed and added again keeps the name "Video
+  Renderer", where Windows gives it the program's. The graph has no
+  IVideoWindow and IBasicVideo then (E_NOINTERFACE), where Windows' methods
+  give VFW_E_NOT_CONNECTED. AddFilter of a filter that is already there
+  gives E_INVALIDARG, where Windows lists it twice, also for a renderer that
+  was added so and then removed.
 - Once the renderer's pin is disconnected, get_FullScreenMode gives
   VFW_E_NOT_CONNECTED on the graph too, where Windows gives S_OK and
   OAFALSE. SetPalette and SetColorKey then give
   VFW_E_NOT_OVERLAY_CONNECTION, where Windows gives VFW_E_NOT_CONNECTED,
   and GetVideoPosition and GetClipList give that, where Windows still
   answers.
-- The default colour key is another one on displays with 24 and 32 bits per
-  pixel.
+- The default colour key is another one with 24 bits per pixel. There was no
+  display with 32. With 256 colours Windows' differs from graph to graph of
+  the same film, and rust-dos always gives the first of them.
 - The film's window hasn't WS_CLIPCHILDREN.
 - rust-dos has no filter that the probe could add, so the cases with one
   aren't in its log.

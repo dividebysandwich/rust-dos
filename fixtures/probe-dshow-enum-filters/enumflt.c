@@ -798,7 +798,6 @@ static void later_cases(void)
         overlay_calls("disconnected", o);
         IOverlay_Release(o);
     }
-    /* Run here ended the program in QUARTZ on Windows 98 SE. */
     close();
 
     open("the renderer removed and added again");
