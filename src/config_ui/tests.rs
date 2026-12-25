@@ -2282,7 +2282,7 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             None => Settings { machine: Adapter::Tandy, ..Settings::default() },
         };
         ui.apply_almanac(&candidate, &mut host);
-        let said = ui.status.as_ref().map(|s| format!("{s:?}")).unwrap_or_default();
+        let said = ui.status.as_ref().map(|s| s.text.clone()).unwrap_or_default();
         (ui.settings.machine, host.to_name, said)
     };
     let base = "[emulator]\nmachine=tandy\n";

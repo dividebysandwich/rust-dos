@@ -311,7 +311,7 @@ impl ConfigUi {
     /// Fetching: the settings `c` recommends over these, and its
     /// `[launch]` in the profile of the game playing, if that doesn't say
     /// how the game starts.
-    fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
+    pub(super) fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
         let launch = c.recommendation.as_ref().and_then(|r| r.launch.as_ref()?.structured());
         let Some(recommendation) = c.recommendation.as_ref().filter(|_| c.has_settings()) else {
             let note = match launch.map(|l| host.almanac_save_launch(&l)) {
