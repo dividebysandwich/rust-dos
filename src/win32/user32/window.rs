@@ -1585,6 +1585,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
     super::message::kill_window_timers(cpu, hwnd);
     super::track::window_destroyed(user(cpu), hwnd);
     crate::win32::opengl32::wgl::window_destroyed(cpu, hwnd);
+    crate::win32::comctl32::window_gone(cpu, hwnd);
     let state = user(cpu);
     let Some(slot) = super::slot(hwnd) else {
         return;
@@ -3040,6 +3041,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         super::paint::lowered(cpu, h, &before, &above_before);
                     }
                 }
+                if flags & SWP_HIDEWINDOW != 0 {
+                    super::input::hidden_in_front(user(cpu), hwnd);
+                }
                 // The window under the cursor gets a move if the window
                 // moved, resized, showed or hid (`input::window_moved`
                 // says which changes count). After paint::moved, which
@@ -3072,6 +3076,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // when the process received the last key (the hidden
                 // parent of fixtures/probe-ddraw-launcher).
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
+                if showing_active {
+                    super::input::shown_in_front_again(user(cpu), hwnd);
+                }
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     // A second thread of the program in front activates an
                     // unowned window it shows behind it once it has ended
@@ -3080,6 +3087,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     // or a raise of a window already shown, which the probe
                     // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
+                    // A show or a raise, whose SWP_SHOWWINDOW is gone here if
+                    // the window showed already. The probe has a raise to the
+                    // top with that flag, and no move, new frame or raise
+                    // without it (fixtures/probe-second-window).
+                    let in_place = flags & (SWP_NOMOVE | SWP_NOSIZE) == SWP_NOMOVE | SWP_NOSIZE;
+                    if shown || now_visible && in_place {
+                        super::input::showing_in_front(cpu, hwnd);
+                    }
                     let call = if shown && super::input::shown_behind(cpu, hwnd) {
                         "SetActiveWindow"
                     } else {

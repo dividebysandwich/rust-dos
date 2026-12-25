@@ -465,12 +465,13 @@ impl<'a> Display<'a> {
     /// by too), where `renderer` asks for it (`host::toadforce_on_gl`),
     /// or the card's own rasteriser otherwise. Called every frame: a new
     /// machine's card gets the renderer, and a changed setting takes
-    /// effect.
-    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d) {
+    /// effect. OpenGL draws at `scale` times the card's resolution
+    /// (`toadforce_scale`).
+    pub fn run_toadforce(&mut self, bus: &mut Bus, renderer: Renderer3d, scale: u32) {
         match &mut self.out {
             Output::Gl(gl) => {
                 let dir = rust_dos::config::user_dir();
-                self.redraw |= gl.cards().run_toadforce(bus, renderer, dir.as_deref());
+                self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
             Output::Sdl { .. } => {
                 // `auto` settles for the software renderer without a word.
@@ -690,12 +691,15 @@ impl<'a> Display<'a> {
     /// one, unless `plain` asks for the picture as the window scales it
     /// (the debug server's `shader=true`). Drawing it again and reading
     /// it back takes time, so only captures that show the shader ask for
-    /// it.
+    /// it. Where OpenGL shows a ToadForce's picture this frame
+    /// (`show_toadforce`), it is that picture, with what `frame` has over
+    /// `base`.
     pub fn shaded(&mut self, frame: &Frame, base: &Frame, plain: bool) -> Option<Frame> {
         match &mut self.out {
             Output::Gl(gl) => gl.capture(
                 frame,
                 base,
+                self.toadforce_picture.as_ref(),
                 self.monochrome,
                 display_size(frame.width, frame.height, self.aspect),
                 plain,

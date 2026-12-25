@@ -802,8 +802,17 @@ impl DebugHub {
 
     /// Whether `capture_frame` wants to see the composited frame this frame.
     pub fn wants_frame(&self) -> bool {
-        !self.frame_waiters.is_empty()
-            || self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+        !self.frame_waiters.is_empty() || self.wants_stream()
+    }
+
+    fn wants_stream(&self) -> bool {
+        self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+    }
+
+    /// Whether it wants the frame itself, and not only the window's
+    /// picture of it (`shader=true`), which can come from the GPU's copy.
+    pub fn wants_plain_frame(&self) -> bool {
+        self.frame_waiters.iter().any(|(shader, _, _)| !shader) || self.wants_stream()
     }
 
     pub fn wants_shader_frame(&self) -> bool {

@@ -197,12 +197,8 @@ fn register(cpu: &mut Cpu) {
         })
         .collect();
     let hklm = crate::win32::registry::HKEY_LOCAL_MACHINE;
-    found.extend(crate::win32::registry::subkey_strings(
-        cpu,
-        hklm,
-        MEDIA_RESOURCES,
-        "Driver",
-    ));
+    let keys = crate::win32::registry::subkey_strings(cpu, hklm, MEDIA_RESOURCES, "Driver");
+    found.extend(keys.into_iter().filter_map(|(key, file)| Some((key, file?))));
     let mut ids: Vec<DriverId> = Vec::new();
     for (alias, file) in found {
         let acm = alias

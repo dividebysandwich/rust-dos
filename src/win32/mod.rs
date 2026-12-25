@@ -961,11 +961,13 @@ impl Win32 {
 
     /// Make again what a state doesn't keep and the section's code
     /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
-    /// is looked up again when it is next needed. The WebBrowser
-    /// controls' frames of an older state get the keys they have now.
+    /// is looked up again when it is next needed. In an older state, the
+    /// WebBrowser controls' frames get the keys they have now, and the
+    /// windows the paint flags.
     pub fn after_load(&mut self) {
         self.last_words = LastWords::default();
         self.d3d8.after_load();
+        user32::paint::after_load(&mut self.user);
         self.win16.thhook_table = 0;
         user32::input::fronts_after_load(&mut self.user);
         for process in &mut self.processes {
@@ -3121,6 +3123,15 @@ fn not_written(cpu: &mut Cpu, dll: &str, function: &str, failed: u32) -> Option<
     not_written_here(cpu, dll, function, failed, "")
 }
 
+/// Say in the log that the program called `function` of the built-in DLL
+/// `dll`, which only stands in for the real one and does `what`.
+fn log_stand_in(cpu: &mut Cpu, dll: &str, function: &str, what: &str) {
+    let caller = peek_32(cpu, cpu.esp()).unwrap_or(0);
+    cpu.bus.log_string(&format!(
+        "[W32] {dll}'s {function} (called from {caller:08X}) is a stand-in: it {what}"
+    ));
+}
+
 /// `not_written`, for a function the built-in DLL has under other
 /// settings. `hint` goes on the end of the message the program ends with,
 /// before its full stop, and names the setting that has the function.
@@ -3291,6 +3302,8 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         }
         last_words(cpu);
         cpu.bus.win32.user = user32::State::default();
+        // What it kept is by window handles, which start over.
+        cpu.bus.win32.comctl32 = comctl32::State::default();
         cpu.bus.win32.gdi = gdi32::State::default();
         cpu.bus.win32.ole = ole32::State::default();
         cpu.bus.win32.oleaut32 = oleaut32::State::default();
