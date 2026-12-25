@@ -17,8 +17,8 @@ OpenWatcom:
   The list's font is selected.
 - The list sets the mode once. Colors, a mode and an alignment that the
   parent sets for one item are still set for the next.
-- The item's rectangle starts at the column's left edge, as
-  LVM_GETITEMRECT gives it.
+- The item's rectangle is the one that LVM_GETITEMRECT gives for
+  LVIR_BOUNDS, which starts at the row's left edge.
 - WM_MEASUREITEM comes once, as the list is made. It has the type
   ODT_LISTVIEW, the control's id, and the default font's height plus 1. The
   item, the width and the data hold what was in memory.
@@ -27,3 +27,6 @@ rust-dos does the same, with 0 for the last three. Two differences are left:
 with LVS_EX_FULLROWSELECT Windows starts the first row 2 pixels lower, in
 every list, and it gives ODS_FOCUS for the focused item while another window
 of the program has the focus.
+
+A parent that asks for NM_CUSTOMDRAW for each item isn't measured. rust-dos
+gives it the DC as it gives it to the others.

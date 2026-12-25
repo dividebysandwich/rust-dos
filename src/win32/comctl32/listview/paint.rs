@@ -737,11 +737,8 @@ fn post_item_ops(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView) -> Vec<Op> {
 fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
     let state = items::item_state(lv, item) & (LVIS_SELECTED | LVIS_FOCUSED);
     let lparam = lv.items.get(item as usize).map_or(0, |it| it.lparam);
-    let o = layout::origin(cpu, c.hwnd, lv);
-    let p = layout::item_origin(cpu, lv, item);
-    let left = p.0 + o.0 - layout::REPORT_MARGINX;
-    let top = p.1 + o.1;
-    let rc = Rect::new(left, top, left + lv.item_width, top + lv.item_height);
+    // The box that a change to the item invalidates.
+    let rc = layout::item_box(cpu, c.hwnd, lv, item);
     let mut ods = 0;
     if state & LVIS_SELECTED != 0 {
         ods |= ODS_SELECTED;
@@ -771,20 +768,19 @@ fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
     lv.paint.lparam = lparam;
     lv.paint.rc_box = rc;
     put(cpu, c.hwnd, lv.clone());
-    let words = custom_draw_words(
-        cpu,
-        c.hwnd,
-        &lv,
-        CDDS_PREPAINT,
-        rc,
-        Some((item, 0, state, lparam)),
-    );
     if lv.paint.cdmode & CDRF_NOTIFYITEMDRAW != 0 {
+        let words = custom_draw_words(
+            cpu,
+            c.hwnd,
+            &lv,
+            CDDS_PREPAINT,
+            rc,
+            Some((item, 0, state, lparam)),
+        );
         let mut ops = custom_draw_ops(cpu, &lv, words);
         ops.push(step(T_OWNER_DRAW, &[1]));
         return ops;
     }
-    write_words(cpu, c.scratch + S_NM, &words);
     vec![step(T_OWNER_DRAW, &[0])]
 }
 
@@ -797,10 +793,8 @@ fn owner_draw2(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
     put(cpu, c.hwnd, lv.clone());
     let mut ops = Vec::new();
     if mode & CDRF_SKIPDEFAULT == 0 {
-        if c.word(0) != 0 {
-            let (text, bk) = custom_draw_colors(cpu, c.scratch);
-            prepaint_setup(cpu, &lv, lv.paint.hdc, text, bk, false, false);
-        }
+        // The colors in the custom draw structure are for the text the
+        // list draws itself, so they stay out of the parent's DC.
         let id = id_of(cpu, c.hwnd);
         let msg = user32::message::WM_DRAWITEM;
         ops.push(send_op(cpu, lv.notify, msg, Arg::V(id), Arg::S(S_AUX)));
@@ -931,5 +925,94 @@ pub(super) fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
             Vec::new()
         }
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HWND: u32 = 0x40;
+    const HEADER: u32 = 0x41;
+
+    /// An owner-drawn report with an item and two columns, 120 and 80
+    /// pixels wide, that the header shows in the order `order`.
+    fn owner_drawn(cpu: &mut Cpu, order: [i32; 2]) -> ListView {
+        let mut rects = [Rect::default(); 2];
+        let mut left = 0;
+        for col in order {
+            let width = [120, 80][col as usize];
+            rects[col as usize] = Rect::sized(left, 0, width, 19);
+            left += width;
+        }
+        let items = rects.map(|rect| header::Item {
+            rect,
+            ..header::Item::default()
+        });
+        let shown = header::Header {
+            items: items.to_vec(),
+            order: order.to_vec(),
+            rects_valid: true,
+            ..header::Header::default()
+        };
+        state(cpu).header.headers.insert(HEADER, shown);
+        let lv = ListView {
+            style: LVS_OWNERDRAWFIXED | LVS_REPORT,
+            view: LV_VIEW_DETAILS,
+            header: HEADER,
+            items: vec![Item::default()],
+            columns: vec![Column::default(); 2],
+            item_width: left,
+            item_height: 14,
+            ..ListView::default()
+        };
+        put(cpu, HWND, lv.clone());
+        lv
+    }
+
+    fn ctx(data: Vec<u32>) -> Ctx {
+        Ctx {
+            hwnd: HWND,
+            last: 0,
+            scratch: 0x1_0000,
+            data,
+            result: 0,
+        }
+    }
+
+    /// The parent draws a row from its left edge, but a change to the
+    /// item invalidated it from 2 pixels further right, so the old
+    /// selection's color stayed in those pixels. With the first column
+    /// moved, the parent's rectangle began at that column.
+    #[test]
+    fn a_change_invalidates_all_that_the_parent_draws() {
+        for order in [[0, 1], [1, 0]] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let lv = owner_drawn(&mut cpu, order);
+            owner_draw(&mut cpu, &mut ctx(Vec::new()), &lv, 0);
+            let drawn = get(&mut cpu, HWND).unwrap().paint.rc_box;
+            assert_eq!(drawn, Rect::new(0, 0, 200, 14), "columns {order:?}");
+            let invalidated = layout::item_box(&mut cpu, HWND, &lv, 0);
+            assert_eq!(invalidated, drawn, "columns {order:?}");
+        }
+    }
+
+    /// A parent that asks for NM_CUSTOMDRAW for each item got a DC with
+    /// an opaque background for WM_DRAWITEM, so its text stood on
+    /// strips of the list's text background color.
+    #[test]
+    fn custom_draw_leaves_the_dc_of_an_owner_drawn_item_alone() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        gfx::set_bk_mode(&mut cpu, hdc, TRANSPARENT);
+        gfx::set_text_color(&mut cpu, hdc, 0x12_3456);
+        let mut lv = owner_drawn(&mut cpu, [0, 1]);
+        lv.paint.hdc = hdc;
+        put(&mut cpu, HWND, lv);
+        owner_draw2(&mut cpu, &mut ctx(vec![1]));
+        let mode = gdi32::dc::get_bk_mode(&mut cpu, &[hdc]);
+        assert_eq!(mode, Some(TRANSPARENT));
+        let text = gdi32::dc::get_text_color(&mut cpu, &[hdc]);
+        assert_eq!(text, Some(0x12_3456));
     }
 }
