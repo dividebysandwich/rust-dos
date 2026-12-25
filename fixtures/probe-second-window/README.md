@@ -30,14 +30,24 @@ top, after each step.
   behind it (`u`).
 - It works between two threads of one program too: the foreground goes to
   the first thread's window, and the second thread's next one comes in front
-  (`e`).
+  (`e`), also after a click in the first one's window then (`E`), but not
+  after one before its window closed (`F`).
+- It belongs to the thread whose window closed. Another thread of the
+  program gets nothing from it, whether the first one goes on, ends, or has
+  its input joined (`G`, `H`, `J`, `L`).
+- A minimized window that is then destroyed doesn't give it (`N`). A
+  message box or an owned window that goes before does no harm (`Q`, `R`).
 - It is gone once the program has put the third program's window in front
   itself: its own next window stays behind (`nz0`, `sz0`).
 - A window that the setup shows for the program (`w`) comes in front once
   the program looks at its messages, but not while the third program is in
   front (`t`). That doesn't use the one time up: the third window of `uw0`
   and `uy0`, which the program shows itself after another click in the
-  setup, comes in front.
+  setup, comes in front. After SW_SHOWNA, SetForegroundWindow by the setup
+  brings the window in front too, but a third window then stays behind
+  (`XH0`).
+- SetWindowPos and BringWindowToTop bring the window in front where
+  ShowWindow does, and not where it doesn't (`S`, `M`, `U`).
 - A window whose owner is the setup's window, which is in front (steps `p`
   and `r`), comes in front in all cases, `b`, `x` and `m` included. The
   program's thread shares the setup's input queue from the time it makes
@@ -45,15 +55,18 @@ top, after each step.
   before the program activates its own (`sr0`, `hr0`, `br0`, `xr0`, `ur0`
   and `mr0`, `made`) and after a click in the setup (`up0` and `ur0`). So
   the third window of those two, which has no owner, comes in front too.
+  It is so with the setup's window disabled, behind another of its windows,
+  or as the owner's owner (`D`, `B`, `O`), and not with an owner that isn't
+  in front (`Yf0`).
 
 ## What rust-dos does
 
 `results-rust-dos.txt` is from a build with the rule, and
-`results-rust-dos-main.txt` from main at 08fe71741, without it. On main 35
-of the 110 cases are the same in every step and 52 end the same. With the
-rule 63 are the same in every step and 80 end the same.
+`results-rust-dos-main.txt` from main at 08fe71741, without it. On main 47
+of the 149 cases are the same in every step and 68 end the same. With the
+rule 79 are the same in every step and 105 end the same, and none is worse.
 
-In 17 cases only a step in between differs:
+In 26 cases only a step in between differs:
 
 - The program doesn't share the setup's input queue, so GetActiveWindow and
   GetFocus give it no window.
@@ -62,8 +75,6 @@ In 17 cases only a step in between differs:
 - Between two threads (`e`) GetForegroundWindow gives no window until the
   first thread has looked at its messages.
 
-In the remaining 30 the last state differs too. They are the ones where
-Windows 98 SE keeps the program's window behind: `b`, `x`, `m` and the third
-window of `u`, with every way to open the window but the two with an owner
-(`p`, `r`) and the setup's own (`w`), and `nz0` and `sz0`. rust-dos lets the
-window come in front, or leaves it on top without the foreground (#5140).
+In the remaining 44 the last state differs too. They are ones where Windows
+98 SE keeps the program's window behind. rust-dos lets it come in front (23)
+or leaves it on top without the foreground (21), as on main (#5140).
