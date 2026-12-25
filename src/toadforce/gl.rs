@@ -68,7 +68,7 @@ use crate::render::readback;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use glow::HasContext;
-use scale::{Held, Scaling, pick};
+use scale::{Held, Scaling, pick, to_the_edge};
 use shader::Uniforms;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -574,15 +574,25 @@ fn shift(half_centre: bool, scale: u32) -> f32 {
 }
 
 /// The triangles of a run as the host's vertices, added to `out`:
-/// the card's, with x and y where the host's pixels are. Gives how
-/// many vertices there are.
-fn vertices(shape: &Shape, scale: u32, from: &[gpu::Vertex], out: &mut Vec<u8>) -> usize {
+/// the card's, with x and y where the host's pixels are, for a target
+/// of `size` card pixels at `scale`. Gives how many vertices there are.
+fn vertices(
+    shape: &Shape,
+    scale: u32,
+    size: [u32; 2],
+    from: &[gpu::Vertex],
+    out: &mut Vec<u8>,
+) -> usize {
     let shift = shift(shape.half_centre, scale);
     let first = out.len();
     out.extend_from_slice(gpu::Vertex::bytes(from));
     for vertex in out[first..].as_chunks_mut::<VERTEX_BYTES>().0 {
-        for number in vertex[..8].as_chunks_mut::<4>().0 {
-            *number = (snap(f32::from_ne_bytes(*number)) + shift).to_ne_bytes();
+        for (number, size) in vertex[..8].as_chunks_mut::<4>().0.iter_mut().zip(size) {
+            let mut at = snap(f32::from_ne_bytes(*number));
+            if scale > 1 {
+                at = to_the_edge(at, shape.half_centre, size);
+            }
+            *number = (at + shift).to_ne_bytes();
         }
     }
     from.len()
@@ -2760,7 +2770,8 @@ impl Host for ToadForceGl {
             let mut first = 0;
             for run in batch.runs {
                 let from = &batch.vertices[run.vertices.clone()];
-                let count = vertices(&run.state.shape, scale, from, &mut bytes);
+                let size = [colour.width, colour.height];
+                let count = vertices(&run.state.shape, scale, size, from, &mut bytes);
                 // Whether the shader leaves out a depth outside 0 to 1
                 // (`shader::set_key`): only a vertex outside it makes one.
                 // A pixel's depth goes linearly between those of the

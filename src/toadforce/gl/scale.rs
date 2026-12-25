@@ -27,6 +27,11 @@
 //!   centre, with the others right of it and below. OpenGL puts the
 //!   centre at x + 1/2, so there it is the pixel in the block's middle,
 //!   or right of and below the middle at an even scale.
+//! - **The last column and row.** A program that clips its triangles
+//!   itself may stop short of the edge: Heavy Gear II does at 639.55 of
+//!   640. That is past the last pixel's centre, so the card draws it,
+//!   but not past the last of its block's at 3 and 4. So a vertex
+//!   between the two goes to the edge (`to_the_edge`).
 
 use super::*;
 
@@ -141,6 +146,14 @@ fn tiles(parts: &[Part], (width, height): (u32, u32)) -> Vec<Part> {
 /// coordinates (`half_centre`), or at whole ones.
 pub(super) fn pick(half_centre: bool, scale: u32) -> u32 {
     if half_centre { scale / 2 } else { 0 }
+}
+
+/// The x or y `at` of a vertex on a scaled target of `size` pixels that
+/// way ("The last column and row" in the module's comment).
+pub(super) fn to_the_edge(at: f32, half_centre: bool, size: u32) -> f32 {
+    let edge = size as f32;
+    let centre = if half_centre { edge - 0.5 } else { edge - 1.0 };
+    if at > centre && at < edge { edge } else { at }
 }
 
 /// Pixel `pick`, across and down, of each block of `scale` by `scale`
@@ -912,6 +925,21 @@ mod tests {
         // A block of 3 by 3 pixels of two bytes, and its middle one.
         let pixels: Vec<u8> = (0..18).collect();
         assert_eq!(picked_of_blocks(&pixels, 1, 3, 1, 2), [8, 9]);
+    }
+
+    #[test]
+    fn a_vertex_past_the_last_centre_goes_to_the_edge() {
+        for (at, whole, half) in [
+            (639.55, 640.0, 640.0),
+            (639.5, 640.0, 639.5),
+            (639.0, 639.0, 639.0),
+            (640.0, 640.0, 640.0),
+            (700.0, 700.0, 700.0),
+            (-0.5, -0.5, -0.5),
+        ] {
+            assert_eq!(to_the_edge(at, false, 640), whole, "{at}");
+            assert_eq!(to_the_edge(at, true, 640), half, "{at}");
+        }
     }
 
     /// The host's pixel `i` samples at (i + 1/2) / scale - `shift` of

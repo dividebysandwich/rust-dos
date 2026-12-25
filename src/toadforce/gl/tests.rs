@@ -4054,17 +4054,18 @@ fn a_scaled_picture_keeps_its_detail_around_what_card_memory_changes() {
 /// A quad from 0 to the screen's size, as a game draws a background or
 /// a fade, covers every host pixel up to the right and bottom edges,
 /// with the card's pixel centres at whole coordinates (Direct3D 7) and
-/// at half ones (OpenGL).
+/// at half ones (OpenGL). So does one that the program clipped just
+/// past the last centre, as Heavy Gear II does.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn a_quad_of_the_whole_screen_covers_every_host_pixel() {
     bench!(bench, "toadforce whole screen");
-    for centre in [0, 1] {
+    for (centre, short) in [(0, 0.0), (1, 0.0), (0, 0.45), (1, 0.45)] {
         for scale in [1, 2, 3, 4] {
             let mut slot = super::HostSlot::default();
             let mut rig = wedge(&bench, &mut slot, Format::X8R8G8B8, scale);
             rig.states(&[(RS_PIXEL_CENTRE, centre)]);
-            let side = SIZE as f32;
+            let side = SIZE as f32 - short;
             let corner = |x, y| v(x, y, 0xFF33_5577, 0.0, 0.0);
             rig.draw(&[
                 corner(0.0, 0.0),
@@ -4077,7 +4078,7 @@ fn a_quad_of_the_whole_screen_covers_every_host_pixel() {
             let (picture, got) = composed(&bench, &mut slot, &mut rig, None);
             assert_eq!(got, scale);
             let bare = picture.iter().filter(|p| p[..3] != [0x33, 0x55, 0x77]);
-            assert_eq!(bare.count(), 0, "centres {centre} at {scale}");
+            assert_eq!(bare.count(), 0, "centres {centre} at {scale}, {short} short");
         }
     }
 }

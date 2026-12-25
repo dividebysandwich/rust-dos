@@ -1168,6 +1168,11 @@ renderer's shaders and OpenGL calls are those it has without the option.
   4 the one right of and below the middle. So a picture drawn as
   triangles from whole coordinates fills whole blocks up to the screen's
   edges with either. A cell of the dither's matrix is a block too.
+- **The last column and row:** a program that clips its triangles itself
+  can stop past the last pixel's centre but short of the edge (Heavy Gear
+  II at 639.55 of 640), where the card draws the pixel but the end of its
+  block would stay bare at 3 and 4. So above 1, a vertex between that
+  centre and the edge is moved to the edge.
 - **Texture levels** follow the larger picture, so distant textures have
   more detail. What the program reads back has those levels too.
 - **Pixels from card memory** fill blocks: text and pointers the
