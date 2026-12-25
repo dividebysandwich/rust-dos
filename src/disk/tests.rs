@@ -1458,7 +1458,7 @@ fn new_files_count_when_the_folder_is_mounted_again() {
         assert!(disk.close_file(file));
     }
     assert_eq!(free_on_c(&disk).0, before);
-    disk.mount(2, &base.join("c"), MountOptions::default(), false)
+    disk.mount(2, &base.join("c"), MountOptions::default(), true)
         .unwrap();
     assert_eq!(free_on_c(&disk).0, 0xF_0000 - 0x4000);
 }
