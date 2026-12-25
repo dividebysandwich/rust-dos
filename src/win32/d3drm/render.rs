@@ -142,6 +142,8 @@ struct Shown {
     group: usize,
     /// The group's material, which doesn't count under a frame's.
     material: Option<Material>,
+    /// The color is the frame's, which it gives in place of the group's.
+    from_frame: bool,
     /// Whether it is tested against the depth buffer (`tests_depth`).
     depth: bool,
 }
@@ -220,6 +222,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     mesh: at,
                     group: 0,
                     material: None,
+                    from_frame: false,
                     depth,
                 });
                 continue;
@@ -242,6 +245,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     mesh: at,
                     group,
                     material,
+                    from_frame: own.is_some(),
                     depth,
                 });
             }
@@ -273,9 +277,13 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         let mut group = Group::default();
         swap(cpu, &mut group);
-        group.make_ready(group.quality & LIGHT_ON != 0);
         match draw_group(cpu, &view, clip.as_ref(), &lamps, shown, &group) {
-            Sent::Drawn => unsent = None,
+            Sent::Drawn => {
+                unsent = None;
+                if !shown.from_frame {
+                    group.make_ready(group.quality & LIGHT_ON != 0);
+                }
+            }
             Sent::Hidden(look) => unsent = Some(look),
             Sent::Empty => {}
         }
@@ -475,16 +483,6 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     for (state, value) in STATES {
         set_state(cpu, view.device, state, value);
     }
-    // It is on for the groups with a material, and still in the next
-    // Render, whether that has any or not. That it goes off after that one
-    // is a choice (probe-d3drm-objects). It shows only in groups that were
-    // lit before and have their light off.
-    let shone = scene::state(cpu, |s| {
-        let before = s.shone.len();
-        s.shone.retain(|&at| at != view.wrapper);
-        s.shone.len() != before
-    });
-    set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
     let fog_mode = d3d::get(cpu, view.device)?.state(d3d::RS_FOGVERTEXMODE);
     if let Some(fog) = view.fog {
         set_state(cpu, view.device, d3d::RS_FOGENABLE, 1);
@@ -592,10 +590,11 @@ fn draw_group(
         through: view.mode != 0 && color >> 24 != 0xff,
         mapping: group.mapping,
         quality: group.quality,
-        // With the light off too (cases-win98se.txt, "unlit 80 with a
-        // material").
-        gloss: shown.material.is_some(),
-        specular: material.is_some() || view.fog.is_some() || group.odd(lit),
+        gloss: match shown.material {
+            Some(_) => Some(true),
+            None => (!lit).then_some(false),
+        },
+        specular: material.is_some() || view.fog.is_some() || !shown.from_frame && group.odd(lit),
         depth: shown.depth,
     };
     // The ToadForce draws the points and lines of a vertex half a pixel
@@ -603,9 +602,7 @@ fn draw_group(
     let solid = !matches!(group.quality & FILL, 0 | 0x40);
     if solid && clip.is_some_and(|clip| hidden(clip, place, &group.vertices)) {
         count(cpu, view, group.vertices.len(), order.len() / 3);
-        if look.gloss {
-            shines(cpu, view);
-        }
+        shines(cpu, view, &look);
         return Sent::Hidden(look);
     }
     let under = material.and_then(Material::ambient);
@@ -622,8 +619,12 @@ fn draw_group(
         .vertices
         .iter()
         .map(|v| {
-            let [own, own_specular] = group.unlit_colors(v);
-            let facing = group.lit_normal(v);
+            // With a frame's color nothing of an earlier drawing counts.
+            let ([own, own_specular], facing) = if shown.from_frame {
+                ([color, 0], Group::normal(v))
+            } else {
+                (group.unlit_colors(v), group.lit_normal(v))
+            };
             let v = v.map(f32::from_bits);
             let at = frame::transform::moved([v[0], v[1], v[2]], place);
             let normal_there = turned(facing, &axes);
@@ -638,10 +639,13 @@ fn draw_group(
             let [ambient, light] = light;
             let sum: [f32; 3] =
                 std::array::from_fn(|i| under[i] * ambient[i] + base[i] * light[i] + glow[i]);
-            let [r, g, b] = if lit {
-                sum.map(channel)
+            // Without light the alpha is the vertex's too, though the
+            // group's decides whether it is blended.
+            let diffuse = if lit {
+                let [r, g, b] = sum.map(channel);
+                color & 0xff00_0000 | r << 16 | g << 8 | b
             } else {
-                [16, 8, 0].map(|shift| own >> shift & 0xff)
+                own
             };
             // The two are rounded as one, and added after the texture.
             let gloss = gloss.map(|gloss| {
@@ -659,7 +663,7 @@ fn draw_group(
             let specular = specular.then(|| gloss | clear.unwrap_or(0xff00_0000));
             Vertex {
                 position: [at[0], at[1], at[2], 1.0],
-                diffuse: Some(color & 0xff00_0000 | r << 16 | g << 8 | b),
+                diffuse: Some(diffuse),
                 specular,
                 tex,
                 ..Vertex::default()
@@ -743,15 +747,12 @@ fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
     surface::changed(cpu, target);
 }
 
-/// A group with a material is in the scene: the device adds highlights from
-/// here on.
-fn shines(cpu: &mut Cpu, view: &View) {
-    set_state(cpu, view.device, d3d::RS_SPECULARENABLE, 1);
-    scene::state(cpu, |s| {
-        if !s.shone.contains(&view.wrapper) {
-            s.shone.push(view.wrapper);
-        }
-    });
+/// Turn the device's highlights on or off for a group. They stay so for the
+/// next groups and Renders, until one of them says something else.
+fn shines(cpu: &mut Cpu, view: &View, look: &Look) {
+    if let Some(on) = look.gloss {
+        set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(on));
+    }
 }
 
 /// How triangles are drawn.
@@ -762,9 +763,11 @@ struct Look {
     /// The group's D3DRMMAPPING and quality.
     mapping: u32,
     quality: u32,
-    /// It has a material, which leaves the device's state for the specular
-    /// color on.
-    gloss: bool,
+    /// What the group does to the device's highlights: on with a material,
+    /// lit or not, off without one and without light, and nothing if it is
+    /// lit without one (odd-win98se.txt in fixtures/probe-d3drm-builder,
+    /// "state 29"). A group that lost its light shows it (`Group::odd`).
+    gloss: Option<bool>,
     /// The vertices have a specular color, with the fog in its alpha. The
     /// device adds it while its state for that is on.
     specular: bool,
@@ -818,9 +821,7 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     ] {
         set_state(cpu, view.device, state, value);
     }
-    if look.gloss {
-        shines(cpu, view);
-    }
+    shines(cpu, view, look);
     if matches!(filter, 4 | 6) {
         // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
         let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
@@ -885,7 +886,7 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> b
         through: false,
         mapping: PERSPECTIVE,
         quality: visual::GOURAUD,
-        gloss: false,
+        gloss: None,
         specular: view.fog.is_some(),
         depth: shown.depth,
     };

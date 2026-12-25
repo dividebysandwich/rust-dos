@@ -162,8 +162,12 @@ impl Group {
     pub fn lit_normal(&self, vertex: &Vertex) -> super::Vector {
         match *self.ready {
             FOR_NO_LIGHT => [0.0; 3],
-            _ => [3, 4, 5].map(|i| f32::from_bits(vertex[i])),
+            _ => Self::normal(vertex),
         }
+    }
+
+    pub fn normal(vertex: &Vertex) -> super::Vector {
+        [3, 4, 5].map(|i| f32::from_bits(vertex[i]))
     }
 
     /// The objects it holds a reference of. Either can be 0.
@@ -564,6 +568,12 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         BUILDER => b"Builder\0",
         _ => b"Material\0",
     };
+    give_text(cpu, size, name, class)
+}
+
+/// Write a text with its 0 to `name`, and its length to `size`, which has
+/// the room there.
+fn give_text(cpu: &mut Cpu, size: u32, name: u32, class: &[u8]) -> Option<u32> {
     if !cpu.bus.guest_probe(size, 4, true) {
         return Some(BAD_VALUE);
     }
@@ -582,8 +592,9 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// GetName(size, name) of an object without a name, and none has one while
-/// SetName is missing: the size 0 and an empty string.
+/// GetName(size, name). While SetName is missing, only a mesh builder has
+/// one, from its file (odd-win98se.txt, "named"). The others give the size
+/// 0 and an empty string. How a short room fails isn't in the log.
 pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if counted(cpu, args[0]).is_none() {
         return Some(D3DRMERR_BADVALUE);
@@ -593,6 +604,11 @@ pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(BAD_VALUE);
+    }
+    let own = builder(cpu, args[0]).map(|base| super::builder::name(cpu, base));
+    if let Some(mut own) = own.filter(|own| !own.is_empty()) {
+        own.push(0);
+        return give_text(cpu, args[1], args[2], &own);
     }
     let room = cpu.bus.guest_read_32(args[1]);
     if args[2] != 0 && room != 0 {

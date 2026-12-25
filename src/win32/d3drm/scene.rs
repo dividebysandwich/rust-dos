@@ -49,8 +49,8 @@ pub(in crate::win32) struct State {
     /// The devices' render modes that aren't 0, by the wrapper's block.
     pub(super) render_modes: Since<VISUALS_SAVED, BTreeMap<u32, u32>>,
     pub(super) materials: Since<SURFACES_SAVED, BTreeMap<u32, material::Material>>,
-    /// The devices whose last Render drew a group with a material, which
-    /// leaves its mark on them (`render::begin`).
+    /// Older builds kept devices here. It is saved still, so that a state
+    /// has the same parts, and nothing reads it.
     pub(super) shone: Since<SURFACES_SAVED, Vec<u32>>,
     /// The devices' blocks, in the order they were made. One from a state
     /// saved before this isn't there, so GetDevices leaves it out.

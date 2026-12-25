@@ -34,14 +34,14 @@ pub(super) struct Builder {
     perspective: u32,
     /// D3DRMCOLORSOURCE: from the faces (0) or the points (1).
     source: u32,
-    /// The texture wraps around: D3DRMMAP_WRAPU and WRAPV.
-    wraps: u32,
     /// The groups in `State::meshes` under its block, which draw it, are
     /// from before a change.
     stale: bool,
     /// The files of textures that a Load has still to ask the program for,
     /// each with the look it is for. The first is asked for first.
     files: Vec<(u32, Vec<u8>)>,
+    /// The name that a file gave its mesh.
+    name: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -56,6 +56,8 @@ struct Face {
     /// The numbers of each corner's point and normal.
     corners: Vec<[u32; 2]>,
     look: u32,
+    /// The texture wraps around: D3DRMMAP_WRAPU and WRAPV.
+    wraps: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -86,9 +88,9 @@ impl Default for Builder {
             quality: visual::GOURAUD,
             perspective: 1,
             source: 0,
-            wraps: 0,
             stale: true,
             files: Vec::new(),
+            name: Vec::new(),
         }
     }
 }
@@ -101,12 +103,16 @@ crate::state_fields!(Builder {
     quality,
     perspective,
     source,
-    wraps,
     stale,
-    files
+    files,
+    name
 });
 crate::state_fields!(Point { at, place, color });
-crate::state_fields!(Face { corners, look });
+crate::state_fields!(Face {
+    corners,
+    look,
+    wraps
+});
 crate::state_fields!(Look {
     color,
     texture,
@@ -152,15 +158,29 @@ impl Builder {
         }) as u32
     }
 
-    /// The normal of a face, of length 1, or zeros without an area.
+    /// The normal of a face, of length 1, or zeros. Only its last three
+    /// corners count, also where it isn't flat or turns inwards there
+    /// (odd-win98se.txt, "bent").
     fn across(&self, face: &Face) -> Vector {
-        let at = |i: usize| self.points[face.corners[i][0] as usize].at;
-        let mut sum = [0.0; 3];
-        for i in 2..face.corners.len() {
-            let turn = cross(sub(at(i - 1), at(0)), sub(at(i), at(0)));
-            sum = super::add(sum, turn);
+        match face.corners.len() {
+            0..3 => [0.0; 3],
+            n => self.turn(face, n - 2),
         }
-        whole(sum)
+    }
+
+    /// The normal at a corner, which goes by the two beside it.
+    fn turn(&self, face: &Face, i: usize) -> Vector {
+        let n = face.corners.len();
+        let at = |i: usize| self.points[face.corners[i % n][0] as usize].at;
+        whole(cross(sub(at(i), at(i + n - 1)), sub(at(i + 1), at(i))))
+    }
+
+    /// Whether a face is flat and turns the same way at each corner. One
+    /// that is a thousandth off is flat. How much more is isn't in the log.
+    fn even_face(&self, face: &Face) -> bool {
+        let across = self.across(face);
+        let n = face.corners.len();
+        n == 3 || (0..n).all(|i| super::dot(self.turn(face, i), across) > 0.999)
     }
 
     /// Give each point one normal, between those of the faces around it.
@@ -198,26 +218,26 @@ impl Builder {
         }
     }
 
-    /// The groups of its mesh: one for each look that its faces have, the
-    /// last one met first. Corners that are alike share a vertex. Without
-    /// light the normals are zeros.
+    /// The groups of its mesh: one for each look and wraps that its faces
+    /// have, the last ones met first. Corners that are alike share a vertex.
+    /// With flat shading the vertices don't have their own normals.
     fn groups(&self) -> Vec<Group> {
         type Seen = HashMap<visual::Vertex, u32>;
         let mut groups: Vec<(Group, Seen, HashSet<u32>)> = Vec::new();
-        // The place there of each look's group, once a face has the look.
-        let mut places: Vec<Option<usize>> = vec![None; self.looks.len()];
+        // The place there of the group of a look with its wraps.
+        let mut places: HashMap<(&Look, u32), usize> = HashMap::new();
         let lit = self.quality & LIT != 0;
-        let smooth = lit && self.quality & SHADE != 0;
+        let smooth = self.quality & SHADE != 0;
         for face in &self.faces {
             if face.corners.len() < 3 {
                 continue;
             }
-            let i = *places[face.look as usize].get_or_insert_with(|| {
-                let look = &self.looks[face.look as usize];
+            let look = &self.looks[face.look as usize];
+            let i = *places.entry((look, face.wraps)).or_insert_with(|| {
                 let group = Group {
                     per_face: face.corners.len() as u32,
                     color: look.color,
-                    mapping: self.wraps | if self.perspective != 0 { 4 } else { 0 },
+                    mapping: face.wraps | if self.perspective != 0 { 4 } else { 0 },
                     quality: self.quality,
                     texture: look.texture,
                     material: Since(look.material),
@@ -227,7 +247,7 @@ impl Builder {
                 groups.len() - 1
             });
             let (group, seen, first) = &mut groups[i];
-            if group.per_face != face.corners.len() as u32 {
+            if group.per_face != face.corners.len() as u32 || !self.even_face(face) {
                 group.per_face = 0;
             }
             group.faces += 1;
@@ -259,7 +279,7 @@ impl Builder {
                 self.flatten(face, group, start, first);
             }
         }
-        // Faces with as many corners each go without their counts.
+        // Flat faces with as many corners each go without their counts.
         for (group, ..) in &mut groups {
             if group.per_face != 0 {
                 let each = group.per_face as usize + 1;
@@ -481,7 +501,10 @@ struct Part {
 }
 
 fn read(mesh: d3dxof::mesh::Mesh) -> Part {
-    let mut builder = Builder::default();
+    let mut builder = Builder {
+        name: mesh.name.unwrap_or_default(),
+        ..Builder::default()
+    };
     let points = mesh.points.iter().map(|at| Point {
         at: at.map(f32::from_bits),
         ..Point::default()
@@ -493,33 +516,42 @@ fn read(mesh: d3dxof::mesh::Mesh) -> Part {
             color: packed(material.color),
             ..Look::default()
         });
-        if let Some(file) = &material.texture {
+        // Of two files the program's second texture stays.
+        for file in &material.textures {
             builder.files.push((i as u32, file.clone()));
         }
         let own = Material::with(material.power, material.specular, material.emissive);
         materials.push(own);
     }
-    let own_normals = mesh.face_normals.len() == mesh.faces.len()
-        && mesh.normals.len() <= u32::MAX as usize
-        && !mesh.normals.is_empty();
-    // A list with fewer faces gives the rest its last material.
-    let last = mesh.face_materials.last().copied();
+    let own_normals = !mesh.face_normals.is_empty() && !mesh.normals.is_empty();
     for (i, face) in mesh.faces.iter().enumerate() {
-        let look = mesh.face_materials.get(i).copied().or(last);
+        // A list with one number has the material of every face, and one
+        // with fewer than there are faces leaves the rest without any.
+        let look = match mesh.face_materials[..] {
+            [all] => Some(all),
+            _ => mesh.face_materials.get(i).copied(),
+        };
         let look = match look.filter(|&look| (look as usize) < mesh.materials.len()) {
             Some(look) => look,
             None => builder.plain(mesh.materials.len()),
         };
-        let normals = mesh.face_normals.get(i).filter(|_| own_normals);
-        // A corner without its point is left out.
-        let there = |&(_, point): &(usize, &u32)| (*point as usize) < builder.points.len();
-        let corners = face.iter().enumerate().filter(there).map(|(k, &point)| {
-            let normal = normals.and_then(|n| n.get(k)).copied();
-            let normal = normal.filter(|&n| (n as usize) < mesh.normals.len());
-            [point, normal.unwrap_or(0)]
+        // A corner without its point is left out, and if the file has
+        // normals also one without its normal.
+        let corners = face.iter().enumerate().filter_map(|(k, &point)| {
+            let normal = match own_normals {
+                true => *mesh.face_normals.get(i)?.get(k)?,
+                false => 0,
+            };
+            let there = (point as usize) < mesh.points.len()
+                && (!own_normals || (normal as usize) < mesh.normals.len());
+            there.then_some([point, normal])
         });
         let corners = corners.collect();
-        builder.faces.push(Face { corners, look });
+        builder.faces.push(Face {
+            corners,
+            look,
+            wraps: mesh.wraps.get(i).copied().unwrap_or(0),
+        });
     }
     if own_normals {
         builder.normals = mesh.normals.iter().map(|n| n.map(f32::from_bits)).collect();
@@ -573,6 +605,9 @@ impl Builder {
         for (point, place) in self.points.iter_mut().zip(part.places) {
             point.place = place;
         }
+        if !new.name.is_empty() {
+            self.name = new.name;
+        }
         if !part.colors.is_empty() {
             self.source = 1;
         }
@@ -620,6 +655,36 @@ pub(super) fn draw_as(cpu: &mut Cpu, base: u32) {
         // again before they are drawn.
         scene::state(cpu, |s| s.meshes.insert(base, Mesh { groups }));
     }
+}
+
+/// The number that Pick gives a face of a group of a builder's mesh: its
+/// place among the builder's own faces. The group is 0 there.
+pub(super) fn picked(cpu: &mut Cpu, base: u32, group: u32, face: u32) -> Option<u32> {
+    let place = |b: &Builder| {
+        let mut looks = Vec::new();
+        let mut places = Vec::new();
+        for (i, face) in b.faces.iter().enumerate() {
+            if face.corners.len() < 3 {
+                continue;
+            }
+            let look = (&b.looks[face.look as usize], face.wraps);
+            let at = looks.iter().position(|&l| l == look);
+            let at = at.unwrap_or_else(|| {
+                looks.push(look);
+                places.push(Vec::new());
+                looks.len() - 1
+            });
+            places[at].push(i as u32);
+        }
+        let group = places.iter().rev().nth(group as usize)?;
+        group.get(face as usize).copied()
+    };
+    scene::state(cpu, |s| s.builders.get(&base).map(place))?
+}
+
+/// The name that a builder has from its file.
+pub(super) fn name(cpu: &mut Cpu, base: u32) -> Vec<u8> {
+    scene::state(cpu, |s| s.builders.get(&base).map(|b| b.name.clone())).unwrap_or_default()
 }
 
 // What the builder is made of.
@@ -877,6 +942,8 @@ pub(super) fn add_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 b.faces.push(Face {
                     corners: corners.map(|v| [from[0] + v, from[1] + v]).collect(),
                     look,
+                    // That these come too isn't in the logs.
+                    wraps: group.mapping & 3,
                 });
             }
         }
@@ -983,12 +1050,16 @@ pub(super) fn generate_normals(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// Scale(x, y, z). The normals stay.
+/// Scale(x, y, z). The normals stay, but turn with an axis that a number
+/// below 0 turns.
 pub(super) fn scale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let by = [1, 2, 3].map(|i| float(args[i]));
     set(cpu, args, |b| {
         for point in &mut b.points {
             point.at = std::array::from_fn(|i| point.at[i] * by[i]);
+        }
+        for normal in &mut b.normals {
+            *normal = std::array::from_fn(|i| normal[i] * 1f32.copysign(by[i]));
         }
     })
 }
@@ -1002,8 +1073,8 @@ pub(super) fn translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// Empty(options): the builder has nothing any more, and no perspective
-/// correction either.
+/// Empty(options): the builder has nothing any more, the settings of a new
+/// one and no perspective correction. That its name stays isn't in the log.
 pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::builder(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -1014,8 +1085,8 @@ pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let old = change(cpu, base, |b| {
         let new = Builder {
-            quality: b.quality,
             perspective: 0,
+            name: std::mem::take(&mut b.name),
             ..Builder::default()
         };
         std::mem::replace(b, new)
@@ -1048,14 +1119,9 @@ pub(super) fn perspective(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get(cpu, args, |b| b.perspective)
 }
 
-/// SetColorSource(source) succeeds with any value, and only the two that
-/// there are change it.
+/// SetColorSource(source) takes any value, and any but 0 is the points.
 pub(super) fn set_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    set(cpu, args, |b| {
-        if args[1] <= 1 {
-            b.source = args[1];
-        }
-    })
+    set(cpu, args, |b| b.source = u32::from(args[1] != 0))
 }
 
 pub(super) fn source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1064,7 +1130,11 @@ pub(super) fn source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn set_topology(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let wraps = u32::from(args[1] != 0) | u32::from(args[2] != 0) << 1;
-    set(cpu, args, |b| b.wraps = wraps)
+    set(cpu, args, |b| {
+        for face in &mut b.faces {
+            face.wraps = wraps;
+        }
+    })
 }
 
 /// SetColor(color) and SetColorRGB(red, green, blue): of all its faces.

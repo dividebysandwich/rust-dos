@@ -85,6 +85,7 @@ const NORMALS: Guid = Guid::new(0xf6f2_3f43, 0x7686, 0x11cf, PARTS);
 const COORDINATES: Guid = Guid::new(0xf6f2_3f40, 0x7686, 0x11cf, PARTS);
 const COLORS: Guid = Guid::new(0x1630_b821, 0x7842, 0x11cf, PARTS);
 const MATERIALS: Guid = Guid::new(0xf6f2_3f42, 0x7686, 0x11cf, PARTS);
+const WRAPS: Guid = Guid::new(0x4885_ae62, 0x78e8, 0x11cf, PARTS);
 const TEXTURE: Guid = Guid::new(0xa427_90e1, 0x7810, 0x11cf, PARTS);
 const MESHES: [u8; 8] = [0xab, 0x39, 0, 0x20, 0xaf, 0x71, 0xe4, 0x33];
 const PARTS: [u8; 8] = [0x8f, 0x52, 0, 0x40, 0x33, 0x35, 0x94, 0xa3];
@@ -93,8 +94,10 @@ const PARTS: [u8; 8] = [0x8f, 0x52, 0, 0x40, 0x33, 0x35, 0x94, 0xa3];
 /// as is a list of more materials than `MOST_MATERIALS`.
 pub(in crate::win32) const LONGEST_NAME: usize = 1023;
 const MOST_MATERIALS: usize = 1 << 16;
+/// And one of more textures in a material than any file has.
+const MOST_TEXTURES: usize = 16;
 
-/// A material and the name of its texture's file.
+/// A material and the names of its textures' files.
 #[derive(Clone, Debug, Default)]
 pub(in crate::win32) struct Material {
     /// Red, green, blue and alpha.
@@ -102,13 +105,15 @@ pub(in crate::win32) struct Material {
     pub power: f32,
     pub specular: [f32; 3],
     pub emissive: [f32; 3],
-    pub texture: Option<Vec<u8>>,
+    /// One for each TextureFilename.
+    pub textures: Vec<Vec<u8>>,
 }
 
 /// A Mesh object. The numbers of points, normals and materials are as the
 /// file has them, and can name some that it doesn't have.
 #[derive(Debug, Default)]
 pub(in crate::win32) struct Mesh {
+    pub name: Option<Vec<u8>>,
     /// The words of the points' three floats.
     pub points: Vec<[u32; 3]>,
     pub faces: Vec<Vec<u32>>,
@@ -120,6 +125,8 @@ pub(in crate::win32) struct Mesh {
     pub colors: Vec<(u32, [f32; 4])>,
     pub materials: Vec<Material>,
     pub face_materials: Vec<u32>,
+    /// How the texture wraps on each face, in u (1) and v (2).
+    pub wraps: Vec<u32>,
 }
 
 /// An X file that Retained Mode can't read.
@@ -127,24 +134,28 @@ pub(in crate::win32) struct Mesh {
 pub(in crate::win32) struct BadFile;
 
 /// The first top Mesh object of an X file, or None without one. Those in
-/// Frame objects don't count.
+/// Frame objects don't count. What is damaged behind it doesn't either
+/// (odd-win98se.txt, "a second mesh cut off").
 pub(in crate::win32) fn first_mesh(bytes: &[u8]) -> Result<Option<Mesh>, BadFile> {
     let mut templates = Templates::new();
     let known = Parser::new(TEMPLATES).and_then(|mut p| p.register(&mut templates));
     known.map_err(|_| BadFile)?;
     let mut parser = Parser::new(bytes).map_err(|_| BadFile)?;
     let mut objects = Vec::new();
-    while let Some(object) = parser.next_object(&mut templates).map_err(|_| BadFile)? {
-        objects.push(object);
-    }
-    if objects.is_empty() {
-        return Err(BadFile);
+    let is_mesh = |object: &&Object| object.guid == MESH;
+    loop {
+        match parser.next_object(&mut templates) {
+            Ok(Some(object)) => objects.push(object),
+            Ok(None) if !objects.is_empty() => break,
+            Err(_) if objects.iter().any(|o| is_mesh(&o)) => break,
+            _ => return Err(BadFile),
+        }
     }
     let mut index = Index::default();
     for object in &objects {
         index.add(object);
     }
-    let first = objects.iter().find(|object| object.guid == MESH);
+    let first = objects.iter().find(is_mesh);
     first
         .map(|object| read_mesh(object, &index).ok_or(BadFile))
         .transpose()
@@ -237,6 +248,7 @@ impl<'a> Index<'a> {
 fn read_mesh<'a>(object: &'a Object, index: &Index<'a>) -> Option<Mesh> {
     let mut words = Words(&object.payload.bytes);
     let mut mesh = Mesh {
+        name: object.name.clone(),
         points: words.list(Words::some)?,
         faces: words.list(|w| w.list(Words::next))?,
         ..Mesh::default()
@@ -252,6 +264,13 @@ fn read_mesh<'a>(object: &'a Object, index: &Index<'a>) -> Option<Mesh> {
     if let Some(colors) = index.last(object, COLORS) {
         let mut words = Words(&colors.payload.bytes);
         mesh.colors = words.list(|w| Some((w.next()?, w.floats()?)))?;
+    }
+    if let Some(wraps) = index.last(object, WRAPS) {
+        let mut words = Words(&wraps.payload.bytes);
+        mesh.wraps = words.list(|w| {
+            let [u, v] = w.some()?.map(|word| u32::from(word != 0));
+            Some(u | v << 1)
+        })?;
     }
     if let Some(list) = index.last(object, MATERIALS) {
         let mut words = Words(&list.payload.bytes);
@@ -286,18 +305,22 @@ fn read_materials<'a>(list: &'a Object, index: &Index<'a>) -> Option<Vec<Materia
 
 fn read_material<'a>(object: &'a Object, index: &Index<'a>) -> Option<Material> {
     let mut words = Words(&object.payload.bytes);
-    let mut parts = index.children(object).flatten();
-    let file = parts.find(|child| child.guid == TEXTURE);
-    let name = file.and_then(|file| Some(&file.payload.strings.first()?.1));
-    if name.is_some_and(|name| name.len() > LONGEST_NAME) {
-        return None;
+    let parts = index.children(object).flatten();
+    let files = parts.filter(|child| child.guid == TEXTURE);
+    let names = files.filter_map(|file| Some(&file.payload.strings.first()?.1));
+    let mut textures = Vec::new();
+    for name in names {
+        if name.len() > LONGEST_NAME || textures.len() == MOST_TEXTURES {
+            return None;
+        }
+        textures.push(name.clone());
     }
     Some(Material {
         color: words.floats()?,
         power: words.floats::<1>()?[0],
         specular: words.floats()?,
         emissive: words.floats()?,
-        texture: name.cloned(),
+        textures,
     })
 }
 
@@ -395,7 +418,7 @@ mod tests {
         };
         assert_eq!(material.color, [1.0, 0.5, 0.25, 1.0]);
         assert_eq!(material.power, 5.0);
-        assert_eq!(material.texture.as_deref(), Some(&b"a.bmp"[..]));
+        assert_eq!(material.textures, [b"a.bmp"]);
     }
 
     /// Materials outside the mesh, which the list names: one at the top and
@@ -437,7 +460,7 @@ mod tests {
         let [material] = &mesh.materials[..] else {
             panic!("one material");
         };
-        assert_eq!(material.texture.as_deref(), Some(&b"a.bmp"[..]));
+        assert_eq!(material.textures, [b"a.bmp"]);
     }
 
     /// A name that no file can have is damage: a list can name its material

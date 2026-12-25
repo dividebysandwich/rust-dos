@@ -59,12 +59,12 @@ static IDirect3DRMMesh *mesh_of(D3DRMVERTEX *v, int walls, int quad) {
    three are, where the last two are, and where only the last is. */
 static void walls_of(int sort, int z) {
   static const int at[][2] = {{320, 240}, {450, 240}, {600, 240}};
-  static const char *const hows[] = {"a frame", "frames", "groups", "faces"};
+  static const char *const hows[] = {"a frame", "frames", "groups", "faces", "frames apart"};
   static const int orders[][3] = {{0, 1, 2}, {2, 1, 0}, {1, 0, 2}};
   D3DRMVERTEX v[12];
   char tag[90];
   int how, o, k;
-  for (how = 0; how < 4; ++how)
+  for (how = 0; how < 5; ++how)
     for (o = 0; o < 3; ++o) {
       IDirect3DRMMesh *m[3] = {0};
       IDirect3DRMFrame2 *f[3] = {0};
@@ -72,15 +72,18 @@ static void walls_of(int sort, int z) {
         int j = orders[o][k];
         wall(v + 4 * k, j == 2 ? .6f : .15f + .1f * j, 10.f + 5 * j, 10.f + 5 * j, j == 0 ? NEAR_RED : j == 1 ? GREEN : BLUE);
       }
-      if (how < 2)
+      /* Each wall in the origin of a frame at its depth. */
+      if (how == 4) for (k = 0; k < 12; ++k) v[k].position.z = 0;
+      if (how < 2 || how == 4)
         for (k = 0; k < 3; ++k) m[k] = mesh_of(v + 4 * k, 1, 0);
       else if (how == 2) {
         m[0] = mesh_of(v, 0, 0);
         for (k = 0; k < 3; ++k) group_of(m[0], v + 4 * k, 1, 0);
       } else m[0] = mesh_of(v, 3, 0);
       for (k = 0; k < 3 && m[k]; ++k)
-        if (how == 1) {
+        if (how == 1 || how == 4) {
           IDirect3DRM2_CreateFrame(rm, (IDirect3DRMFrame *)body, &f[k]);
+          if (how == 4) place(f[k], 0, 0, 10.f + 5 * orders[o][k], 1, 0);
           IDirect3DRMFrame2_AddVisual(f[k], (IDirect3DRMVisual *)m[k]);
         } else IDirect3DRMFrame2_AddVisual(body, (IDirect3DRMVisual *)m[k]);
       wsprintfA(tag, "sort %d z %d, %s, %d%d%d", sort, z, hows[how], orders[o][0], orders[o][1], orders[o][2]);
