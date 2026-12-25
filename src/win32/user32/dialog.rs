@@ -15,12 +15,16 @@
 //! (setting the focus, finding and setting the default button) are
 //! subroutines of it: a step jumps to them with the step to go on with,
 //! which the task keeps on a small stack in its variables.
+//!
+//! Wine's dialog.c, defdlg.c and msgbox.c are under the LGPL 2.1 or later:
+//! Copyright 1993, 1994, 1996 Alexandre Julliard, Copyright 1995 Bernd
+//! Schmidt, Copyright 2004 Ivan Leo Puoti, Juan Lang.
 
 use super::message::{
     WM_ACTIVATE, WM_CHAR, WM_CHARTOITEM, WM_CLOSE, WM_COMMAND, WM_COMPAREITEM, WM_CTLCOLOR,
     WM_CTLCOLORDLG, WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, WM_ENTERIDLE, WM_ENTERMENULOOP,
-    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_GETTEXTLENGTH, WM_INITDIALOG,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL,
+    WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_GETTEXT, WM_INITDIALOG,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_NEXTDLGCTL, WM_NULL, WM_PAINT,
     WM_QUERYDRAGICON, WM_QUIT, WM_SETFOCUS, WM_SETFONT, WM_SETTEXT, WM_SHOWWINDOW, WM_SYSCHAR,
     WM_TIMER, WM_USER, WM_VKEYTOITEM,
 };
@@ -65,6 +69,7 @@ const DLGC_DEFPUSHBUTTON: u32 = 0x0010;
 const DLGC_UNDEFPUSHBUTTON: u32 = 0x0020;
 const DLGC_WANTCHARS: u32 = 0x0080;
 const DLGC_STATIC: u32 = 0x0100;
+const DLGC_RADIOBUTTON: u32 = 0x0040;
 const DLGC_BUTTON: u32 = 0x2000;
 
 // Messages and styles of the controls.
@@ -75,6 +80,7 @@ const BM_CLICK: u32 = 0x00F5;
 const BS_PUSHBUTTON: u32 = 0;
 const BS_DEFPUSHBUTTON: u32 = 1;
 const BS_GROUPBOX: u32 = 7;
+const BS_AUTORADIOBUTTON: u32 = 9;
 const EM_SETSEL: u32 = 0x00B1;
 const CB_SHOWDROPDOWN: u32 = 0x014F;
 const STM_SETICON: u32 = 0x0170;
@@ -159,6 +165,11 @@ const DF_DIRECT: u16 = 0x0010;
 /// The end of the loop is the dialog's end: MFC leaves its modal loop
 /// without EndDialog, which the loop then calls itself.
 const DF_ENDS_WITH_LOOP: u16 = 0x0020;
+/// A message box about too little memory (`memory_hint`).
+const DF_MEMORY: u16 = 0x0040;
+/// A message box just after the program couldn't write a file
+/// (`file_trouble`), with the hint or without.
+const DF_FILE: u16 = 0x0080;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -242,6 +253,25 @@ fn make_info(state: &mut State, hwnd: u32) -> Option<Info> {
     };
     set_info(state, hwnd, &i);
     Some(i)
+}
+
+/// Whether a message box about too little memory is open.
+pub fn memory_box_open(state: &State) -> bool {
+    box_open(state, DF_MEMORY)
+}
+
+/// Whether a message box is open that came just after the program couldn't
+/// write a file.
+pub fn file_box_open(state: &State) -> bool {
+    box_open(state, DF_FILE)
+}
+
+/// Whether a message box with `flag` is open.
+fn box_open(state: &State, flag: u16) -> bool {
+    let about = |hwnd| info(state, hwnd).is_some_and(|i| i.flags & flag != 0);
+    state
+        .window(DESKTOP)
+        .is_some_and(|desktop| desktop.children.iter().any(|&hwnd| about(hwnd)))
 }
 
 fn update_info(state: &mut State, hwnd: u32, f: impl FnOnce(&mut Info)) {
@@ -385,6 +415,18 @@ fn descendants(state: &State, hwnd: u32, out: &mut Vec<u32>) {
     }
 }
 
+/// The window's controls, and those in its WS_EX_CONTROLPARENT controls,
+/// whether these are visible and enabled or not.
+fn dialog_controls(state: &State, hwnd: u32, out: &mut Vec<u32>) {
+    for c in children(state, hwnd) {
+        if ex_style(state, c) & WS_EX_CONTROLPARENT != 0 {
+            dialog_controls(state, c, out);
+        } else {
+            out.push(c);
+        }
+    }
+}
+
 /// The controls DEFDLG_FindDefButton asks, in its order: it goes into
 /// the visible, enabled WS_EX_CONTROLPARENT controls.
 fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
@@ -398,6 +440,41 @@ fn button_candidates(state: &State, hwnd: u32, out: &mut Vec<u32>) {
 
 /// How far a walk of the tree goes before it gives up on a loop.
 const MAX_WALK: usize = 0x4000;
+
+/// The control that Tab or an arrow key goes on from with the focus on
+/// `ctrl`: the child of the dialog or of a WS_EX_CONTROLPARENT window
+/// that holds it. In a group box without that style this is the box, and
+/// the key goes to what follows the box (`fixtures/probe-dialog-arrows`).
+fn navigated_from(state: &State, dlg: u32, ctrl: u32) -> u32 {
+    if !state.is_descendant(dlg, ctrl) {
+        return ctrl;
+    }
+    let mut from = ctrl;
+    for _ in 0..MAX_WALK {
+        let parent = parent_of(state, from);
+        if parent == dlg || parent == 0 || ex_style(state, parent) & WS_EX_CONTROLPARENT != 0 {
+            break;
+        }
+        from = parent;
+    }
+    from
+}
+
+/// The first control inside `hwnd` where it is a WS_EX_CONTROLPARENT
+/// window, else `hwnd`: with the focus on the window itself, the down
+/// arrow goes to it (`fixtures/probe-dialog-arrows`).
+fn first_inside(state: &State, mut hwnd: u32) -> u32 {
+    for _ in 0..MAX_WALK {
+        if ex_style(state, hwnd) & WS_EX_CONTROLPARENT == 0 || !usable(state, hwnd) {
+            break;
+        }
+        match first_child(state, hwnd) {
+            0 => break,
+            child => hwnd = child,
+        }
+    }
+    hwnd
+}
 
 /// GetNextDlgGroupItem.
 pub(super) fn next_group_item(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
@@ -950,10 +1027,17 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let sans = face.eq_ignore_ascii_case(b"Helv")
         || face.eq_ignore_ascii_case(b"MS Shell Dlg")
         || face.eq_ignore_ascii_case(b"MS Sans Serif");
-    if sans && !win3 && h.point == 8 {
+    // The Japanese Windows' GUI font is MS UI Gothic, and these are MS Sans
+    // Serif there too. The character set of an extended template changes
+    // nothing: each face comes in its own, as DEFAULT_CHARSET gives it
+    // (fixtures/probe-japanese-faces).
+    let japanese = nls::current(cpu).charset == nls::SHIFTJIS_CHARSET;
+    if sans && !win3 && h.point == 8 && !japanese {
         return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
     }
-    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
+    let charset = if japanese && (sans || h.charset != nls::SYMBOL_CHARSET) {
+        nls::DEFAULT_CHARSET
+    } else if sans || h.charset == nls::DEFAULT_CHARSET {
         nls::current(cpu).charset
     } else {
         h.charset
@@ -967,6 +1051,9 @@ fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
         if !gdi32::font::keeps_face(cpu, &log) {
             return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
         }
+    }
+    if japanese {
+        log[23] = gdi32::font::realize_log(cpu, &log).charset;
     }
     gdi32::font::new_font(cpu, log)
 }
@@ -1025,6 +1112,10 @@ const M_TASKMODAL: u32 = 4;
 const M_ENABLED: u32 = 8;
 /// The program's own EndDialog ended the box (`DF_DIRECT`).
 const M_DIRECT: u32 = 16;
+/// The box is about too little memory (`DF_MEMORY`).
+const M_MEMORY: u32 = 32;
+/// The box follows trouble with a file (`DF_FILE`).
+const M_FILE: u32 = 64;
 /// DefDlgProcA's step after a message box's button called EndDialog.
 const BUTTON_END: u16 = 302;
 
@@ -1044,6 +1135,10 @@ const I_WP: usize = 5;
 const I_CODE: usize = 6;
 const I_NEXT: usize = 7;
 const I_I: usize = 8;
+/// The radio button an arrow key goes to, or 0.
+const I_RADIO: usize = 9;
+/// The window that had the focus before the key.
+const I_OLD: usize = 10;
 
 // The subroutines' variables.
 const S_CTRL: usize = 30;
@@ -1069,6 +1164,7 @@ const SUB_RESTORE_FOCUS: u16 = 610;
 const SUB_FIND_DEF: u16 = 620;
 const SUB_SET_DEF_BUTTON: u16 = 630;
 const SUB_SET_DEF_ID: u16 = 640;
+const SUB_FOLLOW_FOCUS: u16 = 650;
 
 /// Creation's scratch space: a MSG, a class name, a title.
 const MSG_AT: u32 = 0;
@@ -1188,11 +1284,12 @@ struct Create {
 /// dialog.
 fn create(cpu: &mut Cpu, c: Create) -> Option<u32> {
     header(cpu, c.template)?;
+    let owner = super::window::owner_of(cpu, c.owner);
     let mut vars = vec![0; C_I + 1];
     vars[0] = K_CREATE;
     vars[C_INST] = c.inst;
     vars[C_TEMPLATE] = c.template;
-    vars[C_OWNER] = c.owner;
+    vars[C_OWNER] = owner;
     vars[C_PROC] = c.proc;
     vars[C_PARAM] = c.param;
     vars[C_MODE] = c.mode;
@@ -1407,6 +1504,12 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if msgbox {
                 flags |= DF_MSGBOX;
             }
+            if t.var(C_MODE) & M_MEMORY != 0 {
+                flags |= DF_MEMORY;
+            }
+            if t.var(C_MODE) & M_FILE != 0 {
+                flags |= DF_FILE;
+            }
             let mb_style = t.var(C_MB) as u16;
             let state = user(cpu);
             if let Some(mut i) = make_info(state, hwnd) {
@@ -1539,6 +1642,10 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if t.var(C_PROC) == 0 && !msgbox {
                 return goto(114);
             }
+            // A message box has DS_3DLOOK on Windows, so the DLL leaves it alone.
+            if !msgbox {
+                crate::win32::ctl3d32::dialog_made(cpu, hwnd);
+            }
             let focus = if t.var(C_STYLE) & DS_CONTROL != 0 {
                 0
             } else {
@@ -1558,21 +1665,30 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 return goto(114);
             }
-            if value != 0 && (style & DS_CONTROL == 0 || style & WS_VISIBLE != 0) {
+            if value != 0 && style & DS_CONTROL == 0 {
                 // TRUE asks for the first control with WS_TABSTOP, which
                 // WM_INITDIALOG may have changed. It gets the focus as
                 // DEFDLG_SetFocus gives it, so an edit control's text
                 // starts selected, as on Windows 98. A SetFocus of the
                 // dialog procedure's own, which returns FALSE, selects
-                // nothing.
+                // nothing. In a DS_CONTROL dialog TRUE moves no focus; one
+                // that isn't a child gets it as it is activated
+                // (fixtures/probe-dialog-default-button).
                 let focus = next_tab(state, hwnd, 0, false);
                 update_info(state, hwnd, |i| i.focus = focus);
                 if focus != 0 {
                     t.set(S_CTRL, focus);
-                    return gosub(t, SUB_SET_FOCUS, 114);
+                    return gosub(t, SUB_SET_FOCUS, 113);
                 }
             }
             goto(114)
+        }
+        // A push button that TRUE gives the focus is the default one from
+        // then on, whatever the template says, and Enter presses it
+        // (fixtures/probe-dialog-default-button).
+        113 => {
+            t.set(S_NEW, t.var(S_CTRL));
+            gosub(t, SUB_FOLLOW_FOCUS, 114)
         }
         114 => {
             let hwnd = t.var(V_HWND);
@@ -1613,7 +1729,7 @@ fn style_of_root_enabled(state: &State, root: u32) -> bool {
 
 /// The queued message behind a command handled in MFC's modal loop.
 /// Dispatch can synchronously send a different message to the dialog.
-pub(crate) fn pumped_wparam(cpu: &Cpu, hwnd: u32) -> Option<u32> {
+pub(crate) fn pumped_message(cpu: &Cpu, hwnd: u32) -> Option<[u32; 7]> {
     let ptr = task::current_scratch(cpu, TASK_DIALOG, |step, v| {
         // Only IsDialogMessage, TranslateMessage and DispatchMessage
         // have a current MSG. Initialization can send commands too.
@@ -1621,7 +1737,11 @@ pub(crate) fn pumped_wparam(cpu: &Cpu, hwnd: u32) -> Option<u32> {
             && v.first() == Some(&K_CREATE)
             && v.get(V_HWND) == Some(&hwnd)
     })?;
-    crate::win32::peek_32(cpu, ptr.wrapping_add(MSG_AT + 8))
+    let mut msg = [0; 7];
+    for (word, at) in msg.iter_mut().zip((ptr.wrapping_add(MSG_AT)..).step_by(4)) {
+        *word = crate::win32::peek_32(cpu, at)?;
+    }
+    Some(msg)
 }
 
 /// DIALOG_DoDialogBox: the modal loop, and the task's end.
@@ -1642,14 +1762,23 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         201 => call_api(cpu, "PeekMessageA", &[msg, 0, 0, 0, PM_REMOVE], 202),
         202 => {
-            if value != 0 {
-                let message = cpu.bus.guest_read_32(msg + 4);
+            // The help viewer's own box, Version Information, doesn't wait
+            // until the viewer's caller has nothing to paint: on Windows
+            // the viewer is another program. The WM_PAINT goes on after the
+            // dialog shows, since an internal one wouldn't come again.
+            let message = cpu.bus.guest_read_32(msg + 4);
+            let caller_paints = value != 0
+                && message == WM_PAINT
+                && t.var(C_FIRST) != 0
+                && super::winhelp::is_viewer_window(user(cpu), hwnd);
+            if value != 0 && !caller_paints {
                 return goto(if message == WM_QUIT { 210 } else { 206 });
             }
             // The dialog shows the first time the queue is empty.
             if t.var(C_FIRST) != 0 {
                 t.set(C_FIRST, 0);
-                return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], 203);
+                let then = if caller_paints { 206 } else { 203 };
+                return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], then);
             }
             goto(203)
         }
@@ -1925,6 +2054,14 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     if i.flags & DF_END != 0 {
                         return Next::Done(0);
                     }
+                    // A property sheet's page answers with the sheet's
+                    // (fixtures/probe-dialog-default-button, sheet.c).
+                    let page = user(cpu).window(hwnd);
+                    let page = page.filter(|w| window::is_child_style(w.style));
+                    let parent = page.map_or(0, |w| w.parent);
+                    if crate::win32::comctl32::propsheet::is_sheet(cpu, parent) {
+                        return send(cpu, parent, DM_GETDEFID, 0, 0, 399);
+                    }
                     if i.result != 0 {
                         return Next::Done(make_long(i.result as i32, DC_HASDEFID as i32));
                     }
@@ -1954,7 +2091,16 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 WM_GETFONT => Next::Done(i.font),
                 WM_CLOSE => {
+                    // With its Cancel button disabled, a dialog doesn't
+                    // close on Windows 98 SE
+                    // (fixtures/probe-propsheet-close, S11).
                     let cancel = dlg_item(state, hwnd, IDCANCEL);
+                    if state
+                        .window(cancel)
+                        .is_some_and(|w| w.style & WS_DISABLED != 0)
+                    {
+                        return Next::Done(0);
+                    }
                     super::message::post_message(cpu, &[hwnd, WM_COMMAND, IDCANCEL, cancel]);
                     Next::Done(0)
                 }
@@ -2192,6 +2338,73 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(633)
         }
+        // The default look goes to S_NEW, which has the focus, if it is a
+        // push button: every control loses the look first. With another
+        // control, or a button that had the look already, the dialog's
+        // default button has it. In a Windows 3.x program nothing loses
+        // the look to a button that is the dialog's own. The messages are
+        // Windows 98 SE's.
+        650 => send(cpu, t.var(S_NEW), WM_GETDLGCODE, 0, 0, 651),
+        651 => {
+            t.set(S_CODE, value);
+            let own = parent_of(user(cpu), t.var(S_NEW)) == hwnd;
+            if own && window::thread_expects_win3(cpu, hwnd) {
+                return goto(if value & DLGC_UNDEFPUSHBUTTON != 0 {
+                    654
+                } else {
+                    658
+                });
+            }
+            if value & (DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON) == 0 {
+                return goto(655);
+            }
+            let mut list = Vec::new();
+            dialog_controls(user(cpu), hwnd, &mut list);
+            // From the focused control around to it.
+            let new = t.var(S_NEW);
+            let at = list.iter().position(|&w| w == new).unwrap_or(0);
+            list.rotate_left(at);
+            set_list(t, &list);
+            t.set(S_I, 0);
+            goto(652)
+        }
+        652 => match list_at(t, t.var(S_I)) {
+            Some(c) => send(cpu, c, WM_GETDLGCODE, 0, 0, 653),
+            None => goto(654),
+        },
+        653 => {
+            let c = t.var(LIST + t.var(S_I) as usize);
+            t.set(S_I, t.var(S_I) + 1);
+            if value & DLGC_DEFPUSHBUTTON != 0 {
+                return send(cpu, c, BM_SETSTYLE, BS_PUSHBUTTON, TRUE, 652);
+            }
+            goto(652)
+        }
+        654 => {
+            if t.var(S_CODE) & DLGC_UNDEFPUSHBUTTON != 0 {
+                return send(cpu, t.var(S_NEW), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 658);
+            }
+            goto(655)
+        }
+        655 => send(cpu, hwnd, DM_GETDEFID, 0, 0, 656),
+        656 => {
+            if value >> 16 == DC_HASDEFID {
+                let def = dlg_item(user(cpu), hwnd, value & 0xFFFF);
+                if def != 0 {
+                    t.set(S_NEW, def);
+                    return send(cpu, def, WM_GETDLGCODE, 0, 0, 657);
+                }
+            }
+            goto(658)
+        }
+        657 => {
+            const PUSH: u32 = DLGC_BUTTON | DLGC_UNDEFPUSHBUTTON;
+            if value & PUSH == PUSH {
+                return send(cpu, t.var(S_NEW), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 658);
+            }
+            goto(658)
+        }
+        658 => ret(t),
         _ => ret(t),
     }
 }
@@ -2252,7 +2465,8 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         403 => {
             if user(cpu).is_active(hwnd) {
-                return call_api(cpu, "ActivateOtherWindow", &[hwnd], 404);
+                let args = [hwnd, super::input::DIALOG_ENDED];
+                return call_api(cpu, "ActivateOtherWindow", &args, 404);
             }
             goto(404)
         }
@@ -2301,18 +2515,13 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     let shift = super::input::get_key_state(cpu, &[VK_SHIFT]).unwrap_or(0) & 0x8000;
                     let state = user(cpu);
-                    if info(state, dlg).is_some() {
-                        return send(cpu, dlg, WM_NEXTDLGCTL, shift, 0, 599);
-                    }
-                    // Not a dialog: the focus moves here.
-                    let focus = state.focus_of(dlg);
-                    let from = if focus == dlg { 0 } else { focus };
+                    let from = navigated_from(state, dlg, state.focus_of(dlg));
                     let next = next_tab(state, dlg, from, shift != 0);
                     if next == 0 {
-                        return Next::Done(FALSE);
+                        return Next::Done(TRUE);
                     }
                     t.set(I_NEXT, next);
-                    send(cpu, next, WM_GETDLGCODE, wp, at, 512)
+                    send(cpu, next, WM_GETDLGCODE, 0, 0, 512)
                 }
                 VK_RIGHT | VK_DOWN | VK_LEFT | VK_UP => {
                     if code & DLGC_WANTARROWS != 0 {
@@ -2320,8 +2529,19 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     let prev = wp == VK_LEFT || wp == VK_UP;
                     let state = user(cpu);
-                    let next = next_group_item(state, dlg, state.focus_of(dlg), prev);
-                    send(cpu, dlg, WM_NEXTDLGCTL, next, 1, 599)
+                    let from = navigated_from(state, dlg, state.focus_of(dlg));
+                    let mut next = next_group_item(state, dlg, from, prev);
+                    if from == dlg {
+                        next = first_inside(state, next);
+                        if next != 0 && !usable(state, next) {
+                            next = next_group_item(state, dlg, next, false);
+                        }
+                    }
+                    if next == 0 {
+                        return goto(590);
+                    }
+                    t.set(I_NEXT, next);
+                    send(cpu, next, WM_GETDLGCODE, wp, at, 511)
                 }
                 VK_CANCEL | VK_ESCAPE => {
                     let cancel = dlg_item(user(cpu), dlg, IDCANCEL);
@@ -2336,23 +2556,77 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 _ => goto(590),
             }
         }
-        // Tab outside a dialog: an edit control's text is selected, the
-        // focus moves, the default button follows.
+        // Tab and the arrow keys move the focus here, in a dialog too:
+        // Windows 98 SE sends no WM_NEXTDLGCTL for them, which a window
+        // that isn't a dialog, such as Windows Installer's, wouldn't
+        // follow. A static control or a group box doesn't take the focus
+        // from an arrow key (`fixtures/probe-dialog-arrows`).
+        511 => {
+            if value & DLGC_STATIC != 0 {
+                return Next::Done(TRUE);
+            }
+            let next = t.var(I_NEXT);
+            if value & DLGC_RADIOBUTTON != 0 {
+                t.set(I_RADIO, next);
+            }
+            send(cpu, next, WM_GETDLGCODE, 0, 0, 512)
+        }
+        // An edit control's text is selected, the focus moves, the default
+        // button follows.
         512 => {
             if value & DLGC_HASSETSEL != 0 {
-                return send(cpu, t.var(I_NEXT), WM_GETTEXTLENGTH, 0, 0, 513);
+                return send(cpu, t.var(I_NEXT), EM_SETSEL, 0, -2i32 as u32, 514);
             }
             goto(514)
         }
-        513 => send(cpu, t.var(I_NEXT), EM_SETSEL, 0, value, 514),
-        514 => call_api(cpu, "SetFocus", &[t.var(I_NEXT)], 515),
+        514 => {
+            t.set(I_OLD, user(cpu).focus_of(dlg));
+            call_api(cpu, "SetFocus", &[t.var(I_NEXT)], 515)
+        }
+        // The default button follows the focus
+        // (`fixtures/probe-dialog-arrows`). If a push button gets or loses
+        // it, all controls lose the default button's look, and then the
+        // focused push button gets it, or else the dialog's default. One
+        // that had the look when it got the focus counts as neither. With
+        // the focus going from one other control to another, the dialog's
+        // default button only gets its look back if it lost it.
         515 => send(cpu, t.var(I_NEXT), WM_GETDLGCODE, 0, 0, 516),
-        // DIALOG_FixChildrenOnChangeFocus: no control is the default
-        // push button.
         516 => {
             t.set(I_CODE, value);
+            let old = t.var(I_OLD);
+            if old != t.var(I_NEXT) {
+                return send(cpu, old, WM_GETDLGCODE, 0, 0, 523);
+            }
+            // The focus stays where it was.
+            if value & DLGC_UNDEFPUSHBUTTON == 0 {
+                return goto(522);
+            }
+            send(cpu, dlg, DM_GETDEFID, 0, 0, 524)
+        }
+        523 => {
+            const PUSH: u32 = DLGC_DEFPUSHBUTTON | DLGC_UNDEFPUSHBUTTON;
+            if (value | t.var(I_CODE)) & PUSH == 0 {
+                return send(cpu, dlg, DM_GETDEFID, 0, 0, 520);
+            }
+            goto(529)
+        }
+        // Without a default button of the dialog's the others keep their
+        // look.
+        524 => {
+            if value >> 16 == DC_HASDEFID && dlg_item(user(cpu), dlg, value & 0xFFFF) != 0 {
+                return goto(529);
+            }
+            goto(519)
+        }
+        529 => {
+            // Not those in a child window without WS_EX_CONTROLPARENT, but
+            // those that are hidden or disabled (`nested.c` there).
             let mut list = Vec::new();
-            descendants(user(cpu), dlg, &mut list);
+            dialog_controls(user(cpu), dlg, &mut list);
+            // From the focused control around to it.
+            let next = t.var(I_NEXT);
+            let at = list.iter().position(|&w| w == next).unwrap_or(0);
+            list.rotate_left(at);
             set_list(t, &list);
             t.set(I_I, 0);
             goto(517)
@@ -2371,27 +2645,42 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         519 => {
             let code = t.var(I_CODE);
-            if code & DLGC_DEFPUSHBUTTON != 0 {
-                return send(cpu, dlg, DM_GETDEFID, 0, 0, 520);
-            }
             if code & DLGC_BUTTON != 0 && code & DLGC_UNDEFPUSHBUTTON != 0 {
-                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 599);
+                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 522);
             }
-            Next::Done(TRUE)
+            send(cpu, dlg, DM_GETDEFID, 0, 0, 520)
         }
         520 => {
             if value >> 16 == DC_HASDEFID {
-                let def = dlg_item(user(cpu), dlg, value & 0xFFFF);
+                // It can be on a property sheet's page.
+                let id = value & 0xFFFF;
+                let def = match crate::win32::comctl32::propsheet::is_sheet(cpu, dlg) {
+                    true => id_to_hwnd(user(cpu), dlg, id),
+                    false => dlg_item(user(cpu), dlg, id),
+                };
                 if def != 0 {
                     t.set(I_NEXT, def);
                     return send(cpu, def, WM_GETDLGCODE, 0, 0, 521);
                 }
             }
-            Next::Done(TRUE)
+            goto(522)
         }
         521 => {
             if value & DLGC_BUTTON != 0 && value & DLGC_UNDEFPUSHBUTTON != 0 {
-                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 599);
+                return send(cpu, t.var(I_NEXT), BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE, 522);
+            }
+            goto(522)
+        }
+        // After an arrow key, an automatic radio button that isn't checked
+        // is clicked.
+        522 => {
+            let radio = t.var(I_RADIO);
+            let state = user(cpu);
+            if let Some(w) = state.window(radio)
+                && w.style & 0x0F == BS_AUTORADIOBUTTON
+                && !super::controls::button::is_checked(w)
+            {
+                return send(cpu, radio, BM_CLICK, 1, 0, 599);
             }
             Next::Done(TRUE)
         }
@@ -2671,6 +2960,9 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(mut i) = info(state, hwnd) else {
         return Some(FALSE);
     };
+    if i.flags & DF_FILE != 0 {
+        crate::file_trouble::box_ended(cpu);
+    }
     // A task-modal message box's windows, which it disabled: enabled
     // before it hides, as an owner is, when its own button ends it.
     // Windows for Workgroups 3.11 enables them so for a click on OK;
@@ -2901,12 +3193,22 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The first control of `dlg` with WS_TABSTOP that can take the focus, or
 /// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
-/// the first control there, as Windows 98 SE does (#3862). The property
-/// sheet takes a wizard page's focus from this, so a page with no tab
-/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
-/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+/// the first control there, as Windows 98 SE does (#3862), where a property
+/// sheet gives another control the focus (`propsheet::page_focus`).
 pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
     next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
+}
+
+/// The id of the default button that DM_SETDEFID gave `dlg`, or 0.
+pub fn default_id(cpu: &mut Cpu, dlg: u32) -> u32 {
+    info(user(cpu), dlg).map_or(0, |i| i.result)
+}
+
+/// `dialog_controls`, for the property sheet.
+pub fn controls(cpu: &mut Cpu, dlg: u32) -> Vec<u32> {
+    let mut list = Vec::new();
+    dialog_controls(user(cpu), dlg, &mut list);
+    list
 }
 
 /// GetNextDlgGroupItem(hwnd, control, previous).
@@ -3013,8 +3315,7 @@ fn box_caption(cpu: &mut Cpu, inst: u32, at: u32) -> Option<Vec<u8>> {
     Some(caption)
 }
 
-/// The buttons of the message box style, in the order of their ids, which
-/// is the order of the tab stops.
+/// The buttons of the message box style, in the order of their ids.
 fn box_buttons(style: u32) -> Vec<u32> {
     let mut ids = match style & MB_TYPEMASK {
         MB_OKCANCEL => vec![IDOK, IDCANCEL],
@@ -3173,13 +3474,6 @@ fn box_template(
     b.u16(0);
     let acp = nls::ansi(cpu);
     b.string(&wide(acp, caption));
-    if icon {
-        let r = Rect::sized(ileft, (tiheight - iheight) / 2, iwidth, iheight);
-        b.control(WS_CHILD | WS_VISIBLE | SS_ICON, r, MSGBOX_IDICON, 0x82, &[]);
-    }
-    let r = Rect::sized(tleft, (tiheight - theight) / 2, twidth, theight);
-    let text_style = WS_CHILD | WS_VISIBLE | WS_GROUP | SS_NOPREFIX;
-    b.control(text_style, r, MSGBOX_IDTEXT, 0x82, &wide(acp, text));
     // Left to right in BUTTON_ORDER; the default is the one MB_DEFMASK
     // counts to.
     let default = ((style & MB_DEFMASK) >> 8) as usize;
@@ -3190,22 +3484,29 @@ fn box_template(
         .collect();
     let default_id = ordered.get(default).copied().unwrap_or(0);
     let mut bpos = (wwidth - (bw + bspace) * n + bspace) / 2;
-    let mut places = Vec::new();
-    for &id in &ordered {
-        places.push((id, bpos));
-        bpos += bw + bspace;
-    }
-    for &id in &buttons {
-        let x = places.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
+    // The buttons come first, from left to right, and are one group, so
+    // that the arrow keys go around them, as on Windows 98 SE
+    // (`fixtures/probe-dialog-arrows/nested.c`).
+    for (i, &id) in ordered.iter().enumerate() {
         let kind = if id == default_id {
             BS_DEFPUSHBUTTON
         } else {
             BS_PUSHBUTTON
         };
-        let style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | kind;
+        let group = if i == 0 { WS_GROUP } else { 0 };
+        let style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | group | kind;
         let label: Vec<u16> = button_label(id).encode_utf16().collect();
-        b.control(style, Rect::sized(x, tiheight, bw, bh), id, 0x80, &label);
+        b.control(style, Rect::sized(bpos, tiheight, bw, bh), id, 0x80, &label);
+        bpos += bw + bspace;
     }
+    if icon {
+        let r = Rect::sized(ileft, (tiheight - iheight) / 2, iwidth, iheight);
+        let icon_style = WS_CHILD | WS_VISIBLE | WS_GROUP | SS_ICON;
+        b.control(icon_style, r, MSGBOX_IDICON, 0x82, &[]);
+    }
+    let r = Rect::sized(tleft, (tiheight - theight) / 2, twidth, theight);
+    let text_style = WS_CHILD | WS_VISIBLE | WS_GROUP | SS_NOPREFIX;
+    b.control(text_style, r, MSGBOX_IDTEXT, 0x82, &wide(acp, text));
     b.align();
     (b.0, default_id)
 }
@@ -3222,6 +3523,16 @@ fn message_box_with(
     icon_name: u32,
 ) -> Option<u32> {
     super::init(cpu);
+    let owner = super::window::owner_of(cpu, owner);
+    if cpu.bus.logs() {
+        // A message can have any length and line breaks.
+        let shown = |text: &[u8]| {
+            let text: String = crate::dosstr::from_bytes(text).chars().take(500).collect();
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let line = format!("[W32] Message box \"{}\": {}", shown(&caption), shown(&text));
+        cpu.bus.log_limited(&line, || line.clone());
+    }
     let system_icon = match style & MB_ICONMASK {
         MB_ICONHAND => 32513,
         MB_ICONQUESTION => 32514,
@@ -3260,6 +3571,13 @@ fn message_box_with(
             .collect();
     }
     let mut mode = M_MODAL | M_MSGBOX;
+    let error = matches!(style & MB_ICONMASK, MB_ICONHAND | MB_ICONEXCLAMATION);
+    if crate::win32::memory_hint::about_memory(cpu, &text, error) {
+        mode |= M_MEMORY;
+    }
+    if crate::file_trouble::boxed(cpu, error) {
+        mode |= M_FILE;
+    }
     let mut restore = 0;
     if !disabled.is_empty() {
         mode |= M_TASKMODAL;

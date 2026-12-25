@@ -1,0 +1,13 @@
+/* Two MCI command tables: a verb with its message and type 0, its keywords
+   with value and type, a 0 of type 3 for the verb's end and an empty entry
+   of type 6 for the table's. */
+PRBTAB RCDATA
+BEGIN
+    "prbverb\0", 0x0890L, 0, "notify\0", 1L, 5, "wait\0", 2L, 5, "prbword\0", 0x10000L, 5, "\0", 0L, 3,
+    "\0", 0L, 6
+END
+
+PRBTWO RCDATA
+BEGIN
+    "prbother\0", 0x0891L, 0, "\0", 0L, 3, "\0", 0L, 6
+END

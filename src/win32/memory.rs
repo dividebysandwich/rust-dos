@@ -15,7 +15,7 @@
 //! has no page left, one of those pages that wasn't touched lately goes
 //! out to the page file (`page_out`), and comes back on its next touch.
 //! So a program can commit as much as the pool and the page file hold
-//! together, and touch it all, which is what GlobalMemoryStatus reports.
+//! together, and touch it all.
 //! The pages of a module's image go out and come back the same way
 //! (`map_pageable`). The system's own pages (stacks, page tables)
 //! stay in the pool; those of views of files leave it as
@@ -75,7 +75,7 @@ pub const PAGED: u32 = 0x080;
 /// Page table entry bits the processor sets when it uses the page, and
 /// when it writes it.
 const ACCESSED: u32 = 0x020;
-const DIRTY: u32 = 0x040;
+pub(crate) const DIRTY: u32 = 0x040;
 
 /// Whether the page table entry `entry` is of a committed page in the
 /// page file (`PAGED`).
@@ -169,11 +169,19 @@ pub struct Pool {
     pub page_file: PageFile,
 }
 
+/// The most the page file holds. Windows 98 SE lets its swap file grow
+/// as far as the free space of its disk allows, whatever RAM the machine
+/// has: 1.8 GB with 1.7 GB free, and 1.03 GB with 1 GB free
+/// (fixtures/probe-win32-memory-status). The pages written to this one
+/// are in the emulator's own memory and in save states and take no space
+/// on C:, so it has about what Windows has with 1 GB free, whatever C:
+/// has.
+const PAGE_FILE_BYTES: u32 = 1 << 30;
+
 /// The page file: where the committed pages of programs' own memory that
-/// have no physical page are (`PAGED`). Windows 98 lets its swap file
-/// grow as far as the disk allows by default; this one may hold twice as
-/// many pages as the machine has, what GlobalMemoryStatus has always
-/// reported as its size.
+/// have no physical page are (`PAGED`). It takes memory of the host's
+/// only for the pages written out to it, whatever its size
+/// (`PAGE_FILE_BYTES`).
 #[derive(Clone, Debug, Default)]
 pub struct PageFile {
     /// The pages it may hold.
@@ -212,8 +220,9 @@ pub struct PageFile {
 /// the pages of zeros that got a physical page (on their first touch, or
 /// sent out holding zeros), the pages read back from it, and the pages
 /// written out to it. And the pages of views of files read from their
-/// files, those given back to the pool (`mapping::evict`), and the
-/// searches for those (its calls).
+/// files, those given back to the pool (`mapping::evict`), the searches
+/// for those (its calls), and those written to their files when a view
+/// went or was flushed (`mapping::write_back`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PagingCounts {
     pub zero_ins: u64,
@@ -222,6 +231,7 @@ pub struct PagingCounts {
     pub reads: u64,
     pub evicted: u64,
     pub sweeps: u64,
+    pub written_back: u64,
 }
 
 /// The page file now, for the debugger's status.
@@ -327,8 +337,8 @@ impl PageFile {
 
 impl Pool {
     /// Take the largest free block of extended memory, if it is at least
-    /// `min` bytes, with a page file twice the size of the machine's
-    /// memory.
+    /// `min` bytes, with a page file of `PAGE_FILE_BYTES`, or of what
+    /// `Win32::page_file_bytes` gives.
     pub fn take(bus: &mut Bus, min: u32) -> Option<Pool> {
         let end = bus.ram().len() as u32;
         let (largest, _) = bus.xms.dpmi_free(end);
@@ -340,7 +350,7 @@ impl Pool {
             base,
             len: largest,
             page_file: PageFile {
-                size: end / PAGE * 2,
+                size: bus.win32.page_file_bytes.unwrap_or(PAGE_FILE_BYTES) / PAGE,
                 ..PageFile::default()
             },
             ..Pool::default()
@@ -411,6 +421,46 @@ impl Pool {
         self.available() / PAGE + self.page_file.room()
     }
 
+    /// The pages in use, which programs committed or the system took: the
+    /// physical ones and those the page file holds.
+    pub fn in_use(&self) -> u32 {
+        (self.len - self.available()) / PAGE + self.page_file.used
+    }
+
+    /// The memory load that GlobalMemoryStatus gives with `ram` bytes: the
+    /// RAM that isn't free, what is outside the pool included, and the
+    /// pages in the page file as a share of twice the RAM. The probe on Windows 98
+    /// SE shows how fast the load rises with committed memory, that it
+    /// stops at 100 and that touching the memory hardly changes it
+    /// (fixtures/probe-win32-memory-status). Windows starts higher.
+    pub fn memory_load(&self, ram: u32) -> u32 {
+        let paged = self.page_file.used as u64 * PAGE as u64;
+        let used = ram.saturating_sub(self.available()) as u64 + paged;
+        (used * 50 / ram.max(1) as u64).min(100) as u32
+    }
+
+    /// What GlobalMemoryStatus gives as left of the page file, in pages.
+    /// On Windows 98 SE it falls as memory is committed with VirtualAlloc
+    /// and stays about the same as that is touched, which gives it
+    /// physical memory (fixtures/probe-win32-memory-status). It falls more
+    /// slowly there when little is left. The system's own pages count too
+    /// here, and those of views of files.
+    pub fn page_file_left(&self) -> u32 {
+        self.page_file.size.saturating_sub(self.in_use())
+    }
+
+    /// The size the page file has now, in pages, as Find Swap File gives
+    /// it. Windows 98 SE's grows in steps of 4 MB to hold what is
+    /// committed, and keeps its size when that is freed, where this one
+    /// gets smaller. It started at 28 MB in the probe's runs, and at 24 MB
+    /// in an earlier one; the choice here is 28 MB.
+    pub fn page_file_now(&self) -> u32 {
+        const STEP: u32 = 0x40_0000 / PAGE;
+        let least = 7 * STEP;
+        let now = self.in_use().next_multiple_of(STEP).max(least);
+        now.min(self.page_file.size)
+    }
+
     /// Give the block back to the XMS pool.
     pub fn release(&self, bus: &mut Bus) {
         bus.xms.release_dpmi(self.base);
@@ -433,6 +483,10 @@ pub struct Memory {
     pub cr3: u32,
     /// Reserved linear address ranges, in order.
     regions: Vec<Region>,
+    /// The emulated time, in nanoseconds, when the pool and the page file
+    /// last had no room for what the process asked for (`ran_short`). A
+    /// saved state doesn't have it: its processes load without one.
+    short_at: Option<u64>,
 }
 
 impl Memory {
@@ -635,6 +689,7 @@ impl Memory {
     pub fn commit_paged(&mut self, bus: &mut Bus, lin: u32, len: u32, protect: u32) -> Option<()> {
         let pages = len / PAGE;
         if bus.win32.pool.as_ref()?.commit_room() < pages {
+            self.ran_short(bus);
             return None;
         }
         for page in (lin..lin + len).step_by(PAGE as usize) {
@@ -655,10 +710,23 @@ impl Memory {
                 for done in (lin..page).step_by(PAGE as usize) {
                     self.unmap(bus, done);
                 }
+                self.ran_short(bus);
                 return None;
             }
         }
         Some(())
+    }
+
+    /// Note that the pool and the page file had no room for what the
+    /// process asked for, for the hint that more memory may help
+    /// (`memory_hint`).
+    pub fn ran_short(&mut self, bus: &Bus) {
+        self.short_at = Some(bus.clock.now_ns());
+    }
+
+    /// The emulated time, in nanoseconds, of the last `ran_short`.
+    pub fn short_at(&self) -> Option<u64> {
+        self.short_at
     }
 
     /// Give the committed page at `lin` the protection `protect`, its
@@ -726,6 +794,18 @@ impl Memory {
     /// (present added), making its page table if there is none yet.
     pub fn map(&mut self, bus: &mut Bus, lin: u32, phys: u32, flags: u32) -> Option<()> {
         self.set_entry(bus, lin, phys & !0xFFF | flags | PRESENT)
+    }
+
+    /// The page at `lin`, if it is in the physical page `phys`, was written
+    /// by another way than its entry: set the entry's bits as a write
+    /// through it does. A PAGE_NOACCESS page keeps its physical page.
+    pub fn note_written(&self, bus: &mut Bus, lin: u32, phys: u32) {
+        if let Some(at) = self.entry_at(bus, lin) {
+            let entry = bus.read_32(at);
+            if entry != 0 && !is_paged(entry) && entry & !0xFFF == phys {
+                written(bus, at);
+            }
+        }
     }
 
     /// The physical address `lin` is mapped to, if it is.
@@ -1723,7 +1803,7 @@ crate::state_fields!(Region {
     protect,
     kind
 });
-crate::state_fields!(Memory { cr3, regions });
+crate::state_fields!(Memory { cr3, regions } skip { short_at });
 
 /// Give a synthetic machine the same minimum workspace as our tests
 /// that construct page tables directly.
@@ -1793,6 +1873,64 @@ mod tests {
     /// The `n`th page of the program's memory.
     fn page(n: u32) -> u32 {
         PRIVATE + n * PAGE
+    }
+
+    /// A commit that finds no room is noted for the hint about too little
+    /// memory (`memory_hint`), and one that finds it isn't. VirtualAlloc
+    /// and the heaps both commit their pages here.
+    #[test]
+    fn a_commit_without_room_is_noted() {
+        let (mut cpu, mut memory) = machine(4, 8);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 4 * PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        assert_eq!(memory.short_at(), None);
+        let more = memory.commit_paged(&mut cpu.bus, page(4), 64 * PAGE, PAGE_READWRITE);
+        assert_eq!(more, None);
+        assert_eq!(memory.short_at(), Some(cpu.bus.clock.now_ns()));
+    }
+
+    /// What is left of the page file falls as a program commits and stays
+    /// as it touches the pages, and the file's size grows in steps of 4 MB,
+    /// as on Windows 98 SE (fixtures/probe-win32-memory-status). It is 28
+    /// MB at least, a choice (`page_file_now`).
+    #[test]
+    fn the_page_file_is_charged_as_memory_is_committed() {
+        let (mut cpu, mut memory) = machine(16, 32);
+        let left = |cpu: &Cpu| cpu.bus.win32.pool.as_ref().unwrap().page_file_left();
+        // The first commit there takes a page table too.
+        memory
+            .commit_paged(&mut cpu.bus, page(8), PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        let before = left(&cpu);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 8 * PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        assert_eq!(left(&cpu), before - 8);
+        for n in 0..8 {
+            touch(&mut cpu, &memory, page(n), 1);
+        }
+        assert_eq!(left(&cpu), before - 8);
+
+        let pool = cpu.bus.win32.pool.as_mut().unwrap();
+        assert_eq!(pool.page_file_now(), 32, "no more than it may hold");
+        pool.page_file.size = PAGE_FILE_BYTES / PAGE;
+        assert_eq!(pool.page_file_now(), 0x1C00);
+        pool.page_file.used = 0x2000;
+        assert_eq!(pool.page_file_now(), 0x2400);
+
+        // The load counts the RAM that isn't free. 64 MB more in use are
+        // 50 points of it with 64 MB of RAM, and 25 with 128 MB.
+        for (ram, points) in [(64 << 20, 50), (128 << 20, 25)] {
+            pool.page_file.used = 0;
+            let free = pool.available();
+            let before = ((ram - free) as u64 * 50 / ram as u64) as u32;
+            assert_eq!(pool.memory_load(ram), before);
+            pool.page_file.used = 0x4000;
+            assert_eq!(pool.memory_load(ram), before + points);
+        }
+        pool.page_file.used = 0x10000;
+        assert_eq!(pool.memory_load(64 << 20), 100);
     }
 
     /// Before it lends its memory to a DOS program, the pool moves the

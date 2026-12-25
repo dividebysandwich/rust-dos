@@ -13,6 +13,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
+use crate::file_trouble::{self, Asked};
 use crate::win32::object::{self, Kind};
 use crate::win32::thread::{self, Wait};
 
@@ -118,8 +119,27 @@ pub(super) fn dos_error(cpu: &mut Cpu, code: u8) -> u32 {
 
 /// Open the file `name` through DOS as CreateFileA does, with `access`,
 /// `share` and `disposition`, as its file table's entry and whether it was
-/// there already; or the error.
+/// there already; or the error, which is noted (`file_trouble`).
 pub(crate) fn open_file(
+    cpu: &mut Cpu,
+    name: &str,
+    access: u32,
+    share: u32,
+    disposition: u32,
+) -> Result<(u16, bool), u32> {
+    let opened = open_through_dos(cpu, name, access, share, disposition);
+    if let Err(code) = opened {
+        let asked = match disposition {
+            CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS => Asked::Create,
+            _ if access & GENERIC_WRITE != 0 => Asked::Write,
+            _ => Asked::Read,
+        };
+        file_trouble::failed(cpu, asked, name, code);
+    }
+    opened
+}
+
+fn open_through_dos(
     cpu: &mut Cpu,
     name: &str,
     access: u32,
@@ -224,8 +244,9 @@ pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 
 
 /// Whether the file `name` is open with access or sharing that opening it
 /// with `access` and `share` conflicts with: each handle's access must be
-/// what the others share. Windows 95 takes no access as reading. The file
-/// of a program or DLL a process has loaded can't be opened for writing
+/// what the others share. Windows 95 takes no access as reading. Files on
+/// a CD aren't checked (`DiskController::on_cd`). The file of a
+/// program or DLL a process has loaded can't be opened for writing
 /// (`loaded_module`).
 pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u32) -> bool {
     if access & GENERIC_WRITE != 0 && loaded_module(cpu, name) {
@@ -254,7 +275,10 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
                 access: theirs,
                 share: their_share,
                 ..
-            } if disk.handle_device(sft).is_none() && disk.handle_key(sft) == Some(key) => {
+            } if disk.handle_device(sft).is_none()
+                && !disk.on_cd(sft)
+                && disk.handle_key(sft) == Some(key) =>
+            {
                 conflicts(reading(theirs), share) || conflicts(access, their_share)
             }
             _ => false,
@@ -835,10 +859,7 @@ pub(super) fn get_file_information_by_handle(cpu: &mut Cpu, args: &[u32]) -> Opt
         set_error(cpu, ERROR_INVALID_FUNCTION);
         return Some(FALSE);
     };
-    let attributes = disk
-        .open_path(open.sft)
-        .and_then(|p| disk.get_file_attribute(&p).ok())
-        .map_or(0x20, |a| a as u32);
+    let attributes = disk.handle_attributes(open.sft).unwrap_or(0x20);
     let serial = disk
         .volume_serial(entry.drive)
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + entry.drive as u32);
@@ -1217,9 +1238,8 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         } else if loaded_module(cpu, &path) {
             Err(ERROR_ACCESS_DENIED)
         } else {
-            cpu.bus
-                .disk
-                .delete_file(&path)
+            let deleted = cpu.bus.disk.delete_file(&path);
+            file_trouble::note_dos(cpu, Asked::Delete, &path, deleted)
                 .map(|()| 1)
                 .map_err(|e| e as u32)
         }

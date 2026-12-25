@@ -28,7 +28,7 @@
 //! buffer (or the card's BAR1) is, so that Lock gives it the pixels
 //! themselves.
 
-use super::surface::MEM_VIDEO;
+use super::surface::{DDSCAPS_3DDEVICE, MEM_VIDEO, Surface};
 use super::{DD_OK, DDERR_INVALIDMODE, DDERR_OUTOFVIDEOMEMORY, current_pid, state};
 use crate::cpu::Cpu;
 use crate::win32::memory::{MEM_MAPPED, PAGE, PAGE_READWRITE, SHARED, SYSTEM, USER, WRITABLE};
@@ -53,6 +53,7 @@ const VDD: u32 = u32::MAX - 2;
 /// A task took the VGA through the Win16 DISPDIB entry points.
 const DISPDIB16: u32 = u32::MAX - 3;
 pub const VDD_SAVED: u16 = 154;
+const LEAVING_SAVED: u16 = 232;
 const DISPDIB16_SAVED: u16 = 160;
 
 #[derive(Clone, Debug, Default)]
@@ -72,8 +73,12 @@ pub struct Display {
     /// When the last flip of the primary surface shows, by the clock's
     /// nanoseconds.
     pub flip_at: u64,
+    /// The buffer that flip takes off the screen, or that a flip refused
+    /// since was to show (`flip_refused_to`): its offset in video memory,
+    /// and until when the flip holds surfaces, by the clock's nanoseconds.
+    leaving: crate::savestate::Since<{ LEAVING_SAVED }, (u32, u64)>,
     /// The polls of that flip, or of the 3D-only card's pending swap,
-    /// that found it still to show: calls of Flip or GetFlipStatus.
+    /// that found it still to show: calls of Flip, GetFlipStatus or Lock.
     pub flip_polls: Polls,
     /// The Win16 task that took the display through VDD or DISPDIB, so its
     /// exit can give the screen back even if it did not restore it.
@@ -130,11 +135,166 @@ impl Polls {
     }
 }
 
-/// When the last flip of the primary surface shows, by the clock's
-/// nanoseconds, while it is still to show.
+/// Until when the last flip of the primary surface is still to show, by
+/// the clock's nanoseconds, while it is. On an S3 that is for as long as it
+/// holds its buffer.
 pub fn flip_pending(cpu: &mut Cpu) -> Option<u64> {
+    if flips_as_s3(cpu) {
+        return leaving(cpu).map(|(_, until)| until);
+    }
     let at = state(cpu).display.flip_at;
     (at.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(at)
+}
+
+/// Until when a call that waits for the last flip waits, where that is to
+/// show until `until`. S3's drivers find a flip done a frame after it was
+/// made, or as a retrace ends that they have seen (`flip_refused`), which a
+/// call that waits from before the retrace does. With none pending the wait
+/// is for another card's swap or for the display (`picture_pending`).
+pub fn flip_awaited(cpu: &mut Cpu, until: u64) -> u64 {
+    if !flips_as_s3(cpu) {
+        return until;
+    }
+    let Some((offset, end)) = leaving(cpu) else {
+        return until;
+    };
+    let (timing, now) = timing(cpu);
+    let next = timing.next_display(now);
+    if timing.next_retrace(now) >= next {
+        return until;
+    }
+    *state(cpu).display.leaving = (offset, end.min(next));
+    until.min(next + crate::timer::PICTURE_TAKEN_NS)
+}
+
+/// A call was refused for the last flip. S3's drivers let a program that
+/// asks over and over through as the retrace ends, and one that asks before
+/// the retrace and next after it only a whole frame after the flip
+/// (`fixtures/probe-flip-pending`, parts 11 and 12). So a call in the
+/// retrace is what lets the flip be done as that ends. A program that asks
+/// for the first time in it goes on sooner here than on the cards.
+pub fn flip_refused(cpu: &mut Cpu) {
+    if !flips_as_s3(cpu) {
+        return;
+    }
+    let (timing, now) = timing(cpu);
+    let (retrace, end) = (timing.next_retrace(now), timing.next_display(now));
+    if retrace >= end
+        && let Some((offset, until)) = leaving(cpu)
+        // Not a flip made in this retrace: that is held for a whole frame.
+        && until < retrace
+    {
+        *state(cpu).display.leaving = (offset, until.min(end));
+    }
+}
+
+/// The Voodoo3's driver refused a flip to the buffer at `offset` of video
+/// memory, with one still to show: from then on it holds that buffer, and
+/// no longer the one that is still on the screen, unless that has
+/// DDSCAPS_3DDEVICE (`fixtures/probe-flip-chains`).
+pub fn flip_refused_to(cpu: &mut Cpu, offset: u32) {
+    if let Some((_, until)) = leaving(cpu) {
+        *state(cpu).display.leaving = (offset, until);
+    }
+}
+
+/// When the display has taken its picture of the last flip of the primary
+/// surface, by the clock's nanoseconds, while it hasn't: a few
+/// microseconds after the flip shows. A flip that waits for the last one
+/// waits until then, since it changes the screen at once and would take
+/// the last one's picture away. No call fails for it: to the program, the
+/// flip has shown.
+pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
+    let taken = state(cpu).display.flip_at + crate::timer::PICTURE_TAKEN_NS;
+    (taken.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some(taken)
+}
+
+/// The primary surface flipped at the retrace: that shows from the next
+/// frame, and takes the buffer at `offset` of video memory off the screen
+/// when the next retrace begins. For a flip made during a retrace that is
+/// the one after it on the Voodoo3, a whole frame later
+/// (`fixtures/probe-flip-pending`). The ToadForce lets go of the buffer as
+/// this retrace ends: no card like it was probed, and the longer wait
+/// would cost a game a frame. On an S3 it is a frame at most
+/// (`flip_awaited`). A flip that `copies` a buffer in system memory to the
+/// screen is done when it returns, there and on the Voodoo3
+/// (`fixtures/probe-flip-chains`).
+pub fn flipped(cpu: &mut Cpu, offset: u32, copies: bool) {
+    let (timing, now) = timing(cpu);
+    let at = timing.next_display(now);
+    let until = if copies && (flips_as_s3(cpu) || screen::is_card(cpu)) {
+        0
+    } else if flips_as_s3(cpu) {
+        now + timing.frame_ns()
+    } else if screen::is_card(cpu) {
+        timing.next_retrace(now)
+    } else {
+        timing.next_retrace(now).min(at)
+    };
+    let display = &mut state(cpu).display;
+    display.flip_at = at;
+    *display.leaving = (offset, until);
+    display.flip_polls = Default::default();
+}
+
+/// No flip is still to show: its picture is gone.
+pub fn forget_flip(cpu: &mut Cpu) {
+    let display = &mut state(cpu).display;
+    display.flip_at = 0;
+    *display.leaving = (0, 0);
+}
+
+/// The buffer that the last flip of the primary surface takes off the
+/// screen, by its offset in video memory, and until when, by the clock's
+/// nanoseconds, while it hasn't. On the Voodoo3, Lock goes through again
+/// once the retrace has begun (`fixtures/probe-flip-pending`).
+pub fn leaving(cpu: &mut Cpu) -> Option<(u32, u64)> {
+    let (offset, until) = *state(cpu).display.leaving;
+    (until.div_ceil(1000) > cpu.bus.clock.now_micros()).then_some((offset, until))
+}
+
+/// Until when the last flip of the primary surface is still to show for a
+/// call that would be refused for it, by the clock's nanoseconds. On the
+/// Voodoo3 it has shown once the retrace has begun, as for Lock
+/// (`leaving`).
+pub fn flip_unshown(cpu: &mut Cpu) -> Option<u64> {
+    if screen::is_card(cpu) {
+        return leaving(cpu).map(|(_, until)| until);
+    }
+    flip_pending(cpu)
+}
+
+/// Whether the display card's driver never refuses a flip at the retrace
+/// of the chain whose front buffer is `front` while others are still to
+/// show, whatever its flags, and finds them done in GetFlipStatus.
+///
+/// The Voodoo3's does so for a chain made with DDSCAPS_3DDEVICE at 16 bits,
+/// and holds every surface in video memory while a flip is still to show
+/// (`surface::held_by_flip`). It queues the flips: three in a row return at
+/// once, and the fourth waits until the first has shown. For any other
+/// chain, made without that cap or at 8 or 32 bits, it refuses the second
+/// flip as the ViRGE's does (`fixtures/probe-flip-chains`). Here the queue
+/// holds one, and the second waits: the display goes over to a flip's
+/// buffer at once, so of two flips in a frame it would never show the
+/// first. An attached back buffer's caps don't count.
+///
+/// The Banshee does as the Voodoo3 does, and the ToadForce, which stands
+/// for GeForce-class cards, refuses no flip of any chain. Neither was
+/// probed: that is a judgement, as the Voodoo3 is the nearest card that
+/// was.
+pub fn flips_always_wait(cpu: &Cpu, front: &Surface) -> bool {
+    let queued = front.caps[0] & DDSCAPS_3DDEVICE != 0 && front.format.bits == 16;
+    screen::is_toadforce(cpu) || screen::is_card(cpu) && queued
+}
+
+/// Whether flips go as S3's drivers have them. They hold the buffer that is
+/// still on the screen from everything that writes to it, for a frame, and
+/// make a flip with DDFLIP_NOVSYNC as any other. The Trio64's and the
+/// ViRGE's were probed (`fixtures/probe-flip-pending`). On the other cards
+/// that refuse a second flip, none of which was, nothing else waits.
+pub fn flips_as_s3(cpu: &Cpu) -> bool {
+    use crate::video::adapter::Adapter;
+    matches!(*cpu.bus.vga.adapter, Adapter::S3 | Adapter::S3Virge)
 }
 
 /// The running thread polled for the pending flip of the primary
@@ -179,13 +339,25 @@ pub fn holds_surfaces(cpu: &Cpu, ending: u32) -> bool {
     })
 }
 
-/// The mode DirectDraw set, which is the screen's (USER32's
+/// The mode DirectDraw or Glide set, which is the screen's (USER32's
 /// `sysparams::display_mode`): width, height and bits a pixel. None
-/// while the display is the desktop's, or Glide's.
+/// while the display is the desktop's.
+///
+/// 3dfx's Glide 2 for a Banshee or Voodoo3 sets its mode through a
+/// DirectDraw object of its own, so Windows' screen takes the size and
+/// windows get WM_DISPLAYCHANGE (fixtures/probe-glide-control-ddraw and
+/// fixtures/probe-glide-screen). A Voodoo Graphics or Voodoo2 shows its
+/// own picture beside the display adapter's, whose mode stays.
 pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     let display = &cpu.bus.win32.ddraw.display;
-    let own = display.mode_owner != GLIDE && !raw_vga_has_display(display.mode_owner);
+    let own = !raw_vga_has_display(display.mode_owner);
     (display.mode.0 != 0 && own).then_some(display.mode)
+}
+
+/// Whether the display's picture is Glide's (`take`), on which nothing
+/// GDI or DirectDraw draws shows.
+pub fn glide_picture(cpu: &Cpu) -> bool {
+    cpu.bus.win32.ddraw.display.mode_owner == GLIDE
 }
 
 /// The modes DirectDraw offers, as width, height and bits a pixel,
@@ -228,10 +400,15 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 }
 
 /// Set the mode for `owner`, any the adapter has: the surfaces in video
-/// memory are lost, and the mouse moves over the picture. Unless it is
-/// Glide's, the screen takes the mode's size (`display_changed`).
+/// memory are lost, the screen takes the mode's size (`display_changed`)
+/// and the mouse moves over the picture.
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    let from_glide = glide_picture(cpu);
+    // Whether the mode is on the screen, and not the text screen or a
+    // picture that DirectDraw's or the desktop's palette isn't for.
+    let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
+    let colors = (on && old.2 == 8 && bpp == 8).then(|| screen::colors(cpu));
     // Before the mode set, which clears the new picture's part of video
     // memory. If the adapter has no such mode, the textures stay in
     // system memory, where they work as well.
@@ -244,16 +421,28 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
+    // From one mode of 256 colours to another, the DAC keeps its colours.
+    // Windows writes those that DirectDraw or GDI put there last again,
+    // so it replaces any that the program wrote through the ports. From a
+    // mode of more colours the DAC gets the system palette, even if the
+    // primary surface has a palette still. So it is on Windows 98 SE with
+    // an S3 ViRGE's driver (fixtures/probe-ddraw-exclusive-palette).
+    if let Some(colors) = colors {
+        screen::set_colors(cpu, 0, &colors);
+    } else if owner != GLIDE {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+    }
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
     // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
-    // screen has gives nothing to paint. Glide's picture isn't GDI's.
-    if owner != GLIDE && display_mode(cpu) != old {
+    // screen has gives nothing to paint. Glide's picture isn't GDI's, so
+    // after it the windows paint again in a mode like Glide's too.
+    if owner != GLIDE && (from_glide || display_mode(cpu) != old) {
         crate::win32::user32::paint::redraw_screen(cpu);
     }
-    // After `display_changed`, which keeps the mouse on the screen as
-    // Windows sees it: a mode Glide set can be larger.
+    // `display_changed` moves the mouse's range only while the desktop
+    // is on the screen.
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w as i32 - 1, 0, h as i32 - 1);
     Some(mode)
@@ -467,14 +656,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
-/// The DirectDraw object `id` has the screen again after a DOS program
-/// took it: the mode of its primary surface is set again, with its
-/// palette, as Windows 98 SE's DirectDraw does when the window is
-/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
-pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
-    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+/// The DirectDraw object `id` has the screen again after a DOS program or
+/// another program's window took it: the mode it set is set again, with
+/// its primary surface's palette, as Windows 98 SE's DirectDraw does when
+/// the window is restored (fixtures/probe-dos-child-suspended,
+/// `dosscr.c`, and fixtures/probe-ddraw-deactivate). Nothing changes for
+/// an object that set none, or that has set one meanwhile.
+pub fn own_mode_again(cpu: &mut Cpu, id: u32) {
+    let mode = super::directdraw::ddraw(cpu, id).map_or((0, 0, 0), |d| *d.own_mode);
+    let (w, h, bpp) = mode;
+    if w == 0 || state(cpu).display.mode_owner == id && display_mode(cpu) == mode {
         return;
-    };
+    }
+    let palette = primary_of(cpu, id).map_or(0, |(_, p)| p);
     if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
         super::palette::show(cpu, palette);
     }
@@ -712,7 +906,14 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         return;
     }
     display.exclusive = 0;
-    if restore_mode && display.mode_owner == id {
+    // A mode that stays on the screen is still the object's, but one that
+    // went with its window isn't set again after exclusive mode.
+    if let Some(d) = super::directdraw::ddraw(cpu, id)
+        && (restore_mode || *d.deactivated)
+    {
+        *d.own_mode = (0, 0, 0);
+    }
+    if restore_mode && state(cpu).display.mode_owner == id {
         restore(cpu);
         return;
     }
@@ -765,6 +966,7 @@ crate::state_fields!(Display {
     blocks,
     views,
     flip_at,
+    leaving,
     flip_polls,
     vdd_tid,
     dispdib_depth

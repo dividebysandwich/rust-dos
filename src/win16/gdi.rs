@@ -9,7 +9,7 @@ use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::gdi32::print;
+use crate::win32::gdi32::{font, print};
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -138,7 +138,7 @@ static APIS: &[Api16] = &[
     rust("EnumFonts", 70, "wpSl", enum_fonts),
     rust("EnumObjects", 71, "wwSl", enum_objects),
     win32("EqualRgn", 72, "ww", G, "EqualRgn", b'b'),
-    win32("GetBitmapBits", 74, "wlp", G, "GetBitmapBits", b'w'),
+    rust("GetBitmapBits", 74, "wlp", get_bitmap_bits),
     win32("GetBkColor", 75, "w", G, "GetBkColor", b'w'),
     win32("GetBkMode", 76, "w", G, "GetBkMode", b'w'),
     win32("GetClipBox", 77, "wR", G, "GetClipBox", b'w'),
@@ -146,7 +146,7 @@ static APIS: &[Api16] = &[
     rust("GetDCOrg", 79, "w", get_dc_org),
     win32("GetDeviceCaps", 80, "ws", G, "GetDeviceCaps", b'w'),
     win32("GetMapMode", 81, "w", G, "GetMapMode", b'w'),
-    rust("GetObject", 82, "wsp", get_object),
+    rust("GetObject", 82, "wsS", get_object),
     win32("GetPixel", 83, "wss", G, "GetPixel", b'w'),
     win32("GetPolyFillMode", 84, "w", G, "GetPolyFillMode", b'w'),
     win32("GetROP2", 85, "w", G, "GetROP2", b'w'),
@@ -167,7 +167,7 @@ static APIS: &[Api16] = &[
     win32("OffsetRgn", 101, "wss", G, "OffsetRgn", b'w'),
     win32("PtVisible", 103, "wss", G, "PtVisible", b'b'),
     win32("RectVisible", 104, "wR", G, "RectVisible", b'b'),
-    win32("SetBitmapBits", 106, "wlp", G, "SetBitmapBits", b'w'),
+    rust("SetBitmapBits", 106, "wlp", set_bitmap_bits),
     win32("AddFontResource", 119, "p", G, "AddFontResourceA", b'w'),
     rust("Death", 121, "w", zero),
     rust("Resurrection", 122, "wwwwwww", zero),
@@ -215,7 +215,7 @@ static APIS: &[Api16] = &[
     win32("RectInRegion", 181, "wR", G, "RectInRegion", b'b'),
     win32("SetBoundsRect", 193, "wRw", G, "SetBoundsRect", b'w'),
     win32("GetBoundsRect", 194, "wRw", G, "GetBoundsRect", b'w'),
-    win32("GetFontData", 311, "wllpl", G, "GetFontData", b'w'),
+    rust("GetFontData", 311, "wllpl", get_font_data),
     win32("GetRasterizerCaps", 313, "pw", G, "GetRasterizerCaps", b'b'),
     rust("EnumFontFamilies", 330, "wpSl", enum_font_families),
     win32("GetTextAlign", 345, "w", G, "GetTextAlign", b'w'),
@@ -417,13 +417,26 @@ static APIS: &[Api16] = &[
         "CreateScalableFontResourceA",
         b'b',
     ),
-    // 0 for every font: the 16-bit OUTLINETEXTMETRIC isn't built yet.
-    // Windows answers 0 for a raster font, such as a new DC's System,
-    // and fills the structure for a TrueType one, as GDI32's
-    // GetOutlineTextMetricsA does for Arial, Times New Roman, Courier
-    // New and added .TTF fonts; here those get 0 too. Authorware's
-    // runtime calls it for every font it sets up.
-    rust("GetOutlineTextMetrics", 308, "wwp", zero),
+    rust(
+        "GetOutlineTextMetrics",
+        308,
+        "wwp",
+        get_outline_text_metrics,
+    ),
+    rust("GetCharABCWidths", 307, "wwwp", get_char_abc_widths),
+    rust("GetGlyphOutline", 309, "wwwplpp", get_glyph_outline),
+    rust("GetKerningPairs", 332, "wwp", get_kerning_pairs),
+    win32(
+        "CreateHalftonePalette",
+        529,
+        "w",
+        G,
+        "CreateHalftonePalette",
+        b'w',
+    ),
+    // Barkanoid asks for it by its number. On Windows 98 SE it draws
+    // nothing and leaves 0 in AX (fixtures/probe-win16-fastwindowframe).
+    rust("FastWindowFrame", 400, "wpwwl", zero),
 ];
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -463,6 +476,7 @@ fn go(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
 const P_POINT_DWORD: u32 = P_GDI;
 const P_OBJECT: u32 = P_GDI + 1;
 const P_TEXTMETRIC: u32 = P_GDI + 2;
+const P_NO_DATA: u32 = P_GDI + 3;
 
 /// A GDI32 function returned `value`: what 16-bit code gets.
 pub fn post(cpu: &mut Cpu, value: u32, data: &[u32]) -> Option<u32> {
@@ -478,7 +492,9 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32]) -> Option<u32> {
             let y = super::read_32(cpu, d(1) + 4);
             Some(x & 0xFFFF | y << 16)
         }
-        P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3))),
+        P_OBJECT => Some(object16(cpu, value, d(1), d(2), d(3), d(4))),
+        // GetFontData copied nothing, or failed.
+        P_NO_DATA => Some(if value == u32::MAX { value } else { 0 }),
         P_TEXTMETRIC => {
             if value != 0 {
                 text_metric16(cpu, d(1), d(2));
@@ -787,21 +803,41 @@ fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetObject: GDI32's into 128 bytes, then the structure it wrote (told
-/// by its size) as the 16-bit one.
+/// by its size) as the 16-bit one. A bitmap's fills the size the program
+/// gives, so a negative one, or one past the end of the buffer's segment,
+/// ends the program (Windows 98 SE, fixtures/probe-win16-dib-object,
+/// which tries a monochrome bitmap and doesn't show that it is by a
+/// general protection fault, as here). Those sizes aren't measured for
+/// the other objects, which get their structure alone.
 fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let to = super::linear(cpu, args[2]);
+    let room = super::segment_room(cpu, args[2]);
+    let past = (args[1] as i32) < 0 || args[1] > room;
+    if past && to != 0 && crate::win32::gdi32::gdi(cpu).bitmap(args[0]).is_some() {
+        let ctx = crate::dpmi::Context::of(cpu);
+        super::task::fault(cpu, 13, Some(0), ctx);
+        return None;
+    }
+    let max = args[1].min(room);
     let buf = thunk::scratch32(cpu, 128);
     go_at(
         cpu,
         buf,
         "GetObjectA",
         &[args[0], 128, buf],
-        vec![P_OBJECT, buf, args[2], args[1].min(0x1000)],
+        vec![P_OBJECT, buf, to, max, args[0]],
     )
 }
 
-/// GDI32's GetObject wrote `size` bytes at `buf`: as the 16-bit structure
-/// at `to` (null for its size), `max` bytes of it at most. How many.
-fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32) -> u32 {
+/// GDI32's GetObject wrote `size` bytes for the object `handle` at `buf`:
+/// as the 16-bit structure at `to`, `max` bytes of it at most. How many:
+/// 0 without a buffer, and for a bitmap `max` when the structure is
+/// shorter, with zeros after it (Windows 98 SE,
+/// fixtures/probe-win16-dib-object).
+fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32, handle: u32) -> u32 {
+    if to == 0 {
+        return 0;
+    }
     let mut b = Vec::new();
     match size {
         // LOGPEN.
@@ -819,29 +855,65 @@ fn object16(cpu: &mut Cpu, size: u32, buf: u32, to: u32, max: u32) -> u32 {
         }
         // BITMAP: the bits' pointer isn't one 16-bit code can use.
         24 => {
-            for i in 0..4 {
-                b.extend_from_slice(&(r32(cpu, buf + 4 * i) as u16).to_le_bytes());
-            }
-            let planes = super::peek(cpu, buf + 16, 4).unwrap_or(vec![0; 4]);
-            b.extend_from_slice(&[planes[0], planes[2]]);
-            b.extend_from_slice(&0u32.to_le_bytes());
+            b = bitmap16(cpu, buf, 0);
+            b.resize(b.len().max(max as usize), 0);
         }
-        // LOGFONTA.
-        60 => {
-            if to == 0 {
-                return 50;
+        // DIBSECTION, as Windows 98 SE gives it: the 16-bit BITMAP with
+        // the 16:16 pointer to the bits, the BITMAPINFOHEADER, the masks
+        // of a BI_BITFIELDS one, and zeros.
+        84 => {
+            const BI_BITFIELDS: u32 = 3;
+            let bits = super::misc::wing_bits(cpu, handle);
+            b = bitmap16(cpu, buf, bits);
+            b.extend(super::peek(cpu, buf + 24, 40).unwrap_or(vec![0; 40]));
+            if r32(cpu, buf + 24 + 16) == BI_BITFIELDS {
+                b.extend(super::peek(cpu, buf + 64, 12).unwrap_or(vec![0; 12]));
             }
-            return log_font16(cpu, buf, to, max);
+            b.resize(b.len().max(max as usize), 0);
+        }
+        // LOGFONTA, to the end of its face name.
+        60 => {
+            let face = super::peek(cpu, buf + 28, 32).unwrap_or_default();
+            let len = face.iter().position(|&c| c == 0).unwrap_or(31) as u32;
+            return log_font16(cpu, buf, to, max.min(18 + len + 1));
         }
         // A palette's count of entries, and the rest as they are.
         _ => {
             b = super::peek(cpu, buf, size.min(128) as usize).unwrap_or_default();
         }
     }
-    if to == 0 {
-        return b.len() as u32;
-    }
     write_max(cpu, to, &b, max)
+}
+
+/// The 32-bit BITMAP at `buf` as a 16-bit one, with `bits` for its bits.
+fn bitmap16(cpu: &mut Cpu, buf: u32, bits: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    for i in 0..4 {
+        b.extend_from_slice(&(r32(cpu, buf + 4 * i) as u16).to_le_bytes());
+    }
+    let planes = super::peek(cpu, buf + 16, 4).unwrap_or(vec![0; 4]);
+    b.extend_from_slice(&[planes[0], planes[2]]);
+    b.extend_from_slice(&bits.to_le_bytes());
+    b
+}
+
+/// GetBitmapBits's and SetBitmapBits's count as GDI32's take it: a
+/// negative one means all the bits in a Win16 program, where in a Win32
+/// one it is an error (fixtures/probe-dib-to-16bit, `Win16 count -1`).
+fn bits_count(count: u32) -> u32 {
+    if (count as i32) < 0 {
+        i32::MAX as u32
+    } else {
+        count
+    }
+}
+
+fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(cpu, "GetBitmapBits", &[args[0], bits_count(args[1]), args[2]])
+}
+
+fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(cpu, "SetBitmapBits", &[args[0], bits_count(args[1]), args[2]])
 }
 
 fn get_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -853,6 +925,91 @@ fn get_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         &[args[0], tm],
         vec![P_TEXTMETRIC, tm, args[1]],
     )
+}
+
+/// GetOutlineTextMetrics(hdc, size, metrics): the bytes that the
+/// structure and its names take without a buffer; with one, as many of
+/// them as `size` says and TRUE. 0 for a raster font.
+fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(otm) = font::outline_text_metric16(cpu, args[0]) else {
+        return Some(0);
+    };
+    if args[2] == 0 {
+        return Some(otm.len() as u32);
+    }
+    let n = otm.len().min(args[1] as u16 as usize);
+    super::poke(cpu, args[2], &otm[..n]);
+    Some(1)
+}
+
+/// GetFontData(hdc, table, offset, buffer, size), as GDI32's
+/// (`font::get_font_data`), but a size of 0 with a buffer copies nothing
+/// and gives 0 (fixtures/probe-rasterizer-caps).
+fn get_font_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[3] == 0 || args[4] != 0 {
+        return go(cpu, "GetFontData", args);
+    }
+    let top = thunk::scratch32(cpu, 0);
+    go_at(cpu, top, "GetFontData", args, vec![P_NO_DATA])
+}
+
+/// GetCharABCWidths(hdc, first, last, widths): FALSE for a raster font.
+fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(widths) = font::abc_widths(cpu, args[0], args[1], args[2]) else {
+        return Some(0);
+    };
+    if args[3] == 0 {
+        return Some(0);
+    }
+    let words = widths.into_iter().flatten();
+    let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
+    super::poke(cpu, args[3], &bytes);
+    Some(1)
+}
+
+/// GetGlyphOutline(hdc, char, format, metrics, size, buffer, matrix), as
+/// GDI32's (`font::get_glyph_outline`): the metrics in words, and only the
+/// identity matrix.
+fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const GDI_ERROR: u32 = u32::MAX;
+    const GGO_METRICS: u32 = 0;
+    const IDENTITY: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+    let &[hdc, ch, format, metrics, size, buffer, matrix] = args else {
+        unreachable!()
+    };
+    if metrics == 0 || matrix == 0 || super::peek_upto(cpu, matrix, 16) != IDENTITY {
+        return Some(GDI_ERROR);
+    }
+    let Some((box_and_cell, bits)) = font::glyph_outline(cpu, hdc, ch, format) else {
+        return Some(GDI_ERROR);
+    };
+    let words = box_and_cell.into_iter().chain([0]);
+    let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
+    super::poke(cpu, metrics, &bytes);
+    if format == GGO_METRICS {
+        return Some(0);
+    }
+    if buffer != 0 && size as usize >= bits.len() {
+        super::poke(cpu, buffer, &bits);
+    }
+    Some(bits.len() as u32)
+}
+
+/// GetKerningPairs(hdc, count, pairs): how many there are without a
+/// buffer, and with one how many it got.
+fn get_kerning_pairs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (all, pairs) = font::kerning_pairs16(cpu, args[0], args[1] as usize);
+    if args[2] == 0 {
+        return Some(if args[1] == 0 { all as u32 } else { 0 });
+    }
+    let bytes: Vec<u8> = (pairs.iter())
+        .flat_map(|&(l, r, amount)| {
+            let [low, high] = (amount as i16).to_le_bytes();
+            [l, 0, r, 0, low, high]
+        })
+        .collect();
+    super::poke(cpu, args[2], &bytes);
+    Some(pairs.len() as u32)
 }
 
 /// TEXTMETRICA at `tm` as the 16-bit TEXTMETRIC at `tm16`, whose fields

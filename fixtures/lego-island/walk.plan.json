@@ -1,0 +1,487 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game-voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "icount",
+     "video.voodoo.triangles"
+    ]
+   }
+  },
+  "game-toadforce": {
+   "window": "none",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "icount",
+     "video.toadforce.commands"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 12000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 17000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 22000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -75,
+     "dy": -2
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "99cf9007411aa2438f10e019",
+     "label": "book",
+     "timeout_ms": 30000
+    }
+   ],
+   "shot": "information-center"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 650,
+    "limit_ms": 117000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 2150,
+    "limit_ms": 121500
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "b"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 2950,
+    "limit_ms": 123900
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "o"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 3750,
+    "limit_ms": 126300
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "b"
+    }
+   ],
+   "shot": "name"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 5150,
+    "limit_ms": 130500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 196,
+     "dy": -163
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 9150,
+    "limit_ms": 142500
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 11150,
+    "limit_ms": 148500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -298,
+     "dy": -32
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 93,
+     "dy": 51
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 94,
+     "dy": 51
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 17150,
+    "limit_ms": 166500
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ],
+   "shot": "signed-in"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 20150,
+    "limit_ms": 175500
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 23150,
+    "limit_ms": 184500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -382,
+     "dy": 105
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ],
+   "shot": "mama"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 28150,
+    "limit_ms": 199500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 8,
+     "dy": -172
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ],
+   "shot": "elevator-floor"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 33150,
+    "limit_ms": 214500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 254,
+     "dy": 82
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ],
+   "shot": "door"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 40150,
+    "limit_ms": 235500
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ],
+   "shot": "island"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 43650,
+    "limit_ms": 246000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "up"
+    }
+   ],
+   "shot": "walked"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 45650,
+    "limit_ms": 252000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ],
+   "shot": "turned"
+  },
+  {
+   "after": {
+    "wait": "book",
+    "ms": 49650,
+    "limit_ms": 264000
+   },
+   "shot": "path"
+  }
+ ]
+}

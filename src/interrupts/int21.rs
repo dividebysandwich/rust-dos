@@ -11,6 +11,7 @@ use crate::diskio;
 use crate::disknoise::Access;
 use crate::dos_data;
 use crate::dos_files;
+use crate::file_trouble::{self, Asked};
 use crate::hostfs::Stamp;
 use crate::video::console_write;
 
@@ -152,6 +153,13 @@ pub(crate) fn write_handle(cpu: &mut Cpu, handle: u16, data: &[u8]) -> Result<u1
     write_open_file(cpu, handle, sft, data)
 }
 
+/// Whether what goes to `handle` shows on the machine's screen: its file
+/// is CON, and no redirection of the shell's takes the output.
+pub(crate) fn on_screen(cpu: &mut Cpu, handle: u16) -> bool {
+    let device = file_of(cpu, handle).and_then(|sft| cpu.bus.disk.handle_device(sft));
+    device == Some(CharDevice::Con) && cpu.stdout_capture.is_none()
+}
+
 /// Read up to `count` bytes of the open file `sft` (AH=3Fh on a file),
 /// charging the drive for them. Kernel32's ReadFile and the C runtime's
 /// reads go so to the files they opened, so that `cycles=auto` sees a
@@ -170,10 +178,10 @@ pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Ve
 /// Patch `bytes`, just read from the open file `sft`, as the game fix of
 /// `game_fixes::Kind::FileAtRead` for the file does, if there is one and it
 /// is on. The first read of a file that could have one, by its name and
-/// size, reads the whole file to check it, and `Bus::read_fixes` keeps the
-/// answer. A read whose bytes show that a file found to be the game's was
-/// written since checks the file again. A whole file that can't be read is
-/// tried again at the next read.
+/// size, also reads the bytes that the fix compares, and `Bus::read_fixes`
+/// keeps the answer. A read whose bytes show that a file found to be the
+/// game's was written since checks the file again. A file whose bytes
+/// can't be read is tried again at the next read.
 fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     if !bus.game_fixes {
         return;
@@ -196,10 +204,15 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
             fix
         }
         _ => {
-            let Some(file) = whole_file(bus, sft, size) else {
+            let mut failed = false;
+            let fix = crate::game_fixes::read_fix(&path, size as usize, |at, buf| {
+                let read = read_at(bus, sft, at, buf);
+                failed |= !read;
+                read
+            });
+            if failed {
                 return;
-            };
-            let fix = crate::game_fixes::read_fix(&path, &file);
+            }
             bus.read_fixes.insert((key, size), fix);
             if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
                 bus.log_string(&format!(
@@ -220,16 +233,24 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
-/// The `size` bytes of the open file `sft`, read without moving its
-/// position or charging the drive, or None if they can't be read.
-fn whole_file(bus: &mut crate::bus::Bus, sft: u16, size: u32) -> Option<Vec<u8>> {
-    let position = bus.disk.seek_file(sft, 0, 1).ok()?;
+/// Fill `buf` from `at` in the open file `sft`, without moving its position
+/// or charging the drive, and say whether that worked.
+fn read_at(bus: &mut crate::bus::Bus, sft: u16, at: usize, buf: &mut [u8]) -> bool {
+    let Ok(position) = bus.disk.seek_file(sft, 0, 1) else {
+        return false;
+    };
     let read = bus
         .disk
-        .seek_file(sft, 0, 0)
-        .and_then(|_| bus.disk.read_file(sft, size as usize));
+        .seek_file(sft, at as i64, 0)
+        .and_then(|_| bus.disk.read_file(sft, buf.len()));
     let _ = bus.disk.seek_file(sft, position as i64, 0);
-    read.ok().filter(|file| file.len() == size as usize)
+    match read {
+        Ok(bytes) if bytes.len() == buf.len() => {
+            buf.copy_from_slice(&bytes);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Read up to `count` bytes of the open file `sft` from `offset`, charging
@@ -308,10 +329,15 @@ pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8])
             }
             Err(code) => {
                 // e.g. 05h on a file opened read-only (CD-ROM)
-                cpu.bus.log_string(&format!(
-                    "[DOS] Write Handle {:04X} Failed, Error={:02X}",
-                    handle, code
-                ));
+                match cpu.bus.disk.open_path(sft) {
+                    Some(path) => {
+                        file_trouble::failed(cpu, Asked::WriteTo, &path, code as u32);
+                    }
+                    None => cpu.bus.log_string(&format!(
+                        "[DOS] Write Handle {:04X} Failed, Error={:02X}",
+                        handle, code
+                    )),
+                }
                 Err(code)
             }
         }
@@ -644,6 +670,21 @@ pub(crate) fn read_console(cpu: &mut Cpu, count: usize, buffer: (u16, u16)) -> O
 /// console takes at most before it waits again.
 const BIOS_KEYS: usize = 16;
 
+/// The file an open of `filename` with the access `mode` gets, another for
+/// the wrong board's Glide overlay, unless it is opened to write. None
+/// while the call waits for the player to choose.
+fn glide_file(cpu: &mut Cpu, filename: String, mode: u8) -> Option<String> {
+    use crate::voodoo::overlay::{Opening, opening};
+    if mode & 7 != 0 {
+        return Some(filename);
+    }
+    match opening(cpu, &filename) {
+        Opening::Given => Some(filename),
+        Opening::Instead(file) => Some(file),
+        Opening::Waits => None,
+    }
+}
+
 pub fn handle(cpu: &mut Cpu) {
     let ah = cpu.get_ah();
     dos_data::enter_dos(cpu);
@@ -674,7 +715,8 @@ pub fn handle(cpu: &mut Cpu) {
     // calls in this range that don't report through CF leave it as the
     // caller had it.
     let reports_cf = !matches!(ah, 0x4C | 0x4D | 0x50 | 0x51 | 0x54 | 0x55 | 0x59 | 0x62);
-    if (0x39..=0x6C).contains(&ah) && reports_cf && cpu.get_cpu_flag(CpuFlags::CF) {
+    let reports_cf = reports_cf && (0x39..=0x6C).contains(&ah);
+    if reports_cf && !cpu.hle_retry && cpu.get_cpu_flag(CpuFlags::CF) {
         cpu.last_dos_error = cpu.ax();
     }
     dos_data::leave_dos(cpu);
@@ -1219,6 +1261,10 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cmd_tail.push(cpu.bus.guest_read_8(cmd_phys + 1 + i as u32));
                 }
 
+                // DOS copies all of the 128 bytes that a tail can have.
+                let mut tail = [0u8; 0x80];
+                cpu.bus.guest_read_bytes(cmd_phys, &mut tail);
+
                 // The two FCBs of the parameter block (at +06h and +0Ah).
                 let mut fcbs = [[0u8; 16]; 2];
                 for (i, fcb) in fcbs.iter_mut().enumerate() {
@@ -1255,7 +1301,6 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     .next()
                     .is_some_and(|name| name.eq_ignore_ascii_case("COMMAND.COM"));
                 let target_filename = if is_command_com { "Z:\\COMMAND.COM".to_string() } else { filename.clone() };
-                let target_cmd_tail_bytes = cmd_tail.clone();
 
                 // DOS 3.0+ puts a word count of 1 and the program's fully
                 // qualified path after the environment. Programs find their
@@ -1368,11 +1413,10 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         }
                     }
 
-                    // Write Command Tail to PSP+0x80
-                    let tail_len = target_cmd_tail_bytes.len() as u32;
-                    cpu.bus.guest_write_8(psp_phys + 0x80, tail_len as u8);
-                    cpu.bus.guest_write_bytes(psp_phys + 0x81, &target_cmd_tail_bytes);
-                    cpu.bus.guest_write_8(psp_phys + 0x81 + tail_len, 0x0D);
+                    // The command tail, as the parent has it: DOS puts no CR
+                    // behind it (fixtures/probe-dos-load-memory).
+                    cpu.bus.guest_write_bytes(psp_phys + 0x80, &tail);
+                    crate::win32::started_by_exec(cpu, &target_filename);
 
                     if mode == 0x01 {
                         // Hand the child's entry point and stack, with the
@@ -1667,8 +1711,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 Err(code) => {
                     cpu.set_ax(code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
-                    cpu.bus
-                        .log_string(&format!("[DOS] MKDIR '{}' -> Err {:02X}", path, code));
+                    file_trouble::failed(cpu, Asked::MakeFolder, &path, code as u32);
                 }
             }
         }
@@ -1683,8 +1726,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 Err(code) => {
                     cpu.set_ax(code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
-                    cpu.bus
-                        .log_string(&format!("[DOS] RMDIR '{}' -> Err {:02X}", path, code));
+                    file_trouble::failed(cpu, Asked::RemoveFolder, &path, code as u32);
                 }
             }
         }
@@ -1698,6 +1740,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 dos_data::write_cds(&mut cpu.bus, drive);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
             } else {
+                crate::ultrasnd::looked_for(cpu, &path);
                 cpu.set_cpu_flag(CpuFlags::CF, true);
                 cpu.set_ax(0x03); // Path not found
             }
@@ -1725,10 +1768,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                 }
                 Err(code) => {
-                    cpu.bus.log_string(&format!(
-                        "[DOS] Create File '{}' Failed, Error={:02X}",
-                        filename, code
-                    ));
+                    file_trouble::failed(cpu, Asked::Create, &filename, code as u32);
                     cpu.set_ax(code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
@@ -1740,6 +1780,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let addr = cpu.get_physical_addr(cpu.ds(), cpu.dx());
             let filename = read_asciiz_string(&mut cpu.bus, addr);
             let mode = cpu.get_al();
+            let Some(filename) = glide_file(cpu, filename, mode) else { return };
 
             let psp = cpu.current_psp;
             // To write, not a file a Windows process has loaded (`in_use`).
@@ -1755,10 +1796,12 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 Err(code) => {
                     cpu.set_ax(code as u16);
                     // In real CPU, set CF here
-                    cpu.bus.log_string(&format!(
-                        "[DOS] Open File '{}' Mode={:02X} Failed, Error={:04X}",
-                        filename, mode, code
-                    ));
+                    let asked = match mode & 3 {
+                        0 => Asked::Read,
+                        _ => Asked::Write,
+                    };
+                    file_trouble::failed(cpu, asked, &filename, code as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
             }
@@ -1932,6 +1975,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     Err(code) => {
                         // DOS/4GW looks for a DLL along the PATH so.
                         crate::voodoo::overlay::looked_for(cpu, &filename);
+                        crate::ultrasnd::looked_for(cpu, &filename);
                         cpu.set_ax(code as u16);
                         cpu.set_cpu_flag(CpuFlags::CF, true);
                     }
@@ -2424,6 +2468,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                             "[DOS] FindFirst/Next Failed: Pattern='{search_pattern}' Index={index} Error={code:02X}"
                         )
                     });
+                    if ah == 0x4E {
+                        crate::ultrasnd::looked_for(cpu, &search_pattern);
+                    }
                     cpu.set_reg16(Register::AX, code as u16);
                     cpu.set_cpu_flag(CpuFlags::CF, true);
                 }
@@ -2534,6 +2581,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let result = in_use(cpu, &filename)
                 .and_then(|()| cpu.bus.disk.delete_file(&filename))
                 .map(|_| cpu.ax());
+            let result = file_trouble::note_dos(cpu, Asked::Delete, &filename, result);
             set_result(cpu, result);
         }
 
@@ -2557,6 +2605,13 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let result = in_use(cpu, &from)
                 .and_then(|()| cpu.bus.disk.rename_file(&from, &to))
                 .map(|_| cpu.ax());
+            if let Err(code) = result {
+                let (asked, path) = match cpu.bus.disk.exists(&from) {
+                    true => (Asked::RenameTo, &to),
+                    false => (Asked::Rename, &from),
+                };
+                file_trouble::failed(cpu, asked, path, code as u32);
+            }
             set_result(cpu, result);
         }
 
@@ -2676,6 +2731,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             }
             let psp = cpu.current_psp;
             let created = cpu.bus.disk.create_temp_file(&dir, psp);
+            let created = file_trouble::note_dos(cpu, Asked::Create, &dir, created);
             match created.and_then(|(sft, name)| attach(cpu, sft).map(|handle| (sft, handle, name))) {
                 Ok((sft, handle, name)) => {
                     file_io(cpu, sft, diskio::CREATE_BYTES, None);
@@ -2697,6 +2753,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             if let Ok((sft, _)) = result {
                 file_io(cpu, sft, diskio::CREATE_BYTES, None);
             }
+            let result = file_trouble::note_dos(cpu, Asked::Create, &filename, result);
             set_result(cpu, result.map(|(_, handle)| handle));
         }
 
@@ -2871,6 +2928,14 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             }
             let mode = cpu.get_reg8(Register::BL);
             let action = cpu.get_dl();
+            let filename = match action {
+                // To open the file there, and only that.
+                0x01 => match glide_file(cpu, filename, mode) {
+                    Some(filename) => filename,
+                    None => return,
+                },
+                _ => filename,
+            };
             if action & 0x0F == 2 || action >> 4 == 1 {
                 cpu.bus.disk.look_again();
             }
@@ -2896,7 +2961,16 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     cpu.set_cx(taken);
                     set_result(cpu, Ok(handle));
                 }
-                Err(e) => set_result(cpu, Err(e)),
+                Err(e) => {
+                    let asked = match (action >> 4, mode & 3) {
+                        (1, _) => Asked::Create,
+                        (_, 0) => Asked::Read,
+                        _ => Asked::Write,
+                    };
+                    file_trouble::failed(cpu, asked, &filename, e as u32);
+                    crate::ultrasnd::looked_for(cpu, &filename);
+                    set_result(cpu, Err(e));
+                }
             }
         }
 

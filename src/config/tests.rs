@@ -825,6 +825,17 @@ fn locate_priority() {
         ))
     );
 
+    // Started in the folder of one of the user's own files, it is that.
+    assert_eq!(
+        locate(None, &exe, Some(&exe), Some(default.clone())),
+        Ok(Located::Found(exe.join(FILE_NAME), ConfigSource::ExeDir))
+    );
+    let home = default.parent().unwrap();
+    assert_eq!(
+        locate(None, home, None, Some(default.clone())),
+        Ok(Located::Found(default.clone(), ConfigSource::UserDefault))
+    );
+
     // Relative --config paths are taken from the working directory
     assert_eq!(
         locate(
@@ -1774,6 +1785,7 @@ fn changed_settings() -> Settings {
             enabled: true,
             board: crate::voodoo::Board::Standard,
             texture_sampling: crate::voodoo::TextureSampling::Unfiltered,
+            glide_file: crate::voodoo::overlay::GlideFile::Card,
             scale: 3,
             scale_shader: false,
             msaa: 4,
@@ -1833,7 +1845,7 @@ fn changed_settings() -> Settings {
         pause_in_settings: crate::config::PauseInSettings::Never,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
-        almanac_auto: true,
+        almanac: crate::almanac_note::Setting::Apply,
         rewind: true,
         rewind_memory: 512,
         rewind_interval_ms: 5000,
@@ -2530,7 +2542,16 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     for (cpu, plain, with_card) in table {
         for adapter in Adapter::ALL {
             let wanted = if adapter == Adapter::ToadForce { with_card } else { plain };
-            assert_eq!(default_memsize(cpu, adapter), wanted, "{:?} {:?}", cpu, adapter);
+            let auto = Win32Mode::Auto;
+            assert_eq!(default_memsize(cpu, adapter, auto), wanted, "{:?} {:?}", cpu, adapter);
+            // With the built-in Windows on, no less than 64 MB.
+            let on = Settings {
+                cpu: Some(cpu),
+                machine: adapter,
+                win32: Win32Mode::On,
+                ..Settings::default()
+            };
+            assert_eq!(on.memory_mb(), wanted.max(64), "{:?} {:?} Windows", cpu, adapter);
             let settings = Settings { cpu: Some(cpu), machine: adapter, ..Settings::default() };
             assert_eq!(settings.memory_mb(), wanted, "{:?} {:?}", cpu, adapter);
             let memory = settings.memory();
@@ -2541,7 +2562,10 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
         }
     }
     // A 386 takes 64 MB, so that is what a ToadForce brings it to.
-    assert_eq!(default_memsize(I386, Adapter::ToadForce), I386.max_memsize());
+    assert_eq!(
+        default_memsize(I386, Adapter::ToadForce, Win32Mode::Auto),
+        I386.max_memsize()
+    );
 
     // From the configuration file.
     let memory = |text: &str| {
@@ -2558,6 +2582,12 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     assert_eq!((toadforce.mb, toadforce.derived), (128, true));
     assert_eq!(toadforce.source, "the default for a Pentium III with a ToadForce");
     assert_eq!(memory("[emulator]\nmachine=svga_toadforce\ncpu=386\n").mb, 64);
+    let windows = memory("[emulator]\nbuiltin_windows=true\n");
+    assert_eq!((windows.mb, windows.derived), (64, true));
+    assert_eq!(windows.source, "the default for a 486 with the built-in Windows on");
+    for off in ["auto", "false"] {
+        assert_eq!(memory(&format!("[emulator]\nbuiltin_windows={off}\n")).mb, 16, "{off}");
+    }
 }
 
 /// A `memsize` that is set is the memory, above the default or below it,
@@ -2572,6 +2602,7 @@ fn memsize_set_wins_over_the_default() {
         ("[emulator]\nmachine=svga_toadforce\nmemsize=16\n", 16),
         ("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\nmemsize=32\n", 32),
         ("[emulator]\nmemsize=16\n", 16),
+        ("[emulator]\nbuiltin_windows=true\nmemsize=16\n", 16),
         // Wherever its line is.
         ("[emulator]\nmemsize=24\ncpu=pentium_iii\nmachine=svga_toadforce\n", 24),
         // No further than the CPU takes.
@@ -2939,4 +2970,121 @@ fn files_are_written_under_the_current_names() {
     );
     replace_file(&path, b"[emulator]\nwin32_locale=ru-RU\n").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "[emulator]\nwindows_locale=ru-RU\n");
+}
+
+/// A `rust-dos.conf` found in the current folder may be a game's: its
+/// drives keep to the folder, unless the player names it with --config or
+/// it is the program's own.
+#[test]
+fn a_configuration_in_the_current_folder_keeps_to_it() {
+    let base = crate::test_dir::path("config").join("foreign");
+    let _ = fs::remove_dir_all(&base);
+    let game = base.join("game");
+    fs::create_dir_all(game.join("CD")).unwrap();
+    fs::create_dir_all(base.join("other")).unwrap();
+    let text = "[drives]\nD=CD\nE=../other\n[printer]\nopen_with=x\ndocpath=../other\n\
+                [network]\nhostaccess=true\n";
+    let told = |config: &Config| {
+        let of_access = |w: &&String| w.contains("hostaccess is read only from");
+        config.warnings.iter().filter(of_access).count()
+    };
+    fs::write(game.join(FILE_NAME), text).unwrap();
+    let default = Some(base.join("home/rust-dos.conf"));
+
+    let found = load(None, &game, None, default.clone(), None).unwrap();
+    assert_eq!(found.drives.len(), 1, "{:?}", found.drives);
+    assert_eq!(found.printer.docpath, PathBuf::new());
+    assert_eq!(found.left_out.len(), 3, "{:?}", found.left_out);
+    let drive = found.left_out.iter().find(|note| note.contains("drive E")).unwrap();
+    assert!(drive.contains("--config rust-dos.conf"), "{drive}");
+    assert_eq!(told(&found), 1, "{:?}", found.warnings);
+
+    let cli = Some(Path::new(FILE_NAME));
+    let named = load(cli, &game, None, default.clone(), None).unwrap();
+    assert_eq!(named.drives.len(), 2);
+    assert_eq!(named.left_out.len(), 1, "{:?}", named.left_out);
+    assert_eq!(told(&named), 1, "{:?}", named.warnings);
+
+    let own = load(None, &game, Some(&game), default, None).unwrap();
+    assert_eq!(own.drives.len(), 2);
+    assert!(own.left_out.is_empty(), "{:?}", own.left_out);
+    assert_eq!(told(&own), 0, "{:?}", own.warnings);
+}
+
+/// The host's whole drive as C:, which some players mount: from their own
+/// files and one named with --config as any folder, and not from a file
+/// that happens to be in the current folder.
+#[test]
+fn a_whole_host_drive_is_mounted_from_the_players_files() {
+    let base = crate::test_dir::path("config").join("whole-drive");
+    let _ = fs::remove_dir_all(&base);
+    let (cwd, exe, home) = (base.join("cwd"), base.join("bin"), base.join("home"));
+    for dir in [&cwd, &exe, &home] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let root = std::path::absolute(&base).unwrap().ancestors().last().unwrap().to_path_buf();
+    let text = format!("[drives]\nC={}\n[autoexec]\nMOUNT -u C\n", root.display());
+    let default = home.join(FILE_NAME);
+    let load = |cli: Option<&Path>| load(cli, &cwd, Some(&exe), Some(default.clone()), None);
+    let whole = |config: &Config| {
+        let [c] = &config.drives[..] else { panic!("{:?}", config.drives) };
+        assert_eq!((c.drive, &c.path, c.opts.read_only), (2, &root, false));
+        assert!(config.left_out.is_empty() && config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.autoexec, ["MOUNT -u C"]);
+    };
+    fs::write(&default, &text).unwrap();
+    whole(&load(None).unwrap());
+    fs::write(exe.join(FILE_NAME), &text).unwrap();
+    fs::write(&default, "").unwrap();
+    whole(&load(None).unwrap());
+
+    fs::write(cwd.join(FILE_NAME), &text).unwrap();
+    let foreign = load(None).unwrap();
+    assert!(foreign.drives.is_empty(), "{:?}", foreign.drives);
+    assert!(foreign.left_out[0].contains("--config rust-dos.conf"), "{:?}", foreign.left_out);
+    whole(&load(Some(Path::new(FILE_NAME))).unwrap());
+}
+
+/// A saved drive or setting stays on its line: Linux and macOS take a
+/// file's name with a line break in it.
+#[test]
+fn a_saved_path_is_one_line() {
+    use crate::disk::MountOptions;
+    let path = PathBuf::from("/cds/a\n[drives]\nE=\r/other.iso");
+    let spec = MountSpec { drive: 3, path, opts: MountOptions::default() };
+    let settings = Settings::default();
+    let drives = [(3, Some(spec))];
+    for original in ["", "[drives]\nD=/old\n"] {
+        let text = update_text(original, &settings, &settings, &drives, None);
+        let config = parse(&text, Path::new("/"), None);
+        let letters: Vec<u8> = config.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [3], "{text}");
+    }
+    let baseline = Settings::from_config(&parse("", Path::new("/"), None));
+    let mut changed = baseline.clone();
+    changed.sound.soundfont = Some(PathBuf::from("/fonts/a\n[autoexec]\nX/b.sf2"));
+    for original in ["", "[sound]\nsoundfont=/old.sf2\n"] {
+        let text = update_text(original, &baseline, &changed, &[], None);
+        assert!(text.contains("[autoexec] X"), "{text}");
+        assert!(parse(&text, Path::new("/"), None).autoexec.is_empty(), "{text}");
+    }
+}
+
+/// Writing settings into a profile, as the almanac's are when its game
+/// starts, doesn't look at a drive on another computer: it can be one that
+/// was left out because nobody has allowed it.
+#[cfg(windows)]
+#[test]
+fn saving_settings_stays_off_shares() {
+    let text = "[emulator]\nalmanac_auto=true\ncycles=8000\n[drives]\n\
+                E=\\\\rust-dos.invalid\\share\\a.iso\n";
+    let own = Settings::default();
+    let mut with = own.clone();
+    with.upscaler = Upscaler::Xbrz;
+    with.fullscreen = !own.fullscreen;
+    let before = crate::hostfs::SHARE_CALLS.get();
+    let written = update_profile(text, &own, &with, &[], None);
+    complete_text(text, Path::new("."), &own, &with, &[], None);
+    assert_eq!(crate::hostfs::SHARE_CALLS.get(), before);
+    assert!(written.contains("\\\\rust-dos.invalid\\share\\a.iso"), "{written}");
 }

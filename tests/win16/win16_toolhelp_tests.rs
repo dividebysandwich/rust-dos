@@ -17,6 +17,7 @@ const GET_CURRENT_PDB: u16 = 37;
 const FAR_SET_OWNER: u16 = 403;
 const GET_EXE_PTR: u16 = 133;
 const GET_SELECTOR_BASE: u16 = 186;
+const GLOBAL_FIX: u16 = 197;
 const LOCAL_INIT: u16 = 4;
 
 /// TOOLHELP's.
@@ -226,6 +227,10 @@ fn exit_ok(code: &mut Code) {
 fn global_entry_handle_describes_a_block() {
     let mut code = Code::new();
     alloc_block(&mut code, GMEM_MOVEABLE);
+    // The one lock wcLock has: alloc_block's GlobalLock doesn't count for
+    // a block that isn't discardable (fixtures/probe-win16-globalunwire).
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_FIX);
     code.call("KERNEL", GET_CURRENT_TASK);
     store_ax(&mut code, TASK);
 

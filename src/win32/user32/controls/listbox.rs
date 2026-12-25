@@ -10,6 +10,9 @@
 //!
 //! A ComboLBox is the list of a combo box: the combo box is its owner,
 //! and the two use each other's state.
+//!
+//! Wine's listbox.c is under the LGPL 2.1 or later: Copyright 1996
+//! Alexandre Julliard.
 
 use super::super::defwnd::def_window_proc;
 use super::super::message::{
@@ -552,7 +555,7 @@ pub(super) fn set_cur_sel_result(cpu: &mut Cpu, hwnd: u32, index: i32) -> i32 {
     let Some(l) = list_of(cpu, hwnd) else {
         return LB_ERR;
     };
-    if l.multi_select() || l.style & LBS_NOSEL != 0 || index < -1 || index >= l.count() {
+    if l.multi_select() || index < -1 || index >= l.count() {
         return LB_ERR;
     }
     index
@@ -848,30 +851,31 @@ impl Ctx {
         height
     }
 
+    /// Scroll as little as needed to show the item `index`. When not
+    /// `fully`, one that shows in part at the end of the list stays there,
+    /// and in a list of one column with room for a part of a row, an item
+    /// from below ends up in that part (fixtures/probe-listbox-partial-row).
     fn make_item_visible(&mut self, index: i32, fully: bool) {
         let l = &self.l;
         let top = if index <= l.top {
             index
         } else if l.style & LBS_MULTICOLUMN != 0 {
-            let mut cols = l.width;
-            if !fully {
-                cols += l.column_width - 1;
-            }
-            let cols = if cols >= l.column_width {
-                cols / l.column_width.max(1)
-            } else {
-                1
-            };
-            if index < l.top + l.page * cols {
+            let width = l.column_width.max(1);
+            let whole = (l.width / width).max(1);
+            // The column after the last whole one counts as shown in part,
+            // also where the list ends at its edge.
+            let shown = whole + !fully as i32;
+            if index < l.top + l.page * shown {
                 return;
             }
-            index - l.page * (cols - 1)
+            index - l.page * (whole - 1)
         } else if l.style & LBS_OWNERDRAWVARIABLE != 0 {
-            let mut height = if fully {
-                l.items[index as usize].height
-            } else {
-                1
-            };
+            let above = &l.items[l.top as usize..index as usize];
+            let above: i32 = above.iter().map(|i| i.height).sum();
+            if !fully && above < l.height {
+                return;
+            }
+            let mut height = l.items[index as usize].height;
             let mut top = index;
             while top > l.top {
                 height += l.items[top as usize - 1].height;
@@ -885,10 +889,11 @@ impl Ctx {
             if index < l.top + l.page {
                 return;
             }
-            if !fully && index == l.top + l.page && l.height > l.page * l.item_height {
-                return;
+            if fully || l.height <= l.page * l.item_height {
+                index - l.page + 1
+            } else {
+                index - l.page
             }
-            index - l.page + 1
         };
         self.set_top_item(top);
     }
@@ -896,17 +901,25 @@ impl Ctx {
     // The selection.
 
     fn set_caret_index(&mut self, index: i32, fully: bool) -> i32 {
-        if self.l.style & LBS_NOSEL != 0 || index < 0 || index >= self.l.count() {
+        if index < 0 || index >= self.l.count() {
             return LB_ERR;
         }
-        if index == self.l.focus {
-            return LB_OKAY;
-        }
-        self.draw_focus_rect();
-        self.l.focus = index;
-        self.make_item_visible(index, fully);
-        self.draw_focus_rect();
+        self.move_focus(index, fully);
         LB_OKAY
+    }
+
+    /// Give the item `index` the caret and scroll it into view, also when
+    /// it has the caret already (fixtures/probe-listbox-partial-row).
+    fn move_focus(&mut self, index: i32, fully: bool) {
+        let moves = index != self.l.focus;
+        if moves {
+            self.draw_focus_rect();
+            self.l.focus = index;
+        }
+        self.make_item_visible(index, fully);
+        if moves {
+            self.draw_focus_rect();
+        }
     }
 
     /// LB_SETCARETINDEX: an index of -1 takes the caret off every item
@@ -990,8 +1003,14 @@ impl Ctx {
         LB_OKAY
     }
 
-    /// Move the caret to `index`, the selection with it.
+    /// Move the caret to `index`, the selection with it, and scroll the
+    /// item into view.
     fn move_caret(&mut self, cpu: &mut Cpu, index: i32, fully: bool) {
+        self.take_caret(cpu, index, Some(fully));
+    }
+
+    /// `move_caret`, without scrolling for a `fully` of None.
+    fn take_caret(&mut self, cpu: &mut Cpu, index: i32, fully: Option<bool>) {
         if index < 0 || index >= self.l.count() {
             return;
         }
@@ -1010,13 +1029,15 @@ impl Ctx {
             self.set_selection(cpu, index, true, false);
         }
         self.l.focus = index;
-        self.make_item_visible(index, fully);
+        if let Some(fully) = fully {
+            self.make_item_visible(index, fully);
+        }
         self.draw_focus_rect();
     }
 
     // The items.
 
-    /// WM_MEASUREITEM to the owner for the item `index` (-1 for all of an
+    /// WM_MEASUREITEM to the owner for the item `index` (0 for all of an
     /// LBS_OWNERDRAWFIXED list), whose answer comes back as
     /// LB_SETITEMHEIGHT.
     fn measure_item(&mut self, cpu: &Cpu, index: i32, data: u32) {
@@ -1037,7 +1058,7 @@ impl Ctx {
             SCRATCH_DATA,
             false,
         );
-        let at = index.max(0) as u32;
+        let at = index as u32;
         self.out
             .send_read(cpu, self.hwnd, LB_SETITEMHEIGHT, at, SCRATCH_DATA + 16);
     }
@@ -1336,7 +1357,7 @@ impl Ctx {
             self.set_caret_index(dropped, false);
             self.set_selection(cpu, dropped, false, false);
             self.put(cpu);
-            combobox::flip(cpu, combo, false, false, &mut self.out);
+            combobox::cancel(cpu, combo, &mut self.out);
             return;
         }
         let mut r = client;
@@ -1381,46 +1402,57 @@ impl Ctx {
             return;
         }
         let l = &self.l;
-        let (mut x, mut y) = (x, y);
+        let mut y = y;
         // Which way it goes past the edge: up, left, down, right.
         let mut dir = 0;
         if l.style & LBS_MULTICOLUMN != 0 {
             y = y.max(0).min(l.item_height * l.page - 1);
             if x < 0 {
                 dir = 2;
-                x = 0;
             } else if x >= l.width {
                 dir = 4;
-                x = l.width - 1;
             }
         } else if y < 0 {
             dir = 1;
         } else if y >= l.height {
             dir = 3;
         }
-        let mut index = l.item_from_point(x, y);
-        if index == -1 {
-            index = l.focus;
-        }
-        match dir {
-            1 => index = (l.top - 1).max(0),
-            2 => {
-                if l.top != 0 {
-                    index -= l.page;
-                }
+        if dir == 0 {
+            let index = l.item_from_point(x, y);
+            if index != -1 && index != l.focus {
+                self.move_caret(cpu, index, false);
             }
-            3 => {
-                index = l.top + l.current_page_size();
-                if index == l.focus {
-                    index += 1;
-                }
-                index = index.min(l.count() - 1);
-            }
-            4 if index + l.page < l.count() => index += l.page,
-            _ => {}
+            return;
         }
-        if index != self.l.focus {
-            self.move_caret(cpu, index, false);
+        if l.count() == 0 {
+            return;
+        }
+        // Each move past an edge scrolls by a row or a column and takes the
+        // first item there or the one after the last whole one, in view or
+        // not (fixtures/probe-listbox-partial-row).
+        let row = y / l.item_height.max(1);
+        let top = match dir {
+            1 => l.top - 1,
+            2 => l.top - l.page,
+            3 => l.top + 1,
+            _ => l.top + l.page,
+        };
+        self.set_top_item(top);
+        let l = &self.l;
+        let index = match dir {
+            1 => l.top,
+            2 => l.top + row,
+            3 => l.top + l.current_page_size(),
+            _ => {
+                // None, with a column wider than the list.
+                let whole = l.width / l.column_width.max(1);
+                let last = (l.count() - 1) / l.page.max(1) * l.page;
+                (l.top + l.page * whole).min(last) + row
+            }
+        };
+        let index = index.min(l.count() - 1);
+        if index != l.focus {
+            self.take_caret(cpu, index, None);
         }
     }
 
@@ -1778,6 +1810,13 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             index
         }
+        LB_GETSEL if c.l.style & LBS_NOSEL != 0 && (wp as i32) >= 0 => {
+            if (wp as i32) < c.l.count() {
+                (wp as i32 == c.l.selected) as i32
+            } else {
+                LB_ERR
+            }
+        }
         LB_GETSEL => match c.l.items.get(wp as usize) {
             Some(i) => i.selected as i32,
             None => LB_ERR,
@@ -1787,9 +1826,9 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // selected, and the anchor to one it wasn't; it leaves the caret
         // for -1, and in an LBS_MULTIPLESEL list for an item it unselects
         // (fixtures/probe-win16-listbox-index). What it does with the
-        // anchor in the other cases, and with LBS_NOSEL, isn't probed
-        // (#4704): those keep what the built-in Windows did before.
-        LB_SETSEL if !c.l.multi_select() && c.l.style & LBS_NOSEL == 0 => LB_ERR,
+        // anchor in the other cases isn't probed (#4704): those keep what
+        // the built-in Windows did before.
+        LB_SETSEL if !c.l.multi_select() => LB_ERR,
         LB_SETSEL => {
             let index = lp as i32;
             let was = c.l.items.get(index as usize).is_some_and(|i| i.selected);
@@ -1802,12 +1841,26 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             r
         }
+        // The item scrolls wholly into view. An LBS_NOSEL list has a
+        // current item too, which isn't drawn as selected
+        // (fixtures/probe-listbox-partial-row).
         LB_SETCURSEL => {
-            if c.l.multi_select() {
+            let index = wp as i32;
+            if c.l.multi_select() || index < -1 || index >= c.l.count() {
                 LB_ERR
+            } else if c.l.style & LBS_NOSEL != 0 {
+                if index != -1 {
+                    c.move_focus(index, true);
+                }
+                c.l.selected = index;
+                index
             } else {
-                c.set_caret_index(wp as i32, false);
-                let r = c.set_selection(cpu, wp as i32, true, false);
+                c.set_caret_index(index, true);
+                if index != -1 && index == c.l.selected {
+                    // Windows has the current item drawn again.
+                    c.repaint_item(index);
+                }
+                let r = c.set_selection(cpu, index, true, false);
                 if r != LB_ERR { c.l.selected } else { r }
             }
         }
@@ -1914,7 +1967,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_GETDLGCODE => (DLGC_WANTARROWS | DLGC_WANTCHARS) as i32,
         WM_PAINT | WM_PRINTCLIENT => {
             let owner = c.l.owner;
-            return paint_start(cpu, LISTBOX, hwnd, wp, WM_CTLCOLORLISTBOX, owner, &[0, 0]);
+            return paint_start(cpu, LISTBOX, hwnd, wp, WM_CTLCOLORLISTBOX, owner, &[0, 0, 0]);
         }
         WM_SIZE => {
             c.update_size(cpu);
@@ -2017,7 +2070,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_ERASEBKGND => {
             if c.l.owner_draw() && c.l.flags & LF_CHANGED == 0 {
                 let owner = c.l.owner;
-                return paint_start(cpu, LISTBOX, hwnd, wp, WM_CTLCOLORLISTBOX, owner, &[1, 0]);
+                return paint_start(cpu, LISTBOX, hwnd, wp, WM_CTLCOLORLISTBOX, owner, &[1, 0, 0]);
             }
             1
         }
@@ -2099,10 +2152,11 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
     }
     if style & LBS_OWNERDRAWFIXED != 0 {
         let cs = combobox::state(cpu, combo);
-        if combo != 0 && cs.style & combobox::CBS_DROPDOWN != 0 {
+        // A combo box has asked its owner already.
+        if combo != 0 {
             c.l.item_height = cs.fixed_height.max(1);
         } else {
-            c.measure_item(cpu, -1, 0);
+            c.measure_item(cpu, 0, 0);
         }
     }
     c.store(cpu, 0)
@@ -2321,8 +2375,24 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 
 /// The WM_PAINT task, or WM_ERASEBKGND's for an owner-drawn list (the
 /// first of its own variables): the owner draws an owner-drawn list's
-/// items, in calls whose list the second gives.
+/// items, in calls whose list the second gives. The third is the font
+/// that the DC had.
+///
+/// The list's class has CS_PARENTDC, so its DC reaches over its parent.
+/// WM_PAINT and WM_PRINTCLIENT clip it to the client area before
+/// WM_CTLCOLORLISTBOX, also a DC that came with the message, which keeps
+/// that clipping and gets its font back
+/// (fixtures/probe-listbox-partial-row).
 fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    if t.step == 1 && t.var(P_OWN) == 0 {
+        // As `paint_head` takes it: BeginPaint's DC, or the message's.
+        let hdc = if t.var(4) != 0 { value } else { t.var(P_HDC) };
+        if hdc != 0 {
+            let c = client_of(user(cpu), t.var(P_HWND));
+            let (w, h) = (c.width() as u32, c.height() as u32);
+            dc::intersect_clip_rect(cpu, &[hdc, 0, 0, w, h]);
+        }
+    }
     if let Some(next) = paint_head(cpu, t, value) {
         return next;
     }
@@ -2343,7 +2413,8 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             let brush = t.var(P_BRUSH);
             let scratch = t.scratch + SCRATCH_DATA;
-            let calls = draw(cpu, hwnd, hdc, brush, scratch);
+            let (calls, font) = draw(cpu, hwnd, hdc, brush, scratch);
+            t.set(P_OWN + 2, font);
             let base = ops_push(t, calls);
             t.set(P_OWN + 1, base as u32);
             Next::call(0, &[], 4)
@@ -2353,6 +2424,13 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let Some(next) = ops_step(cpu, t, base, value) {
                 return next;
             }
+            // The task of a save state made before the font was kept has
+            // the calls there.
+            let kept = t.var(P_OWN + 1) as usize > P_OWN + 2;
+            let font = t.var(P_OWN + 2);
+            if kept && font != 0 {
+                dc::select_object(cpu, &[hdc, font]);
+            }
             paint_end(cpu, t, 5)
         }
         _ => Next::Done(0),
@@ -2360,19 +2438,20 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// Draw the list `hwnd` on `hdc`, as LISTBOX_Paint does, with `brush`:
-/// what it draws itself now, the owner's items in the calls it gives.
+/// what it draws itself now, the owner's items in the calls it gives. The
+/// other value is the font that `hdc` had, 0 if it is still in it.
 /// `rect` is a place for a rectangle in the task's scratch space.
-fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, rect: u32) -> Calls {
+fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, rect: u32) -> (Calls, u32) {
     let mut out = Calls::default();
     let Some(w) = user(cpu).window(hwnd) else {
-        return out;
+        return (out, 0);
     };
     let (id, enabled) = (w.id & 0xFFFF, w.style & WS_DISABLED == 0);
     let l = w.control.list.clone();
     if l.style & LBS_NOREDRAW != 0 {
-        return out;
+        return (out, 0);
     }
-    select_font(cpu, hdc, l.font);
+    let old_font = select_font(cpu, hdc, l.font);
     default_brush(cpu, hdc, brush, COLOR_WINDOW);
     if !enabled {
         let gray = user(cpu).color(COLOR_GRAYTEXT);
@@ -2531,7 +2610,7 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, rect: u32) -> Calls {
             blank(cpu, Rect::new(r.right, 0, l.width, l.height));
         }
     }
-    out
+    (out, old_font)
 }
 
 const ETO_OPAQUE: u32 = 2;

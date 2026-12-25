@@ -3,11 +3,17 @@
 //! drive -l names) as MOUNT puts them there; a hard disk image mounted
 //! with MOUNT or IMGMOUNT boots with -l and its drive, or its number.
 
+use crate::host_guard::Actor;
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
-use crate::disk::{DriveKind, FLOPPY_DRIVES, drive_key, drive_number, numbered_drive};
-use crate::mount::{MountCmd, PathContext, parse_dos_mount_tokens, parse_drive_name, tokenize};
+use crate::disk::{
+    DriveKind, FLOPPY_DRIVES, MountOptions, drive_key, drive_number, numbered_drive,
+};
+use crate::mount::{
+    MountCmd, MountSpec, PathContext, parse_dos_mount_tokens, parse_drive_name, tokenize,
+};
 use crate::video::print_string;
+use std::path::{Path, PathBuf};
 
 pub const BOOT_USAGE: &str = concat!(
     "Boots an operating system from a disk image.\r\n",
@@ -60,6 +66,48 @@ fn parse(tokens: &[String]) -> Result<Request, String> {
         return Ok(Request::Help);
     }
     Ok(Request::Boot { drive: drive.unwrap_or(0), images })
+}
+
+/// The images that the BOOT lines among `lines` name by their whole host
+/// paths, as the import of a DOSBox configuration writes them, each as the
+/// drive that BOOT puts it in. `C:\X.IMG` can also be a file on the C: of
+/// `drives`, which BOOT takes first: that isn't one.
+pub(crate) fn images_named<'a>(
+    lines: impl IntoIterator<Item = &'a str>,
+    drives: &[MountSpec],
+) -> Vec<MountSpec> {
+    let on_a_drive = |path: &Path| {
+        let text = path.to_string_lossy();
+        let (letter, rest) = text.split_once(':')?;
+        let drive = parse_drive_name(letter)?;
+        let spec = drives.iter().find(|spec| spec.drive == drive)?;
+        let rest = rest.trim_start_matches(['\\', '/']);
+        Some(crate::hostfs::is_file(spec.path.join(rest)))
+    };
+    let of_line = |line: &str| {
+        let tokens = tokenize(line.trim().trim_start_matches('@')).ok()?;
+        let (verb, args) = tokens.split_first()?;
+        if !verb.eq_ignore_ascii_case("BOOT") {
+            return None;
+        }
+        let Ok(Request::Boot { drive, images }) = parse(args) else {
+            return None;
+        };
+        let whole = |path: &PathBuf| path.is_absolute() && on_a_drive(path) != Some(true);
+        let home = crate::hostdirs::home_dir();
+        let host = |word: String| match word.starts_with('~') {
+            true => crate::mount::expand_host_path(&word, Path::new(""), home.as_deref()),
+            false => PathBuf::from(word),
+        };
+        let mut images = images.into_iter().map(host).filter(whole);
+        let path = images.next()?;
+        let opts = MountOptions {
+            more_images: images.collect(),
+            ..MountOptions::default()
+        };
+        Some(MountSpec { drive, path, opts })
+    };
+    lines.into_iter().filter_map(of_line).collect()
 }
 
 fn parse_letter(text: &str) -> Result<u8, String> {
@@ -123,20 +171,29 @@ fn mount_as(cpu: &mut Cpu, drive: u8, images: &[String]) -> Result<(), String> {
     let home = crate::hostdirs::home_dir();
     let disk = &cpu.bus.disk;
     let locate = |path: &str| disk.resolve_path(path);
-    let paths =
-        PathContext { base: &cwd, config_dir: cpu.bus.config_dir.as_deref(), home: home.as_deref(), locate: &locate };
+    let guest = cpu.actor == Actor::Guest;
+    let _off = guest.then(|| disk.guard.off_other_shares());
+    let paths = PathContext {
+        base: &cwd,
+        config_dir: cpu.bus.config_dir.as_deref(),
+        home: home.as_deref(),
+        locate: &locate,
+        guard: guest.then_some(&disk.guard),
+    };
     // Host paths as the host spells them (see MOUNT).
     let spec = match parse_dos_mount_tokens(&tokens, &paths)? {
         MountCmd::Mount(spec) => spec,
         _ => return Err("BOOT needs disk images".to_string()),
     };
+    let spec = crate::command::check_mount(cpu, spec)?;
     if let [word] = images
         && let Some(e) = crate::os_images::not_a_disk(word, &spec.path)
     {
         return Err(e);
     }
     let replace = spec.path.is_file() && cpu.bus.disk.drive_kind(drive) != Some(DriveKind::Virtual);
-    cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace).map(|_| ())
+    let mounted = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace);
+    mounted.map(|_| ()).map_err(|e| crate::command::not_mounted(cpu, &spec, e))
 }
 
 #[cfg(test)]

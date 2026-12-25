@@ -474,7 +474,9 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_SHOWWINDOW => show_window_message(cpu, hwnd, wp, lp),
         WM_PRINT => Some(0),
         WM_CANCELMODE => {
-            user(cpu).input.menu_keys = 0;
+            // An Alt or F10 that is down still opens the menu bar as it is
+            // released, whichever window gets this (S13 to S18 in
+            // fixtures/probe-propsheet-close).
             if user(cpu).input.capture == hwnd {
                 return script(cpu, R_FIXED, 0, &[call(cpu, "ReleaseCapture", &[])]);
             }
@@ -678,7 +680,7 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
 
 /// The caption's rectangle in window coordinates, with the line under
 /// it.
-fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
+pub fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_CAPTION != WS_CAPTION && style & WS_MINIMIZE == 0 {

@@ -1,0 +1,234 @@
+module loaded
+== names
+RasEnumConnectionsA yes
+RasEnumEntriesA yes
+RasGetConnectStatusA yes
+RasGetErrorStringA yes
+RasGetProjectionInfoA yes
+RasHangUpA yes
+RasDialA yes
+RasGetEntryDialParamsA yes
+RasSetEntryDialParamsA yes
+RasValidateEntryNameA yes
+RasValidateEntryName yes
+RasEnumDevicesA yes
+RasEnumDevices yes
+RasGetEntryPropertiesA yes
+RasRenameEntryA yes
+RasDeleteEntryA yes
+RasGetCountryInfoA yes
+RasGetSubEntryPropertiesA no
+RasEnumConnectionsW yes
+RasEnumEntriesW yes
+RasGetConnectStatusW yes
+RasHangUpW yes
+RasDialW yes
+RasGetProjectionInfoW yes
+RasGetErrorStringW yes
+RasSetEntryPropertiesA yes
+RasClearConnectionStatistics no
+RasGetAutodialEnableA no
+== RasEnumConnectionsA
+RasEnumConnectionsA dwSize 0: 610 error 4660 cb 824 count 77 size 0 changed 0 last -1
+RasEnumConnectionsA dwSize 4: 610 error 4660 cb 824 count 77 size 4 changed 0 last -1
+RasEnumConnectionsA dwSize 32: 0 error 4660 cb 0 count 0 size 20 changed 0 last -1
+RasEnumConnectionsA dwSize -1: 610 error 4660 cb 824 count 77 size ffffffff changed 0 last -1
+RasEnumConnectionsA dwSize 412: 0 error 4660 cb 0 count 0 size 19c changed 0 last -1
+RasEnumConnectionsA dwSize 416: 610 error 4660 cb 824 count 77 size 1a0 changed 0 last -1
+RasEnumConnectionsA cb 0: 0 error 4660 cb 0 count 0 size 19c changed 0 last -1
+RasEnumConnectionsA cb 411: 0 error 4660 cb 0 count 0 size 19c changed 0 last -1
+RasEnumConnectionsA cb 412: 0 error 4660 cb 0 count 0 size 19c changed 0 last -1
+RasEnumConnectionsA NULL buffer: 610 error 4660 cb 412 count 77 size 19c changed 0 last -1
+RasEnumConnectionsA NULL buffer cb 0: 0 error 4660 cb 0 count 0 size 19c changed 0 last -1
+RasEnumConnectionsA NULL cb: 610 error 4660 cb 412 count 77 size 19c changed 0 last -1
+RasEnumConnectionsA NULL count: 610 error 4660 cb 412 count 77 size 19c changed 0 last -1
+RasEnumConnectionsA bad buffer: 610 error 4660 cb 412 count 77 size 19c changed 0 last -1
+RasEnumConnectionsA bad cb: 0 error 4660 cb 412 count 0 size 19c changed 0 last -1
+RasEnumConnectionsA bad count: 0 error 4660 cb 0 count 77 size 19c changed 0 last -1
+== RasEnumDevicesA
+RasEnumDevicesA dwSize 0: 1784 error 4660 cb 304 count 77 size 0 changed 0 last -1
+RasEnumDevicesA dwSize 4: 1784 error 4660 cb 304 count 77 size 4 changed 0 last -1
+RasEnumDevicesA dwSize 32: 1784 error 4660 cb 304 count 77 size 20 changed 0 last -1
+RasEnumDevicesA dwSize -1: 1784 error 4660 cb 304 count 77 size ffffffff changed 0 last -1
+RasEnumDevicesA dwSize 152: 0 error 0 cb 0 count 0 size 98 changed 0 last -1
+RasEnumDevicesA dwSize 156: 1784 error 4660 cb 304 count 77 size 9c changed 0 last -1
+RasEnumDevicesA cb 0: 0 error 4660 cb 0 count 0 size 98 changed 0 last -1
+RasEnumDevicesA cb 151: 0 error 4660 cb 0 count 0 size 98 changed 0 last -1
+RasEnumDevicesA cb 152: 0 error 4660 cb 0 count 0 size 98 changed 0 last -1
+RasEnumDevicesA NULL buffer: 1784 error 4660 cb 152 count 77 size 98 changed 0 last -1
+RasEnumDevicesA NULL buffer cb 0: 0 error 4660 cb 0 count 0 size 98 changed 0 last -1
+RasEnumDevicesA NULL cb: 87 error 4660 cb 152 count 77 size 98 changed 0 last -1
+RasEnumDevicesA NULL count: 87 error 4660 cb 152 count 77 size 98 changed 0 last -1
+RasEnumDevicesA bad buffer: 1784 error 4660 cb 152 count 77 size 98 changed 0 last -1
+RasEnumDevicesA bad cb: 1024023 error 4660 cb 152 count 77 size 98 changed 0 last -1
+RasEnumDevicesA bad count: 1024023 error 4660 cb 0 count 77 size 98 changed 0 last -1
+== RasEnumEntriesA
+entries: 0 error 4660 cb 0 count 0 size 108 changed 0 last -1
+entries phone book name: 0 error 4660 cb 0 count 0 size 108 changed 0 last -1
+entries reserved: 0 error 4660 cb 0 count 0 size 108 changed 0 last -1
+entries NULL buffer: 610 error 4660 cb 528 count 77 size 108 changed 0 last -1
+entries NULL cb: 610 error 4660 cb 528 count 77 size 108 changed 0 last -1
+entries NULL count: 610 error 4660 cb 528 count 77 size 108 changed 0 last -1
+entries bad buffer: 610 error 4660 cb 528 count 77 size 108 changed 0 last -1
+entries cb 0: 0 error 4660 cb 0 count 0 size 108 changed 0 last -1
+entries cb 263: 0 error 4660 cb 0 count 0 size 108 changed 0 last -1
+entries dwSize 0: 610 error 4660 cb 528 count 77 size 0 changed 0 last -1
+entries dwSize 28: 0 error 4660 cb 0 count 0 size 1c changed 0 last -1
+entries dwSize 268: 610 error 4660 cb 528 count 77 size 10c changed 0 last -1
+== RasGetConnectStatusA
+status 0: 6 error 4660 cb 0 count 77 size a0 changed 0 last -1
+status 1234: 6 error 4660 cb 0 count 77 size a0 changed 0 last -1
+status -1: 6 error 4660 cb 0 count 77 size a0 changed 0 last -1
+status NULL: 610 error 4660 cb 0 count 77 size a0 changed 0 last -1
+status bad: 632 error 4660 cb 0 count 77 size a0 changed 0 last -1
+status dwSize 0: 632 error 4660 cb 0 count 77 size 0 changed 0 last -1
+== RasGetProjectionInfoA
+projection IP 0: 6 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection IP 1234: 6 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection NBF 1234: 6 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection 0 1234: 6 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection NULL: 610 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection NULL cb: 610 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection dwSize 0: 6 error 4660 cb 40 count 77 size 0 changed 0 last -1
+projection cb 0: 6 error 4660 cb 0 count 77 size 28 changed 0 last -1
+== RasHangUpA
+hang up 0: 6 error 4660 cb 0 count 77 size 28 changed 0 last -1
+hang up 1234: 6 error 4660 cb 0 count 77 size 28 changed 0 last -1
+hang up -1: 6 error 4660 cb 0 count 77 size 28 changed 0 last -1
+== RasGetErrorStringA
+string from 0: 87
+string from 600: 0
+string from 751: 87
+string cb 0: 87 first cc
+string cb 1: 87 first 0
+string cb 5: 0 zero at 4: 1
+string NULL: 610
+string 9999: 87 first cc
+string 5: 87 first cc
+== RasValidateEntryNameA
+validate 'Home': 0
+validate '': 123
+validate ' x': 0
+validate '.x': 0
+validate 'a\b': 123
+validate 'a/b': 123
+validate 'a:b': 123
+validate 'a*b': 123
+validate 'a?b': 123
+validate 'a"b': 123
+validate 'a<b': 123
+validate 'a>b': 123
+validate 'a|b': 123
+validate 'a.b': 0
+validate 'a,b': 0
+validate 'a b ': 0
+validate '  ': 123
+validate NULL: 123
+validate with a phone book: 0
+validate 299: 123
+validate 257: 123
+validate 256: 0
+== RasGetEntryDialParamsA
+get params: 623 count 77
+get params no name: 623 count 77
+get params dwSize 0: 610 count 77
+get params dwSize 1060: 610 count 77
+get params NULL: 610
+get params NULL flag: 610
+== RasSetEntryDialParamsA
+set params: 623
+set params remove: 623
+set params dwSize 0: 610
+set params NULL: 610
+== RasGetEntryPropertiesA
+properties None: 87 cb 4096 dev 512
+properties None size: 87 cb 0 dev 0
+properties '' size: 603 cb 1768 dev 0
+properties NULL size: 603 cb 1768 dev 0
+properties '' no device: 603 cb 1768
+== rename and delete
+rename: 621
+rename NULL: 123
+rename to NULL: 123
+rename to '': 123
+delete: 123
+delete NULL: 123
+delete '': 123
+== the W functions
+RasEnumConnectionsW: 120 error 4660 cb 824 count 77 size 19c changed 0 last -1
+RasEnumEntriesW: 120 error 4660 cb 824 count 77 size 19c changed 0 last -1
+RasGetConnectStatusW: 120 error 4660 cb 824 count 77 size 19c changed 0 last -1
+RasGetProjectionInfoW: 120 error 4660 cb 824 count 77 size 19c changed 0 last -1
+RasGetErrorStringW: 120 error 4660 cb 824 count 77 size 19c changed 0 last -1
+RasHangUpW: 120 error 4660 cb 824 count 77 size 19c changed 0 last -1
+== RasDialA
+dial an entry that isn't there
+dial an entry that isn't there: 623 connection 0
+dial NULL params
+dial NULL params: 610 connection 0
+dial NULL connection
+dial NULL connection: 610 connection 0
+dial dwSize 0
+dial dwSize 0: 610 connection 0
+dial connection not 0
+dial connection not 0: 623 connection 0
+dial no entry, a number
+dial no entry, a number: 623 connection 0
+== which dwSize each takes
+RasEnumConnectionsA, not 610 for: 32:0 412:0
+RasEnumEntriesA, not 610 for: 28:0 264:0
+RasEnumDevicesA, not 1784 for: 152:0
+RasEnumDevices, not 1784 for: 152:0
+RasGetConnectStatusA, not 632 for: 60:6 64:6 160:6
+RasGetProjectionInfoA, not 0 for: 0:6 4:6 8:6 12:6 16:6 20:6 24:6 28:6 32:6 36:6 40:6 44:6 48:6 52:6 56:6 60:6 64:6 68:6 72:6 76:6 80:6
+RasGetEntryDialParamsA, not 610 for: 1052:623
+RasSetEntryDialParamsA, not 610 for: 1052:623
+RasDialA, not 610 for: 736:623 1052:623
+== more
+connections dwSize 0 cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+connections bad buffer cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+connections dwSize 0 cb 3: 610 error 4660 cb 3 count 77 size 0 changed 0 last -1
+connections dwSize 0 cb 4: 610 error 4660 cb 4 count 77 size 0 changed 0 last -1
+connections dwSize 0 cb 411: 610 error 4660 cb 411 count 77 size 0 changed 0 last -1
+connections dwSize 0 cb 412: 610 error 4660 cb 412 count 77 size 0 changed 0 last -1
+connections bad buffer cb 3: 610 error 4660 cb 3 count 77 size 0 changed 0 last -1
+entries dwSize 0 cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+entries bad buffer cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+entries bad buffer cb 3: 1024023 error 4660 cb 3 count 77 size 0 changed 0 last -1
+entries dwSize 0 cb 3: 610 error 4660 cb 3 count 77 size 0 changed 0 last -1
+entries dwSize 0 cb 263: 610 error 4660 cb 263 count 77 size 0 changed 0 last -1
+entries NULL buffer cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+entries bad book: 0 error 4660 cb 0 count 0 size 108 changed 0 last -1
+entries bad cb: 1024023 error 4660 cb 528 count 0 size 108 changed 0 last -1
+entries bad count: 1024023 error 4660 cb 528 count 77 size 108 changed 0 last -1
+devices dwSize 0 cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+devices bad buffer cb 0: 0 error 4660 cb 0 count 0 size 0 changed 0 last -1
+devices dwSize 0 cb 3: 1784 error 4660 cb 3 count 77 size 0 changed 0 last -1
+devices dwSize 0 cb 151: 1784 error 4660 cb 151 count 77 size 0 changed 0 last -1
+devices dwSize 0 cb 152: 1784 error 4660 cb 152 count 77 size 0 changed 0 last -1
+devices bad buffer cb 3: 1784 error 4660 cb 3 count 77 size 0 changed 0 last -1
+RasValidateEntryName 'Home' 0 'a*b' 123
+validate tab 123, 'a' tab 123, bad pointer 123
+string bad buffer 1024023, of 9999 to NULL 610, 600 to a bad one of 0 bytes 87
+string of 0: 87, nothing
+string of 1: 87, nothing
+string of 5: 87, nothing
+string of 599: 87, nothing
+string of 751: 87, empty
+string of 1784: 87, nothing
+projection bad buffer: 6 error 4660 cb 40 count 77 size 28 changed 0 last -1
+projection bad cb: 6 error 4660 cb 40 count 77 size 28 changed 0 last -1
+get params bad: 610, bad flag 623
+set params bad: 610
+rename to 'a*b': 123, bad 123
+delete bad: 123
+dial, connection 1234, dwSize 0: 610 connection 0
+dial, connection 1234, NULL params: 610 connection 0
+RasDialW: 120 error 4660 cb 0 count 77 size 41c changed 0 last -1
+RasGetEntryDialParamsW: 120 error 4660 cb 0 count 77 size 41c changed 0 last -1
+RasSetEntryDialParamsW: 120 error 4660 cb 0 count 77 size 41c changed 0 last -1
+RasValidateEntryNameW isn't there
+RasEnumDevicesW isn't there
+RasRenameEntryW isn't there
+RasDeleteEntryW isn't there
+done

@@ -1,9 +1,10 @@
-//! Indeo Video Interactive 4 (IV41), the codec of Intel's that Windows
-//! 98 installs (IR41_32.AX and IR41_32.DLL): a picture in YVU9 (a luma
-//! plane, and two chroma planes of a quarter of its width and height),
-//! each plane cut into tiles of macroblocks, coded as transformed and
-//! quantized blocks with motion compensation from the frame before. The
-//! luma plane can be split into four Haar wavelet bands ("scalability").
+//! Indeo Video Interactive 4 (IV41), the codec of Intel's that games
+//! install as IR41_32.DLL, and that Windows 98 SE has as IR41_32.AX: a
+//! picture in YVU9 (a luma plane, and two chroma planes of a quarter of
+//! its width and height), each plane cut into tiles of macroblocks, coded
+//! as transformed and quantized blocks with motion compensation from the
+//! frame before. The luma plane can be split into four Haar wavelet bands
+//! ("scalability").
 //!
 //! The decoder follows FFmpeg's (libavcodec/indeo4.c and ivi.c, LGPL 2.1
 //! or later):

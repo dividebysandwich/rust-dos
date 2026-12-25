@@ -34,10 +34,12 @@ mod icm;
 mod mcidrv;
 mod message;
 mod misc;
+pub(crate) use misc::bitmap_freed;
 mod notify;
 pub(crate) mod module;
 mod ole2;
 mod ole2disp;
+mod olesvr;
 pub(crate) mod resource;
 mod setupx;
 mod storage;
@@ -113,8 +115,9 @@ pub struct State {
     pub atoms: Vec<(String, u16)>,
     /// The transfer buffer's segment, in conventional memory (dos.rs).
     pub tb: u16,
-    /// WinG's bitmaps (misc.rs): each one's handle and the 16:16 pointer
-    /// to its bits.
+    /// The DIB sections, WinG's bitmaps among them, whose bits 16-bit code
+    /// has a pointer to (misc.rs): each one's handle and that 16:16
+    /// pointer.
     pub wing_bitmaps: Vec<(u32, u32)>,
     /// MMSYSTEM's wave headers and callback calls (misc.rs).
     pub mmsystem: Mmsystem,
@@ -152,6 +155,15 @@ pub struct State {
     pub comm: Vec<comm::Port>,
     /// What the 16-bit OLE modules keep (ole2.rs).
     pub ole: crate::savestate::Since<{ ole2::OLE16 }, ole2::Ole16>,
+    /// The loaders of self-loading modules that run, and the imports
+    /// that wait for them (module.rs).
+    pub loaders: crate::savestate::Since<{ module::LOADERS_SAVED }, module::Loaders>,
+    /// The 16-bit OLESVR's servers and documents, whose objects are 16:16
+    /// pointers (olesvr.rs).
+    pub olesvr: crate::savestate::Since<
+        { olesvr::OLESVR16_SAVED },
+        crate::win32::olesvr32::Servers,
+    >,
     /// The Universal Thunks and their selectors (universal.rs).
     pub universal: crate::savestate::Since<{ universal::UT_SAVED }, universal::Universal>,
     /// SETUPX's open INF files, LDIDs and copy queue (setupx.rs).
@@ -175,6 +187,9 @@ pub struct State {
     /// The control word a program gave WIN87EM last, which the module has
     /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
     pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
+    /// Which command tables the MCI drivers have loaded, from number 1
+    /// (`misc::mci_load_command_resource`).
+    pub mci_tables: crate::savestate::Since<{ misc::MCI_TABLES_SAVED }, Vec<bool>>,
     /// The linear address of THHOOK's selector table, once KERNEL has
     /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
     /// again after a load.
@@ -216,9 +231,8 @@ pub struct Module16 {
     /// The resources LoadResource loaded: (resource handle, block), and
     /// (resource handle, 0) for a PRELOAD resource once it has been read.
     pub loaded: Vec<(u16, u16)>,
-    /// Whether it loads its own segments and its loader hasn't run yet
-    /// (module.rs): its database's segment table has the segments the
-    /// loader made.
+    /// Whether it loads its own segments and its loader hasn't started
+    /// yet (module.rs).
     pub unbooted: bool,
     /// For a system module whose code segment is from an older table, of
     /// a state that was loaded (`builtin::mend_order`): the offset of each
@@ -766,10 +780,19 @@ pub fn expects_win3(cpu: &Cpu, pid: u32, instance: u32) -> bool {
 /// no task has that thread. The system's modules don't count, as in
 /// `expects_win3`.
 pub fn task_expects_win3(cpu: &Cpu, tid: u32) -> Option<bool> {
+    let m = task_module(cpu, tid)?;
+    Some(m.builtin.is_none() && m.expected_version < 0x0400)
+}
+
+/// Whether that task's program expects a version of Windows before 3.10.
+pub fn task_expects_win30(cpu: &Cpu, tid: u32) -> bool {
+    task_module(cpu, tid).is_some_and(|m| m.builtin.is_none() && m.expected_version < 0x030A)
+}
+
+fn task_module(cpu: &Cpu, tid: u32) -> Option<&Module16> {
     let win16 = &cpu.bus.win32.win16;
     let task = win16.tasks.iter().find(|t| t.tid == tid)?;
-    let m = win16.modules.iter().find(|m| m.handle == task.module)?;
-    Some(m.builtin.is_none() && m.expected_version < 0x0400)
+    win16.modules.iter().find(|m| m.handle == task.module)
 }
 
 crate::state_fields!(State {
@@ -807,6 +830,8 @@ crate::state_fields!(State {
     exit_code,
     comm,
     ole,
+    loaders,
+    olesvr,
     universal,
     setupx,
     notifications,
@@ -815,7 +840,8 @@ crate::state_fields!(State {
     win31_vmm,
     last_task,
     icm,
-    em_control
+    em_control,
+    mci_tables
 } skip {
     thhook_table
 });

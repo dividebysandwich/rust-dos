@@ -16,7 +16,7 @@
 use super::marshal::{self, MARSHAL_SAVED};
 use super::{
     DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of,
-    current_tid, read_words, set_error, string_at, user, write_words,
+    current_tid, read_words, set_error, string_at, user, winhelp, write_words,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -322,6 +322,11 @@ pub struct Queue {
     /// GetMessagePos.
     pub last_time: u32,
     pub last_pos: (i32, i32),
+    /// Its GetMessageExtraInfo.
+    pub last_extra: Since<{ super::input::HARDWARE_INPUT_SAVED }, u32>,
+    /// What keybd_event and mouse_event were given for messages in
+    /// `input`, where it isn't 0 (`extra_key`), the newest last.
+    pub extras: Since<{ super::input::HARDWARE_INPUT_SAVED }, Vec<([u32; 4], u32)>>,
     /// What the thread is to do about the foreground when it next looks
     /// for messages (input::take_activation): what, the window, the
     /// thread on the other side and the input queue; zeros for nothing.
@@ -894,22 +899,10 @@ fn resume_wait(
 /// place in the process's list to a new thread, and the process's end
 /// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    // AttachThreadInput's joins end with either thread. A thread that
-    // shared this one's queue takes back its own windows' activation, as
-    // its last detach would.
-    let attached = &mut win32.user.input.attached;
-    let left: Vec<u32> = attached
-        .iter()
-        .filter(|&&(from, queue, _)| queue == tid && from != tid)
-        .map(|&(from, _, _)| from)
-        .collect();
-    attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    // Its joins with other threads' queues end, and those threads keep
+    // their own windows' activation.
+    win32.user.part_from_all(tid);
     win32.user.input.boxed.retain(|&(_, queue)| queue != tid);
-    for from in left {
-        let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
-        let own = win32.user.queue_key(pid, from);
-        win32.user.leave_queue(from, own, tid);
-    }
     let queues = &mut win32.user.queues;
     let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
@@ -1992,9 +1985,26 @@ fn take_message(
     if let Some((m, scanned)) = take_queued_input(state, tid, pid, f, remove, asked) {
         return Some((m, Taken::Input(scanned)));
     }
+    let due_timer = |state: &State, wanted: fn(&State, &Timer) -> bool| {
+        state.timers.iter().position(|t| {
+            t.tid == tid && t.due <= now && timer_wanted(state, t, &f) && wanted(state, t)
+        })
+    };
+    // On Windows the help viewer is a program of its own, with a message
+    // queue of its own. So its paints come first here, then its timers, and
+    // neither waits until the caller has nothing to paint: Hard Truck's
+    // menu always has.
+    let mut dirty = None;
+    if f.wants_message(WM_PAINT) {
+        dirty = paint_window(state, tid, f.hwnd);
+        if dirty.is_some() && f.hwnd == 0 {
+            dirty = winhelp::window_to_paint(state, tid).or(dirty);
+        }
+    }
+    let viewer_timer = due_timer(state, |state, t| winhelp::is_in_viewer(state, t.hwnd));
     // WM_PAINT.
-    if f.wants_message(WM_PAINT)
-        && let Some(hwnd) = paint_window(state, tid, f.hwnd)
+    if let Some(hwnd) = dirty
+        && (viewer_timer.is_none() || winhelp::is_in_viewer(state, hwnd))
     {
         // A WM_PAINT that only an internal paint asked for comes once:
         // taken from the queue, it takes the internal paint back, so a
@@ -2018,10 +2028,10 @@ fn take_message(
         return Some((m, Taken::Made));
     }
     // WM_TIMER.
-    let i = state
-        .timers
-        .iter()
-        .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
+    let i = match viewer_timer {
+        Some(i) => i,
+        None => due_timer(state, |_, _| true)?,
+    };
     let elapse = state.timers[i].elapse;
     let due = timer_due(cpu, tid, now, elapse);
     let state = user(cpu);
@@ -2102,6 +2112,13 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if t.var(GET_LOOKED) == 0 {
                     t.set(GET_LOOKED, 1);
                     look_starts(cpu, tid, f);
+                }
+                // A window that was active before its queue was joined with
+                // another hears so before what the other thread sends it.
+                if user(cpu).has_left(tid)
+                    && let Some(next) = super::input::take_activation(cpu, 4)
+                {
+                    return next;
                 }
                 // Messages other threads sent come first.
                 if let Some(next) = handle_sent(cpu, 1) {
@@ -2608,6 +2625,13 @@ fn mouse_message_for_delivery(state: &State, m: &Msg) -> Msg {
     visible
 }
 
+/// What tells the input message `m` from the others in `Queue::extras`,
+/// also after the read made another message of it: its class, time and
+/// place.
+pub fn extra_key(m: &Msg) -> [u32; 4] {
+    [qs_of(m.message), m.time, m.x as u32, m.y as u32]
+}
+
 /// Whether the queued message `queued` is the one `m` a look found:
 /// `m` has the window and the message a key got as it was read
 /// (`key_target`), and a client mouse message's buttons and keys as
@@ -2699,6 +2723,7 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     write_words(cpu, t.var(GET_MSG), &m.words());
     let flags = t.var(GET_FLAGS);
     let remove = t.var(GET_REMOVE) != 0;
+    let input = matches!(taken, Taken::Input(_));
     let state = user(cpu);
     let q = state.queue_mut(tid);
     // GetMessageTime and GetMessagePos keep the last message's time and
@@ -2709,6 +2734,11 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     if taken != Taken::Made {
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
+        let at = q.extras.iter().position(|e| input && e.0 == extra_key(m));
+        *q.last_extra = at.map_or(0, |i| q.extras[i].1);
+        if let Some(i) = at.filter(|_| remove) {
+            q.extras.drain(..=i);
+        }
     }
     // A mouse move the call returns, client or non-client, removed or
     // not, from an opaque window or through a transparent popup, by
@@ -2723,7 +2753,7 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     // click B, read move", "move over B, key, read move" and "move A,
     // key A, click B, peek B once"). GET_TESTED_AT is where the move was
     // in the queue.
-    if matches!(taken, Taken::Input(_)) && qs_of(m.message) == QS_MOUSEMOVE {
+    if input && qs_of(m.message) == QS_MOUSEMOVE {
         let after = t.var(GET_TESTED_AT) as usize + usize::from(!remove);
         let input = QS_KEY | QS_MOUSEMOVE | QS_MOUSEBUTTON;
         if !q.input.iter().skip(after).any(|x| qs_of(x.message) & input != 0) {
@@ -2783,7 +2813,8 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    if (m.message == WM_TIMER || m.message == WM_SYSTIMER) && m.lparam != 0 {
+    let caret = m.message == WM_SYSTIMER && m.lparam == super::input::CARET_PROC;
+    if (m.message == WM_TIMER || m.message == WM_SYSTIMER) && m.lparam != 0 && !caret {
         // A timer's callback, if the timer is there.
         let state = user(cpu);
         let found = state
@@ -2821,6 +2852,11 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if m.message == WM_SYSTIMER && m.wparam == super::track::ID_TRACK_MOUSE {
         super::track::hover_timer(cpu, m.hwnd);
         return Some(0);
+    }
+    // The caret's too, with 1 for the result (fixtures/probe-caret-blink).
+    if caret {
+        super::input::blink(cpu, m.hwnd);
+        return Some(1);
     }
     let proc = w.proc;
     if !callable(proc) {
@@ -2950,6 +2986,14 @@ fn broadcast(
 pub fn notify_all(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> Option<u32> {
     let windows = user(cpu).top_levels();
     broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM, windows)
+}
+
+/// WM_SYSCOLORCHANGE to every top-level window, at the end of
+/// SetSysColors, which returns TRUE: the calling thread's windows get it
+/// before the call returns (fixtures/probe-win16-sys-colors).
+pub fn sys_colors_changed(cpu: &mut Cpu) -> Option<u32> {
+    let windows = user(cpu).top_levels();
+    broadcast(cpu, WM_SYSCOLORCHANGE, 0, 0, BROADCAST_NOTIFY, windows)
 }
 
 /// The variables of a broadcast: the message, its parameters, how the
@@ -3101,6 +3145,13 @@ pub fn get_message_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
     let time = user(cpu).queue_mut(tid).last_time;
     Some(crate::win16::task_time(cpu, time))
+}
+
+/// GetMessageExtraInfo: what keybd_event or mouse_event was given for the
+/// thread's last message, 0 for one from the devices or a program.
+pub fn get_message_extra_info(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let tid = current_tid(cpu);
+    Some(*user(cpu).queue_mut(tid).last_extra)
 }
 
 /// InSendMessage: whether the thread handles a message another thread
@@ -3498,7 +3549,9 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         };
-        if w.pid != pid {
+        // The caret's timer starts again when any process sets the time.
+        let caret = system && proc == super::input::CARET_PROC;
+        if w.pid != pid && !caret {
             set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
             return Some(0);
         }
@@ -3705,7 +3758,9 @@ crate::state_fields!(Queue {
     changed,
     last_time,
     last_pos,
-    activation
+    activation,
+    last_extra,
+    extras
 });
 pub const TIMER_STATUS_SAVED: u16 = 189;
 
@@ -4942,6 +4997,60 @@ pub(crate) mod tests {
         let b = state.new_window(window()).expect("window B");
         state.window_mut(DESKTOP).unwrap().children = vec![a, b];
         (a, b)
+    }
+
+    /// The help viewer's WM_PAINTs and timers come before its caller's
+    /// WM_PAINT, though the caller's window is above the viewer's and
+    /// always has something to paint, as Hard Truck's menu has. On
+    /// Windows the viewer is a program of its own, with a queue of its own.
+    /// No `Viewer` goes with the windows, as after a state is loaded.
+    #[test]
+    fn the_help_viewers_messages_come_before_its_callers_paints() {
+        use super::super::class;
+        use super::super::paint::PAINT_INTERNAL;
+        use super::super::window::{WS_CHILD, WS_VISIBLE, Window};
+        // The next message, with the caller's window to paint again.
+        fn next(cpu: &mut Cpu, caller: u32) -> Option<(u32, u32)> {
+            user(cpu).window_mut(caller).unwrap().paint = PAINT_INTERNAL;
+            let taken = take_message(cpu, 1, Filter::default(), true, None);
+            taken.map(|(m, _)| (m.hwnd, m.message))
+        }
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        assert!(state.help.viewer.is_none());
+        state.queue_mut(1);
+        let frame_class = class::find_system(state, winhelp::FRAME_CLASS).unwrap();
+        let topic_class = class::find_system(state, winhelp::TOPIC_CLASS).unwrap();
+        let window = |class, style, parent| Window {
+            tid: 1,
+            class,
+            style: style | WS_VISIBLE,
+            parent,
+            paint: PAINT_INTERNAL,
+            ..Window::default()
+        };
+        let caller = state.new_window(window(0, 0, DESKTOP)).unwrap();
+        let frame = state.new_window(window(frame_class, 0, DESKTOP)).unwrap();
+        let topic = window(topic_class, WS_CHILD, frame);
+        let topic = state.new_window(topic).unwrap();
+        state.window_mut(DESKTOP).unwrap().children = vec![caller, frame];
+        state.window_mut(frame).unwrap().children = vec![topic];
+        assert_eq!(next(&mut cpu, caller), Some((frame, WM_PAINT)));
+        assert_eq!(next(&mut cpu, caller), Some((topic, WM_PAINT)));
+        assert_eq!(next(&mut cpu, caller), Some((caller, WM_PAINT)));
+        // A timer of the caller's waits for its paints, as on Windows.
+        for (hwnd, system) in [(caller, false), (topic, true)] {
+            user(&mut cpu).timers.push(Timer {
+                hwnd,
+                tid: 1,
+                elapse: 50,
+                system,
+                ..Timer::default()
+            });
+        }
+        assert_eq!(next(&mut cpu, caller), Some((topic, WM_SYSTIMER)));
+        assert_eq!(next(&mut cpu, caller), Some((caller, WM_PAINT)));
     }
 
     /// A look for window B that finds nothing makes A's posted message

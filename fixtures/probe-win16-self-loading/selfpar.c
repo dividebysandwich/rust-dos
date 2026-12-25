@@ -15,7 +15,13 @@
  * starts SELFP16 twice, with WinExec and then LoadModule, and logs the
  * segments once the first task has ended. Run as SELFSML.EXE, a copy,
  * it starts only SELFP12, whose loader gives the automatic data segment
- * no room for the stack. (WIN.INI's run= line takes no arguments.)
+ * no room for the stack. As SELFLIB.EXE it starts SELFI and SELFN, which
+ * import from DUNZIP.DLL, a library that loads its own segments, and
+ * SELFM, which imports from SELFD.DLL, one whose loader leaves its
+ * blocks' owner as MyAlloc made it. It logs those libraries' segments
+ * too. Last, it loads SELFD.DLL itself. As SELFRES.EXE and SELFREI.EXE
+ * it starts and loads modules that import from libraries whose BootApp
+ * gives 0 or 1 (README.md). (WIN.INI's run= line takes no arguments.)
  */
 #include <windows.h>
 #include <toolhelp.h>
@@ -129,6 +135,16 @@ static void run(const char *name, int how, int wait)
         }
         segments(module);
     }
+    for (i = 0; i < 4; i++) {
+        static const char *libraries[] = {"DUNZIP", "SELFD", "SELFL2",
+                                          "SELFLE"};
+        module = GetModuleHandle(libraries[i]);
+        if (module) {
+            sprintf(line, "%s.DLL:", libraries[i]);
+            log_line(line);
+            segments(module);
+        }
+    }
 
     if (!wait)
         return;
@@ -140,6 +156,21 @@ static void run(const char *name, int how, int wait)
     log_line(line);
     if (module)
         segments(module);
+}
+
+/* Load the library `name` and log its segments. */
+static void library(const char *name)
+{
+    char path[40];
+    HINSTANCE h;
+
+    sprintf(path, "C:\\PRB\\%s.DLL", name);
+    h = LoadLibrary(path);
+    sprintf(line, "Parent LoadLibrary %s = %04X, module=%04X", name, (WORD)h,
+            (WORD)GetModuleHandle(name));
+    log_line(line);
+    if (h > HINSTANCE_ERROR)
+        segments(GetModuleHandle(name));
 }
 
 /* The tasks of the module `module`. */
@@ -196,6 +227,23 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     GetModuleFileName(inst, path, sizeof path);
     if (strstr(path, "SELFSML") != NULL) {
         run("SELFP12", 0, 1);
+    } else if (strstr(path, "SELFLIB") != NULL) {
+        run("SELFI", 0, 1);
+        run("SELFN", 0, 1);
+        run("SELFM", 0, 1);
+        library("SELFD");
+    } else if (strstr(path, "SELFRES") != NULL) {
+        run("SELFO", 0, 1);
+        library("SELFL2");
+        library("SELFLE");
+        library("SELFLF");
+        run("SELFM2", 0, 1);
+        run("SELFME", 0, 1);
+    } else if (strstr(path, "SELFREI") != NULL) {
+        run("SELFM2", 0, 1);
+        library("SELFDE");
+        run("SELFOE", 0, 1);
+        library("SELFD2");
     } else {
         run("SELFP2", 0, 1);
         run("SELFPE", 0, 1);

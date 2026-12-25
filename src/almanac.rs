@@ -4,7 +4,7 @@
 //!
 //! The settings window asks it for a program's settings and reports the
 //! ones a game played well with (config_ui/almanac.rs). With
-//! `almanac_auto`, a program started from the prompt waits while the
+//! `almanac`, a program started from the prompt waits while the
 //! frontend asks it by the program file's name and checksums, and starts
 //! with what it answers (`ask_first`, `ShellWait::Almanac`); the frontend
 //! puts the user's settings back once it has ended.
@@ -22,7 +22,7 @@
 //! `rust-dos report` (main_report.rs) sends a report from the command
 //! line: the settings rust-dos would start with, for a program's file.
 
-use crate::config::{self, Settings};
+use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
 use crate::launch::Launch;
 use serde::{Deserialize, Serialize};
@@ -104,7 +104,7 @@ pub const KEYS: [(&str, &str); 46] = [
 /// Whether the almanac's setting `key` of `section` is one of `KEYS`,
 /// under its current name or an old one (`config::OLD_NAMES`), which a
 /// recommendation may still carry and the configuration still reads.
-fn known(section: &str, key: &str) -> bool {
+pub fn known(section: &str, key: &str) -> bool {
     let key = config::renamed(section, key);
     KEYS.iter()
         .any(|&(s, k)| s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key))
@@ -252,6 +252,19 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
     })
 }
 
+/// `read_from_drives` for a game that is about to start from its profile:
+/// its images lead to no other computer than as they are mounted
+/// (`games::mount_profile_drives`, which has `near` too).
+pub fn read_from_game(
+    drives: &[crate::mount::MountSpec],
+    near: Option<&[std::path::PathBuf]>,
+    path: &str,
+) -> Result<Vec<u8>, String> {
+    // It holds for this thread alone, so not where the caller starts one.
+    let _off = near.map(|near| crate::games::off_other_shares(drives, near));
+    read_from_drives(drives, path)
+}
+
 /// The contents of the file at the full DOS path `path` (`D:\GAME.EXE`)
 /// on the drive that `drives` mounts there, without starting a machine:
 /// a host folder, or a CD or disk image read through the emulator's own
@@ -279,6 +292,8 @@ pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Resul
     opts.in_place = false;
     opts.boot = false;
     let mut disk = crate::disk::DiskController::new(std::path::PathBuf::new());
+    // Its links are followed as the machine does.
+    disk.guard = crate::host_guard::HostGuard::of(drives);
     let mounted = disk.mount(drive, &spec.path, opts, true);
     // What mounting had to tell is for a machine's log, which there isn't.
     let _ = crate::diskdelta::take_notes();
@@ -548,7 +563,7 @@ impl Candidate {
     }
 }
 
-/// The candidate whose settings a program starts with (`almanac_auto`):
+/// The candidate whose settings a program starts with (`almanac`):
 /// one its file matched by checksum, blessed settings before a consensus.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
@@ -648,6 +663,78 @@ pub fn with_drives_pregap<'a>(
     settings
 }
 
+/// The settings of `KEYS` that `settings`, a recommendation's, name.
+pub fn keys_of(settings: &[&Setting]) -> Vec<SettingKey> {
+    let names = |s: &Setting, section: &str, key: &str| {
+        s.section.eq_ignore_ascii_case(section)
+            && config::renamed(&s.section, &s.key).eq_ignore_ascii_case(key)
+    };
+    KEYS.into_iter()
+        .filter(|&(section, key)| settings.iter().any(|&s| names(s, section, key)))
+        .collect()
+}
+
+/// A program playing with the almanac's settings: what the user's own are,
+/// which come back once it has ended, and what it started with.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub own: Settings,
+    with: Settings,
+    /// The settings the user set since then. Comparing with `with` misses
+    /// one set to the almanac's value, and the half of a row that has it
+    /// already: a Voodoo Graphics' 12 MB, picked over the almanac's 4 MB,
+    /// would go to the user's own Voodoo2.
+    chosen: Vec<SettingKey>,
+}
+
+impl Run {
+    pub fn new(own: Settings, with: Settings) -> Self {
+        Self {
+            own,
+            with,
+            chosen: Vec::new(),
+        }
+    }
+
+    /// The user set the settings `keys`, which saving writes whatever
+    /// their value.
+    pub fn choose(&mut self, keys: &[SettingKey]) {
+        self.chosen.extend_from_slice(keys);
+    }
+
+    /// What saving the settings `now` writes: the user's own, with what the
+    /// user has changed since the program started. The almanac's stay out
+    /// of the configuration file (#5226).
+    pub fn to_save(&self, now: &Settings, home: Option<&Path>) -> Settings {
+        let mut keys = config::changed_keys(&self.with, now, home);
+        keys.extend_from_slice(&self.chosen);
+        if keys.is_empty() {
+            return self.own.clone();
+        }
+        let saved = |own: &Settings| config::with_keys_of(own, now, &keys, home);
+        let new = saved(&self.own);
+        // A ToadForce picked beside the almanac's Pentium III would get the
+        // user's own 486, which its games don't run on. That makes way for
+        // the card's default, as when the window changes the card.
+        let picked = keys.contains(&("emulator", "cpu"));
+        if new.cpu_below_card() && !picked && !self.own.cpu_below_card() {
+            return saved(&Settings {
+                cpu: None,
+                ..self.own.clone()
+            });
+        }
+        new
+    }
+
+    /// The settings `now` were saved: the user has them after the program
+    /// too.
+    pub fn saved(&mut self, now: &Settings, home: Option<&Path>) {
+        self.own = self.to_save(now, home);
+        self.with = now.clone();
+        self.chosen.clear();
+    }
+}
+
 /// `base` with `settings` over it, those of `KEYS` only, as a profile's
 /// are layered over the configuration's (games.rs's `prepare`). Each
 /// value goes through the configuration's parser, which ignores one it
@@ -655,12 +742,13 @@ pub fn with_drives_pregap<'a>(
 ///
 /// Reports send the memory the game ran with, set or not, so a
 /// recommendation always has a `memsize`. Where `base` doesn't set it and
-/// the recommended size is the default for the recommended CPU and display
-/// adapter, it stays unset: the machine gets the same size, and saving
-/// the settings writes no `memsize` line that would stop it following a
-/// later change of the CPU or the adapter. Any other recommended size is
-/// set, below the default too, as the game is known to run with it. The
-/// CPU, which reports always send too, stays unset the same way where
+/// the recommended size is the default for the recommended CPU, display
+/// adapter and `builtin_windows`, it stays unset: the machine gets the
+/// same size, and saving the settings writes no `memsize` line that would
+/// stop it following a later change of any of them. Any other recommended
+/// size is set, below the default too, as the game is known to run with
+/// it: a report from before the built-in Windows had 64 MB keeps its 16.
+/// The CPU, which reports always send too, stays unset the same way where
 /// `base` doesn't set it and the recommended model is the default for the
 /// recommended display adapter (`default_cpu`), and so does the desktop's
 /// size where it is the recommended version's (`DesktopSize::for_version`).
@@ -691,7 +779,8 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
         layered.cpu = None;
     }
     if base.memsize.is_none()
-        && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
+        && layered.memsize
+            == Some(config::default_memsize(layered.cpu_model(), layered.machine, layered.win32))
     {
         layered.memsize = None;
     }
@@ -746,20 +835,25 @@ pub fn without_old_desktop(
     }
 }
 
-/// How long a program waits for the almanac at most, in the host's time:
-/// the frontend gives up then (`WAIT_TICKS` is only for a frontend that
-/// doesn't answer at all).
-pub const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long it waits in emulated time, in PIT ticks: longer, as the
-/// machine can run ahead of the host's clock while it waits.
+/// How long a program waits for the almanac at most, in PIT ticks. The
+/// frontend gives up sooner, by the host's clock (main_almanac.rs), which
+/// the machine can run ahead of while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
-/// The prompt's side of `almanac_auto`.
+/// The prompt's side of `almanac`.
 #[derive(Clone, Debug, Default)]
 pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
-    /// sets it, with `almanac_auto` on and no game profile playing.
+    /// sets it, with `almanac` on and no game profile playing.
     pub auto: bool,
+    /// The game that starts from its profile is being looked up: Esc skips
+    /// it, as it does for a program that the prompt waits with.
+    pub looking_up: bool,
+    /// Esc or a click ended the wait.
+    pub skipped: bool,
+    /// The game that plays was started in another way than its profile's
+    /// (a launch configuration): its program isn't the profile's.
+    pub variant: bool,
     /// The program that waited, which runs without asking again.
     pub cleared: Option<String>,
     /// What the frontend made of the answer, which ends the wait.
@@ -770,30 +864,22 @@ pub struct Shell {
 }
 
 /// Before the command line `line` starts the program `command` from the
-/// top-level prompt: with `almanac_auto`, the prompt waits while the
+/// top-level prompt: with `almanac`, the prompt waits while the
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {
+    // Only for the line that waited: a program that has the almanac's
+    // settings now runs with `auto` off, and its next start asks again.
+    let cleared = cpu.almanac.cleared.take();
     if !cpu.almanac.auto || cpu.secondary.is_some() || !cpu.process_stack.is_empty() {
         return false;
     }
     let Some(path) = crate::exec::find_program(cpu, command) else {
         return false;
     };
-    if path.to_ascii_uppercase().ends_with(".BAT")
-        || cpu.almanac.cleared.take().is_some_and(|p| p == path)
-    {
+    if path.to_ascii_uppercase().ends_with(".BAT") || cleared.is_some_and(|p| p == path) {
         return false;
     }
-    let name = path
-        .rsplit(['\\', ':'])
-        .next()
-        .unwrap_or(&path)
-        .to_ascii_uppercase();
-    crate::video::print_string(
-        cpu,
-        &format!("Asking {} about {} (Esc skips)...\r\n", SITE, name),
-    );
     let until = cpu.bus.clock.now_ticks() + WAIT_TICKS;
     cpu.almanac.answer = None;
     let wait = crate::shell::ShellWait::Almanac {
@@ -822,7 +908,7 @@ pub fn tick(cpu: &mut Cpu) -> bool {
     let text = match cpu.almanac.answer.take() {
         Some(text) => text,
         None if cpu.bus.clock.now_ticks() >= *until => {
-            format!("No answer from {}: your own settings", SITE)
+            "no answer".to_string()
         }
         None => return true,
     };
@@ -834,18 +920,30 @@ pub fn tick(cpu: &mut Cpu) -> bool {
 /// with the settings as they are. Whether the wait is over.
 pub fn key(cpu: &mut Cpu, key: u8) -> bool {
     if key == 0x1B {
-        finish(cpu, "Skipped: your own settings");
+        finish(cpu, "skipped");
         return true;
     }
     false
 }
 
-/// The wait is over: say how, and run the command line.
+/// Start what waits for the almanac without its answer, whether the prompt
+/// waits with a program or a game waits to be launched. Whether one did.
+pub fn skip(cpu: &mut Cpu) -> bool {
+    let program = waiting(cpu).is_some();
+    if program {
+        cpu.almanac.answer = Some("skipped".to_string());
+    }
+    cpu.almanac.skipped |= cpu.almanac.looking_up;
+    program || cpu.almanac.looking_up
+}
+
+/// The wait is over: run the command line. The log alone says how, as a
+/// player whose computer is offline has nothing to do about it.
 fn finish(cpu: &mut Cpu, text: &str) {
     let Some(crate::shell::ShellWait::Almanac { line, program, .. }) = cpu.shell_wait.take() else {
         return;
     };
-    crate::video::print_string(cpu, &format!("{}\r\n", text));
+    cpu.bus.log_string(&format!("[ALMANAC] {}: {}", program, text));
     cpu.almanac.cleared = Some(program);
     cpu.pending_command = Some(line);
 }
@@ -1788,6 +1886,13 @@ mod tests {
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
         let layered = layer(&unset, &[&cpu, &setting("memsize", "128")], None);
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(128), 128));
+        // With the built-in Windows on, 64 MB is a Pentium's default too,
+        // and the 16 MB of a report from before that is set.
+        let (pentium, windows) = (setting("cpu", "pentium"), setting("builtin_windows", "true"));
+        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "64")], None);
+        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
+        let layered = layer(&unset, &[&pentium, &windows, &setting("memsize", "16")], None);
+        assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
 
         // The user's own memsize is replaced by the recommendation's, which
         // is then set even where it is the default.
@@ -1796,6 +1901,65 @@ mod tests {
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(64), 64));
         let layered = layer(&own, &[&cpu], None);
         assert_eq!((layered.memsize, layered.memory_mb()), (Some(32), 32));
+    }
+
+    /// F2 while a program plays with the almanac's settings writes what the
+    /// user changed over their own, and none of the almanac's (#5226).
+    #[test]
+    fn saving_leaves_the_almanacs_settings_out() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\ncpu=486\ncycles=8000\n[sound]\nsbtype=sb16\n");
+        let with = of("[emulator]\ncpu=386\ncycles=12345\n[sound]\nsbtype=sbpro2\n");
+        let mut run = Run::new(own.clone(), with.clone());
+        assert!(run.to_save(&with, None) == own, "nothing changed");
+
+        // The user picks another speed in the window: that alone is saved.
+        let now = of("[emulator]\ncpu=386\ncycles=20000\n[sound]\nsbtype=sbpro2\n");
+        let expected = of("[emulator]\ncpu=486\ncycles=20000\n[sound]\nsbtype=sb16\n");
+        assert!(run.to_save(&now, None) == expected, "the change alone");
+        run.saved(&now, None);
+        assert!(run.own == expected, "it stays after the program");
+        assert!(run.to_save(&now, None) == expected, "saved again");
+    }
+
+    /// What the user set is saved where it is the almanac's value too: a
+    /// speed set back to it, or its settings fetched in the window to keep
+    /// them. A row of two settings is saved whole.
+    #[test]
+    fn saving_keeps_what_the_user_chose_of_the_almanacs() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\ncycles=8000\nvoodoo_model=voodoo2\nvoodoo_memory=8\n");
+        let with = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo1\nvoodoo_memory=4\n");
+        let mut run = Run::new(own.clone(), with.clone());
+        run.choose(&[("emulator", "cycles")]);
+        let expected = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo2\nvoodoo_memory=8\n");
+        assert!(run.to_save(&with, None) == expected, "the speed alone");
+        run.saved(&with, None);
+        assert!(run.to_save(&with, None) == expected, "saved again");
+
+        let now = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo1\nvoodoo_memory=12\n");
+        let mut run = Run::new(own, with);
+        run.choose(&[("emulator", "voodoo_model"), ("emulator", "voodoo_memory")]);
+        let expected = of("[emulator]\ncycles=8000\nvoodoo_model=voodoo1\nvoodoo_memory=12\n");
+        assert!(run.to_save(&now, None) == expected, "the card picked");
+    }
+
+    /// A ToadForce picked while the almanac's processor suits it isn't
+    /// saved beside the user's own that its games don't run on. A processor
+    /// the user picks stays.
+    #[test]
+    fn saving_a_card_drops_a_processor_it_doesnt_suit() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\nmachine=svga_s3\ncpu=486\n");
+        let with = of("[emulator]\nmachine=svga_s3\ncpu=pentium_iii\n");
+        let now = of("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\n");
+        let run = Run::new(own.clone(), with.clone());
+        let expected = of("[emulator]\nmachine=svga_toadforce\n");
+        assert!(run.to_save(&now, None) == expected, "the card's processor");
+
+        let now = of("[emulator]\nmachine=svga_toadforce\ncpu=pentium\n");
+        let run = Run::new(own, with);
+        assert!(run.to_save(&now, None) == now, "the processor picked");
     }
 
     #[test]

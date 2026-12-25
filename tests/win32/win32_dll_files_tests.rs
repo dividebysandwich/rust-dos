@@ -1999,7 +1999,7 @@ fn reg_install_installs_a_modules_reginst() {
     let (code, lines) = run_logged(test, None, files, calls_reg_install());
     assert_eq!(code, 7, "the calls that failed: {:03b}: {lines:#?}", !code & 7);
     let base = PathBuf::from("target/test_win32_dll_files").join(test);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     // HKCU is .Default's key, as on Windows 98 without user profiles.
     let key = "[HKEY_USERS\\.Default\\Software\\RegInstTest]";
     let values = registry
@@ -4086,6 +4086,120 @@ fn mfc42_creation_attaches_the_window_and_replaces_the_former_procedure() {
         },
     );
     assert_eq!(run("mfc42_creation", None, &[], exe), 41);
+}
+
+/// ExitInstance returns the wParam of the application's m_msgCur, which the
+/// program's own loop may have put there (fixtures/probe-mfc42-application).
+/// Combat Flight Simulator does so, and ended with 1 after a mission.
+#[test]
+fn mfc42_exit_instance_returns_the_last_messages_wparam() {
+    let kernel32: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
+    let imports = [("KERNEL32.DLL", kernel32)];
+    let exe = program(&imports, b"MFC42.DLL\0", |a, l| {
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        // The application object, with a wParam in m_msgCur.
+        for _ in 0..64 {
+            a.push(0)?;
+        }
+        a.mov(esi, esp)?;
+        a.push(561)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.push(0)?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.mov(dword_ptr(esi + 60), 42)?;
+        a.push(2725)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import("ExitProcess"))
+    });
+    assert_eq!(run("mfc42_exit_instance", None, &[], exe), 42);
+}
+
+/// After a modal dialog that a posted Cancel ended, ExitInstance returns
+/// that message's wParam. A sent Cancel leaves the old one
+/// (fixtures/probe-mfc42-dialog).
+#[test]
+fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
+    assert_eq!(exit_code_after_a_cancelled_dialog("PostMessageA"), 2);
+    assert_eq!(exit_code_after_a_cancelled_dialog("SendMessageA"), 42);
+}
+
+/// What ExitInstance returns after a dialog whose OnInitDialog posts or sends
+/// Cancel. m_msgCur.wParam was 42 before.
+fn exit_code_after_a_cancelled_dialog(give: &'static str) -> u8 {
+    const TABLE: i32 = 96;
+    const BASE_INIT: i32 = TABLE + 54 * 4;
+    const WM_COMMAND: i32 = 0x111;
+    // An empty popup.
+    let dialog: [u16; 12] = [0, 0x8000, 0, 0, 0, 0, 0, 80, 60, 0, 0, 0];
+    let mut b = Builder::exe(BASE);
+    b.resource(5, 101, 0x409, &dialog.map(u16::to_le_bytes).concat());
+    let kernel32: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
+    let user32: &[&str] = &[give];
+    let imports = [("KERNEL32.DLL", kernel32), ("USER32.DLL", user32)];
+    let exe = program_on(b, &imports, b"MFC42.DLL\0", |a, l| {
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+            a.push(ordinal)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))
+        };
+        // The application, and below it the dialog with its own table.
+        for _ in 0..64 {
+            a.push(0)?;
+        }
+        a.mov(ebx, esp)?;
+        resolve(a, 561)?;
+        a.push(0)?;
+        a.mov(ecx, ebx)?;
+        a.call(eax)?;
+        a.sub(esp, 400)?;
+        a.mov(esi, esp)?;
+        resolve(a, 324)?;
+        a.mov(ecx, esi)?;
+        a.push(0)?;
+        a.push(101)?;
+        a.call(eax)?;
+        a.mov(edx, dword_ptr(esi))?;
+        for offset in (0..54 * 4).step_by(4) {
+            a.mov(eax, dword_ptr(edx + offset))?;
+            a.mov(dword_ptr(esi + TABLE + offset), eax)?;
+        }
+        a.lea(eax, ptr(esi + TABLE))?;
+        a.mov(dword_ptr(esi), eax)?;
+        resolve(a, 4710)?;
+        a.mov(dword_ptr(esi + BASE_INIT), eax)?;
+        // OnInitDialog: gives Cancel, then goes on with the base's.
+        let mut ready = a.create_label();
+        a.call(ready)?;
+        a.push(ecx)?;
+        a.push(0)?;
+        a.push(2)?;
+        a.push(WM_COMMAND)?;
+        a.push(dword_ptr(ecx + 32))?;
+        a.call(l.import(give))?;
+        a.pop(ecx)?;
+        a.jmp(dword_ptr(ecx + BASE_INIT))?;
+        a.set_label(&mut ready)?;
+        a.pop(dword_ptr(esi + TABLE + 49 * 4))?;
+        a.mov(dword_ptr(ebx + 60), 42)?;
+        resolve(a, 2514)?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        resolve(a, 2725)?;
+        a.mov(ecx, ebx)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import("ExitProcess"))
+    });
+    run(&format!("mfc42_dialog_exit_{give}"), None, &[], exe)
 }
 
 /// Run gives IsIdleMessage each message that it pumped, and calls OnIdle

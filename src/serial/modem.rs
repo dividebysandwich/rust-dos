@@ -509,7 +509,8 @@ impl Modem {
             Some(DialTarget::to(&address))
         } else if let Some(entry) = super::phonebook::lookup(number) {
             // A number in the phonebook: its board.
-            Some(DialTarget { address: entry.address, telnet: Some(entry.telnet) })
+            let own = crate::config::host_code().phonebook.contains(&entry);
+            Some(DialTarget { address: entry.address, telnet: Some(entry.telnet), own })
         } else if self.peer {
             None
         } else {
@@ -741,7 +742,7 @@ mod tests {
         rig.link.clear();
         // A built-in board, by telnet.
         rig.send("ATDT 555-0101\r");
-        let telnet = DialTarget { address: "bbs.fozztexx.com:23".into(), telnet: Some(true) };
+        let telnet = DialTarget { address: "bbs.fozztexx.com:23".into(), telnet: Some(true), own: false };
         assert_eq!(rig.link, [LinkCmd::Dial(Some(telnet))]);
         rig.event(LinkEvent::NoCarrier);
         rig.output();
@@ -750,7 +751,7 @@ mod tests {
         crate::serial::phonebook::set_yours(&[crate::serial::phonebook::parse_line("555-0777", "127.0.0.1:2323 raw").unwrap()]);
         rig.send("ATDT5550777\r");
         crate::serial::phonebook::set_yours(&[]);
-        let raw = DialTarget { address: "127.0.0.1:2323".into(), telnet: Some(false) };
+        let raw = DialTarget { address: "127.0.0.1:2323".into(), telnet: Some(false), own: false };
         assert_eq!(rig.link, [LinkCmd::Dial(Some(raw))]);
     }
 

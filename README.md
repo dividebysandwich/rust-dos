@@ -44,6 +44,7 @@ do:
 | Play a DOS game from its CD or floppy images | [Tutorial: CD image](TUTORIALS.md#a-dos-game-on-a-cd-image), [floppy images](TUTORIALS.md#a-dos-game-on-floppy-images) |
 | Play a DOS game's 3dfx version | [Tutorial: a 3dfx card](TUTORIALS.md#a-dos-game-with-a-3dfx-card) |
 | Install and play a Windows 95 or 98 game from its CD | [Tutorial: installed from a CD image](TUTORIALS.md#a-windows-95-or-98-game-installed-from-its-cd-image) |
+| Install a game from an installer file I downloaded, with no CD | [Tutorial: a game whose installer is a file](TUTORIALS.md#a-game-whose-installer-is-a-file) |
 | Play a Windows game I already have installed (GOG, or copied from a PC) | [Tutorial: a Windows game installed on your PC](TUTORIALS.md#a-windows-game-installed-on-your-pc) |
 | Play a demanding Windows 3D game made for a GeForce-class card | [Tutorial: the ToadForce](TUTORIALS.md#a-demanding-windows-3d-game-toadforce) |
 | Run a game in a real Windows 98 | [Tutorial: a Windows 98 image](TUTORIALS.md#a-windows-game-on-a-windows-98-image-with-its-cd-image), then [docs/win9x-howto.md](docs/win9x-howto.md) |
@@ -182,7 +183,7 @@ installer archives.
 | Alt+Enter | Fullscreen, and back |
 | Ctrl+F10 | Capture the mouse for the game, and let it go |
 | Ctrl+F1, Ctrl+F2 | Save the machine to a save state, and load it |
-| Ctrl+F4 | The next disc or floppy, in a drive mounted from a list of images |
+| Ctrl+F4 | The next disc or floppy: of a list or a set of images, or one you pick |
 | Ctrl+F11, Ctrl+Shift+F11 | Slow the machine down, and speed it up |
 | Ctrl+F5 | A screenshot |
 
@@ -410,3 +411,5 @@ Rust-DOS is licensed under the GNU General Public License, version 2 or later
 (see [LICENSE](LICENSE)). Code it takes from other projects and the crates it
 is built with keep their own licences, whose notices are in
 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES); every release package carries it.
+The programs we build include Apache-2.0 libraries, so as a whole they are
+distributed under GPL version 3 or later.

@@ -6,6 +6,10 @@
 //! the vertices of that array; the others set states and matrices, load
 //! textures and branch on the buffer's status. The instructions are as
 //! Wine's executebuffer.c runs them, which this is ported from.
+//!
+//! Wine's executebuffer.c is under the LGPL 2.1 or later: Copyright (c)
+//! 1998-2004 Lionel Ulmer, Copyright (c) 2002-2004 Christian Costa,
+//! Copyright (c) 2006 Stefan Dösinger.
 
 use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
@@ -467,6 +471,9 @@ impl Run {
                 if let Some(m) = d.handle(v, HANDLE_MATRIX).map(|h| h.matrix) {
                     d.transforms[s as usize] = m;
                     d.bound[s as usize - 1] = v;
+                    if s != 3 {
+                        *d.view_set = true;
+                    }
                 }
             }
             D3DOP_STATELIGHT => {

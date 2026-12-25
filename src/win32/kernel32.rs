@@ -1073,6 +1073,9 @@ static APIS: &[Api] = &[
         conv: Conv::Cdecl,
         handler: |_, _| Some(1), // ExceptionContinueSearch
     },
+    stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
+    stdcall("GetPrivateProfileStructA", 417, 5, profile::get_private_profile_struct_a),
+    stdcall("WritePrivateProfileStructA", 829, 5, profile::write_private_profile_struct_a),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1104,6 +1107,11 @@ pub fn call_return_address() -> u32 {
 /// Whether the running process's environment has the variable `name`.
 pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
+}
+
+/// The process `pid` ends, and its views of files with it.
+pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
+    mapping::process_ending(cpu, pid);
 }
 
 /// Whether a program has a file mapping, apart from the system's own page.
@@ -1347,7 +1355,9 @@ pub fn win16_thunk_id() -> u32 {
 /// function's error.
 pub mod files {
     use super::path;
+    pub(crate) use super::path::note_move;
     use crate::cpu::Cpu;
+    use crate::file_trouble::{self, Asked};
     pub use crate::win32::object::FindEntry;
 
     /// OpenFile(name, ofstruct, style), for tests elsewhere.
@@ -1363,32 +1373,45 @@ pub mod files {
 
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::make_directory(cpu, &full)
+        let path = path::dos_path(name);
+        let done = path::make_directory(cpu, &path);
+        file_trouble::note(cpu, Asked::MakeFolder, &path, done)
+    }
+
+    /// CreateDirectoryA of the name at `name` in the program's memory,
+    /// with the last error set if it fails: None if a page isn't there.
+    pub fn create_directory_at(cpu: &mut Cpu, name: u32) -> Option<bool> {
+        path::create_directory(cpu, &[name, 0]).map(|done| done != 0)
     }
 
     /// RemoveDirectoryA.
     pub fn remove_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         let path = path::dos_path(name);
-        path::unmake_directory(cpu, &path)
+        let done = path::unmake_directory(cpu, &path);
+        file_trouble::note(cpu, Asked::RemoveFolder, &path, done)
     }
 
     /// DeleteFileA.
     pub fn delete_file(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         let full = full_path(cpu, name);
-        path::delete(cpu, &full)
+        let done = path::delete(cpu, &full);
+        file_trouble::note(cpu, Asked::Delete, &full, done)
     }
 
     /// CopyFileA.
     pub fn copy_file(cpu: &mut Cpu, from: &str, to: &str, fail: bool) -> Result<(), u32> {
         let (from, to) = (full_path(cpu, from), full_path(cpu, to));
-        path::copy_path(cpu, &from, &to, fail)
+        let done = path::copy_path(cpu, &from, &to, fail);
+        path::note_copy(cpu, &from, &to, done);
+        done
     }
 
     /// MoveFileA.
     pub fn move_file(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
         let (from, to) = (full_path(cpu, from), full_path(cpu, to));
-        path::move_path(cpu, &from, &to)
+        let done = path::move_path(cpu, &from, &to);
+        path::note_move(cpu, &from, &to, done);
+        done
     }
 
     /// GetFileAttributesA.
@@ -1498,6 +1521,17 @@ pub mod files {
         path::search(cpu, dirs, name)
     }
 
+    /// `search` in the directories `dirs`, whose names can have a
+    /// semicolon.
+    pub fn search_in(cpu: &Cpu, dirs: &[String], name: &str) -> Option<String> {
+        path::search_in(cpu, dirs, name)
+    }
+
+    /// Where ShellExecuteExA looks for `name`, from `directory`.
+    pub fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+        path::search_from(cpu, directory, name)
+    }
+
     /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
     /// it writes there, and the size the whole expansion needs.
     pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {
@@ -1580,6 +1614,17 @@ pub fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32>
 /// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
 pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     module::find_resource_w(cpu, args)
+}
+
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in `module` (`module::resource_of_type`).
+pub fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_of_type(cpu, module, kind, name)
 }
 
 /// The data of the resource whose type and name are the names `kind`

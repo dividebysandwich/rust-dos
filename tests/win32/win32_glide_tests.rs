@@ -39,6 +39,14 @@ impl Layout {
     }
 }
 
+/// The functions of USER32.DLL a program imports, after CreateThread.
+const USER: [&str; 4] = [
+    "CreateWindowExA",
+    "GetWindowRect",
+    "GetSystemMetrics",
+    "GetWindowLongA",
+];
+
 /// A program importing GLIDE2X.DLL's `GLIDE`, KERNEL32.DLL's ExitProcess
 /// and CreateThread and DDRAW.DLL's DirectDrawCreate, with `data` and the
 /// code `f` makes, and where its data is.
@@ -57,19 +65,30 @@ fn program_of(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> (Vec<u8>, u32) {
-    let mut b = Builder::exe(BASE);
     let glide: Vec<Imp> = names.iter().map(|n| Imp::Name(n)).collect();
     let kernel = [Imp::Name("ExitProcess")];
     let ddraw = [Imp::Name("DirectDrawCreate")];
     let threads = [Imp::Name("CreateThread")];
-    let iat = b
-        .imports(&[
-            (dll, &glide),
-            ("KERNEL32.DLL", &kernel),
-            ("DDRAW.DLL", &ddraw),
-            ("KERNEL32.DLL", &threads),
-        ])
-        .concat();
+    let user = USER.map(Imp::Name);
+    let imports: [(&str, &[Imp]); 5] = [
+        (dll, &glide),
+        ("KERNEL32.DLL", &kernel),
+        ("DDRAW.DLL", &ddraw),
+        ("KERNEL32.DLL", &threads),
+        ("USER32.DLL", &user),
+    ];
+    program_importing(&imports, names, data, f)
+}
+
+/// A program with `imports`, the first of them `names` of a Glide DLL.
+fn program_importing(
+    imports: &[(&str, &[Imp])],
+    names: &'static [&'static str],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> (Vec<u8>, u32) {
+    let mut b = Builder::exe(BASE);
+    let iat = b.imports(imports).concat();
     let data_rva = b.section(
         ".data",
         data,
@@ -176,6 +195,7 @@ fn run_to_exit(cpu: &mut Cpu) {
     for _ in 0..600 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }
@@ -962,6 +982,150 @@ fn directdraw_mode(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
     a.call(dword_ptr(eax + 4 * SET_DISPLAY_MODE))
 }
 
+/// Call the USER32 function `index` of `USER` with `args`.
+fn user_call(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    index: usize,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(dword_ptr(l.iat[GLIDE.len() + 3 + index] as u64))
+}
+
+/// Where `window_program` keeps its window's class name, and its
+/// rectangle, the screen's width and the window's extended style at each
+/// step.
+const CLASS: u32 = 0x800;
+const RECTS: u32 = 0x820;
+const WIDTHS: u32 = 0x860;
+const EX_STYLES: u32 = 0x870;
+const WS_EX_TOPMOST: u32 = 8;
+
+/// The calls with which `window_program` closes the card.
+type Close = fn(&mut Calls, &mut CodeAssembler, &Layout) -> Result<u32, IcedError>;
+
+/// A program with a popup window at 10,20 of `size`, which logs the
+/// window's rectangle, SM_CXSCREEN and the window's extended style, tries
+/// to open the card on a window that isn't there, opens it at 640x480,
+/// logs, closes it with `close` and logs again.
+fn window_program(size: (i32, i32), close: Close) -> (Vec<u8>, u32) {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
+    const GWL_EXSTYLE: i32 = -20;
+    let mut d = vec![0u8; DATA_SIZE];
+    put(&mut d, CLASS, b"STATIC\0");
+    program(&d, |a, l| {
+        let log = |a: &mut CodeAssembler, step: u32| {
+            a.push(l.at(RECTS + 16 * step) as i32)?;
+            a.push(ebx)?;
+            a.call(dword_ptr(l.iat[GLIDE.len() + 4] as u64))?;
+            user_call(a, l, 2, &[0])?;
+            a.mov(dword_ptr(l.at(WIDTHS + 4 * step)), eax)?;
+            a.push(GWL_EXSTYLE)?;
+            a.push(ebx)?;
+            a.call(dword_ptr(l.iat[GLIDE.len() + 6] as u64))?;
+            a.mov(dword_ptr(l.at(EX_STYLES + 4 * step)), eax)
+        };
+        let (class, style) = (l.at(CLASS) as i32, WS_POPUP_VISIBLE);
+        let (w, h) = size;
+        let args = [0, class, class, style, 10, 20, w, h, 0, 0, 0, 0];
+        user_call(a, l, 0, &args)?;
+        a.mov(ebx, eax)?;
+        log(a, 0)?;
+        let mut c = Calls { next: 0 };
+        c.call(a, l, "_grGlideInit@0", &[])?;
+        let none = [0x1234, GR_RESOLUTION_640X480, 0, 0, 0, 2, 0].map(Arg::I);
+        c.call(a, l, "_grSstWinOpen@28", &none)?;
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        log(a, 1)?;
+        close(&mut c, a, l)?;
+        log(a, 2)?;
+        stay(a, l)
+    })
+}
+
+/// On an 800x600 desktop, Glide on a Voodoo3 makes the program's window as
+/// large as its 640x480 mode before grSstWinOpen returns. The window covers
+/// the desktop once Glide is closed, whatever size it had before
+/// (fixtures/probe-glide-screen): with grSstWinClose, also after
+/// grSstControl gave the display back, and with grGlideShutdown alone. It
+/// also does while grSstControl has the display given back, and is as large
+/// as Glide's mode again once Glide takes it. The window is topmost while
+/// Glide's picture shows. A handle that is no window gets no display. On a
+/// Voodoo2 the window and Windows' screen stay as they are.
+#[test]
+fn glide_makes_the_window_as_large_as_a_voodoo3s_mode() {
+    let steps = |test: &str, board: Board, size: (i32, i32), close: Close| {
+        let voodoo2 = matches!(board, Board::Voodoo2);
+        let (program, data) = window_program(size, close);
+        let mut cpu = machine(test, Some(board), program);
+        cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+        run_until_done(&mut cpu, data);
+        assert_eq!(result(&cpu, data, 1), voodoo2 as u32, "{test}: no window");
+        [0, 1, 2].map(|step| {
+            let rect = [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 16 * step + 4 * i));
+            let shown = peek(&cpu, data + WIDTHS + 4 * step) == 640;
+            let ex_style = peek(&cpu, data + EX_STYLES + 4 * step);
+            assert_eq!(ex_style & WS_EX_TOPMOST != 0, shown, "{test}: topmost");
+            (rect, peek(&cpu, data + WIDTHS + 4 * step))
+        })
+    };
+    let close: Close = |c, a, l| c.call(a, l, "_grSstWinClose@0", &[]);
+    let shutdown: Close = |c, a, l| c.call(a, l, "_grGlideShutdown@0", &[]);
+    let away: Close = |c, a, l| {
+        c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_DEACTIVATE)])?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    };
+    let off: Close = |c, a, l| c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_DEACTIVATE)]);
+    let on_again: Close = |c, a, l| {
+        c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_DEACTIVATE)])?;
+        c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_ACTIVATE)])
+    };
+    for (test, size, close) in [
+        ("window_v3", (700, 500), close),
+        ("window_v3_small", (300, 200), close),
+        ("window_v3_shutdown", (700, 500), shutdown),
+        ("window_v3_away", (700, 500), away),
+        ("window_v3_off", (700, 500), off),
+    ] {
+        let [first, open, closed] = steps(test, Board::Voodoo3, size, close);
+        let (right, bottom) = (10 + size.0 as u32, 20 + size.1 as u32);
+        assert_eq!(first, ([10, 20, right, bottom], 800), "{test}");
+        assert_eq!(open, ([0, 0, 640, 480], 640), "{test}");
+        assert_eq!(closed, ([0, 0, 800, 600], 800), "{test}");
+    }
+    let [_, open, again] = steps("window_v3_on", Board::Voodoo3, (700, 500), on_again);
+    assert_eq!(open, ([0, 0, 640, 480], 640));
+    assert_eq!(again, open);
+
+    let [first, open, closed] = steps("window_v2", Board::Voodoo2, (700, 500), close);
+    assert_eq!(first, ([10, 20, 710, 520], 800));
+    assert_eq!(open, first);
+    assert_eq!(closed, first);
+}
+
+/// A console program that imports only Glide, and has no USER32.DLL to tell
+/// the windows with, opens and closes a Voodoo3's 640x480 on an 800x600
+/// desktop. A call into USER32's image without the DLL there would fault.
+#[test]
+fn a_program_without_user32_opens_and_closes_a_voodoo3() {
+    let glide: Vec<Imp> = GLIDE.iter().map(|n| Imp::Name(n)).collect();
+    let d = vec![0u8; DATA_SIZE];
+    let imports: [(&str, &[Imp]); 1] = [("GLIDE2X.DLL", &glide)];
+    let (program, data) = program_importing(&imports, GLIDE, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        c.call(a, l, "_grSstWinClose@0", &[])?;
+        stay(a, l)
+    });
+    let mut cpu = machine("no_user32", Some(Board::Voodoo3), program);
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+    run_until_done(&mut cpu, data);
+    assert_eq!(result(&cpu, data, 2), 1, "grSstWinOpen");
+}
+
 /// The end of a grSstControl program: DONE set, and it stays, with the
 /// card open, until the test is done with it.
 fn stay(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
@@ -1235,7 +1399,7 @@ fn gr_lfb_write_region_writes_the_rectangle() {
         assert_eq!(row(2), red, "{test}: row 7");
         // The whole dwords went to the card as runs, two in each 5-6-5
         // row and the three 8-8-8 pixels; the program draws no triangle,
-        // which would be a run too.
+        // which could be a run too.
         let card = cpu.bus.voodoo.as_ref().unwrap();
         let runs = card.describe(Now::default());
         assert_eq!(runs["run_writes"], 2 * 2 + 3u64, "{test}: the run writes");

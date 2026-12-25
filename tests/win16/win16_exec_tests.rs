@@ -794,6 +794,77 @@ fn a_file_with_a_loaded_file_name_is_that_module() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// A program that loads C:\\RES.DLL and calls WinExec for `line`: it ends
+/// with 1 when WinExec gives the library's instance and it counts one user
+/// more, 2 when it gives another instance and the library has its one
+/// user, and 10h otherwise.
+fn exec_with_a_library(test: &str, line: &str) -> (u8, String) {
+    let mut code = Code::new();
+    let library_at = code.here() + 2;
+    code.push_far(0)
+        .call("KERNEL", LOAD_LIBRARY)
+        .emit(&[0x8B, 0xF0]); // mov si,ax
+    let line_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC).emit(&[
+        0x8B, 0xF8, // mov di,ax
+        0x56, // push si
+    ]);
+    code.call("KERNEL", GET_MODULE_USAGE).emit(&[
+        0x8B, 0xD0, // mov dx,ax
+        0xB0, 0x10, // mov al,10h
+        0x83, 0xFF, 0x20, // cmp di,32
+        0x76, 0x15, // jbe end
+        0x3B, 0xFE, // cmp di,si
+        0x75, 0x09, // jne other
+        0x83, 0xFA, 0x02, // cmp dx,2
+        0x75, 0x0C, // jne end
+        0xB0, 0x01, // mov al,1
+        0xEB, 0x08, // jmp end
+        0x90, // nop
+        0x83, 0xFA, 0x01, // other: cmp dx,1
+        0x75, 0x02, // jne end
+        0xB0, 0x02, // mov al,2
+    ]);
+    code.exit_al();
+    let library_name = code.here();
+    code.emit(b"C:\\RES.DLL\0");
+    code.patch(library_at, library_name);
+    let line_text = code.here();
+    code.emit(line.as_bytes()).emit(&[0]);
+    code.patch(line_at, line_text);
+    run_with(test, program(&code, CODE), |_, base| {
+        let sub = base.join("SUB");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(base.join("RES.DLL"), library("RES")).unwrap();
+        fs::write(sub.join("RES.EXE"), win32_program(5)).unwrap();
+        fs::write(sub.join("RES.COM"), dos_marker()).unwrap();
+    })
+}
+
+/// WinExec finds a loaded library by the base name of what it gets,
+/// wherever and whatever that file is, and starts nothing: Windows 98 SE
+/// and Windows for Workgroups 3.11 do so for a Win32 program and for a file
+/// that isn't there too. A .COM file starts all the same
+/// (fixtures/probe-win16-gdi-bitmap).
+#[test]
+fn win_exec_of_a_loaded_librarys_name_gives_its_instance() {
+    let cases = [
+        ("RES", 1),
+        ("RES.EXE", 1),
+        ("C:\\RES.DLL", 1),
+        ("C:\\SUB\\RES.EXE", 1),
+        ("C:\\NONE\\RES.EXE", 1),
+        ("C:\\SUB\\RES.COM /X", 2),
+    ];
+    for (i, (line, expected)) in cases.into_iter().enumerate() {
+        let (exit, log) = exec_with_a_library(&format!("exec_library_{i}"), line);
+        assert_eq!(exit, expected, "{line}: {log}");
+        let ran = log.contains("RES.COM ended with exit code 5");
+        assert_eq!(ran, expected == 2, "{line}: {log}");
+        assert!(!log.contains("RES.EXE ended"), "{line}: {log}");
+    }
+}
+
 #[test]
 fn a_program_starts_a_dos_program_and_sees_what_it_wrote() {
     // WinExec("C:\DOSPROG.COM /X"): Windows 98 runs a DOS program in a
@@ -999,6 +1070,24 @@ fn search_after(
             fs::write(dir.join(&file), library("PICK")).unwrap();
         }
     })
+}
+
+#[test]
+fn a_program_the_prompt_starts_has_its_path_in_short_names() {
+    // As on Windows 98 SE (fixtures/probe-dos-command-line). The program
+    // ends with the length of C:\LONGFO~1\T.EXE, 3 less than that of its
+    // long path.
+    let mut code = Code::new();
+    code.emit(&[0x8B, 0xC7]); // mov ax,di: the instance
+    exit_with_path_length(&mut code);
+    let exe = program(&code, CODE);
+    let copy = exe.clone();
+    let name = "\"Long Folder\\T.EXE\"";
+    let (exit, log) = run_command("short_module_path", exe, name, "", move |_, base| {
+        fs::create_dir_all(base.join("Long Folder")).unwrap();
+        fs::write(base.join("Long Folder/T.EXE"), copy).unwrap();
+    });
+    assert_eq!(exit, "C:\\LONGFO~1\\T.EXE".len() as u8, "{log}");
 }
 
 #[test]

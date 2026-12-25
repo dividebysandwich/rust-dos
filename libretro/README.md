@@ -202,7 +202,9 @@ A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
 beside it. The MT-32 also needs munt's library (`libmt32emu`) on the system.
 The Roland Sound Canvas (`midisynth=sc55`) finds its ROMs in a `sc55-roms`
 folder of the system directory or of its `rust-dos` folder, by their contents
-(zip archives too); the core doesn't download them.
+(zip archives too); the core doesn't download them. An `ultrasnd` folder in
+either, with `ULTRASND.INI` and the `MIDI` folder of your own copy of the
+Ultrasound's software, takes the place of the built-in patches.
 
 The settings window (**Ctrl+F12**, `DOSCONFIG` at the prompt, or **L3+R3** on
 the gamepad) is there too: F2 saves into `rust-dos.conf`, or into the game's
@@ -287,6 +289,12 @@ are the frontend's own here.
 Save states hold the whole machine, as the program's do, and the frontend
 keeps them; rewind works through them. Files on the host and in disk images
 aren't part of a state.
+
+A state loads only into a machine with the memory it was saved with. The
+core refuses any other, and its message names both sizes: set the core
+option **Memory (restart)** to the state's size and start the content
+again. An older state of a Windows game with no memory size set can have 16
+or 32 MB, where the game now gets 64 MB.
 
 RetroAchievements are the frontend's: the core gives it the MS-DOS memory
 map the DOS achievement sets read, with the game's memory at address 0. The frontend knows DOS games by
