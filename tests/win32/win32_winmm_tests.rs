@@ -1910,20 +1910,26 @@ fn an_avi_opens_with_nostatic() {
         ("GDI32.dll", &["GetPixel"]),
     ];
     let exe = program(imports, &data, |a, l| {
-        // EBX gets a bit for each command that gives its error.
-        a.xor(ebx, ebx)?;
+        // The exit code is the first command that gives another error,
+        // counted from 1.
         for (i, &(_, error)) in COMMANDS.iter().enumerate() {
             call(a, l.import(1), &[l.at(i as u32 * 0x40) as i32, 0, 0, 0])?;
-            check_eax(a, error, i as u32)?;
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.push(i as i32 + 1)?;
+            a.call(l.import(0))?;
+            a.set_label(&mut right)?;
         }
-        a.push(ebx)?;
+        a.push(0)?;
         a.call(l.import(0))?;
         a.int3()
     });
     let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
     let mut cpu = machine("avistatic", CoreMode::Normal, &files, |_| {});
     run_to_exit(&mut cpu, 20_000, |_| {});
-    assert_eq!(cpu.errorlevel, (1 << COMMANDS.len()) - 1);
+    let wrong = (cpu.errorlevel as usize).checked_sub(1);
+    assert_eq!(wrong.map(|i| COMMANDS[i]), None);
 }
 
 /// What "sysinfo ... installname" answers, as Windows 98 SE's MCI did in
