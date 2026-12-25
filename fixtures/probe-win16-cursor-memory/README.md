@@ -58,8 +58,9 @@ each `CURSHOW` with `--shot`, for a picture.
 - GlobalReAlloc gives the same handle, with the picture.
 - GlobalFree gives 0 and the cursor is gone (GlobalSize gives 0 and it draws
   nothing), also with the selector, for one from LoadCursor and for one of
-  the system's. LoadCursor then gives the handle of the one that is gone. The
-  built-in Windows loads it anew.
+  the system's. For the system's cross the size alone shows it: the row that
+  the probe draws is empty before too. LoadCursor gives no working cursor for
+  these after that. Whether it gives the old handle or none isn't logged.
 - FreeResource gives 0. A cursor from CreateCursor is gone, and one from
   LoadCursor stays.
 - The masks can be written after the unlock.
@@ -69,9 +70,10 @@ each `CURSHOW` with `--shot`, for a picture.
 
 ## What rust-dos does differently
 
-- IDI_HAND is rust-dos's own picture, and an icon's image is in the
+- IDI_HAND and IDC_CROSS are rust-dos's own, and an icon's image is in the
   desktop's format, which was 32 bits in the run and 8 on Windows.
 - The handle isn't the selector with bit 0 clear.
+- LoadCursor of a cursor that GlobalFree destroyed loads it anew.
 - A width or a height written there stays in the header as on Windows, but
   the picture is drawn in the size it was made with.
 - USER has no GetIconInfo (USER.395) for 16-bit programs, so that part of
