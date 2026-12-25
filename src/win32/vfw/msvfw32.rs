@@ -2009,6 +2009,7 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ],
         halftone,
         crate::win32::gdi32::draw::Stretch::DrawDib,
+        false,
     );
     if let Some(old) = old {
         crate::win32::gdi32::palette::select_palette(cpu, &[hdc, old, 1]);

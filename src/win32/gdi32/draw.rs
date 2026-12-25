@@ -2200,7 +2200,10 @@ pub struct Source {
     pub origin: (i32, i32),
     /// For an RLE DIB, which of the surface's pixels its codes set, a row
     /// of its width at a time (`bitmap::read_dib_drawn`): the blit leaves
-    /// the destination as it is where they skipped one.
+    /// the destination as it is where they skipped one. The DIB of an
+    /// enhanced metafile's BITBLT or STRETCHBLT record has them all set.
+    /// Windows stretches both as pixels of the target's own kind
+    /// (`shrinks_unmerged`).
     pub drawn: Option<Vec<bool>>,
 }
 
@@ -2452,8 +2455,10 @@ struct Picking {
     /// exception ("more StretchDIBits 8 to 8" shows 0 2 3 4 for 5x1 to
     /// 4x1 and 0 1 1 2 3 for 4x1 to 5x1, "more StretchDIBits 16 555 to 8"
     /// and "more 8 to 8" 0 1 2 3 and 0 1 2 3 3, in
-    /// fixtures/probe-stretch-sections), and an RLE DIB has it into every
-    /// target probed there, and so into any.
+    /// fixtures/probe-stretch-sections), but with both sides mirrored it
+    /// has it ("call of 8 to 8" in reach-win98se-86box.txt there). An RLE
+    /// DIB, and one of a BITBLT or STRETCHBLT record, has it into every
+    /// target probed, and so into any.
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
     /// some from a DIB or a DIB section (`shrinks_unmerged` has which),
@@ -2710,8 +2715,10 @@ fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
 /// own go as they do not mirrored ("more bitmap to window").
 /// An RLE DIB goes as pixels of the target's own kind, mirrored or not:
 /// unmerged into every section probed and, but on the 24-bit desktop, into
-/// the driver's ("more StretchDIBits RLE8 to 32", "RLE8 to window"). RLE4,
-/// monochrome bitmaps and sections of 1, 4 and 24 bits weren't probed.
+/// the driver's ("more StretchDIBits RLE8 to 32", "RLE8 to window"). So
+/// does any DIB of an enhanced metafile's BITBLT or STRETCHBLT record
+/// ("record STRETCHBLT of 24 to 8" in reach-win98se-86box.txt). Sections of
+/// 1, 4 and 24 bits weren't probed.
 fn shrinks_unmerged(
     src: (&Source, bool),
     dst: (&Surface, bool),
@@ -3494,19 +3501,18 @@ pub fn blit_with(
         let pair = |a: &Surface, b: &Surface| {
             gdi_mono(a) && matches!(b.target, Target::Bitmap(_)) && drivers(cpu, b, depth)
         };
+        // Pixels of the target's own kind (`shrinks_unmerged`).
+        let own = src.drawn.is_some();
+        let mirrored = x1 < x0 && sx1 < sx0 || y1 < y0 && sy1 < sy0;
         // Whether a shrink merges, in the modes that merge.
-        let merges = !shrinks_unmerged(
-            (src, !from),
-            (&c.surface, !to),
-            x1 < x0 && sx1 < sx0 || y1 < y0 && sy1 < sy0,
-            depth,
-        ) || rop3 != 0xCC && !(src.surface.bpp == 8 && c.surface.bpp == 8)
+        let merges = !shrinks_unmerged((src, !from), (&c.surface, !to), mirrored, depth)
+            || rop3 != 0xCC && !((own || src.surface.bpp == 8) && c.surface.bpp == 8)
             || (x1 < x0) != (sx1 < sx0)
             || (y1 < y0) != (sy1 < sy0);
         let given = src.surface.target == Target::Memory;
         let alike = (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface));
         let picking = Picking {
-            ends: (src.drawn.is_some() || alike && (merges || !given))
+            ends: (own || alike && (merges || !given || mirrored))
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
             merge: combine && merges,
@@ -3526,7 +3532,11 @@ pub fn blit_with(
             // monochrome bitmap, where the display driver leaves the last
             // pixel, and in narrow copies others, black on some sizes and
             // places ("rule28", "rule29", #4681).
+            // So does what goes as the target's own kind into one ("record
+            // STRETCHBLT of 8 to mono" in
+            // fixtures/probe-stretch-sections/reach-win98se-86box.txt).
             plain: (src.surface.mono && c.surface.mono
+                || own && gdi_mono(&c.surface)
                 || pair(&src.surface, &c.surface)
                 || pair(&c.surface, &src.surface))
                 && (x1 < x0) == (sx1 < sx0)

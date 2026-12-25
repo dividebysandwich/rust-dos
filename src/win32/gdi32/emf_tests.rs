@@ -1711,8 +1711,9 @@ struct Shrink {
 /// probe on the Trio64's desktops and the ViRGE's 24-bit one, and of its
 /// "more" lines, RLE8 DIBs among them, the shrink not mirrored, with both
 /// sides mirrored, and one pixel less and more in COLORONCOLOR, which
-/// shows whether it leaves out or repeats the last. 3-D Ultra Pinball shrinks its table from an
-/// 8-bit section, and merged indices were streaks of other colors.
+/// shows whether it leaves out or repeats the last. 3-D Ultra Pinball
+/// shrinks its table from an 8-bit section, and merged indices were streaks
+/// of other colors.
 #[test]
 fn a_shrink_from_a_section_merges_where_the_format_changes() {
     let trio =
