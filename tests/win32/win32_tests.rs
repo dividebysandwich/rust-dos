@@ -15882,7 +15882,8 @@ fn a_change_notification_is_signaled_by_a_new_file() {
 /// FILE_NOTIFY_CHANGE_FILE_NAME isn't signaled by an empty directory made
 /// below (bit 0), which is a directory's name, and is by a file made in it
 /// (1). One for a directory in a directory that isn't there isn't made
-/// (2), with ERROR_PATH_NOT_FOUND (3).
+/// (2), with ERROR_FILE_NOT_FOUND (3), as on Windows 98 SE
+/// (data/win98-path-wildcards.md).
 #[test]
 fn a_subtree_change_notification_watches_the_files_below() {
     use Arg::{Esi, I};
@@ -15926,7 +15927,7 @@ fn a_subtree_change_notification_watches_the_files_below() {
             a.cmp(eax, -1)?;
             check(a, false, 2)?;
             a.call(f("GetLastError"))?;
-            a.cmp(eax, 3)?;
+            a.cmp(eax, 2)?;
             check(a, false, 3)?;
             a.mov(eax, ebx)?;
             a.or(eax, 0xF0)?;

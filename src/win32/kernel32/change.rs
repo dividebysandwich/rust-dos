@@ -19,9 +19,9 @@
 //! the handle at once looks every time, so that a program sees its own
 //! change at its next wait as it does on Windows.
 
-use super::path::{not_found, path_arg};
-use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
-use super::{INVALID_HANDLE_VALUE, find_entries, full_path};
+use super::path::{ERROR_FILE_NOT_FOUND, drive_of, path_arg};
+use super::{ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE};
+use super::{INVALID_HANDLE_VALUE, find_entries, full_path, set_error};
 use crate::cpu::Cpu;
 use crate::win32::object::{self, Kind};
 
@@ -139,8 +139,8 @@ const GONE: u64 = 0;
 /// `subtree` a directory below it does. INVALID_HANDLE_VALUE with
 /// ERROR_PATH_NOT_FOUND for no path, ERROR_INVALID_PARAMETER for a filter
 /// with no change or one Windows doesn't know, and for a directory that
-/// isn't there ERROR_FILE_NOT_FOUND, or ERROR_PATH_NOT_FOUND when the one
-/// it would be in isn't either (`not_found`).
+/// isn't there ERROR_FILE_NOT_FOUND, or ERROR_ACCESS_DENIED when its drive
+/// isn't (tests/win32/data/win98-path-wildcards.md).
 pub(super) fn find_first(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (subtree, filter) = (args[1] != 0, args[2]);
     let Some(path) = path_arg(cpu, args[0])? else {
@@ -152,7 +152,11 @@ pub(super) fn find_first(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let dir = full_path(cpu, &path);
     if !cpu.bus.disk.is_directory(&dir) {
-        let error = not_found(cpu, &dir);
+        let error = if cpu.bus.disk.is_mounted(drive_of(&dir)) {
+            ERROR_FILE_NOT_FOUND
+        } else {
+            ERROR_ACCESS_DENIED
+        };
         set_error(cpu, error);
         return Some(INVALID_HANDLE_VALUE);
     }

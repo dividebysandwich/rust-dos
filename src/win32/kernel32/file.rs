@@ -152,13 +152,19 @@ fn open_through_dos(
     if name.starts_with("\\\\") || name.starts_with("//") {
         return Err(ERROR_BAD_NETPATH);
     }
+    if path::has_bad_characters(name) {
+        return Err(ERROR_BAD_PATHNAME);
+    }
+    if path::names_wildcards(cpu, name) {
+        return Err(path::ERROR_FILE_NOT_FOUND);
+    }
     if let [_, b':', b'\\' | b'/'] = name.as_bytes() {
         return Err(ERROR_ACCESS_DENIED);
     }
     if name.is_empty() || name.ends_with(['\\', '/']) {
         return Err(super::ERROR_PATH_NOT_FOUND);
     }
-    let name = path::dos_path(name);
+    let name = path::win32_path(cpu, name);
     let psp = cpu.bus.win32.psp;
     let mut mode = match access & (GENERIC_READ | GENERIC_WRITE) {
         GENERIC_WRITE => 1,
@@ -197,9 +203,6 @@ fn open_through_dos(
     }
     if disk.is_directory(&name) {
         return Err(ERROR_ACCESS_DENIED);
-    }
-    if path::has_wildcards(&name) {
-        return Err(path::ERROR_INVALID_NAME);
     }
     let exists = disk.is_file(&name);
     if exists && sharing_violation(cpu, &name, access, share) {
@@ -389,7 +392,7 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
     match open_file(cpu, name, access, share, disposition) {
         Ok((sft, existed)) => {
             if !existed && flags & FILE_ATTRIBUTE_READONLY != 0 {
-                let name = path::dos_path(name);
+                let name = path::win32_path(cpu, name);
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
             let handle = new_file(cpu, sft, access, share);
@@ -1110,7 +1113,7 @@ pub(super) fn lcreat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, args[0])?;
     let handle = open_hfile(cpu, &name, 2, CREATE_ALWAYS);
     if handle != HFILE_ERROR && args[1] & 1 != 0 {
-        let name = path::dos_path(&name);
+        let name = path::win32_path(cpu, &name);
         let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
     }
     Some(handle)
@@ -1193,6 +1196,11 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
+    if path::has_bad_characters(&name) {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        cpu.bus.guest_write_16(of + 2, ERROR_BAD_PATHNAME as u16);
+        return Some(HFILE_ERROR);
+    }
     let found = if style & OF_CREATE == 0 && !name.contains(['\\', '/', ':']) {
         path::search(cpu, None, &name)
     } else {
@@ -1229,7 +1237,9 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // wasn't found. Its fFixedDisk (223) and reserved words aren't
         // those of a deleted file, and the emulator puts what it does for
         // a deleted file there.
-        if metafiles_file(cpu, &path) {
+        if path::has_wildcards(&path) {
+            Err(path::ERROR_FILE_NOT_FOUND)
+        } else if metafiles_file(cpu, &path) {
             set_error(cpu, ERROR_ACCESS_DENIED);
             open_metafile = true;
             Ok(16)

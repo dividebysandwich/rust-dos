@@ -108,7 +108,11 @@ fn calls() -> Vec<Call> {
 #[test]
 fn path_calls_match_win98se_probe() {
     let calls = calls();
-    assert!(calls.len() > 1000, "{} calls read from the log", calls.len());
+    assert!(
+        calls.len() > 1000,
+        "{} calls read from the log",
+        calls.len()
+    );
     let mut b = Builder::exe(BASE);
     b.subsystem(pe::SUBSYSTEM_CONSOLE);
     let kernel32: Vec<Imp> = KERNEL32.iter().map(|n| Imp::Name(n)).collect();
@@ -186,9 +190,21 @@ fn path_calls_match_win98se_probe() {
             "mkdir_ex to" => ("CreateDirectoryExA", vec![root, name, 0], ""),
             "mkdir_ex like" => ("CreateDirectoryExA", vec![name, new, 0], ""),
             "rmdir" => ("RemoveDirectoryA", vec![name], ""),
-            "open" => ("CreateFileA", vec![name, READ, 0, 0, 3, 0, 0], "CloseHandle"),
-            "create_new" => ("CreateFileA", vec![name, WRITE, 0, 0, 1, 0, 0], "CloseHandle"),
-            "create" => ("CreateFileA", vec![name, WRITE, 0, 0, 2, 0, 0], "CloseHandle"),
+            "open" => (
+                "CreateFileA",
+                vec![name, READ, 0, 0, 3, 0, 0],
+                "CloseHandle",
+            ),
+            "create_new" => (
+                "CreateFileA",
+                vec![name, WRITE, 0, 0, 1, 0, 0],
+                "CloseHandle",
+            ),
+            "create" => (
+                "CreateFileA",
+                vec![name, WRITE, 0, 0, 2, 0, 0],
+                "CloseHandle",
+            ),
             "OpenFile" => ("OpenFile", vec![name, room, 0], "_lclose"),
             // The path is at 8 in the OFSTRUCT.
             "OpenFile parse" => ("OpenFile", vec![name, room, 0x100], ""),
@@ -278,7 +294,9 @@ fn path_calls_match_win98se_probe() {
         // Windows keeps the second of two backslashes in a full path.
         let right = failed != call.worked
             && (!failed || word(4) == call.error)
-            && call.after.is_none_or(|(_, there)| there == (word(8) != NONE))
+            && call
+                .after
+                .is_none_or(|(_, there)| there == (word(8) != NONE))
             && call.text.is_none_or(|t| t.replace("\\\\", "\\") == text);
         if !right {
             wrong.push(format!(
@@ -290,5 +308,10 @@ fn path_calls_match_win98se_probe() {
             ));
         }
     }
-    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
