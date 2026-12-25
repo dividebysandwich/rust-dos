@@ -146,9 +146,8 @@ struct Shown {
     depth: bool,
 }
 
-// D3DRMLIGHTTYPE.
+// D3DRMLIGHTTYPE. Any other type lights as a point light (1) does.
 const AMBIENT: u32 = 0;
-const POINT: u32 = 1;
 const SPOT: u32 = 2;
 const DIRECTIONAL: u32 = 3;
 const PARALLEL_POINT: u32 = 4;

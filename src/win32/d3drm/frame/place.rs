@@ -618,7 +618,8 @@ mod tests {
             [0.0, 0.8, -0.6],
         ];
         for (got, expected) in rows.iter().zip(&expected) {
-            assert!((0..3).all(|i| (got[i] - expected[i]).abs() < 1e-3), "{rows:?}");
+            let near = |i: usize| (got[i] - expected[i]).abs() < 1e-3;
+            assert!((0..3).all(near), "{rows:?}");
         }
     }
 
