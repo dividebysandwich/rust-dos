@@ -72,11 +72,11 @@ top, after each step.
 ## What rust-dos does
 
 `results-rust-dos.txt` is from a build with the rule, and
-`results-rust-dos-main.txt` from main at 08fe71741, without it. On main 51
-of the 168 cases are the same in every step and 74 end the same. With the
-rule 86 are the same in every step and 116 end the same, and none is worse.
+`results-rust-dos-main.txt` from main at 08fe71741, without it. On main 50
+of the 178 cases are the same in every step and 74 end the same. With the
+rule 86 are the same in every step and 118 end the same, and none is worse.
 
-In 30 cases only a step in between differs:
+In 32 cases only a step in between differs:
 
 - The program doesn't share the setup's input queue, so GetActiveWindow and
   GetFocus give it no window.
@@ -85,6 +85,8 @@ In 30 cases only a step in between differs:
 - Between two threads (`e`) GetForegroundWindow gives no window until the
   first thread has looked at its messages.
 
-In the remaining 52 the last state differs too. They are ones where Windows
-98 SE keeps the program's window behind. rust-dos lets it come in front (27)
-or leaves it on top without the foreground (25), as on main (#5140).
+In the remaining 60 the last state differs too. In 58 of them Windows 98 SE
+keeps the program's window behind. rust-dos lets it come in front (30) or
+leaves it on top without the foreground (28), as on main (#5140). In the
+other two (step `6`) the setup has no active window, for the first reason
+above.
