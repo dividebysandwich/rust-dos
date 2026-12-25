@@ -1744,9 +1744,10 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 // Nothing to erase on: for BeginPaint a due erase is done, as
                 // if the window had done it. In a window that is covered or
                 // minimized fErase is 0 then, also after an undone erase.
-                // RDW_ERASENOW, GetUpdateRect and GetUpdateRgn leave an undone
-                // one as it is. Windows 98 SE sends the message there, which
-                // isn't done here (fixtures/probe-erase-again).
+                // Other calls leave an undone one as it is: in a covered
+                // window Windows 98 SE sends the message for RDW_ERASENOW and
+                // GetUpdateRect, which isn't done here
+                // (fixtures/probe-erase-again).
                 t.step = STEP_ERASED;
                 let done = keep
                     && (due
