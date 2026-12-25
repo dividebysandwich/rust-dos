@@ -44,11 +44,15 @@ lines name.
   selector and for -1 (DS). They give 0 for a freed block and for a selector
   that doesn't start one: an alias, or the second 64 KB's.
 - GlobalPageLock adds to the count too, and GlobalPageUnlock takes it back.
-  They give the page locks there are after the call, and 0 for what isn't a
-  block's first selector. Without a page lock GlobalPageUnlock does nothing.
+  They take the block's handle or its first selector, and give the page
+  locks there are after the call, or 0 for anything else. Without a page lock GlobalPageUnlock does nothing.
 - GlobalUnWire takes a page lock from the count as any other. The
   GlobalPageUnlock after it then takes the count from 0 to 255.
-- A count of 255 stays, up and down.
+- At a count of 255 GlobalWire, GlobalLock and GlobalPageLock go on to 0,
+  and a GlobalPageUnlock that has a page lock to take goes to 254. The
+  others leave it, and GlobalUnWire and GlobalUnlock say that no lock is
+  left (FFFFh and 0).
+- GlobalFix and GlobalUnfix leave the block's handle in AX.
 - A discarded block counts no locks. GlobalWire gives its handle for the
   selector, GlobalUnWire, LockSegment and UnlockSegment the handle, and
   GlobalLock, GlobalUnlock and GlobalPageLock 0.
@@ -58,9 +62,6 @@ lines name.
 
 ## What rust-dos does differently
 
-- GlobalFix and GlobalUnfix have no result. What they leave in AX differs:
-  the same number for all blocks on Windows, the block's selector and 0 on
-  rust-dos.
 - The handle of a fixed block is its selector on rust-dos, and one less on
   Windows.
 - GlobalFlags of the program's data segment has the bit 0400h on Windows.

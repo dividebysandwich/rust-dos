@@ -80,9 +80,8 @@ static void calls(LPCSTR name, UINT arg, HGLOBAL h, int times) {
     wsprintf(line + lstrlen(line), ", %s", name);
     while (times--) {
         UINT ax = LOWORD(run(name, arg));
-        BOOL handle = ax == (UINT)h || ax == ((UINT)h | 1);
-        if (handle)
-            lstrcat(line, " handle");
+        if (ax && (ax == (UINT)h || ax == ((UINT)h | 1)))
+            lstrcat(line, ax == (UINT)h ? " handle" : " selector");
         else
             wsprintf(line + lstrlen(line), " %u", ax);
         wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
@@ -145,12 +144,52 @@ static void more(void) {
     wsprintf(line + lstrlen(line), " GlobalLock %08lX", run("GLOBALLOCK", (UINT)h));
     wsprintf(line + lstrlen(line), " GlobalFix %08lX", run("GLOBALFIX", (UINT)h));
     calls("GLOBALUNLOCK", (UINT)h, h, 1);
+    calls("GLOBALWIRE", (UINT)h, h, 1);
+    calls("GLOBALLOCK", (UINT)h, h, 1);
+    calls("GLOBALFIX", (UINT)h, h, 1);
+    calls("GLOBALUNFIX", (UINT)h, h, 1);
     calls("GLOBALUNWIRE", (UINT)h, h, 1);
     calls("LOCKSEGMENT", (UINT)h, h, 1);
     calls("UNLOCKSEGMENT", (UINT)h, h, 1);
     calls("GLOBALPAGELOCK", (UINT)h, h, 1);
     calls("GLOBALPAGEUNLOCK", (UINT)h, h, 1);
+    lstrcat(line, ", by its selector");
+    calls("GLOBALPAGELOCK", (UINT)h | 1, h, 1);
+    calls("GLOBALPAGEUNLOCK", (UINT)h | 1, h, 1);
     put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 0);
+    wsprintf(line, "of 0 bytes: %s", (LPSTR)(h ? "a handle" : "0"));
+    if (h) calls("GLOBALWIRE", (UINT)h, h, 1);
+    if (h) calls("GLOBALUNWIRE", (UINT)h, h, 1);
+    put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 1000);
+    lstrcpy(line, "page locks by the handle");
+    calls("GLOBALPAGELOCK", (UINT)h, h, 2);
+    calls("GLOBALPAGEUNLOCK", (UINT)h, h, 3);
+    calls("GLOBALFIX", (UINT)h, h, 1);
+    calls("GLOBALUNFIX", (UINT)h, h, 1);
+    put(line);
+    GlobalFree(h);
+
+    /* A count of 255, which a page unlock leaves. */
+    for (i = 0; i < 8; i++) {
+        static const char *at255[] = {"GLOBALUNWIRE", "GLOBALUNLOCK", "GLOBALWIRE", "GLOBALLOCK",
+                                      "LOCKSEGMENT", "UNLOCKSEGMENT", "GLOBALPAGELOCK", "GLOBALPAGEUNLOCK"};
+        h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+        sel = HIWORD(GlobalLock(h));
+        GlobalUnlock(h);
+        run("GLOBALPAGELOCK", sel);
+        run("GLOBALPAGELOCK", sel);
+        run("GLOBALUNWIRE", (UINT)h);
+        run("GLOBALUNWIRE", (UINT)h);
+        run("GLOBALPAGEUNLOCK", sel);
+        wsprintf(line, "discardable at 255: %04X", GlobalFlags(h));
+        calls(at255[i], i < 4 ? (UINT)h : sel, h, 2);
+        put(line);
+        GlobalFree(h);
+    }
 
     h = GlobalAlloc(GMEM_MOVEABLE, 1000);
     sel = HIWORD(GlobalLock(h));
@@ -196,6 +235,7 @@ static void more(void) {
     put(line);
     GlobalFree(h);
 
+    sel -= 8;
     lstrcpy(line, "of a freed block");
     calls("GLOBALPAGELOCK", sel, h, 1);
     calls("GLOBALPAGEUNLOCK", sel, h, 1);

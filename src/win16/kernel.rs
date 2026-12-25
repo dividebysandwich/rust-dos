@@ -679,7 +679,7 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     gdi_heap::reached(cpu, sel);
     let h = global::handle_of(cpu, sel);
     if counts_locks(cpu, h) {
-        global::lock(cpu, h);
+        global::fix(cpu, h);
     }
     Some(h as u32)
 }
@@ -815,15 +815,17 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// GlobalFix and GlobalUnfix have no result, but leave the block's handle in
+/// AX (fixtures/probe-win16-globalunwire).
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     gdi_heap::reached(cpu, args[0] as u16);
-    global::lock(cpu, args[0] as u16);
-    Some(global::handle_to_sel(args[0] as u16) as u32)
+    global::fix(cpu, args[0] as u16);
+    Some(global::handle_of(cpu, args[0] as u16) as u32)
 }
 
 fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global::unlock(cpu, args[0] as u16);
-    Some(0)
+    Some(global::handle_of(cpu, args[0] as u16) as u32)
 }
 
 /// GlobalPageLock(selector): the block's page locks, this one included.
@@ -2612,7 +2614,7 @@ mod tests {
             assert_eq!(lock_segment(cpu, &[h | 1]), Some(h));
             assert_eq!(count(cpu), 2 + 2 * locks);
             unlock_segment(cpu, &[h]);
-            assert_eq!(global_unlock(cpu, &[h]), Some(locks));
+            assert_eq!(global_unlock(cpu, &[h]), Some(2 * locks));
             assert_eq!(count(cpu), 2);
             global_unfix(cpu, &[h]);
             assert_eq!(count(cpu), 1);
@@ -2639,8 +2641,16 @@ mod tests {
             assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
             assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
             assert_eq!(count(cpu), 0xFF);
-            global_unfix(cpu, &[h]);
+            // 255 is none left, and stays, but for a new lock and a page
+            // unlock.
+            assert_eq!(global_unfix(cpu, &[h]), Some(h));
+            assert_eq!(global_fix(cpu, &[h]), Some(h));
+            lock_segment(cpu, &[h | 1]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_unlock(cpu, &[h]), Some(0));
             assert_eq!(count(cpu), 0xFF);
+            global_wire(cpu, &[h]);
+            assert_eq!(count(cpu), 0);
         }
         for h in [0, 0x7FF7] {
             assert_eq!(global_page_lock(cpu, &[h]), Some(0));

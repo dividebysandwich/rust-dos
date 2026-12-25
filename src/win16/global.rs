@@ -420,25 +420,35 @@ pub(super) fn restore_resource(cpu: &mut Cpu, a: &Arena, size: u32) -> u16 {
 }
 
 /// GlobalLock: the block's selector (with offset 0), or 0 for a block
-/// that is discarded or isn't one. A count of 255 stays, for `unlock` too
-/// (fixtures/probe-win16-globalunwire).
+/// that is discarded or isn't one. A count of 255 goes to 0, as
+/// GlobalPageLock's does ("discardable at 255" in
+/// fixtures/probe-win16-globalunwire).
 pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.base != 0 => {
-            a.lock = a.lock.saturating_add(1);
+            a.lock = a.lock.wrapping_add(1);
             handle_to_sel(handle)
         }
         _ => 0,
     }
 }
 
-/// Take one from the lock count: the locks left, 0 for no block.
+/// GlobalFix's and LockSegment's lock, which leaves a count of 255.
+pub fn fix(cpu: &mut Cpu, handle: u16) {
+    if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle)
+        && a.base != 0
+    {
+        a.lock = a.lock.saturating_add(1);
+    }
+}
+
+/// Take one from the lock count: the locks left, 0 for no block. A count
+/// of 255 stays, and is none left.
 pub fn unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.lock == 0xFF => 0,
         Some(a) => {
-            if a.lock != 0xFF {
-                a.lock = a.lock.saturating_sub(1);
-            }
+            a.lock = a.lock.saturating_sub(1);
             a.lock
         }
         None => 0,
@@ -452,7 +462,7 @@ pub fn page_lock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.base != 0 => {
             a.page_lock = a.page_lock.saturating_add(1);
-            a.lock = a.lock.saturating_add(1);
+            a.lock = a.lock.wrapping_add(1);
             a.page_lock
         }
         _ => 0,
@@ -467,9 +477,7 @@ pub fn page_unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.page_lock > 0 => {
             a.page_lock -= 1;
-            if a.lock != 0xFF {
-                a.lock = a.lock.wrapping_sub(1);
-            }
+            a.lock = a.lock.wrapping_sub(1);
             a.page_lock
         }
         _ => 0,
