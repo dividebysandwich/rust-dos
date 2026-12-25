@@ -2513,7 +2513,7 @@ locale with `almanac_auto`.
 ### Installer archives
 
 These games' InstallShield archives were unpacked by
-[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installshield-installers),
+[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installer-archives),
 which reads them as a profile's
 [`[install]` section](../CONFIGURATION.md#unpacking-the-installer) does,
 with every file the same as Unshield's or idecomp's:
