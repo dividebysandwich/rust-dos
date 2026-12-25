@@ -7,6 +7,7 @@ use super::{
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::instructions::fpu::control;
+use crate::win32::ddraw::system_lock;
 use crate::win32::loader::{TLS_ARRAY, TLS_SLOTS};
 use crate::win32::memory::{GRANULARITY, PAGE, PRIVATE, SHARED, SYSTEM, USER, WRITABLE};
 use crate::win32::object::{self, CURRENT_PROCESS, Kind};
@@ -332,6 +333,8 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let before = thread.suspended;
     thread.suspended += 1;
+    let tid = thread.id;
+    system_lock::turn_ended(&mut cpu.bus.win32, tid);
     if is_running(cpu, at) {
         cpu.set_eax(before);
         thread::reschedule(cpu);
@@ -363,6 +366,7 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let before = thread.suspended;
     thread.suspended = before.saturating_sub(1);
     if before == 1 {
+        super::sync::resumed(cpu, at);
         cpu.set_eax(before);
         if thread::give_way_to_higher(cpu) {
             return None;
@@ -523,6 +527,8 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
+    let tid = thread_at(cpu, which).id;
+    system_lock::moved(&mut cpu.bus.win32, tid);
     let thread = thread_at(cpu, which);
     thread.ctx = ctx;
     if had_fpu || fpu != thread::INITIAL_FPU {

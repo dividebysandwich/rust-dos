@@ -5,6 +5,9 @@
 //! They send their messages to the controls, which the program may have
 //! subclassed, so each is a task. Windows 98 has no Unicode versions:
 //! its DlgDirListW and the others fail with ERROR_CALL_NOT_IMPLEMENTED.
+//!
+//! Wine's dialog.c is under the LGPL 2.1 or later: Copyright 1993, 1994,
+//! 1996 Alexandre Julliard.
 
 use super::controls::combobox::{
     CB_DIR, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT,

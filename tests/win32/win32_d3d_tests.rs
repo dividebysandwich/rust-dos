@@ -3846,6 +3846,58 @@ fn flip_status_on_a_voodoo2_follows_the_swap() {
     assert_eq!(peek(&cpu, data + POLLS), 16, "calls of GetFlipStatus");
 }
 
+/// With an S3, whose Direct3D devices are software, a flip and then a scene
+/// and a Clear on the back buffer: each waits until the display has left
+/// that buffer, as with S3's drivers (`fixtures/probe-flip-pending`). Drawn
+/// at once, the frame would build up in full view. A Clear of the depth
+/// buffer alone, which this one doesn't have, doesn't wait.
+#[test]
+fn a_scene_and_a_clear_wait_for_the_flip_on_an_s3() {
+    let mut d = data();
+    let d4 = [0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56];
+    guid(&mut d, IID_HAL, RGB, 0x2673, 0x11CF, d4);
+    put32(&mut d, DESC, 124);
+    put32(&mut d, DESC + 0x04, DDSD_CAPS | DDSD_BACKBUFFERCOUNT);
+    put32(&mut d, DESC + 0x14, 1);
+    let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_3DDEVICE;
+    put32(&mut d, DESC + 0x68, caps);
+    put32(&mut d, BACK_CAPS, DDSCAPS_BACKBUFFER);
+    let clear = [0, 0, D3DCLEAR_TARGET, 0, 0, 0].map(Arg::I);
+    let clear_depth = [0, 0, D3DCLEAR_ZBUFFER, 0, 0, 0].map(Arg::I);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, true, false)?;
+        let args = [Arg::At(IID_D3D7), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(BACK_CAPS), Arg::At(TARGET)];
+        c.com(a, l, FRONT, SURF_GET_ATTACHED_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D7_CREATE_DEVICE, &args)?;
+        let status = [Arg::I(DDGFS_ISFLIPDONE)];
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_END_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear_depth)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_without_3d("flip_and_scene", exe, Adapter::S3);
+    run_until_done(&mut cpu, data);
+    let got = results(&cpu, data, 18);
+    let pending = DDERR_WASSTILLDRAWING;
+    assert_eq!(got[1..9], [0; 8]);
+    assert_eq!(got[9..13], [pending, 0, 0, 0], "a scene");
+    let clears = [0, D3DERR_ZBUFFER_NOTPRESENT, pending, 0, 0];
+    assert_eq!(got[13..], clears, "two Clears");
+}
+
 const SURF_GET_DC: u32 = 17;
 const SURF_RELEASE_DC: u32 = 26;
 /// Where the GDI program keeps the primary surface's DC.
@@ -6154,12 +6206,17 @@ const SEEN_TRI_SHADE: u32 = 0xC4;
 
 /// A machine with a Super VGA and no 3D card, the built-in Windows on
 /// and `program` loaded from the shell as T.EXE.
-fn machine_without_3d(test: &str, program: Vec<u8>) -> Box<Cpu> {
+fn machine_without_3d(test: &str, program: Vec<u8>, adapter: Adapter) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
+    let setup = VideoSetup {
+        adapter,
+        ..Default::default()
+    };
+    rust_dos::video::bios::install(&mut cpu.bus, setup);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -6256,7 +6313,9 @@ fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 
     // Without a 3D card, the software devices alone.
-    let (cpu, data) = ramp_device_program("ramp_device_svga", machine_without_3d);
+    let (cpu, data) = ramp_device_program("ramp_device_svga", |test, program| {
+        machine_without_3d(test, program, Adapter::Svga)
+    });
     assert_eq!(seen_devices(&cpu, data), [[RAMP, 0, 1], [RGB, 0, 2]]);
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
@@ -6473,7 +6532,7 @@ fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
 fn the_rgb_device_draws_without_a_3d_card() {
     let scene = rgb_scene(vec![Step::Draw(quad(0.0, 0.0, 32.0, 64.0, 0.5, RED))]);
     let (exe, data) = scene_program(&scene);
-    let mut cpu = machine_without_3d("rgb_without_3d", exe);
+    let mut cpu = machine_without_3d("rgb_without_3d", exe, Adapter::Svga);
     run_until_done(&mut cpu, data);
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);

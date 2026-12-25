@@ -2,6 +2,9 @@
 //! the MIDI input and passes it to the main processor through shared
 //! memory. A port of Nuked-SC55's `submcu.cpp`, its quirks kept (a 16-bit
 //! read reads one byte twice).
+//!
+//! Nuked-SC55 is under the GPL 2.0 or later: Copyright (C) 2021, 2024
+//! nukeykt.
 
 use super::machine::Machine;
 

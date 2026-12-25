@@ -164,6 +164,8 @@ static void draw(const char *step)
 {
     DDBLTFX fx;
     HRESULT fill, flip, blt;
+    if (pri == NULL)
+        return;
     memset(&fx, 0, sizeof fx);
     fx.dwSize = sizeof fx;
     fx.dwFillColor = 0x1F;
@@ -176,7 +178,7 @@ static void draw(const char *step)
 static void restore(const char *step)
 {
     say("%s: primary %08lX video %08lX system %08lX\n", step,
-        (long)IDirectDrawSurface_Restore(pri), (long)IDirectDrawSurface_Restore(vid),
+        pri == NULL ? 0L : (long)IDirectDrawSurface_Restore(pri), (long)IDirectDrawSurface_Restore(vid),
         (long)IDirectDrawSurface_Restore(sys));
 }
 
@@ -201,10 +203,20 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     HRESULT hr;
     HWND np;
     int i;
+    /* What the program does besides, by a letter after its name:
+       DDACTN.EXE sets the level with DDSCL_NOWINDOWCHANGES, DDACTM.EXE calls
+       RestoreDisplayMode while Notepad is in front, and DDACTP.EXE releases
+       the primary surface then. */
+    char path[MAX_PATH];
+    char what;
+    GetModuleFileName(NULL, path, sizeof path);
+    what = strrchr(path, '\\')[6] | 0x20;
     out = fopen("C:\\DDACT.TXT", "w");
     if (out == NULL)
         return 1;
     say("version %08lX\n", (long)GetVersion());
+    if (what >= 'a')
+        say("with: %c\n", what);
     memset(&wc, 0, sizeof wc);
     wc.lpfnWndProc = proc;
     wc.hInstance = inst;
@@ -232,7 +244,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         return 1;
     }
     say("SetCooperativeLevel:\n");
-    hr = IDirectDraw_SetCooperativeLevel(dd, win, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    hr = IDirectDraw_SetCooperativeLevel(dd, win, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN |
+                                         (what == 'n' ? DDSCL_NOWINDOWCHANGES : 0));
     say("SetCooperativeLevel %08lX\n", (long)hr);
     say("SetDisplayMode:\n");
     hr = IDirectDraw_SetDisplayMode(dd, 800, 600, 16);
@@ -281,6 +294,16 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     restore("Restore, Notepad in front");
     pump(500);
     state("after Restore, Notepad in front");
+    if (what == 'm') {
+        hr = IDirectDraw_RestoreDisplayMode(dd);
+        say("RestoreDisplayMode, Notepad in front %08lX\n", (long)hr);
+    }
+    if (what == 'p') {
+        IDirectDrawSurface_Release(back);
+        IDirectDrawSurface_Release(pri);
+        pri = back = NULL;
+        say("primary released, Notepad in front\n");
+    }
 
     say("close Notepad:\n");
     np = notepad();
@@ -311,7 +334,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     state("normal");
     IDirectDrawSurface_Release(sys);
     IDirectDrawSurface_Release(vid);
-    IDirectDrawSurface_Release(pri);
+    if (pri != NULL)
+        IDirectDrawSurface_Release(pri);
     IDirectDraw_Release(dd);
     DestroyWindow(win);
     say("done\n");

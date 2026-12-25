@@ -4,9 +4,12 @@
 //! buffers; and the hardware cursor on top.
 //!
 //! From 86Box's vid_voodoo_banshee.c (`banshee_render_16bpp_tiled`,
-//! `banshee_overlay_draw`, `banshee_hwcursor_draw`; Sarah Walker, GPLv2)
-//! and section 8 of 3dfx's Voodoo3 specification. The picture is drawn
-//! whole when the display asks, not a line at a time as 86Box does.
+//! `banshee_overlay_draw`, `banshee_hwcursor_draw`) and section 8 of 3dfx's
+//! Voodoo3 specification. The picture is drawn whole when the display asks,
+//! not a line at a time as 86Box does.
+//!
+//! 86Box's vid_voodoo_banshee.c (86Box is under the GPL 2.0 or later):
+//! Copyright 2008-2020 Sarah Walker.
 
 use super::super::mem::Vram;
 use super::super::mirror::{BufferKey, Cursor, LayoutKey, Overlay, Scanout, Surface};

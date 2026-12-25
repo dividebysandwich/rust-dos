@@ -11,6 +11,7 @@
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
 use crate::diskimage::Chs;
+use crate::host_guard::Actor;
 use crate::makeimg::{self, ImageSpec, Plan};
 use crate::mount::{display_host_path, expand_host_path, tokenize};
 use crate::shell::ShellWait;
@@ -128,16 +129,27 @@ fn prepare(cpu: &Cpu, args: &str) -> Result<Option<Target>, String> {
         if info.read_only {
             return Err("Target drive is read-only.".to_string());
         }
-        (path, Some(disk.qualify_path(&request.file).unwrap_or(request.file)))
+        let dos = disk.qualify_path(&request.file).unwrap_or_else(|| request.file.clone());
+        (path, Some(dos))
     } else {
         let cwd = std::env::current_dir().unwrap_or_default();
         (expand_host_path(&request.file, &cwd, crate::hostdirs::home_dir().as_deref()), None)
     };
     let target = Target { path, dos, plan, force: request.force };
-    if target.path.is_dir() {
+    if target.dos.is_none() && crate::hostfs::is_layer(&target.path) {
+        return Err(format!("{} isn't a host path", request.file));
+    }
+    if cpu.actor == Actor::Guest {
+        let refused = |e| format!("{e}.\r\n{}", crate::command::other_folders(cpu));
+        disk.guard.check_write(&target.path).map_err(refused)?;
+    }
+    if crate::own_files::protects(&target.path) {
+        return Err(format!("{} is one of rust-dos's own files", target.shown()));
+    }
+    if crate::hostfs::is_dir(&target.path) {
         return Err(format!("{} is a directory", target.shown()));
     }
-    if target.path.exists() && !target.force {
+    if crate::hostfs::exists(&target.path) && !target.force {
         return Err(format!("File {} already exists. Use -force to overwrite.", target.shown()));
     }
     // A mounted image stays as it is.

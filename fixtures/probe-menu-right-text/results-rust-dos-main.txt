@@ -1,0 +1,88 @@
+SM_CYMENU 18, SM_CXMENUCHECK 13
+tabs
+  window 132 by 57
+  item 0: 25-53 86-96
+  item 1: 25-76 86-96
+  item 2: 25-40 86-109
+  item 101: 8 characters, 'Pause>F3', state 0000
+neither
+  window 99 by 57
+  item 0: 25-53
+  item 1: 25-76
+  item 2: 25-40
+  item 101: 5 characters, 'Pause', state 0000
+08h
+  window 114 by 57
+  item 0: 25-68
+  item 1: 25-91
+  item 2: 25-68
+  item 101: 8 characters, 'Pause^F3', state 0000
+08h, a longer item without
+  window 163 by 57
+  item 0: 25-68
+  item 1: 25-140
+  item 2: 25-68
+  item 101: 8 characters, 'Pause^F3', state 0000
+a tab, 08h and a longer item
+  window 183 by 57
+  item 0: 25-53 150-160
+  item 1: 25-140
+  item 2: 25-68
+  item 101: 8 characters, 'Pause>F3', state 0000
+a tab and 08h
+  window 182 by 57
+  item 0: 25-53 101-159
+  item 1: 25-91
+  item 2: 25-40
+  item 101: 19 characters, 'Pause>Ctrl+Shift+F3', state 0000
+a tab and 08h in one item
+  window 142 by 57
+  item 0: 25-53 101-119
+  item 1: 25-91 101-104
+  item 2: 25-40
+  item 101: 10 characters, 'Pause>F3^x', state 0000
+08h first
+  window 183 by 57
+  item 0: 25-35
+  item 1: 25-140
+  item 2: 150-160
+  item 101: 2 characters, 'F3', state 4000
+08h first and a tab
+  window 119 by 57
+  item 0: 25-30 86-96
+  item 1: 25-76
+  item 2: 25-40
+  item 101: 4 characters, 'X>F3', state 4000
+bar without
+  bar: 6-20 34-50 64-84
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 4 characters, 'Help', state 0000
+bar, 08h first in the last
+  bar: 6-20 34-50 464-484
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 4 characters, 'Help', state 4000
+bar, 08h first in the second
+  bar: 6-20 434-450 464-484
+  item 202: 4 characters, 'Edit', state 4000
+  item 203: 4 characters, 'Help', state 0000
+bar, 08h inside
+  bar: 6-20 34-58 72-92
+  item 202: 6 characters, 'Edit^x', state 0000
+  item 203: 4 characters, 'Help', state 0000
+bar, a tab inside
+  bar: 6-20 34-58 72-92
+  item 202: 6 characters, 'Edit>x', state 0000
+  item 203: 4 characters, 'Help', state 0000
+bar, MF_HELP on the last
+  bar: 6-20 34-50 464-484
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 4 characters, 'Help', state 4000
+bar, 08h first in the last, a submenu
+  bar: 6-20 34-50 464-484
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 0 characters, '', state FFFF
+bar of InsertMenu, 08h first in the last, a submenu
+  bar: 6-20 34-50 464-484
+  item 202: 4 characters, 'Edit', state 0000
+  item 203: 0 characters, '', state FFFF
+done

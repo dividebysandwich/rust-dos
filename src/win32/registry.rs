@@ -1732,6 +1732,18 @@ pub fn string_value(cpu: &mut Cpu, hkey: u32, path: &str, name: &str) -> Option<
     Some(registry.value(key, name)?.text())
 }
 
+/// The data of the value `name` of the key `path` under the predefined
+/// key `hkey`, if it is there with the type `kind`.
+pub fn value_data(cpu: &mut Cpu, hkey: u32, path: &str, name: &str, kind: u32) -> Option<Vec<u8>> {
+    let registry = get(cpu);
+    let Open::Key(root) = registry.open(hkey, 0) else {
+        return None;
+    };
+    let key = registry.find(root, path)?;
+    let value = registry.value(key, name)?;
+    (value.kind == kind).then(|| value.data.clone())
+}
+
 /// Whether the key `path` is under the predefined key `hkey`.
 pub fn key_exists(cpu: &mut Cpu, hkey: u32, path: &str) -> bool {
     let registry = get(cpu);
@@ -1895,12 +1907,24 @@ pub fn delete_value_now(cpu: &mut Cpu, hkey: u32, path: &str, name: &str) -> boo
 pub fn set_string_now(cpu: &mut Cpu, hkey: u32, path: &str, name: &str, text: &str) {
     let mut data = crate::dosstr::to_bytes(text);
     data.push(0);
+    set_value_now(cpu, hkey, path, name, REG_SZ, data);
+}
+
+/// `set_string_now` for a value of any type.
+pub fn set_value_now(
+    cpu: &mut Cpu,
+    hkey: u32,
+    path: &str,
+    name: &str,
+    kind: u32,
+    data: Vec<u8>,
+) {
     let ((), saved) = change_and_save(cpu, |registry| {
         let Open::Key(root) = registry.open(hkey, 0) else {
             return;
         };
         let (key, _) = registry.create(root, path);
-        registry.set_value(key, name, REG_SZ, data);
+        registry.set_value(key, name, kind, data);
     });
     if saved.is_err() {
         cpu.bus
