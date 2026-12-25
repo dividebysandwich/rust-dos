@@ -1160,12 +1160,14 @@ renderer's shaders and OpenGL calls are those it has without the option.
   renderer is attached (`gpu::Host::screen`). Smaller render targets and
   the back buffer of a game in a window stay at the card's size, and so
   does a mode of the video BIOS.
-- **A card pixel is a block** of N by N host pixels. The block's first
-  pixel, at its top left, samples where the card samples the pixel, and
-  the others lie right of it and below. Only the first is read back, so a
-  program reads the edges and colour keys it would read at 1, and a
-  picture drawn as triangles from whole coordinates fills whole blocks. A
-  cell of the dither's matrix is a block too.
+- **A card pixel is a block** of N by N host pixels. One of them samples
+  where the card samples the pixel, and only that one is read back, so a
+  program reads the edges and colour keys it would read at 1. With pixel
+  centres at whole coordinates (Direct3D 7) it is the block's top left
+  one, and with centres at half ones (OpenGL) the middle one, or at 2 and
+  4 the one right of and below the middle. So a picture drawn as
+  triangles from whole coordinates fills whole blocks up to the screen's
+  edges with either. A cell of the dither's matrix is a block too.
 - **Texture levels** follow the larger picture, so distant textures have
   more detail. What the program reads back has those levels too.
 - **Pixels from card memory** fill blocks: text and pointers the

@@ -5,9 +5,9 @@
 //! The copies of surfaces of the screen's size, colour or depth, have
 //! `scale` by `scale` host pixels for each of the card's, a block. The
 //! card knows nothing of it: whatever it reads back is one pixel of
-//! each block, the top left one, which the host samples exactly where
-//! the card samples its own (`Sampling points` below), and whatever
-//! card memory gives a copy fills whole blocks.
+//! each block (`pick`), which the host samples exactly where the card
+//! samples its own ("Sampling points" below), and whatever card memory
+//! gives a copy fills whole blocks.
 //!
 //! - **Which copies.** A draw is scaled when its colour or its depth
 //!   buffer has the screen's size, and both are brought to that scale
@@ -20,10 +20,13 @@
 //!   those that changed since. A frame has a few draws the software
 //!   renderer does, or text the processor writes, over a scene the host
 //!   drew: the rest of the scene keeps its detail.
-//! - **Sampling points.** Direct3D 7 puts the centre of pixel x at x,
-//!   and a picture drawn as triangles from whole coordinates fills the
-//!   blocks of its pixels only if each block's first pixel samples
-//!   there, with the others right of it and below.
+//! - **Sampling points.** A picture drawn as triangles from whole
+//!   coordinates has to fill the blocks of its pixels, up to the
+//!   screen's right and bottom edges. Direct3D 7 puts the centre of
+//!   pixel x at x, so there each block's first pixel samples at the
+//!   centre, with the others right of it and below. OpenGL puts the
+//!   centre at x + 1/2, so there it is the pixel in the block's middle,
+//!   or right of and below the middle at an even scale.
 
 use super::*;
 
@@ -132,29 +135,39 @@ fn tiles(parts: &[Part], (width, height): (u32, u32)) -> Vec<Part> {
     out
 }
 
-/// The first pixel of each block of `scale` by `scale` of `pixels`,
-/// rows of `width` blocks of pixels of `bytes` bytes.
-fn first_of_blocks(pixels: &[u8], width: u32, scale: u32, bytes: u32) -> Vec<u8> {
-    let (scale, bytes) = (scale as usize, bytes as usize);
+/// Which pixel of a block of `scale` by `scale`, across and down, the
+/// host samples where the card samples its own ("Sampling points" in
+/// the module's comment): with the card's pixel centres at half
+/// coordinates (`half_centre`), or at whole ones.
+pub(super) fn pick(half_centre: bool, scale: u32) -> u32 {
+    if half_centre { scale / 2 } else { 0 }
+}
+
+/// Pixel `pick`, across and down, of each block of `scale` by `scale`
+/// of `pixels`, rows of `width` blocks of pixels of `bytes` bytes.
+fn picked_of_blocks(pixels: &[u8], width: u32, scale: u32, pick: u32, bytes: u32) -> Vec<u8> {
+    let [scale, pick, bytes] = [scale, pick, bytes].map(|v| v as usize);
     let row = width as usize * scale * bytes;
     let mut out = Vec::with_capacity(pixels.len() / (scale * scale));
-    for row in pixels.chunks_exact(row).step_by(scale) {
+    for row in pixels.chunks_exact(row).skip(pick).step_by(scale) {
         for block in row.chunks_exact(scale * bytes) {
-            out.extend_from_slice(&block[..bytes]);
+            out.extend_from_slice(&block[pick * bytes..(pick + 1) * bytes]);
         }
     }
     out
 }
 
 /// `CONVERT` between a scaled copy and pixels of the card's size: each
-/// pixel is the first of the source's block `u_over`th of its own
-/// place, so `u_times` picks a copy's pixels and `u_over` enlarges a
-/// picture. `u_row` is the source's row the first one drawn is from.
+/// pixel is one of the source's block `u_over`th of its own place, the
+/// one `u_pick` across and down, so `u_times` picks a copy's pixels and
+/// `u_over` enlarges a picture. `u_row` is the source's row the first
+/// one drawn is from.
 pub(super) fn convert_scaled() -> String {
     let at = "ivec2(gl_FragCoord.xy)";
     debug_assert!(CONVERT.contains(at));
-    let scaled = "(ivec2(gl_FragCoord.xy) / u_over + ivec2(0, u_row)) * u_times";
-    let uniforms = "\nuniform int u_over;\nuniform int u_times;\nuniform int u_row;";
+    let scaled = "(ivec2(gl_FragCoord.xy) / u_over + ivec2(0, u_row)) * u_times + u_pick";
+    let uniforms = "\nuniform int u_over;\nuniform int u_times;\nuniform int u_row;\
+                    \nuniform int u_pick;";
     uniforms.to_string() + &CONVERT.replacen(at, scaled, 1)
 }
 
@@ -170,6 +183,12 @@ pub(super) struct Scaling {
     most_side: u64,
     /// The size of the picture on the screen (`Host::screen`).
     screen: Option<(u32, u32)>,
+    /// Where the last scaled draw had the card's pixel centres
+    /// (`Shape::half_centre`): what `pick` goes by for every copy. The
+    /// draws into a screen are one program's, by Direct3D or by OpenGL,
+    /// and in the blocks of a clear or of card memory's pixels every
+    /// pixel is the same.
+    pub(super) half_centre: bool,
     /// `convert_scaled`, made for the first mode that is scaled.
     program: Option<Program<Convert>>,
     /// Where the pixels of a colour copy are picked for a read.
@@ -191,6 +210,7 @@ impl Default for Scaling {
             scale: 1,
             most_side: 0,
             screen: None,
+            half_centre: false,
             program: None,
             picked: readback::Scratch::colour(),
             staging: HashMap::new(),
@@ -202,9 +222,9 @@ impl Default for Scaling {
 }
 
 impl Scaling {
-    /// Use `convert_scaled`: `u_over`, `u_times` and `u_row`. Gives
-    /// where its uniforms are, or None where the host has no such
-    /// program (`compile_scaled`).
+    /// Use `convert_scaled`: `u_over`, `u_times` and `u_row`, and the
+    /// `pick` of blocks of `u_times`. Gives where its uniforms are, or
+    /// None where the host has no such program (`compile_scaled`).
     ///
     /// # Safety
     ///
@@ -216,10 +236,11 @@ impl Scaling {
     ) -> Option<&Convert> {
         let program = self.program.as_ref()?;
         let uniforms = &program.uniforms;
+        let pick = pick(self.half_centre, times);
         // SAFETY: the caller's.
         unsafe {
             gl.use_program(Some(program.program));
-            for (at, value) in uniforms.scaled.iter().zip([over, times, row]) {
+            for (at, value) in uniforms.scaled.iter().zip([over, times, row, pick]) {
                 gl.uniform_1_i32(at.as_ref(), value as i32);
             }
         }
@@ -646,8 +667,8 @@ impl ToadForceGl {
         self.scaling.program.is_some()
     }
 
-    /// `read_rows` of a copy at `scale`, more than 1: the first pixel
-    /// of each block.
+    /// `read_rows` of a copy at `scale`, more than 1: the pixel `pick`
+    /// gives of each block.
     ///
     /// # Safety
     ///
@@ -671,7 +692,8 @@ impl ToadForceGl {
                 self.attach_depth(texture, surface.format);
                 let [x, y, w, h] = [0, rows.0, w, h].map(|v| (v * scale) as i32);
                 readback::read_rows(&self.gl, (x, y, w, h), format, kind, &mut all);
-                *pixels = first_of_blocks(&all, surface.width, scale, bytes);
+                let pick = pick(self.scaling.half_centre, scale);
+                *pixels = picked_of_blocks(&all, surface.width, scale, pick, bytes);
                 return true;
             }
             let gl = Rc::clone(&self.gl);
@@ -866,9 +888,34 @@ mod tests {
     }
 
     #[test]
-    fn a_blocks_first_pixel_is_picked() {
+    fn one_pixel_of_each_block_is_picked() {
         // 2 by 2 blocks of 2 by 2 pixels of one byte.
         let pixels: Vec<u8> = (0..16).collect();
-        assert_eq!(first_of_blocks(&pixels, 2, 2, 1), [0, 2, 8, 10]);
+        assert_eq!(picked_of_blocks(&pixels, 2, 2, 0, 1), [0, 2, 8, 10]);
+        assert_eq!(picked_of_blocks(&pixels, 2, 2, 1, 1), [5, 7, 13, 15]);
+        // A block of 3 by 3 pixels of two bytes, and its middle one.
+        let pixels: Vec<u8> = (0..18).collect();
+        assert_eq!(picked_of_blocks(&pixels, 1, 3, 1, 2), [8, 9]);
+    }
+
+    /// The host's pixel `i` samples at (i + 1/2) / scale - `shift` of
+    /// the card's coordinates. The picked pixel of a block samples at
+    /// the card pixel's centre, and all of a block's in the pixel's own
+    /// width from its left side, so a picture from 0 to the screen's
+    /// width covers every host pixel.
+    #[test]
+    fn a_block_samples_at_the_cards_centre_and_inside_its_pixel() {
+        for half_centre in [false, true] {
+            let centre = if half_centre { 0.5 } else { 0.0 };
+            assert_eq!(shift(half_centre, 1), 0.5 - centre);
+            for scale in 1..=4 {
+                let at = |i: u32| (i as f32 + 0.5) / scale as f32 - shift(half_centre, scale);
+                let picked = at(pick(half_centre, scale));
+                assert!((picked - centre).abs() < 1e-6, "{half_centre} at {scale}");
+                for i in 0..scale {
+                    assert!((-1e-6..0.99).contains(&at(i)), "{half_centre} at {scale}: {i}");
+                }
+            }
+        }
     }
 }

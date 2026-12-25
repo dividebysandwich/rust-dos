@@ -3838,15 +3838,16 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
 
 /// The scenes whose surfaces go between the host, the processor and
 /// each other, at two to four times the card's resolution: what is
-/// read back is within the bounds it has at 1, since the first pixel of
-/// a block samples where the card does and only it is read.
+/// read back is within the bounds it has at 1, since one pixel of each
+/// block samples where the card does and only it is read.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn a_scaled_target_reads_back_as_the_cards() {
     bench!(bench, "toadforce scaled");
     type Scene = (&'static str, fn(&mut Rig), u64);
-    let scenes: [Scene; 5] = [
+    let scenes: [Scene; 6] = [
         ("frame", |rig| frame_on_the_host(rig, false), 0),
+        ("half centres", at_half_centres, 0),
         ("written", written_between_draws, 0),
         ("whole", into_the_whole, 0),
         ("depth put back", |rig| depth_put_back(rig, 3), 0),
@@ -3874,6 +3875,20 @@ fn a_scaled_target_reads_back_as_the_cards() {
             }
         }
     }
+}
+
+/// A triangle and a quad that cuts it by its depth, with the card's
+/// pixel centres at half coordinates, as OpenGL has them. No edge goes
+/// through a centre.
+fn at_half_centres(rig: &mut Rig) {
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.states(&[(RS_ZENABLE, 1), (RS_PIXEL_CENTRE, 1)]);
+    rig.draw(&[
+        v(2.75, 4.625, 0xFFFF_0000, 0.0, 0.0),
+        v(59.75, 10.875, 0xFFFF_0000, 0.0, 0.0),
+        v(7.375, 58.5, 0xFFFF_0000, 0.0, 0.0),
+    ]);
+    rig.draw(&quad_z(20.0, 12.0, 30.0, 0xFF00_FF00, 0.25));
 }
 
 /// Two quads of the host's with a line of the software renderer's
@@ -4032,6 +4047,37 @@ fn a_scaled_picture_keeps_its_detail_around_what_card_memory_changes() {
             let rows = vec![0x55; (surface.pitch * SIZE) as usize];
             poke(&mut rig, surface.offset, &rows);
             assert!(!rig.card.host_shows(&surface, &mut rig.memory));
+        }
+    }
+}
+
+/// A quad from 0 to the screen's size, as a game draws a background or
+/// a fade, covers every host pixel up to the right and bottom edges,
+/// with the card's pixel centres at whole coordinates (Direct3D 7) and
+/// at half ones (OpenGL).
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_quad_of_the_whole_screen_covers_every_host_pixel() {
+    bench!(bench, "toadforce whole screen");
+    for centre in [0, 1] {
+        for scale in [1, 2, 3, 4] {
+            let mut slot = super::HostSlot::default();
+            let mut rig = wedge(&bench, &mut slot, Format::X8R8G8B8, scale);
+            rig.states(&[(RS_PIXEL_CENTRE, centre)]);
+            let side = SIZE as f32;
+            let corner = |x, y| v(x, y, 0xFF33_5577, 0.0, 0.0);
+            rig.draw(&[
+                corner(0.0, 0.0),
+                corner(side, 0.0),
+                corner(0.0, side),
+                corner(side, 0.0),
+                corner(side, side),
+                corner(0.0, side),
+            ]);
+            let (picture, got) = composed(&bench, &mut slot, &mut rig, None);
+            assert_eq!(got, scale);
+            let bare = picture.iter().filter(|p| p[..3] != [0x33, 0x55, 0x77]);
+            assert_eq!(bare.count(), 0, "centres {centre} at {scale}");
         }
     }
 }

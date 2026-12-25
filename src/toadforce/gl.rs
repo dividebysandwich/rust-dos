@@ -68,7 +68,7 @@ use crate::render::readback;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use glow::HasContext;
-use scale::{Held, Scaling};
+use scale::{Held, Scaling, pick};
 use shader::Uniforms;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -529,8 +529,9 @@ struct Convert {
     ramp_on: Option<glow::UniformLocation>,
     /// The card's gamma ramp, four entries a vector.
     ramp: Option<glow::UniformLocation>,
-    /// `u_over`, `u_times` and `u_row` of `scale::convert_scaled`.
-    scaled: [Option<glow::UniformLocation>; 3],
+    /// `u_over`, `u_times`, `u_row` and `u_pick` of
+    /// `scale::convert_scaled`.
+    scaled: [Option<glow::UniformLocation>; 4],
 }
 
 impl Locations for Convert {
@@ -545,7 +546,7 @@ impl Locations for Convert {
                 mode: gl.get_uniform_location(program, "u_mode"),
                 ramp_on: gl.get_uniform_location(program, "u_ramp_on"),
                 ramp: gl.get_uniform_location(program, "u_ramp"),
-                scaled: ["u_over", "u_times", "u_row"]
+                scaled: ["u_over", "u_times", "u_row", "u_pick"]
                     .map(|name| gl.get_uniform_location(program, name)),
             }
         }
@@ -564,21 +565,19 @@ fn snap(v: f32) -> f32 {
 
 /// How far the host's pixels are from the card's coordinates, in the
 /// card's pixels, for a target at `scale`: the host's pixel centres
-/// are at half coordinates. The first pixel of a block samples where
-/// the card's pixel does (`scale.rs`).
-fn shift(shape: &Shape, scale: u32) -> f32 {
-    let centre = if shape.half_centre { 0.0 } else { 0.5 };
-    match scale {
-        1 => centre,
-        _ => centre - 0.5 + 0.5 / scale as f32,
-    }
+/// are at half coordinates. The picked pixel of a block samples where
+/// the card's pixel does (`scale::pick`).
+fn shift(half_centre: bool, scale: u32) -> f32 {
+    let centre = if half_centre { 0.5 } else { 0.0 };
+    let picked = pick(half_centre, scale) as f32 + 0.5;
+    picked / scale as f32 - centre
 }
 
 /// The triangles of a run as the host's vertices, added to `out`:
 /// the card's, with x and y where the host's pixels are. Gives how
 /// many vertices there are.
 fn vertices(shape: &Shape, scale: u32, from: &[gpu::Vertex], out: &mut Vec<u8>) -> usize {
-    let shift = shift(shape, scale);
+    let shift = shift(shape.half_centre, scale);
     let first = out.len();
     out.extend_from_slice(gpu::Vertex::bytes(from));
     for vertex in out[first..].as_chunks_mut::<VERTEX_BYTES>().0 {
@@ -1816,7 +1815,7 @@ impl ToadForceGl {
             gl.uniform_2_f32(u.x.as_ref(), t.x[0], t.x[1]);
             gl.uniform_2_f32(u.y.as_ref(), t.y[0], t.y[1]);
             gl.uniform_3_f32(u.z.as_ref(), t.z[0], t.z[1], t.far as u8 as f32);
-            gl.uniform_1_f32(u.shift.as_ref(), shift(shape, scale));
+            gl.uniform_1_f32(u.shift.as_ref(), shift(shape.half_centre, scale));
             match &t.fog {
                 Some(fog) => {
                     let mode = fog.mode as f32 + if fog.range { 4.0 } else { 0.0 };
@@ -2738,6 +2737,13 @@ impl Host for ToadForceGl {
                 for tex in run.state.tex.iter().flatten() {
                     slots.push(self.texels(&tex.texture, memory, pages));
                 }
+            }
+            // The textures were picked where the draws before this one
+            // sampled. From here on the picks go by this one's.
+            if scale > 1
+                && let Some(run) = batch.runs.last()
+            {
+                self.scaling.half_centre = run.state.shape.half_centre;
             }
             if !self.attach(target, depth) {
                 self.slots = slots;
