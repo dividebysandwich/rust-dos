@@ -454,11 +454,12 @@ pub fn wave_out_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
 }
 
-/// The device `id` names: 0 (or an open device's handle), WAVE_MAPPER, or
-/// the error.
+/// The device that `id`, or the open device's handle, names: 0 or
+/// WAVE_MAPPER, or the error.
 fn device_of(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
-    if out_of(cpu, id).is_some() {
-        return Ok(0);
+    if let Some(i) = out_of(cpu, id) {
+        let mapper = *wave(cpu).outs[i].mapper;
+        return Ok(if mapper { WAVE_MAPPER } else { 0 });
     }
     match super::device_id(id)? {
         id @ (0 | WAVE_MAPPER) => Ok(id),
@@ -481,6 +482,7 @@ pub fn wave_out_get_dev_caps_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let mapper = match device_of(cpu, id) {
         Ok(id) => id == WAVE_MAPPER,
+        Err(MMSYSERR_BADDEVICEID) if caps == 0 => return Some(MMSYSERR_INVALPARAM),
         Err(error) => return Some(error),
     };
     if caps == 0 {
@@ -576,7 +578,7 @@ pub fn wave_out_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         instance,
         tick: now,
         mapped: Since(mapped),
-        mapper: Since(id == WAVE_MAPPER),
+        mapper: Since(id == WAVE_MAPPER || flags & WAVE_MAPPED != 0),
         ..Out::default()
     });
     cpu.bus.guest_write_32(out, handle);
@@ -935,6 +937,9 @@ pub fn wave_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// waveOutMessage(id or handle, message, p1, p2).
 pub fn wave_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if out_of(cpu, args[0]).is_some() {
+        return Some(MMSYSERR_NOTSUPPORTED);
+    }
     Some(super::no_message(cpu, args[0]))
 }
 

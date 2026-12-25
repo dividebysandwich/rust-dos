@@ -59,6 +59,110 @@ static UINT call(int f, DWORD id) {
     return r;
 }
 
+static void add(LPCSTR what, UINT result) {
+    wsprintfA(line + lstrlenA(line), " %s=%u", what, result);
+}
+
+/* What the functions make of the handle of an open device. */
+static void open_wave(LPCSTR how, UINT device, DWORD flags) {
+    HWAVEOUT h = NULL;
+    WAVEOUTCAPSA c;
+    UINT got = 77;
+    DWORD volume = 0;
+    wsprintfA(line, "open wave, %s:", how);
+    add("open", waveOutOpen(&h, device, &format, 0, 0, flags));
+    if (h) {
+        wsprintfA(line + lstrlenA(line), " handle %s", (DWORD)h > 0xFFFF ? "above FFFFh" : "below 10000h");
+        add("waveOutGetID", waveOutGetID(h, &got));
+        wsprintfA(line + lstrlenA(line), " (%X)", got);
+        c.szPname[0] = 0;
+        add("waveOutGetDevCaps", waveOutGetDevCapsA((UINT)h, &c, sizeof c));
+        wsprintfA(line + lstrlenA(line), " (%s)", c.szPname);
+        add("waveOutGetVolume", waveOutGetVolume(h, &volume));
+        add("waveOutSetVolume", waveOutSetVolume(h, volume));
+        add("message 7FF0h", waveOutMessage(h, 0x7FF0, 0, 0));
+        add("get volume message", waveOutMessage(h, 16, (DWORD)&volume, 0));
+        waveOutClose(h);
+    }
+    put(line);
+}
+
+static void open_midi(LPCSTR how, UINT device) {
+    HMIDIOUT h = NULL;
+    MIDIOUTCAPSA c;
+    UINT got = 77;
+    DWORD volume = 0;
+    wsprintfA(line, "open MIDI, %s:", how);
+    add("open", midiOutOpen(&h, device, 0, 0, 0));
+    if (h) {
+        wsprintfA(line + lstrlenA(line), " handle %s", (DWORD)h > 0xFFFF ? "above FFFFh" : "below 10000h");
+        add("midiOutGetID", midiOutGetID(h, &got));
+        wsprintfA(line + lstrlenA(line), " (%X)", got);
+        c.szPname[0] = 0;
+        add("midiOutGetDevCaps", midiOutGetDevCapsA((UINT)h, &c, sizeof c));
+        wsprintfA(line + lstrlenA(line), " (%s)", c.szPname);
+        add("midiOutGetVolume", midiOutGetVolume(h, &volume));
+        add("midiOutSetVolume", midiOutSetVolume(h, volume));
+        add("message 7FF0h", midiOutMessage(h, 0x7FF0, 0, 0));
+        add("get volume message", midiOutMessage(h, 10, (DWORD)&volume, 0));
+        midiOutClose(h);
+    }
+    put(line);
+}
+
+/* The rest: open handles, streams, the volume messages by id, and which
+   device's volume a set one is. */
+static void more(void) {
+    static const DWORD some[] = {0, 1, 0x1234, 0xFFFF, 0x10000, 0x1FFFF, 0xFFFFFFFF};
+    DWORD v, w;
+    int i;
+    open_wave("device 0", 0, 0);
+    open_wave("the mapper", WAVE_MAPPER, 0);
+    open_wave("device 0 with WAVE_MAPPED", 0, WAVE_MAPPED);
+    open_wave("the mapper with WAVE_FORMAT_DIRECT", WAVE_MAPPER, WAVE_FORMAT_DIRECT);
+    open_midi("device 0", 0);
+    open_midi("device 1", 1);
+    open_midi("the mapper", MIDI_MAPPER);
+    lstrcpyA(line, "midiStreamOpen:");
+    for (i = 0; i < 7; i++) {
+        HMIDISTRM h = NULL;
+        UINT id = some[i], got = 77, r = midiStreamOpen(&h, &id, 1, 0, 0, 0);
+        wsprintfA(line + lstrlenA(line), " %lX=%u", some[i], r);
+        if (!r) {
+            midiOutGetID((HMIDIOUT)h, &got);
+            wsprintfA(line + lstrlenA(line), " (id %X)", got);
+            midiStreamClose(h);
+        }
+    }
+    put(line);
+    lstrcpyA(line, "get volume messages, wave MIDI aux:");
+    for (i = 0; i < 7; i++)
+        wsprintfA(line + lstrlenA(line), " %lX=%u %u %u", some[i], waveOutMessage((HWAVEOUT)some[i], 16, (DWORD)&v, 0),
+                  midiOutMessage((HMIDIOUT)some[i], 10, (DWORD)&v, 0), auxOutMessage(some[i], 5, (DWORD)&v, 0));
+    put(line);
+    lstrcpyA(line, "no place for the answer, waveOutGetDevCaps midiOutGetDevCaps auxGetVolume:");
+    for (i = 0; i < 7; i++)
+        wsprintfA(line + lstrlenA(line), " %lX=%u %u %u", some[i], waveOutGetDevCapsA(some[i], NULL, 52),
+                  midiOutGetDevCapsA(some[i], NULL, 52), auxGetVolume(some[i], NULL));
+    put(line);
+    waveOutSetVolume((HWAVEOUT)0, 0x40004000);
+    waveOutGetVolume((HWAVEOUT)0, &v);
+    waveOutSetVolume((HWAVEOUT)0xFFFF, 0x80008000);
+    waveOutGetVolume((HWAVEOUT)0, &w);
+    wsprintfA(line, "wave volume of device 0: %lX, once the mapper's is set %lX,", v, w);
+    waveOutGetVolume((HWAVEOUT)0xFFFF, &w);
+    wsprintfA(line + lstrlenA(line), " the mapper's %lX", w);
+    put(line);
+    waveOutSetVolume((HWAVEOUT)0, 0xFFFFFFFF);
+    auxSetVolume(0, 0x40004000);
+    auxGetVolume(0, &v);
+    auxSetVolume(0x10000, 0x80008000);
+    auxGetVolume(0, &w);
+    wsprintfA(line, "aux volume of device 0: %lX, once 10000h's is set %lX", v, w);
+    put(line);
+    auxSetVolume(0, 0xFFFFFFFF);
+}
+
 void start(void) {
     static LPCSTR names[] = {"waveOutGetDevCapsA", "waveInGetDevCapsA", "midiOutGetDevCapsA",
         "midiInGetDevCapsA", "auxGetDevCapsA", "waveOutOpen query", "waveOutOpen", "waveInOpen query",
@@ -90,6 +194,7 @@ void start(void) {
         }
         put(line);
     }
+    more();
     put("done");
     ExitProcess(0);
 }

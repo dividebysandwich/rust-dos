@@ -886,12 +886,12 @@ pub fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// auxGetVolume(id, volume): the volume of the device's line.
 pub fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
-    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
-        return Some(MMSYSERR_BADDEVICEID);
-    };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
+    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
+        return Some(MMSYSERR_BADDEVICEID);
+    };
     if !cpu.bus.guest_probe(at, 4, true) {
         return None;
     }

@@ -315,7 +315,9 @@ fn device_id(id: u32) -> Result<u32, u32> {
 
 /// The error for the small id `id` that names no device: a number that was
 /// an open device's handle is a bad handle still ("closed wave=5 closed
-/// MIDI=5" against "1234=2" in fixtures/probe-winmm-device-id).
+/// MIDI=5" against "1234=2" in fixtures/probe-winmm-device-id). Windows'
+/// handles are above FFFFh, where any number is a bad handle; rust-dos's
+/// are small.
 fn no_device(cpu: &Cpu, id: u32) -> u32 {
     let s = &cpu.bus.win32.winmm;
     let given = (0x1000..=s.last_handle).contains(&id) && id % 4 == 0;
@@ -326,14 +328,14 @@ fn no_device(cpu: &Cpu, id: u32) -> u32 {
     }
 }
 
-/// waveOutMessage and auxOutMessage: the drivers have no messages of their
-/// own for programs, and whether a small id has a device isn't looked at.
+/// waveOutMessage, midiOutMessage and auxOutMessage with an id, not an open
+/// device's handle: whether a small one has a device isn't looked at.
 fn no_message(cpu: &Cpu, id: u32) -> u32 {
     match device_id(id) {
         Ok(id) if id != MAPPER && no_device(cpu, id) == MMSYSERR_INVALHANDLE => {
             MMSYSERR_INVALHANDLE
         }
-        Ok(_) => MMSYSERR_NOTSUPPORTED,
+        Ok(_) => MMSYSERR_INVALPARAM,
         Err(error) => error,
     }
 }
@@ -642,41 +644,63 @@ mod tests {
     /// for, and an id with a high word is a bad handle for a function that
     /// takes either. The functions that open a device and the aux ones go
     /// by the low word. As on Windows 98 SE
-    /// (fixtures/probe-winmm-device-id). With no place for the answer, a
-    /// device that is there gives MMSYSERR_INVALPARAM.
+    /// (fixtures/probe-winmm-device-id).
     #[test]
     fn a_device_id_of_ffffh_is_the_mapper() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let cpu = &mut cpu;
-        for (id, caps) in [
-            (0, MMSYSERR_INVALPARAM),
-            (1, MMSYSERR_BADDEVICEID),
-            (0xFFFF, MMSYSERR_INVALPARAM),
-            (MAPPER, MMSYSERR_INVALPARAM),
-            (0x1_0000, MMSYSERR_INVALHANDLE),
-            (0x1_FFFF, MMSYSERR_INVALHANDLE),
+        let at = 0x2_0000;
+        // What the caps functions give, with no place for the answer too,
+        // and the message functions.
+        for (id, caps, nowhere, message) in [
+            (0, 0, 11, 11),
+            (1, 2, 11, 11),
+            (0xFFFF, 0, 11, 11),
+            (MAPPER, 0, 11, 11),
+            (0x1_0000, 5, 5, 5),
+            (0x1_FFFF, 5, 5, 5),
         ] {
-            assert_eq!(
-                wave::wave_out_get_dev_caps_a(cpu, &[id, 0, 52]),
-                Some(caps),
-                "{id:X}"
-            );
-            assert_eq!(
-                midi::midi_out_get_dev_caps(cpu, &[id, 0, 52]),
-                Some(caps),
-                "{id:X}"
-            );
+            type Call = fn(&mut Cpu, &[u32]) -> Option<u32>;
+            let calls: [Call; 2] = [wave::wave_out_get_dev_caps_a, midi::midi_out_get_dev_caps];
+            for call in calls {
+                assert_eq!(call(cpu, &[id, at, 52]), Some(caps), "{id:X}");
+                assert_eq!(call(cpu, &[id, 0, 52]), Some(nowhere), "{id:X}");
+            }
+            let calls: [Call; 3] = [
+                wave::wave_out_message,
+                midi::midi_out_message,
+                mixer::aux_out_message,
+            ];
+            for call in calls {
+                assert_eq!(call(cpu, &[id, 0x7FF0, 0, 0]), Some(message), "{id:X}");
+            }
         }
+        // An open device's handle isn't a bad one.
+        assert_eq!(midi::midi_out_open(cpu, &[at, MAPPER, 0, 0, 0]), Some(0));
+        let handle = cpu.bus.guest_read_32(at);
+        let sent = midi::midi_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
+        assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        // 11025 Hz, 8 bits, mono; WAVE_MAPPED opens the mapper.
+        for (i, word) in [0x1_0001, 11025, 11025, 0x8_0001, 0].iter().enumerate() {
+            cpu.bus.guest_write_32(at + 0x40 + 4 * i as u32, *word);
+        }
+        let opened = wave::wave_out_open(cpu, &[at, 0, at + 0x40, 0, 0, 4]);
+        assert_eq!(opened, Some(0));
+        let handle = cpu.bus.guest_read_32(at);
+        let sent = wave::wave_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
+        assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        assert_eq!(wave::wave_out_get_id(cpu, &[handle, at]), Some(0));
+        assert_eq!(cpu.bus.guest_read_32(at), MAPPER);
         for id in [0, 0xFFFF, MAPPER, 0x1_0000, 0x1_FFFF] {
             let opened = midi::midi_out_open(cpu, &[0, id, 0, 0, 0]);
             assert_eq!(opened, Some(MMSYSERR_INVALPARAM), "{id:X}");
         }
         assert_eq!(
-            mixer::aux_get_volume(cpu, &[0x1_0000, 0]),
-            Some(MMSYSERR_INVALPARAM)
+            mixer::aux_get_volume(cpu, &[0x1_0000, at]),
+            Some(MMSYSERR_NOERROR)
         );
         assert_eq!(
-            mixer::aux_get_volume(cpu, &[0xFFFF, 0]),
+            mixer::aux_get_volume(cpu, &[0xFFFF, at]),
             Some(MMSYSERR_BADDEVICEID)
         );
     }

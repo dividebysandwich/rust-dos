@@ -6,7 +6,9 @@ that a bad id. Which ids does each function take?
 
 `mapper.c` calls the functions that take a device's id with 0, 1, 1234h,
 FFFFh, FFFFFFFFh, ids with a high word and the handles of a wave and a MIDI
-device that were closed again. It writes what each returned to
+device that were closed again. Then it calls them with the handles of open
+devices, opens MIDI streams, sends the drivers' volume messages, gives no
+place for an answer, and sets one volume to read another. It writes what each returned to
 `C:\PRB\MAPPER.TXT`, with the name or id it gave. `build.cmd` builds it with
 the Visual Studio 2019 Build Tools. Run `mapper.exe`.
 
@@ -28,21 +30,36 @@ the Visual Studio 2019 Build Tools. Run `mapper.exe`.
 - The functions that take an id or a handle (the caps, the volume) give 5
   (MMSYSERR_INVALHANDLE) for a number above FFFFh that is no handle and
   for a handle that was closed, and 2 for a small id with no device.
-- waveOutMessage, midiOutMessage and auxOutMessage with an unknown message
-  give 11 (MMSYSERR_INVALPARAM) for the mapper and for small ids, with a
-  device or without, and 5 for the rest.
+- waveOutMessage, midiOutMessage and auxOutMessage give 11
+  (MMSYSERR_INVALPARAM) for the mapper and for small ids, with a device or
+  without, and 5 for the rest: for an unknown message and for the one that
+  gets the volume. With an open device's handle an unknown message gives 8
+  (MMSYSERR_NOTSUPPORTED).
+- With no place for the answer, the caps functions and auxGetVolume give 11
+  before they look whether a small id has a device.
 - waveOutGetID and midiOutGetID give FFFFFFFFh for a device opened as the
-  mapper with any of these ids.
+  mapper with any of these ids, and waveOutGetID for device 0 opened with
+  WAVE_MAPPED. The caps of such a handle are the mapper's.
+- midiStreamOpen takes the ids that midiOutOpen takes.
+- Setting the mapper's volume with FFFFh sets device 0's, and auxSetVolume
+  of 10000h sets aux device 0's.
+- An open device's handle is above FFFFh.
 
 ## What rust-dos does differently
 
 - It has one MIDI out device and no wave or MIDI input, so id 1 is a bad
   one for MIDI out and every id for the inputs.
 - Its MIDI out device has a volume. The Sound Blaster's MIDI port, device
-  0 on Windows, has none: 8 (MMSYSERR_NOTSUPPORTED), and 8 for setting
-  the mapper's.
-- waveOutMessage and auxOutMessage give 8 where Windows gives 11, and
-  midiOutMessage 5: their drivers have no messages of their own here.
+  0 on Windows, has none: 8 (MMSYSERR_NOTSUPPORTED). Setting the mapper's
+  gives 8 there too by id, but 0 by an open mapper's handle, and rust-dos
+  gives 0 for both.
+- Handles are small numbers. One that was closed still gives 5, and so
+  does an id that is a multiple of 4 from 1000h up to the last handle.
+- midiOutMessage with an open device's handle gets the volume, where
+  Windows gives 11.
+- The mapper opens with WAVE_FORMAT_DIRECT, where Windows gives 10
+  (MMSYSERR_INVALFLAG).
+- midiOutGetID takes a stream's handle, where Windows writes no id.
 - mixerGetID takes FFFFh and ids with a high word for bad ids (2), finds
   the mapper (FFFFFFFFh) on mixer 0, and has the MIDI device on that mixer.
   Windows gives 6 (MMSYSERR_NODRIVER) for the mapper and 5 for a high word.

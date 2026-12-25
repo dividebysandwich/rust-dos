@@ -344,6 +344,7 @@ pub fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let device = match device_of(cpu, id) {
         Ok(device) => device,
+        Err(MMSYSERR_BADDEVICEID) if at == 0 => return Some(MMSYSERR_INVALPARAM),
         Err(error) => return Some(error),
     };
     if at == 0 {
@@ -638,11 +639,14 @@ pub fn midi_get_error_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// midiOutMessage(handle, message, p1, p2): the driver's messages that
-/// have functions of their own.
+/// have functions of their own. They need an open device, not an id.
 pub fn midi_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, msg, p1, p2] = args else {
         unreachable!()
     };
+    if find(cpu, handle).is_none() {
+        return Some(super::no_message(cpu, handle));
+    }
     match msg {
         MODM_DATA => midi_out_short_msg(cpu, &[handle, p1]),
         MODM_LONGDATA => midi_out_long_msg(cpu, &[handle, p1, p2]),
@@ -651,7 +655,6 @@ pub fn midi_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MODM_SETVOLUME => midi_out_set_volume(cpu, &[handle, p1]),
         MODM_PREPARE => midi_out_prepare_header(cpu, &[handle, p1, p2]),
         MODM_UNPREPARE => midi_out_unprepare_header(cpu, &[handle, p1, p2]),
-        _ if find(cpu, handle).is_none() => Some(MMSYSERR_INVALHANDLE),
         _ => Some(MMSYSERR_NOTSUPPORTED),
     }
 }

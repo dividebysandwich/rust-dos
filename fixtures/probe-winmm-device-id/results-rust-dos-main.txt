@@ -23,4 +23,16 @@ auxOutMessage: 0=8 1=8 1234=2 FFFF=2 10000=2 1FFFF=2 12340000=2 FFFF0000=2 FFFFF
 mixerGetID of a wave out: 0=0 (id 0) 1=2 (id 4D) 1234=2 (id 4D) FFFF=2 (id 4D) 10000=2 (id 4D) 1FFFF=2 (id 4D) 12340000=2 (id 4D) FFFF0000=2 (id 4D) FFFFFFFF=0 (id 0) closed wave=2 (id 4D) closed MIDI=2 (id 4D)
 mixerGetID of a MIDI out: 0=0 (id 0) 1=2 (id 4D) 1234=2 (id 4D) FFFF=2 (id 4D) 10000=2 (id 4D) 1FFFF=2 (id 4D) 12340000=2 (id 4D) FFFF0000=2 (id 4D) FFFFFFFF=0 (id 0) closed wave=2 (id 4D) closed MIDI=2 (id 4D)
 mixerGetID of an aux: 0=6 (id FFFFFFFF) 1=6 (id FFFFFFFF) 1234=2 (id FFFFFFFF) FFFF=2 (id FFFFFFFF) 10000=2 (id FFFFFFFF) 1FFFF=2 (id FFFFFFFF) 12340000=2 (id FFFFFFFF) FFFF0000=2 (id FFFFFFFF) FFFFFFFF=2 (id FFFFFFFF) closed wave=2 (id FFFFFFFF) closed MIDI=2 (id FFFFFFFF)
+open wave, device 0: open=0 handle below 10000h waveOutGetID=0 (0) waveOutGetDevCaps=0 (Built-in Windows sound) waveOutGetVolume=0 waveOutSetVolume=0 message 7FF0h=8 get volume message=8
+open wave, the mapper: open=0 handle below 10000h waveOutGetID=0 (0) waveOutGetDevCaps=0 (Built-in Windows sound) waveOutGetVolume=0 waveOutSetVolume=0 message 7FF0h=8 get volume message=8
+open wave, device 0 with WAVE_MAPPED: open=0 handle below 10000h waveOutGetID=0 (0) waveOutGetDevCaps=0 (Built-in Windows sound) waveOutGetVolume=0 waveOutSetVolume=0 message 7FF0h=8 get volume message=8
+open wave, the mapper with WAVE_FORMAT_DIRECT: open=0 handle below 10000h waveOutGetID=0 (0) waveOutGetDevCaps=0 (Built-in Windows sound) waveOutGetVolume=0 waveOutSetVolume=0 message 7FF0h=8 get volume message=8
+open MIDI, device 0: open=0 handle below 10000h midiOutGetID=0 (0) midiOutGetDevCaps=0 (MPU-401 Synthesizer) midiOutGetVolume=0 midiOutSetVolume=0 message 7FF0h=8 get volume message=0
+open MIDI, device 1: open=2
+open MIDI, the mapper: open=0 handle below 10000h midiOutGetID=0 (FFFFFFFF) midiOutGetDevCaps=0 (MIDI Mapper) midiOutGetVolume=0 midiOutSetVolume=0 message 7FF0h=8 get volume message=0
+midiStreamOpen: 0=0 (id 0) 1=2 1234=2 FFFF=2 10000=2 1FFFF=2 FFFFFFFF=0 (id FFFFFFFF)
+get volume messages, wave MIDI aux: 0=8 0 8 1=5 5 8 1234=5 5 2 FFFF=5 5 2 10000=5 5 2 1FFFF=5 5 2 FFFFFFFF=8 0 2
+no place for the answer, waveOutGetDevCaps midiOutGetDevCaps auxGetVolume: 0=11 11 11 1=2 2 11 1234=2 2 2 FFFF=2 2 2 10000=2 2 2 1FFFF=2 2 2 FFFFFFFF=11 11 2
+wave volume of device 0: 40004000, once the mapper's is set 40004000, the mapper's 40004000
+aux volume of device 0: 40004000, once 10000h's is set 40004000
 done

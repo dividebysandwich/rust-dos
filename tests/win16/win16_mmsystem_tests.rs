@@ -241,8 +241,9 @@ fn a_wave_position_gets_windows_3_1s_eight_bytes_and_no_more() {
 #[test]
 fn wave_out_get_id_writes_a_16_bit_uint() {
     // waveOutGetID of a device opened as the mapper: FFFFh in the word, the
-    // word after it left alone (Battle Beast calls it, and
-    // fixtures/probe-winmm-device-id). A handle that isn't one gets
+    // low word of what WINMM's gives (fixtures/probe-winmm-device-id) and
+    // WAVE_MAPPER of a 16-bit program, the word after it left alone
+    // (Battle Beast calls it). A handle that isn't one gets
     // MMSYSERR_INVALHANDLE and nothing written, and so does midiOutGetID
     // with a handle that isn't a MIDI device's.
     let mut code = Code::new();
