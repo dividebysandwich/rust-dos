@@ -1905,6 +1905,158 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The start of a sound that Hugo: Wild River streams from its data file
+/// (SFX32DIRX.DLL, 34601830), for a slot of 50h bytes: EDI is the slot's
+/// offset, and [ESI+478h] the slots. The buffer holds two seconds, and a
+/// fill (34601550) writes half a second of it. The game makes the first
+/// two fills before it clears the slot's loop flag (+19h, at 34601C39) and
+/// sets it for a sound that loops.
+///
+/// So those two fills go by the flag of the slot's last sound. After a
+/// looping one, such as the cart's in the mine, a sound shorter than the
+/// second that they write starts again at its end. A fill takes all it
+/// still needs from the sound's start in one read. For a sound shorter
+/// than a quarter of a second, the first fill's goes past the sound's end
+/// and leaves its position (+40h) past its length (+44h). The second fill
+/// then asks the game's heap for the negative rest, gets 0 and copies from
+/// there: a page fault at 346016B9. One shorter than a third of a second
+/// ends the game there too, in the third fill, as it plays. A game left
+/// alone ends so within a minute or two, with a sound of 0.2 s.
+///
+/// The fix clears the flag with the slot's streaming flag (+1Ah), before
+/// the fills. The sound then gets its own flag as before. The room comes
+/// from the load of ECX that follows, whose value EAX already has.
+///
+/// Offsets are RVAs: the DLL loads at 34600000h. SFX32DIRX.DLL of 53248
+/// bytes, from the Finnish CD (Hugo Classic 4), SHA-256
+/// 0d17427a38d442cf434637b895a5543b47f85a7ecd35f520ab14769c842cf3ac.
+const HUGO_STREAM_LOOP: CodePatch = CodePatch {
+    checks: &[
+        // mov eax,[esi+478h] before the streaming flag.
+        Bytes {
+            at: 0x1B31,
+            bytes: &[0x8B, 0x86, 0x78, 0x04, 0x00, 0x00],
+        },
+        // mov eax,[esi+478h] / mov byte [edi+eax+19h],0: the clearing
+        // that comes too late.
+        Bytes {
+            at: 0x1C33,
+            bytes: &[
+                0x8B, 0x86, 0x78, 0x04, 0x00, 0x00, 0xC6, 0x44, 0x07, 0x19, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // mov byte [edi+eax+1Ah],1 / mov ecx,[esi+478h], to
+        // mov word [edi+eax+19h],100h / mov ecx,eax / a two-byte nop.
+        Bytes {
+            at: 0x1B37,
+            bytes: &[
+                0xC6, 0x44, 0x07, 0x1A, 0x01, 0x8B, 0x8E, 0x78, 0x04, 0x00, 0x00,
+            ],
+        },
+        &[
+            0x66, 0xC7, 0x44, 0x07, 0x19, 0x00, 0x01, 0x8B, 0xC8, 0x66, 0x90,
+        ],
+    )],
+    data: &[],
+};
+
+/// The walk through the mouse events that wait for a menu's screen in
+/// M.I.A.: Missing in Action, version 1.02 (4CB9F0 in MIAREL.EXE). The
+/// events are a ring at [ESP+10h]. For each the walk calls the item under
+/// the pointer, and only after the last does it free them all.
+///
+/// Mission Briefing plays the campaign's film from inside that call. The
+/// film turns the menu's mouse off, but Esc pressed as the film opens
+/// turns it on again and marks its events as old. The next Esc, which
+/// skips the film, frees the old events (4CBD50) as it goes down, and
+/// after the film the walk goes on with one of them. Once its memory has
+/// been used for something else, that is a page fault at 4CBA43, with text
+/// for its address. The ring can have events again by then: from that
+/// press of Esc to the film's end, the mouse adds new ones to it.
+///
+/// After each call, the fix looks for the walk's event in the ring. When
+/// it is there, the walk goes on as before. When it isn't, the walk
+/// returns, and new events stay for the next frame's walk. If a new event
+/// has taken the freed one's memory, the walk goes on with the one after
+/// it. The search is in the padding after the walk's jump table. The room
+/// for the jump to it comes from the second load of the ring's address,
+/// which EAX has already; the jump that skips the walk for an empty ring
+/// went to that load and now goes past it.
+///
+/// The three programs, all from the patch of 15 December 1998, have the
+/// same bytes at other places. SHA-256 of MIAREL.EXE (1364480 bytes):
+/// c294ac9af70ffde42ae1b3af2d6bdfc37cfad23e12ff62beaac83bf852854e4b.
+macro_rules! mia_mouse_events {
+    ($walk:literal) => {
+        CodePatch {
+            checks: &[
+                // xor ebx,ebx / mov ebp,[esi+8] / mov eax,[ebp+4].
+                Bytes {
+                    at: $walk,
+                    bytes: &[0x33, 0xDB, 0x8B, 0x6E, 0x08, 0x8B, 0x45, 0x04],
+                },
+                // The return: mov eax,[esp+18h] / pop ebp, edi, esi, ebx /
+                // add esp,0Ch / ret.
+                Bytes {
+                    at: $walk + 0x289,
+                    bytes: &[
+                        0x8B, 0x44, 0x24, 0x18, 0x5D, 0x5F, 0x5E, 0x5B, 0x83, 0xC4, 0x0C, 0xC3,
+                    ],
+                },
+            ],
+            irq_handler: None,
+            patches: &[
+                (
+                    // mov esi,[eax] / cmp esi,eax / je, four bytes further.
+                    Bytes {
+                        at: $walk - 10,
+                        bytes: &[0x8B, 0x30, 0x3B, 0xF0, 0x0F, 0x84, 0x5F, 0x02, 0x00, 0x00],
+                    },
+                    &[0x8B, 0x30, 0x3B, 0xF0, 0x0F, 0x84, 0x63, 0x02, 0x00, 0x00],
+                ),
+                (
+                    // mov esi,[esi] / mov eax,[esp+10h] / cmp esi,eax /
+                    // jne to the next event / mov eax,[esp+10h], to
+                    // mov eax,[esp+10h] / mov ecx,eax / jmp to the
+                    // search / found: mov esi,[esi] / cmp esi,eax / jne
+                    // to the next event.
+                    Bytes {
+                        at: $walk + 0x251,
+                        bytes: &[
+                            0x8B, 0x36, 0x8B, 0x44, 0x24, 0x10, 0x3B, 0xF0, 0x0F, 0x85, 0xA3, 0xFD,
+                            0xFF, 0xFF, 0x8B, 0x44, 0x24, 0x10,
+                        ],
+                    },
+                    &[
+                        0x8B, 0x44, 0x24, 0x10, 0x8B, 0xC8, 0xEB, 0x7A, 0x8B, 0x36, 0x3B, 0xF0,
+                        0x0F, 0x85, 0x9F, 0xFD, 0xFF, 0xFF,
+                    ],
+                ),
+                (
+                    // Padding, to the search: mov ecx,[ecx] / cmp ecx,esi /
+                    // je found / cmp ecx,eax / jne back to the mov / jmp to
+                    // the return.
+                    Bytes {
+                        at: $walk + 0x2D3,
+                        bytes: &[0xCC; 12],
+                    },
+                    &[
+                        0x8B, 0x09, 0x3B, 0xCE, 0x74, 0x80, 0x3B, 0xC8, 0x75, 0xF6, 0xEB, 0xAA,
+                    ],
+                ),
+            ],
+            data: &[],
+        }
+    };
+}
+
+const MIA_MOUSE_EVENTS: CodePatch = mia_mouse_events!(0xC_BA41);
+const MIA_MOUSE_EVENTS_SA: CodePatch = mia_mouse_events!(0xD_C4C1);
+const MIA_MOUSE_EVENTS_SW: CodePatch = mia_mouse_events!(0x16_2341);
+
 /// The handler that closes InventorLabs' light bulb experiment, in
 /// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
@@ -2349,6 +2501,46 @@ pub const FIXES: &[Fix] = &[
             program: "LEGO1.DLL",
             size: 1_134_080,
             code: &LEGO_ISLAND_READ_TWICE,
+        },
+    },
+    Fix {
+        name: "hugo-stream-loop",
+        game: "Hugo: Wild River",
+        reason: "a short sound after a looping one can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "SFX32DIRX.DLL",
+            size: 53_248,
+            code: &HUGO_STREAM_LOOP,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIAREL.EXE",
+            size: 1_364_480,
+            code: &MIA_MOUSE_EVENTS,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film-sa",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIARELSA.EXE",
+            size: 1_431_040,
+            code: &MIA_MOUSE_EVENTS_SA,
+        },
+    },
+    Fix {
+        name: "mia-skipped-film-sw",
+        game: "M.I.A.: Missing in Action 1.02",
+        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MIARELSW.EXE",
+            size: 1_979_904,
+            code: &MIA_MOUSE_EVENTS_SW,
         },
     },
     Fix {

@@ -176,6 +176,9 @@ pub static TASKS: &[Step] = &[
     super::d3drm::visual::destroy,
     super::ctl3d32::step,
     super::winmm::mci::string::execute_step,
+    super::d3drm::builder::textures,
+    super::vfw::driver::step,
+    super::glide::window::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -220,6 +223,9 @@ pub const VIEWPORT_DESTROY: u16 = 58;
 pub const RETAINED_DESTROY: u16 = 59;
 pub const CTL3D32: u16 = 60;
 pub const MCI_EXECUTE: u16 = 61;
+pub const RETAINED_TEXTURES: u16 = 62;
+pub const VFW: u16 = 63;
+pub const GLIDE_MODE: u16 = 64;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -251,6 +257,16 @@ pub fn start(cpu: &mut Cpu, kind: u16, vars: Vec<u32>, scratch: u32) -> Option<u
         }
         None => None,
     }
+}
+
+/// Bring in the stack that `start` takes for `scratch` bytes and for a call
+/// with `args` arguments below them. A function that changes something
+/// before it starts its task does this first, and looks for a fault: it
+/// runs again once the stack has grown.
+pub fn reach(cpu: &mut Cpu, scratch: u32, args: usize) {
+    let size = scratch + 3 + call::frame_size(args);
+    let at = cpu.esp().wrapping_sub(size);
+    cpu.bus.guest_probe(at, size as usize, true);
 }
 
 /// Run the task's steps from the one it is at, until it calls into the

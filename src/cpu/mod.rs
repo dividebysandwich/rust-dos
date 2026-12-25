@@ -2382,8 +2382,9 @@ impl Cpu {
         if loaded && !matches!(placement, Placement::Child(_)) {
             // A program started from the shell gets the master environment
             // in the shell's environment area. (EXEC gives a child its own
-            // copy of the parent's environment.)
-            let path = self.program_path(filename);
+            // copy of the parent's environment.) COMMAND.COM runs it by
+            // its path in 8.3 names (fixtures/probe-dos-command-line).
+            let path = crate::win32::short_path(self, &self.program_path(filename));
             self.apply_env_rules();
             let mut block = self.environment_block(&path);
             let layout = crate::dos_data::layout(&self.bus);
@@ -2569,14 +2570,9 @@ impl Cpu {
     }
 
     /// Write a program's command tail to its PSP (offset 80h: length, the
-    /// text, CR). DOS passes the arguments with their leading space.
+    /// text, CR): `args` as `exec::command_tail` has them.
     pub fn set_command_tail(&mut self, psp: u16, args: &str) {
-        let args = args.trim();
-        let mut tail = Vec::new();
-        if !args.is_empty() {
-            tail.push(b' ');
-            tail.extend(crate::dosstr::to_bytes(args).into_iter().take(125));
-        }
+        let tail = crate::exec::command_tail(args);
         let psp_phys = self.get_physical_addr(psp, 0) as u32;
         self.bus.guest_write_8(psp_phys + 0x80, tail.len() as u8);
         self.bus.guest_write_bytes(psp_phys + 0x81, &tail);

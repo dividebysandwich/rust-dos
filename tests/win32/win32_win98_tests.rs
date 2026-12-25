@@ -1534,7 +1534,7 @@ fn a_session_starts_with_the_work_left_for_the_boot() {
     let base = boot_scratch("boot_session", &boot_work());
     // R.EXE itself is the program DOS starts, and it runs last.
     assert_eq!(run_in(&base, "R.EXE"), 5);
-    check_boot_done(&base, Some("R.EXE"));
+    check_boot_done(&base, Some("R.EXE "));
     // The work is done once: the next session has none.
     fs::remove_file(base.join("RAN.TXT")).unwrap();
     assert_eq!(run_in(&base, "R.EXE"), 5);
