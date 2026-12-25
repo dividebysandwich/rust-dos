@@ -85,7 +85,7 @@ static void box(HDC dc, int l, int t, int r, int b) {
     FillRect(dc, &rect, GetStockObject(BLACK_BRUSH));
 }
 
-#define CASES 29
+#define CASES 32
 static LPCSTR names[CASES] = {
     "nothing drawn",
     "GetDC, FillRect wholly under",
@@ -116,6 +116,9 @@ static LPCSTR names[CASES] = {
     "the screen's DC, FillRect wholly under",
     "BitBlt to a memory DC from under",
     "a CS_PARENTDC child beside, FillRect of its parent under",
+    "SetPixel under",
+    "SetPixelV under",
+    "PatBlt under that changes no pixel",
 };
 
 /* The window lies over client (50,50)-(150,130) of the frame, or of
@@ -298,6 +301,21 @@ static void one(int n, DWORD style, LPCSTR kind) {
         dc = GetDC(kid);
         box(dc, 50, 50, 60, 60);
         ReleaseDC(kid, dc);
+        break;
+    case 29:
+        dc = GetDC(frame);
+        SetPixel(dc, 65, 65, 0);
+        ReleaseDC(frame, dc);
+        break;
+    case 30:
+        dc = GetDC(frame);
+        SetPixelV(dc, 65, 65, 0);
+        ReleaseDC(frame, dc);
+        break;
+    case 31:
+        dc = GetDC(frame);
+        PatBlt(dc, 60, 60, 10, 10, 0xAA0029);
+        ReleaseDC(frame, dc);
         break;
     case 11:
         box(before, 60, 60, 70, 70);

@@ -93,7 +93,9 @@ impl Canvas {
 
     /// `open` for a function that only reads the pixels within `bounds`,
     /// or that finds out from them where it draws, which is no further
-    /// than the DC shows.
+    /// than the DC shows. SetPixel opens it so too: a menu or a dialog
+    /// over the pixel doesn't hear of it on Windows 98 SE
+    /// (fixtures/probe-savebits-drawing).
     pub fn open_to_read(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
         Canvas::open_place(cpu, hdc, bounds, Load::Rows, place)
@@ -4064,7 +4066,7 @@ pub fn set_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(mut c) = Canvas::open(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(mut c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let v = value_for(cpu, &dc, &c.surface, args[3]);

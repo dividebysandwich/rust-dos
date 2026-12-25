@@ -10,7 +10,7 @@ they stayed half gray after it closed (#678).
 
 `savebits.c` is a Win32 program. It lays a popup window over client
 (50,50)-(150,130) of another window of its own, draws something in that
-other window in one of 29 ways, hides the popup, and takes no message until
+other window in one of 32 ways, hides the popup, and takes no message until
 it has read the update region. For each way it writes to
 `C:\PRB\SAVEBITS.TXT`:
 
