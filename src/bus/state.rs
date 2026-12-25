@@ -162,13 +162,15 @@ const WIN32_VERSION: u16 = 242;
 /// messages are missing through 237 (`user32::input::HARDWARE_INPUT_SAVED`).
 /// Who holds the lock of a DirectDraw surface is missing through 238
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`). The mode a DirectDraw object
-/// set is missing through 239 (`ddraw::OWN_MODE_SAVED`).
+/// set is missing through 239 (`ddraw::OWN_MODE_SAVED`). Whether a wave out
+/// device was opened as the mapper is missing through 240
+/// (`winmm::wave::MAPPER_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 99] = [
+const WIN32_LOADS: [u16; 100] = [
     136,
     137,
     138,
@@ -267,6 +269,7 @@ const WIN32_LOADS: [u16; 99] = [
     237,
     238,
     239,
+    240,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1730,6 +1733,7 @@ mod tests {
         (238, 0x3AC3_29DC_ACE3_9A96), // Win16's EnableHardwareInput, messages' extra information
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
+        (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
         (242, 0x0000_0000_0000_0000), // the command tables of 16-bit MCI drivers
     ];
 
