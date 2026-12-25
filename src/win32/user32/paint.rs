@@ -709,15 +709,28 @@ enum Cause {
     /// A change on the screen uncovered it. A window only has what its
     /// shape shows.
     Uncovered,
-    /// The window, or one it is in, is shown. If any of its shape can
-    /// show, all of its rectangle is to paint, also outside its region, and
-    /// all of its children's: so says GetUpdateRgn on Windows 98 SE
-    /// (fixtures/probe-window-region, `rgnbegin.c`). It matters once the
+    /// The window, or one it is in, is shown. If it `can_show`, all of its
+    /// rectangle is to paint, also outside its region, and so are its
+    /// children, one that the region hides too: so says GetUpdateRgn on
+    /// Windows 98 SE (fixtures/probe-window-region, `rgnbegin.c`). If it
+    /// can't, neither it nor its children are. It matters once the
     /// window takes another region before it paints, or as it does. The
     /// arrow of LEGO Creator: Knights' Kingdom gives itself its shape
     /// between BeginPaint and EndPaint, and only showed where that
     /// overlapped its last one.
     Shown,
+}
+
+/// Whether any of the window's shape lies on the screen, inside the client
+/// areas of the windows it is in. Their regions don't count.
+fn can_show(state: &State, hwnd: u32) -> bool {
+    let mut area = shape(state, hwnd);
+    let mut h = state.parent(hwnd);
+    while h != DESKTOP && h != 0 {
+        area = area.and_rect(&state.screen_client(h));
+        h = state.parent(h);
+    }
+    area.overlaps(&state.screen_client(DESKTOP))
 }
 
 /// redraw_tree for `hwnd`; `from_parent` when its parent's area spreads
@@ -731,6 +744,9 @@ fn redraw_in(
     from_parent: bool,
     cause: Cause,
 ) {
+    if cause == Cause::Shown && !can_show(state, hwnd) {
+        return;
+    }
     let Some(w) = state.window(hwnd) else {
         return;
     };
@@ -778,12 +794,8 @@ fn redraw_in(
     // Windows ignores new damage wholly outside the desktop. Keep the
     // whole region when it does reach the screen: a no-redraw move or
     // resize leaves previously recorded damage pending.
-    let screen = state.screen_client(DESKTOP);
-    let damages_screen = flags & RDW_INVALIDATE != 0
-        && match cause {
-            Cause::Shown => part.and(&shape(state, hwnd)).overlaps(&screen),
-            _ => part.overlaps(&screen),
-        };
+    let damages_screen =
+        flags & RDW_INVALIDATE != 0 && part.overlaps(&state.screen_client(DESKTOP));
     if damages_screen {
         stale_bits_under(state, hwnd, &part);
     }
@@ -3658,9 +3670,10 @@ mod tests {
     }
 
     /// A window with a region that is shown has all of itself to paint, and
-    /// so has a child that reaches past that region (Windows 98 SE,
+    /// so have its children, one outside that region too (Windows 98 SE,
     /// fixtures/probe-window-region). One whose region lies off the screen
-    /// has nothing to paint.
+    /// has nothing to paint, nor have its children, and nor has a child
+    /// whose region lies outside its parent.
     #[test]
     fn a_window_with_a_region_is_all_to_paint_once_shown() {
         use super::super::window::WS_CHILD;
@@ -3678,17 +3691,25 @@ mod tests {
         for (left, shows) in [(100, true), (-50, false)] {
             let all = Rect::new(left, 100, left + 100, 200);
             let hwnd = state.new_window(window(all, 0, DESKTOP)).expect("a window");
-            let at = Rect::new(30, 30, 90, 90);
-            let child = state.new_window(window(at, WS_CHILD, hwnd)).expect("a window");
+            let half = Some(Region::from_rect(Rect::new(0, 0, 50, 100)));
+            let children = [30, 60, -50].map(|x| {
+                let at = Rect::new(x, 30, x + 60, 90);
+                state.new_window(window(at, WS_CHILD, hwnd)).expect("a window")
+            });
+            state.window_mut(children[2]).unwrap().region = half.clone();
             let w = state.window_mut(hwnd).unwrap();
-            w.region = Some(Region::from_rect(Rect::new(0, 0, 50, 100)));
-            w.children.push(child);
+            w.region = half;
+            w.children.extend(children);
             invalidate_shown(state, hwnd, &Region::from_rect(all));
             if shows {
                 assert_eq!(update(state, hwnd), Rect::new(0, 0, 100, 100));
-                assert_eq!(update(state, child), Rect::new(0, 0, 60, 60));
+                assert_eq!(update(state, children[0]), Rect::new(0, 0, 60, 60));
+                assert_eq!(update(state, children[1]), Rect::new(0, 0, 40, 60));
+                assert!(update(state, children[2]).is_empty());
             } else {
-                assert!(update(state, hwnd).is_empty());
+                for h in [hwnd, children[0], children[1], children[2]] {
+                    assert!(update(state, h).is_empty());
+                }
             }
         }
     }

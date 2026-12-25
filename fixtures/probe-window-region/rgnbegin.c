@@ -378,15 +378,28 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
         class_name = "RGNBEGIN";
         /* What is to paint once a window with a region is shown, moved,
          * sized or invalidated, and once its parent is shown. */
-        for (i = 0; i < 9; i++) {
+        for (i = 0; i < 13; i++) {
             static const char *how[] = { "a show", "InvalidateRect(NULL)", "a move", "a larger size",
                 "SWP_FRAMECHANGED", "a hide and a show of the parent",
                 "a show, with a child", "a show, moved half off the screen",
-                "a window over it going" };
-            HWND inner = 0, cover;
-            begin(how[i], child, 1, i && i != 6 && i != 7);
+                "a window over it going",
+                "a show, with a child outside the region",
+                "a show, moved half off the screen, with a child",
+                "a show, with a frame that the region cuts off",
+                "a show under another window" };
+            HWND inner = 0, cover = 0;
+            begin(how[i], child, 1, i && i != 6 && i != 7 && i < 9);
             logging = 0;
-            if (i == 6)
+            if (i == 11) {
+                DestroyWindow(w);
+                w = CreateWindowExA(0, "RGNBEGIN", "", (child ? WS_CHILD : WS_POPUP) | WS_CAPTION
+                    | WS_THICKFRAME, child ? 50 : 100, child ? 50 : 100, 100, 100, under, 0, 0, 0);
+                SetWindowRgn(w, CreateRectRgn(30, 40, 60, 70), FALSE);
+            }
+            if (i == 9)
+                inner = CreateWindowExA(0, "RGNBEGIN", "", WS_CHILD | WS_VISIBLE, 60, 60, 30, 30, w, 0,
+                    0, 0);
+            if (i == 6 || i == 10)
                 inner = CreateWindowExA(0, "RGNBEGIN", "", WS_CHILD | WS_VISIBLE, 30, 30, 60, 60, w, 0,
                     0, 0);
             ValidateRect(w, NULL);
@@ -409,11 +422,19 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
                 ShowWindow(under, SW_HIDE);
                 ShowWindow(under, SW_SHOWNA);
                 break;
+            case 12:
+                cover = CreateWindowExA(WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 90, 90,
+                    120, 120, 0, 0, 0, 0);
+                ShowWindow(w, SW_SHOWNA);
+                break;
             case 7:
+            case 10:
                 SetWindowPos(w, 0, -50, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                 /* fall through */
             case 0:
             case 6:
+            case 9:
+            case 11:
                 ShowWindow(w, SW_SHOWNA);
                 break;
             case 8:
@@ -426,6 +447,13 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
             to_paint(w, "its");
             if (inner)
                 to_paint(inner, "its child's");
+            if (i == 11) {
+                logging = 1;
+                pump();
+                logging = 0;
+            }
+            if (cover && i == 12)
+                DestroyWindow(cover);
             DestroyWindow(w);
             pump();
         }

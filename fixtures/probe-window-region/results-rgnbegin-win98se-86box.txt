@@ -498,6 +498,20 @@ a show, moved half off the screen, a child
 a window over it going, a child
   before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
     its GetUpdateRgn 2 0,0,100,50
+a show, with a child outside the region, a child
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,30,30
+a show, moved half off the screen, with a child, a child
+    its GetUpdateRgn 1 0,0,0,0
+    its child's GetUpdateRgn 1 0,0,0,0
+a show, with a frame that the region cuts off, a child
+    its GetUpdateRgn 2 0,0,104,73
+    behind WM_PAINT, fErase 0, rcPaint 80,90,110,120
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 26,17,56,47
+a show under another window, a child
+    its GetUpdateRgn 1 0,0,0,0
 RGNBEGIN, a popup
   before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
    a new region
@@ -631,4 +645,15 @@ a show, moved half off the screen, a popup
 a window over it going, a popup
   before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
     its GetUpdateRgn 2 0,0,50,50
+a show, with a child outside the region, a popup
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,30,30
+a show, moved half off the screen, with a child, a popup
+    its GetUpdateRgn 1 0,0,0,0
+    its child's GetUpdateRgn 1 0,0,0,0
+a show, with a frame that the region cuts off, a popup
+    its GetUpdateRgn 2 0,0,104,73
+    window WM_PAINT, fErase 0, rcPaint 26,17,56,47
+a show under another window, a popup
+    its GetUpdateRgn 2 0,0,100,100
 done
