@@ -27,4 +27,37 @@ a graph emptied from the first filter on
   the graph has:
 full-screen mode
   the filter has no IVideoWindow
+the window before and while the film plays
+  stopped: the window 0,0 0,0, its client area 0,0 0,0, style 00000000, the film at 0: 1
+  stopped, the graph's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 0 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  stopped: the filter's isn't there
+  running: the window 0,0 0,0, its client area 0,0 0,0, style 00000000, the film at 0: 0
+  paused: the window 0,0 0,0, its client area 0,0 0,0, style 00000000, the film at 0: 0
+  RemoveFilter of the renderer while paused = 0
+  the graph has:
+the renderer's overlay, a window over a part
+the renderer's methods once its pin is disconnected
+  Disconnect of the pin before it alone = 0
+  the pin before it disconnected, the graph's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 0 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  the pin before it disconnected: the filter's isn't there
+  Disconnect of its own = 0
+  both disconnected, the graph's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 0 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  both disconnected: the filter's isn't there
+  RemoveFilter = 0
+  Run without a renderer = 80004002
+  no spare filter: 80040154
+  no spare filter: 80040154
+  no spare filter: 80040154
+filters that the program adds
+  RenderFile = 0
+  the graph has:
+  AddFilter of the graph's renderer = 0
+  RemoveFilter = 0, AddFilter again = 80070057
+  the graph has:
+no display with 24 bits per pixel
+a display with 32 bits per pixel
+the renderer's IOverlay there
 done
