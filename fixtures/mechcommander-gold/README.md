@@ -35,7 +35,9 @@ including the Mission Editor (`MCEditor.exe`) to
   Mission Editor** at (400, 350) 200 ms later and waits for `solo-menu`, clicks
   **New Mission** at (400, 250) 200 ms later and waits for `new-mission-dialog`,
   clicks **OK** at (350, 422) 200 ms later, and captures the open editor map and
-  **Map Features -> Terrains** palette at `new-mission-dialog+12000`.
+  **Map Features -> Terrains** palette at `new-mission-dialog+12000`. Then it
+  points at the toolbar's **Rotate** (223, 55) and **Damage** (427, 55) buttons
+  and captures their tooltips at `+14000` and `+16000`.
 - **What it shows:** `COMCTL32.ImageList_Create` with `ILC_COLOR8` and
   `ImageList_Add` for the Mission Editor's top toolbar icons and 13 terrain
   thumbnails (#4645, fix PR #4646, merged into `main`). On `main` at
@@ -57,6 +59,10 @@ From power-on with `--no-state-cache` and `RUST_DOS_VOODOO_THREADS=0`:
 | `solo-menu+200` | 3550000010 | 2437846 | `c1928bf22c05892a4f68a85eddf32c4a` | `c1928bf22c05892a4f68a85eddf32c4a` | `Banshee 800x600x16` |
 | `new-mission-dialog+200` | 3870000010 | 2530864 | `3f548d5db06ac7cac3cbbeeee461a721` | `3f548d5db06ac7cac3cbbeeee461a721` | `Banshee 800x600x16` |
 | `new-mission-dialog+12000` | 15670000010 | 685106515 | `636f641bee7fca7e6b52d38a93768354` | `91bb9a22aad9be7565ac5b53a4d94400` | `Banshee 800x600x16` |
+
+The tooltips are the same in main at 08fe71741 and in PR #5362:
+`ec84dce82ffd5addfce3f3a4d29e38e5` for `rotate-tip` and
+`412465ccf3511dea0b9fc3fbccbfe115` for `damage-tip`.
 
 Waits (identical on both `main` and PR #4646, `+0 ns`, `+0` instructions).
 The hashes are the plan's, from main at 8425db521, which draws the dialogs'
