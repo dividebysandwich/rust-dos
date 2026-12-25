@@ -1,0 +1,211 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game-voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "icount",
+     "video.voodoo.triangles"
+    ]
+   }
+  },
+  "game-toadforce": {
+   "window": "none",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "icount",
+     "video.toadforce.commands"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 12000,
+   "shot": "presents"
+  },
+  {
+   "ms": 24000,
+   "shot": "title"
+  },
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "down"
+    }
+   ],
+   "shot": "menu"
+  },
+  {
+   "ms": 45000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ],
+   "shot": "start"
+  },
+  {
+   "ms": 52000,
+   "shot": "taxi"
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ],
+   "shot": "taxi-turned"
+  },
+  {
+   "ms": 68000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ],
+   "shot": "drive"
+  },
+  {
+   "ms": 70000,
+   "shot": "on-the-way"
+  },
+  {
+   "ms": 73000,
+   "input": [
+    {
+     "type": "key",
+     "key": "down",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1200
+    },
+    {
+     "type": "key",
+     "key": "down",
+     "action": "up"
+    }
+   ],
+   "shot": "fast"
+  },
+  {
+   "ms": 74000,
+   "shot": "brakes"
+  },
+  {
+   "ms": 76000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 900
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "action": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ],
+   "shot": "stands"
+  },
+  {
+   "ms": 78000,
+   "shot": "turned"
+  },
+  {
+   "ms": 80000,
+   "shot": "beside-the-road"
+  }
+ ]
+}

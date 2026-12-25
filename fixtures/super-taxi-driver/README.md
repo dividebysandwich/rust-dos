@@ -1,0 +1,33 @@
+# Super Taxi Driver 2000
+
+The game loads its 373 models as X files into Direct3D Retained Mode's
+mesh builders and turns each into a mesh. It draws through Retained Mode
+with fog, see-through groups and groups with the light off, on a device of
+IDirect3DRM3 with a depth buffer.
+
+The Dutch CD of 2000 is used, installed on the built-in Windows with its
+own setup in the folder it offers, without the DirectX that it offers. No
+patch was found. `files.json` pins the program, its libraries, its
+high scores and the registry. The disc is a data track, given as a CUE.
+
+`drive.plan.json` lets the first pictures and the title pass, picks the
+menu's fourth line, which starts a game at once, waits for the taxi to be
+shown from all sides, and drives off: along the road, with the brakes, and
+to the left until the taxi stands beside the road.
+
+Set `$drive` to the installed C: folder, `$disc` to the CUE, `$exe` to the
+emulator and `$runs` to a work folder outside the checkout. Use a new
+name for each run. From the repository root in PowerShell:
+
+```powershell
+rust-dos-lock shared --name taxi -- python fixtures/run.py fixtures/super-taxi-driver/drive.plan.json --setup game-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name drive --no-state-cache
+```
+
+`game-toadforce` plays the same on the ToadForce. Look at these:
+
+- `title`: the three cars turn, and their paint has a shine.
+- `taxi`: the wheels and the driver are inside the body, and the sky is
+  blue. A group with the light off that is drawn black shows here.
+- `drive` and later: far houses fade into the fog, the brakes' lights are
+  red, and the smoke behind the wheels is see-through.
+- Trees have thin dark edges. Windows 98 SE draws them too.
