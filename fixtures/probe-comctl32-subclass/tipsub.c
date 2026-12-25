@@ -8,8 +8,11 @@
  * have a current tool after a WM_MOUSEMOVE, or an up-down control's
  * position after the buddy got the up key. Also TTM_SETTOOLINFO with other
  * flags, and a program that takes COMCTL32's procedure out of the chain or
- * puts it back. Writes C:\PRB\TIPSUB.TXT. Built
- * without the C runtime (build.cmd). */
+ * puts it back. Then a tool's text and flags, when a tool is the current
+ * one, tools whose flags changed beside others, a tooltip and a control of
+ * one window, more orders of two controls, and the ends of windows and
+ * labels. A key that reaches W is logged as k. Writes C:\PRB\TIPSUB.TXT.
+ * Built without the C runtime (build.cmd). */
 #include <windows.h>
 #include <commctrl.h>
 
@@ -17,7 +20,11 @@ static const char file[] = "C:\\PRB\\TIPSUB.TXT";
 static HWND top, w, tip, tip2;
 static WNDPROC under;
 static char path[64];
-static int calls;
+static int calls, shows, pops;
+/* Log whose procedure a window has as it goes; end a label's edit at once. */
+static BOOL ending, refuse;
+static const char *whose(LONG p);
+static LRESULT CALLBACK over(HWND h, UINT m, WPARAM wp, LPARAM lp);
 
 static void line(const char *text)
 {
@@ -42,10 +49,40 @@ static void reached(char who)
         path[calls++] = who;
 }
 
+static void end_step(HWND h, const char *who, UINT m, const char *when)
+{
+    char buf[200];
+    if (!ending || (m != WM_DESTROY && m != WM_NCDESTROY))
+        return;
+    wsprintfA(buf, "  %s's %s, %s: procedure %s", who, m == WM_DESTROY ? "WM_DESTROY"
+        : "WM_NCDESTROY", when, whose(GetWindowLongA(h, GWL_WNDPROC)));
+    line(buf);
+}
+
 static LRESULT CALLBACK own(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_USER + 100)
         reached('W');
+    if (m == WM_KEYDOWN && h == w)
+        reached('k');
+    if (h == w)
+        end_step(h, "W", m, "called");
+    if (m == WM_NOTIFY) {
+        const NMHDR *n = (const NMHDR *)lp;
+        if (n->code == TTN_SHOW)
+            shows++;
+        if (n->code == TTN_POP)
+            pops++;
+        if (refuse && (n->code == TVN_BEGINLABELEDITA || n->code == LVN_BEGINLABELEDITA)) {
+            HWND e = (HWND)SendMessageA(n->hwndFrom, n->code == TVN_BEGINLABELEDITA
+                ? TVM_GETEDITCONTROL : LVM_GETEDITCONTROL, 0, 0);
+            if (e)
+                under = (WNDPROC)SetWindowLongA(e, GWL_WNDPROC, (LONG)over);
+            else
+                reached('0');
+            return TRUE;
+        }
+    }
     return DefWindowProcA(h, m, wp, lp);
 }
 
@@ -64,7 +101,10 @@ static LRESULT CALLBACK over(HWND h, UINT m, WPARAM wp, LPARAM lp)
     if (depth >= 20)
         return 0;
     depth++;
+    end_step(h, "A", m, "before the next");
     r = CallWindowProcA(under, h, m, wp, lp);
+    if (IsWindow(h))
+        end_step(h, "A", m, "after the next");
     depth--;
     return r;
 }
@@ -79,6 +119,17 @@ static int current(HWND t)
     return IsWindow(t) ? SendMessageA(t, TTM_GETCURRENTTOOLA, 0, 0) != 0 : -1;
 }
 
+/* The messages can have changed the procedure. */
+static void later(LONG p)
+{
+    char buf[200];
+    LONG now = GetWindowLongA(w, GWL_WNDPROC);
+    if (now == p)
+        return;
+    wsprintfA(buf, "    and then procedure %s", whose(now));
+    line(buf);
+}
+
 static void step(const char *what)
 {
     char buf[200];
@@ -91,6 +142,7 @@ static void step(const char *what)
     wsprintfA(buf, "  %s: procedure %s, message to %s, current tool %d %d", what, whose(p), path,
         current(tip), current(tip2));
     line(buf);
+    later(p);
 }
 
 static void tool(HWND t, UINT message, UINT id)
@@ -153,6 +205,7 @@ static void buddy_step(const char *what, HWND u, HWND u2)
         IsWindow(u) ? (int)LOWORD(SendMessageA(u, UDM_GETPOS, 0, 0)) : -1,
         IsWindow(u2) ? (int)LOWORD(SendMessageA(u2, UDM_GETPOS, 0, 0)) : -1);
     line(buf);
+    later(p);
 }
 
 static void buddy(HWND u, HWND b)
@@ -261,6 +314,350 @@ static void new_info(void)
     step("deleted");
 }
 
+/* The tool that TTM_GETCURRENTTOOL gives: its id and its flags. */
+static void current_tool(const char *what)
+{
+    char buf[200];
+    TTTOOLINFOA i;
+    int got;
+    zero(&i, sizeof i);
+    i.cbSize = TTTOOLINFOA_V2_SIZE;
+    got = SendMessageA(tip, TTM_GETCURRENTTOOLA, 0, (LPARAM)&i);
+    wsprintfA(buf, "  %s: TTM_GETCURRENTTOOL gives %d, id %d, flags %X, %d without a place", what,
+        got, got ? i.uId : 0, i.uFlags, current(tip));
+    line(buf);
+}
+
+static void mouse_on(void)
+{
+    SendMessageA(w, WM_MOUSEMOVE, 0, MAKELONG(200, 90));
+    SendMessageA(w, WM_MOUSEMOVE, 0, MAKELONG(5, 5));
+}
+
+static void wait(DWORD ms)
+{
+    DWORD end = GetTickCount() + ms;
+    MSG m;
+    while ((LONG)(end - GetTickCount()) > 0) {
+        while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE))
+            DispatchMessageA(&m);
+        Sleep(10);
+    }
+}
+
+/* A tooltip's text and the 200h of its flags. */
+static void texts(void)
+{
+    static LPSTR text[] = { "a tool", 0, (LPSTR)5, LPSTR_TEXTCALLBACKA, "" };
+    static const char *const name[] = { "a string", "no text", "a resource's id", "a callback",
+        "an empty string" };
+    char buf[200];
+    TTTOOLINFOA i;
+    TTHITTESTINFOA hit;
+    int n, got;
+    for (n = 0; n < 5; n++) {
+        fresh("a tool's text");
+        zero(&i, sizeof i);
+        i.cbSize = TTTOOLINFOA_V2_SIZE;
+        i.uFlags = TTF_SUBCLASS;
+        i.hwnd = w;
+        i.uId = 1;
+        i.hinst = GetModuleHandleA(0);
+        SetRect(&i.rect, 0, 0, 100, 60);
+        i.lpszText = text[n];
+        got = SendMessageA(tip, TTM_ADDTOOLA, 0, (LPARAM)&i);
+        wsprintfA(buf, "  %s: TTM_ADDTOOL gives %d", name[n], got);
+        line(buf);
+        zero(&i, sizeof i);
+        i.cbSize = TTTOOLINFOA_V2_SIZE;
+        i.hwnd = w;
+        i.uId = 1;
+        got = SendMessageA(tip, TTM_GETTOOLINFOA, 0, (LPARAM)&i);
+        wsprintfA(buf, "    TTM_GETTOOLINFO gives %d, flags %X", got, i.uFlags);
+        line(buf);
+        zero(&i, sizeof i);
+        i.cbSize = TTTOOLINFOA_V2_SIZE;
+        got = SendMessageA(tip, TTM_ENUMTOOLSA, 0, (LPARAM)&i);
+        wsprintfA(buf, "    TTM_ENUMTOOLS gives %d, flags %X", got, i.uFlags);
+        line(buf);
+        zero(&hit, sizeof hit);
+        hit.hwnd = w;
+        hit.pt.x = hit.pt.y = 5;
+        hit.ti.cbSize = TTTOOLINFOA_V2_SIZE;
+        got = SendMessageA(tip, TTM_HITTESTA, 0, (LPARAM)&hit);
+        wsprintfA(buf, "    TTM_HITTEST gives %d, flags %X", got, hit.ti.uFlags);
+        line(buf);
+        mouse_on();
+        current_tool("  the mouse on it");
+    }
+    fresh("a size over 44");
+    tool(tip, TTM_ADDTOOLA, 1);
+    zero(&i, sizeof i);
+    i.cbSize = TTTOOLINFOA_V2_SIZE + 4;
+    i.hwnd = w;
+    i.uId = 1;
+    got = SendMessageA(tip, TTM_GETTOOLINFOA, 0, (LPARAM)&i);
+    wsprintfA(buf, "  TTM_GETTOOLINFO gives %d, flags %X", got, i.uFlags);
+    line(buf);
+}
+
+static void shown(const char *what)
+{
+    char buf[200];
+    LONG p = GetWindowLongA(top, GWL_WNDPROC);
+    wsprintfA(buf, "  %s: the tip %s, TTN_SHOW %d, TTN_POP %d, the top window's procedure %s", what,
+        IsWindowVisible(tip) ? "shows" : "is hidden", shows, pops, whose(p));
+    line(buf);
+}
+
+/* When the current tool goes. */
+static void currents(void)
+{
+    int n;
+    fresh("the current tool");
+    tool(tip, TTM_ADDTOOLA, 7);
+    current_tool("before the mouse");
+    mouse_on();
+    current_tool("the mouse on it");
+    SendMessageA(tip, TTM_POP, 0, 0);
+    current_tool("TTM_POP");
+    mouse_on();
+    SendMessageA(w, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(5, 5));
+    current_tool("a button down");
+    SendMessageA(w, WM_LBUTTONUP, 0, MAKELONG(5, 5));
+    current_tool("the button up");
+    mouse_on();
+    current_tool("the mouse on it again");
+    SendMessageA(tip, TTM_ACTIVATE, FALSE, 0);
+    current_tool("TTM_ACTIVATE FALSE");
+    mouse_on();
+    current_tool("the mouse on it again");
+    SendMessageA(tip, TTM_ACTIVATE, TRUE, 0);
+    current_tool("TTM_ACTIVATE TRUE");
+    SendMessageA(w, WM_MOUSEMOVE, 0, MAKELONG(200, 90));
+    current_tool("the mouse off it");
+
+    for (n = 0; n < 2; n++) {
+        POINT p = { 5, 5 };
+        fresh(n ? "a shown tip, and its tool moved to the top window" : "a shown tip");
+        SendMessageA(tip, TTM_SETDELAYTIME, TTDT_INITIAL, 50);
+        SendMessageA(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 600);
+        shows = pops = 0;
+        if (n)
+            tool_as(TTM_ADDTOOLA, top, (UINT)w, TTF_SUBCLASS | TTF_IDISHWND);
+        else
+            tool(tip, TTM_ADDTOOLA, 7);
+        ClientToScreen(w, &p);
+        SetCursorPos(p.x + 100, p.y + 90);
+        wait(100);
+        SetCursorPos(p.x, p.y);
+        wait(300);
+        shown("the mouse on it");
+        current_tool("the mouse on it");
+        if (n) {
+            tool_as(TTM_SETTOOLINFOA, top, (UINT)w, TTF_SUBCLASS);
+            shown("changed");
+            current_tool("changed");
+            wait(100);
+            shown("a little later");
+        } else {
+            wait(700);
+            shown("after its time");
+            current_tool("after its time");
+        }
+        SetCursorPos(600, 400);
+        wait(100);
+    }
+}
+
+/* Tools whose flags changed, beside others. */
+static void changed_beside(void)
+{
+    int n;
+    for (n = 0; n < 4; n++) {
+        static const char *const name[] = { "two tools, the first loses TTF_SUBCLASS and goes first",
+            "two tools, the first loses TTF_SUBCLASS and goes last",
+            "two tools, the first gets TTF_SUBCLASS and goes first",
+            "two tools, the first gets TTF_SUBCLASS and goes last" };
+        fresh(name[n]);
+        tool_as(TTM_ADDTOOLA, w, 1, n < 2 ? TTF_SUBCLASS : 0);
+        tool_as(TTM_ADDTOOLA, w, 2, TTF_SUBCLASS);
+        tool_as(TTM_SETTOOLINFOA, w, 1, n < 2 ? 0 : TTF_SUBCLASS);
+        step("changed");
+        tool_as(TTM_DELTOOLA, w, n & 1 ? 2 : 1, 0);
+        step("one deleted");
+        tool_as(TTM_DELTOOLA, w, n & 1 ? 1 : 2, 0);
+        step("both deleted");
+        tool_as(TTM_ADDTOOLA, w, 3, 0);
+        step("a tool without TTF_SUBCLASS");
+    }
+    for (n = 0; n < 2; n++) {
+        fresh(n ? "a tool that got TTF_SUBCLASS, the tooltip destroyed"
+                : "a tool that lost TTF_SUBCLASS, the tooltip destroyed");
+        tool_as(TTM_ADDTOOLA, w, 1, n ? 0 : TTF_SUBCLASS);
+        tool_as(TTM_SETTOOLINFOA, w, 1, n ? TTF_SUBCLASS : 0);
+        DestroyWindow(tip);
+        step("the tooltip destroyed");
+    }
+}
+
+/* A tooltip and an up-down control of the same window. */
+static void both(void)
+{
+    static const char *const order[] = { "a tool, A, then the buddy", "the buddy, A, then a tool",
+        "a tool and the buddy, the tool goes first", "a tool and the buddy, the buddy goes first",
+        "the buddy and a tool, the tool goes first", "the buddy and a tool, the buddy goes first" };
+    HWND u;
+    int n;
+    for (n = 0; n < 6; n++) {
+        BOOL tool_first = n == 0 || n == 2 || n == 3;
+        fresh(order[n]);
+        u = updown();
+        if (tool_first)
+            tool(tip, TTM_ADDTOOLA, 1);
+        else
+            buddy(u, w);
+        if (n < 2) {
+            buddy_step("one", u, 0);
+            put_over();
+        }
+        if (tool_first)
+            buddy(u, w);
+        else
+            tool(tip, TTM_ADDTOOLA, 1);
+        buddy_step("both", u, 0);
+        step("both");
+        if (n == 3 || n == 5)
+            DestroyWindow(u);
+        else
+            DestroyWindow(tip);
+        buddy_step("one gone", u, 0);
+        step("one gone");
+        if (n == 3 || n == 5)
+            DestroyWindow(tip);
+        else
+            DestroyWindow(u);
+        buddy_step("both gone", u, 0);
+    }
+}
+
+static HWND no_keys(void)
+{
+    HWND u = CreateWindowExA(0, UPDOWN_CLASSA, "", WS_CHILD | WS_VISIBLE, 0, 100, 20, 40, top, 0,
+        GetModuleHandleA(0), 0);
+    SendMessageA(u, UDM_SETRANGE, 0, MAKELONG(1000, 0));
+    return u;
+}
+
+static void more_buddies(void)
+{
+    static const char *const name[] = { "two controls, the first goes first",
+        "two controls, the first asks again", "two controls, A between them",
+        "two controls, only the first takes keys, and it goes",
+        "two controls, only the second takes keys, and it goes",
+        "two controls, the second leaves for another buddy",
+        "two controls, the first leaves for another buddy",
+        "two controls, only the first takes keys, and the second leaves" };
+    HWND u, u2;
+    int n;
+    for (n = 0; n < 8; n++) {
+        fresh(name[n]);
+        u = n == 4 ? no_keys() : updown();
+        u2 = n == 3 || n == 7 ? no_keys() : updown();
+        buddy(u, w);
+        buddy_step("the buddy of the first", u, u2);
+        if (n == 2)
+            put_over();
+        buddy(u2, w);
+        buddy_step("the buddy of each", u, u2);
+        if (n == 1) {
+            buddy(u, w);
+            buddy_step("the first asks again", u, u2);
+        }
+        if (n >= 5)
+            buddy(n == 6 ? u : u2, top);
+        else
+            DestroyWindow(n == 2 || n == 4 ? u2 : u);
+        buddy_step(n >= 5 ? "one left" : "one destroyed", u, u2);
+        DestroyWindow(n == 2 || n == 4 ? u : u2);
+        buddy_step(n >= 5 ? "the second destroyed" : "both destroyed", u, u2);
+        if (IsWindow(u))
+            DestroyWindow(u);
+    }
+}
+
+/* Whose procedure the window has as it goes. */
+static void ends(void)
+{
+    static const char *const name[] = { "a tool's window goes", "a tool's window goes, with A",
+        "a buddy goes", "a buddy goes, with A" };
+    HWND u;
+    int n;
+    for (n = 0; n < 4; n++) {
+        fresh(name[n]);
+        u = 0;
+        if (n < 2)
+            tool(tip, TTM_ADDTOOLA, 1);
+        else
+            buddy(u = updown(), w);
+        if (n & 1)
+            put_over();
+        ending = TRUE;
+        DestroyWindow(w);
+        ending = FALSE;
+        if (u)
+            DestroyWindow(u);
+    }
+}
+
+/* Labels whose edit control ends in other ways. */
+static void more_labels(void)
+{
+    HWND v, e;
+    LVITEMA i;
+    TVINSERTSTRUCTA t;
+    LRESULT item;
+    char buf[200];
+    int n;
+    line("the edit control of a label, other ends");
+    for (n = 0; n < 4; n++) {
+        BOOL tree = n & 1;
+        v = CreateWindowExA(0, tree ? WC_TREEVIEWA : WC_LISTVIEWA, "", WS_CHILD | WS_VISIBLE
+            | (tree ? TVS_EDITLABELS : LVS_LIST | LVS_EDITLABELS), 0, 0, 200, 90, top, 0,
+            GetModuleHandleA(0), 0);
+        if (tree) {
+            zero(&t, sizeof t);
+            t.hInsertAfter = TVI_LAST;
+            t.item.mask = TVIF_TEXT;
+            t.item.pszText = "item";
+            item = SendMessageA(v, TVM_INSERTITEMA, 0, (LPARAM)&t);
+        } else {
+            zero(&i, sizeof i);
+            i.mask = LVIF_TEXT;
+            i.pszText = "item";
+            item = SendMessageA(v, LVM_INSERTITEMA, 0, (LPARAM)&i);
+        }
+        SetFocus(v);
+        zero(path, sizeof path);
+        calls = 0;
+        refuse = n < 2;
+        e = (HWND)SendMessageA(v, tree ? TVM_EDITLABELA : LVM_EDITLABELA, tree ? 0 : item,
+            tree ? item : 0);
+        refuse = FALSE;
+        if (n >= 2) {
+            if (IsWindow(e))
+                under = (WNDPROC)SetWindowLongA(e, GWL_WNDPROC, (LONG)over);
+            DestroyWindow(v);
+        }
+        wsprintfA(buf, "  a %s view's, %s: A gets %s, the control %s", tree ? "tree" : "list",
+            n < 2 ? "refused with A over it" : "the view destroyed", path,
+            e ? "was given" : "wasn't given");
+        line(buf);
+        if (n < 2)
+            DestroyWindow(v);
+    }
+}
+
 /* COMCTL32 over A, and the program puts W back past both. */
 static void taken_out(void)
 {
@@ -302,6 +699,8 @@ static void put_back(BOOL of_updown)
 {
     HWND u;
     LONG theirs;
+    char buf[200];
+    int set, length;
 
     if (!of_updown) {
         fresh("a tooltip's procedure put back");
@@ -328,6 +727,12 @@ static void put_back(BOOL of_updown)
         buddy_step("no buddy", u, 0);
     }
     line("  the process goes on to its end");
+    set = SendMessageA(w, WM_SETTEXT, 0, (LPARAM) "text");
+    length = SendMessageA(w, WM_GETTEXTLENGTH, 0, 0);
+    wsprintfA(buf, "  WM_SETTEXT gives %d, then WM_GETTEXTLENGTH %d", set, length);
+    line(buf);
+    line(theirs == GetWindowLongA(w, GWL_WNDPROC) ? "  the procedure is COMCTL32's as before"
+                                                  : "  the procedure is another");
 }
 
 static void in_a_process(const char *command)
@@ -500,6 +905,13 @@ void start(void)
     labels();
     new_info();
     taken_out();
+    texts();
+    currents();
+    changed_beside();
+    both();
+    more_buddies();
+    ends();
+    more_labels();
     in_a_process(" 1");
     in_a_process(" 2");
 

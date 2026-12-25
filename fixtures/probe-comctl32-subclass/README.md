@@ -15,10 +15,16 @@ procedures a message reaches (A is the one put over the window's own, W),
 and then:
 
 - for tooltips, whether each has a current tool (TTM_GETCURRENTTOOL) after
-  the mouse moved onto the tool, or -1 for one that is gone, and in three
-  cases the flags that TTM_GETTOOLINFO gives;
-- for up-down controls, their positions after the buddy got the up key;
+  the mouse moved onto the tool, or -1 for one that is gone, and in some
+  cases the flags that its messages give;
+- for up-down controls, their positions after the buddy got the up key, and
+  whether W got the key (k);
 - for a label, whether A gets WM_DESTROY (D) and WM_NCDESTROY (N).
+
+"And then procedure" says that GetWindowLong gives another procedure once
+the step's messages are through. After the cases of the chain come a tool's
+text and its flags, when a tool is the current one, a tip that shows while
+its tool changes, and whose procedure a window has as it goes.
 
 A stops passing messages on when it is nested 20 times. The cases in which
 the program puts COMCTL32's procedure back itself run in processes of their
@@ -32,32 +38,51 @@ machine of `docs/guest-probes.md`.
 - COMCTL32 takes a place in the window's chain once. With A over it, more
   tools, another tooltip or the same buddy again change nothing in the
   chain.
-- It leaves the chain when the last tool, tooltip or buddy goes and its
-  procedure is the window's. With A over it, it stays below A and passes
-  the messages on. Adding a tool twice takes two deletions.
+- Tooltips and up-down controls have that place together: a buddy that
+  joins a window below A with a tool comes in below A.
+- It leaves the chain when the last tool or tooltip goes, or a control
+  takes another buddy, if its procedure is the window's then. With A over
+  it, it stays below A and passes the messages on.
+- It counts the tools with TTF_SUBCLASS that a tooltip has added and
+  deleted for a window. Adding a tool twice takes two deletions.
 - Every tooltip with a tool of the window gets the mouse's messages.
-- With two up-down controls the last one gets the keys. When it goes, the
-  first doesn't get them back, and COMCTL32's procedure stays.
-- A over the edit control of a label gets WM_DESTROY and WM_NCDESTROY.
+- All up-down controls of a buddy have one entry. The last one to take the
+  buddy gets the keys. When any of them takes another buddy, the window's
+  own procedure is back, and none gets keys.
+- A control that is destroyed leaves the entry: COMCTL32's procedure stays,
+  and the up key goes nowhere, neither to the other control nor to W.
+- A over the edit control of a label gets WM_DESTROY and WM_NCDESTROY, also
+  when the program refuses the edit or destroys the view.
 - TTM_GETCURRENTTOOL gives the tool that the mouse is on at once, before
-  its tip shows.
+  its tip shows, and also after TTM_POP, a button or the end of the tip's
+  time. TTM_ACTIVATE with FALSE takes it away until the mouse moves on the
+  tool of an active tooltip.
+- The flags given for a tool whose text is a string have 200h set.
+  TTM_HITTEST gives 0 for one whose text is a resource or a callback, and
+  TTM_GETTOOLINFO 0 for a structure of a later COMCTL32's (48 bytes), whose
+  flags it fills.
 - TTM_SETTOOLINFO changes the flags that TTM_GETTOOLINFO gives, and nothing
   in the chain. A tool that loses TTF_SUBCLASS goes on getting the mouse's
   messages, also of a window whose tool was then deleted, which COMCTL32
-  doesn't leave. One that gets TTF_SUBCLASS gets none.
+  doesn't leave. One that gets TTF_SUBCLASS gets none, but its deletion
+  counts, so another tool of the window can lose the messages by it.
+  A tip that shows stays when its tool is moved to another window, and
+  TTN_SHOW comes again.
 - Once the program has put W back past A and COMCTL32, COMCTL32 doesn't
   come into the chain again, not even for a new tooltip or up-down control.
 - COMCTL32's procedure that the program puts back after COMCTL32 left the
   chain takes the messages, and W gets none. A new tool or buddy works, and
-  the process goes on to its end.
+  the process goes on to its end. The first message there gives the window
+  another procedure, below which W isn't called.
 
 ## What rust-dos does
 
 `results-rust-dos-main.txt` is from main at 08fe71741: with A over it,
 COMCTL32 takes a second place in the chain, and A and COMCTL32 call each
 other. `results-rust-dos-branch.txt` is from the change that this folder
-came with. It differs from Windows 98 SE's log only in the flags that
-TTM_GETTOOLINFO gives: Windows adds a 200h of its own.
+came with. It differs from Windows 98 SE's log in what WM_SETTEXT returns
+from a window whose procedure the program put back: 1, where Windows gives 0
+and sets the text all the same.
 
 ## Running it
 

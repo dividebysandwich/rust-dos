@@ -166,7 +166,8 @@ crate::state_fields!(UpDown {
     got
 });
 
-/// A buddy the control subclassed: its control and its own procedure.
+/// A buddy the control subclassed: its control (0 for none any more, `GONE`
+/// for one that was destroyed) and the procedure after ours.
 #[derive(Clone, Debug, Default)]
 pub struct Buddy {
     pub updown: u32,
@@ -174,6 +175,10 @@ pub struct Buddy {
 }
 
 crate::state_fields!(Buddy { updown, proc });
+
+/// `Buddy::updown` once the control was destroyed. It still takes the
+/// arrow keys from its buddy, as on Windows 98 SE.
+const GONE: u32 = u32::MAX;
 
 fn get(cpu: &mut Cpu, hwnd: u32) -> Option<UpDown> {
     state(cpu).updown.get(&hwnd).cloned()
@@ -655,7 +660,7 @@ fn cancel_mode(cpu: &mut Cpu, hwnd: u32, s: &mut Script) -> bool {
 fn set_buddy(cpu: &mut Cpu, hwnd: u32, u: &mut UpDown, bud: u32, s: &mut Script) -> u32 {
     let old = u.buddy;
     if old != 0 {
-        unsubclass(cpu, old, hwnd);
+        unsubclass(cpu, old);
     }
     let bud = if is_window(cpu, bud) { bud } else { 0 };
     u.buddy = bud;
@@ -747,62 +752,39 @@ fn set_buddy(cpu: &mut Cpu, hwnd: u32, u: &mut UpDown, bud: u32, s: &mut Script)
 /// gets the keys.
 fn subclass(cpu: &mut Cpu, bud: u32, updown: u32) {
     let ours = super::address_of("UpDownBuddyProc");
-    let Some(w) = user32::user(cpu).window_mut(bud) else {
-        return;
-    };
-    let proc = w.proc;
-    let buddies = &mut state(cpu).buddies;
-    if let Some(b) = buddies.get_mut(&bud) {
+    if let Some(b) = state(cpu).buddies.get_mut(&bud) {
         b.updown = updown;
         return;
     }
-    // The program can put this procedure back after it has left the chain.
-    // It can't be its own next one, or it would call itself without end:
-    // DefWindowProc is, as on Windows 98 SE.
-    let proc = match proc {
-        proc if proc == ours => user32::address_of(cpu, "DefWindowProcA"),
-        proc => proc,
-    };
-    state(cpu).buddies.insert(bud, Buddy { updown, proc });
-    if let Some(w) = user32::user(cpu).window_mut(bud) {
-        w.proc = ours;
+    if let Some(proc) = super::join_chain(cpu, bud, ours) {
+        state(cpu).buddies.insert(bud, Buddy { updown, proc });
     }
 }
 
-/// The control `updown` leaves the buddy, which gets its own procedure
-/// back. With the program's procedure over it, or with another control
-/// that has this buddy, it stays in the chain and passes the messages on.
-fn unsubclass(cpu: &mut Cpu, bud: u32, updown: u32) {
-    let shared = state(cpu)
-        .updown
-        .iter()
-        .any(|(&hwnd, u)| hwnd != updown && u.buddy == bud);
+/// A control takes another buddy, and `bud` gets its own procedure back,
+/// also when another control has it: there is one place in the chain for
+/// them all. With the program's procedure over it, it stays in the chain
+/// and passes the messages on.
+fn unsubclass(cpu: &mut Cpu, bud: u32) {
     let Some(b) = state(cpu).buddies.get_mut(&bud) else {
         return;
     };
-    if b.updown != updown {
-        return;
-    }
     b.updown = 0;
-    let proc = b.proc;
+    let next = b.proc;
     let ours = super::address_of("UpDownBuddyProc");
-    if let Some(w) = user32::user(cpu).window_mut(bud)
-        && w.proc == ours
-        && !shared
-    {
-        w.proc = proc;
+    if super::leave_chain(cpu, bud, ours, next) {
         state(cpu).buddies.remove(&bud);
     }
 }
 
-/// The window `hwnd` is gone (`super::window_gone`). A control that went
-/// without WM_DESTROY no longer takes its buddy's keys.
+/// The window `hwnd` is gone (`super::window_gone`). A control that goes
+/// stays in its buddy's chain.
 pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
     let state = state(cpu);
     state.updown.remove(&hwnd);
     state.buddies.remove(&hwnd);
     for b in state.buddies.values_mut().filter(|b| b.updown == hwnd) {
-        b.updown = 0;
+        b.updown = GONE;
     }
 }
 
@@ -813,9 +795,11 @@ pub fn buddy_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let Some(b) = state(cpu).buddies.get(&hwnd).cloned() else {
-        return defwnd::def_window_proc(cpu, args);
+        let ours = super::address_of("UpDownBuddyProc");
+        return super::left_chain(cpu, args, ours);
     };
-    let mut s = Script::new(if b.updown != 0 { b.updown } else { hwnd });
+    let there = state(cpu).updown.contains_key(&b.updown);
+    let mut s = Script::new(if there { b.updown } else { hwnd });
     s.alloc(S_SIZE);
     let mut swallow = false;
     if msg == WM_KEYDOWN && b.updown != 0 {
@@ -856,9 +840,6 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     s.alloc(S_SIZE);
     let result = match msg {
         WM_DESTROY => {
-            if u.buddy != 0 {
-                unsubclass(cpu, u.buddy, hwnd);
-            }
             state(cpu).updown.remove(&hwnd);
             0
         }
@@ -1242,5 +1223,39 @@ mod tests {
         let next = user32::address_of(&cpu, "DefWindowProcA");
         let buddy = state(&mut cpu).buddies.get(&bud).cloned();
         assert_eq!(buddy.map(|b| (b.updown, b.proc)), Some((0x1234, next)));
+    }
+
+    /// A control's buddy that has a tooltip's tool too, below a procedure
+    /// of the program's: COMCTL32 has one place in the chain for both, and
+    /// the program's stays on top (fixtures/probe-comctl32-subclass). Any
+    /// control that leaves the buddy takes it from the other one.
+    #[test]
+    fn a_buddy_joins_below_the_programs_procedure() {
+        use crate::win32::comctl32::tooltips::Subclass;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let user = user32::user(&mut cpu);
+        user.new_window(Window::default()).expect("the desktop");
+        let w = Window {
+            proc: 0x2000,
+            ..Window::default()
+        };
+        let bud = user.new_window(w).expect("a buddy");
+        let sc = Subclass {
+            tooltip: 0,
+            proc: 0x1000,
+        };
+        state(&mut cpu).tooltips.subclassed.insert(bud, sc);
+        subclass(&mut cpu, bud, 0x1234);
+        subclass(&mut cpu, bud, 0x5678);
+        let chain = |cpu: &mut Cpu| {
+            let proc = user32::user(cpu).window(bud).map(|w| w.proc);
+            let st = state(cpu);
+            let buddy = st.buddies.get(&bud).map(|b| b.proc);
+            (proc, st.tooltips.subclassed[&bud].proc, buddy)
+        };
+        let ours = super::super::address_of("UpDownBuddyProc");
+        assert_eq!(chain(&mut cpu), (Some(0x2000), ours, Some(0x1000)));
+        unsubclass(&mut cpu, bud);
+        assert_eq!(chain(&mut cpu), (Some(0x2000), 0x1000, None));
     }
 }

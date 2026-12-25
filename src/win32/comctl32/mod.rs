@@ -265,6 +265,64 @@ static APIS: &[Api] = &[
     stdcall("MonthCalWndProc", 0, 4, monthcal::proc_),
 ];
 
+/// Take the procedure `ours` into the chain of the window `target`: the
+/// procedure that comes after it, or None without such a window. The
+/// tooltips and the up-down controls have one place in it together, as on
+/// Windows 98 SE (fixtures/probe-comctl32-subclass): the second of them
+/// comes in behind the first, whatever the program put over it since.
+fn join_chain(cpu: &mut Cpu, target: u32, ours: u32) -> Option<u32> {
+    let proc = user32::user(cpu).window(target)?.proc;
+    let st = state(cpu);
+    let there = match st.tooltips.subclassed.get_mut(&target) {
+        Some(tips) => Some(&mut tips.proc),
+        None => st.buddies.get_mut(&target).map(|b| &mut b.proc),
+    };
+    if let Some(next) = there {
+        return Some(std::mem::replace(next, ours));
+    }
+    if let Some(w) = user32::user(cpu).window_mut(target) {
+        w.proc = ours;
+    }
+    // The program can have put our procedure back into a window that it had
+    // left. It can't be its own next one, or it would call itself without
+    // end.
+    Some(match proc {
+        proc if proc == ours => user32::address_of(cpu, "DefWindowProcA"),
+        proc => proc,
+    })
+}
+
+/// Take `ours` out of the chain of `target`, where `next` comes after it:
+/// false if a procedure of the program's is over it, and it stays.
+fn leave_chain(cpu: &mut Cpu, target: u32, ours: u32, next: u32) -> bool {
+    let st = state(cpu);
+    let tips = st.tooltips.subclassed.get_mut(&target).map(|t| &mut t.proc);
+    let buddy = st.buddies.get_mut(&target).map(|b| &mut b.proc);
+    if let Some(proc) = tips.into_iter().chain(buddy).find(|proc| **proc == ours) {
+        *proc = next;
+        return true;
+    }
+    match user32::user(cpu).window_mut(target) {
+        Some(w) if w.proc == ours => {
+            w.proc = next;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// A message for `ours` in a window that it has left, since the program
+/// put it back: Windows 98 SE gives the window DefWindowProc in its place.
+fn left_chain(cpu: &mut Cpu, args: &[u32], ours: u32) -> Option<u32> {
+    let next = user32::address_of(cpu, "DefWindowProcA");
+    if let Some(w) = user32::user(cpu).window_mut(args[0])
+        && w.proc == ours
+    {
+        w.proc = next;
+    }
+    defwnd::def_window_proc(cpu, args)
+}
+
 /// The window `hwnd` is gone, by DestroyWindow or with its thread or
 /// process, which send it no messages: a procedure of COMCTL32's in its
 /// chain goes with it, and the tooltip or the up-down control it was, as
