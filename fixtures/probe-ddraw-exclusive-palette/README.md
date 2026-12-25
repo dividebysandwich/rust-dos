@@ -103,8 +103,6 @@ What Windows 98 SE shows:
 - The free entries of the system palette stay free through a mode of
   another size or depth and through RestoreDisplayMode. A new palette in
   the background then takes them, which puts the system palette in the DAC.
-- A game's palette has its colours in an 8-bit mode set from a high-colour
-  desktop, also when it was selected on that desktop and not again.
 - When the game comes back from being minimized, the DAC has its DirectDraw
   palette, before it restores the primary surface. A game without one finds
   the system palette there.
@@ -124,15 +122,19 @@ at the same steps. What differs:
   comes back from being minimized, and realizes its palette. If entries of
   the system palette are free, it takes them, and the DAC has the system
   palette at "back" instead of DirectDraw's colours (#5335). On Windows 98
-  SE the covered launcher doesn't repaint.
-- The launcher repaints, and so realizes its palette, at other moments
-  behind the game with a palette of one entry: on Windows 98 SE as another
-  8-bit mode is set, and here after RestoreDisplayMode on a desktop of 256
-  colours.
+  SE the covered launcher got no WM_PAINT there, in a run with a step that
+  counted them, which isn't in these logs.
+- The launcher realizes its palette at other moments behind the game with a
+  palette of one entry: on Windows 98 SE as another 8-bit mode is set
+  ("another 8-bit mode" in the fourth game), and here after
+  RestoreDisplayMode on a desktop of 256 colours.
 - GetSystemPaletteEntries on a high-colour desktop gives other colours,
   and a realization in the background returns 0 (#5303).
 - Setting the mode the display has loses the primary surface (#5306), so
-  its release then leaves the DAC alone.
+  its release then leaves the DAC alone. RestoreDisplayMode on a desktop
+  of 256 colours and the mode's own size also loses it, and puts the
+  system palette in the DAC, where Windows 98 SE keeps DirectDraw's
+  colours.
 - Colours that the program wrote into the DAC through its ports stay in
   another 8-bit mode (#5324).
 - SetPalette on the primary surface after DDSCL_NORMAL goes through GDI's
@@ -143,7 +145,8 @@ at the same steps. What differs:
 - The colours and the counts of some realizations in the game that has the
   colours already, as the built-in Windows maps palettes by other rules
   there (#5315). Where it maps from scratch and Windows 98 SE doesn't, after
-  ResizePalette and SetSystemPaletteUse, it also writes the DAC.
+  ResizePalette and SetSystemPaletteUse, it also writes the DAC. What
+  RealizePalette returns in the fourth game differs for the same reason.
 - The first game's mode has the static colours and black in the system
   palette, with the rest of it free: the built-in Windows' desktop has 32
   bits a pixel, and no program has realized a palette. In 86Box the
