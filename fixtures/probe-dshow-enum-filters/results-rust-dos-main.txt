@@ -1,0 +1,30 @@
+an empty graph: EnumFilters = 80004001
+RenderFile = 0
+stopped: EnumFilters = 80004001
+the enumerator
+  EnumFilters(0) = 80004001
+without the first filter: EnumFilters = 80004001
+the graph's last count 0
+the display has 32 bits per pixel
+the renderer's IOverlay
+ChangeDisplaySettings to 16 bits = 0
+the renderer's IOverlay with 16 bits per pixel
+the renderer's pin disconnected
+  before: ConnectedTo 0, the graph's get_Visible 0
+  Disconnect = 0
+  the graph has:
+  then: ConnectedTo 80040209, the graph's get_Visible 0
+the filter before the renderer removed
+  the graph has:
+  the renderer: ConnectedTo 0, the graph's get_Visible 0
+the filter before the renderer removed while the film plays
+  the graph has:
+  the renderer: ConnectedTo 0, the graph's get_Visible 0
+the renderer removed while the film plays
+  RemoveFilter = 0
+  the graph has:
+a graph emptied from the first filter on
+  the graph has:
+full-screen mode
+  the filter has no IVideoWindow
+done
