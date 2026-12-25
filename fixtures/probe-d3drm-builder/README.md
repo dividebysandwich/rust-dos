@@ -200,7 +200,10 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
 - Windows holds a reference of a texture or a material for each face, and
   rust-dos one for all faces that look alike.
 - With the render modes 2 and 1 together, see-through groups are drawn at
-  once and in their turn, where Windows draws them at Update.
+  once and in their turn, where Windows draws them at Update (#5350).
+- SetDecalTransparency on a texture that a group was drawn with counts at the
+  group's next drawing, where Windows can go on with the old key for some
+  ("keyed" in `modes.c`'s log).
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
   other one ("textured" in `unlit.c`'s log).
