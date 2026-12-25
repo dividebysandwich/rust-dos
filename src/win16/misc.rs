@@ -14,7 +14,7 @@ use super::thunk;
 use super::user::{P_MISC, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::winmm::{midi as wmidi, wave as wwave};
+use crate::win32::winmm::{joy, midi as wmidi, wave as wwave};
 
 const U: &str = "USER32.DLL";
 const K: &str = "KERNEL32.DLL";
@@ -195,9 +195,9 @@ pub static MMSYSTEM: Def = Def {
         rust("PlaySound", 3, "pwl", play_sound),
         rust("mmsystemGetVersion", 5, "", mmsystem_version),
         win32("joyGetNumDevs", 101, "", MM, "joyGetNumDevs", b'w'),
-        rust("joyGetDevCaps", 102, "wpw", joy_unplugged),
+        rust("joyGetDevCaps", 102, "wpw", joy_get_dev_caps),
         rust("joyGetPos", 103, "wp", joy_get_pos),
-        rust("joyGetThreshold", 104, "wp", joy_unplugged),
+        rust("joyGetThreshold", 104, "wp", joy_get_threshold),
         rust("joyReleaseCapture", 105, "w", joy_unplugged),
         rust("joySetCapture", 106, "wwww", joy_unplugged),
         rust("joySetThreshold", 107, "ww", joy_unplugged),
@@ -1546,7 +1546,33 @@ fn joy_unplugged(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(167)
 }
 
+/// Whether there is no joystick and `id` is past the ones that Windows
+/// takes, which gives MMSYSERR_NODRIVER on Windows 98 SE
+/// (fixtures/probe-joystick-none, JOYN16.EXE).
+fn past_joystick_ids(cpu: &Cpu, id: u32) -> bool {
+    joy::none(cpu) && id >= joy::IDS
+}
+
+/// MMSYSERR_NODRIVER and JOYERR_PARMS.
+const NO_DRIVER: u32 = 6;
+const JOY_PARMS: u32 = 165;
+
+/// joyGetDevCaps(id, caps, size): there are no caps to give for a joystick
+/// yet.
+fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if past_joystick_ids(cpu, args[0]) {
+        Some(NO_DRIVER)
+    } else if joy::none(cpu) {
+        Some(JOY_PARMS)
+    } else {
+        joy_unplugged(cpu, args)
+    }
+}
+
 fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if past_joystick_ids(cpu, args[0]) {
+        return Some(NO_DRIVER);
+    }
     let info = thunk::scratch32(cpu, 16);
     go_at(
         cpu,
@@ -1555,6 +1581,20 @@ fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         "joyGetPos",
         &[args[0], info],
         vec![P_WORDS, info, args[1], 4],
+    )
+}
+
+/// joyGetThreshold(id, threshold): WINMM's answer, as a 16-bit UINT.
+fn joy_get_threshold(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let threshold = thunk::scratch32(cpu, 4);
+    let out = if args[1] == 0 { 0 } else { threshold };
+    go_at(
+        cpu,
+        threshold,
+        MM,
+        "joyGetThreshold",
+        &[args[0], out],
+        vec![P_UINT, threshold, args[1]],
     )
 }
 

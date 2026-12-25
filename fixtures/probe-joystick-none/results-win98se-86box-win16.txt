@@ -1,0 +1,19 @@
+joyGetNumDevs: 16
+id 0: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 1: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 2: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 3: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 4: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 5: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 6: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 7: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 8: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 9: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 10: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 11: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 12: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 13: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 14: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 15: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0
+id 16: joyGetDevCaps 6, joyGetPos 6, joyGetThreshold 11
+done

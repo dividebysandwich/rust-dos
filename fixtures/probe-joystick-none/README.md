@@ -11,14 +11,18 @@ probe asks what Windows 98 SE gives a program on a PC with no joystick.
 one past it, joyGetDevCapsA, joyGetPos and joyGetPosEx with
 JOY_RETURNALL, and logs their results and the JOYINFOEX that
 joyGetPosEx was given, which it fills with 5Ah first (with dwSize and
-dwFlags set). The log is `C:\PRB\JOYNONE.TXT`.
+dwFlags set). Then it calls joyGetThreshold, joySetThreshold,
+joySetCapture and joyReleaseCapture for each id. The log is
+`C:\PRB\JOYNONE.TXT`. `joyn16.c` asks MMSYSTEM the same of the first
+four calls that a 16-bit program has, and writes `C:\PRB\JOYN16.TXT`.
 
 `build.cmd` builds `JOYNONE.EXE` with Visual Studio 2019's compiler in
 an x86 developer command prompt, without the C runtime, and sets its
 subsystem version to 4.0 with `../probe-kernel32-win98/subsys.py`. The
-build that ran had the XXH3-128 a7af6831ae23f135d8a62f607034db18.
+build that ran had the XXH3-128 c5c886d01db0f6bea7203c30d70ece94.
+OpenWatcom builds `JOYN16.EXE` with the command in its source.
 
-## The run
+## The runs
 
 Windows 98 SE in 86Box on the standard machine, which has no joystick
 (86Box's default), with `tools/guest_probe.py`:
@@ -33,13 +37,23 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 from 0 to 15 gives JOYERR_PARMS (165) for joyGetDevCaps, joyGetPos and
 joyGetPosEx. Id 16 gives MMSYSERR_NODRIVER (6) for joyGetDevCaps and
 JOYERR_PARMS for the others. joyGetPosEx leaves the JOYINFOEX as it
-was but for dwReserved1, where it writes A5h.
+was but for dwReserved1, where it writes A5h. The threshold calls and
+joyReleaseCapture succeed for ids 0 to 15, joySetCapture gives
+JOYERR_PARMS, and all four give MMSYSERR_INVALPARAM (11) for id 16.
 
-So on a real PC without a joystick, F/A-18's setup finds none, as it
-does on rust-dos, whose joyGetPos gives JOYERR_UNPLUGGED (167) for its
-two ids when no joystick is attached on the host. Its other answers
-differ too (#3677): 2 ids, joyGetDevCaps succeeds for ids 0 and 1 and
-gives JOYERR_PARMS for id 2, and joyGetPosEx leaves dwReserved1 alone.
-None of that changes what the game does: it tests joyGetPos only for
-JOYERR_NOERROR, and its setup calls joyGetDevCaps only for the joystick
-that joyGetPos found.
+`results-win98se-86box-win16.txt`: the 16-bit calls give the same,
+but joyGetPos for id 16 gives MMSYSERR_NODRIVER.
+
+The built-in Windows answers so with `joysticktype=auto` and no
+controller. Another type is a joystick that is set up, plugged in or
+not; what Windows 98 gives for one that is set up and not plugged in
+wasn't measured, nor whether joySetThreshold's value is kept for an id
+that has no joystick.
+
+adidas Power Soccer asks joyGetDevCaps for joystick 1 when it starts, and
+gives player 1 the joystick's buttons as the keys to play with if that
+succeeds.
+
+On a real PC without a joystick, F/A-18's setup finds none, as it does
+on rust-dos. It tests joyGetPos only for JOYERR_NOERROR, and calls
+joyGetDevCaps only for the joystick that joyGetPos found.

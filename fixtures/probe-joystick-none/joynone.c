@@ -3,7 +3,8 @@
    joyGetPos and joyGetPosEx (JOY_RETURNALL), and what joyGetPosEx left
    in the JOYINFOEX it was given, which the probe fills with 5Ah first.
    Jane's F/A-18 Simulator sets its joystick up only when joyGetPos
-   finds one. Writes C:\PRB\JOYNONE.TXT. Built without the C runtime
+   finds one. Then joyGetThreshold, joySetThreshold, joySetCapture and
+   joyReleaseCapture for each id. Writes C:\PRB\JOYNONE.TXT. Built without the C runtime
    (build.cmd); WINMM is loaded with LoadLibrary. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -36,6 +37,10 @@ typedef UINT(WINAPI *NumDevs)(void);
 typedef MMRESULT(WINAPI *DevCaps)(UINT_PTR, LPJOYCAPSA, UINT);
 typedef MMRESULT(WINAPI *Pos)(UINT, LPJOYINFO);
 typedef MMRESULT(WINAPI *PosEx)(UINT, LPJOYINFOEX);
+typedef MMRESULT(WINAPI *GetThreshold)(UINT, LPUINT);
+typedef MMRESULT(WINAPI *SetThreshold)(UINT, UINT);
+typedef MMRESULT(WINAPI *SetCapture_)(HWND, UINT, UINT, BOOL);
+typedef MMRESULT(WINAPI *ReleaseCapture_)(UINT);
 
 void start(void)
 {
@@ -50,6 +55,12 @@ void start(void)
     JOYINFOEX ex;
     DWORD *words;
     unsigned k;
+    GetThreshold get_threshold;
+    SetThreshold set_threshold;
+    SetCapture_ capture;
+    ReleaseCapture_ release;
+    UINT threshold;
+    HWND window;
 
     CreateDirectoryA("C:\\PRB", 0);
     log = CreateFileA("C:\\PRB\\JOYNONE.TXT", GENERIC_WRITE, 0, 0, CREATE_ALWAYS,
@@ -75,6 +86,20 @@ void start(void)
         for (k = 0; k < sizeof ex / 4; k++)
             put(" %08X", words[k]);
         put("\r\n");
+    }
+    get_threshold = (GetThreshold)GetProcAddress(winmm, "joyGetThreshold");
+    set_threshold = (SetThreshold)GetProcAddress(winmm, "joySetThreshold");
+    capture = (SetCapture_)GetProcAddress(winmm, "joySetCapture");
+    release = (ReleaseCapture_)GetProcAddress(winmm, "joyReleaseCapture");
+    window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 10, 10, 0, 0,
+                             GetModuleHandleA(0), 0);
+    for (id = 0; id < limit + 1; id++) {
+        threshold = 0x5A5A5A5A;
+        put("id %u: joyGetThreshold %u", id, get_threshold(id, &threshold));
+        put(" with %08X", threshold);
+        put(", joySetThreshold %u", set_threshold(id, 5));
+        put(", joySetCapture %u", capture(window, id, 100, FALSE));
+        put(", joyReleaseCapture %u\r\n", release(id));
     }
     put("done\r\n");
     CloseHandle(log);
