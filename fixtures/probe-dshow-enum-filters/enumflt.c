@@ -798,9 +798,7 @@ static void later_cases(void)
         overlay_calls("disconnected", o);
         IOverlay_Release(o);
     }
-    put("  Run = %X\r\n", IMediaControl_Run(control));
-    pump(300);
-    place("running");
+    /* Run here ended the program in QUARTZ on Windows 98 SE. */
     close();
 
     open("the renderer removed and added again");

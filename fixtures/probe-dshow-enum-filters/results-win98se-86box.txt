@@ -216,24 +216,59 @@ the window before and while the film plays
   paused: the window 60,88 388,355, its client area 64,111 384,351, style 16CF0000, the film at 0: 0
   RemoveFilter of the renderer while paused = 80040224
   the graph has: "Video Renderer" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+the renderer's methods once its pin alone is disconnected
+  Disconnect = 0
+  disconnected, the graph's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 0 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  disconnected, the filter's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  IOverlay, disconnected
+  GetDefaultColorKey = 0: type 3, index FA, FF00 to FF00; into 0 = 80004003
+  GetPalette = 0: 256, entries; into 0 = 80004003
+  SetPalette(2) = 80040209
+  SetPalette(0) = 80040209
+  GetVideoPosition = 0: 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  SetColorKey(CK_RGB) = 80040209, GetColorKey = 8004021A, type 0, index FA, FF00
+  SetColorKey(CK_NOCOLORKEY) = 80040209, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise again = 80040236
+  SetColorKey while it is told = 80040209
+  Unadvise = 0
+the renderer removed and added again
+  RemoveFilter = 0
+  AddFilter = 0
+  the graph has: "Mine" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+  added again, the graph's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 0 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  added again, the filter's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
 the renderer's overlay, a window over a part
   IOverlay, covered in part
   GetDefaultColorKey = 0: type 3, index FA, FF00 to FF00; into 0 = 80004003
   GetPalette = 0: 256, entries; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 32,40 352,280; into 0 = 80004003
-  GetClipList = 0: 2 rectangles of type 1, header 32, bound 32,40 352,280; 0,0 320,240 to 32,40 352,280; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 24,40 346,283; into 0 = 80004003
+  GetClipList = 0: 2 rectangles of type 1, header 32, bound 24,40 346,283; 0,0 320,240 to 24,40 346,283; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index FA, FF00
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
   Advise(0) = 80004003
-    told: a position from 320 by 240 to 320 by 240
-    told: a clip of 2, from 320 by 240 to 320 by 240
+    told: a position from 320 by 240 to 322 by 243
+    told: a clip of 2, from 320 by 240 to 322 by 243
     told: a palette of 256, given
   Advise = 0
-    told: a position from 320 by 240 to 320 by 240
-    told: a clip of 2, from 320 by 240 to 320 by 240
+    told: a position from 320 by 240 to 322 by 243
+    told: a clip of 2, from 320 by 240 to 322 by 243
     told: a palette of 256, given
   Advise again = 80040236
   SetColorKey while it is told = 8004021B
@@ -254,8 +289,8 @@ the renderer's methods once its pin is disconnected
   GetPalette = 0: 256, entries; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 64,87 384,327; into 0 = 80004003
-  GetClipList = 0: 1 rectangles of type 1, header 32, bound 64,87 384,327; 0,0 320,240 to 64,87 384,327; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 64,67 384,307; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 64,67 384,307; 0,0 320,240 to 64,67 384,307; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index FA, FF00
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
@@ -298,8 +333,8 @@ the renderer's IOverlay there
   GetPalette = 80040220: 21845, untouched; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 48,67 368,307; into 0 = 80004003
-  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 48,67 368,307; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 32,43 352,283; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 1000
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
@@ -317,8 +352,8 @@ the renderer's IOverlay there
   GetPalette = 80040220: 21845, untouched; into 0 = 80004003
   SetPalette(2) = 8004021B
   SetPalette(0) = 8004021B
-  GetVideoPosition = 0: 0,0 320,240 to 48,64 368,304; into 0 = 80004003
-  GetClipList = 0: 1 rectangles of type 1, header 32, bound 48,64 368,304; 0,0 320,240 to 48,64 368,304; into 0 = 80004003
+  GetVideoPosition = 0: 0,0 320,240 to 32,40 352,280; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 32,40 352,280; 0,0 320,240 to 32,40 352,280; into 0 = 80004003
   SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 1000
   SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
   Unadvise = 80040239
