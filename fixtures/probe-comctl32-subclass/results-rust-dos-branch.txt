@@ -63,7 +63,7 @@ new information with TTF_SUBCLASS
 new information without TTF_IDISHWND
   a tool: procedure COMCTL32's, message to W, current tool 1 -1
     TTM_GETTOOLINFO gives 1, flags 11
-  changed: procedure COMCTL32's, message to W, current tool 1 -1
+  changed: procedure COMCTL32's, message to W, current tool 0 -1
     TTM_GETTOOLINFO gives 1, flags 10
   deleted: procedure COMCTL32's, message to W, current tool 0 -1
 W put back past A and a tooltip
