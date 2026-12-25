@@ -880,6 +880,16 @@ none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
 handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
 Indeo 5 before it starts, to see that it is there.
 
+A codec that a program's own setup installs, a DLL that SYSTEM.INI's
+`[drivers32]` names as `VIDC.<FourCC>`, opens with ICOpen and ICLocate
+too (`vfw/driver.rs`), after the built-in ones. It runs as the program's
+code: its DriverProc gets the messages that Windows 98 SE's MSVFW32 sends
+(`fixtures/probe-vfw-installed-codec`). Mayday: Conflict Earth starts its
+campaign only with the one it installs. MCI's AVIVideo device plays films
+with such a codec as well (`winmm/mci/film.rs`): the process's multimedia
+thread calls it for each frame. AVIStreamGetFrame, DrawDib and the
+ICSeqCompress functions use the built-in codecs only.
+
 ## Sound and input
 
 - **DirectSound and `waveOut`**: buffers stay in guest memory; a device

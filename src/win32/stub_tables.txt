@@ -4988,6 +4988,7 @@ ICSeqCompressFrameStart
 ICSeqCompressFrame
 ICSeqCompressFrameEnd
 ICCompressorFree
+FilmOpen
 
 DLL AVIFIL32.DLL
 AVIFileInit
