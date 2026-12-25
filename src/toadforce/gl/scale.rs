@@ -31,7 +31,8 @@
 //!   itself may stop short of the edge: Heavy Gear II does at 639.55 of
 //!   640. That is past the last pixel's centre, so the card draws it,
 //!   but not past the last of its block's at 3 and 4. So a vertex
-//!   between the two goes to the edge (`to_the_edge`).
+//!   between the two goes to the edge, with the values its triangle has
+//!   there (`reach_the_edge`): the pixels it covered keep theirs.
 
 use super::*;
 
@@ -150,10 +151,62 @@ pub(super) fn pick(half_centre: bool, scale: u32) -> u32 {
 
 /// The x or y `at` of a vertex on a scaled target of `size` pixels that
 /// way ("The last column and row" in the module's comment).
-pub(super) fn to_the_edge(at: f32, half_centre: bool, size: u32) -> f32 {
+fn to_the_edge(at: f32, half_centre: bool, size: u32) -> f32 {
     let edge = size as f32;
     let centre = if half_centre { edge - 0.5 } else { edge - 1.0 };
     if at > centre && at < edge { edge } else { at }
+}
+
+/// Moves the vertices of `triangle` that `to_the_edge` moves, on a
+/// target of `size`. A moved one gets the depth, 1 / w, colours and
+/// coordinates of the triangle's planes where it goes, so what the host
+/// interpolates at any other place stays the same. Where the planes give
+/// no such vertex (no area, or no positive 1 / w), it keeps its own.
+pub(super) fn reach_the_edge(triangle: &mut [gpu::Vertex; 3], half_centre: bool, size: [u32; 2]) {
+    let old = *triangle;
+    let [a, b, c] = old.map(|v| [v.place[0] as f64, v.place[1] as f64]);
+    let cross = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])
+    };
+    let area = cross(a, b, c);
+    for vertex in triangle {
+        let x = to_the_edge(vertex.place[0], half_centre, size[0]);
+        let y = to_the_edge(vertex.place[1], half_centre, size[1]);
+        if [x, y] == vertex.place[..2] {
+            continue;
+        }
+        vertex.place[0] = x;
+        vertex.place[1] = y;
+        // How much of each vertex the place has.
+        let at = [x as f64, y as f64];
+        let parts = [cross(at, b, c), cross(a, at, c), cross(a, b, at)].map(|part| part / area);
+        let blend = |of: &dyn Fn(&gpu::Vertex) -> f64| -> f64 {
+            old.iter().zip(parts).map(|(v, part)| of(v) * part).sum()
+        };
+        let q = blend(&|v| v.place[3] as f64);
+        if !(q.is_finite() && q > 0.0) {
+            continue;
+        }
+        // What has perspective goes linearly times 1 / w.
+        let value = |of: &dyn Fn(&gpu::Vertex) -> f64| blend(&|v| of(v) * v.place[3] as f64) / q;
+        let z = blend(&|v| v.place[2] as f64) as f32;
+        // Not out of the depths by this alone.
+        let depths = old.map(|v| v.place[2]);
+        vertex.place[2] = z.clamp(
+            depths.into_iter().fold(0.0, f32::min),
+            depths.into_iter().fold(1.0, f32::max),
+        );
+        vertex.place[3] = q as f32;
+        for i in 0..4 {
+            vertex.diffuse[i] = value(&|v| v.diffuse[i] as f64).round() as u8;
+            vertex.specular[i] = value(&|v| v.specular[i] as f64).round() as u8;
+        }
+        for (slot, tex) in vertex.tex.iter_mut().enumerate() {
+            for (i, number) in tex.iter_mut().enumerate() {
+                *number = value(&|v| v.tex[slot][i] as f64) as f32;
+            }
+        }
+    }
 }
 
 /// Pixel `pick`, across and down, of each block of `scale` by `scale`
@@ -940,6 +993,40 @@ mod tests {
             assert_eq!(to_the_edge(at, false, 640), whole, "{at}");
             assert_eq!(to_the_edge(at, true, 640), half, "{at}");
         }
+    }
+
+    /// A picture one texel a pixel, with its right side short of the
+    /// edge and in perspective: the moved vertices carry the planes on.
+    #[test]
+    fn a_vertex_that_goes_to_the_edge_keeps_the_triangles_planes() {
+        let vertex = |x: f32, y: f32| {
+            let q = 0.5 + x / 1280.0;
+            let mut tex = [[0.0; 4]; pipeline::SLOTS];
+            tex[0] = [(x + 0.5) / 640.0 / q, (y + 0.5) / 480.0 / q, 0.0, 1.0];
+            gpu::Vertex {
+                place: [x, y, 0.25 + x / 2560.0, q],
+                diffuse: [10, 20, 30, 40],
+                specular: [0, 255, 0, 255],
+                tex,
+            }
+        };
+        let old = [vertex(-0.5, -0.5), vertex(639.5, -0.5), vertex(-0.5, 479.5)];
+        let mut new = old;
+        reach_the_edge(&mut new, false, [640, 480]);
+        for (new, (x, y)) in new.iter().zip([(-0.5, -0.5), (640.0, -0.5), (-0.5, 480.0)]) {
+            let want = vertex(x, y);
+            assert_eq!(new.place[..2], [x, y]);
+            assert_eq!((new.diffuse, new.specular), (want.diffuse, want.specular));
+            let numbers = |v: &gpu::Vertex| [v.place[2], v.place[3], v.tex[0][0], v.tex[0][1]];
+            for (new, want) in numbers(new).into_iter().zip(numbers(&want)) {
+                assert!((new - want).abs() < 1e-5, "{new} for {want}");
+            }
+        }
+        // No area: it moves and keeps its values.
+        let mut line = [vertex(10.0, 5.0), vertex(639.5, 5.0), vertex(639.5, 5.0)];
+        reach_the_edge(&mut line, false, [640, 480]);
+        assert_eq!(line[1].place, [640.0, 5.0, old[1].place[2], old[1].place[3]]);
+        assert_eq!(line[1].tex[0], vertex(639.5, 5.0).tex[0]);
     }
 
     /// The host's pixel `i` samples at (i + 1/2) / scale - `shift` of

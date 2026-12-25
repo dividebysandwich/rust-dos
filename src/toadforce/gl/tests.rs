@@ -3845,9 +3845,10 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
 fn a_scaled_target_reads_back_as_the_cards() {
     bench!(bench, "toadforce scaled");
     type Scene = (&'static str, fn(&mut Rig), u64);
-    let scenes: [Scene; 6] = [
+    let scenes: [Scene; 7] = [
         ("frame", |rig| frame_on_the_host(rig, false), 0),
         ("half centres", at_half_centres, 0),
+        ("clipped", short_of_the_edge, 0),
         ("written", written_between_draws, 0),
         ("whole", into_the_whole, 0),
         ("depth put back", |rig| depth_put_back(rig, 3), 0),
@@ -3889,6 +3890,18 @@ fn at_half_centres(rig: &mut Rig) {
         v(7.375, 58.5, 0xFFFF_0000, 0.0, 0.0),
     ]);
     rig.draw(&quad_z(20.0, 12.0, 30.0, 0xFF00_FF00, 0.25));
+}
+
+/// A filtered picture of about a texel a pixel that ends between the last
+/// pixels' centres and the target's edges, which a scaled target has
+/// moved to the edges.
+fn short_of_the_edge(rig: &mut Rig) {
+    // The one in `X8R8G8B8`, of 8 by 8 texels.
+    let t = formats(rig).swap_remove(7);
+    rig.texture(0, 1, &t);
+    filter(rig, 0, 2, 2, 0);
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.draw(&quad(-0.75, -0.75, 64.0625, WHITE, 8.0));
 }
 
 /// Two quads of the host's with a line of the software renderer's
@@ -4078,7 +4091,8 @@ fn a_quad_of_the_whole_screen_covers_every_host_pixel() {
             let (picture, got) = composed(&bench, &mut slot, &mut rig, None);
             assert_eq!(got, scale);
             let bare = picture.iter().filter(|p| p[..3] != [0x33, 0x55, 0x77]);
-            assert_eq!(bare.count(), 0, "centres {centre} at {scale}, {short} short");
+            let name = format!("centres {centre} at {scale}, {short} short");
+            assert_eq!(bare.count(), 0, "{name}");
         }
     }
 }

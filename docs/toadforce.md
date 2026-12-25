@@ -1172,7 +1172,10 @@ renderer's shaders and OpenGL calls are those it has without the option.
   can stop past the last pixel's centre but short of the edge (Heavy Gear
   II at 639.55 of 640), where the card draws the pixel but the end of its
   block would stay bare at 3 and 4. So above 1, a vertex between that
-  centre and the edge is moved to the edge.
+  centre and the edge is moved to the edge, with the depth, colours and
+  coordinates its triangle has there. Its slanted sides move by less than
+  a pixel with it, which can put a pixel read back from along them on the
+  other side.
 - **Texture levels** follow the larger picture, so distant textures have
   more detail. What the program reads back has those levels too.
 - **Pixels from card memory** fill blocks: text and pointers the

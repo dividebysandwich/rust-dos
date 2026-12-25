@@ -68,7 +68,7 @@ use crate::render::readback;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use glow::HasContext;
-use scale::{Held, Scaling, pick, to_the_edge};
+use scale::{Held, Scaling, pick, reach_the_edge};
 use shader::Uniforms;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -585,14 +585,22 @@ fn vertices(
 ) -> usize {
     let shift = shift(shape.half_centre, scale);
     let first = out.len();
-    out.extend_from_slice(gpu::Vertex::bytes(from));
-    for vertex in out[first..].as_chunks_mut::<VERTEX_BYTES>().0 {
-        for (number, size) in vertex[..8].as_chunks_mut::<4>().0.iter_mut().zip(size) {
-            let mut at = snap(f32::from_ne_bytes(*number));
-            if scale > 1 {
-                at = to_the_edge(at, shape.half_centre, size);
+    if scale > 1 {
+        for triangle in from.as_chunks::<3>().0 {
+            let mut triangle = *triangle;
+            for vertex in &mut triangle {
+                vertex.place[0] = snap(vertex.place[0]);
+                vertex.place[1] = snap(vertex.place[1]);
             }
-            *number = (at + shift).to_ne_bytes();
+            reach_the_edge(&mut triangle, shape.half_centre, size);
+            out.extend_from_slice(gpu::Vertex::bytes(&triangle));
+        }
+    } else {
+        out.extend_from_slice(gpu::Vertex::bytes(from));
+    }
+    for vertex in out[first..].as_chunks_mut::<VERTEX_BYTES>().0 {
+        for number in vertex[..8].as_chunks_mut::<4>().0 {
+            *number = (snap(f32::from_ne_bytes(*number)) + shift).to_ne_bytes();
         }
     }
     from.len()
