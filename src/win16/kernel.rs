@@ -845,7 +845,7 @@ fn get_heap_spaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // Selectors.
 
 fn alloc_selector(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(dpmi::alloc_selectors(cpu, 1, args[0] as u16) as u32)
+    Some(dpmi::alloc_run(cpu, args[0] as u16) as u32)
 }
 
 fn alloc_selector_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -854,7 +854,7 @@ fn alloc_selector_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn free_selector(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sel = args[0] as u16;
-    Some(if dpmi::free_selector(cpu, sel) {
+    Some(if dpmi::free_run(cpu, sel) {
         0
     } else {
         sel as u32
@@ -2530,6 +2530,51 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// AllocSelector copies a segment of more than 64 KB as a run of
+    /// selectors, one for each 64 KB, and FreeSelector frees as many as the
+    /// limit of the one it gets says, as Windows 98 SE does
+    /// (fixtures/probe-win16-allocselector). Dark Seed II reads its
+    /// pictures through the fifth.
+    #[test]
+    fn alloc_selector_gives_a_run_for_a_large_segment() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        let base = 0x2_0000;
+        let source = dpmi::alloc_selectors(cpu, 1, 0);
+        assert!(dpmi::set_base(cpu, source, base));
+        let shown = |cpu: &Cpu, sel: u32| dpmi::limit(cpu, sel as u16);
+        for (limit, count) in [(0xFFFF, 1), (0x1_0000, 2), (0x4_36F0, 5)] {
+            assert!(dpmi::set_limit(cpu, source, limit));
+            let run = alloc_selector(cpu, &[source as u32]).unwrap();
+            for i in 0..count {
+                let sel = run + 8 * i;
+                assert_eq!(dpmi::base(cpu, sel as u16), base + (i << 16));
+                assert_eq!(shown(cpu, sel), limit - (i << 16));
+            }
+            let next = alloc_selector(cpu, &[source as u32]).unwrap();
+            assert!(next >= run + 8 * count || next + 8 * count <= run);
+            free_selector(cpu, &[next]);
+            assert_eq!(free_selector(cpu, &[run]), Some(0));
+            for i in 0..count {
+                assert_eq!(super::super::selector_base(cpu, (run + 8 * i) as u16), None);
+            }
+        }
+        // With another limit the first takes only what that covers.
+        let run = alloc_selector(cpu, &[source as u32]).unwrap();
+        dpmi::set_limit(cpu, run as u16, 0x1_FFFF);
+        free_selector(cpu, &[run]);
+        assert_eq!(super::super::selector_base(cpu, run as u16 + 8), None);
+        assert_eq!(shown(cpu, run + 16), 0x2_36F0);
+        // Nothing to copy: a selector that isn't there until it is made one.
+        let empty = alloc_selector(cpu, &[0]).unwrap();
+        assert_ne!(empty, 0);
+        assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        let alias = presto_chango_selector(cpu, &[source as u32, empty]);
+        assert_eq!(alias, Some(empty));
+        assert_eq!(shown(cpu, empty), 0x4_36F0);
+    }
 
     /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
     /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,

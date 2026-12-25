@@ -70,7 +70,7 @@ fn with_desc(cpu: &mut Cpu, sel: u16, change: impl FnOnce(u64) -> u64) -> bool {
     true
 }
 
-/// AllocSelector's and function 0000h's selectors: `count` of them, data
+/// AllocSelectorArray's and function 0000h's selectors: `count` of them, data
 /// segments of 0 bytes at 0 (or, with `copy`, as that one is).
 pub fn alloc_selectors(cpu: &mut Cpu, count: u16, copy: u16) -> u16 {
     let Some(first) = cpu.bus.win32.win16.ldt.alloc(count) else {
@@ -88,7 +88,61 @@ pub fn alloc_selectors(cpu: &mut Cpu, count: u16, copy: u16) -> u16 {
     first
 }
 
-/// FreeSelector and function 0001h.
+/// AllocSelector: a run of selectors like `copy`, one for each 64 KB of its
+/// segment, with bases that rise and limits that fall by 64 KB. Of 0 it is
+/// one whose descriptor is empty. (fixtures/probe-win16-allocselector.)
+pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
+    let system = system(cpu);
+    let template = match copy {
+        0 => 0,
+        _ => ldt::read(cpu, system, copy),
+    };
+    let (base, limit) = (ldt::base_of(template), ldt::limit_of(template));
+    // At most 10000h, which is more than the table holds.
+    let Ok(count) = u16::try_from((limit >> 16) + 1) else {
+        return 0;
+    };
+    let first = alloc_selectors(cpu, count, 0);
+    if first == 0 {
+        return 0;
+    }
+    ldt::write(cpu, system, first, template);
+    let access = (template >> 40) as u8;
+    let flags = ((template >> 52) & 0xF) as u8;
+    for i in 1..count {
+        let along = u32::from(i) << 16;
+        let desc = crate::dpmi::descriptor(
+            base.wrapping_add(along),
+            limit - along,
+            access,
+            flags & 0x4,
+        );
+        ldt::write(cpu, system, first + 8 * i, desc);
+    }
+    first
+}
+
+/// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
+/// segment as its limit says now (fixtures/probe-win16-allocselector).
+pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
+    let limit = ldt::limit_of(ldt::read(cpu, system(cpu), sel));
+    if !free_selector(cpu, sel) {
+        return false;
+    }
+    for i in 1..=limit >> 16 {
+        let Some(next) = u16::try_from(i)
+            .ok()
+            .and_then(|i| i.checked_mul(8))
+            .and_then(|i| sel.checked_add(i))
+        else {
+            break;
+        };
+        free_selector(cpu, next);
+    }
+    true
+}
+
+/// Function 0001h.
 pub fn free_selector(cpu: &mut Cpu, sel: u16) -> bool {
     if !owned(cpu, sel) {
         return false;

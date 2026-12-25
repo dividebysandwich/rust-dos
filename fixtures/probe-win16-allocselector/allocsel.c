@@ -1,0 +1,179 @@
+/* What AllocSelector and the calls beside it give for a selector whose
+   segment is more than 64 KB. README.md says how to run it. */
+#include <windows.h>
+
+#define LOG "C:\\PRB\\ALLOCSEL.TXT"
+
+/* Which windows.h leaves out. */
+typedef UINT(WINAPI *ARRAY)(UINT);
+typedef UINT(WINAPI *ACCESS)(UINT, UINT, UINT);
+
+static char line[900];
+static DWORD origin;
+
+static void put(LPCSTR text) {
+    HFILE out = _lopen(LOG, OF_WRITE);
+    _llseek(out, 0, 2);
+    _lwrite(out, text, lstrlen(text));
+    _lwrite(out, "\r\n", 2);
+    _lclose(out);
+}
+
+/* The access rights LAR gives, or 0 for a selector that isn't there. */
+extern UINT rights(UINT sel);
+#pragma aux rights = \
+    "xor ax, ax" \
+    "lar ax, bx" \
+    "jz done" \
+    "xor ax, ax" \
+    "done:" \
+    parm [bx] value [ax];
+
+/* A selector's base in the block, its limit and its access byte. */
+static void show(UINT sel) {
+    UINT access = rights(sel);
+    if (!access) {
+        lstrcat(line, " none");
+        return;
+    }
+    wsprintf(line + lstrlen(line), " %lX:%lX/%02X", GetSelectorBase(sel) - origin, GetSelectorLimit(sel),
+             access >> 8);
+}
+
+static void run(UINT first, int count) {
+    int i;
+    for (i = 0; i < count; i++) show(first + i * 8);
+}
+
+/* What is left of a run after one of it is freed: the second of it, or
+   the first once it has another limit. */
+static void freed(UINT source, UINT which, DWORD limit) {
+    int count = (int)(GetSelectorLimit(source) >> 16) + 1, i;
+    UINT got = AllocSelector(source);
+    if (limit) SetSelectorLimit(got, limit);
+    wsprintf(line, "  %s, limit %lX, freed leaves", (LPSTR)(which ? "the second" : "the first"),
+             GetSelectorLimit(got + which * 8));
+    FreeSelector(got + which * 8);
+    run(got, count);
+    put(line);
+    for (i = 0; i < count; i++)
+        if (rights(got + i * 8)) FreeSelector(got + i * 8);
+}
+
+/* A new selector, and what the calls make of the one it copies. */
+static void one(LPCSTR name, UINT source) {
+    DWORD limit = GetSelectorLimit(source);
+    int count = (int)(limit >> 16) + 1, i;
+    UINT got = AllocSelector(source), other;
+
+    wsprintf(line, "%s, limit %lX: AllocSelector", name, limit);
+    run(got, count);
+    wsprintf(line + lstrlen(line), ", FreeSelector of the first=%d leaves", FreeSelector(got) ? 1 : 0);
+    run(got, count);
+    for (i = 1; i < count; i++)
+        if (rights(got + i * 8)) FreeSelector(got + i * 8);
+    put(line);
+
+    /* The next ones it gives, to tell where a run ends. */
+    got = AllocSelector(source);
+    other = AllocSelector(source);
+    wsprintf(line, "  two in a row: %d selectors apart", ((int)(other - got)) / 8);
+    for (i = 0; i < count; i++) {
+        if (rights(got + i * 8)) FreeSelector(got + i * 8);
+        if (rights(other + i * 8)) FreeSelector(other + i * 8);
+    }
+    got = AllocDStoCSAlias(source);
+    lstrcat(line, ", AllocDStoCSAlias");
+    run(got, count);
+    for (i = 0; i < count; i++)
+        if (rights(got + i * 8)) FreeSelector(got + i * 8);
+    got = AllocSelector(SELECTOROF((LPSTR)line));
+    other = PrestoChangoSelector(source, got);
+    lstrcat(line, ", PrestoChangoSelector");
+    show(got);
+    wsprintf(line + lstrlen(line), " (%s)", (LPSTR)(other == got ? "the one given" : other ? "another" : "0"));
+    FreeSelector(got);
+    put(line);
+}
+
+int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how) {
+    static const DWORD limits[] = {0, 0xFFF, 0xFFFE, 0xFFFF, 0x10000, 0x1FFFE, 0x1FFFF, 0x20000, 0x436F0};
+    HGLOBAL h;
+    UINT block, spare, got;
+    ARRAY array = (ARRAY)GetProcAddress(GetModuleHandle("KERNEL"), MAKEINTRESOURCE(206));
+    ACCESS access = (ACCESS)GetProcAddress(GetModuleHandle("KERNEL"), MAKEINTRESOURCE(196));
+    int i;
+
+    _lclose(_lcreat(LOG, 0));
+    h = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, 400000);
+    block = HIWORD(GlobalLock(h));
+    origin = GetSelectorBase(block);
+
+    lstrcpy(line, "the block's own:");
+    run(block, 7);
+    put(line);
+    one("the block's first", block);
+    one("the block's second", block + 8);
+
+    spare = AllocSelector(0);
+    lstrcpy(line, "AllocSelector(0):");
+    wsprintf(line + lstrlen(line), " base %lX, limit %lX, LAR %02X, SelectorAccessRights %04X", GetSelectorBase(spare),
+             GetSelectorLimit(spare), rights(spare) >> 8, access(spare, 0, 0));
+    SetSelectorBase(spare, 0x12345);
+    SetSelectorLimit(spare, 0x678);
+    wsprintf(line + lstrlen(line), "; set to 12345 and 678: base %lX, limit %lX, LAR %02X, SelectorAccessRights %04X",
+             GetSelectorBase(spare), GetSelectorLimit(spare), rights(spare) >> 8, access(spare, 0, 0));
+    put(line);
+    FreeSelector(spare);
+    spare = AllocSelector(SELECTOROF((LPSTR)line));
+    for (i = 0; i < sizeof limits / sizeof limits[0]; i++) {
+        SetSelectorBase(spare, origin + 0x120);
+        SetSelectorLimit(spare, limits[i]);
+        one("a spare one", spare);
+    }
+    freed(spare, 1, 0);
+    freed(spare, 0, 0xFFF);
+    freed(spare, 0, 0x1FFFF);
+    /* Code, as a source. */
+    SetSelectorLimit(spare, 0x1FFFF);
+    got = AllocSelector(SELECTOROF((LPSTR)line));
+    PrestoChangoSelector(spare, got);
+    one("a code alias", got);
+
+    if (array) {
+        got = array(3);
+        wsprintf(line, "AllocSelectorArray(3): access %02X %02X %02X", rights(got) >> 8, rights(got + 8) >> 8,
+                 rights(got + 16) >> 8);
+        for (i = 0; i < 3; i++) SetSelectorLimit(got + i * 8, 0xFFF);
+        FreeSelector(got);
+        wsprintf(line + lstrlen(line), ", the first freed: %02X %02X %02X", rights(got) >> 8, rights(got + 8) >> 8,
+                 rights(got + 16) >> 8);
+        put(line);
+    }
+    /* More than the table has room for, or nearly: what it gives, and how
+       many selectors there are from it. */
+    for (i = 0; i < 4; i++) {
+        static const DWORD large[] = {0xFFFFFF, 0xFFFFFFFF, 0xFFFFFFF, 0x7FFFFFFF};
+        int n;
+        SetSelectorBase(spare, 0);
+        SetSelectorLimit(spare, large[i]);
+        wsprintf(line, "asking with limit %lX", GetSelectorLimit(spare));
+        put(line);
+        got = AllocSelector(spare);
+        for (n = 0; got && n < 8000 && rights(got + n * 8) && GetSelectorBase(got + n * 8) == (DWORD)n << 16; n++)
+            ;
+        wsprintf(line, "a spare one at 0, limit %lX: AllocSelector gives %s, in a row %d", GetSelectorLimit(spare),
+                 (LPSTR)(got ? "one" : "0"), n);
+        if (got) {
+            origin = 0;
+            show(got);
+            FreeSelector(got);
+            lstrcat(line, ", freed leaves");
+            show(got);
+            show(got + 8);
+        }
+        put(line);
+    }
+    put("done");
+    return 0;
+}
