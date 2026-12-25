@@ -327,17 +327,24 @@ impl ConfigUi {
         let usable = recommendation.usable();
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
         // For F2 to save them, also those the program started with.
-        host.settings_chosen(&almanac::keys_of(&usable));
+        let named = almanac::keys_of(&usable);
+        host.settings_chosen(&named);
         // The memory these settings give, so the next change made by hand
         // doesn't report the recommendation's CPU's default as its own.
         self.memory_mb = self.settings.memory_mb();
         self.almanac = None;
-        let about = format!(
-            "{} settings for {} ({})",
-            usable.len(),
-            c.name,
-            recommendation.describe()
-        );
+        // The reports ran on the default machine. These settings are the
+        // player's to save, so theirs isn't taken away here.
+        let kept = almanac::machine_kept(&self.settings, &named);
+        let kept = match kept.is_empty() {
+            true => String::new(),
+            false => format!("; your own {} stays", kept.join(", ")),
+        };
+        let source = recommendation.describe();
+        if usable.is_empty() && launch.is_none() {
+            return self.info(format!("{} needs no settings ({source}){kept}", c.name));
+        }
+        let about = format!("{} settings for {} ({source}){kept}", usable.len(), c.name);
         let saved = match launch.map(|l| host.almanac_save_launch(&l)) {
             Some(Ok(Some(saved))) => format!("; {}", saved),
             Some(Err(problem)) => format!("; its launch wasn't saved: {}", problem),
@@ -355,19 +362,13 @@ impl ConfigUi {
     /// it has none), the program's file, to `subject`, on a thread of its
     /// own.
     fn send_report(&mut self, subject: Subject, name: String, host: &mut dyn Host) {
-        // The RAM the game ran with: another CPU or display adapter chosen
-        // since the start changes the settings' default, not the machine.
-        let memory_mb = match host.memory().len() >> 20 {
-            0 => self.settings.memory_mb(),
-            mb => mb,
-        };
         // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
         let drives = host.drives();
         let settings = almanac::with_drives_pregap(
             &self.settings,
             drives.iter().filter_map(|d| d.mount.as_ref()).map(|m| &m.opts),
         );
-        let settings = almanac::report_settings(&settings, memory_mb, self.home.as_deref());
+        let settings = almanac::report_settings(&settings, self.home.as_deref());
         let fixes = host.game_fixes_applied();
         let Some(view) = &mut self.almanac else {
             return;
@@ -730,7 +731,11 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                         .take(8)
                         .map(|s| format!("{}={}", crate::config::renamed(&s.section, &s.key), s.value))
                         .collect();
-                    format!("Settings {}: {}.", r.describe(), shown.join(" "))
+                    if shown.is_empty() {
+                        format!("It needs no settings ({}).", r.describe())
+                    } else {
+                        format!("Settings {}: {}.", r.describe(), shown.join(" "))
+                    }
                 }
                 Some(_) => "No settings reported yet.".to_string(),
                 None => "Its settings couldn't be had.".to_string(),

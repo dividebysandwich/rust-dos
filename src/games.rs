@@ -516,7 +516,11 @@ pub fn prepare_with_launcher(
     let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
-    let base_text = format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
+    let mut base_text =
+        format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
+    if crate::almanac_note::Note::is_in(text) {
+        base_text.push_str(&crate::almanac::machine_lines());
+    }
     let layered = config::parse(&format!("{}{}", base_text, text), dir, home);
     let mut settings = Settings::from_config(&layered);
     // The profile's renderer is its own lines' alone, which replaces the
@@ -3475,6 +3479,29 @@ mod tests {
     /// The upscaler is a setting of its own, however the configuration
     /// spells it: a profile's look goes with it, before and after the
     /// settings window has rewritten an old `shader=xbrz` line.
+    /// A game that has the almanac's settings runs on the default machine
+    /// where neither they nor the profile name another, and nothing of that
+    /// is written.
+    #[test]
+    fn a_game_with_the_almanacs_settings_leaves_the_base_s_machine() {
+        let read = |text: &str| Settings::from_config(&config::parse(text, Path::new("/cfg"), None));
+        let base = read("[emulator]\nmachine=tandy\ncpu=386\nmemsize=8\nems=false\n");
+        let start = "\n[autoexec]\nKEEN4\n";
+        let note = "[almanac]\nentry=keen-4\nemulator.cycles=3000\n";
+        let machine = |profile: &str| {
+            let text = format!("{profile}{start}");
+            let s = prepare("keen4", &base, &text, Path::new("/cfg/games"), None).unwrap().settings;
+            (s.machine, s.cpu, s.memsize, s.ems)
+        };
+        use crate::cpu::CpuModel::I386;
+        use crate::video::adapter::Adapter::{Svga, Tandy};
+        let own = "[emulator]\ncycles=3000\n";
+        assert_eq!(machine(own), (Tandy, Some(I386), Some(8), false));
+        assert_eq!(machine(&format!("{own}{note}")), (Svga, None, None, false));
+        let tandy = format!("{own}machine=tandy\nmemsize=8\n{note}");
+        assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
+    }
+
     #[test]
     fn a_profile_s_crt_look_goes_with_the_base_s_upscaler() {
         use crate::video::shader::{Shader, Upscaler};

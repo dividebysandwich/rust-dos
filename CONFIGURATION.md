@@ -2745,8 +2745,7 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   settings window of an earlier rust-dos saved `windows_resolution=640x480`
   into the configuration file with the other settings, which keeps the
   desktop at 640x480: remove the line, or set the row to *auto*, to start at
-  800x600. The almanac leaves out a recommended 640x480 beside Windows 95:
-  reports sent it as Windows 95's default until 800x600 became the default.
+  800x600.
 * `windows_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -3024,8 +3023,13 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   asking. A moderator's blessed settings win over the ones most reports
   chose. Only the machine's settings (CPU, memory, sound cards and the
   like), the [frame rate cap](#frame-rate-cap) and what draws the 3D cards
-  (OpenGL or software) come from it, never drives, commands or paths. The
-  values:
+  (OpenGL or software) come from it, never drives, commands or paths. What
+  the almanac doesn't name stays as your configuration has it. The display
+  adapter, the processor and the memory (`machine`, `cpu`, `memsize`) are
+  the exception: if the almanac doesn't name one of them, the game starts
+  with its default, unless the game's own profile sets it. Your files keep
+  what they have. *Fetch settings from Almanac* leaves yours in use, and
+  says so. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -6839,7 +6843,10 @@ starts. The settings sent are the ones Rust-DOS would start the game
 with: the configuration file's (or `--config`'s), the options given
 before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands. A CD
+only the machine's settings go: no drives, paths or commands. Of these,
+the report has the ones that you, the profile or the almanac chose, and
+says that the game ran with the defaults besides ([a setting's value, its
+default, or nothing](#a-settings-value-its-default-or-nothing)). A CD
 drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh

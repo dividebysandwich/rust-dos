@@ -47,7 +47,7 @@ pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
-pub use chosen::{Chosen, DEFAULT};
+pub use chosen::{Chosen, DEFAULT, chosen_values};
 pub(crate) use confine::{
     confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
     without_game_keys, without_mounts,

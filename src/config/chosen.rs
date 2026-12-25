@@ -186,6 +186,19 @@ pub(super) fn lines(
     lines
 }
 
+/// The settings that somebody chose, or that aren't at their default, with
+/// their values.
+pub fn chosen_values(
+    settings: &Settings,
+    home: Option<&Path>,
+) -> Vec<(&'static str, &'static str, String)> {
+    let lines = lines(settings, home).into_iter();
+    lines
+        .filter(|(section, key, value)| !is_default(*section, key, value.as_deref()))
+        .filter_map(|(section, key, value)| Some((section.name(), key, value?)))
+        .collect()
+}
+
 /// Whether `value`, one of `lines`, says that `key` is at its default.
 pub(super) fn is_default(section: Section, key: &str, value: Option<&str>) -> bool {
     value == Some(default_word(section, key))

@@ -367,7 +367,8 @@ impl Note {
         self.package = None;
     }
 
-    /// The settings `own` with those that the almanac set.
+    /// The settings `own` with those that the almanac set, on its machine
+    /// (`almanac::machine_of`): what a program from the prompt runs with.
     pub fn over(&self, own: &Settings) -> Settings {
         let settings: Vec<almanac::Setting> = self
             .set
@@ -382,7 +383,14 @@ impl Note {
             })
             .collect();
         let settings: Vec<&almanac::Setting> = settings.iter().collect();
-        almanac::layer(own, &settings, crate::hostdirs::home_dir().as_deref())
+        let home = crate::hostdirs::home_dir();
+        let with = almanac::layer(own, &settings, home.as_deref());
+        almanac::machine_of(&with, &almanac::keys_of(&settings), home.as_deref())
+    }
+
+    /// Whether the profile `text` has settings that the almanac gave.
+    pub fn is_in(text: &str) -> bool {
+        Note::of_profile(text).entry.is_some()
     }
 
     /// Whether a start on the day `today` leaves the almanac alone,
