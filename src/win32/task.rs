@@ -176,6 +176,7 @@ pub static TASKS: &[Step] = &[
     super::d3drm::visual::destroy,
     super::ctl3d32::step,
     super::winmm::mci::string::execute_step,
+    super::d3drm::builder::textures,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -220,6 +221,7 @@ pub const VIEWPORT_DESTROY: u16 = 58;
 pub const RETAINED_DESTROY: u16 = 59;
 pub const CTL3D32: u16 = 60;
 pub const MCI_EXECUTE: u16 = 61;
+pub const RETAINED_TEXTURES: u16 = 62;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's

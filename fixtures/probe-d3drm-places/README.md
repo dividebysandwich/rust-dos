@@ -29,6 +29,10 @@ decals of several sizes and blended groups in the fog. Their logs are
 in each render mode of the device and in both orders. It builds and runs
 the same way, to `C:\THROUGH.TXT`, and its log is `through-win98se.txt`.
 
+`nodepth.c` draws groups with the light off in each order and sort mode on
+devices whose target has no depth buffer, the software and the card's. Its
+log is `nodepth-win98se.txt`, from `C:\NODEPTH.TXT`.
+
 ## Build and run
 
 In this folder, with MinGW-w64:
@@ -184,6 +188,10 @@ them. Each is drawn in its turn and writes its depth, so it hides what
 comes after it and lies behind it. That holds for the groups of a mesh,
 the meshes of a frame and the frames under one. After mode 2 of the depth
 modes the device is left with its depth test on.
+
+Without a depth buffer nothing is sorted either, in any sort mode: not a
+mesh's faces or groups, a frame's meshes or the frames. What is drawn last
+shows.
 
 A light's setters take any value. A point light's brightness is divided by
 constant + linear x distance + quadratic x distance x distance, at each

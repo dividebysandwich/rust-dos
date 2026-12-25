@@ -8569,3 +8569,78 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
     let expected = [GREEN, RED, RED, RED, GREEN, RED, 0x001f, RED];
     assert_eq!(seen, expected, "{seen:X?}");
 }
+
+// Windows 98 SE, fixtures/probe-d3drm-builder. A builder takes the points,
+// faces and material of an X file in memory, a second file goes behind
+// them, and a file that is cut off changes nothing. Its mesh is drawn in
+// the material's color, and so is the builder itself, with the light off
+// too. The mesh's vertices have that color then, whatever the group's is.
+#[test]
+fn a_retained_builder_loads_a_file_and_is_drawn_as_its_mesh() {
+    const BAD_FILE: u32 = 0x8876_0314;
+    const BUILDER: u32 = 0x6c;
+    const MESH: u32 = 0x70;
+    const FILE: u32 = 0x74;
+    const TEXT: u32 = 0xb00;
+    const SEEN: u32 = 0xa00;
+    let mut text = b"xof 0302txt 0032
+Mesh { 4; -1.0;1.0;10.0;, 1.0;1.0;10.0;, 1.0;-1.0;10.0;, -1.0;-1.0;10.0;;
+1; 4;0,1,2,3;;
+MeshMaterialList { 1; 1; 0;;
+Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
+"
+    .to_vec();
+    let size = text.len() as u32;
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in text.chunks(4).enumerate() {
+            let word = u32::from_le_bytes(word.try_into().unwrap());
+            a.mov(dword_ptr(l.at(TEXT + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(FILE)), l.at(TEXT) as u32)?;
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        for size in [size, size, size / 2] {
+            a.mov(dword_ptr(l.at(FILE + 4)), size)?;
+            let none = Arg::I(0);
+            let args = [Arg::At(FILE), none, Arg::I(2), none, none];
+            c.com(a, l, BUILDER, 11, &args)?;
+        }
+        c.com(a, l, BUILDER, 46, &[])?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_look(a, l, c, SEEN + 8)?;
+        c.com(a, l, BUILDER, 30, &[Arg::I(0x80)])?;
+        retained_look(a, l, c, SEEN + 12)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(BUILDER)])?;
+        // The mesh has a group from each file. They were lit at first, which
+        // leaves them the bits of the normals' y and z as their two colors:
+        // 0, and 0xbf800000 for -1. A new mesh shows its vertices' own
+        // color.
+        c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 16)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xffff_0000)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_builder", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [BAD_FILE, 8, 2], "{r:X?}");
+    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0x001f, 0, 0x001f, 0x001f, 0x8000, 0x001f], "{seen:X?}");
+}

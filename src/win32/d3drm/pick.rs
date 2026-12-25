@@ -6,7 +6,7 @@
 use super::render::{places, tree};
 use super::visual::Group;
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index};
-use super::{frame, render, scene, viewport, visual};
+use super::{builder, frame, render, scene, viewport, visual};
 
 /// IDirect3DRMPickedArray's vtable.
 const PICKED: usize = 38;
@@ -70,6 +70,7 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut found_at: Vec<(f64, Pick)> = Vec::new();
     for (i, (&(node, _), place)) in order.iter().zip(&there).enumerate() {
         for mesh in scene::visuals(cpu, node) {
+            builder::draw_as(cpu, mesh);
             let found = scene::state(cpu, |s| {
                 let groups = s.meshes.get(&mesh).map(|m| m.groups.iter());
                 let groups = groups.into_iter().flatten().enumerate();

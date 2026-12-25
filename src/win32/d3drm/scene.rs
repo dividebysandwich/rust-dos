@@ -11,8 +11,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, device, dll_index, frame, light,
-    material, pick, viewport, visual,
+    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, builder, com, device, dll_index, frame,
+    light, material, pick, viewport, visual,
 };
 use crate::savestate::Since;
 
@@ -25,6 +25,8 @@ pub(super) const SURFACES_SAVED: u16 = 219;
 /// Fog, motion, sort and depth modes and lights' attenuation are saved
 /// from here on.
 pub(super) const FOG_SAVED: u16 = 241;
+/// Mesh builders are saved from here on.
+pub(super) const BUILDERS_SAVED: u16 = 242;
 
 type Matrix = [f32; 16];
 
@@ -58,6 +60,8 @@ pub(in crate::win32) struct State {
     pub(super) picked: Since<SURFACES_SAVED, BTreeMap<u32, pick::Picked>>,
     /// The lights' range and attenuation, once the program set one.
     pub(super) light_reach: Since<FOG_SAVED, BTreeMap<u32, [f32; 4]>>,
+    /// `meshes` has the groups that draw one, under the same block.
+    pub(super) builders: Since<BUILDERS_SAVED, BTreeMap<u32, builder::Builder>>,
 }
 
 #[derive(Clone, Debug)]
@@ -165,7 +169,8 @@ crate::state_fields!(State {
     devices,
     buffers,
     picked,
-    light_reach
+    light_reach,
+    builders
 });
 crate::state_fields!(Frame {
     color,

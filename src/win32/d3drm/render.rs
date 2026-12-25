@@ -6,7 +6,7 @@
 
 use super::material::Material;
 use super::visual::{Group, Texture};
-use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, frame, light, scene, viewport, visual};
+use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, builder, frame, light, scene, viewport, visual};
 use crate::win32::ddraw;
 use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
@@ -224,6 +224,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 });
                 continue;
             }
+            builder::draw_as(cpu, at);
             let groups: Vec<(u32, u32, Option<Material>)> = scene::state(cpu, |s| {
                 let groups = s.meshes.get(&at).map(|mesh| mesh.groups.iter());
                 let groups = groups.into_iter().flatten();
@@ -272,6 +273,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         let mut group = Group::default();
         swap(cpu, &mut group);
+        group.make_ready(group.quality & LIGHT_ON != 0);
         match draw_group(cpu, &view, clip.as_ref(), &lamps, shown, &group) {
             Sent::Drawn => unsent = None,
             Sent::Hidden(look) => unsent = Some(look),
@@ -571,7 +573,7 @@ fn draw_group(
         mapping: group.mapping,
         quality: group.quality,
         gloss: material.is_some(),
-        specular: material.is_some() || view.fog.is_some(),
+        specular: material.is_some() || view.fog.is_some() || group.odd(lit),
         depth: shown.depth,
     };
     // The ToadForce draws the points and lines of a vertex half a pixel
@@ -598,9 +600,11 @@ fn draw_group(
         .vertices
         .iter()
         .map(|v| {
+            let [own, own_specular] = group.unlit_colors(v);
+            let facing = group.lit_normal(v);
             let v = v.map(f32::from_bits);
             let at = frame::transform::moved([v[0], v[1], v[2]], place);
-            let normal_there = turned([v[3], v[4], v[5]], &axes);
+            let normal_there = turned(facing, &axes);
             let light = if lit {
                 shine(&lamps, at, normal_there, place)
             } else {
@@ -612,7 +616,11 @@ fn draw_group(
             let [ambient, light] = light;
             let sum: [f32; 3] =
                 std::array::from_fn(|i| under[i] * ambient[i] + base[i] * light[i] + glow[i]);
-            let [r, g, b] = sum.map(channel);
+            let [r, g, b] = if lit {
+                sum.map(channel)
+            } else {
+                [16, 8, 0].map(|shift| own >> shift & 0xff)
+            };
             // The two are rounded as one, and added after the texture.
             let gloss = gloss.map(|gloss| {
                 let [r, g, b]: [u32; 3] = std::array::from_fn(|i| {
@@ -625,7 +633,8 @@ fn draw_group(
                 let [_, _, depth] = frame::transform::moved(at, &view.view);
                 fog.alpha(depth)
             });
-            let specular = specular.then(|| gloss.unwrap_or(0) | clear.unwrap_or(0xff00_0000));
+            let gloss = gloss.unwrap_or(if lit { 0 } else { own_specular & 0xff_ffff });
+            let specular = specular.then(|| gloss | clear.unwrap_or(0xff00_0000));
             Vertex {
                 position: [at[0], at[1], at[2], 1.0],
                 diffuse: Some(color & 0xff00_0000 | r << 16 | g << 8 | b),

@@ -49,6 +49,8 @@ enum Children {
 
 #[derive(Debug)]
 pub(super) struct Object {
+    /// Its template's name.
+    pub(super) kind: Name,
     pub(super) name: Option<Name>,
     pub(super) id: Option<Guid>,
     pub(super) guid: Guid,
@@ -312,6 +314,7 @@ impl<'a> Parser<'a> {
             }
         }
         Ok(Object {
+            kind: kind.to_vec(),
             name,
             id,
             guid: template.guid,

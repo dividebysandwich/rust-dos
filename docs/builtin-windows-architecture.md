@@ -265,12 +265,21 @@ distance along the camera's axis, and goes to the device in the alpha of
 the specular color, so a table that the program chose isn't read. See
 `fixtures/probe-d3drm-places`.
 
+A mesh builder (`d3drm/builder.rs`) keeps points, normals and faces apart,
+and CreateMesh makes groups of them, one for each look that faces have.
+Load reads the first mesh of an X file (`d3dxof/mesh.rs`) by the names of
+the file's templates. The program's function for textures runs as a task.
+A builder among a frame's visuals is drawn from groups of its own, which
+are made again after it changes. See `fixtures/probe-d3drm-builder`.
+
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
 extra page inside the DLL's existing image reservation. When the page
 already holds viewport methods, the loader fills missing light entries
-in its unused tail. Earlier code, tables and variables keep their guest
-addresses.
+in its unused tail. The mesh builder's methods and tables, for which that
+page had no room, start a third section on the page behind it, which the
+loader adds in the same way. Earlier code, tables and variables keep
+their guest addresses.
 
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the

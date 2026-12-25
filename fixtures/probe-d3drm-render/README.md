@@ -47,9 +47,11 @@ Clear, Render and Update:
 
 Light:
 
-- A group is black without lights, and with a quality that has the
-  lights off. The device's quality doesn't change that. The flat quality
-  takes the color of a triangle's first vertex.
+- A lit group is black without lights. One with a quality that has the
+  light off shows its vertices' own colors ("Light off" in
+  `fixtures/probe-d3drm-builder`). It is black here, where the group was
+  lit when it was first drawn. The device's quality doesn't change that.
+  The flat quality takes the color of a triangle's first vertex.
 - An ambient light's color multiplies the group's. A directional light
   shines along its frame's Z axis, a point light from its frame's place,
   a parallel point light from there to the place of the mesh's frame.

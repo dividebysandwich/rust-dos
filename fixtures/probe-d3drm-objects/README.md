@@ -116,9 +116,9 @@ the right or below), the order of more than eight entries of one depth, what
 GetPick gives once a mesh of the array is gone, and what the Release of an
 array gives when a destroy callback kept one of its viewports (0).
 
-A group without light in its quality is drawn black by rust-dos, as in
-`probe-d3drm-render`. Here Windows doesn't. Before any lit Render it shows
-the vertices' own color (001f in `cases-win98se.txt`), and later a color
-without a visible source (4e79 in `objects-win98se.txt`). After it, the
-same mesh stays black under every light but an ambient one, so the lines
-"type 1" to "type 4" with quarters say nothing about those lights.
+A group with the light off has its vertices' own colors in
+`cases-win98se.txt` (001f). There it had the light off when it was first
+drawn, so the same mesh stays black afterwards under every light but an
+ambient one, and the lines "type 1" to "type 4" with quarters say nothing
+about those lights. In `objects-win98se.txt` it was lit first, and 4e79 is
+the bits of its normals ("Light off" in `fixtures/probe-d3drm-builder`).

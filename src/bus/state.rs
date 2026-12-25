@@ -37,7 +37,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 241;
+const WIN32_VERSION: u16 = 242;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -164,13 +164,14 @@ const WIN32_VERSION: u16 = 241;
 /// (`ddraw::system_lock::SYSTEM_LOCK_SAVED`). The mode a DirectDraw object
 /// set is missing through 239 (`ddraw::OWN_MODE_SAVED`).
 /// Retained Mode's fog, motion, sort and depth modes and lights'
-/// attenuation are missing through 240 (`d3drm::scene::FOG_SAVED`).
+/// attenuation are missing through 240 (`d3drm::scene::FOG_SAVED`), and its
+/// mesh builders through 241 (`d3drm::scene::BUILDERS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 100] = [
+const WIN32_LOADS: [u16; 101] = [
     136,
     137,
     138,
@@ -270,6 +271,7 @@ const WIN32_LOADS: [u16; 100] = [
     238,
     239,
     240,
+    241,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1734,6 +1736,7 @@ mod tests {
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0x65B3_A093_576F_66AD), // Retained Mode's fog and motion
+        (242, 0xE8C8_6527_DF68_0E2C), // its mesh builders, what vertices were made ready for
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
