@@ -1041,7 +1041,7 @@ mod tests {
         assert_eq!(state & ODS_FOCUS, ODS_FOCUS);
         for (y, item) in [(0, 0), (2, 0), (15, 0), (16, 1)] {
             let hit = layout::hit_test(&mut cpu, HWND, &lv, 20, y, false, false);
-            assert_eq!((hit.item, hit.flags), (item, LVHT_ONITEM), "y {y}");
+            assert_eq!((hit.item, hit.flags), (item, layout::LVHT_ONITEM), "y {y}");
         }
     }
 }
