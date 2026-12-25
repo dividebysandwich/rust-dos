@@ -47,15 +47,16 @@ The last two show a real menu and say what WM_PAINTs come after it.
 - What was drawn before the popup shows, or beside it, doesn't count.
   Neither do GetPixel and a BitBlt from the window to a memory DC, nor
   what a child's DC draws beside the child, in its parent (CS_PARENTDC).
+- SetPixel and SetPixelV don't count either, though they draw. A PatBlt
+  counts even with a raster operation that changes no pixel (AA0029h).
 - ExtFloodFill counts too, by the bounds of what it filled: a fill all
   around the popup makes the popup's whole place stale, though none of it
   was drawn there.
 - A text's bounds are wider than the text: 14 pixels at its left and 20 at
   its right for the System font. A line's are its own.
-- The FillRect partly under the popup isn't the same in each run. In this
-  log the popup's whole place needs painting, as if its pixels hadn't been
-  kept. In an earlier run it was the fill's part under the popup,
-  (50,60)-(70,70), as on rust-dos.
+- A fill partly under the popup counts with its part there,
+  (50,60)-(70,70). In one of three runs the popup's whole place needed
+  painting, as if its pixels hadn't been kept.
 - EnableWindow and SetWindowText of a button under it leave the button and
   its parent an update region, so the button paints itself again.
 - A menu is the same: a FillRect under it brings a WM_PAINT for the
