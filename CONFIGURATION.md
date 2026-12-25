@@ -140,7 +140,10 @@ Every setting takes `default`, except those where the word is a value of
 its own: paths and names (such as `soundfont`, `capture_dir` and `room`)
 and the prompt's colors (`prompt_color` and the others), for which
 `default` is the screen's own. Those take an empty value instead:
-`soundfont=` is the default, over your configuration too.
+`soundfont=` is the default, over your configuration too. `game_fixes`
+takes both. Write `game_fixes=` in a file that Rust-DOS 1.11.0 reads too:
+with `game_fixes=default` it looks for a fix of that name and doesn't
+start.
 
 The settings window writes `default` for what you haven't chosen. Files
 that Rust-DOS 1.11.0 and earlier saved have the default's value there
@@ -527,9 +530,9 @@ leaves its drive list alone. Otherwise F2 saves the settings of every
 page and changed drives to the active configuration. Settings missing
 from the file get a line with `default`, apart from those that take [an
 empty value](#a-settings-value-its-default-or-nothing) for it. Comments,
-`[autoexec]` and unchanged command-line options stay as they are. Drives mounted by
-startup commands aren't copied into `[drives]`. Portable mode can rewrite
-absolute host paths relative to the file.
+`[autoexec]` and unchanged command-line options stay as they are. Drives
+mounted by startup commands aren't copied into `[drives]`. Portable mode
+can rewrite absolute host paths relative to the file.
 
 ### On-screen keyboard
 
@@ -2274,12 +2277,11 @@ order.
   ([ToadForce](#toadforce)). The settings window of an earlier rust-dos
   wrote `cpu=486` into the configuration file it saved. When the video card
   is changed to the ToadForce in the settings window, a processor older than
-  the Pentium II goes back to **(auto)**, and saving comments out the `cpu`
-  line; a processor picked after that stays. In a file edited by hand,
-  remove the `cpu` line, or press Delete on the processor in the settings
-  window, to have the card's default. A save state keeps the processor it
-  was saved with, so one saved with a ToadForce by an earlier rust-dos loads
-  as a 486.
+  the Pentium II goes back to **(auto)**, and saving writes `cpu=default`; a
+  processor picked after that stays. In a file edited by hand, remove the
+  `cpu` line, or press Delete on the processor in the settings window, to
+  have the card's default. A save state keeps the processor it was saved
+  with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
 * `core` is what runs the programs' instructions: `auto` (the default)
   runs the interpreter, and the dynamic recompiler for a program from the
   moment it switches to protected mode until it ends, as DOSBox's
@@ -2365,18 +2367,18 @@ order.
   `memsize=16` in its game profile. A `memsize` line sets the memory
   whatever the `cpu` and the card are, below these sizes too, for a
   program that runs only with less. The settings window shows `(auto)`
-  beside a size that isn't set, and saving keeps it out of the file, so
-  it follows a later change of `cpu`, `machine` or `builtin_windows`. A
-  file that an earlier version's settings window saved with F2 has a
-  `memsize` line (16, unless it was changed), and that line sets the
-  memory: delete it, or press Delete on the memory's row and then F2, for
-  the default. The log's `MB of memory` line says which of the two the
-  machine started with. Memory above the first megabyte is extended
-  memory for DOS extenders and XMS; XMS 3.0's 32-bit functions and INT
-  15h E801h/E820h report all of it, HIMEM's older calls and the CMOS at
-  most 64 MB, as on a real machine. Save states and rewind hold all of
-  it, so they grow with it. Windows 95 with 512 MB may need its file
-  cache limited (`MaxFileCache` in SYSTEM.INI's `[vcache]`).
+  beside a size that isn't set, and saving writes `memsize=default`, so it
+  follows a later change of `cpu`, `machine` or `builtin_windows`. A file
+  that an earlier version's settings window saved with F2 has a `memsize`
+  line (16, unless it was changed), and that line sets the memory: delete
+  it, or press Delete on the memory's row and then F2, for the default. The
+  log's `MB of memory` line says which of the two the machine started with.
+  Memory above the first megabyte is extended memory for DOS extenders and
+  XMS; XMS 3.0's 32-bit functions and INT 15h E801h/E820h report all of it,
+  HIMEM's older calls and the CMOS at most 64 MB, as on a real machine. Save
+  states and rewind hold all of it, so they grow with it. Windows 95 with
+  512 MB may need its file cache limited (`MaxFileCache` in SYSTEM.INI's
+  `[vcache]`).
 * `ems` gives programs expanded memory (LIM EMS 4.0, INT 67h), which
   many games of the early 1990s want: `true` (the default) or `false`.
   As with EMM386, 16 KB pages of extended memory show through a page

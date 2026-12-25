@@ -830,6 +830,5 @@ impl Item {
         let changed = |c: &Settings| crate::config::changed_values(c, &default, None);
         let picked = choices.iter().find(|c| !changed(c).iter().any(|key| keys.contains(key)));
         picked.unwrap_or(s).at_default(&keys, crate::hostdirs::home_dir().as_deref())
-
     }
 }

@@ -105,6 +105,11 @@ impl ConfigUi {
         if self.manual_page_shown() && self.manual_wheel(dy) {
             return;
         }
+        // Down in a field puts the setting at its default, which nobody
+        // asks for with the wheel.
+        if self.edit.is_some() && self.help.is_none() {
+            return;
+        }
         let key = if dy > 0 { UiKey::Up } else { UiKey::Down };
         for _ in 0..dy.unsigned_abs().min(5) {
             self.key(key, host);
@@ -526,12 +531,17 @@ impl ConfigUi {
             };
             labels = Some(choices.iter().enumerate().map(label).collect());
         }
-        let current = |c: &crate::config::Settings| match item {
+        let mut current = self.settings.clone();
+        if item == Item::Win32Depth {
             // A True Color depth the card lacks shows as the card's.
-            Item::Win32Depth => c.win32_depth == super::values::win32_depth_shown(&self.settings),
-            _ => *c == self.settings,
-        };
-        let selected = choices.iter().position(current).unwrap_or(0);
+            current.win32_depth = super::values::win32_depth_shown(&current);
+        }
+        // As the choices have it, also after a program changed the setting
+        // under the choice made here (`sync_win32_depth`).
+        if !current.follows_default(&item.keys()) {
+            current.choose(&item.keys());
+        }
+        let selected = choices.iter().position(|c| *c == current).unwrap_or(0);
         self.popup = Some(Popup {
             item,
             choices,

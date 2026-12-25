@@ -31,7 +31,7 @@ pub struct Chosen(BTreeSet<SettingKey>);
 /// written whole has no line for them at it: an earlier rust-dos would
 /// take the word, or the empty value, for a path or a name. The test
 /// `every_setting_reads_default` finds one that is missing here.
-const WORD_IS_VALUE: [SettingKey; 33] = [
+const WORD_IS_VALUE: [SettingKey; 34] = [
     ("emulator", "capture_dir"),
     ("emulator", "verite_rom"),
     ("emulator", "windows_dll_folder"),
@@ -47,6 +47,7 @@ const WORD_IS_VALUE: [SettingKey; 33] = [
     ("sound", "sc55model"),
     ("sound", "midiport"),
     ("network", "relay"),
+    ("network", "lan"),
     ("network", "player"),
     ("network", "room"),
     ("network", "password"),
@@ -67,31 +68,44 @@ const WORD_IS_VALUE: [SettingKey; 33] = [
     ("vr", "scene"),
 ];
 
-pub(super) fn word_is_value(section: Section, key: &str) -> bool {
+/// Settings that take the word as the others do, but are written as those
+/// of `WORD_IS_VALUE` are: rust-dos 1.11.0 takes it for a fix's name, and
+/// doesn't start with a name that no fix has (`Config::errors`).
+const WORD_WAS_NAME: [SettingKey; 1] = [("emulator", "game_fixes")];
+
+fn word_is_value(section: Section, key: &str) -> bool {
     WORD_IS_VALUE.contains(&(section.name(), key))
+}
+
+/// Whether an empty value says that `key` of `section` is at its default,
+/// and a file written whole has no line for it then.
+pub(super) fn default_is_empty(section: Section, key: &str) -> bool {
+    word_is_value(section, key) || WORD_WAS_NAME.contains(&(section.name(), key))
 }
 
 /// The value with which a file says that `key` of `section` is at its
 /// default.
 pub(super) fn default_word(section: Section, key: &str) -> &'static str {
-    if word_is_value(section, key) { "" } else { DEFAULT }
+    if default_is_empty(section, key) { "" } else { DEFAULT }
 }
 
 /// The setting that the line `key=value` of `section` leaves at its
 /// default, whatever the lines before it say.
 fn says_default(section: Section, key: &str, value: &str) -> Option<SettingKey> {
     let (section_name, name) = setting(section, key)?;
-    let says = if word_is_value(section, name) {
-        value.is_empty()
-    } else {
-        value.eq_ignore_ascii_case(DEFAULT)
-    };
-    says.then_some((section_name, name))
+    let empty = value.is_empty() && default_is_empty(section, name);
+    let word = value.eq_ignore_ascii_case(DEFAULT) && !word_is_value(section, name);
+    (empty || word).then_some((section_name, name))
 }
 
 /// The settings that the line `key=value` of `section` sets, its own first.
 fn settings_of(section: Section, key: &str, value: &str) -> Vec<SettingKey> {
     let Some(own) = setting(section, key) else { return Vec::new() };
+    // Every save of an earlier rust-dos wrote `almanac_auto=false`, which
+    // says nothing (`Config::almanac_auto`).
+    if key.eq_ignore_ascii_case("almanac_auto") && super::parse_bool(value) == Some(false) {
+        return Vec::new();
+    }
     // The look `xbrz` of an earlier rust-dos is an upscaler (`parse`).
     let upscaler = own == ("emulator", "shader") && value.eq_ignore_ascii_case("xbrz");
     let upscaler = upscaler.then_some(("emulator", "upscaler"));
@@ -102,7 +116,8 @@ fn settings_of(section: Section, key: &str, value: &str) -> Vec<SettingKey> {
 /// name; the lines of the settings that one took the place of are its own.
 fn setting(section: Section, key: &str) -> Option<SettingKey> {
     // Settings that a file has and the settings window doesn't write.
-    const UNWRITTEN: [SettingKey; 2] = [("emulator", "guest_mounts"), ("emulator", "run_lock")];
+    const UNWRITTEN: [SettingKey; 3] =
+        [("emulator", "guest_mounts"), ("emulator", "run_lock"), ("network", "hostaccess")];
     static NAMES: OnceLock<BTreeSet<SettingKey>> = OnceLock::new();
     let names = NAMES.get_or_init(|| {
         let written = entries(&Settings::default(), None);
@@ -289,10 +304,12 @@ impl Config {
     /// read from the main file with the lines `over` after it. Of a file
     /// that an earlier rust-dos wrote whole, the settings that equal the
     /// default count as chosen by nobody, though somebody may have picked
-    /// one: the file doesn't say.
+    /// one: the file doesn't say. A card that another left no room for
+    /// isn't at the default in the file (`no_room`).
     pub fn as_main(mut self, over: &str) -> Config {
         if self.whole_before_default(over) {
-            self.named = &self.named & &said_in(over);
+            let chosen = &said_in(over) | &self.no_room;
+            self.named = &self.named & &chosen;
         }
         self
     }

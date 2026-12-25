@@ -95,7 +95,7 @@ pub(crate) fn windows_profile_settings(
         ("machine", machine.unwrap_or("svga_voodoo3")),
         ("cpu", "pentium_ii"),
         ("memsize", "128"),
-        ("cycles", DEFAULT),
+        ("cycles", "auto"),
         ("windows_version", "98se"),
     ]
 }
@@ -541,6 +541,10 @@ pub struct Config {
     /// are at their default (chosen.rs).
     pub(crate) named: std::collections::BTreeSet<SettingKey>,
     pub(crate) defaults: std::collections::BTreeSet<SettingKey>,
+    /// The cards that the lines ask for and another one leaves no room for
+    /// (`SoundConfig::check`): the settings have them off, which is an
+    /// AdLib Gold's default.
+    pub(crate) no_room: std::collections::BTreeSet<SettingKey>,
     /// Problems that keep the configuration from being used: rust-dos
     /// doesn't start with a configuration file that has one, nor launch a
     /// game whose profile has one.

@@ -1,6 +1,6 @@
 //! Reading configuration text into a `Config`.
 
-use super::types::parse_bool;
+use super::types::{SoundConfig, parse_bool};
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
     RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
@@ -652,8 +652,8 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         // `true`, `false`, or the only fixes allowed
                         // (`none`: no fix). A value that names no fix,
-                        // such as an empty one, is no list, and leaves
-                        // the setting as it was.
+                        // such as `,`, is no list, and leaves the setting
+                        // as it was. An empty one is the default (above).
                         "game_fixes" => {
                             let names = super::settings::fix_names(value);
                             match parse_bool(value) {
@@ -1028,7 +1028,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
         config.shader_upscaler = None;
     }
     config.defaults = said.defaults;
+    let cards = |sound: &SoundConfig| [sound.gus.enabled, sound.adlibgold_installed];
+    let asked = cards(&config.sound);
     warnings.extend(config.sound.check());
+    let keys = [("sound", "gus"), ("sound", "adlibgold")];
+    let no_room = asked.into_iter().zip(cards(&config.sound)).zip(keys);
+    let no_room = no_room.filter(|((asked, there), _)| asked != there);
+    config.no_room = no_room.map(|(_, key)| key).collect();
     // The [launch] section's commands go after the [autoexec] lines.
     let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);
     warnings.extend(launch_warnings);

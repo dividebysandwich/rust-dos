@@ -166,7 +166,7 @@ fn default_takes_back_the_lines_of_older_names() {
     assert_eq!(look.upscaler, Upscaler::None);
     assert!(look.follows_default(&[("emulator", "upscaler")]));
     let (_, old, new) = OLD_NAMES[0];
-    let other = another(Section::Emulator, new, raw_default(new).as_deref());
+    let other = another(Section::Emulator, new, raw_default(new).as_deref()).unwrap();
     let old_word = read(&format!("[emulator]\n{new}={other}\n{old}=default\n"));
     assert_eq!(old_word, Settings::default());
 }
@@ -218,7 +218,7 @@ fn a_file_1_11_0_wrote_whole_keeps_its_values() {
             let word = value.as_deref() == Some(DEFAULT) && !word_is_value(section, key);
             let says = format!("{key}={DEFAULT}");
             assert!(!word || file.contains(&says), "{key}: {saved}");
-            let unwritten = word_is_value(section, key) && value.as_deref() == Some("");
+            let unwritten = default_is_empty(section, key) && value.as_deref() == Some("");
             assert_eq!(has_key(&file, section, key), !unwritten, "{key}: {saved}");
         }
     }
@@ -236,6 +236,49 @@ fn a_file_1_11_0_wrote_whole_keeps_its_values() {
     let layered = config(&format!("{plain}\n{over}")).as_main(over);
     let layered = Settings::from_config(&layered);
     assert_eq!(changed_keys(&layered, &loaded, None), [("emulator", "fpu")]);
+}
+
+/// 1.11.0 took the word for a fix's name, and didn't start for want of
+/// it, and for a relay's, where it joined a room.
+#[test]
+fn a_saved_file_has_no_word_that_1_11_0_takes_for_a_name() {
+    let default = Settings::default();
+    let saved = complete_text("", Path::new("/cfg"), &default, &default, &[], None);
+    let file: Vec<String> = saved.lines().map(str::to_string).collect();
+    for (section, key) in [(Section::Emulator, "game_fixes"), (Section::Network, "lan")] {
+        assert!(!has_key(&file, section, key), "{saved}");
+    }
+    // Written by hand, the word is the fixes' default all the same.
+    let fixes = config("[emulator]\ngame_fixes=none\ngame_fixes=default\n");
+    assert!(fixes.errors.is_empty() && fixes.warnings.is_empty(), "{:?}", fixes.errors);
+    assert_eq!(Settings::from_config(&fixes), default);
+    let relay = read("[network]\nlan=default\n").network.lan;
+    assert_eq!(relay.as_deref(), Some("default"));
+}
+
+/// The line was taken for the user's choice of the setting that replaced
+/// it, and the next save pinned that one.
+#[test]
+fn almanac_auto_off_chooses_nothing() {
+    const ALMANAC: [SettingKey; 1] = [("emulator", "almanac")];
+    let loaded = read("[emulator]\nalmanac_auto=false\n");
+    assert!(loaded.follows_default(&ALMANAC), "{:?}", loaded.chosen);
+    assert!(!read("[emulator]\nalmanac=ask\nalmanac_auto=false\n").follows_default(&ALMANAC));
+}
+
+/// The settings have such a card off, as nobody chose it, and the user's
+/// line was overwritten.
+#[test]
+fn a_card_left_out_for_another_s_ports_keeps_its_line() {
+    let plain = include_str!("whole-1.11.0.conf");
+    let text = plain
+        .replace("adlibgold=false", "adlibgold=true")
+        .replace("adlibgoldbase=388", "adlibgoldbase=220");
+    let loaded = Settings::from_config(&config(&text).as_main(""));
+    assert!(!loaded.sound.adlibgold_installed, "the Sound Blaster is on its ports");
+    let saved = complete_text(&text, Path::new("/cfg"), &loaded, &loaded, &[], None);
+    assert!(saved.contains("adlibgold=true\nadlibgoldbase=220\n"), "{saved}");
+    assert!(saved.contains("adlibgolddma=default\n"), "{saved}");
 }
 
 #[test]
