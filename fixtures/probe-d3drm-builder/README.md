@@ -129,7 +129,9 @@ Light off (`unlit.c`):
   is 1 for one that has a material, with light or without. It stays 1 for the
   group when SetGroupMaterial takes the material away, until the group gets
   another color, quality or mapping, or SetVertices, Translate or Scale is
-  called. For any other group it is 0 (`keeps.c`, "calls").
+  called. For any other group it is 0 (`keeps.c`, "calls"). A square from
+  "others" stays in the scene of the later sections, so "empty" and "nothing
+  shown" still draw that one.
 - A mesh out of the view changes no render state, with any fill mode. If one
   of its groups is in the view, all of them set their states and are made
   ready, and those of the last one stay ("outside", "readied" in `keeps.c`).
@@ -205,15 +207,18 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
   rust-dos one for all faces that look alike.
 - With the render modes 2 and 1 together, see-through groups are drawn at
   once and in their turn, where Windows draws them at Update (#5350).
-- SetDecalTransparency on a texture that a group was drawn with counts at the
-  group's next drawing, where Windows can go on with the old key for some
-  ("keyed" in `modes.c`'s log).
-- A Render that draws nothing leaves render state 29. Windows sets it to 1 or
-  0 in some of these ("empty", "steps"), which nothing found explains.
+- SetDecalTransparency on a texture that was drawn already shows after
+  Changed. On Windows a decal shows it at once, and a group does in some of
+  the drawings of "keyed" in `modes.c`'s log.
+- A decal sets the render states 4 and 9 to 1 and 2. On Windows they are 0
+  and 1 after one ("others" in `keeps.c`'s log). It faces the camera, so this
+  changes no picture.
+- A Pick after AddGroup turns render state 29 off on Windows ("steps"), and
+  only the next Render does in rust-dos.
 - A Render on another device of Retained Mode ends the state 29 that a group
   keeps without its material on Windows ("steps"), and not in rust-dos.
 - A mesh whose materials name more than 4096 textures together doesn't load,
   so that a small file can't take gigabytes.
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
-  other one ("textured" in `unlit.c`'s log).
+  other one ("textured" in the logs of `unlit.c` and `modes.c`).

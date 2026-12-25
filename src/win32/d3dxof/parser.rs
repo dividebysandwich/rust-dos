@@ -370,8 +370,12 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            if !self.lexer.is_binary() {
-                self.expect(b';')?;
+            // The value of a template with one value has a semicolon of its
+            // own, and does without the field's, as in "1;0;," for the two
+            // of a Boolean2d (odd-win98se.txt in fixtures/probe-d3drm-builder,
+            // "wraps").
+            if !self.lexer.is_binary() && !self.eat(b';')? && !wraps_one(templates, field) {
+                return Err(Error::Parse);
             }
             if top_level && let Some(name) = &field.name {
                 payload.fields.insert(
@@ -418,6 +422,17 @@ impl<'a> Parser<'a> {
             _ => Err(Error::Parse),
         }
     }
+}
+
+/// Whether a field is of a template that only has one number or string.
+fn wraps_one(templates: &Templates, field: &Field) -> bool {
+    let Kind::Template(name) = &field.kind else {
+        return false;
+    };
+    let inner = templates.get(name).map(|template| &template.fields[..]);
+    field.dimensions.is_empty()
+        && matches!(inner, Some([one])
+            if one.dimensions.is_empty() && !matches!(one.kind, Kind::Template(_)))
 }
 
 impl Payload {
