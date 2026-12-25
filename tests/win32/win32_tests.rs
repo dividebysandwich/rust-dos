@@ -4097,9 +4097,15 @@ fn window_timers_are_fast_by_default() {
     let settings = rust_dos::config::Settings::default();
     assert_eq!(settings.window_timers, WindowTimers::Fast);
     assert_eq!(rust_dos::win32::Win32::default().window_timers, WindowTimers::Fast);
-    let (code, _) = run("timer_default", times_a_timer());
+    let time = |mut cpu: Box<Cpu>| {
+        // Each wait ends a batch early, so this takes more than `run` has.
+        assert!(run_to_exit(&mut cpu, 2000), "the program didn't end");
+        cpu.errorlevel
+    };
+    let code = time(machine("timer_default", times_a_timer()));
     assert!((80..=82).contains(&code), "20 messages in {code}0 ms");
-    let (code, _) = run_with_timers("timer_win98", times_a_timer(), WindowTimers::Win98);
+    let files = [("T.EXE", times_a_timer())];
+    let code = time(machine_with_timers("timer_win98", &files, WindowTimers::Win98));
     assert!((109..=111).contains(&code), "20 messages in {code}0 ms");
 }
 
@@ -4125,7 +4131,7 @@ fn a_loaded_state_s_timers_go_by_the_machine_s_setting() {
             cpu.bus.win32.window_timers = loaded;
             snapshot::load(&mut cpu, &state).unwrap();
             assert_eq!(cpu.bus.win32.window_timers, loaded, "{test}");
-            assert!(run_to_exit(&mut cpu, 400), "{test}: the program didn't end");
+            assert!(run_to_exit(&mut cpu, 2000), "{test}: the program didn't end");
             let want = match loaded {
                 WindowTimers::Fast => 80..=82,
                 WindowTimers::Win98 => 109..=113,

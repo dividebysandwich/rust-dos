@@ -129,7 +129,7 @@ pub struct Settings {
     /// The compatibility shims every program it starts gets: a set of
     /// an older Windows' (`win32::shims::SETS`), none by default.
     pub win32_shims: crate::win32::shims::Shims,
-    /// When the window timers of every program it starts come.
+    /// When the window timers of Windows programs come, those that run too.
     pub window_timers: WindowTimers,
     /// DOS's tables packed below the first MCB, as DOS=HIGH leaves
     /// conventional memory, rather than spread out up to 64 KB.
