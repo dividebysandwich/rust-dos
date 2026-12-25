@@ -1366,8 +1366,9 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
         TTM_POP => {
-            // A tip that shows takes its current tool with it, and the
-            // mouse's next message brings it back.
+            // A tip that shows takes its current tool with it. With the
+            // mouse still there, the timer brings both back, as they are
+            // back within a second on Windows 98 SE.
             if t.current != -1 {
                 t.tool = -1;
                 put(cpu, hwnd, t);
