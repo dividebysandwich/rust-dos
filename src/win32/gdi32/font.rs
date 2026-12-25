@@ -1992,7 +1992,7 @@ fn drawn_rows(key: &Key, r: &Raster, page: CodePage, b: u8, w: i32) -> Option<Ve
         &system16::glyph(c, w).or_else(|| other().and_then(|_| system16::placed(c, w)))?
     } else if matches!(r.face, SERIF_FACE | SMALL_FACE) {
         let set = small::set_of(r.face == SERIF_FACE, r.height)?;
-        &set.glyph(page.char(b), w / x_scale - 1, r.height, r.ascent)?
+        &set.fitting(page.char(b), w / x_scale, r.height, r.ascent)?
     } else {
         return None;
     };
@@ -6978,8 +6978,8 @@ mod tests {
     }
 
     /// MS Serif's sizes of 10, 11 and 13 pixels and Small Fonts' have the
-    /// letters of the other code pages drawn for them, in their widths less
-    /// a column. They were VGA glyphs squeezed into 3 to 5 columns.
+    /// letters of the other code pages drawn for them, in their widths. They
+    /// were VGA glyphs squeezed into 3 to 5 columns.
     #[test]
     fn small_letters_of_the_other_code_pages_are_drawn() {
         let on = |charset| System {
@@ -6991,11 +6991,10 @@ mod tests {
             ("Small Fonts", &[8, 10, 11]),
         ];
         // The letters that have too few columns for their strokes there.
-        let lacks = |c: char, w: i32| match w - 1 {
-            ..=1 => true,
-            2 => "ЇїяΐϊΪξšťľÎîřĪīĶķØø".contains(c),
-            3 => "ыюƒωψώĐØæ".contains(c),
-            4 => "ЖжюΨďæ".contains(c),
+        let lacks = |c: char, w: i32| match w {
+            2 => "їÆøĪīŁō".contains(c),
+            3 => "ØøĶ".contains(c),
+            4 => "юψƒĐØæ".contains(c),
             _ => false,
         };
         for charset in [
@@ -7015,11 +7014,11 @@ mod tests {
                     if !letter.is_alphabetic() || c == 0x02C7 || lacks(letter, w) {
                         continue;
                     }
-                    let drawn = set.glyph(c, w - 1, height, f.ascent);
+                    let drawn = set.fitting(c, w, height, f.ascent);
                     assert!(drawn.is_some(), "{face} {height} {letter} {w}");
                     assert_eq!(drawn, Some(f.glyph(b).rows.clone()), "{letter}");
                     let all = f.glyph(b).rows.iter().fold(0, |a, r| a | r);
-                    assert!(all != 0 && all >> (w - 1) == 0, "{face} {height} {letter}");
+                    assert!(all != 0 && all >> w == 0, "{face} {height} {letter}");
                 }
             }
             if charset != nls::RUSSIAN_CHARSET {

@@ -14,9 +14,11 @@
 //! At 6 and 7 points there is no room for serifs, so MS Serif shares Small
 //! Fonts' letters there. A letter with an accent is its letter with
 //! `sans8`'s mark where there is room for it, and a Greek or Cyrillic one
-//! that looks like another letter has that one's drawing. Characters these
-//! don't cover keep the VGA's glyph: symbols, and letters whose width has
-//! no room for their strokes, such as a yu of three columns.
+//! that looks like another letter has that one's drawing. A letter keeps the
+//! last column of its width free, but for one that only fits with it, as a
+//! zhe of five columns. Characters these don't cover keep the VGA's glyph:
+//! symbols, and letters whose width has no room for their strokes, such as
+//! a yu of four columns.
 
 use super::font::look_alike;
 use super::sans8::{Place, bits, mark, span};
@@ -44,6 +46,13 @@ pub fn set_of(serif: bool, height: i32) -> Option<Set> {
 }
 
 impl Set {
+    /// The rows of the character `c` in a width of `width` columns, the last
+    /// of them free if a drawing of it fits then (`glyph`).
+    pub fn fitting(&self, c: u16, width: i32, height: i32, ascent: i32) -> Option<Vec<u64>> {
+        self.glyph(c, width - 1, height, ascent)
+            .or_else(|| self.glyph(c, width, height, ascent))
+    }
+
     /// The rows of the character `c` in `body` columns, bit 0 the leftmost,
     /// in a cell `height` pixels high with its baseline `ascent` down: the
     /// widest drawing of it that fits, or its letter's with an accent.
@@ -410,6 +419,7 @@ const SIX: &[(char, i32, &str)] = &[
     ('щ', 4, "#.#.#./#.#.#./#.#.#./######/.....#"),
     ('ъ', 4, "##./.#./.##/.##"),
     ('ъ', 4, "##../.##./.#.#/.##."),
+    ('ы', 4, "#..#/##.#/##.#/##.#"),
     ('ы', 4, "#...#/##..#/#.#.#/##..#"),
     ('ь', 4, "#../##./#.#/##."),
     ('э', 4, "##./.##/..#/##."),
@@ -446,6 +456,7 @@ const SIX: &[(char, i32, &str)] = &[
     ('ς', 4, ".##/#../#../.##/..#"),
     ('σ', 4, ".###/#.#./#.#./.#.."),
     ('ψ', 5, "..#../#.#.#/#.#.#/#.#.#/.###./..#../..#.."),
+    ('ω', 4, "#..#/#..#/####/.##."),
     ('ω', 4, ".#.#./#...#/#.#.#/.#.#."),
     ('Ł', 6, ".#./.#./.##/##./.#./.##"),
     ('ł', 6, "#./#./##/#./#./#."),
