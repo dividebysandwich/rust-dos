@@ -1,6 +1,6 @@
 //! Writing settings, drives and `[autoexec]` back into configuration text and files.
 
-use super::chosen::{is_default, lines, word_is_value};
+use super::chosen::{default_is_empty, is_default, lines};
 use super::settings::entries;
 use super::{Config, Section, Settings, TEMPLATE, parse};
 use crate::mount::{MountSpec, mount_spec_value, parse_drive_name};
@@ -534,7 +534,7 @@ fn write_changes(
             // to stand over the configuration's: an earlier rust-dos would
             // take that for a path.
             let cleared = inherit.is_none()
-                && word_is_value(section, key)
+                && default_is_empty(section, key)
                 && is_default(section, key, value.as_deref())
                 && has_key(lines, section, key);
             if value != old && cleared {
@@ -561,7 +561,7 @@ fn write_changes(
 /// file has no line for yet is added with what the file stood for without
 /// it: `default`. So the lines already there that didn't change, and the
 /// command-line options that stand in for them, stay as they are. A
-/// setting with which that word is a value gets no line (`word_is_value`).
+/// setting whose empty value says that gets no line (`default_is_empty`).
 ///
 /// A file that an earlier rust-dos wrote whole has the default's value
 /// where nobody chose one, and gets `default` there (`Config::as_main`).
@@ -591,7 +591,7 @@ pub fn complete_text(
                 continue;
             };
             let unwritten =
-                word_is_value(section, key) && is_default(section, key, value.as_deref());
+                default_is_empty(section, key) && is_default(section, key, value.as_deref());
             set_key(text, section, key, value.as_deref().filter(|_| !unwritten));
         }
     })
@@ -602,7 +602,10 @@ pub fn complete_text(
 pub enum Saving<'a> {
     /// Every setting (`complete_text`): the configuration file.
     All,
-    /// What changed (`update_text`).
+    /// What changed (`update_text`). A file that an earlier rust-dos wrote
+    /// whole is written as `All`: with its lines left as they are, a
+    /// setting just chosen would count as one that nobody chose
+    /// (`Config::as_main`).
     Changes,
     /// What changed, in a game profile, which has only the game's own
     /// settings: these are left to the configuration (`update_profile`).
@@ -621,13 +624,14 @@ pub fn save(
     saving: Saving,
 ) -> Result<(), String> {
     let (original, encoding) = read_or_template(path)?;
+    let absolute = crate::hostfs::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let base_dir = absolute.parent().unwrap_or(Path::new(""));
+    let whole = || parse_settings(&original, base_dir, home).whole_before_default("");
     let text = match saving {
-        Saving::All => {
-            let absolute = crate::hostfs::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-            let base_dir = absolute.parent().unwrap_or(Path::new(""));
+        Saving::Changes if !whole() => update_text(&original, baseline, settings, drives, home),
+        Saving::All | Saving::Changes => {
             complete_text(&original, base_dir, baseline, settings, drives, home)
         }
-        Saving::Changes => update_text(&original, baseline, settings, drives, home),
         Saving::Profile(inherit) => update(&original, baseline, settings, inherit, drives, home),
     };
     let text = super::output_text(path.parent().unwrap_or(Path::new(".")), text);

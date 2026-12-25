@@ -1067,8 +1067,9 @@ fn a_game_fixes_list_allows_only_its_fixes() {
     let text = "[emulator]\ngame_fixes=none\ngame_fixes=true\n";
     assert_eq!(Settings::from_config(&parse(text, Path::new("/cfg"), None)).game_fixes_only, None);
     // A value that names no fix is no list: a warning, and every fix, as
-    // without the line. Only `none` allows no fix.
-    for value in ["", ",", "\"\""] {
+    // without the line. Only `none` allows no fix. (An empty value is the
+    // default, `default_word`.)
+    for value in [",", "\"\""] {
         let text = format!("[emulator]\ngame_fixes={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.errors.is_empty(), "{value}: {:?}", config.errors);
@@ -2222,6 +2223,26 @@ fn save_replaces_the_file() {
     assert_eq!(Settings::from_config(&parse(&text, &base, None)), settings);
 }
 
+/// The other lines kept the default's values, so the next start took the
+/// value just picked for one of those too (`Config::as_main`).
+#[test]
+fn a_change_saved_into_a_file_1_11_0_wrote_whole_is_a_choice() {
+    let path = scratch("save-whole").join(FILE_NAME);
+    fs::write(&path, include_str!("whole-1.11.0.conf")).unwrap();
+    let read = || {
+        let text = fs::read_to_string(&path).unwrap();
+        Settings::from_config(&parse(&text, path.parent().unwrap(), None).as_main(""))
+    };
+    let before = read();
+    let mut settings = before.clone();
+    settings.choose(&[("emulator", "cycles")]);
+    assert_ne!(settings, before);
+    save(&path, &before, &settings, &[], None, Saving::Changes).unwrap();
+    assert_eq!(read(), settings);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\ncycles=auto\n") && text.contains("\ncore=default\n"), "{text}");
+}
+
 #[test]
 fn saving_all_fills_in_every_setting() {
     let home = Path::new("/home/u");
@@ -2240,7 +2261,7 @@ fn saving_all_fills_in_every_setting() {
     for (section, key, _) in entries(&settings, Some(home)) {
         // Paths, names and colours at their default have none (the file has
         // a SoundFont).
-        let wanted = key == "soundfont" || !super::chosen::word_is_value(section, key);
+        let wanted = key == "soundfont" || !super::chosen::default_is_empty(section, key);
         assert_eq!(has_key(&saved.lines().map(str::to_string).collect::<Vec<_>>(), section, key), wanted, "{}\n{}", key, saved);
     }
     assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=default\n"), "{}", saved);

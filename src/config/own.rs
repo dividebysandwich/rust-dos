@@ -128,7 +128,12 @@ pub(super) fn given_host_access(text: &str) -> Option<bool> {
             && let Some((key, value)) = line.split_once('=')
             && key.trim().eq_ignore_ascii_case("hostaccess")
         {
-            on = super::types::parse_bool(value.trim()).or(on);
+            let value = value.trim();
+            // `default` takes back the lines above it, as for any setting.
+            on = match value.eq_ignore_ascii_case(super::DEFAULT) {
+                true => None,
+                false => super::types::parse_bool(value).or(on),
+            };
         }
     }
     on
@@ -209,5 +214,9 @@ mod tests {
         ));
         assert!(!is_on("[network]\nhostaccess=true\nhostaccess=false\n"));
         assert!(is_on("[network]\r\nhostaccess=true\r\n"));
+        let back = "[network]\nhostaccess=true\nhostaccess=default\n";
+        assert!(!is_on(back));
+        let config = crate::config::parse(back, std::path::Path::new("/cfg"), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     }
 }

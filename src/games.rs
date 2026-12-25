@@ -502,7 +502,8 @@ pub fn prepare_with_launcher(
     let machine = if let (Some(file), Some(configure)) = (&own.game_launcher, configure) {
         let bytes = hostfs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let folder = file.parent().unwrap_or(dir);
-        let config = config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home);
+        let config =
+            config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home).as_main("");
         if !config.errors.is_empty() {
             return Err(format!("{}: {}", file.display(), config.errors.join("; ")));
         }
@@ -3457,6 +3458,20 @@ mod tests {
         assert_eq!(prepared.settings.cycles, CpuSpeed::Fixed(9000));
         assert!(prepared.drives.is_empty());
         assert_eq!(prepared.autoexec, ["PLAY"]);
+    }
+
+    /// As in the main configuration, which a launcher's file stands in for
+    /// (`Config::as_main`).
+    #[test]
+    fn a_launcher_1_11_0_wrote_whole_chooses_none_of_its_defaults() {
+        let file = crate::test_dir::path("whole-launcher.conf");
+        std::fs::write(&file, include_str!("config/whole-1.11.0.conf")).unwrap();
+        let profile = "[game]\nlauncher=whole-launcher.conf\n[emulator]\nfpu=exact\n[autoexec]\nPLAY\n";
+        let (base, dir) = (Settings::default(), file.parent().unwrap());
+        let prepared =
+            prepare_with_launcher("game", &base, profile, dir, None, Some(&|_| Ok(()))).unwrap();
+        assert!(prepared.settings.follows_default(&[("emulator", "cycles"), ("emulator", "core")]));
+        assert!(!prepared.settings.follows_default(&[("emulator", "fpu")]));
     }
 
     #[test]

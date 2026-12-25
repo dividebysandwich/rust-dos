@@ -2546,6 +2546,26 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
     ui.key(UiKey::Esc, &mut host);
 }
 
+/// The list opened on the default, and Enter there dropped the choice.
+#[test]
+fn the_windows_color_depth_lists_a_chosen_auto_as_chosen() {
+    const DEPTH: [crate::config::SettingKey; 1] = [("emulator", "windows_color_depth")];
+    let mut host = FakeHost::new();
+    let win32 = crate::config::Win32Mode::On;
+    let mut settings = Settings { win32, ..Settings::default() };
+    settings.choose(&DEPTH);
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32Depth).unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 1);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(!ui.settings.follows_default(&DEPTH));
+}
+
 /// A 24 from the configuration file on a card whose True Color is 32
 /// shows as that, the list and the steps go from there, and picking
 /// it writes the card's 32.
@@ -5428,6 +5448,33 @@ fn the_value_being_typed_has_no_word_in_its_field() {
     ui.draw_origins(&mut g, 0..4, &items, (27, 62));
     let typed: String = (27..62).map(|c| g.cell(c, 0) as char).collect();
     assert_eq!(typed.trim_end(), "10000");
+}
+
+/// The key hints offer the default while a value is typed, and only a
+/// key or a click on its hint asks for it: the wheel sends Down too.
+#[test]
+fn a_value_being_typed_goes_to_the_default_by_its_hint() {
+    let mut host = FakeHost::new();
+    let settings = Settings { cycles: crate::timer::CpuSpeed::Fixed(3000), ..Settings::default() };
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|&i| i == Item::Cycles).unwrap();
+    ui.key(UiKey::Enter, &mut host);
+    ui.wheel(-1, &mut host);
+    ui.wheel(1, &mut host);
+    assert!(ui.edit.is_some());
+    assert_eq!(ui.settings, settings);
+
+    ui.draw(&mut Frame::new(640, 400));
+    let layout = ui.layout.unwrap();
+    let down = |h: &&Hit| h.row > layout.rows - 4 && matches!(h.target, Target::Key(UiKey::Down));
+    let hint = ui.hits.iter().rfind(down).expect("no hint for the default");
+    let x = (layout.x + hint.col * 8 + 4) as i32;
+    let y = (layout.y + hint.row * layout.cell_h + 4) as i32;
+    ui.click(x, y, &mut host);
+    assert!(ui.edit.is_none());
+    assert_eq!(ui.settings, Settings::default());
 }
 
 /// A picture 200 pixels wide leaves the values no columns, and the width

@@ -948,7 +948,11 @@ impl ConfigUi {
             }
             hints
         } else if self.edit.is_some() || self.cheats.edit.is_some() || self.achievements.edit.is_some() {
-            vec![("Enter", "OK", Enter), ("Esc", "Cancel", Esc)]
+            let mut hints = vec![("Enter", "OK", Enter), ("Esc", "Cancel", Esc)];
+            if self.edit.is_some() && self.item().is_some_and(|item| self.has_default(item)) {
+                hints.insert(1, ("\u{2193}", "Default", Down));
+            }
+            hints
         } else if self.page == Page::Cheats {
             self.cheats_hints()
         } else if self.page == Page::Achievements {
@@ -1002,8 +1006,6 @@ impl ConfigUi {
                 }
             }
             hints
-        } else if self.edit.is_some() && self.item().is_some_and(|item| self.has_default(item)) {
-            vec![("Enter", "Set", Enter), ("\u{2193}", "Default", Down), ("Esc", "Cancel", Esc)]
         } else {
             let several = self.item().is_some_and(|item| !item.fields(&self.settings).is_empty());
             let mut hints = match self.item().map(Item::input) {
