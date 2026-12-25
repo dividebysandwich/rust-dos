@@ -51,6 +51,8 @@ struct FakeHost {
     layer: Option<crate::games::ProfileLayer>,
     /// The settings the player set (`settings_chosen`).
     chosen: Vec<crate::config::SettingKey>,
+    /// What the next save names in the game's profile.
+    to_name: Vec<crate::config::SettingKey>,
     /// The drives `choose_image` was asked for.
     images: Vec<Option<u8>>,
     /// Whether CRT shaders are refused, as without OpenGL 3.
@@ -154,6 +156,7 @@ impl FakeHost {
             inherited: vec![],
             layer: None,
             chosen: vec![],
+            to_name: vec![],
             images: vec![],
             no_shaders: false,
             games: vec![],
@@ -403,6 +406,10 @@ impl Host for FakeHost {
         self.saved.push(settings.clone());
         self.inherited.push(inherit.to_vec());
         Ok(())
+    }
+
+    fn name_in_profile(&mut self, keys: &[crate::config::SettingKey]) {
+        self.to_name.extend_from_slice(keys);
     }
 
     fn settings_chosen(&mut self, keys: &[crate::config::SettingKey]) {
@@ -2229,6 +2236,59 @@ fn a_game_fixes_list_shows_and_on_or_off_replaces_it() {
         item.step(&mut s, -1, &[], Frontend::DESKTOP);
         assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (true, None));
     }
+}
+
+/// Fetched settings that don't name the display adapter: in a game's profile
+/// it gets a line with `default`, over a Tandy in the configuration, and
+/// without a game the player's own stays, which the window says.
+#[test]
+fn fetched_settings_put_the_default_machine_into_a_games_profile() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Setting, Source};
+    use crate::video::adapter::Adapter;
+    let candidate = Candidate {
+        slug: "keen-4".into(),
+        name: "Keen 4".into(),
+        version: None,
+        hash_match: true,
+        ratings: Ratings::default(),
+        recommendation: Some(Recommendation {
+            source: Source::Consensus { reports: 2 },
+            rating: Ratings::default(),
+            settings: vec![Setting {
+                section: "emulator".into(),
+                key: "cycles".into(),
+                value: "3000".into(),
+            }],
+            notes: Vec::new(),
+            launch: None,
+        }),
+    };
+    let fetched = |layer: Option<(Settings, crate::games::ProfileLayer)>| {
+        let mut host = FakeHost::new();
+        let mut ui = opened(&host);
+        ui.settings = match layer {
+            Some((settings, layer)) => {
+                ui.profile_layer = Some(layer);
+                settings
+            }
+            None => Settings { machine: Adapter::Tandy, ..Settings::default() },
+        };
+        ui.apply_almanac(&candidate, &mut host);
+        let said = ui.status.as_ref().map(|s| format!("{s:?}")).unwrap_or_default();
+        (ui.settings.machine, host.to_name, said)
+    };
+    let base = "[emulator]\nmachine=tandy\n";
+    let keys = |names: &[&'static str]| -> Vec<crate::config::SettingKey> {
+        names.iter().map(|&name| ("emulator", name)).collect()
+    };
+    let (machine, named, _) = fetched(Some(layer(base, "[emulator]\nems=false\n")));
+    assert_eq!((machine, named), (Adapter::default(), keys(&["machine", "cpu", "memsize"])));
+    // The profile's own stays.
+    let (machine, named, _) = fetched(Some(layer(base, "[emulator]\nmachine=cga\n")));
+    assert_eq!((machine, named), (Adapter::Cga, keys(&["cpu", "memsize"])));
+    let (machine, named, said) = fetched(None);
+    assert_eq!((machine, named.len()), (Adapter::Tandy, 0));
+    assert!(said.contains("your own machine=tandy stays"), "{said}");
 }
 
 #[test]
@@ -5282,6 +5342,7 @@ fn layer(base: &str, text: &str) -> (Settings, crate::games::ProfileLayer) {
     let dir = std::path::Path::new("/cfg/games");
     let prepared = crate::games::prepare("keen", &base, &text, dir, None).unwrap();
     let game = crate::games::ActiveGame {
+        to_name: Vec::new(),
         id: "keen".into(),
         name: prepared.name,
         base,

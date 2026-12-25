@@ -755,8 +755,12 @@ const MACHINE: [SettingKey; 3] =
 /// `settings` with those of `MACHINE` at their default that `named`, the
 /// settings of a recommendation and of the game's profile, leaves out.
 pub fn machine_of(settings: &Settings, named: &[SettingKey], home: Option<&Path>) -> Settings {
-    let unnamed: Vec<SettingKey> = MACHINE.into_iter().filter(|key| !named.contains(key)).collect();
-    settings.at_default(&unnamed, home)
+    settings.at_default(&machine_unnamed(named), home)
+}
+
+/// Those of `MACHINE` that `named` leaves out.
+pub fn machine_unnamed(named: &[SettingKey]) -> Vec<SettingKey> {
+    MACHINE.into_iter().filter(|key| !named.contains(key)).collect()
 }
 
 /// Those of `MACHINE` that `settings` has chosen and `named` leaves out, as

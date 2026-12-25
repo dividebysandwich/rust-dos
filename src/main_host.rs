@@ -311,6 +311,7 @@ impl MainHost<'_, '_> {
             eprintln!("[CONFIG] {}", text);
             self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
             self.end_game(games::ActiveGame {
+                to_name: Vec::new(),
                 id: id.to_string(),
                 name: prepared.name,
                 saved: prepared.settings,
@@ -367,6 +368,7 @@ impl MainHost<'_, '_> {
         self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             saved,
@@ -1140,6 +1142,14 @@ impl Host for MainHost<'_, '_> {
             let saving = config::Saving::Profile(inherit);
             config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
+            let mut keys = std::mem::take(&mut game.to_name);
+            keys.retain(|key| !inherit.contains(key));
+            if !keys.is_empty() {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let text = rust_dos::dosstr::decode_cp437(&bytes);
+                let named = config::with_named_defaults(&text, settings, &keys);
+                config::replace_file(&path, named.as_bytes())?;
+            }
             return Ok(());
         }
         save_config(self.cpu, self.saved, settings)
@@ -1147,6 +1157,12 @@ impl Host for MainHost<'_, '_> {
 
     fn almanac_answer(&mut self, answer: config_ui::AlmanacAnswer) {
         *self.almanac_said = Some(answer);
+    }
+
+    fn name_in_profile(&mut self, keys: &[config::SettingKey]) {
+        if let Some(game) = &mut self.game {
+            game.to_name.extend_from_slice(keys);
+        }
     }
 
     fn settings_chosen(&mut self, keys: &[config::SettingKey]) {

@@ -2211,6 +2211,9 @@ pub struct ActiveGame {
     /// What it did with the LAN its profile names (`start_lan`), which its
     /// end undoes (`end_lan`).
     pub lan: Option<GameLan>,
+    /// The settings that its profile gets a line for at the next save, also
+    /// one that says `default` (`config::with_named_defaults`).
+    pub to_name: Vec<config::SettingKey>,
 }
 
 /// The keys a game's profile presses (`input=`), kept until its program has
@@ -4030,6 +4033,7 @@ mod tests {
         let mut cpu = Cpu::new(PathBuf::from("."));
         cpu.load_shell();
         let game = ActiveGame {
+            to_name: Vec::new(),
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),
@@ -4069,6 +4073,7 @@ mod tests {
         assert_eq!(command, Some("X.EXE \u{e9}"));
         let (input, _) = ActiveGame::game_keys(prepared.input.as_deref(), command);
         let mut game = ActiveGame {
+            to_name: Vec::new(),
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),

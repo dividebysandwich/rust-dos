@@ -182,6 +182,7 @@ impl Machine {
             let text = format!("{}.conf: {}", id, failed.join("; "));
             self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
             self.end_game(ActiveGame {
+                to_name: Vec::new(),
                 id: id.to_string(),
                 name: prepared.name,
                 saved: settings,
@@ -240,6 +241,7 @@ impl Machine {
             prepared.own_win32_depth,
         );
         self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             saved,

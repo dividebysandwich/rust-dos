@@ -3028,8 +3028,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   adapter, the processor and the memory (`machine`, `cpu`, `memsize`) are
   the exception: if the almanac doesn't name one of them, the game starts
   with its default, unless the game's own profile sets it. Your files keep
-  what they have. *Fetch settings from Almanac* leaves yours in use, and
-  says so. The values:
+  what they have. *Fetch settings from Almanac* while a game plays writes
+  such a setting into its profile as `default` when you save. Without a
+  game it leaves your own in use, and says so. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep

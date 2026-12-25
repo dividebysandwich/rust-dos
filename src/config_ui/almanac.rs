@@ -333,9 +333,17 @@ impl ConfigUi {
         // doesn't report the recommendation's CPU's default as its own.
         self.memory_mb = self.settings.memory_mb();
         self.almanac = None;
-        // The reports ran on the default machine. These settings are the
-        // player's to save, so theirs isn't taken away here.
-        let kept = almanac::machine_kept(&self.settings, &named);
+        // The reports ran on the default machine. A game's profile says so
+        // when it is saved, and the player's own configuration, where
+        // these settings go without a game, keeps the machine it has.
+        let mut machine = named.clone();
+        if let Some(layer) = &self.profile_layer {
+            machine.extend(&layer.own);
+            self.settings =
+                almanac::machine_of(&self.settings, &machine, self.home.as_deref());
+            host.name_in_profile(&almanac::machine_unnamed(&machine));
+        }
+        let kept = almanac::machine_kept(&self.settings, &machine);
         let kept = match kept.is_empty() {
             true => String::new(),
             false => format!("; your own {} stays", kept.join(", ")),

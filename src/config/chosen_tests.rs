@@ -235,3 +235,18 @@ fn a_short_file_says_what_it_says() {
     assert!(saved.contains("\ncore=default\n"), "{saved}");
     assert!(set_keys(&saved).contains(&("emulator", "core")));
 }
+
+#[test]
+fn a_profile_names_defaults_that_it_doesnt_name() {
+    use super::super::with_named_defaults;
+    let text = "[emulator]\ncpu=pentium\n";
+    let keys = [("emulator", "machine"), ("emulator", "cpu"), ("emulator", "memsize")];
+    let settings = read("[emulator]\ncpu=pentium\nmemsize=8\n");
+    let named = with_named_defaults(text, &settings, &keys);
+    assert_eq!(read(&named), read(text));
+    assert!(named.contains("machine=default\n") && !named.contains("memsize"), "{named}");
+    // It stands over what the configuration gets later.
+    let over = read(&format!("[emulator]\nmachine=tandy\n{named}"));
+    assert_eq!(over.machine, Settings::default().machine);
+    assert_eq!(with_named_defaults(&named, &settings, &keys), named);
+}
