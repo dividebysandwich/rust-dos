@@ -20,6 +20,9 @@ SetTimer timer come on Windows 98 SE, and when does its first one?
   steps.
 - `tmagain.c` sets one of three such timers again, and has timers of two
   windows and of none.
+- `tmseen.c` takes one message for each MsgWaitForMultipleObjects while two
+  timers are due, sets new timers where others were killed, and has another
+  thread set the event that a WAITALL waits for.
 
 Build them with OpenWatcom:
 
@@ -28,6 +31,7 @@ Build them with OpenWatcom:
     wcl386 -bt=nt -l=nt_win tmmore.c user32.lib gdi32.lib winmm.lib comctl32.lib
     wcl386 -bt=nt -l=nt_win tmtie.c user32.lib gdi32.lib
     wcl386 -bt=nt -l=nt_win tmagain.c user32.lib gdi32.lib
+    wcl386 -bm -bt=nt -l=nt_win tmseen.c user32.lib gdi32.lib
 
 The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
 
@@ -51,13 +55,19 @@ The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
   gives the next at 550.
 - MsgWaitForMultipleObjects returns at the tick at which a timer is due, to
   the 0.1 ms the log shows, with no handles, with an event that isn't set,
-  and with WAITALL and an event that is. With WAITALL and an event that isn't
-  set it goes on to its time-out.
+  and with WAITALL and an event that is, or that another thread sets before
+  the timer is due. With WAITALL and an event that isn't set it goes on to
+  its time-out, and when the event is set after the timer was due it returns
+  then. While the other thread works on, the return waits for the next
+  switch of threads.
 - Of the timers due at a look, the one set last comes first, whatever its
   period and whichever was due before. With a handler of 60 ms and a timer
   of 40 ms set last, the messages of the others never come. Timers of other
-  windows and of none are in the same order. One that is set again, or
-  killed and set, keeps its place.
+  windows and of none are in the same order. One that is set again keeps
+  its place, and a new one takes the place of the one killed that was set
+  first: with 1, 2 and 3 set, 1 killed and 4 set, 3 comes first and 4 last.
+- A message that a loop of one PeekMessage a wait leaves waiting ends the
+  wait again at its timer's next period.
 - WM_MOUSEHOVER comes at the ticks too: with a hover time of 100 ms, 110 ms
   after the last tick when asked for 1 or 10 ms after it, and 165 ms after
   it when asked for 19 to 46 ms after it.

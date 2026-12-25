@@ -5068,10 +5068,10 @@ fn a_timer_set_again_from_another_thread_never_times_out_msg_wait() {
 
 /// MsgWaitForMultipleObjects with no time-out ends at the thread's window
 /// timer when it is due, at a tick 55 ms from the last, as on Windows 98
-/// SE (fixtures/probe-caret-blink waits that way), and not at the PC's
-/// next timer interrupt, up to 55 ms later. With `window_timers=fast` it
-/// waits for the interrupt, as in rust-dos 1.11: a timer of 40 ms gives a
-/// message every 55 ms there, not every 40.
+/// SE (fixtures/probe-window-timers, tmtie.c), and not when something else
+/// next wakes the machine. With `window_timers=fast` it waits for that, as
+/// in rust-dos 1.11: here it is the PC's timer interrupt, so a timer of 40
+/// ms gives a message every 55 ms, not every 40.
 #[test]
 fn msg_wait_ends_as_the_thread_s_timer_is_due() {
     let names: &[&str] =
@@ -5130,14 +5130,83 @@ fn msg_wait_ends_as_the_thread_s_timer_is_due() {
     });
     let run = |test: &str, time, timers| {
         let mut cpu = machine_with_timers(test, &[("T.EXE", image(time))], timers);
-        // Each wait ends a batch early, so this takes many.
-        assert!(run_to_exit(&mut cpu, 4000), "{test}: the program didn't end");
+        // Long batches: the end of one would wake the machine too.
+        let ended = (0..400).any(|_| {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000_000);
+            run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded
+        });
+        assert!(ended, "{test}: the program didn't end");
         cpu.errorlevel
     };
     let late = run("msg_wait_timer", false, WindowTimers::Win98);
     assert!(late <= 1, "a message came {late} ms after its tick");
     let took = run("msg_wait_timer_fast", true, WindowTimers::Fast);
     assert!((105..=115).contains(&took), "20 messages took {took}0 ms");
+}
+
+/// A loop that takes one message for each MsgWaitForMultipleObjects gets
+/// its timer of 40 ms at each tick but those at which one of 220 ms, set
+/// later, comes instead: its message, which such a tick leaves waiting, is
+/// new again at the next, as on Windows 98 SE (fixtures/probe-window-timers,
+/// tmseen.c).
+#[test]
+fn a_timer_s_waiting_message_ends_a_message_wait_at_its_next_period() {
+    let names: &[&str] =
+        &["CreateWindowExA", "SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const MSG: u32 = 0x00;
+    const CLASS: u32 = 0x30;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for (id, elapse) in [(1, 40), (2, 220)] {
+            a.push(0)?;
+            a.push(elapse)?;
+            a.push(id)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+        }
+        // EBX counts the timers' messages, EDI has a bit for each: whether
+        // it was timer 2's.
+        a.mov(ebx, 8)?;
+        a.xor(edi, edi)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0xFF, 700, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(2))?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jz(again)?;
+        a.cmp(dword_ptr(l.at(MSG + 4)), 0x113)?;
+        a.jne(again)?;
+        a.mov(eax, dword_ptr(l.at(MSG + 8)))?;
+        a.dec(eax)?;
+        a.shl(edi, 1)?;
+        a.or(edi, eax)?;
+        a.dec(ebx)?;
+        a.jnz(again)?;
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let (code, _) = run("timer_new_again", image);
+    // Timer 2's first comes at the fourth or the fifth tick, by where
+    // between two ticks the timers were set, and then at every fourth.
+    assert!([0b0001_0001, 0b0000_1000].contains(&code), "{code:08b}");
 }
 
 /// Of three timers due at one tick, the message of the one set last comes

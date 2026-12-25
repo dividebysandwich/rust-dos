@@ -181,6 +181,7 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
         proc: 0,
         system: true,
         seen: Default::default(),
+        new_again: Default::default(),
     };
     message::add_timer(cpu, timer);
     // The thread running sets its own wait's end when it next waits;

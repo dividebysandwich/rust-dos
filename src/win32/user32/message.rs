@@ -362,12 +362,21 @@ pub struct Timer {
     pub system: bool,
     /// The thread has seen this timer's pending message.
     pub seen: Since<TIMER_STATUS_SAVED, bool>,
+    /// When a seen message that still waits counts as new again: at the
+    /// timer's next period, as on Windows 98 SE
+    /// (fixtures/probe-window-timers, tmseen.c).
+    pub new_again: Since<TIMER_NEW_AGAIN_SAVED, u64>,
 }
 
 impl Timer {
     /// A place in `State::timers` that no timer has.
     fn free() -> Timer {
         Timer { due: u64::MAX, ..Timer::default() }
+    }
+
+    /// When its message is new to a wait for new messages.
+    fn new_at(&self) -> u64 {
+        if *self.seen { *self.new_again } else { self.due }
     }
 
     fn is_free(&self) -> bool {
@@ -563,12 +572,8 @@ pub(crate) fn wait_timer(state: &State, tid: u32, wait: &QueueWait) -> Option<u6
     state
         .timers
         .iter()
-        .filter(|t| {
-            t.tid == tid
-                && (!*wait.new_only || !*t.seen)
-                && timer_wanted(state, t, &wait.filter)
-        })
-        .map(|t| t.due)
+        .filter(|t| t.tid == tid && timer_wanted(state, t, &wait.filter))
+        .map(|t| if *wait.new_only { t.new_at() } else { t.due })
         .min()
 }
 
@@ -602,8 +607,8 @@ pub(crate) fn next_unseen_timer(state: &State, tid: u32) -> Option<u64> {
     state
         .timers
         .iter()
-        .filter(|t| t.tid == tid && !*t.seen)
-        .map(|t| t.due)
+        .filter(|t| t.tid == tid)
+        .map(Timer::new_at)
         .min()
 }
 
@@ -2162,7 +2167,7 @@ fn look_starts(cpu: &mut Cpu, tid: u32, f: Filter) {
     if f.wants_message(WM_TIMER) {
         seen |= QS_TIMER;
     }
-    mark_seen(state, tid, now, seen);
+    mark_seen(cpu, tid, now, seen);
 }
 
 /// Whether `message` is a key or a mouse button going down: the input
@@ -3140,9 +3145,8 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
     }
-    let state = user(cpu);
-    mark_seen(state, tid, now, have & (QS_PAINT | QS_TIMER));
-    let q = state.queue_mut(tid);
+    mark_seen(cpu, tid, now, have & (QS_PAINT | QS_TIMER));
+    let q = user(cpu).queue_mut(tid);
     have |= *q.retained_input;
     changed |= q.changed & mask;
     q.changed &= !mask;
@@ -3174,8 +3178,12 @@ pub(super) fn sync_paint(state: &mut State, tid: u32) {
 }
 
 /// Make the thread's pending paints (QS_PAINT in `classes`) and due
-/// timers (QS_TIMER) old, so a wait for new messages doesn't count them.
-fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
+/// timers (QS_TIMER) old, so a wait for new messages doesn't count them. A
+/// timer's is new again at its next period, but for a thread that
+/// `takes_oldest_first`, as in rust-dos 1.11.
+fn mark_seen(cpu: &mut Cpu, tid: u32, now: u64, classes: u32) {
+    let once = classes & QS_TIMER != 0 && takes_oldest_first(&cpu.bus.win32, tid);
+    let state = user(cpu);
     if classes & QS_PAINT != 0 {
         state.queue_mut(tid);
         sync_paint(state, tid);
@@ -3188,6 +3196,11 @@ fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
             .filter(|t| t.tid == tid && t.due <= now)
         {
             *t.seen = true;
+            *t.new_again = if once {
+                u64::MAX
+            } else {
+                crate::idle::window_timer_again(t.due, now, t.elapse)
+            };
         }
     }
 }
@@ -3202,9 +3215,8 @@ pub fn get_input_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::input::poll(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
-    let state = user(cpu);
-    mark_seen(state, tid, now, QS_PAINT);
-    let q = state.queue_mut(tid);
+    mark_seen(cpu, tid, now, QS_PAINT);
+    let q = user(cpu).queue_mut(tid);
     let changed = std::mem::take(&mut q.changed);
     Some((changed & (QS_KEY | QS_MOUSEBUTTON) != 0) as u32)
 }
@@ -3680,6 +3692,7 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         proc,
         system,
         seen: Since(false),
+        new_again: Since(0),
     };
     match state
         .timers
@@ -3720,6 +3733,7 @@ fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) 
         proc: 0,
         system,
         seen: Since(false),
+        new_again: Since(0),
     };
     let win32 = &mut cpu.bus.win32;
     let Some(queue) = win32
@@ -3858,6 +3872,8 @@ crate::state_fields!(Queue {
     extras
 });
 pub const TIMER_STATUS_SAVED: u16 = 189;
+/// The W32 section's version that added when a seen timer is new again.
+pub const TIMER_NEW_AGAIN_SAVED: u16 = 247;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3867,7 +3883,8 @@ crate::state_fields!(Timer {
     due,
     proc,
     system,
-    seen
+    seen,
+    new_again
 });
 crate::state_fields!(Filter { hwnd, min, max });
 pub const WAIT_STATUS_SAVED: u16 = 189;
