@@ -41,8 +41,8 @@ A value of 9 is one that the method hadn't written yet.
 
 `results-win98se-86box.txt`, from Windows 98 SE in 86Box:
 
-- The filters come newest first: "Video Renderer", "Color Space
-  Converter", "AVI Splitter", then the file. Only the renderer has
+- The filters of a film come from the renderer back to the file: "Video
+  Renderer", "Color Space Converter", "AVI Splitter", then the file. Only the renderer has
   IVideoWindow and IBasicVideo, as interfaces of its own that work on
   the graph's film.
 - The renderer's pin has IOverlay. GetWindowHandle gives the film's
@@ -71,16 +71,20 @@ A value of 9 is one that the method hadn't written yet.
 - RemoveFilter fails with VFW_E_NOT_STOPPED while the film plays or is
   paused, and the filter stays. A filter that nothing connects leaves the
   graph while the film plays too. In a stopped graph every filter can be
-  removed.
-- A filter that the program adds comes first, before the renderer, and one
-  added before RenderFile after it. An enumerator from before is out of
-  sync after each change, also once the added filter has left again. A
-  taken name gets a number and VFW_S_DUPLICATE_NAME.
+  removed, from the first one on.
+- A filter that the program adds after RenderFile comes first. One added
+  before it took the converter's place in the film, and comes there. One
+  that is in the graph can be added again, with S_OK: the graph lists it
+  twice, and both have the new name. A taken name gets a number of five
+  digits and VFW_S_DUPLICATE_NAME.
+- An enumerator from before is out of sync after each change, also once the
+  added filter has left again.
 - With the pin before the renderer's disconnected alone, the renderer's
   methods go on working. In that case the renderer's own pin then failed to
   disconnect with VFW_E_NOT_STOPPED, in a graph that never ran.
-- The filter's own get_ and put_FullScreenMode give E_NOTIMPL, and its other
-  methods work while the graph's full-screen mode is on. The graph's give
+- The filter's own get_ and put_FullScreenMode give E_NOTIMPL, and its
+  get_Visible and get_WindowStyle work while the graph's full-screen mode is
+  on. The graph's give
   VFW_E_IN_FULLSCREEN_MODE then.
 
 ## What rust-dos does

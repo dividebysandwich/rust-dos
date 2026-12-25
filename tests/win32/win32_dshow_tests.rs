@@ -1921,9 +1921,9 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
             a.mov(eax, dword_ptr(l.at(R_CONNECTOR)))?;
             a.cmp(eax, dword_ptr(l.at(X_UP)))?;
             a.jne(fail)?;
-            // EnumFilters gives the filter added last first: the
-            // program's renderer, then the decoder, as Windows 98 SE gives
-            // "Second Renderer" (`data/win98-graph-renderer.txt`).
+            // EnumFilters gives the program's renderer first, then the
+            // decoder, as Windows 98 SE gives "Second Renderer"
+            // (`data/win98-graph-renderer.txt`).
             let args = [Ptr(X_FILTERS)];
             method(a, l, fail, 75, (GRAPH, GRAPH_ENUM_FILTERS), &args, S_OK)?;
             let args = [Imm(1), Ptr(X_FILTER), Imm(0)];

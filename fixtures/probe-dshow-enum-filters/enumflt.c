@@ -791,7 +791,27 @@ static void later_cases(void)
     names("the graph has");
     close();
 
+    open("the renderer's methods once its pin alone is disconnected");
+    put("  Disconnect = %X\r\n", IGraphBuilder_Disconnect(graph, renderer_pin));
+    every_method("disconnected");
+    if (IPin_QueryInterface(renderer_pin, &IID_IOverlay, (void **)&o) == S_OK) {
+        overlay_calls("disconnected", o);
+        IOverlay_Release(o);
+    }
+    put("  Run = %X\r\n", IMediaControl_Run(control));
+    pump(300);
+    place("running");
+    close();
+
+    open("the renderer removed and added again");
+    put("  RemoveFilter = %X\r\n", IGraphBuilder_RemoveFilter(graph, renderer));
+    put("  AddFilter = %X\r\n", IGraphBuilder_AddFilter(graph, renderer, L"Mine"));
+    names("the graph has");
+    every_method("added again");
+    close();
+
     open("the renderer's overlay, a window over a part");
+    IVideoWindow_SetWindowPosition(video, 20, 20, 330, 270);
     IMediaControl_Run(control);
     pump(300);
     cover = CreateWindowExA(WS_EX_TOPMOST, "ENUMFLT", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 200, 0, 0,

@@ -352,8 +352,10 @@ pub fn has_filters(cpu: &mut Cpu, id: u32) -> bool {
     graph(cpu, id).is_some_and(|g| !g.filters.is_empty() || g.link.is_some())
 }
 
-/// The filters in the graph `id` in the order Windows' graph keeps them,
-/// the one added last first, as EnumFilters gives them: the program's
+/// The filters in the graph `id` as EnumFilters gives them, the renderer
+/// before the filters that lead to it. Windows' order comes from its own
+/// filters, which mostly aren't here
+/// (fixtures/probe-dshow-enum-filters). So this is the program's
 /// filters added since RenderFile, the renderer and the decoder that
 /// RenderFile put in, then the program's older filters. Windows 98 SE
 /// gives a renderer that the program put in place of the graph's before
@@ -570,6 +572,7 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
             if !failed && let Some(g) = graph(cpu, arg) {
                 g.filters.push(Filter { iface: arg2, name });
                 *g.newer += 1;
+                super::filters::out_of_sync(cpu, arg);
             }
             Next::Done(result)
         }
@@ -627,13 +630,21 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
 // IFilterGraph's methods for the program's filters.
 
 /// The name the graph gives a filter: the one asked for, or one made
-/// from a number when it is NULL or taken (Wine's filtergraph.c), and
-/// whether it was taken.
+/// from a number when it is NULL or taken, and whether it was taken.
+/// Windows 98 SE's numbers have five digits, and the names of the graph's
+/// own renderer and decoder are taken too
+/// (fixtures/probe-dshow-enum-filters).
 fn name_for(cpu: &mut Cpu, id: u32, asked: Option<String>) -> (String, bool) {
+    let mut own = Vec::new();
+    if super::renderer::present(cpu, id) {
+        own = vec![super::renderer::NAME, DECODER_NAME];
+    }
     let Some(g) = graph(cpu, id) else {
         return (String::new(), false);
     };
-    let taken = |g: &super::graph::Graph, n: &str| g.filters.iter().any(|f| f.name == n);
+    let taken = |g: &super::graph::Graph, n: &str| {
+        own.contains(&n) || g.filters.iter().any(|f| f.name == n)
+    };
     if let Some(name) = &asked
         && !taken(g, name)
     {
@@ -643,8 +654,8 @@ fn name_for(cpu: &mut Cpu, id: u32, asked: Option<String>) -> (String, bool) {
         let n = g.name_index;
         g.name_index = g.name_index.wrapping_add(1);
         let name = match &asked {
-            Some(a) => format!("{a} {n:04}"),
-            None => format!("{n:04}"),
+            Some(a) => format!("{a} {n:05}"),
+            None => format!("{n:05}"),
         };
         if !taken(g, &name) {
             return (name, asked.is_some());
@@ -665,7 +676,7 @@ pub fn add_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     if graph(cpu, id).is_some_and(|g| g.filters.iter().any(|f| f.iface == filter)) {
-        // Windows' graph takes a filter in once.
+        // Windows 98 SE lists it twice then, which isn't done here.
         return Some(super::E_INVALIDARG);
     }
     let asked = (name != 0).then(|| crate::win32::dmusic::read_wide(cpu, name, 127));
@@ -731,6 +742,7 @@ pub fn remove_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     g.filters.remove(k);
     let state = g.state;
     let linked = g.link.as_ref().is_some_and(|l| l.filter == filter);
+    super::filters::out_of_sync(cpu, id);
     let then = if linked { THEN_UNLINKED } else { THEN_DONE };
     let mut list = List::new(S_OK, then, id, 0, 0);
     if state == STATE_RUNNING {

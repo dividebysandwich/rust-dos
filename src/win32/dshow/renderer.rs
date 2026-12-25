@@ -520,7 +520,9 @@ const CK_NOCOLORKEY: u32 = 0;
 const CK_BOTH: u32 = 3;
 
 /// Write the renderer's default colour key at `at`, with the type `kind`:
-/// magenta on a display with a palette, and else nearly black.
+/// one of those that Windows 98 SE gave on a display with a palette, and
+/// else the one it gave with 16 bits per pixel. It differs between displays
+/// and films there (fixtures/probe-dshow-enum-filters).
 fn write_color_key(cpu: &mut Cpu, at: u32, kind: u32) -> Result<(), u32> {
     if at == 0 || !cpu.bus.guest_probe(at, COLORKEY, true) {
         return Err(E_POINTER);

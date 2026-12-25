@@ -1,5 +1,5 @@
-//! IFilterGraph::EnumFilters: an enumerator of the filters in a graph,
-//! the one added last first (`filter::in_graph`). The Windows Media
+//! IFilterGraph::EnumFilters: an enumerator of the filters in a graph
+//! (`filter::in_graph` has their order). The Windows Media
 //! Player control walks them to the video renderer, asks that filter's
 //! pin for the film's window (IOverlay::GetWindowHandle) and shows the
 //! window itself. The enumerator's results are Windows 98 SE's
@@ -53,6 +53,20 @@ fn in_sync(cpu: &mut Cpu, this: u32) -> Result<(u32, FilterEnum), u32> {
         Ok((id, e))
     } else {
         Err(VFW_E_ENUM_OUT_OF_SYNC)
+    }
+}
+
+/// A filter of the program's joined or left the graph `graph`: every
+/// enumerator of its filters is out of sync until Reset, also once the
+/// graph has the same ones again.
+pub(super) fn out_of_sync(cpu: &mut Cpu, graph: u32) {
+    for o in &mut super::state(cpu).objects {
+        if let Kind::FilterEnum { e } = &mut o.kind
+            && e.graph == graph
+        {
+            // No graph has this one.
+            e.filters = vec![Member::default()];
+        }
     }
 }
 
