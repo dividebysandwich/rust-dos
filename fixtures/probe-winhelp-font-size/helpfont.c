@@ -55,6 +55,30 @@ static void rows(void) {
     ReleaseDC(NULL, dc);
 }
 
+/* How high and wide CreateFont's fonts are, by lfHeight. */
+static void metrics(void) {
+    static const LPCSTR faces[] = {"Arial", "Times New Roman", "MS Sans Serif", "Helv", "Tms Rmn"};
+    static const int heights[] = {0, -16, -13, -18, -19};
+    char line[200];
+    int i, j;
+    HDC dc = GetDC(NULL);
+    for (i = 0; i < 5; i++)
+        for (j = 0; j < 5; j++) {
+            HFONT f = CreateFontA(heights[j], 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, faces[i]);
+            HFONT old = SelectObject(dc, f);
+            TEXTMETRICA tm;
+            SIZE size;
+            GetTextMetricsA(dc, &tm);
+            GetTextExtentPointA(dc, "How To Play", 11, &size);
+            wsprintfA(line, "%s, height %d: %d high, \"How To Play\" %d wide", faces[i], heights[j],
+                      tm.tmHeight, size.cx);
+            put(line);
+            SelectObject(dc, old);
+            DeleteObject(f);
+        }
+    ReleaseDC(NULL, dc);
+}
+
 void start(void) {
     char line[200], class[60];
     HWND frame;
@@ -80,6 +104,7 @@ void start(void) {
     wsprintfA(line, "frame %d, topic window's class %s", frame != 0, class);
     put(line);
     if (topic) rows();
+    metrics();
     put("done");
     CloseHandle(out);
     ExitProcess(0);

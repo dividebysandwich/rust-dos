@@ -423,14 +423,15 @@ fn free(cpu: &mut Cpu, v: Viewer) {
     }
 }
 
-/// lfHeight of a font of `half_points`. A font without a size, as the
-/// links in the help of Activision's Atari 2600 Action Pack have, gets
-/// GDI's default height, by lfHeight 0: Windows 98 SE draws them 15 pixels
-/// high (#5254, fixtures/probe-winhelp-font-size).
+/// lfHeight of a font of `half_points`, at 96 pixels an inch and rounded:
+/// Windows 98 SE's WinHelp draws text of 14 points 19 pixels to the em. A
+/// font without a size, as the links in the help of Activision's Atari
+/// 2600 Action Pack have, gets lfHeight 0, GDI's default height, as wide
+/// as Windows draws them (#5254, fixtures/probe-winhelp-font-size).
 fn font_height(half_points: u8) -> i32 {
     match half_points {
         0 => 0,
-        n => -layout::pixels(n as i32).max(1),
+        n => -((n as i32 * 2 + 1) / 3),
     }
 }
 
@@ -1351,8 +1352,8 @@ mod tests {
             text::draw_text_bytes(&mut cpu, hdc, b"Keys", &mut r, flags)
         };
         assert!(height(0) >= 15 && height(0) < 20, "{}", height(0));
-        // 10 points.
-        assert_eq!(font_height(20), -13);
+        // 14 points: 18.7 pixels.
+        assert_eq!(font_height(28), -19);
     }
 
     /// Windows 98 SE's WinHelp shows File, Edit, Bookmark, Options and
