@@ -367,8 +367,8 @@ impl ToadForceGl {
     }
 
     /// A texture for a copy of `surface` at `scale`, or at the next lower
-    /// one the host has memory for, which this mode then has from there
-    /// on: the texture and its scale.
+    /// one the host has memory for: the texture and its scale. A mode
+    /// that has more than that is at the lower one from there on.
     ///
     /// # Safety
     ///
@@ -407,7 +407,9 @@ impl ToadForceGl {
             if got == 1 {
                 make(1);
             }
-            if got < scale {
+            // Only ever down: a copy of the last mode's can ask for more
+            // than this mode has (`blt`), and get less than it asked.
+            if got < scale.min(self.scaling.scale) {
                 self.scaling.scale = got;
                 self.note(format!(
                     "[TOADFORCE] toadforce_scale: the GPU has no memory for another surface at \
