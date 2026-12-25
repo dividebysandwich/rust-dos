@@ -1043,5 +1043,10 @@ mod tests {
             let hit = layout::hit_test(&mut cpu, HWND, &lv, 20, y, false, false);
             assert_eq!((hit.item, hit.flags), (item, layout::LVHT_ONITEM), "y {y}");
         }
+        // Half a row down in the client area is the top row's, under a
+        // header too.
+        lv.list.top = 17;
+        let hit = layout::hit_test(&mut cpu, HWND, &lv, 20, 6, true, false);
+        assert_eq!((hit.item, hit.sub), (0, 0));
     }
 }

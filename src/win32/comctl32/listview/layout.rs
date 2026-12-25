@@ -952,8 +952,11 @@ pub(super) fn hit_test(
     let list = lv.list;
     // Up to a row's height less a pixel above the top row counts as that
     // row, also over the header (fixtures/probe-listview-owner-draw).
+    // LVM_SUBITEMHITTEST isn't probed: Wine's test wants the row from half
+    // its height in the client area on, with LVS_EX_FULLROWSELECT too.
     let top = rows_top(lv);
-    let y = if report && !subitem && y >= 0 && y < top && y > top - lv.item_height {
+    let above = if subitem { list.top } else { top } - lv.item_height;
+    let y = if report && y >= 0 && y < top && y > above {
         top
     } else {
         y
