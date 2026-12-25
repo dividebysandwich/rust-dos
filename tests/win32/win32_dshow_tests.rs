@@ -3241,7 +3241,7 @@ fn filter_keys(test: &str, exe: Vec<u8>) -> Vec<String> {
     let path = PathBuf::from("target/test_win32_dshow")
         .join(test)
         .join("REGISTRY.REG");
-    let text = fs::read_to_string(path).unwrap();
+    let text = rust_dos::dosstr::from_bytes(&fs::read(path).unwrap());
     let mut keys: Vec<String> = Vec::new();
     let mut about = false;
     for line in text.lines().filter(|l| !l.is_empty()) {
@@ -3569,7 +3569,8 @@ fn the_filter_mapper_registers_a_filter_in_its_category() {
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 
-    let text = fs::read_to_string("target/test_win32_dshow/filter-mapper/REGISTRY.REG").unwrap();
+    let file = "target/test_win32_dshow/filter-mapper/REGISTRY.REG";
+    let text = rust_dos::dosstr::from_bytes(&fs::read(file).unwrap());
     let key = "HKEY_LOCAL_MACHINE\\Software\\Classes\\CLSID\\\
         {083863F1-70DE-11D0-BD40-00A0C911CE86}\\Instance\\\
         {12345678-9ABC-11D0-0102-030405060708}";

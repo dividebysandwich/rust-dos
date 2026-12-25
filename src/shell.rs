@@ -120,12 +120,31 @@ pub fn labels() -> ShellLabels {
 /// Where the built-in DOS points INT 01h, 03h and 04h, as segment:offset:
 /// the IRET in the shell's code. MS-DOS's IO.SYS points them at an IRET
 /// in its own segment, 0070h (INTRET, in MSINIT.ASM of MS-DOS 4.0's
-/// source), which is the shell's segment here. A program that reads the
-/// vectors then finds 0070h as their segment, not the BIOS's F000h:
-/// Maelstrom takes INT 3's segment as the flags of a button it has no
-/// pointer to, and calls the button only while bit 4 of them is clear.
+/// source; the offset there is IO.SYS's own), which is the shell's
+/// segment here. A program that reads the vectors then finds 0070h as
+/// their segment, not the BIOS's F000h: Maelstrom takes INT 3's segment as
+/// the flags of a button it has no pointer to, and calls the button only
+/// while bit 4 of them is clear. MS-DOS 6.22 has the IRET there while
+/// programs, their children and resident ones run
+/// (fixtures/probe-dos-load-memory).
 pub fn dos_iret() -> u32 {
     (crate::cpu::SHELL_SEGMENT as u32) << 16 | labels().int_iret as u32
+}
+
+/// Put the shell's code back in a state of a build that cleared it as an
+/// .EXE started: the IRET of INT 01h, 03h and 04h is in it. A booted
+/// system hasn't got it, and a program that took the machine over from DOS
+/// needs none: it has all three vectors elsewhere.
+pub fn repair_code(bus: &mut crate::bus::Bus) {
+    let code = get_shell_code();
+    let at = crate::cpu::SHELL_SEGMENT as usize * 16 + ORIGIN as usize;
+    let used = [1, 3, 4].iter().any(|&v| bus.read_32(v * 4) == dos_iret());
+    if !used || bus.boot.is_some() {
+        return;
+    }
+    if bus.ram()[at..at + code.len()].iter().all(|&b| b == 0) {
+        bus.load_bytes(at, &code);
+    }
 }
 
 /// INT 10h with these registers.
@@ -363,22 +382,10 @@ pub fn plant_transient(cpu: &mut Cpu) {
         return;
     }
     *cpu.batch.crlf.transient = Some(start);
-    restore_transient(cpu);
-    cpu.bus.log_string(&format!("[MAIN] COMMAND.COM's transient part stands in at {:04X}", start));
-}
-
-/// Write the stand-in for COMMAND.COM's transient part where
-/// `plant_transient` put it, if it put one. The EXE loader calls this
-/// after it has cleared the memory of a program the shell starts, which
-/// MS-DOS's loader doesn't: there the part stays where it is, and only
-/// what the loader writes over it, such as the program's image, counts.
-pub fn restore_transient(cpu: &mut Cpu) {
-    let Some(start) = *cpu.batch.crlf.transient else {
-        return;
-    };
     let len = TRANSIENT_PARAGRAPHS as usize * 16;
     let bytes: Vec<u8> = TRANSIENT_FILL.iter().copied().cycle().take(len).collect();
     cpu.bus.load_bytes(start as usize * 16, &bytes);
+    cpu.bus.log_string(&format!("[MAIN] COMMAND.COM's transient part stands in at {:04X}", start));
 }
 
 /// The program the shell started has ended: COMMAND.COM reloads its

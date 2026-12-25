@@ -29,8 +29,7 @@ comctl32/header: skipped header.c:1017
 comctl32/header: skipped v6util.h:96
 comctl32/imagelist: imagelist: 1592 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/imagelist: skipped v6util.h:96
-comctl32/listview: listview: 1702 tests executed (0 marked as todo, 6 failures), 5 skipped.
-comctl32/listview: failed listview.c:1485
+comctl32/listview: listview: 1715 tests executed (0 marked as todo, 5 failures), 5 skipped.
 comctl32/listview: failed listview.c:1856
 comctl32/listview: failed listview.c:3284
 comctl32/listview: failed listview.c:2126
@@ -46,7 +45,7 @@ comctl32/mru: mru: 75 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/mru: skipped mru.c:467
 comctl32/progress: progress: 19 tests executed (0 marked as todo, 0 failures), 0 skipped.
 comctl32/propsheet: propsheet: 37 tests executed (0 marked as todo, 0 failures), 0 skipped.
-comctl32/status: status: 499 tests executed (0 marked as todo, 9 failures), 0 skipped.
+comctl32/status: status: 643 tests executed (0 marked as todo, 9 failures), 0 skipped.
 comctl32/status: failed status.c:110
 comctl32/status: failed status.c:191
 comctl32/status: failed status.c:198
@@ -316,7 +315,7 @@ kernel32/path: skipped path.c:1398
 kernel32/path: skipped path.c:1550
 kernel32/path: skipped path.c:1602
 kernel32/path: skipped path.c:1661
-kernel32/profile: profile: 200 tests executed (0 marked as todo, 0 failures), 3 skipped.
+kernel32/profile: profile: 202 tests executed (0 marked as todo, 0 failures), 3 skipped.
 kernel32/profile: skipped profile.c:317
 kernel32/profile: skipped profile.c:549
 kernel32/profile: skipped profile.c:909
@@ -489,8 +488,7 @@ user32/input: skipped input.c:1154
 user32/input: skipped input.c:1263
 user32/input: skipped input.c:1529
 user32/input: skipped input.c:1597
-user32/listbox: listbox: 534 tests executed (0 marked as todo, 4 failures), 0 skipped.
-user32/listbox: failed listbox.c:257 (x4)
+user32/listbox: listbox: 534 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/menubar: menubar: 20 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -512,7 +510,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 13418 tests executed (0 marked as todo, 292 failures), 6 skipped.
+user32/msg: msg: 13448 tests executed (0 marked as todo, 280 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
 user32/msg: failed msg.c:10734 (x26)
@@ -530,15 +528,9 @@ user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
 user32/msg: failed msg.c:4575
 user32/msg: failed msg.c:4578
-user32/msg: failed msg.c:4597 (x2)
 user32/msg: failed msg.c:3971 (x4)
 user32/msg: failed msg.c:4013 (x4)
 user32/msg: failed msg.c:4603
-user32/msg: failed msg.c:4626 (x2)
-user32/msg: failed msg.c:4635 (x2)
-user32/msg: failed msg.c:4641 (x2)
-user32/msg: failed msg.c:4654 (x2)
-user32/msg: failed msg.c:4659 (x2)
 user32/msg: failed msg.c:4690
 user32/msg: failed msg.c:4693
 user32/msg: failed msg.c:4711

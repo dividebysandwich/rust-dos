@@ -54,7 +54,7 @@
     {
      "type": "wait_frame",
      "label": "video",
-     "hash": "251e2791fef1e54b2187b1e7",
+     "hash": "307a5954dbcd08ac0739d3e0",
      "timeout_ms": 60000
     }
    ]
@@ -96,7 +96,7 @@
     {
      "type": "wait_frame",
      "label": "menu",
-     "hash": "f17d16940c1e501b32d6dff4",
+     "hash": "13f7ba66bd1affdbb2f63af1",
      "timeout_ms": 60000
     }
    ]
@@ -146,7 +146,7 @@
     {
      "type": "wait_frame",
      "label": "pilots",
-     "hash": "45114d5c3d16f520b6da5851",
+     "hash": "2ed275e4cab5ed485276c45a",
      "timeout_ms": 60000
     }
    ]
@@ -299,7 +299,7 @@
     {
      "type": "wait_frame",
      "label": "briefing",
-     "hash": "02534d289c06f41efffe7c45",
+     "hash": "47ef2228439ef7cd57cd99f1",
      "timeout_ms": 60000
     }
    ]

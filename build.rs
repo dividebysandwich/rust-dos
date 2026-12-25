@@ -41,9 +41,13 @@ fn main() {
         println!("cargo::rerun-if-changed=packaging/windows/rust-dos.manifest");
         let out_dir = std::env::var("OUT_DIR").unwrap();
         version_resource(Path::new(&out_dir));
+        #[cfg(windows)]
         embed_resource::compile_for("packaging/windows/rust-dos.rc", ["rust-dos"], embed_resource::ParamsIncludeDirs([&out_dir]))
             .manifest_required()
             .unwrap();
+        // embed-resource is a dependency on Windows only (Cargo.toml).
+        #[cfg(not(windows))]
+        println!("cargo::warning=rust-dos.exe gets no icon, manifest or version: build it on Windows for them");
         // The discrete graphics chip on a laptop with two: the drivers
         // look for these exports in the .exe (see src/main.rs).
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -74,7 +78,9 @@ fn version_resource(out_dir: &Path) {
         ("FileDescription", "Rust-DOS".to_string()),
         ("FileVersion", text(&version)),
         ("InternalName", "rust-dos".to_string()),
-        ("LegalCopyright", format!("{}, GPL-2.0-or-later", authors)),
+        // The program's as a whole, with its Apache-2.0 crates; the source's
+        // is Cargo.toml's (THIRD-PARTY-NOTICES, section 9).
+        ("LegalCopyright", format!("{}, GPL-3.0-or-later", authors)),
         ("OriginalFilename", "rust-dos.exe".to_string()),
         ("ProductName", "Rust-DOS".to_string()),
         ("ProductVersion", text(&version)),

@@ -147,6 +147,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetModuleHandleA",
             "InterlockedExchange",
             "FindResourceA",
+            "LoadLibraryA",
             "LoadResource",
             "SizeofResource",
         ],
@@ -229,6 +230,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "PostQuitMessage",
             "PeekMessageA",
             "SetWindowLongA",
+            "GetDlgCtrlID",
+            "GetWindowTextLengthA",
         ],
     ),
 ];
@@ -2189,13 +2192,16 @@ fn enum_printers_lists_the_printer() {
     let field = |b: u32, i: u32| peek(&cpu, at + b + 4 * i);
     let text = |b: u32, i: u32| peek_str(&cpu, field(b, i));
     assert_eq!(field(info1, 0), 0x0080_0000, "PRINTER_ENUM_ICON8");
-    assert_eq!(text(info1, 1), "rust-dos Printer,RUSTDOS,LPT1:");
+    assert_eq!(text(info1, 1), "rust-dos Printer,RUSTDOS,");
     assert_eq!(text(info1, 2), "rust-dos Printer");
     assert_eq!(text(info5, 0), "rust-dos Printer");
     assert_eq!(text(info5, 1), "LPT1:");
     assert_eq!(field(info5, 2), 0x44, "PRINTER_ATTRIBUTE_DEFAULT | LOCAL");
     assert_eq!((field(info5, 3), field(info5, 4)), (15_000, 45_000));
-    assert_eq!(field(info2, 0), 0, "pServerName");
+    let empty = [("pServerName", 0), ("pShareName", 2), ("pComment", 5), ("pLocation", 6)];
+    for (name, i) in empty {
+        assert_eq!(field(info2, i), 0, "{name}");
+    }
     assert_eq!(text(info2, 1), "rust-dos Printer");
     assert_eq!(text(info2, 3), "LPT1:");
     assert_eq!(text(info2, 4), "RUSTDOS");
@@ -4090,6 +4096,294 @@ fn a_modal_property_sheet_gives_its_owner_the_activation() {
     assert_eq!(peek(&cpu, at + ACTIVATE_APPS), 0, "WM_ACTIVATEAPP");
 }
 
+/// The page's push button that gets the focus as a property sheet opens
+/// is a default one. OK keeps its look beside one that the template made a
+/// default button, and loses it to a plain one, which is the sheet's
+/// default button until another page is shown. Then the focus goes to that
+/// page's edit control and Enter presses OK again. A click on the first
+/// page's tab gives its button the focus once more
+/// (fixtures/probe-dialog-default-button, sheet.c, on Windows 98 SE).
+#[test]
+fn a_focused_button_of_a_sheets_page_is_a_default_one() {
+    use Arg::*;
+    const PAGES: u32 = PSH_HEADER + 0x100;
+    const TEMPLATES: [u32; 2] = [PSH_HEADER + 0x180, PSH_HEADER + 0x200];
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETCURSEL: u32 = 0x0465;
+    const PSM_GETTABCONTROL: u32 = 0x0474;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const DM_GETDEFID: u32 = 0x0400;
+    const WM_LBUTTONDOWN: u32 = 0x0201;
+    const WM_GETDLGCODE: u32 = 0x0087;
+    const PUSH: u32 = 0x2020;
+    const DEFAULT: u32 = 0x2010;
+    const BUTTON: u32 = 0x55;
+    const EDIT: u32 = 0x65;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("GetDlgItem", &[Res(2), I(BUTTON)]),
+        call("GetDlgItem", &[Res(1), I(1)]),
+        call("GetFocus", &[]),
+        send(3, WM_GETDLGCODE, I(0), I(0)),
+        send(4, WM_GETDLGCODE, I(0), I(0)),
+        send(2, DM_GETDEFID, I(0), I(0)),
+        send(1, PSM_SETCURSEL, I(1), I(0)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("GetDlgItem", &[Res(10), I(EDIT)]),
+        call("GetFocus", &[]),
+        send(3, WM_GETDLGCODE, I(0), I(0)),
+        send(4, WM_GETDLGCODE, I(0), I(0)),
+        send(1, DM_GETDEFID, I(0), I(0)),
+        send(1, PSM_GETTABCONTROL, I(0), I(0)),
+        send(16, WM_LBUTTONDOWN, I(1), I(0x0005_0005)),
+        call("GetFocus", &[]),
+    ];
+    let base = data_address(&calls);
+    // The style, and on the first page and the second: the codes of the
+    // button and OK, and the default button's id.
+    let cases = [
+        (0, [DEFAULT, PUSH, BUTTON], [PUSH, DEFAULT, 1]),
+        (1, [DEFAULT, DEFAULT, 1], [DEFAULT, DEFAULT, 1]),
+    ];
+    for (style, first, second) in cases {
+        let mut d = sheet_data(&calls, PSH_MODELESS);
+        put32(&mut d, PSH_HEADER + 24, 2);
+        put32(&mut d, PSH_HEADER + 32, base + PAGES);
+        let controls = [(BUTTON, 0x80, style), (EDIT, 0x81, 0)];
+        for (i, (id, class, style)) in controls.into_iter().enumerate() {
+            let page = PAGES + 40 * i as u32;
+            for (at, word) in [(0, 40), (4, 1), (12, base + TEMPLATES[i])] {
+                put32(&mut d, page + at, word);
+            }
+            let t = TEMPLATES[i];
+            put32(&mut d, t, WS_CHILD);
+            put(&mut d, t + 8, &[1, 0, 0, 0, 0, 0, 100, 0, 50, 0]);
+            put(&mut d, t + 22, &[b'P', 0, b'g', 0, 0, 0]);
+            put32(&mut d, t + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP | style);
+            put(&mut d, t + 36, &[5, 0, 5, 0, 60, 0, 14, 0, id as u8, 0]);
+            put(&mut d, t + 46, &[0xFF, 0xFF, class, 0, 0, 0, 0, 0]);
+        }
+        let (cpu, at) = run(&format!("propsheet_button_{style}"), &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_ne!(r[3], 0, "{style}: the first page has the button");
+        assert_eq!(r[5], r[3], "{style}: the button has the focus");
+        assert_eq!([r[6], r[7], r[8] & 0xFFFF], first, "{style}: first page");
+        assert_ne!(r[11], 0, "{style}: the second page has the edit control");
+        assert_eq!(r[12], r[11], "{style}: the edit control has the focus");
+        assert_eq!([r[13], r[14], r[15] & 0xFFFF], second, "{style}: second");
+        assert_eq!(r[18], r[3], "{style}: a click shows the first page");
+    }
+}
+
+/// A wizard's page gives its first control the focus, a push button too.
+/// PSM_SETWIZBUTTONS then gives it to the button it makes the default one:
+/// Finish, then Cancel while no button can be pressed, and Next once it
+/// can again, as Windows 98 SE does (fixtures/probe-dialog-default-button,
+/// sheet.c). An installer's page that copies files does that. Next on the
+/// last page gives the page's button the focus once more, and a dialog
+/// that the page owns has a default button of its own.
+#[test]
+fn a_wizards_buttons_take_the_focus_from_a_push_button() {
+    use Arg::*;
+    const DIALOG: u32 = PSH_HEADER + 0x100;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const DM_GETDEFID: u32 = 0x0400;
+    const PSM_PRESSBUTTON: u32 = 0x0471;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const PSBTN_NEXT: u32 = 1;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSWIZB_NEXT: u32 = 2;
+    const PSWIZB_FINISH: u32 = 4;
+    const CANCEL: u32 = 2;
+    const NEXT: u32 = 0x3024;
+    const FINISH: u32 = 0x3025;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(2)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(PSWIZB_FINISH)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(5)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(0)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(8)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(PSWIZB_NEXT)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(11)]),
+        send(1, PSM_PRESSBUTTON, I(PSBTN_NEXT), I(0)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(14)]),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call(
+            "CreateDialogIndirectParamA",
+            &[I(0), At(DIALOG), Res(16), I(0), I(0)],
+        ),
+        send(17, DM_GETDEFID, I(0), I(0)),
+        send(16, DM_GETDEFID, I(0), I(0)),
+    ];
+    let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    put32(&mut d, DIALOG, WS_POPUP);
+    put(&mut d, DIALOG + 8, &[0, 0, 0, 0, 0, 0, 100, 0, 50, 0]);
+    put(&mut d, TEMPLATE + 8, &[1, 0]);
+    put32(&mut d, TEMPLATE + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP);
+    put(&mut d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, 0x55, 0]);
+    put(&mut d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
+    let (cpu, at) = run("wizard_default_focus", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!([r[3], r[6], r[9], r[12]], [0x55, FINISH, CANCEL, NEXT]);
+    assert_eq!(r[15], 0x55, "Next on the last page");
+    assert_ne!(r[17], 0, "the page's dialog is made");
+    assert_eq!([r[18] & 0xFFFF, r[19] & 0xFFFF], [1, 0x55]);
+}
+
+/// A text that can't be read leaves the one that is there, and the rest of
+/// the message still happens. A string that the program doesn't have counts
+/// as an empty one: the title is empty, or has only the words that
+/// PSH_PROPTITLE adds (fixtures/probe-propsheet-null-text). Before, the first
+/// ended the program with an access violation.
+#[test]
+fn a_sheet_keeps_its_texts_when_a_message_brings_none() {
+    use Arg::*;
+    const PSH_PROPTITLE: u32 = 0x0001;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETTITLEA: u32 = 0x046F;
+    const PSM_SETFINISHTEXTA: u32 = 0x0473;
+    const FINISH: u32 = 0x3025;
+    const GWL_STYLE: u32 = -16i32 as u32;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        call("GetDlgItem", &[Res(1), I(FINISH)]),
+        call("GetWindowTextLengthA", &[Res(2)]),
+        send(1, PSM_SETFINISHTEXTA, I(0), I(0)),
+        send(1, PSM_SETFINISHTEXTA, I(0), I(0x7FFF_0000)),
+        call("GetWindowTextLengthA", &[Res(2)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_STYLE)]),
+        call("SetWindowTextA", &[Res(1), At(S_STATIC)]),
+        send(1, PSM_SETTITLEA, I(0), I(0)),
+        send(1, PSM_SETTITLEA, I(0), I(0x7FFF_0000)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+        send(1, PSM_SETTITLEA, I(0), I(0x10)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+        send(1, PSM_SETTITLEA, I(PSH_PROPTITLE), I(0x10)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+        send(1, PSM_SETTITLEA, I(PSH_PROPTITLE), I(0x7FFF_0000)),
+        call("GetWindowTextLengthA", &[Res(1)]),
+    ];
+    let d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    let (cpu, at) = run("sheet_null_text", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert!(r[3] != 0 && r[6] == r[3], "the button keeps its text");
+    assert_ne!(r[7] & WS_VISIBLE, 0, "and shows");
+    assert_eq!([r[11], r[13]], ["Static".len() as u32, 0]);
+    assert!(r[15] != 0 && r[17] == r[15], "an empty text gets its frame");
+}
+
+/// On a sheet with tabs, PSM_SETWIZBUTTONS makes Cancel the default button
+/// and gives it the focus from a push button, as on Windows 98 SE. If the
+/// default button stays, it gets its look back, and a page's button keeps
+/// the look that Tab gave it (fixtures/probe-dialog-default-button,
+/// sheet.c).
+#[test]
+fn a_wizards_message_leaves_a_sheets_focus_on_cancel() {
+    use Arg::*;
+    const TEMPLATE: u32 = PSH_HEADER + 0x80;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSM_GETCURRENTPAGEHWND: u32 = 0x0476;
+    const BM_SETSTYLE: u32 = 0x00F4;
+    const GWL_STYLE: u32 = -16i32 as u32;
+    const CANCEL: u32 = 2;
+    const NEXT: u32 = 0x3024;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+        call("GetFocus", &[]),
+        call("GetDlgCtrlID", &[Res(3)]),
+    ];
+    let page = |d: &mut Vec<u8>| {
+        put(d, TEMPLATE + 8, &[1, 0]);
+        put32(d, TEMPLATE + 28, WS_CHILD | WS_VISIBLE | WS_TABSTOP);
+        put(d, TEMPLATE + 36, &[5, 0, 5, 0, 60, 0, 14, 0, 0x55, 0]);
+        put(d, TEMPLATE + 46, &[0xFF, 0xFF, 0x80, 0, 0, 0, 0, 0]);
+    };
+    let mut d = sheet_data(&calls, PSH_MODELESS);
+    page(&mut d);
+    let (cpu, at) = run("sheet_wizard_message", &d, &calls);
+    assert_eq!(results(&cpu, at, calls.len())[4], CANCEL);
+
+    // A wizard with the look on Cancel, as Tab leaves it: Next is still the
+    // default button, and has the look again.
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("PropertySheetA", &[At(PSH_HEADER)]),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+        call("GetDlgItem", &[Res(1), I(CANCEL)]),
+        call("GetDlgItem", &[Res(1), I(NEXT)]),
+        send(3, BM_SETSTYLE, I(1), I(1)),
+        send(4, BM_SETSTYLE, I(0), I(1)),
+        send(1, PSM_GETCURRENTPAGEHWND, I(0), I(0)),
+        call("GetDlgItem", &[Res(7), I(0x55)]),
+        send(8, BM_SETSTYLE, I(1), I(1)),
+        send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+        call("GetWindowLongA", &[Res(3), I(GWL_STYLE)]),
+        call("GetWindowLongA", &[Res(4), I(GWL_STYLE)]),
+        call("GetWindowLongA", &[Res(8), I(GWL_STYLE)]),
+    ];
+    let mut d = sheet_data(&calls, PSH_WIZARD | PSH_MODELESS);
+    page(&mut d);
+    let (cpu, at) = run("wizard_default_look", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!([r[11] & 0xF, r[12] & 0xF, r[13] & 0xF], [0, 1, 1]);
+}
+
+/// Finish takes the focus from Next, which PSM_SETFINISHTEXT hides, and in
+/// a wizard with PSH_WIZARDHASFINISH as soon as Next can't be pressed, before
+/// Back (fixtures/probe-dialog-default-button).
+#[test]
+fn a_wizards_finish_button_takes_the_focus_from_next() {
+    use Arg::*;
+    const PSH_WIZARDHASFINISH: u32 = 0x0010;
+    const PSH_WIZARD: u32 = 0x0020;
+    const PSH_MODELESS: u32 = 0x0400;
+    const PSM_SETWIZBUTTONS: u32 = 0x0470;
+    const PSM_SETFINISHTEXTA: u32 = 0x0473;
+    const NEXT: u32 = 0x3024;
+    const FINISH: u32 = 0x3025;
+    let focus_after = |flags: u32, message: Call| {
+        let calls = [
+            call("InitCommonControls", &[]),
+            call("PropertySheetA", &[At(PSH_HEADER)]),
+            send(1, PSM_SETWIZBUTTONS, I(0), I(3)),
+            call("GetFocus", &[]),
+            call("GetDlgCtrlID", &[Res(3)]),
+            message,
+            call("GetFocus", &[]),
+            call("GetDlgCtrlID", &[Res(6)]),
+        ];
+        let d = sheet_data(&calls, flags | PSH_WIZARD | PSH_MODELESS);
+        let (cpu, at) = run("wizard_finish_focus", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        [r[4], r[7]]
+    };
+    let text = send(1, PSM_SETFINISHTEXTA, I(0), At(S_STATIC));
+    assert_eq!(focus_after(0, text), [NEXT, FINISH]);
+    let back = send(1, PSM_SETWIZBUTTONS, I(0), I(1));
+    assert_eq!(focus_after(PSH_WIZARDHASFINISH, back), [NEXT, FINISH]);
+}
+
 /// WM_CLOSE leaves a wizard's closing to the IDCANCEL that DefDlgProc
 /// posts, unless Cancel is disabled, where the close box closes it at
 /// once. Finish disables the sheet (fixtures/probe-propsheet-close, cases
@@ -5516,6 +5810,57 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }
 
+/// SHELL32's clips open by their numbers and give the control their size.
+/// They come from the module that made the control, as on Windows 98 SE
+/// (fixtures/probe-shell-avi), or from the one that ACM_OPEN's wParam
+/// names, as Microsoft's reference of ACM_OPEN says. On main ACM_OPEN returned 0,
+/// and Delphi's TAnimate raised "Cannot open AVI.". It finds the resource
+/// itself too.
+#[test]
+fn an_animation_control_opens_the_shells_clips() {
+    use Arg::*;
+    const ACM_OPENA: u32 = 0x0464;
+    const S_ANIMATE: u32 = 0x260;
+    const S_SHELL: u32 = 0x280;
+    const S_AVI: u32 = 0x2A0;
+    const RECT: u32 = FREE;
+    const RECT2: u32 = FREE + 0x10;
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, S_ANIMATE, b"SysAnimate32\0");
+    put(&mut d, S_SHELL, b"SHELL32.DLL\0");
+    put(&mut d, S_AVI, b"AVI\0");
+    let style = I(WS_CHILD | WS_VISIBLE);
+    let control = |instance: Arg| {
+        let place = [I(10), I(10), I(5), I(5)];
+        let [x, y, w, h] = place;
+        let args = [I(0), At(S_ANIMATE), I(0), style, x, y, w, h, Res(1), I(7), instance, I(0)];
+        call("CreateWindowExA", &args)
+    };
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        call("LoadLibraryA", &[At(S_SHELL)]),
+        control(Res(2)),
+        send(3, ACM_OPENA, I(0), I(152)),
+        call("GetClientRect", &[Res(3), At(RECT)]),
+        control(I(0)),
+        send(6, ACM_OPENA, Res(2), I(160)),
+        call("GetClientRect", &[Res(6), At(RECT2)]),
+        send(6, ACM_OPENA, Res(2), I(153)),
+        call("FindResourceA", &[Res(2), I(152), At(S_AVI)]),
+        call("SizeofResource", &[Res(2), Res(10)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let (cpu, at) = run_machine(machine("shell_clips", exe), at);
+    let r = results(&cpu, at, calls.len());
+    let size = |at: u32| [peek(&cpu, at + 8), peek(&cpu, at + 12)];
+    assert_eq!((r[4], size(at + RECT)), (1, [48, 45]), "the control's module");
+    assert_eq!((r[7], size(at + RECT2)), (1, [272, 60]), "the module given");
+    assert_eq!(r[9], 0, "no such clip");
+    assert!(r[10] != 0 && r[11] > 0x100, "{:X}, {} bytes", r[10], r[11]);
+}
+
 /// The hot key control takes keys with the modifiers the thread's key
 /// state holds, follows its rules, tells its parent with EN_CHANGE when
 /// a key changes the hot key, and draws its name in its font with the
@@ -5693,4 +6038,167 @@ fn a_hot_key_control_takes_keys_as_windows_98s_does() {
     assert_eq!(peek(&cpu, at + RECORD), 7, "EN_CHANGE messages");
     assert_eq!(peek(&cpu, at + RECORD + 4), 101 | EN_CHANGE << 16);
     assert_eq!(peek(&cpu, at + RECORD + 8), r[4]);
+}
+
+/// CTL3D32.DLL on Windows 98 (fixtures/probe-ctl3d): an edit control with
+/// a border gets a sunken frame, whose outer line lies a pixel outside the
+/// control, and a button none; the dialog and static texts get the button
+/// color. Nothing works after a Ctl3dUnregister too many.
+#[test]
+fn ctl3d32_gives_an_edit_control_a_sunken_frame() {
+    use Arg::*;
+    const WS_BORDER: u32 = 0x0080_0000;
+    const WM_NCPAINT: u32 = 0x85;
+    const WM_CTLCOLOREDIT: u32 = 0x133;
+    const WM_CTLCOLORDLG: u32 = 0x136;
+    const COLOR_BTNFACE: u32 = 15;
+    let mut imports = IMPORTS.to_vec();
+    imports.push((
+        "CTL3D32.DLL",
+        &[
+            "Ctl3dRegister",
+            "Ctl3dUnregister",
+            "Ctl3dSubclassCtl",
+            "Ctl3dCtlColorEx",
+        ],
+    ));
+    imports.push(("USER32.DLL", &["GetSysColorBrush"]));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"Button\0");
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(S_EDIT, WS_BORDER, 90, 30, 0, 1),
+        child(NAME, 0, 60, 20, 0, 2),
+        call("Ctl3dSubclassCtl", &[Res(2)]),
+        call("Ctl3dSubclassCtl", &[Res(3)]),
+        call("SendMessageA", &[Res(2), I(WM_NCPAINT), I(1), I(0)]),
+        call("GetDC", &[Res(0)]),
+        call("GetPixel", &[Res(7), I(9), I(9)]),
+        call("GetPixel", &[Res(7), I(100), I(40)]),
+        call("GetPixel", &[Res(7), I(8), I(8)]),
+        call("Ctl3dCtlColorEx", &[I(WM_CTLCOLORDLG), Res(7), Res(0)]),
+        call("GetSysColorBrush", &[I(COLOR_BTNFACE)]),
+        call("Ctl3dCtlColorEx", &[I(WM_CTLCOLOREDIT), Res(7), Res(2)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dRegister", &[I(0)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3d32", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[1], r[4], r[5]), (1, 1, 0));
+    assert_eq!(r[8], 0x80_8080, "the frame's top left corner");
+    assert_eq!(r[9], 0xFF_FFFF, "its bottom right corner");
+    assert_ne!(r[10], 0x80_8080, "outside it");
+    assert_eq!(r[11], r[12]);
+    assert_ne!(r[11], 0);
+    assert_eq!(r[13], 0);
+    assert_eq!((r[14], r[15], r[16]), (1, 1, 0));
+}
+
+/// Ctl3dSubclassDlg gives a static text another procedure for the flag 10h,
+/// and leaves an icon alone, also for all flags (fixtures/probe-ctl3d).
+#[test]
+fn ctl3d32_leaves_an_icons_procedure() {
+    use Arg::*;
+    const SS_ICON: u32 = 3;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let mut imports = IMPORTS.to_vec();
+    imports.push(("CTL3D32.DLL", &["Ctl3dRegister", "Ctl3dSubclassDlg"]));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"Static\0");
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(NAME, 0, 60, 20, 0, 1),
+        child(NAME, SS_ICON, 60, 20, 0, 2),
+        call("GetWindowLongA", &[Res(3), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassDlg", &[Res(0), I(0xFFFF)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("GetWindowLongA", &[Res(3), I(GWL_WNDPROC)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3dico", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[5], 1);
+    assert_ne!(r[6], r[4], "the text's procedure");
+    assert_eq!(r[7], r[4], "the icon's procedure");
+}
+
+/// The frame of a control without a border goes along when the control
+/// moves, and Ctl3dUnsubclassCtl ends it (fixtures/probe-ctl3d).
+#[test]
+fn ctl3d32s_frame_moves_with_its_control() {
+    use Arg::*;
+    const LISTBOX_TYPE: u32 = 1;
+    const BUTTON_TYPE: u32 = 0;
+    const WM_SETTEXT: u32 = 0x0C;
+    const WM_NCPAINT: u32 = 0x85;
+    const SWP_NOSIZE_NOZORDER: u32 = 5;
+    const GWL_WNDPROC: u32 = -4i32 as u32;
+    let mut imports = IMPORTS.to_vec();
+    imports.push((
+        "CTL3D32.DLL",
+        &[
+            "Ctl3dRegister",
+            "Ctl3dSubclassCtlEx",
+            "Ctl3dUnsubclassCtl",
+            "Ctl3dAutoSubclassEx",
+            "Ctl3dUnAutoSubclass",
+            "Ctl3dIsAutoSubclass",
+            "Ctl3dDlgFramePaint",
+            "Ctl3dUnregister",
+        ],
+    ));
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, NAME, b"ListBox\0");
+    let place = [Res(2), I(0), I(10), I(60), I(0), I(0), I(SWP_NOSIZE_NOZORDER)];
+    let calls = [
+        parent(),
+        call("Ctl3dRegister", &[I(0)]),
+        child(NAME, 0, 90, 30, 0, 1),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassCtlEx", &[Res(2), I(BUTTON_TYPE)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dSubclassCtlEx", &[Res(2), I(LISTBOX_TYPE)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("SendMessageA", &[Res(2), I(WM_NCPAINT), I(1), I(0)]),
+        call("GetDC", &[Res(0)]),
+        call("GetPixel", &[Res(9), I(9), I(9)]),
+        call("SetWindowPos", &place),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetPixel", &[Res(9), I(9), I(9)]),
+        call("GetPixel", &[Res(9), I(9), I(59)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("Ctl3dAutoSubclassEx", &[I(0), I(0xFFFF)]),
+        call("Ctl3dIsAutoSubclass", &[]),
+        call("Ctl3dUnAutoSubclass", &[]),
+        call("Ctl3dIsAutoSubclass", &[]),
+        call("Ctl3dDlgFramePaint", &[Res(0), I(WM_SETTEXT), I(0), I(0)]),
+        call("Ctl3dUnregister", &[I(0)]),
+        call("Ctl3dUnsubclassCtl", &[Res(2)]),
+        call("Ctl3dDlgFramePaint", &[Res(0), I(WM_SETTEXT), I(0), I(0)]),
+    ];
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (exe, at) = program_with(imports.leak(), &d, &calls);
+    let (cpu, at) = run_machine(machine_on("ctl3d32m", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[4], r[5]), (1, r[3]), "a button keeps its look");
+    assert_eq!(r[6], 1);
+    assert_ne!(r[7], r[3]);
+    assert_eq!(r[10], 0x80_8080, "the frame's top left corner");
+    assert_ne!(r[13], 0x80_8080, "where the frame was");
+    assert_eq!(r[14], 0x80_8080, "where it is");
+    assert_eq!((r[15], r[16], r[17]), (1, r[3], 1));
+    assert_eq!(r[18..=21], [1, 1, 1, 0]);
+    assert_eq!(r[22], 0, "DefWindowProc gives 1");
+    assert_eq!((r[24], r[25]), (0, 0), "with nothing registered");
 }

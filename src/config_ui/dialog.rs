@@ -388,6 +388,7 @@ impl MountDialog {
     pub fn picked(&mut self, path: &Path, home: Option<&Path>) {
         self.path = TextField::new(&contract_home(path, home));
         if path.is_file() && !self.kind_fixed() {
+            let _opening = crate::beside::Opening::as_around();
             self.kind = match diskimage::detect(path, DriveKind::HardDisk) {
                 Ok(ImageKind::Cd) => DriveKind::CdRom,
                 Ok(ImageKind::Floppy) => DriveKind::Floppy,

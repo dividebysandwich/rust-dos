@@ -1060,9 +1060,8 @@ fn stat_fd(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     };
     let sft = sft_of(cpu, handle).filter(|_| flags & FDEV == 0);
     let disk = &cpu.bus.disk;
-    let stat = match sft.and_then(|sft| Some((disk.sft_entry(sft)?, disk.open_path(sft)))) {
-        Some((info, path)) => {
-            let attributes = path.and_then(|path| disk.get_file_attribute(&path).ok());
+    let stat = match sft.and_then(|sft| Some((disk.sft_entry(sft)?, disk.handle_attributes(sft)))) {
+        Some((info, attributes)) => {
             let mode = if attributes.is_some_and(|a| a & 1 != 0) {
                 S_IFREG | S_IREAD
             } else {
