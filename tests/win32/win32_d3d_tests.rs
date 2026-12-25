@@ -8187,7 +8187,7 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
         c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
         c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(0)])?;
         move_to(a, c, 0, 10.0, 1.0)?;
-        retained_look(a, l, c, SEEN + 12)?;
+        retained_look(a, l, c, LAST + 4)?;
         read(a, c, STATES + 8)?;
         // One group behind the camera and one past the far plane: the box
         // around the mesh is in the view, so both set their states.
@@ -8213,7 +8213,8 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
     assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
     assert_ne!(seen[0], 0);
-    assert_ne!(seen[3], 0);
+    assert_ne!(seen[3], 0, "without clipping");
+    assert_ne!(peek(&cpu, base + LAST + 4), 0, "the plain group");
 }
 
 // Windows 98 SE, keeps-win98se.txt in fixtures/probe-d3drm-builder, "steps"
