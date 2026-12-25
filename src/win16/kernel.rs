@@ -4,7 +4,9 @@
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
-use super::{Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, task};
+use super::{
+    Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
+};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
@@ -597,8 +599,9 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. A non-discardable resource is
 /// already fixed for GlobalLock, so its lock count stays as it was.
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    let sel = resource::lock_global(cpu, args[0] as u16);
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    let sel = resource::lock_global(cpu, h);
     Some((sel as u32) << 16)
 }
 
@@ -609,11 +612,13 @@ fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    shapes::changed(cpu, args[0] as u16);
     Some(global::unlock(cpu, args[0] as u16) as u32)
 }
 
 fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::size(cpu, args[0] as u16))
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::size(cpu, h))
 }
 
 /// GlobalHandle: the handle in AX, the selector in DX.
@@ -623,7 +628,7 @@ fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if h == 0 {
         0
     } else {
-        (global::handle_to_sel(h) as u32) << 16 | h as u32
+        (global::handle_to_sel(h) as u32) << 16 | shapes::handle(cpu, h) as u32
     })
 }
 
@@ -1984,7 +1989,8 @@ fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some((resource::lock(cpu, args[0] as u16) as u32) << 16)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some((resource::lock(cpu, h) as u32) << 16)
 }
 
 fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

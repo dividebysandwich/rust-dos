@@ -1,0 +1,233 @@
+//! The memory of icons and cursors. A 16-bit program's icon or cursor
+//! handle is a global block's on Windows: a CURSORSHAPE, then the AND mask
+//! and the image, which the program may change in place, and what is
+//! drawn next has the change (fixtures/probe-win16-cursor-memory). Sierra's
+//! SCI games make their pointers so: they load one cursor and write each
+//! picture into it (EcoQuest 2).
+//!
+//! USER32 keeps icons in its own tables here. One gets a block when a
+//! program first locks its handle, and what the program wrote there goes
+//! to the icon when the block is unlocked or the icon is used.
+
+use super::{global, handles};
+use crate::cpu::Cpu;
+use crate::win32::gdi32::surface::{Surface, Target, ddb_stride};
+use crate::win32::user32::resource::{self, Icon};
+
+/// The W32 version whose saves have the blocks (`State::shapes`).
+pub const SHAPES_SAVED: u16 = 240;
+
+/// A CURSORSHAPE: the hot spot, the size, the bytes a row of the AND mask
+/// (words), the planes and the bits a pixel (bytes).
+const HEADER: usize = 12;
+
+/// The block of an icon or cursor.
+#[derive(Clone, Debug, Default)]
+pub struct Shape {
+    /// The 16-bit handle of the icon, and the block's.
+    icon: u16,
+    block: u16,
+    /// What the block held when it and the icon were the same.
+    bytes: Vec<u8>,
+}
+
+crate::state_fields!(Shape { icon, block, bytes });
+
+/// The icon or cursor the handle `h` is, unless it is a global block's.
+fn icon(cpu: &mut Cpu, h: u16) -> Option<Icon> {
+    let handle = handles::icon32(h);
+    if handle == h as u32 || global::get(cpu, h).is_some() {
+        return None;
+    }
+    resource::icon(cpu, handle)
+}
+
+/// The bitmaps of `ic` and the rows its block has of each: the AND mask,
+/// with the image under it where there is no color bitmap.
+fn parts(ic: &Icon) -> Vec<(u32, usize)> {
+    let h = ic.height.max(0) as usize;
+    match ic.color {
+        0 => vec![(ic.mask, 2 * h)],
+        color => vec![(ic.mask, h), (color, h)],
+    }
+}
+
+/// What the block of `ic` holds.
+fn contents(cpu: &mut Cpu, ic: &Icon) -> Option<Vec<u8>> {
+    let mut bits = Vec::new();
+    let mut depth = 1;
+    for (bitmap, rows) in parts(ic) {
+        let s = Surface::load_all(cpu, Target::Bitmap(bitmap))?;
+        depth = s.bpp;
+        let row = ddb_stride(ic.width, s.bpp);
+        for y in 0..rows {
+            bits.extend_from_slice(s.data.get(y * s.stride..)?.get(..row)?);
+        }
+    }
+    let words = [
+        ic.hotspot.0,
+        ic.hotspot.1,
+        ic.width,
+        ic.height,
+        ddb_stride(ic.width, 1) as i32,
+    ];
+    let mut bytes = Vec::with_capacity(HEADER + bits.len());
+    for w in words {
+        bytes.extend_from_slice(&(w as u16).to_le_bytes());
+    }
+    bytes.extend_from_slice(&[1, depth as u8]);
+    bytes.append(&mut bits);
+    Some(bytes)
+}
+
+/// The global block of the icon or cursor `h`, made if it has none yet;
+/// `h` itself if it isn't one.
+pub fn block(cpu: &mut Cpu, h: u16) -> u16 {
+    let Some(ic) = icon(cpu, h) else {
+        return h;
+    };
+    changed(cpu, h);
+    let Some(bytes) = contents(cpu, &ic) else {
+        return h;
+    };
+    let shapes = &cpu.bus.win32.win16.shapes;
+    if let Some(s) = shapes.iter().find(|s| s.icon == h) {
+        if s.bytes == bytes {
+            return s.block;
+        }
+        // Another icon has the handle now.
+        forget(cpu, h);
+    }
+    let block = global::alloc(cpu, global::GMEM_FIXED, bytes.len() as u32, 0, false);
+    let Some(a) = global::get(cpu, block) else {
+        return h;
+    };
+    let base = a.base;
+    cpu.bus.guest_write_bytes(base, &bytes);
+    let shape = Shape {
+        icon: h,
+        block,
+        bytes,
+    };
+    cpu.bus.win32.win16.shapes.push(shape);
+    block
+}
+
+/// The handle of the icon or cursor whose block `block` is, or `block`.
+pub fn handle(cpu: &Cpu, block: u16) -> u16 {
+    let shapes = &cpu.bus.win32.win16.shapes;
+    let shape = shapes.iter().find(|s| s.block == block);
+    shape.map_or(block, |s| s.icon)
+}
+
+/// The block of the icon `h` goes.
+fn forget(cpu: &mut Cpu, h: u16) {
+    let shapes = &mut cpu.bus.win32.win16.shapes;
+    if let Some(i) = shapes.iter().position(|s| s.icon == h) {
+        let block = shapes.swap_remove(i).block;
+        global::free(cpu, block);
+    }
+}
+
+/// Before the icon or cursor `h` is used, and as its block is unlocked:
+/// it gets what the program wrote into the block.
+pub fn changed(cpu: &mut Cpu, h: u16) {
+    let shapes = &cpu.bus.win32.win16.shapes;
+    let Some(shape) = shapes.iter().find(|s| s.icon == h).cloned() else {
+        return;
+    };
+    let (Some(ic), Some(a)) = (icon(cpu, h), global::get(cpu, shape.block)) else {
+        forget(cpu, h);
+        return;
+    };
+    let base = a.base;
+    let mut bytes = vec![0u8; shape.bytes.len()];
+    cpu.bus.guest_read_bytes(base, &mut bytes);
+    if bytes == shape.bytes {
+        return;
+    }
+    let mut at = HEADER;
+    for (bitmap, rows) in parts(&ic) {
+        let Some(mut s) = Surface::load_all(cpu, Target::Bitmap(bitmap)) else {
+            return;
+        };
+        let row = ddb_stride(ic.width, s.bpp);
+        for y in 0..rows {
+            let to = s
+                .data
+                .get_mut(y * s.stride..)
+                .and_then(|d| d.get_mut(..row));
+            if let (Some(to), Some(from)) = (to, bytes.get(at..at + row)) {
+                to.copy_from_slice(from);
+            }
+            at += row;
+        }
+        // Through `put`, so the surface knows it changed.
+        let v = s.get(0, 0);
+        s.put(0, 0, v);
+        s.store(cpu);
+    }
+    let word = |i: usize| i16::from_le_bytes([bytes[i], bytes[i + 1]]) as i32;
+    let hotspot = (word(0), word(2));
+    resource::redrawn(cpu, handles::icon32(h), hotspot);
+    let shapes = &mut cpu.bus.win32.win16.shapes;
+    if let Some(s) = shapes.iter_mut().find(|s| s.icon == h) {
+        s.bytes = bytes;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::user32;
+    use crate::win32::with_memory;
+
+    /// The handle of a cursor locks as a CURSORSHAPE, and the cursor has
+    /// what the program wrote there. EcoQuest 2 writes its pointer into a
+    /// cursor it loaded, and showed the loaded one.
+    #[test]
+    fn a_cursor_has_the_bits_written_into_its_memory() {
+        let mut cpu = crate::win16::flat::tests::alias_machine();
+        let cpu = &mut cpu;
+        let heap = with_memory(cpu, 1, |m, bus| {
+            crate::win32::heap::Heap::create(m, bus, 0, 0x40_0000).unwrap()
+        });
+        cpu.bus.win32.win16.heap = heap.unwrap();
+        let bits = 0x8000;
+        cpu.bus.guest_write_bytes(bits, &[0xFF; 256]);
+        let args = [0, 3, 7, 32, 32, bits, bits + 128];
+        let cursor = resource::create_cursor(cpu, &args).unwrap();
+        user32::cursor::set(cpu, cursor);
+        let h = handles::icon16(cursor);
+
+        let shape = block(cpu, h);
+        assert_ne!(shape, h);
+        assert_eq!(block(cpu, h), shape);
+        assert_eq!(handle(cpu, shape), h);
+        assert_eq!(global::size(cpu, shape), 288);
+        let base = global::get(cpu, shape).unwrap().base;
+        let mut header = [0u8; HEADER];
+        cpu.bus.guest_read_bytes(base, &mut header);
+        assert_eq!(header, [3, 0, 7, 0, 32, 0, 32, 0, 4, 0, 1, 1]);
+
+        // Black, white, the screen's own and inverted.
+        cpu.bus.guest_write_bytes(base, &[5, 0]);
+        cpu.bus.guest_write_bytes(base + 12, &[0, 0, 0xFF, 0xFF]);
+        cpu.bus
+            .guest_write_bytes(base + 12 + 128, &[0, 0xFF, 0, 0xFF]);
+        changed(cpu, h);
+        let image = &cpu.bus.win32.user.input.cursor_image;
+        assert_eq!(image.hotspot, (5, 7));
+        let shown = [0, 8, 16, 24].map(|x| image.pixel(x, 0));
+        use user32::cursor::{PIXEL_KEEP, PIXEL_SET, PIXEL_XOR};
+        let white = 0xFF_FFFF;
+        assert_eq!(
+            shown,
+            [PIXEL_SET, PIXEL_SET | white, PIXEL_KEEP, PIXEL_XOR | white]
+        );
+
+        resource::destroy_icon(cpu, &[cursor]);
+        changed(cpu, h);
+        assert!(global::get(cpu, shape).is_none());
+    }
+}

@@ -42,6 +42,7 @@ mod ole2disp;
 mod olesvr;
 pub(crate) mod resource;
 mod setupx;
+mod shapes;
 mod storage;
 pub mod task;
 mod thhook;
@@ -187,6 +188,9 @@ pub struct State {
     /// The control word a program gave WIN87EM last, which the module has
     /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
     pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
+    /// The global blocks of the icons and cursors that programs locked
+    /// (shapes.rs).
+    pub shapes: crate::savestate::Since<{ shapes::SHAPES_SAVED }, Vec<shapes::Shape>>,
     /// The linear address of THHOOK's selector table, once KERNEL has
     /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
     /// again after a load.
@@ -828,7 +832,8 @@ crate::state_fields!(State {
     win31_vmm,
     last_task,
     icm,
-    em_control
+    em_control,
+    shapes
 } skip {
     thhook_table
 });
