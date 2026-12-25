@@ -1494,9 +1494,11 @@ fn every_device_ends_alike_wherever_the_host_folders_are() {
     let frames = || Frames::new(16, 25, 0x5EED);
     let a = run("place", frames(), Leak::None, Extra::None);
     let b = run("place-in-a-folder-with-a-longer-name", frames(), Leak::None, Extra::None);
-    // The paths are in DOS's drives (`DOS.disk`), and the section's
-    // header has its length.
-    let paths = |d: &String| d.starts_with("DOS (") || d.starts_with("DOS.disk (");
+    // The paths are in DOS's drives (`DOS.disk`) and in what each drive's
+    // mount gave the machine (`OWNS`, savestate/owners.rs), whose code is
+    // over them, and the headers of both sections have their lengths.
+    let held = ["DOS (", "DOS.disk (", "OWNS ("];
+    let paths = |d: &String| held.iter().any(|part| d.starts_with(part));
     for (x, y) in a.iter().zip(&b) {
         let differ: Vec<String> = differences(x, y).into_iter().filter(|d| !paths(d)).collect();
         assert!(differ.is_empty(), "at {} ms the runs differ in: {}", x.ms, differ.join(", "));
@@ -1582,7 +1584,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("IDE", "the IDE channels are a booted system's"),
     ("FDC", "the floppy disk controller is a booted system's"),
     ("SHRD", "shared disks are a booted system's"),
-    ("SBHS", "the SB 2.0's and SB Pro's high-speed mode: the machine's AWE32 has none"),
+    ("SBHS", "a high-speed command's transfer (90h, 91h, 98h, 99h), which the program doesn't start"),
     ("PNP", "the ISA Plug and Play card is a ViBRA16C: the machine's card is an AWE32"),
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),

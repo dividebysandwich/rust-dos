@@ -245,6 +245,14 @@
     },
     {
      "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
      "key": "enter"
     }
    ]

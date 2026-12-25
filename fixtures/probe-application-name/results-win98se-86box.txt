@@ -1,0 +1,395 @@
+-- in the program's directory and the current one
+program BOTH.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\BOTH.EXE, line [C:\APN\CUR\BOTH.EXE], in C:\APN\CUR
+program BOTH.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\BOTH.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line BOTH.EXE, directory NULL
+  runs C:\APN\RUN\BOTH.EXE, line [BOTH.EXE], in C:\APN\CUR
+program BOTH, line NULL, directory NULL
+  fails, error 2
+program BOTH, line line of its own, directory NULL
+  fails, error 2
+program NULL, line BOTH, directory NULL
+  runs C:\APN\RUN\BOTH.EXE, line [BOTH], in C:\APN\CUR
+-- in the program's directory only
+program INRUN.EXE, line NULL, directory NULL
+  fails, error 2
+program INRUN.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line INRUN.EXE, directory NULL
+  runs C:\APN\RUN\INRUN.EXE, line [INRUN.EXE], in C:\APN\CUR
+program INRUN, line NULL, directory NULL
+  fails, error 2
+program INRUN, line line of its own, directory NULL
+  fails, error 2
+program NULL, line INRUN, directory NULL
+  runs C:\APN\RUN\INRUN.EXE, line [INRUN], in C:\APN\CUR
+-- in the current directory only
+program INCUR.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program INCUR.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [INCUR.EXE], in C:\APN\CUR
+program INCUR, line NULL, directory NULL
+  fails, error 2
+program INCUR, line line of its own, directory NULL
+  fails, error 2
+program NULL, line INCUR, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [INCUR], in C:\APN\CUR
+program .\INCUR.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program .\INCUR.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line .\INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [.\INCUR.EXE], in C:\APN\CUR
+program .\INCUR, line NULL, directory NULL
+  fails, error 2
+program .\INCUR, line line of its own, directory NULL
+  fails, error 2
+program NULL, line .\INCUR, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [.\INCUR], in C:\APN\CUR
+-- on PATH, in the Windows directory, in the system directory
+program INPATH.EXE, line NULL, directory NULL
+  fails, error 2
+program INPATH.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line INPATH.EXE, directory NULL
+  runs C:\APN\INPATH\INPATH.EXE, line [INPATH.EXE], in C:\APN\CUR
+program INWIN.EXE, line NULL, directory NULL
+  fails, error 2
+program INWIN.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line INWIN.EXE, directory NULL
+  runs C:\WINDOWS\INWIN.EXE, line [INWIN.EXE], in C:\APN\CUR
+program INSYS.EXE, line NULL, directory NULL
+  fails, error 2
+program INSYS.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line INSYS.EXE, directory NULL
+  runs C:\WINDOWS\SYSTEM\INSYS.EXE, line [INSYS.EXE], in C:\APN\CUR
+-- relative paths: under the current directory, under the program's
+program SUB\INSUB.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [C:\APN\CUR\SUB\INSUB.EXE], in C:\APN\CUR
+program SUB\INSUB.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line SUB\INSUB.EXE, directory NULL
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [SUB\INSUB.EXE], in C:\APN\CUR
+program SUB\INSUB, line NULL, directory NULL
+  fails, error 2
+program SUB\INSUB, line line of its own, directory NULL
+  fails, error 2
+program NULL, line SUB\INSUB, directory NULL
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [SUB\INSUB], in C:\APN\CUR
+program ..\CUR\INCUR.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program ..\CUR\INCUR.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line ..\CUR\INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [..\CUR\INCUR.EXE], in C:\APN\CUR
+program RUNSUB\INRUN.EXE, line NULL, directory NULL
+  fails, error 2
+program RUNSUB\INRUN.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line RUNSUB\INRUN.EXE, directory NULL
+  runs C:\APN\RUN\RUNSUB\INRUN.EXE, line [RUNSUB\INRUN.EXE], in C:\APN\CUR
+-- full paths, a path without a drive, a drive without a path
+program C:\APN\CUR\INCUR.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program C:\APN\CUR\INCUR.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line C:\APN\CUR\INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program C:\APN\CUR\INCUR, line NULL, directory NULL
+  fails, error 2
+program C:\APN\CUR\INCUR, line line of its own, directory NULL
+  fails, error 2
+program NULL, line C:\APN\CUR\INCUR, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR], in C:\APN\CUR
+program \APN\CUR\INCUR.EXE, line NULL, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program \APN\CUR\INCUR.EXE, line line of its own, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line \APN\CUR\INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [\APN\CUR\INCUR.EXE], in C:\APN\CUR
+program C:INCUR.EXE, line NULL, directory NULL
+  fails, error 2
+program C:INCUR.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line C:INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [C:INCUR.EXE], in C:\APN\CUR
+program C:INRUN.EXE, line NULL, directory NULL
+  fails, error 2
+program C:INRUN.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line C:INRUN.EXE, directory NULL
+  fails, error 2
+-- a name without an extension that is there, one with another
+program PLAIN, line NULL, directory NULL
+  fails, error 1157
+program PLAIN, line line of its own, directory NULL
+  fails, error 1157
+program NULL, line PLAIN, directory NULL
+  fails, error 2
+program PLAIN., line NULL, directory NULL
+  fails, error 1157
+program PLAIN., line line of its own, directory NULL
+  fails, error 1157
+program NULL, line PLAIN., directory NULL
+  fails, error 1157
+program OTHER.XYZ, line NULL, directory NULL
+  runs C:\APN\CUR\OTHER.XYZ, line [C:\APN\CUR\OTHER.XYZ], in C:\APN\CUR
+program OTHER.XYZ, line line of its own, directory NULL
+  runs C:\APN\CUR\OTHER.XYZ, line [line of its own], in C:\APN\CUR
+program NULL, line OTHER.XYZ, directory NULL
+  runs C:\APN\CUR\OTHER.XYZ, line [OTHER.XYZ], in C:\APN\CUR
+-- quotes, a blank in front, a blank at the end, a folder, nothing
+program "INCUR.EXE", line NULL, directory NULL
+  fails, error 2
+program "INCUR.EXE", line line of its own, directory NULL
+  fails, error 2
+program NULL, line "INCUR.EXE", directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line ["INCUR.EXE"], in C:\APN\CUR
+program  INCUR.EXE, line NULL, directory NULL
+  fails, error 2
+program  INCUR.EXE, line line of its own, directory NULL
+  fails, error 2
+program NULL, line  INCUR.EXE, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [INCUR.EXE], in C:\APN\CUR
+program INCUR.EXE , line NULL, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line ["C:\APN\CUR\INCUR.EXE "], in C:\APN\CUR
+program INCUR.EXE , line line of its own, directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [line of its own], in C:\APN\CUR
+program NULL, line INCUR.EXE , directory NULL
+  runs C:\APN\CUR\INCUR.EXE, line [INCUR.EXE ], in C:\APN\CUR
+program SUB, line NULL, directory NULL
+  fails, error 5
+program SUB, line line of its own, directory NULL
+  fails, error 5
+program NULL, line SUB, directory NULL
+  fails, error 2
+program , line NULL, directory NULL
+  fails, error 2
+program , line INCUR.EXE, directory NULL
+  fails, error 2
+-- lpCurrentDirectory: C:\APN\OTHER has DIR.EXE and BOTH.EXE
+program DIR.EXE, line NULL, directory C:\APN\OTHER
+  fails, error 2
+program NULL, line DIR.EXE, directory C:\APN\OTHER
+  fails, error 2
+program BOTH.EXE, line NULL, directory C:\APN\OTHER
+  runs C:\APN\CUR\BOTH.EXE, line [C:\APN\CUR\BOTH.EXE], in C:\APN\OTHER
+program NULL, line BOTH.EXE, directory C:\APN\OTHER
+  runs C:\APN\RUN\BOTH.EXE, line [BOTH.EXE], in C:\APN\OTHER
+-- a batch file
+program BAT.BAT, line NULL, directory NULL
+  runs C:\APN\CUR\BAT.BAT  
+program INRUN.BAT, line NULL, directory NULL
+  fails, error 2
+-- MSVCRT.DLL
+_spawnv BOTH.EXE
+  runs C:\APN\CUR\BOTH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp BOTH.EXE
+  runs C:\APN\CUR\BOTH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv BOTH
+  runs C:\APN\CUR\BOTH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp BOTH
+  runs C:\APN\CUR\BOTH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv INRUN.EXE
+  gives -1, errno 2
+_spawnvp INRUN.EXE
+  gives -1, errno 2
+_spawnv INRUN
+  gives -1, errno 2
+_spawnvp INRUN
+  gives -1, errno 2
+_spawnv INCUR.EXE
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp INCUR.EXE
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv INPATH.EXE
+  gives -1, errno 2
+_spawnvp INPATH.EXE
+  runs C:\APN\INPATH\INPATH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv INPATH
+  gives -1, errno 2
+_spawnvp INPATH
+  runs C:\APN\INPATH\INPATH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv INWIN.EXE
+  gives -1, errno 2
+_spawnvp INWIN.EXE
+  runs C:\WINDOWS\INWIN.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv INSYS.EXE
+  gives -1, errno 2
+_spawnvp INSYS.EXE
+  gives -1, errno 2
+_spawnv SUB\INSUB.EXE
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp SUB\INSUB.EXE
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv SUB\INSUB
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp SUB\INSUB
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv .\INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp .\INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv C:\APN\CUR\INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp C:\APN\CUR\INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv BAT
+  gives -1, errno 2
+_spawnvp BAT
+  gives -1, errno 2
+_spawnv BAT.BAT
+  gives -1, errno 2
+_spawnvp BAT.BAT
+  gives -1, errno 2
+_spawnv TWO
+  runs C:\APN\CUR\TWO.COM, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnvp TWO
+  runs C:\APN\CUR\TWO.COM, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv PLAIN
+  gives -1, errno 2
+_spawnvp PLAIN
+  gives -1, errno 2
+_spawnv SUB
+  gives -1, errno 2
+_spawnvp SUB
+  gives -1, errno 2
+_spawnv NOTHERE
+  gives -1, errno 2
+_spawnvp NOTHERE
+  gives -1, errno 2
+-- WinExec and ShellExecuteExA
+WinExec BOTH.EXE
+  runs C:\APN\RUN\BOTH.EXE, line [BOTH.EXE], in C:\APN\CUR
+ShellExecuteExA BOTH.EXE
+  runs C:\APN\CUR\BOTH.EXE, line ["C:\APN\CUR\BOTH.EXE" ], in C:\APN\CUR
+WinExec BOTH
+  runs C:\APN\RUN\BOTH.EXE, line [BOTH], in C:\APN\CUR
+ShellExecuteExA BOTH
+  runs C:\APN\CUR\BOTH.EXE, line ["C:\APN\CUR\BOTH.exe" ], in C:\APN\CUR
+WinExec INRUN.EXE
+  runs C:\APN\RUN\INRUN.EXE, line [INRUN.EXE], in C:\APN\CUR
+ShellExecuteExA INRUN.EXE
+  fails, error 2
+WinExec INRUN
+  runs C:\APN\RUN\INRUN.EXE, line [INRUN], in C:\APN\CUR
+ShellExecuteExA INRUN
+  fails, error 2
+WinExec INCUR.EXE
+  runs C:\APN\CUR\INCUR.EXE, line [INCUR.EXE], in C:\APN\CUR
+ShellExecuteExA INCUR.EXE
+  runs C:\APN\CUR\INCUR.EXE, line ["C:\APN\CUR\INCUR.EXE" ], in C:\APN\CUR
+WinExec INCUR
+  runs C:\APN\CUR\INCUR.EXE, line [INCUR], in C:\APN\CUR
+ShellExecuteExA INCUR
+  runs C:\APN\CUR\INCUR.EXE, line ["C:\APN\CUR\INCUR.exe" ], in C:\APN\CUR
+WinExec INPATH.EXE
+  runs C:\APN\INPATH\INPATH.EXE, line [INPATH.EXE], in C:\APN\CUR
+ShellExecuteExA INPATH.EXE
+  runs C:\APN\INPATH\INPATH.EXE, line ["C:\APN\INPATH\INPATH.EXE" ], in C:\APN\CUR
+WinExec INWIN.EXE
+  runs C:\WINDOWS\INWIN.EXE, line [INWIN.EXE], in C:\APN\CUR
+ShellExecuteExA INWIN.EXE
+  runs C:\WINDOWS\INWIN.EXE, line ["C:\WINDOWS\INWIN.EXE" ], in C:\APN\CUR
+WinExec INSYS.EXE
+  runs C:\WINDOWS\SYSTEM\INSYS.EXE, line [INSYS.EXE], in C:\APN\CUR
+ShellExecuteExA INSYS.EXE
+  runs C:\WINDOWS\SYSTEM\INSYS.EXE, line ["C:\WINDOWS\SYSTEM\INSYS.EXE" ], in C:\APN\CUR
+WinExec SUB\INSUB.EXE
+  runs C:\APN\CUR\SUB\INSUB.EXE, line [SUB\INSUB.EXE], in C:\APN\CUR
+ShellExecuteExA SUB\INSUB.EXE
+  runs C:\APN\CUR\SUB\INSUB.EXE, line ["C:\APN\CUR\SUB\INSUB.EXE" ], in C:\APN\CUR
+WinExec RUNSUB\INRUN.EXE
+  runs C:\APN\RUN\RUNSUB\INRUN.EXE, line [RUNSUB\INRUN.EXE], in C:\APN\CUR
+ShellExecuteExA RUNSUB\INRUN.EXE
+  fails, error 2
+-- ShellExecuteExA with lpDirectory
+ShellExecuteExA BOTH.EXE, directory C:\APN\OTHER
+  runs C:\APN\OTHER\BOTH.EXE, line ["C:\APN\OTHER\BOTH.EXE" ], in C:\APN\OTHER
+ShellExecuteExA DIR.EXE, directory C:\APN\OTHER
+  runs C:\APN\OTHER\DIR.EXE, line ["C:\APN\OTHER\DIR.EXE" ], in C:\APN\OTHER
+ShellExecuteExA DIR, directory C:\APN\OTHER
+  runs C:\APN\OTHER\DIR.EXE, line ["C:\APN\OTHER\DIR.exe" ], in C:\APN\OTHER
+ShellExecuteExA INCUR.EXE, directory C:\APN\OTHER
+  fails, error 2
+ShellExecuteExA INRUN.EXE, directory C:\APN\OTHER
+  fails, error 2
+ShellExecuteExA INWIN.EXE, directory C:\APN\OTHER
+  runs C:\WINDOWS\INWIN.EXE, line ["C:\WINDOWS\INWIN.EXE" ], in C:\APN\OTHER
+-- FindExecutableA
+FindExecutableA BOTH.EXE, directory NULL: found [C:\APN\CUR\BOTH.EXE]
+FindExecutableA BOTH, directory NULL: found [C:\APN\CUR\BOTH.exe]
+FindExecutableA INRUN.EXE, directory NULL: fails []
+  gives 2
+FindExecutableA INCUR.EXE, directory NULL: found [C:\APN\CUR\INCUR.EXE]
+FindExecutableA INPATH.EXE, directory NULL: found [C:\APN\INPATH\INPATH.EXE]
+FindExecutableA INWIN.EXE, directory NULL: found [C:\WINDOWS\INWIN.EXE]
+FindExecutableA INSYS.EXE, directory NULL: found [C:\WINDOWS\SYSTEM\INSYS.EXE]
+FindExecutableA BOTH.EXE, directory C:\APN\OTHER: found [C:\APN\OTHER\BOTH.EXE]
+FindExecutableA INCUR.EXE, directory C:\APN\OTHER: fails []
+  gives 2
+FindExecutableA INRUN.EXE, directory C:\APN\OTHER: fails []
+  gives 2
+-- CreateProcessA: a batch file with a line, a folder that isn't there
+program BAT.BAT, line BAT.BAT a b, directory NULL
+  runs C:\APN\CUR\BAT.BAT a b
+program BAT.BAT, line argv0 a b, directory NULL
+  fails, error 2
+program NOFOLDER\X.EXE, line NULL, directory NULL
+  fails, error 2
+program Z:\X.EXE, line NULL, directory NULL
+  fails, error 2
+-- the order of the other folders
+WinExec SYSWIN.EXE
+  runs C:\WINDOWS\SYSTEM\SYSWIN.EXE, line [SYSWIN.EXE], in C:\APN\CUR
+ShellExecuteExA SYSWIN.EXE
+  runs C:\WINDOWS\SYSTEM\SYSWIN.EXE, line ["C:\WINDOWS\SYSTEM\SYSWIN.EXE" ], in C:\APN\CUR
+WinExec WINPATH.EXE
+  runs C:\WINDOWS\WINPATH.EXE, line [WINPATH.EXE], in C:\APN\CUR
+ShellExecuteExA WINPATH.EXE
+  runs C:\WINDOWS\WINPATH.EXE, line ["C:\WINDOWS\WINPATH.EXE" ], in C:\APN\CUR
+WinExec CURSYS.EXE
+  runs C:\APN\CUR\CURSYS.EXE, line [CURSYS.EXE], in C:\APN\CUR
+ShellExecuteExA CURSYS.EXE
+  runs C:\APN\CUR\CURSYS.EXE, line ["C:\APN\CUR\CURSYS.EXE" ], in C:\APN\CUR
+_spawnv SYSWIN.EXE
+  gives -1, errno 2
+_spawnvp SYSWIN.EXE
+  runs C:\WINDOWS\SYSWIN.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+_spawnv WINPATH.EXE
+  gives -1, errno 2
+_spawnvp WINPATH.EXE
+  runs C:\APN\INPATH\WINPATH.EXE, line [argv0 arg1], in C:\APN\CUR
+  gives 0, errno 0
+done

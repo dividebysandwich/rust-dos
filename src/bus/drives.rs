@@ -59,6 +59,7 @@ impl Bus {
         for note in self.disk.take_listing_notes() {
             self.log_limited(&note, || note.clone());
         }
+        self.notices.extend(self.disk.guard.take_asked());
     }
 
     /// Mount a disk or CD image held in memory as a DOS drive, replacing
@@ -111,7 +112,7 @@ impl Bus {
         result
     }
 
-    /// Put the Ultrasound software built into rust-dos (`gus::builtin`) on
+    /// Put the Ultrasound software (`ultrasnd::drive`) on
     /// `drive`, or with None nowhere, in place of where it was.
     pub fn mount_ultrasnd(&mut self, drive: Option<u8>) -> Result<(), String> {
         // Unless a MOUNT has taken its place.
@@ -708,6 +709,7 @@ impl Bus {
         self.shared_in_use(from)?;
         let joined = self.disk.joined(from);
         let current = self.disk.get_current_drive() == from;
+        let by_guest = self.disk.is_by_guest(from);
         if from == crate::disk::DRIVE_C {
             self.disk.empty_drive_c();
         } else {
@@ -720,6 +722,7 @@ impl Bus {
         } else if current {
             self.disk.set_current_drive(to);
         }
+        self.disk.set_by_guest(if mounted.is_ok() { to } else { from }, by_guest);
         if let Some(joined) = joined
             && let Err(e) = self.rejoin_discs(if mounted.is_ok() { to } else { from }, joined)
         {

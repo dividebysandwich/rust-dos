@@ -484,9 +484,15 @@ fn search_directories(cpu: &mut Cpu) -> Vec<String> {
     let mut dirs = vec![
         program_directory(cpu),
         current_directory(cpu, cpu.bus.disk.get_current_drive()),
-        SYSTEM.to_string(),
-        WINDOWS.to_string(),
     ];
+    dirs.extend(shared_directories(cpu));
+    dirs
+}
+
+/// The directories every program finds files in: the system and Windows
+/// directories, and those of PATH.
+fn shared_directories(cpu: &mut Cpu) -> Vec<String> {
+    let mut dirs = vec![SYSTEM.to_string(), WINDOWS.to_string()];
     if let Some(path) = environment(cpu, "PATH") {
         dirs.extend(
             path.split(';')
@@ -520,22 +526,45 @@ fn names_directory(name: &str) -> bool {
 }
 
 /// The full path of the file `name` in the first of `dirs` (separated by
-/// semicolons) that has it, or of those `search_directories` gives. A
-/// name that says where the file is (`names_directory`) is looked for
-/// there alone.
+/// semicolons) that has it, or of those `search_directories` gives
+/// (`search_in`).
 pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
+    let dirs: Vec<String> = match dirs {
+        Some(dirs) => dirs.split(';').map(str::to_string).collect(),
+        None => search_directories(cpu),
+    };
+    search_in(cpu, &dirs, name)
+}
+
+/// The full path of the file `name` in the first of the directories
+/// `dirs` that has it. A name that says where the file is
+/// (`names_directory`) is looked for there alone. Each directory is one
+/// string here, since a long name can have a semicolon in it.
+pub(super) fn search_in(cpu: &Cpu, dirs: &[String], name: &str) -> Option<String> {
     if names_directory(name) {
         let full = full_path(cpu, name);
         return cpu.bus.disk.is_file(&dos_path(&full)).then_some(full);
     }
-    let dirs = match dirs {
-        Some(dirs) => dirs.split(';').map(str::to_string).collect(),
-        None => search_directories(cpu),
-    };
     dirs.iter()
         .filter(|d| !d.is_empty())
         .map(|d| full_path(cpu, &format!("{}\\{}", d.trim_end_matches('\\'), name)))
         .find(|full| cpu.bus.disk.is_file(&dos_path(full)))
+}
+
+/// The full path of the file `name` where ShellExecuteExA and
+/// FindExecutableA look for it: in `directory`, or the current one when it
+/// is empty, then in the system and Windows directories and PATH's. The
+/// running program's directory isn't one of them
+/// (fixtures/probe-application-name), nor is the current one when a
+/// `directory` is given, even one that isn't there (lines.c).
+pub(super) fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+    let mut dirs = vec![if directory.is_empty() {
+        current_directory(cpu, cpu.bus.disk.get_current_drive())
+    } else {
+        directory.to_string()
+    }];
+    dirs.extend(shared_directories(cpu));
+    search_in(cpu, &dirs, name)
 }
 
 /// Find the copy usable by VerFindFile. Its explicit directories skip

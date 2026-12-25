@@ -12,6 +12,9 @@
 //! Control and Color Select registers at 3D8h and 3D9h; the PCjr has its
 //! own mode control in the gate array. As in DOSBox (vga_other.cpp,
 //! vga_memory.cpp and vga_draw.cpp), which this follows.
+//!
+//! DOSBox's files are under the GPL 2.0 or later: Copyright (C) 2002-2021
+//! The DOSBox Team.
 
 use super::VideoMode;
 use super::adapter::Adapter;

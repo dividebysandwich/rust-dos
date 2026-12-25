@@ -19,6 +19,7 @@ Exit codes: 0 both checks pass, 1 a check failed or something is unclear,
 import argparse
 import dataclasses
 import pathlib
+import posixpath
 import re
 import sys
 import tomllib
@@ -63,11 +64,11 @@ class Command:
     options: str
 
 
-def root_path_dependencies(root):
-    """The folders that the root manifest's path dependencies name, in
-    its dependency tables and those of its targets."""
-    tables = [root]
-    tables += [t for t in root.get("target", {}).values() if isinstance(t, dict)]
+def path_dependencies(manifest):
+    """The folders that a manifest's path dependencies name, in its
+    dependency tables and those of its targets."""
+    tables = [manifest]
+    tables += [t for t in manifest.get("target", {}).values() if isinstance(t, dict)]
     folders = []
     for table in tables:
         for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
@@ -86,8 +87,8 @@ def read_packages(worktree):
 
     root = load(worktree)
     # Cargo's exclude takes paths, and a folder in or under one isn't a
-    # member: the copy of a crate in vendor/ that the root names as a
-    # path dependency is kept out this way (vendor/README.md).
+    # member: the copies of crates in vendor/ are kept out this way
+    # (vendor/README.md).
     excluded = [worktree / path for path in root["workspace"].get("exclude", [])]
     manifests = {"": root}
     for pattern in root["workspace"]["members"]:
@@ -98,12 +99,18 @@ def read_packages(worktree):
             if any(folder == out or out in folder.parents for out in excluded):
                 continue
             manifests[folder.relative_to(worktree).as_posix()] = load(folder)
-    # A path dependency of the root outside the workspace, such as a copy
-    # of a crate in vendor/, is built from the worktree as a member is.
-    for folder in root_path_dependencies(root):
-        key = pathlib.PurePosixPath(folder).as_posix()
-        if key not in manifests:
-            manifests[key] = load(worktree / folder)
+    # A path dependency outside the workspace, such as a copy of a crate in
+    # vendor/, is built from the worktree as a member is, whether the root,
+    # another member or another such copy names it.
+    waiting = list(manifests)
+    while waiting:
+        folder = waiting.pop()
+        for path in path_dependencies(manifests[folder]):
+            key = posixpath.normpath(posixpath.join(folder, path))
+            key = "" if key == "." else key
+            if key not in manifests:
+                manifests[key] = load(worktree / key)
+                waiting.append(key)
     packages = {}
     for folder, manifest in manifests.items():
         name = manifest["package"]["name"]

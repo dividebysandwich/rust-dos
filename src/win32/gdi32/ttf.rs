@@ -324,18 +324,31 @@ impl Ttf {
     /// `draw` for a size narrower across than upward, whose glyphs keep
     /// their stems: they are hinted at the size upward and then narrowed,
     /// and a stem that falls between two columns lights the one that it
-    /// covers more of.
-    pub fn draw_condensed(&self, m: &Metrics, chars: impl Fn(u8) -> Option<u32>) -> Vec<Drawn> {
-        self.draw_with(m, (0..=255u8).map(chars).collect(), true)
+    /// covers more of. `cells` are the advances that the bytes get, without
+    /// a bold font's column. Each glyph is in the middle of its own.
+    pub fn draw_condensed(
+        &self,
+        m: &Metrics,
+        chars: impl Fn(u8) -> Option<u32>,
+        cells: impl Fn(u8) -> i32,
+    ) -> Vec<Drawn> {
+        let cells: Vec<i32> = (0..=255u8).map(cells).collect();
+        self.draw_with(m, (0..=255u8).map(chars).collect(), Some(&cells))
     }
 
     /// The glyphs of the characters `chars` (None for one the font draws
     /// with its missing glyph) at the size `m`.
     pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
-        self.draw_with(m, chars, false)
+        self.draw_with(m, chars, None)
     }
 
-    fn draw_with(&self, m: &Metrics, chars: Vec<Option<u32>>, condensed: bool) -> Vec<Drawn> {
+    fn draw_with(
+        &self,
+        m: &Metrics,
+        chars: Vec<Option<u32>>,
+        cells: Option<&[i32]>,
+    ) -> Vec<Drawn> {
+        let condensed = cells.is_some();
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
             return chars
                 .iter()
@@ -368,7 +381,8 @@ impl Ttf {
         let stretch = x_ppem as f32 / ppem as f32;
         chars
             .into_iter()
-            .map(|c| {
+            .enumerate()
+            .map(|(i, c)| {
                 let id = c
                     .and_then(|c| charmap.map(c))
                     .unwrap_or(GlyphId::NOTDEF);
@@ -392,9 +406,31 @@ impl Ttf {
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
                     });
-                let thin = condensed && x_ppem != ppem;
-                let (mut rows, stride, offset, clipped) =
-                    pen.fill(stretch, m.ascent, m.height, thin);
+                let cell = cells.map(|c| c[i]);
+                let thin = cell.filter(|_| x_ppem != ppem).map(|width| Cell {
+                    width,
+                    advance: adjusted
+                        .and_then(|a| a.advance_width)
+                        .map_or(advance as f32, |w| w * stretch),
+                    // "_" and the overline that Shift-JIS has for "~".
+                    joins: matches!(c, Some(0x5F | 0xAF | 0x203E)),
+                });
+                let within = thin.is_some();
+                // "_" is lower in the Latin fonts than the cell of the
+                // Japanese faces goes: it takes the cell's last row then.
+                let mut ascent = m.ascent;
+                if cell.is_some() && c == Some(0x5F) {
+                    let low = (ascent as f32 - pen.lowest()).ceil() as i32;
+                    ascent -= (low - m.height).max(0);
+                }
+                let (mut rows, stride, mut offset, clipped) =
+                    pen.fill(stretch, ascent, m.height, thin);
+                if let Some(cell) = cell
+                    && !within
+                {
+                    offset += (cell - advance).div_euclid(2);
+                }
+                let advance = cell.unwrap_or(advance);
                 if bold {
                     // Each lit pixel lights the one right of it too, the
                     // last column of a word the first of the next.
@@ -639,7 +675,23 @@ impl OutlinePen for Path {
     }
 }
 
+/// Where `Path::fill` puts a narrowed glyph: a cell `width` columns wide,
+/// for a glyph whose own advance is `advance`. One that `joins` the next in
+/// a line takes the whole cell.
+struct Cell {
+    width: i32,
+    advance: f32,
+    joins: bool,
+}
+
 impl Path {
+    /// The lowest point of the outline, up from the baseline; 0 for an
+    /// empty one.
+    fn lowest(&self) -> f32 {
+        let points = self.segments.iter().flat_map(|s| s.points());
+        points.map(|p| p.1).reduce(f32::min).unwrap_or(0.0)
+    }
+
     /// The outline filled one bit a pixel, stretched across by
     /// `stretch`, in a cell `height` rows high whose baseline is `ascent`
     /// rows down: each row's lit pixels from the column `offset` (the
@@ -647,15 +699,21 @@ impl Path {
     /// the pixel. A row is the return's second number of words, with a
     /// column to spare right of the glyph for a bold font's smear. A
     /// glyph wider than `MOST_WIDTH` loses its right part, which the
-    /// return's fourth tells. With `thin`, a part of the glyph that crosses
-    /// the middle of a row without lighting a pixel there lights the one at
-    /// its middle.
+    /// return's fourth tells.
+    ///
+    /// With `thin`, the glyph is put in the middle of that cell and leaves
+    /// its last column free, unless it joins the next one. Its left and
+    /// right edges are on whole columns, where a "0" with one of them
+    /// between two columns looked like a "D".
+    /// A part of it that crosses the middle of a row without lighting a
+    /// pixel there lights the one at its middle, and a stem half in each of
+    /// two columns doesn't light both.
     fn fill(
         &self,
         stretch: f32,
         ascent: i32,
         height: i32,
-        thin: bool,
+        thin: Option<Cell>,
     ) -> (Vec<u64>, usize, i32, bool) {
         let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
@@ -667,6 +725,25 @@ impl Path {
         if self.segments.is_empty() || x1 <= x0 || y1 <= y0 {
             return (vec![0; height], 1, 0, false);
         }
+        // Where a point comes across: from its place in the outline.
+        let (from, wide) = (x0, x1 - x0);
+        if let Some(cell) = &thin {
+            let room = (cell.width - 1).max(1) as f32;
+            let columns = wide.round().clamp(1.0, room);
+            let middle = (cell.width as f32 - cell.advance) / 2.0;
+            let edge = (x0 + middle).round().clamp(0.0, room - columns);
+            (x0, x1) = if cell.joins {
+                (0.0, cell.width.max(1) as f32)
+            } else {
+                (edge, edge + columns)
+            };
+        }
+        let (edge, columns) = (x0, x1 - x0);
+        let across = |x: f32| match thin {
+            Some(_) => edge + (x * stretch - from) * columns / wide,
+            None => x * stretch,
+        };
+        let least = if thin.is_some() { 0.56 } else { 0.5 };
         let (left, top) = (x0.floor(), y0.floor());
         let full = (x1.ceil() - left) as i32;
         let stride = (full.min(MOST_WIDTH) as usize + 1).div_ceil(64);
@@ -686,7 +763,7 @@ impl Path {
         // Sorry!'s questions (#2262). A column to the left of the glyph's
         // keeps such a part in the rasterizer, in its own row.
         let at = |(x, y): (f32, f32)| -> Point {
-            point(x * stretch - left + 1.0, ascent as f32 - y - top)
+            point(across(x) - left + 1.0, ascent as f32 - y - top)
         };
         let mut r = Rasterizer::new(width + 1, depth);
         for s in &self.segments {
@@ -699,7 +776,7 @@ impl Path {
         let top = top as i32;
         r.for_each_pixel_2d(|x, y, coverage| {
             let row = top + y as i32;
-            if coverage >= 0.5
+            if coverage >= least
                 && let Some(x) = x.checked_sub(1)
                 && x < MOST_WIDTH as u32
                 && let Ok(row) = usize::try_from(row)
@@ -709,8 +786,8 @@ impl Path {
                 rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        if thin {
-            let place = |(x, y): (f32, f32)| (x * stretch - left, ascent as f32 - y);
+        if thin.is_some() {
+            let place = |(x, y): (f32, f32)| (across(x) - left, ascent as f32 - y);
             let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
             for (y, row) in rows.chunks_mut(stride).enumerate() {
                 for (from, to) in spans(&lines, y as f32 + 0.5, place) {
@@ -923,11 +1000,12 @@ pub(super) mod tests {
         path.line_to(7.5, 10.0);
         path.line_to(0.5, 0.0);
         path.close();
-        let (thin, stride, ..) = path.fill(0.8, 10, 10, true);
+        let cell = Cell { width: 7, advance: 6.0, joins: false };
+        let (thin, stride, ..) = path.fill(0.8, 10, 10, Some(cell));
         assert_eq!(stride, 1);
         let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
         assert_eq!(lit, [1; 10]);
-        let (plain, ..) = path.fill(0.8, 10, 10, false);
+        let (plain, ..) = path.fill(0.8, 10, 10, None);
         assert!(plain.contains(&0));
     }
 
@@ -1092,7 +1170,7 @@ pub(super) mod tests {
             p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
         }
         p.close();
-        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, false);
+        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, None);
         assert_eq!(stride, 1);
         let drawn: Vec<String> = rows[4..14]
             .iter()
@@ -1126,7 +1204,7 @@ pub(super) mod tests {
             p.line_to(x, 10.0);
             p.close();
         }
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, false);
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
         assert_eq!((stride, offset, clipped), (2, 0, false));
         let row = |r: usize| &rows[r * stride..][..stride];
         assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
@@ -1145,7 +1223,7 @@ pub(super) mod tests {
         p.line_to(1500.0, 10.0);
         p.line_to(0.0, 10.0);
         p.close();
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, false);
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
         assert_eq!((offset, clipped), (0, false));
         let lit: Vec<u32> = rows
             .chunks(stride)

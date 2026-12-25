@@ -83,9 +83,11 @@ Right pick a field, Enter lists its values.
 
 # Ultrasound software drive {#gus-drive}
 
-The drive letter of the Ultrasound's instrument sounds (patches), which
-are built into Rust-DOS. **X:** is fine unless you need that letter for
-something else. **none** leaves it out, for patches of your own.
+The drive letter of the Ultrasound's instrument sounds (patches): your
+own in the folder `ultrasnd` beside Rust-DOS's configuration file, else
+those built into Rust-DOS. A Linux distribution's Rust-DOS has none built
+in. **X:** is fine unless you need that letter for something else. **none**
+leaves it out.
 
 # ULTRADIR {#ultradir}
 
@@ -98,16 +100,16 @@ put your own patches somewhere, with the *Software drive* set to **none**.
 What plays the music of games set up for *General MIDI*, *Roland* or
 *MPU-401*:
 
-- **auto**: the *SoundFont* if you picked one, else the built-in
-  Ultrasound instruments. Works out of the box.
-- **SoundFont**: a SoundFont file (`.sf2`) of your choice: the best
-  General MIDI sound.
+- **auto**: the *SoundFont* if you picked one, else the Ultrasound
+  instruments, or your system's SoundFont where there are none.
+- **SoundFont**: a SoundFont file (`.sf2` or `.sf3`) of your choice: the
+  best General MIDI sound.
 - **MT-32 (munt)**: an emulated Roland MT-32, for Sierra, LucasArts and
   Origin games of 1988-1992, which sound best on one. Needs the MT-32 ROMs.
 - **Sound Canvas**: an emulated Roland SC-55, the General MIDI module
   many games of 1991-1997 (Doom, Descent, Duke Nukem 3D) were composed
   on. Needs the *Sound Canvas ROMs*.
-- **Ultrasound patches**: the built-in Ultrasound instruments, even
+- **Ultrasound patches**: the Ultrasound instruments, even
   with a SoundFont picked.
 - **host MIDI port**: a synthesizer or MIDI device of your computer.
 - **none**: no MIDI music.
@@ -118,9 +120,10 @@ Canvas) at port **330**.
 
 # SoundFont {#soundfont}
 
-A General MIDI SoundFont file (`.sf2`), used for MIDI music. Free ones
-such as *GeneralUser GS* or *FluidR3_GM* sound great with DOS games.
-Enter picks the file, Del goes back to none.
+A General MIDI SoundFont file (`.sf2`, or compressed `.sf3`), used for
+MIDI music. Free ones such as *GeneralUser GS* or *FluidR3_GM* sound
+great with DOS games. A large `.sf3` stops Rust-DOS for some seconds, when
+you pick it and at each start. Enter picks the file, Del goes back to none.
 
 # MT-32 ROMs {#mt32-roms}
 

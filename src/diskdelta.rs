@@ -70,6 +70,9 @@ pub struct Delta {
     writable: bool,
     /// The number in its header (`TAG`), given with the first snapshot.
     tag: Cell<[u8; 16]>,
+    /// The snapshot that has the same contents (`has_contents_of`), until
+    /// `restore`.
+    same_as: RefCell<Option<PathBuf>>,
     map: RefCell<Vec<u32>>,
     /// The blocks in the file.
     blocks: Cell<u32>,
@@ -154,6 +157,7 @@ impl Delta {
             file: RefCell::new(None),
             writable: !read_only,
             tag: Cell::default(),
+            same_as: RefCell::default(),
             map: RefCell::new(vec![0; blocks_in_image]),
             blocks: Cell::new(0),
         };
@@ -461,9 +465,7 @@ impl Delta {
             return;
         }
         let mut tag = [0u8; 16];
-        if getrandom::fill(&mut tag).is_err() {
-            return;
-        }
+        crate::net::fill_random(&mut tag);
         if let Some(file) = self.file.borrow().as_ref() {
             let mut path = [0u8; 2];
             if let Some(given) = tag_of(file) {
@@ -487,10 +489,67 @@ impl Delta {
             .map_err(Mismatch::into_message)
     }
 
+    /// Whether a disk that can't be written has the contents already that
+    /// it had at `snapshot`, block by block as the disk reads. `restore`
+    /// counts on the answer. A disk that can be written isn't asked:
+    /// another run may have written to its file since it was opened.
+    pub fn has_contents_of(&self, snapshot: &Path) -> bool {
+        if self.writable {
+            return false;
+        }
+        if self.same_as.borrow().as_deref() == Some(snapshot) {
+            return true;
+        }
+        let same = self.compare(snapshot).unwrap_or(false);
+        *self.same_as.borrow_mut() = same.then(|| snapshot.to_path_buf());
+        same
+    }
+
+    /// Whether the disk reads as it did at `snapshot`: the blocks that
+    /// either of them has in its file. One whose end is missing isn't what
+    /// the disk was.
+    fn compare(&self, snapshot: &Path) -> std::io::Result<bool> {
+        let file = File::open(snapshot)?;
+        if self.check_header(&file, snapshot).is_err() {
+            return Ok(false);
+        }
+        let ours = self.map.borrow().clone();
+        let mut raw = vec![0u8; ours.len() * 4];
+        read_exact_at(&file, HEADER, &mut raw)?;
+        let (data, file_len) = (self.data_start(), file.len()?);
+        let (mut now, mut then) = (vec![0u8; BLOCK], vec![0u8; BLOCK]);
+        for (index, (our, bytes)) in ours.iter().zip(raw.as_chunks::<4>().0).enumerate() {
+            let their = u32::from_le_bytes(*bytes);
+            if (*our, their) == (0, 0) {
+                continue;
+            }
+            if their != 0 && data + their as u64 * BLOCK as u64 > file_len {
+                return Ok(false);
+            }
+            let at = index as u64 * BLOCK as u64;
+            let n = (self.len - at).min(BLOCK as u64) as usize;
+            self.read_at(at, &mut now[..n])?;
+            match their {
+                0 => self.base.read_at(at, &mut then[..n])?,
+                block => {
+                    read_exact_at(&file, data + (block as u64 - 1) * BLOCK as u64, &mut then[..n])?
+                }
+            }
+            if now[..n] != then[..n] {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Make the disk's changes those of the delta file at `snapshot`, one
     /// `snapshot_to` wrote over this image: a copy of it goes in place of
     /// the delta file, which stays as it was if the copy can't be made.
     pub fn restore(&self, snapshot: &Path) -> Result<(), String> {
+        if self.has_contents_of(snapshot) {
+            self.same_as.take();
+            return Ok(());
+        }
         self.check_snapshot(snapshot)?;
         if !self.writable {
             return Err(format!("{} can't be written", self.path.display()));
@@ -499,6 +558,8 @@ impl Delta {
         if let Some(dir) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) {
             hostfs::create_dir_all(dir).map_err(|e| error(dir, e))?;
         }
+        // One left there can be a link, which the copy would go through.
+        hostfs::clear(&partial).map_err(|e| error(&partial, e))?;
         // The copy names the image as this run has it.
         let copied = hostfs::copy(snapshot, &partial)
             .and_then(|_| OpenOptions::new().write(true).open(&partial))
@@ -818,6 +879,49 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A write-protected disk has a snapshot's contents if it reads the same,
+    /// whatever blocks are in the two files, and nothing is written to go
+    /// back to it. One that is cut short or gone isn't the same.
+    #[test]
+    fn a_write_protected_disk_is_compared_as_it_reads() {
+        let dir = scratch("protected");
+        let base = image(&dir, 3 * BLOCK + 1024);
+        let before = std::fs::read(&base).unwrap();
+        let path = dir.join("C.rdelta");
+        let end = 3 * BLOCK as u64 + 512;
+        let delta = Delta::open(&base, &path, false).unwrap();
+        delta.write_at(0, &[0xAA; 512]).unwrap();
+        delta.write_at(end, &[0xBB; 512]).unwrap();
+        let snapshot = dir.join("state.rdelta");
+        delta.snapshot_to(&snapshot).unwrap();
+        assert!(!delta.has_contents_of(&snapshot), "one that can be written");
+        // A block in one of the two files alone, as the image has it.
+        delta.write_at(BLOCK as u64, &before[BLOCK..BLOCK + 512]).unwrap();
+        let protected = || Delta::open(&base, &path, true).unwrap();
+        let file = std::fs::read(&path).unwrap();
+        let disk = protected();
+        assert!(disk.has_contents_of(&snapshot));
+        disk.restore(&snapshot).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), file);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3, "no other file");
+
+        delta.write_at(BLOCK as u64, &[0xCC; 512]).unwrap();
+        assert!(!protected().has_contents_of(&snapshot));
+        protected().restore(&snapshot).unwrap_err();
+        delta.write_at(BLOCK as u64, &before[BLOCK..BLOCK + 512]).unwrap();
+        delta.write_at(end, &[0xCC; 512]).unwrap();
+        assert!(!protected().has_contents_of(&snapshot), "the short last block");
+        delta.write_at(end, &[0xBB; 512]).unwrap();
+        assert!(protected().has_contents_of(&snapshot));
+
+        let whole = std::fs::read(&snapshot).unwrap();
+        std::fs::write(&snapshot, &whole[..whole.len() - 512]).unwrap();
+        assert!(!protected().has_contents_of(&snapshot), "cut short");
+        std::fs::remove_file(&snapshot).unwrap();
+        assert!(!protected().has_contents_of(&snapshot), "gone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A snapshot is the disk as it was when it was taken, whatever is
     /// written after, and `restore` takes the disk back to it, over the
     /// image it was taken over alone.
@@ -843,7 +947,12 @@ mod tests {
         delta.write_at(512, &[0xBB; 512]).unwrap();
         delta.write_at(3 * BLOCK as u64, &[0xCC; 512]).unwrap();
 
+        // A link at the name of the unfinished copy goes, unfollowed.
+        std::fs::write(dir.join("other"), "mine").unwrap();
+        let unfinished = with_suffix(&path, ".partial");
+        hostfs::tests::link_file(&dir.join("other"), &unfinished);
         delta.restore(&snapshot).unwrap();
+        assert_eq!(std::fs::read(dir.join("other")).unwrap(), b"mine");
         assert_eq!(read(&delta, 512, 512), vec![0xAA; 512]);
         assert_eq!(
             read(&delta, 3 * BLOCK as u64, 512),

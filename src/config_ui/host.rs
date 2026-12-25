@@ -19,6 +19,10 @@ pub trait Host {
     /// settings to the profile of the game playing, whose lines for
     /// `inherit` go: the configuration's values hold for them again.
     fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
+    /// The player set the settings `keys` in the window. While a program
+    /// plays with the almanac's settings, saving leaves those out, but for
+    /// what the player chose (`almanac::Run`).
+    fn settings_chosen(&mut self, _keys: &[SettingKey]) {}
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {
@@ -49,6 +53,9 @@ pub trait Host {
     fn glide_answer(&mut self, _file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
         Ok(false)
     }
+    /// The player's answer about the almanac's settings for the game that
+    /// waits to start (almanac_box.rs).
+    fn almanac_answer(&mut self, _answer: super::AlmanacAnswer) {}
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())
@@ -191,7 +198,8 @@ pub trait Host {
         let _ = asked;
         Err("There are no game profiles here".to_string())
     }
-    /// Whether `disc_game` makes profiles: the Games page has a row for it.
+    /// Whether `disc_game` and `add_installer_game` make profiles: the
+    /// Games page has a row for each.
     fn makes_disc_games(&self) -> bool {
         false
     }
@@ -207,6 +215,35 @@ pub trait Host {
     fn add_disc_game(&mut self, game: &super::DiscGame) -> Result<String, String> {
         let _ = game;
         Err("Games are made from CD images by Rust-DOS on a computer".to_string())
+    }
+    /// Make the profile of the game `name` that `installer`, a file,
+    /// installs into `folder`, and that folder. Returns its id.
+    fn add_installer_game(
+        &mut self,
+        installer: &Path,
+        name: &str,
+        folder: &Path,
+    ) -> Result<String, String> {
+        let _ = (installer, name, folder);
+        Err("Games are installed from the host's files".to_string())
+    }
+    /// The programs on the C: of the game `id` whose profile only runs
+    /// its installer yet, that may start it; None for any other game.
+    fn unfinished_install(
+        &mut self,
+        id: &str,
+    ) -> Option<Vec<crate::win32::installed::InstalledItem>> {
+        let _ = id;
+        None
+    }
+    /// Have the profile of that game start `item` from now on.
+    fn finish_install(
+        &mut self,
+        id: &str,
+        item: &crate::win32::installed::InstalledItem,
+    ) -> Result<(), String> {
+        let _ = (id, item);
+        Err("There are no game profiles here".to_string())
     }
     /// The programs Windows setups installed (win32::installed), as the
     /// machine read them last.

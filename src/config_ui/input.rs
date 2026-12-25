@@ -42,6 +42,9 @@ impl ConfigUi {
         if self.outside_box.is_some() {
             return self.outside_box_key(key, host);
         }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_key(key, host);
+        }
         if key == UiKey::Overlay {
             self.overlay_key();
         } else if key == UiKey::Help {
@@ -80,6 +83,8 @@ impl ConfigUi {
             self.almanac_key(key, host);
         } else if self.disc_game.is_some() {
             self.disc_game_key(key, host);
+        } else if self.installer_game.is_some() {
+            self.installer_game_key(key, host);
         } else if self.cheats.edit.is_some() {
             self.cheats_edit_key(key, host);
         } else if self.achievements.edit.is_some() {
@@ -139,6 +144,9 @@ impl ConfigUi {
         if self.outside_box.is_some() {
             return self.outside_box_clicked(target, host);
         }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_clicked(target, host);
+        }
         // The offer to add what a setup installed takes its keys only: a
         // tab clicked under it would change the page its Enter selects
         // the new profile on.
@@ -179,6 +187,7 @@ impl ConfigUi {
                     && self.phonebook.is_none()
                     && self.almanac.is_none()
                     && self.disc_game.is_none()
+                    && self.installer_game.is_none()
                     && !self.hotkeys_page.busy()
                 {
                     self.edit = None;
@@ -253,6 +262,7 @@ impl ConfigUi {
             Target::PhoneRow(_) => self.phone_clicked(target, host),
             Target::AlmanacRow(_) => self.almanac_clicked(target, host),
             Target::DiscRow(row) => self.disc_game_clicked(row, host),
+            Target::InstallerField(field) => self.installer_field_clicked(field, host),
             Target::PopupRow(i) => {
                 if let Some(popup) = &mut self.popup {
                     popup.selected = i;
@@ -579,6 +589,7 @@ impl ConfigUi {
             self.settings.mouse_menu_hold = true;
             return self.error("Nothing else opens this window: give settings_window a key first");
         }
+        host.settings_chosen(&keys);
         let result = host.apply(&self.settings);
         self.status = None;
         let memory_mb = self.settings.memory_mb();
