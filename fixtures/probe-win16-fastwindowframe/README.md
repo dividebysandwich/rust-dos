@@ -29,8 +29,11 @@ Windows 98 SE ran in 86Box 6.0 on the standard machine of
 [guest-probes.md](../../docs/guest-probes.md), from an installed disk
 image, by `tools/guest_probe.py`. Its log is `results-win98se-86box.txt`,
 and the branch's is `results-rust-dos-branch.txt`. All have CRLF turned
-into LF. Main ends at the first call, since it lacks the function.
+into LF. Main lacks the function, and the probe, which looks it up by
+number, says so and ends.
 
-Windows 98 SE draws nothing in any of them, leaves the rectangle as it was
-and gives 0. The pattern brush does draw with PatBlt in the same DC, so
-the picture would show a frame.
+Windows 98 SE leaves the rectangle as it was in all of them and gives 0 in
+AX. DX isn't logged. It draws nothing in any call whose picture the log
+has, which is all but those with nothing in the clip region, with no DC and
+with a brush for the DC. The pattern brush does draw with PatBlt in the same
+DC, so the picture would show a frame.

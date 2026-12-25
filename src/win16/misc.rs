@@ -2133,7 +2133,8 @@ fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match flags & DCB_TYPEMASK {
         DCB_WINDOW if callback & 0xFFFF != 0 => {
             let hwnd = callback & 0xFFFF;
-            crate::win32::user32::message::post_message(cpu, &[hwnd, msg, device, p1]);
+            let ((msg, wp, lp), _) = super::message::posted32(cpu, &[hwnd, msg, device, p1]);
+            crate::win32::user32::message::post_message(cpu, &[hwnd, msg, wp, lp]);
         }
         DCB_TASK => {
             // Without a task the message goes to the running one.
@@ -2143,7 +2144,8 @@ fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 task => super::live_task(win16, task),
             };
             if let Some(tid) = task.map(|t| win16.tasks[t].tid) {
-                crate::win32::user32::message::post_thread_message(cpu, &[tid, msg, device, p1]);
+                let ((msg, wp, lp), _) = super::message::posted32(cpu, &[0, msg, device, p1]);
+                crate::win32::user32::message::post_thread_message(cpu, &[tid, msg, wp, lp]);
             }
         }
         DCB_FUNCTION if callback != 0 => {
@@ -2159,7 +2161,7 @@ fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 &words,
                 0,
                 resume,
-                thunk::THEN_CALLS16,
+                thunk::THEN_KEEP,
                 Vec::new(),
             );
             return None;
@@ -2171,8 +2173,10 @@ fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// mciLoadCommandResource(instance, name, type): the number of a driver's
 /// table of commands, the lowest from 1 that is free, or -1 without the
-/// resource (fixtures/probe-win16-mcitable). The strings of mciSendString
-/// don't look in it: a driver's own words are unknown there.
+/// resource (fixtures/probe-win16-mcitable).
+///
+/// rust-dos's mciSendString doesn't look in the tables, so a driver's own
+/// words are unknown there. The probe doesn't ask what Windows' does.
 fn mci_load_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const NONE: u32 = 0xFFFF;
     const RT_RCDATA: u16 = 10;

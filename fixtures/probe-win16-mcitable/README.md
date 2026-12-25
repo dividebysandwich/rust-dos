@@ -21,7 +21,8 @@ Windows 98 SE ran in 86Box 6.0 on the standard machine of
 [guest-probes.md](../../docs/guest-probes.md), from an installed disk
 image, by `tools/guest_probe.py`. Its log is `results-win98se-86box.txt`,
 and the branch's is `results-rust-dos-branch.txt`. Both have CRLF turned
-into LF. Main ends at the first call, since it lacks the function.
+into LF. Main lacks the functions, and the probe, which looks them up by
+number, says so and ends.
 
 - mciLoadCommandResource gives a table the lowest number that is free,
   from 1, and a table loaded twice two numbers. It gives -1 for a

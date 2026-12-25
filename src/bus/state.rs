@@ -170,9 +170,10 @@ const WIN32_VERSION: u16 = 246;
 /// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
 /// (`d3drm::scene::BUILDERS_SAVED`). The installed video codecs that a
 /// process has open and the codecs of MCI's films are missing through 243
-/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), and the
+/// (`vfw::driver::INSTALLED_SAVED`, `winmm::mci::film::SAVED`), the
 /// window that Glide made as large as its mode through 244
-/// (`glide::window::WINDOW_SAVED`).
+/// (`glide::window::WINDOW_SAVED`), and the numbers of the 16-bit MCI
+/// drivers' command tables through 245 (`win16::misc::MCI_TABLES_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
