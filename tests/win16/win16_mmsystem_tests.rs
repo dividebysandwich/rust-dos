@@ -22,6 +22,12 @@ const WAVE_OUT_GET_PITCH: u16 = 413;
 const WAVE_OUT_SET_PITCH: u16 = 414;
 const WAVE_OUT_GET_PLAYBACK_RATE: u16 = 417;
 const WAVE_OUT_SET_PLAYBACK_RATE: u16 = 418;
+const JOY_GET_DEV_CAPS: u16 = 102;
+const JOY_GET_POS: u16 = 103;
+const JOY_GET_THRESHOLD: u16 = 104;
+const JOY_RELEASE_CAPTURE: u16 = 105;
+const JOY_SET_CAPTURE: u16 = 106;
+const JOY_SET_THRESHOLD: u16 = 107;
 const MIDI_OUT_GET_ID: u16 = 215;
 const AUX_GET_NUM_DEVS: u16 = 350;
 const AUX_GET_DEV_CAPS: u16 = 351;
@@ -35,6 +41,7 @@ const CREATE_WINDOW: u16 = 41;
 const REGISTER_CLASS: u16 = 57;
 const DEF_WINDOW_PROC: u16 = 107;
 const PEEK_MESSAGE: u16 = 109;
+const GET_DESKTOP_WINDOW: u16 = 286;
 
 /// MM_WOM_DONE, and waveOutOpen's flags for a window or a task to be
 /// told, their high words.
@@ -276,6 +283,109 @@ fn wave_out_get_id_writes_a_16_bit_uint() {
         .emit(&[0xB0, 0x01])
         .exit_al();
     let (exit, log) = run("wave_get_id", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// Call MMSYSTEM's `ordinal` with the joystick `id` and a pointer to TIME.
+fn joy_call(code: &mut Code, ordinal: u16, id: u16) {
+    code.push(id)
+        .emit(&[0x1E]) // push ds
+        .push(TIME)
+        .call("MMSYSTEM", ordinal);
+}
+
+/// joySetCapture of the joystick `id` for the desktop's window, with a
+/// message a second.
+fn joy_capture(code: &mut Code, id: u16) {
+    code.call("USER", GET_DESKTOP_WINDOW)
+        .emit(&[0x50]) // push ax
+        .push(id)
+        .push(1000)
+        .push(0)
+        .call("MMSYSTEM", JOY_SET_CAPTURE);
+}
+
+/// Without a controller there is no joystick for a 16-bit program either.
+/// The calls answer as they did for JOYN16.EXE on Windows 98 SE
+/// (fixtures/probe-joystick-none), for the first id, the last one and the
+/// one past it.
+#[test]
+fn without_a_controller_a_16_bit_program_finds_no_joystick() {
+    let mut code = Code::new();
+    let ids = [
+        (0, [165, 165, 0, 0, 165, 0]),
+        (15, [165, 165, 0, 0, 165, 0]),
+        (16, [6, 6, 11, 11, 11, 11]),
+    ];
+    for (i, (id, answers)) in ids.into_iter().enumerate() {
+        let fail = 2 + 8 * i as u8;
+        code.push(id)
+            .emit(&[0x1E]) // push ds
+            .push(CAPS)
+            .push(54) // sizeof(JOYCAPS) in Windows 3.1
+            .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+        expect_ax(&mut code, answers[0], fail);
+        mark(&mut code);
+        joy_call(&mut code, JOY_GET_POS, id);
+        expect_ax(&mut code, answers[1], fail + 1);
+        // What was in JOYINFO stays, where Windows leaves chance contents.
+        expect(&mut code, TIME, 0xEEEE, true, 50);
+        expect(&mut code, TIME + 2, 0xFFFF, true, 51);
+        mark(&mut code);
+        joy_call(&mut code, JOY_GET_THRESHOLD, id);
+        expect_ax(&mut code, answers[2], fail + 2);
+        if answers[2] == 0 {
+            // A 16-bit UINT, and nothing past it.
+            expect(&mut code, TIME, 0, true, fail + 3);
+            expect(&mut code, TIME + 2, 0xFFFF, true, fail + 4);
+        }
+        code.push(id).push(5).call("MMSYSTEM", JOY_SET_THRESHOLD);
+        expect_ax(&mut code, answers[3], fail + 5);
+        joy_capture(&mut code, id);
+        expect_ax(&mut code, answers[4], fail + 6);
+        code.push(id).call("MMSYSTEM", JOY_RELEASE_CAPTURE);
+        expect_ax(&mut code, answers[5], fail + 7);
+    }
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("joystick_none", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// With a controller, a 16-bit program gets back the threshold it set and
+/// the joystick's caps, and can capture the joystick and release it.
+#[test]
+fn a_16_bit_program_uses_a_joystick() {
+    let mut code = Code::new();
+    code.push(0)
+        .push(0x1234)
+        .call("MMSYSTEM", JOY_SET_THRESHOLD);
+    expect_ax(&mut code, 0, 2);
+    mark(&mut code);
+    joy_call(&mut code, JOY_GET_THRESHOLD, 0);
+    expect_ax(&mut code, 0, 3);
+    expect(&mut code, TIME, 0x1234, true, 4);
+    // Its caps in Windows 3.1's 54 bytes: the last word is the longest
+    // period, and the four bytes after it stay.
+    set(&mut code, CAPS + 54, 0xEEEE);
+    code.push(0)
+        .emit(&[0x1E]) // push ds
+        .push(CAPS)
+        .push(54)
+        .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+    expect_ax(&mut code, 0, 7);
+    expect(&mut code, CAPS + 38, 0xFFFF, true, 8);
+    expect(&mut code, CAPS + 50, 10, true, 9);
+    expect(&mut code, CAPS + 52, 1000, true, 10);
+    expect(&mut code, CAPS + 54, 0xEEEE, true, 11);
+    joy_capture(&mut code, 0);
+    expect_ax(&mut code, 0, 5);
+    code.push(0).call("MMSYSTEM", JOY_RELEASE_CAPTURE);
+    expect_ax(&mut code, 0, 6);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run_with("joystick_threshold", program(&code, CODE), |cpu, _| {
+        let pad = rust_dos::joystick::PadState::default();
+        cpu.bus.joystick.set_pad(0, Some(pad));
+    });
     assert_eq!(exit, 1, "{log}");
 }
 

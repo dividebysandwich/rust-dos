@@ -3358,7 +3358,9 @@ The game port, which programs read joysticks from.
     PlayStation style, through SDL or the browser's Gamepad API). One
     controller is both joysticks and all four buttons, two controllers
     are a joystick each, and with none nothing is plugged into the port
-    (programs that find a joystick would ask to calibrate it).
+    (programs that find a joystick would ask to calibrate it). Many
+    Windows games look for a joystick only when they start: connect the
+    controller before you start them.
   * `4axis` is one controller: the left stick is joystick A and the
     right stick joystick B (a flight simulator's rudder and throttle),
     and A, B, X and Y are buttons 1 to 4.

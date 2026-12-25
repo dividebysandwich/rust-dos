@@ -11,7 +11,7 @@ use super::lz;
 use super::mcidrv;
 use super::notify;
 use super::thunk;
-use super::user::{P_MISC, P_WORDS};
+use super::user::P_MISC;
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::winmm::{joy, midi as wmidi, wave as wwave};
@@ -198,9 +198,9 @@ pub static MMSYSTEM: Def = Def {
         rust("joyGetDevCaps", 102, "wpw", joy_get_dev_caps),
         rust("joyGetPos", 103, "wp", joy_get_pos),
         rust("joyGetThreshold", 104, "wp", joy_get_threshold),
-        rust("joyReleaseCapture", 105, "w", joy_unplugged),
-        rust("joySetCapture", 106, "wwww", joy_unplugged),
-        rust("joySetThreshold", 107, "ww", joy_unplugged),
+        win32("joyReleaseCapture", 105, "w", MM, "joyReleaseCapture", b'w'),
+        win32("joySetCapture", 106, "wwww", MM, "joySetCapture", b'w'),
+        win32("joySetThreshold", 107, "ww", MM, "joySetThreshold", b'w'),
         rust("joySetCalibration", 109, "w", joy_unplugged),
         win32("midiOutGetNumDevs", 201, "", MM, "midiOutGetNumDevs", b'w'),
         rust("midiOutGetDevCaps", 202, "wpw", midi_out_get_dev_caps),
@@ -610,6 +610,8 @@ const P_MIDI_CAPS: u32 = P_MISC + 15;
 const P_HEADER: u32 = P_MISC + 16;
 const P_HEADER_CALLS: u32 = P_MISC + 17;
 const P_DEVICE: u32 = P_MISC + 18;
+const P_JOY_CAPS: u32 = P_MISC + 19;
+const P_JOY_INFO: u32 = P_MISC + 20;
 
 /// The size of Windows 3.1's MMTIME: wType and a union of 6 bytes, its
 /// SMPTE time being hour, minute, second, frame, fps and a pad byte
@@ -701,6 +703,23 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             Some(device_result(value))
         }
         P_DEVICE => Some(device_result(value)),
+        P_JOY_CAPS => {
+            if value == 0 {
+                joy_caps16(cpu, d(1), d(2), d(3));
+            }
+            Some(value)
+        }
+        P_JOY_INFO => {
+            // JOYINFO's three axes and buttons as 16-bit UINTs; nothing
+            // when it failed.
+            if value == 0 {
+                for i in 0..4 {
+                    let v = r32(cpu, d(1) + 4 * i);
+                    super::write_16(cpu, d(2) + 2 * i, v as u16);
+                }
+            }
+            Some(value)
+        }
         P_AUX_CAPS => {
             if value == 0 {
                 aux_caps16(cpu, d(1), d(2), d(3));
@@ -1553,20 +1572,37 @@ fn past_joystick_ids(cpu: &Cpu, id: u32) -> bool {
     joy::none(cpu) && id >= joy::IDS
 }
 
-/// MMSYSERR_NODRIVER and JOYERR_PARMS.
+/// MMSYSERR_NODRIVER.
 const NO_DRIVER: u32 = 6;
-const JOY_PARMS: u32 = 165;
 
-/// joyGetDevCaps(id, caps, size): there are no caps to give for a joystick
-/// yet.
-fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if past_joystick_ids(cpu, args[0]) {
-        Some(NO_DRIVER)
-    } else if joy::none(cpu) {
-        Some(JOY_PARMS)
-    } else {
-        joy_unplugged(cpu, args)
+/// The bytes of JOYCAPSA that Windows 3.1's structure has too.
+const JOYCAPS31_SIZE: u32 = 72;
+
+/// JOYCAPSA at `caps` as Windows 3.1's JOYCAPS at `caps16`, `size` bytes
+/// of it at most: wMid, wPid, the 32 bytes of szPname, and then 16-bit
+/// UINTs (the least and most of X, Y and Z, the buttons, and the least and
+/// most period).
+fn joy_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
+    let mut b = super::peek(cpu, caps, 36).unwrap_or(vec![0; 36]);
+    for at in (36..JOYCAPS31_SIZE).step_by(4) {
+        b.extend_from_slice(&(r32(cpu, caps + at) as u16).to_le_bytes());
     }
+    b.truncate(size as usize);
+    super::poke(cpu, caps16, &b);
+}
+
+/// joyGetDevCaps(id, caps, size).
+fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let caps = thunk::scratch32(cpu, JOYCAPS31_SIZE);
+    let out = if args[1] == 0 { 0 } else { caps };
+    go_at(
+        cpu,
+        caps,
+        MM,
+        "joyGetDevCapsA",
+        &[args[0], out, JOYCAPS31_SIZE],
+        vec![P_JOY_CAPS, caps, args[1], args[2]],
+    )
 }
 
 fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1574,13 +1610,14 @@ fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(NO_DRIVER);
     }
     let info = thunk::scratch32(cpu, 16);
+    let out = if args[1] == 0 { 0 } else { info };
     go_at(
         cpu,
         info,
         MM,
         "joyGetPos",
-        &[args[0], info],
-        vec![P_WORDS, info, args[1], 4],
+        &[args[0], out],
+        vec![P_JOY_INFO, info, args[1]],
     )
 }
 

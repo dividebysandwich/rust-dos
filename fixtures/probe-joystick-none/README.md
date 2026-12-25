@@ -13,8 +13,9 @@ JOY_RETURNALL, and logs their results and the JOYINFOEX that
 joyGetPosEx was given, which it fills with 5Ah first (with dwSize and
 dwFlags set). Then it calls joyGetThreshold, joySetThreshold,
 joySetCapture and joyReleaseCapture for each id. The log is
-`C:\PRB\JOYNONE.TXT`. `joyn16.c` asks MMSYSTEM the same of the first
-four calls that a 16-bit program has, and writes `C:\PRB\JOYN16.TXT`.
+`C:\PRB\JOYNONE.TXT`. `joyn16.c` asks MMSYSTEM the same of the calls
+that a 16-bit program has, logs the bytes that they changed of what they
+were given, and writes `C:\PRB\JOYN16.TXT`.
 
 `build.cmd` builds `JOYNONE.EXE` with Visual Studio 2019's compiler in
 an x86 developer command prompt, without the C runtime, and sets its
@@ -39,21 +40,21 @@ joyGetPosEx. Id 16 gives MMSYSERR_NODRIVER (6) for joyGetDevCaps and
 JOYERR_PARMS for the others. joyGetPosEx leaves the JOYINFOEX as it
 was but for dwReserved1, where it writes A5h. The threshold calls and
 joyReleaseCapture succeed for ids 0 to 15, joySetCapture gives
-JOYERR_PARMS, and all four give MMSYSERR_INVALPARAM (11) for id 16.
+JOYERR_PARMS, and all four give MMSYSERR_INVALPARAM (11) for id 16,
+where joyGetThreshold also clears the upper half of the UINT it was
+given.
 
 `results-win98se-86box-win16.txt`: the 16-bit calls give the same,
-but joyGetPos for id 16 gives MMSYSERR_NODRIVER.
+but joyGetPos for id 16 gives MMSYSERR_NODRIVER, and joyGetThreshold
+leaves the UINT alone there. For ids 0 to 15 joyGetPos fails and still
+writes the 8 bytes of JOYINFO, with what happened to be in memory
+(letters of the program's own name here). The built-in MMSYSTEM leaves
+them as they were.
 
 The built-in Windows answers so with `joysticktype=auto` and no
-controller. Another type is a joystick that is set up, plugged in or
-not; what Windows 98 gives for one that is set up and not plugged in
-wasn't measured, nor whether joySetThreshold's value is kept for an id
-that has no joystick.
-
-adidas Power Soccer asks joyGetDevCaps for joystick 1 when it starts, and
-gives player 1 the joystick's buttons as the keys to play with if that
-succeeds.
-
-On a real PC without a joystick, F/A-18's setup finds none, as it does
-on rust-dos. It tests joyGetPos only for JOYERR_NOERROR, and calls
-joyGetDevCaps only for the joystick that joyGetPos found.
+controller since the first program started it. A controller unplugged
+later is a joystick that is set up, and joyGetPos gives
+JOYERR_UNPLUGGED for it. Another type is a joystick that is set up too,
+plugged in or not. What Windows 98 gives for one that is set up and not
+plugged in wasn't measured, nor whether joySetThreshold's value is kept
+for an id that has no joystick.

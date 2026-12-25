@@ -4,8 +4,8 @@
    in the JOYINFOEX it was given, which the probe fills with 5Ah first.
    Jane's F/A-18 Simulator sets its joystick up only when joyGetPos
    finds one. Then joyGetThreshold, joySetThreshold, joySetCapture and
-   joyReleaseCapture for each id. Writes C:\PRB\JOYNONE.TXT. Built without the C runtime
-   (build.cmd); WINMM is loaded with LoadLibrary. */
+   joyReleaseCapture for each id. Writes C:\PRB\JOYNONE.TXT. Built
+   without the C runtime (build.cmd); WINMM is loaded with LoadLibrary. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>

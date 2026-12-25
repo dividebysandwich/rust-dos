@@ -98,9 +98,11 @@ fn axis(count: u32) -> u32 {
 
 /// Whether the game port has no joystick at all, which on Windows is a PC
 /// where none is set up: a program that asks for joystick 1's caps, as
-/// adidas Power Soccer does, then takes the keyboard.
+/// adidas Power Soccer does, then takes the keyboard. A controller
+/// unplugged while Windows runs is a joystick that is set up and not
+/// connected, JOYERR_UNPLUGGED (`GamePort::set_up`).
 pub(crate) fn none(cpu: &Cpu) -> bool {
-    cpu.bus.joystick.present() && cpu.bus.joystick.joysticks().is_empty()
+    cpu.bus.joystick.present() && !cpu.bus.joystick.set_up()
 }
 
 /// Where the joystick `id` is, or the error.
@@ -265,10 +267,18 @@ fn takes_id(cpu: &Cpu, id: u32) -> Result<(), u32> {
     }
 }
 
-/// joyGetThreshold(id, threshold).
+/// joyGetThreshold(id, threshold). Where there is no joystick, Windows 98
+/// SE clears the upper half of the UINT for an id it refuses
+/// (fixtures/probe-joystick-none, id 16).
 pub fn joy_get_threshold(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
     if let Err(e) = takes_id(cpu, id) {
+        if none(cpu) && at != 0 {
+            if !cpu.bus.guest_probe(at, 4, true) {
+                return None;
+            }
+            cpu.bus.guest_write_16(at + 2, 0);
+        }
         return Some(e);
     }
     if at == 0 {
@@ -509,7 +519,10 @@ mod tests {
             (expected[0], expected[1], expected[11]) = (JOYINFOEX_SIZE, 0xFF, 0xA5);
             assert_eq!(left, expected, "JOYINFOEX of {id}");
             let other = Some(if past { 11 } else { 0 });
+            cpu.bus.guest_write_32(AT, 0x5A5A_5A5A);
             assert_eq!(joy_get_threshold(&mut cpu, &[id, AT]), other, "{id}");
+            let threshold = cpu.bus.guest_read_32(AT);
+            assert_eq!(threshold, if past { 0x5A5A } else { 0 }, "{id}");
             assert_eq!(joy_set_threshold(&mut cpu, &[id, 5]), other, "{id}");
             assert_eq!(joy_release_capture(&mut cpu, &[id]), other, "{id}");
         }
@@ -517,5 +530,25 @@ mod tests {
         assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(2));
         assert_eq!(joy_get_dev_caps(&mut cpu, &[0, AT, JOYCAPS_SIZE]), Some(0));
         assert!(position(&mut cpu, 0).is_ok());
+    }
+
+    /// A controller unplugged while a program runs, or one that went to
+    /// sleep, stays a joystick that is set up, and the program gets
+    /// JOYERR_UNPLUGGED for it. The next start of Windows without the
+    /// controller has no joystick.
+    #[test]
+    fn a_controller_unplugged_in_a_program_is_an_unplugged_joystick() {
+        const AT: u32 = 0x2000;
+        let mut cpu = machine(JoystickType::Auto);
+        cpu.bus.joystick.set_pad(0, Some(PadState::default()));
+        cpu.bus.joystick.windows_starts();
+        cpu.bus.joystick.set_pad(0, None);
+        assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(2));
+        let caps = joy_get_dev_caps(&mut cpu, &[0, AT, JOYCAPS_SIZE]);
+        assert_eq!(caps, Some(JOYERR_NOERROR));
+        assert_eq!(joy_get_pos(&mut cpu, &[0, AT]), Some(JOYERR_UNPLUGGED));
+        cpu.bus.joystick.windows_starts();
+        assert_eq!(joy_get_num_devs(&mut cpu, &[]), Some(IDS));
+        assert_eq!(joy_get_pos(&mut cpu, &[0, AT]), Some(JOYERR_PARMS));
     }
 }
