@@ -85,8 +85,9 @@ ones that differ from what Direct3D was measured or documented to do:
 - `SET_LIGHT` takes any finite numbers. Direct3D 7 refuses some, and its
   device does before the card sees them.
 - Vertex fog's distance is the size of the camera-space z, as on Direct3D 8.
-  Direct3D 7 takes z as it is. Its device's draws go through the same card,
-  and no known game has fogged vertices behind the eye.
+  Direct3D 7 takes z as it is. Its device's draws go through the same card.
+  Fur Fighters' water has fogged vertices behind the eye: with z as it is,
+  one picture in 21 of its first level differs, by up to 12 of 255.
 - Exponential fog with density times distance below 0 gives a factor of 1.
   Direct3D lets the factor pass 1 and keeps its lowest byte, which no
   program can want.
@@ -636,11 +637,13 @@ program finished at once. The built-in Windows' DirectDraw flips that
 way, and games draw their next frame into the old front buffer
 straight after Flip: No One Lives Forever clears it to black first.
 Shown until the next blank, that buffer would be a frame half drawn,
-which a machine running Windows doesn't show either: there the display
-driver answers a blit to the surface still shown, or a lock of it,
-with DDERR_WASSTILLDRAWING until the flip has shown, and DirectDraw
-waits with DDBLT_WAIT. Nothing a guest reads depends on which surface
-the screen shows.
+which a machine running Windows doesn't show either: on the ViRGE and
+the Voodoo3, a lock of the surface still shown waits until the flip has
+shown, or fails with DDERR_WASSTILLDRAWING. The ViRGE's driver answers a
+blit to it the same way, and with the Voodoo3's the blit returns at once
+(`fixtures/probe-flip-pending`). The built-in Windows' DirectDraw makes
+Lock of such a buffer wait or fail so too on the ToadForce, and GetDC
+wait. Nothing a guest reads depends on which surface the screen shows.
 
 ## 7. Interrupt
 

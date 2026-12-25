@@ -334,19 +334,11 @@ fn create_task(
         module::release(cpu, m.handle);
         return Err("The program can't be read.".to_string());
     };
-    let prev = cpu
-        .bus
-        .win32
-        .win16
-        .tasks
-        .iter()
-        .filter(|t| t.exit_code.is_none() && t.module == m.handle)
-        .map(|t| t.instance)
-        .next_back()
-        .unwrap_or(0);
-    // A program that loads its own segments has its instance once its
-    // loader has run (`boot_program`).
-    let booting = m.unbooted;
+    let prev = last_instance(cpu, m.handle);
+    // A program that loads its own segments, or imports from a library
+    // that does, has its instance once the loaders have run
+    // (`boot_program`).
+    let booting = module::needs_boot(cpu, m.handle);
     let instance = if booting {
         0
     } else {
@@ -629,7 +621,12 @@ pub fn enter_booted(cpu: &mut Cpu, booted: &Context) {
         return;
     };
     let m = cpu.bus.win32.win16.modules[index].clone();
-    let prev = super::read_16(cpu, super::lin(cpu, handle, 0x0E));
+    // The instance before it may have none until now either.
+    let mut prev = super::read_16(cpu, super::lin(cpu, handle, 0x0E));
+    if prev == 0 {
+        prev = last_instance(cpu, module);
+        super::write_16(cpu, super::lin(cpu, handle, 0x0E), prev);
+    }
     let instance = module::new_instance(cpu, index);
     let ctx = module::parsed_of(cpu, &m)
         .filter(|parsed| parsed.auto_data == 0 || instance != 0)
@@ -658,6 +655,18 @@ pub fn enter_booted(cpu: &mut Cpu, booted: &Context) {
         handle, m.name, cs, ip, ss, sp
     ));
     crate::win32::system::load_context(cpu, &ctx);
+}
+
+/// The instance of the newest running task of the module `module` that
+/// has one, or 0: the hPrevInstance of the next.
+fn last_instance(cpu: &Cpu, module: u16) -> u16 {
+    let tasks = &cpu.bus.win32.win16.tasks;
+    tasks
+        .iter()
+        .filter(|t| t.exit_code.is_none() && t.module == module && t.instance != 0)
+        .map(|t| t.instance)
+        .next_back()
+        .unwrap_or(0)
 }
 
 /// Free the instance `new_instance` made for a task that couldn't start:
@@ -1713,8 +1722,8 @@ pub fn exec(
             return Err(exec_error(cpu, &path, &message));
         }
     };
-    if cpu.bus.win32.win16.modules[index].unbooted {
-        let module = cpu.bus.win32.win16.modules[index].handle;
+    let module = cpu.bus.win32.win16.modules[index].handle;
+    if module::needs_boot(cpu, module) {
         let mut data = vec![caller, show as u32, parent as u32, module as u32];
         data.push(inits.len() as u32);
         data.extend(inits.iter().map(|&h| h as u32));
@@ -1758,8 +1767,9 @@ fn exec_error(cpu: &mut Cpu, path: &str, message: &str) -> u16 {
 /// The loader of a program `exec` started ran in the calling task
 /// (`module::boot`), and gave `value`, an error below 32 or else 32 or
 /// more. The program's task is made now, with the segments the loader
-/// loaded, and given the blocks the loader allocated, which Windows 98
-/// has the new task own (fixtures/probe-win16-self-loading). The
+/// loaded, and given the blocks of the segments the loader allocated,
+/// and of those of the libraries loaded with it, which Windows 98 has
+/// the new task own (fixtures/probe-win16-self-loading). The
 /// caller, whose context is `ctx`, then gets what `exec` gives, as
 /// WinExec, LoadModule or EXEC gives it (`data`'s first word,
 /// `EXEC_BY_KERNEL` or `EXEC_BY_DOS`).
@@ -1791,6 +1801,11 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
             if let Ok(t) = created {
                 let owner = cpu.bus.win32.win16.tasks[t].handle;
                 give_segments(cpu, index, caller_task, owner);
+                for &library in &inits {
+                    if let Some(library) = super::module_index(cpu, library) {
+                        give_segments(cpu, library, caller_task, owner);
+                    }
+                }
             }
             (path, created)
         }
@@ -1805,9 +1820,9 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
 }
 
 /// The segments of the module at `index` that the task `from` owns,
-/// those its loader allocated as it ran in that task, go to the task
-/// `to`.
-fn give_segments(cpu: &mut Cpu, index: usize, from: u16, to: u16) {
+/// those its loader allocated as it ran in that task, go to `to`, a task
+/// or a module.
+pub(super) fn give_segments(cpu: &mut Cpu, index: usize, from: u16, to: u16) {
     let handles: Vec<u16> = cpu.bus.win32.win16.modules[index]
         .segments
         .iter()
@@ -1987,10 +2002,10 @@ pub fn end(cpu: &mut Cpu, code: u16) {
 }
 
 /// A fault in a task's code: as Windows 3.1's "Application Error", the
-/// task ends, the others go on. CLI and STI, which fault at level 3 with
-/// IOPL 0, are the exception (`interrupt_flag`).
+/// task ends, the others go on. CLI, STI and others that fault at level 3
+/// with IOPL 0 are the exception (`passes_over`).
 pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
-    if vector == 13 && error == Some(0) && interrupt_flag(cpu, &mut ctx) {
+    if (vector == 6 || vector == 13 && error == Some(0)) && passes_over(cpu, &mut ctx) {
         crate::win32::system::load_context(cpu, &ctx);
         return;
     }
@@ -2029,27 +2044,33 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
     exit(cpu, 0xFF, &ctx);
 }
 
-/// Whether the instruction `ctx` faulted on is CLI or STI, which then
-/// goes on after it. Windows' VMM keeps a virtual interrupt flag for
-/// the protected-mode code of the system VM: CLI and STI change that
-/// flag, and the code goes on, as Windows 3.1 programs expect around
-/// their changes to the vector table or the BIOS data area. Both
-/// instructions are skipped here, with no virtual flag: the hardware
+/// Whether the instruction `ctx` faulted on is one that Windows' VMM passes
+/// over (`seh::pass_over`), which then goes on after it: CLI and STI, as
+/// Windows 3.1 programs expect around their changes to the vector table or
+/// the BIOS data area, and those that Windows 98 passes over in 32-bit
+/// programs too. The VMM keeps a virtual interrupt flag for the
+/// protected-mode code of the system VM. There is none here: the hardware
 /// interrupts go on to the real-mode handlers between a task's CLI and
-/// STI, where Windows would hold them back.
-fn interrupt_flag(cpu: &Cpu, ctx: &mut Context) -> bool {
-    let Some((base, _, attr)) = super::task_code(cpu, ctx) else {
+/// STI, where Windows would hold them back. The code can be a 32-bit DLL's
+/// that the task calls (thunk.rs).
+fn passes_over(cpu: &mut Cpu, ctx: &mut Context) -> bool {
+    use crate::win32::seh::{LONGEST, pass_over};
+    let flat = ctx.seg[Seg::CS as usize] == crate::win32::system::CODE3;
+    let (base, big) = match super::task_code(cpu, ctx) {
+        Some((base, _, attr)) => (base, attr & crate::cpu::ATTR_DB != 0),
+        None if flat => (0, true),
+        None => return false,
+    };
+    let eip = if big { ctx.eip } else { ctx.eip & 0xFFFF };
+    let at = base.wrapping_add(eip);
+    let here = LONGEST.min(0x1000 - (at as usize & 0xFFF));
+    let code = super::peek(cpu, at, LONGEST).or_else(|| super::peek(cpu, at, here));
+    let Some(len) = code.and_then(|code| pass_over(cpu, &code, &mut ctx.gpr)) else {
         return false;
     };
-    let big = attr & crate::cpu::ATTR_DB != 0;
-    let eip = if big { ctx.eip } else { ctx.eip & 0xFFFF };
-    let is_cli_sti =
-        super::peek(cpu, base.wrapping_add(eip), 1).is_some_and(|b| matches!(b[0], 0xFA | 0xFB));
-    if is_cli_sti {
-        let next = eip.wrapping_add(1);
-        ctx.eip = if big { next } else { next & 0xFFFF };
-    }
-    is_cli_sti
+    let next = eip.wrapping_add(len);
+    ctx.eip = if big { next } else { next & 0xFFFF };
+    true
 }
 
 #[cfg(test)]

@@ -32,6 +32,7 @@ mod win16_lock_tests;
 mod win16_mdi_tests;
 mod win16_mmsystem_tests;
 mod win16_ole2_tests;
+mod win16_olesvr_tests;
 mod win16_registry_tests;
 mod win16_resource_tests;
 mod win16_send_message_tests;

@@ -421,6 +421,9 @@ const DEV2_ADD_VIEWPORT: u32 = 6;
 const DEV2_BEGIN_SCENE: u32 = 10;
 const DEV2_END_SCENE: u32 = 11;
 const DEV2_SET_CURRENT_VIEWPORT: u32 = 13;
+const DEV2_SET_RENDER_STATE: u32 = 23;
+const DEV2_SET_LIGHT_STATE: u32 = 25;
+const DEV2_SET_TRANSFORM: u32 = 26;
 const DEV2_DRAW_PRIMITIVE: u32 = 29;
 const DEV7_BEGIN_SCENE: u32 = 5;
 const DEV7_END_SCENE: u32 = 6;
@@ -450,6 +453,9 @@ const D3DFVF_XYZ: u32 = 0x2;
 const D3DFVF_XYZRHW: u32 = 0x4;
 const D3DFVF_NORMAL: u32 = 0x10;
 const D3DFVF_DIFFUSE: u32 = 0x40;
+const D3DFVF_SPECULAR: u32 = 0x80;
+/// D3DFVF_LVERTEX: XYZ, a reserved word, DIFFUSE, SPECULAR and TEX1.
+const LVERTEX_FVF: u32 = 0x1E2;
 const D3DVOP_TRANSFORM: u32 = 0x1;
 const D3DVOP_LIGHT: u32 = 0x400;
 const D3DPT_POINTLIST: u32 = 1;
@@ -1294,6 +1300,7 @@ const DEV3_BEGIN_SCENE: u32 = 9;
 const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
+const DEV3_SET_LIGHT_STATE: u32 = 24;
 const DEV3_SET_TRANSFORM: u32 = 25;
 const DEV3_MULTIPLY_TRANSFORM: u32 = 27;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
@@ -1447,6 +1454,9 @@ const SCENE_READS: std::ops::Range<u32> = BUFFER + 4..DONE;
 /// Which Direct3D draws a scene.
 #[derive(Clone, Copy, PartialEq)]
 enum Api {
+    /// Direct3D 5: IDirect3DDevice2, cleared through its viewport to
+    /// black, whatever the scene's color.
+    D3D5,
     /// Direct3D 6: IDirect3DDevice3, cleared through its viewport.
     D3D6,
     /// Direct3D 7: IDirect3DDevice7.
@@ -1456,6 +1466,13 @@ enum Api {
     D3D7Tnl,
     /// Direct3D 7 on the RGB device, which draws on the processor.
     D3D7Rgb,
+}
+
+impl Api {
+    /// Whether it is Direct3D 7, with DirectDraw 7's surfaces.
+    fn seven(self) -> bool {
+        !matches!(self, Api::D3D5 | Api::D3D6)
+    }
 }
 
 struct Scene {
@@ -1524,7 +1541,7 @@ fn scene_program_with(
     if scene.api == Api::D3D7Rgb {
         rgb_guid(&mut d, IID_HAL);
     }
-    let size = if scene.api != Api::D3D6 { 124 } else { 108 };
+    let size = if scene.api.seven() { 124 } else { 108 };
     let (zw, zh) = if let Some(board) = scene.card {
         let d1 = if board == Board::Voodoo2 {
             (0x472B_EA00, 0x40DF, 0x11D1)
@@ -1551,7 +1568,7 @@ fn scene_program_with(
     put32(&mut d, LOCK_DESC, size);
     put32(&mut d, TEX_LOCK_DESC, 124);
     // D3DVIEWPORT7: all of the surface, depths 0 to 1; or D3DVIEWPORT2.
-    if scene.api != Api::D3D6 {
+    if scene.api.seven() {
         put32(&mut d, VIEW + 8, 64);
         put32(&mut d, VIEW + 12, 64);
         put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
@@ -1624,7 +1641,7 @@ fn scene_program_with(
             step,
             Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }
         ) {
-            assert!(scene.api != Api::D3D6, "a Direct3D 7 step");
+            assert!(scene.api.seven(), "a Direct3D 7 step");
         }
         if let Step::ReadState { output, .. } = step {
             let word = *output..*output + 4;
@@ -1701,12 +1718,17 @@ fn scene_program_with(
         }
     }
     assert!(at <= RESULTS, "too many vertices");
-    let ex = scene.api != Api::D3D6;
+    let ex = scene.api.seven();
+    let five = scene.api == Api::D3D5;
     program(&[USER32, DDRAW], &d, |a, l| {
         let mut c = Calls { next: 0 };
         let add_on = scene.card.is_some_and(|b| b != Board::Voodoo3);
         start_in(a, l, &mut c, ex, add_on, bpp)?;
-        let iid = if ex { IID_D3D7 } else { IID_D3D3 };
+        let iid = match scene.api {
+            Api::D3D5 => IID_D3D2,
+            Api::D3D6 => IID_D3D3,
+            _ => IID_D3D7,
+        };
         c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(iid), Arg::At(D3D)])?;
         c.com(
             a,
@@ -1796,6 +1818,19 @@ fn scene_program_with(
             )?;
             c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
             (DEV7_SET_RENDER_STATE, DEV7_DRAW_PRIMITIVE)
+        } else if five {
+            let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+            c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+            let args = [Arg::At(VIEWPORT), Arg::I(0)];
+            c.com(a, l, D3D, D3D2_CREATE_VIEWPORT, &args)?;
+            c.com(a, l, DEVICE, DEV2_ADD_VIEWPORT, &[Arg::Val(VIEWPORT)])?;
+            c.com(a, l, VIEWPORT, VP2_SET_VIEWPORT2, &[Arg::At(VIEW)])?;
+            let args = [Arg::Val(VIEWPORT)];
+            c.com(a, l, DEVICE, DEV2_SET_CURRENT_VIEWPORT, &args)?;
+            let args = [Arg::I(1), Arg::At(RECT), Arg::I(D3DCLEAR_TARGET)];
+            c.com(a, l, VIEWPORT, VP3_CLEAR, &args)?;
+            c.com(a, l, DEVICE, DEV2_BEGIN_SCENE, &[])?;
+            (DEV2_SET_RENDER_STATE, DEV2_DRAW_PRIMITIVE)
         } else {
             c.com(
                 a,
@@ -2003,7 +2038,11 @@ fn scene_program_with(
                 }
             }
         }
-        let end = if ex { DEV7_END_SCENE } else { DEV3_END_SCENE };
+        let end = match scene.api {
+            Api::D3D5 => DEV2_END_SCENE,
+            Api::D3D6 => DEV3_END_SCENE,
+            _ => DEV7_END_SCENE,
+        };
         c.com(a, l, DEVICE, end, &[])?;
         read_target(a, l, &mut c, bpp)?;
         finish(a, l)
@@ -2124,6 +2163,16 @@ struct SceneRun {
 /// that drew it with `toadforce`, once every call but its Clear and
 /// ViewportClear steps succeeded.
 fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
+    let run = run_scene_anyhow(test, scene, toadforce);
+    if toadforce {
+        drew_on_the_card(&run.cpu, scene);
+    }
+    run
+}
+
+/// The same, whether the ToadForce or the pipeline transformed the
+/// vertices.
+fn run_scene_anyhow(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
     let mut checked = Vec::new();
     let (exe, data) = scene_program_with(scene, 16, false, &mut checked);
     let mut cpu = if toadforce {
@@ -2132,9 +2181,6 @@ fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
         machine_with(test, scene.card, exe)
     };
     run_until_done(&mut cpu, data);
-    if toadforce {
-        drew_on_the_card(&cpu, scene);
-    }
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);
     let mut others = (1..n).filter(|i| !checked.contains(i));
@@ -3800,6 +3846,58 @@ fn flip_status_on_a_voodoo2_follows_the_swap() {
     assert_eq!(peek(&cpu, data + POLLS), 16, "calls of GetFlipStatus");
 }
 
+/// With an S3, whose Direct3D devices are software, a flip and then a scene
+/// and a Clear on the back buffer: each waits until the display has left
+/// that buffer, as with S3's drivers (`fixtures/probe-flip-pending`). Drawn
+/// at once, the frame would build up in full view. A Clear of the depth
+/// buffer alone, which this one doesn't have, doesn't wait.
+#[test]
+fn a_scene_and_a_clear_wait_for_the_flip_on_an_s3() {
+    let mut d = data();
+    let d4 = [0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56];
+    guid(&mut d, IID_HAL, RGB, 0x2673, 0x11CF, d4);
+    put32(&mut d, DESC, 124);
+    put32(&mut d, DESC + 0x04, DDSD_CAPS | DDSD_BACKBUFFERCOUNT);
+    put32(&mut d, DESC + 0x14, 1);
+    let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_3DDEVICE;
+    put32(&mut d, DESC + 0x68, caps);
+    put32(&mut d, BACK_CAPS, DDSCAPS_BACKBUFFER);
+    let clear = [0, 0, D3DCLEAR_TARGET, 0, 0, 0].map(Arg::I);
+    let clear_depth = [0, 0, D3DCLEAR_ZBUFFER, 0, 0, 0].map(Arg::I);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, true, false)?;
+        let args = [Arg::At(IID_D3D7), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(BACK_CAPS), Arg::At(TARGET)];
+        c.com(a, l, FRONT, SURF_GET_ATTACHED_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D7_CREATE_DEVICE, &args)?;
+        let status = [Arg::I(DDGFS_ISFLIPDONE)];
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_END_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear_depth)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_without_3d("flip_and_scene", exe, Adapter::S3);
+    run_until_done(&mut cpu, data);
+    let got = results(&cpu, data, 18);
+    let pending = DDERR_WASSTILLDRAWING;
+    assert_eq!(got[1..9], [0; 8]);
+    assert_eq!(got[9..13], [pending, 0, 0, 0], "a scene");
+    let clears = [0, D3DERR_ZBUFFER_NOTPRESENT, pending, 0, 0];
+    assert_eq!(got[13..], clears, "two Clears");
+}
+
 const SURF_GET_DC: u32 = 17;
 const SURF_RELEASE_DC: u32 = 26;
 /// Where the GDI program keeps the primary surface's DC.
@@ -4627,6 +4725,149 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
     assert_rgb(&p, 16, 16, [0, 255, 0], 0);
     assert_rgb(&p, 48, 16, [255, 255, 255], 0);
     assert_rgb(&p, 32, 48, [128, 255, 128], 12);
+}
+
+/// What vertex fog goes by: white quads at 100, 210 and 300 from the
+/// camera, and at 300 without fog, in black fog. Vulture (Hell-Copter)
+/// has its camera in the projection matrix and draws through
+/// IDirect3DDevice2, whose HAL device fogs by the projected w, so the
+/// nearest quad stays white there (#5040). IDirect3DDevice3 and
+/// IDirect3DDevice7 fog by z after the world and view matrices, and leave
+/// a z below 0 without fog. Before a world or view matrix is set
+/// (`unset`), IDirect3DDevice3 takes 0 for z. Before Direct3D 7 an
+/// exponential fog is a linear one. The colours are those of Windows 98 SE on a Voodoo3
+/// (`fixtures/probe-d3d-vertex-fog/`). A ToadForce, which no probe
+/// covers, has them too, but for a z below 0 where fog goes by z.
+#[test]
+fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
+    const LINEAR: u32 = 3;
+    const EXP: u32 = 1;
+    // z' = (z - 1) * 1000 / 999 and w' = z, for a camera at `at` along z.
+    // `back` looks the other way, so the quads are at z below 0.
+    let projection = |at: f32, back: bool| {
+        let z = if back { -1.0f32 } else { 1.0 };
+        let mut m = [0f32; 16];
+        (m[0], m[5]) = (1.0, 1.0);
+        (m[10], m[11]) = (z * 1000.0 / 999.0, z);
+        (m[14], m[15]) = (-1000.0 / 999.0 - at * 1000.0 / 999.0, -at);
+        m
+    };
+    let quad = |column: usize, z: f32, d: f32, lvertex: bool| {
+        let (x0, x1) = (column as f32 / 2.0 - 1.0, column as f32 / 2.0 - 0.5);
+        let corner = |x: f32, y: f32| {
+            let mut v = [x * d, y * d, z].map(f32::to_bits).to_vec();
+            if lvertex {
+                // D3DLVERTEX: a reserved word, and texture coordinates.
+                v.extend([0, 0xFFFF_FFFF, 0xFF00_0000, 0, 0]);
+            } else {
+                v.extend([0xFFFF_FFFF, 0xFF00_0000]);
+            }
+            v
+        };
+        [
+            (x0, 1.0),
+            (x1, 1.0),
+            (x0, -1.0),
+            (x0, -1.0),
+            (x1, 1.0),
+            (x1, -1.0),
+        ]
+        .map(|(x, y)| corner(x, y))
+        .concat()
+    };
+    let cases = [
+        ("vfog5", Api::D3D5, LINEAR, 50.0, false, [255, 128, 0]),
+        ("vfog6", Api::D3D6, LINEAR, 50.0, false, [255, 0, 0]),
+        ("vfog7", Api::D3D7, LINEAR, 50.0, false, [255, 0, 0]),
+        ("vfog5_back", Api::D3D5, LINEAR, 0.0, true, [255, 128, 0]),
+        ("vfog6_back", Api::D3D6, LINEAR, 0.0, true, [255, 255, 255]),
+        ("vfog7_back", Api::D3D7, LINEAR, 0.0, true, [255, 255, 255]),
+        ("vfog5_exp", Api::D3D5, EXP, 0.0, false, [255, 162, 85]),
+        ("vfog6_exp", Api::D3D6, EXP, 0.0, false, [255, 162, 85]),
+        ("vfog7_exp", Api::D3D7, EXP, 0.0, false, [171, 110, 77]),
+        // Factors above 1, of which the lowest byte is left.
+        ("vfog7_exp_back", Api::D3D7, EXP, 0.0, true, [124, 79, 79]),
+        // No world or view matrix, and fog from -100 to 100.
+        ("vfog6_unset", Api::D3D6, LINEAR, 50.0, false, [128; 3]),
+    ];
+    for (test, api, mode, at, back, want) in cases {
+        let unset = test == "vfog6_unset";
+        let (start, end) = if mode == EXP {
+            (100.0f32, 400.0f32)
+        } else if unset {
+            (-100.0, 100.0)
+        } else {
+            (175.0, 245.0)
+        };
+        let numbers = [mode, start.to_bits(), end.to_bits(), 0.004f32.to_bits()];
+        // The states: FOGMODE to FOGDENSITY as light states before
+        // Direct3D 7, and as render states there.
+        let (transform, fog, vertex) = match api {
+            Api::D3D5 => (DEV2_SET_TRANSFORM, (DEV2_SET_LIGHT_STATE, [4, 5, 6, 7]), 2),
+            Api::D3D6 => (
+                DEV3_SET_TRANSFORM,
+                (DEV3_SET_LIGHT_STATE, [4, 5, 6, 7]),
+                LVERTEX_FVF,
+            ),
+            _ => (
+                DEV7_SET_TRANSFORM,
+                (DEV7_SET_RENDER_STATE, [140, 36, 37, 38]),
+                D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_SPECULAR,
+            ),
+        };
+        let identity = std::array::from_fn::<f32, 16, _>(|i| (i % 5 == 0) as u32 as f32);
+        let mut steps = vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0),
+            Step::Call(transform, vec![3], bits(&projection(at, back))),
+        ];
+        if !unset {
+            for matrix in [TS_WORLD, TS_VIEW] {
+                steps.push(Step::Call(transform, vec![matrix], bits(&identity)));
+            }
+        }
+        if api.seven() {
+            steps.push(Step::State(RS_LIGHTING, 0));
+        }
+        for (state, number) in fog.1.into_iter().zip(numbers) {
+            steps.push(Step::Call(fog.0, vec![state, number], vec![]));
+        }
+        for (column, d) in [100.0, 210.0, 300.0, 300.0].into_iter().enumerate() {
+            if column == 3 {
+                steps.push(Step::State(RS_FOGENABLE, 0));
+            }
+            let z = if back { -d } else { at + d };
+            let words = quad(column, z, d, !api.seven());
+            steps.push(Step::World(vertex, words, 6));
+        }
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let check = |p: &[u16], on: &str| {
+            for (column, want) in want.into_iter().chain([255]).enumerate() {
+                let got = rgb(p, 16 * column + 8, 32);
+                assert!(
+                    near(got, [want; 3], 12),
+                    "{test} on {on}, quad {column}: {got:?}"
+                );
+            }
+        };
+        check(&draw_scene(test, &scene), "a Voodoo3");
+        // The ToadForce goes by the size of z where Windows' z has a sign.
+        if api == Api::D3D5 || !back {
+            let run = run_scene_anyhow(&format!("{test}_toadforce"), &scene, true);
+            check(&run.pixels, "a ToadForce");
+            // With the camera in the projection the pipeline transforms
+            // all of a Direct3D 5 device's draws, the one without fog too,
+            // and so it does before a Direct3D 6 device's first matrix.
+            let kept = (api == Api::D3D5 && at != 0.0) || unset;
+            let counts = run.cpu.bus.toadforce.as_ref().unwrap().counts();
+            assert_eq!(counts.rejected, 0, "{test}");
+            assert_eq!(counts.transformed, if kept { 0 } else { 4 }, "{test}");
+        }
+    }
 }
 
 /// Table fog, linear from 0 to 1000, on two quads at depth 0.5 whose
@@ -5965,12 +6206,17 @@ const SEEN_TRI_SHADE: u32 = 0xC4;
 
 /// A machine with a Super VGA and no 3D card, the built-in Windows on
 /// and `program` loaded from the shell as T.EXE.
-fn machine_without_3d(test: &str, program: Vec<u8>) -> Box<Cpu> {
+fn machine_without_3d(test: &str, program: Vec<u8>, adapter: Adapter) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
+    let setup = VideoSetup {
+        adapter,
+        ..Default::default()
+    };
+    rust_dos::video::bios::install(&mut cpu.bus, setup);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -6067,7 +6313,9 @@ fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 
     // Without a 3D card, the software devices alone.
-    let (cpu, data) = ramp_device_program("ramp_device_svga", machine_without_3d);
+    let (cpu, data) = ramp_device_program("ramp_device_svga", |test, program| {
+        machine_without_3d(test, program, Adapter::Svga)
+    });
     assert_eq!(seen_devices(&cpu, data), [[RAMP, 0, 1], [RGB, 0, 2]]);
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
@@ -6284,7 +6532,7 @@ fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
 fn the_rgb_device_draws_without_a_3d_card() {
     let scene = rgb_scene(vec![Step::Draw(quad(0.0, 0.0, 32.0, 64.0, 0.5, RED))]);
     let (exe, data) = scene_program(&scene);
-    let mut cpu = machine_without_3d("rgb_without_3d", exe);
+    let mut cpu = machine_without_3d("rgb_without_3d", exe, Adapter::Svga);
     run_until_done(&mut cpu, data);
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);

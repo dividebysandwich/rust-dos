@@ -1,0 +1,2654 @@
+DDRAW.DLL: 4.6.3.518
+D3DIM.DLL: 4.6.3.518
+D3DIM700.DLL: no version
+DirectDrawCreate 00000000
+device Ramp Emulation: raster caps hardware 00000000, software 00000051
+device RGB Emulation: raster caps hardware 00000000, software 000001D1
+device Direct3D HAL: raster caps hardware 001445A1, software 00000000
+device MMX Emulation: raster caps hardware 00000000, software 000001D1
+device Reference Rasterizer: raster caps hardware 00000000, software 001F29F1
+EnumDevices 00000000
+Each line has the colours of white quads at 100, 200, 210, 230 and 300 from the
+camera. The fog is black, and 07E0 is a quad that isn't drawn.
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+- RGB Emulation through IDirect3DDevice7
+  no DirectDrawCreateEx
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear table fog alone, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear table fog alone, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear table fog alone, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice7
+  no DirectDrawCreateEx
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear table fog alone, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear table fog alone, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+- MMX Emulation through IDirect3DDevice2
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+- MMX Emulation through IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 7BEF 39E7 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 7BEF 39E7 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+- MMX Emulation through IDirect3DDevice7
+  no DirectDrawCreateEx
+- MMX Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A514 7BEF 31A6 0000
+    parallel, w 1, z d / 1000: FFFF A514 7BEF 31A6 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 7BEF 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A514 7BEF 31A6 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF D69A BDF7 9CD3 7BEF
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 8C71 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 8C71 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2945 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2945 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+- MMX Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- MMX Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 0, world set: FFFF A514 7BEF 31A6 0000
+    camera at 0, world and view set: FFFF A514 7BEF 31A6 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A514 7BEF 31A6 0000
+    camera at 1000, view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A514 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A514 7BEF 31A6 0000
+    camera at 100, projection: 07E0 A514 7BEF 31A6 0000
+    camera at 200, projection: 07E0 07E0 7BEF 31A6 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 600 world and 400 view: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 view and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at 1000, 990 world and 10 projection: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A514 7BEF 31A6 0000
+    along x, projection: FFFF A514 7BEF 31A6 0000
+    along x, view: FFFF A514 7BEF 31A6 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 8C71 52AA
+    camera at 1000, view: FFFF AD55 A514 8C71 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 CE59 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 10A2 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 0, world set: FFFF A534 8410 39C7 0000
+    camera at 0, world and view set: FFFF A534 8410 39C7 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A534 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A534 8410 39C7 0000
+    camera at 100, projection: 07E0 A534 8410 39C7 0000
+    camera at 200, projection: 07E0 07E0 8410 39C7 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 world and 10 projection: FFFF A534 8410 39C7 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A534 8410 39C7 0000
+    along x, projection: FFFF A534 8410 39C7 0000
+    along x, view: FFFF A534 8410 39C7 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 18C3 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 18C3 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 8410 4208 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 8410 4208 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A534 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A534 8410 39C7 0000
+    camera at 100, projection: 07E0 A534 8410 39C7 0000
+    camera at 200, projection: 07E0 07E0 8410 39C7 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 world and 10 projection: FFFF A534 8410 39C7 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A534 8410 39C7 0000
+    along x, projection: FFFF A534 8410 39C7 0000
+    along x, view: FFFF A534 8410 39C7 0000
+- Reference Rasterizer through IDirect3DDevice2
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A534 8410 39C7 0000
+    camera at 0, world and view set: FFFF A534 8410 39C7 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A534 8410 39C7 0000
+    parallel, w 1, z d / 1000: FFFF A534 8410 39C7 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A534 8410 39C7 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A534 8410 39C7 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF CE99 BDF7 9CD3 8410
+    along x, view: FFFF A534 8410 39C7 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2965 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2965 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2965 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 8410 4208 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 8410 4208 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A534 8410 39C7 0000
+    parallel, w 1, z d / 1000: FFFF A534 8410 39C7 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A534 8410 39C7 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A534 8410 39C7 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF CE99 BDF7 9CD3 8410
+    along x, view: FFFF A534 8410 39C7 0000
+- Reference Rasterizer through IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A534 8410 39C7 0000
+    camera at 0, world and view set: FFFF A534 8410 39C7 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A534 8410 39C7 0000
+    parallel, w 1, z d / 1000: FFFF A534 8410 39C7 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A534 8410 39C7 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A534 8410 39C7 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF CE99 BDF7 9CD3 8410
+    along x, view: FFFF A534 8410 39C7 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2965 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2965 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2965 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+  D3DTLVERTEX
+    specular alpha 255 192 128 64 0, fog mode none: FFFF BDF7 8410 4208 0000, 00000000
+    specular alpha 255 192 128 64 0, fog mode linear: FFFF BDF7 8410 4208 0000, 00000000
+  D3DVERTEX, material 00000000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A534 8410 39C7 0000
+    parallel, w 1, z d / 1000: FFFF A534 8410 39C7 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A534 8410 39C7 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A534 8410 39C7 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF CE99 BDF7 9CD3 8410
+    along x, view: FFFF A534 8410 39C7 0000
+- Reference Rasterizer through IDirect3DDevice7
+  no DirectDrawCreateEx
+- Reference Rasterizer through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 0, world set: FFFF A534 8410 39C7 0000
+    camera at 0, world and view set: FFFF A534 8410 39C7 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF A534 8410 39C7 0000
+    parallel, w 1, z d / 1000: FFFF A534 8410 39C7 0000
+    camera at 50, projection: FFFF 0000 0000 0000 0000
+    camera at 100, projection: 07E0 0000 0000 0000 0000
+    camera at 200, projection: 07E0 07E0 0000 0000 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF A534 8410 39C7 0000
+    parallel, camera at 1000, projection: 0000 0000 0000 0000 0000
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at 1000, 990 world and 10 projection: FFFF 8410 5ACB 1082 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF A534 8410 39C7 0000
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF CE99 BDF7 9CD3 8410
+    along x, view: FFFF A534 8410 39C7 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF AD55 A514 9492 52AA
+    parallel, w 1, z d / 1000: FFFF AD55 A514 9492 52AA
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C638 B596
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: E73C CE59 C658 C638 B596
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF 5AEB 4A69 2965 0000
+    camera at 1000, view: FFFF 5AEB 4A69 2965 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 5AEB 4A69 2965 0000
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF E73C DEFB CE59 8C51
+    parallel, w 1, z d / 1000: FFFF E73C DEFB CE59 8C51
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF 0000
+- Reference Rasterizer through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- Reference Rasterizer through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  D3DLVERTEX
+   linear, 175 to 245, no world or view set
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 0, world set: FFFF A534 8410 39C7 0000
+    camera at 0, world and view set: FFFF A534 8410 39C7 0000
+   no fog
+    camera at 0: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF FFFF FFFF FFFF FFFF
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 100, projection: 07E0 FFFF FFFF FFFF FFFF
+    camera at 200, projection: 07E0 07E0 FFFF FFFF FFFF
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 600 world and 400 view: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 view and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, 990 world and 10 projection: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF FFFF FFFF FFFF FFFF
+    along x, projection: FFFF FFFF FFFF FFFF FFFF
+    along x, view: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, 00000000
+    camera at 0: FFFF A534 8410 39C7 0000
+    camera at 1000, view: FFFF A534 8410 39C7 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: A534 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+    camera at 50, projection: FFFF A534 8410 39C7 0000
+    camera at 100, projection: 07E0 A534 8410 39C7 0000
+    camera at 200, projection: 07E0 07E0 8410 39C7 0000
+    camera at 500, projection: 07E0 07E0 07E0 07E0 07E0
+    camera at 999, projection: 07E0 07E0 07E0 07E0 07E0
+    parallel, camera at 1000, view: FFFF FFFF FFFF FFFF FFFF
+    parallel, camera at 1000, projection: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, world: FFFF A534 8410 39C7 0000
+    camera at 1000, 600 world and 400 view: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 view and 10 projection: FFFF A534 8410 39C7 0000
+    camera at 1000, 990 world and 10 projection: FFFF A534 8410 39C7 0000
+    camera at -1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 0.5, w d / 2: FFFF FFFF FFFF FFFF FFFF
+    projection backwards along z: FFFF A534 8410 39C7 0000
+    along x, projection: FFFF A534 8410 39C7 0000
+    along x, view: FFFF A534 8410 39C7 0000
+   EXP, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   EXP2, density 0.004, 100 to 400, 00000000
+    camera at 0: FFFF AD55 A514 9492 52AA
+    camera at 1000, view: FFFF AD55 A514 9492 52AA
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: AD55 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, with linear table fog, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
+   linear table fog alone, 00000000
+    camera at 0: 0000 0000 0000 0000 0000
+    camera at 1000, view: 0000 0000 0000 0000 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: 0000 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: 0000 0000 0000 0000 0000
+   RANGEFOGENABLE 00000000
+   linear, by range, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 18C3 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 445, 00000000
+    camera at 0: FFFF E73C DEFB CE59 8C51
+    camera at 1000, view: FFFF E73C DEFB CE59 8C51
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: E73C 2945 18C3 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+   linear, 245 to 175, 00000000
+    camera at 0: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, view: FFFF FFFF FFFF FFFF 0000
+    camera at 1000, projection: 07E0 07E0 07E0 07E0 07E0
+    projection times 2, w 2 d: FFFF 0000 0000 0000 0000
+    parallel, w 1, z d / 1000: FFFF FFFF FFFF FFFF FFFF
+Without a start or end, and with the whole camera in the projection
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- RGB Emulation through IDirect3DDevice7
+  no DirectDrawCreateEx
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 39E7, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 39E7, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Direct3D HAL through IDirect3DDevice7
+  no DirectDrawCreateEx
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 39E7, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A514 7BEF 31A6 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A514 7BEF 31A6 0000
+    camera at 1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+    camera at -1000, projection, backwards along z: FFFF A514 7BEF 31A6 0000
+- MMX Emulation through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- MMX Emulation through IDirect3DDevice7
+  no DirectDrawCreateEx
+- MMX Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0841, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 7BEF 7BEF 7BEF 7BEF
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: fog mode CCCCCCCC (80004001), start CCCCCCCC (80004001), end CCCCCCCC (80004001), density CCCCCCCC (80004001)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 07E0, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF A534 8410 39C7 0000
+    w 0.45 a unit, eye 975 from the origin: FFFF A534 8410 39C7 0000
+    w 0.45 a unit, eye 2000 from the origin: FFFF A534 8410 39C7 0000
+    camera at 1000, projection, backwards along z: FFFF A534 8410 39C7 0000
+    camera at -1000, projection, backwards along z: FFFF A534 8410 39C7 0000
+- Reference Rasterizer through IDirect3DDevice2
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 0861, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 8410 8410 8410 8410
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 7BCF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 8410 8410 8410 8410
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+- Reference Rasterizer through IDirect3DDevice7
+  no DirectDrawCreateEx
+- Reference Rasterizer through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: fog mode 00000000 (00000000), start 00000000 (00000000), end 00000000 (00000000), density 00000000 (00000000)
+    EXP, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    EXP2, density 0.004, no start or end set: 0000 0000 0000 0000 0000
+    linear, no start or end set: 0000 0000 0000 0000 0000
+   no fog
+    slope past the eye: FFFF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 2000 from the origin: FFFF FFFF FFFF FFFF FFFF
+    camera at 1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245
+    slope past the eye: 7BCF, draw 00000000
+    w 0.45 a unit, eye 100 from the origin: FFFF FFFF FFFF FFFF FFFF
+    w 0.45 a unit, eye 975 from the origin: 0000 8410 8410 8410 8410
+    w 0.45 a unit, eye 2000 from the origin: 0000 0000 0000 0000 0000
+    camera at 1000, projection, backwards along z: 0000 0000 0000 0000 0000
+    camera at -1000, projection, backwards along z: FFFF FFFF FFFF FFFF FFFF
+done

@@ -8,6 +8,10 @@
 //! and BM_SETCHECK and its parent WM_COMMAND. The painting steps here
 //! (`open`, `prepare`, `close`) and the notification (`notify`) serve
 //! the Static and ScrollBar classes as well.
+//!
+//! Wine's button.c is under the LGPL 2.1 or later: Copyright (C) 1993
+//! Johannes Ruscheinski, Copyright (C) 1993 David Metcalfe, Copyright (C)
+//! 1994 Alexandre Julliard.
 
 use super::{BUTTON, kind, start};
 use crate::cpu::Cpu;
@@ -380,6 +384,11 @@ fn state_of(w: &window::Window) -> u32 {
     }
 }
 
+/// Whether the button `w` is checked, as BM_GETCHECK says.
+pub fn is_checked(w: &window::Window) -> bool {
+    state_of(w) & 3 != 0
+}
+
 fn button(cpu: &mut Cpu, hwnd: u32) -> Button {
     user(cpu)
         .window(hwnd)
@@ -640,6 +649,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_SETFOCUS => match t.step {
             0 => repaint_then(cpu, t, ODA_FOCUS, 0, 1),
             1 if style_of(cpu, hwnd) & BS_NOTIFY != 0 => notify_from(cpu, t, BN_SETFOCUS, 2),
+            1 | 2 if focus_clicks(cpu, hwnd) => notify_from(cpu, t, BN_CLICKED, 3),
             _ => Next::Done(0),
         },
         K_KILLFOCUS => match t.step {
@@ -664,6 +674,17 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_SETCHECK => setcheck_step(cpu, t),
         _ => Next::Done(0),
     }
+}
+
+/// Whether WM_SETFOCUS makes the button send BN_CLICKED: a radio button of
+/// either kind that isn't checked does so on Windows 98 SE, but when a
+/// mouse press, which captures the mouse first, gives it the focus
+/// (`fixtures/probe-dialog-arrows`, radio.c). That is how a program with
+/// BS_RADIOBUTTONs learns of the choice made with an arrow key.
+fn focus_clicks(cpu: &mut Cpu, hwnd: u32) -> bool {
+    matches!(style_of(cpu, hwnd) & 0x0F, BS_RADIOBUTTON | BS_AUTORADIOBUTTON)
+        && button(cpu, hwnd).state & CHECKED == 0
+        && user(cpu).input.capture != hwnd
 }
 
 /// In a task: send the parent WM_COMMAND with `code`, going on at
@@ -1287,7 +1308,10 @@ fn paint_check(
     if action == ODA_DRAWENTIRE {
         draw_label(cpu, hwnd, hdc, flags, rtext);
     }
-    if action == ODA_FOCUS || state & HASFOCUS != 0 {
+    // DrawFocusRect inverts. A change of the check leaves the label and the
+    // rectangle on it as they are (`fixtures/probe-dialog-arrows`,
+    // focusr.c).
+    if action == ODA_FOCUS || action == ODA_DRAWENTIRE && state & HASFOCUS != 0 {
         let r = Rect::new(rtext.left - 1, rtext.top, rtext.right + 1, rtext.bottom);
         focus_rect(cpu, hdc, r.intersect(&area));
     }

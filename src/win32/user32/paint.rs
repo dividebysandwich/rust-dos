@@ -49,6 +49,9 @@ pub const RDW_UPDATENOW: u32 = 0x0100;
 pub const RDW_ERASENOW: u32 = 0x0200;
 pub const RDW_FRAME: u32 = 0x0400;
 pub const RDW_NOFRAME: u32 = 0x0800;
+/// Not Windows': RDW_ERASENOW goes down only from windows that have
+/// WS_CLIPCHILDREN, as in a window that is shown (`clips_children`).
+pub const RDW_CLIPPED_CHILDREN: u32 = 0x8000_0000;
 
 /// What a window's update needs besides WM_PAINT (`Window::paint`):
 /// WM_ERASEBKGND, WM_NCPAINT, a WM_PAINT without an update region
@@ -220,8 +223,12 @@ fn restore_bits(cpu: &mut Cpu, hwnd: u32, old: Rect) -> Option<Region> {
     let shown = Region::from_rect(saved.rect)
         .diff(&covered_by_above(state, hwnd, saved.rect))
         .diff(&saved.stale);
-    let bytes = if mode.bpp == 8 { 1 } else { 4 };
+    let bytes = crate::win32::screen::gdi_pixel_bytes(mode.bpp) as usize;
     let row = saved.rect.width() as usize * bytes;
+    // An older save state's 16-bit screen was kept as 32-bit pixels.
+    if saved.data.len() != row * saved.rect.height() as usize {
+        return None;
+    }
     for r in &shown.rects {
         let cols = r.width() as usize;
         let skip = (r.left - saved.rect.left) as usize * bytes;
@@ -271,6 +278,16 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
             s.stale = s.stale.or(&part);
         }
     }
+}
+
+/// The caret of the window `hwnd` came or went at `r`, in the window's
+/// client coordinates: a menu or a dialog over it kept the pixels as they
+/// were.
+pub fn caret_changed(cpu: &mut Cpu, hwnd: u32, r: Rect) {
+    let state = user(cpu);
+    let client = state.screen_client(hwnd);
+    let at = r.offset(client.left, client.top).intersect(&client);
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
 }
 
 /// The window tree changed: nothing is kept that depends on it, as
@@ -844,6 +861,16 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
     super::window::is_child_style(w.style) && class_style & super::class::CS_PARENTDC != 0
 }
 
+/// Whether `hwnd` has WS_CLIPCHILDREN. What Windows erases at once in such
+/// a window it erases in the children too. Those of any other window wait
+/// for their own BeginPaint, as the window's WM_PAINT may still draw over
+/// them (fixtures/probe-shown-child-erase).
+pub fn clips_children(state: &State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .is_some_and(|w| w.style & WS_CLIPCHILDREN != 0)
+}
+
 /// Invalidate the part `area` of the screen in `hwnd` and its children,
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
@@ -1255,6 +1282,20 @@ pub fn moved(
         if super::window::frame_changed_in_place(flags, was_visible, old, new) {
             area = area.diff(&Region::from_rect(state.screen_client(hwnd)));
         }
+        // A child shown has its parent paint where it shows, and the
+        // siblings there, over and under it. Only a WS_CLIPSIBLINGS child
+        // of a WS_CLIPCHILDREN parent leaves them alone
+        // (fixtures/probe-shown-child-erase). What a child grows over is
+        // invalidated in the same way there, but not here.
+        let parent = state.parent(hwnd);
+        let alone = clips_children(state, parent)
+            && state
+                .window(hwnd)
+                .is_some_and(|w| w.style & WS_CLIPSIBLINGS != 0);
+        if !was_visible && !top_level && !alone {
+            let under = shown_region(state, hwnd);
+            invalidate_screen(state, parent, &under);
+        }
         invalidate_screen(state, hwnd, &area);
     }
     // A change of place among the siblings alone is `restacked`'s.
@@ -1656,7 +1697,17 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 };
                 // The window's own client area, in the DC's coordinates.
                 let own = user(cpu).screen_client(hwnd).offset(-origin.0, -origin.1);
-                if erase && !vis.and_rect(&own).is_empty() {
+                // A window that only its own children cover there gets the
+                // message too, with nothing to draw on
+                // (fixtures/probe-shown-child-erase).
+                let state = user(cpu);
+                let under = |state: &State| {
+                    let flags = fix_flags(state, hwnd, DCX_USESTYLE) & !DCX_CLIPCHILDREN;
+                    visible_region(state, hwnd, flags).and(&region)
+                };
+                let reaches = !vis.and_rect(&own).is_empty()
+                    || clips_children(state, hwnd) && !iconic && !under(state).is_empty();
+                if erase && reaches {
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
@@ -1880,7 +1931,21 @@ fn redraw(cpu: &mut Cpu, hwnd: u32, area: &Region, flags: u32) -> Option<u32> {
     let list = if flags & RDW_NOCHILDREN != 0 {
         vec![hwnd]
     } else {
-        super::window::pre_order(state, hwnd)
+        let mut list = super::window::pre_order(state, hwnd);
+        if flags & RDW_CLIPPED_CHILDREN != 0 {
+            let clipped = |&h: &u32| {
+                let mut at = h;
+                while at != hwnd {
+                    at = state.parent(at);
+                    if !clips_children(state, at) {
+                        return false;
+                    }
+                }
+                true
+            };
+            list.retain(clipped);
+        }
+        list
     };
     let mut vars = vec![K_REDRAW, hwnd, flags, 0, 0, 0, 0, 0];
     vars.extend(list);
@@ -1916,6 +1981,17 @@ pub(crate) fn invalidate_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
         let client = state.screen_client(hwnd);
         let area = Region::from_rect(rect.offset(client.left, client.top));
         redraw(cpu, hwnd, &area, RDW_INVALIDATE);
+    }
+}
+
+/// InvalidateRect(hwnd, `rect`, TRUE), for a rectangle that isn't in the
+/// program's memory.
+pub(crate) fn erase_area(cpu: &mut Cpu, hwnd: u32, rect: Rect) {
+    let state = user(cpu);
+    if !rect.is_empty() && state.is_window(hwnd) {
+        let client = state.screen_client(hwnd);
+        let area = Region::from_rect(rect.offset(client.left, client.top));
+        redraw(cpu, hwnd, &area, RDW_INVALIDATE | RDW_ERASE);
     }
 }
 
@@ -2400,6 +2476,15 @@ fn brush_of(cpu: &mut Cpu, hdc: u32, brush: u32) -> u32 {
     brush
 }
 
+/// The brush that FillRect and FrameRect were given for a metafile DC, or
+/// for a system color's number plus one that color's.
+fn metafile_brush(cpu: &mut Cpu, brush: u32) -> u32 {
+    match brush {
+        1..=25 => sysparams::brush(cpu, brush - 1),
+        _ => brush,
+    }
+}
+
 /// The device rectangle of the logical rectangle `r` on `hdc`.
 fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
     let dc = gdi32::gdi(cpu).dc(hdc)?;
@@ -2408,6 +2493,11 @@ fn device_rect(cpu: &mut Cpu, hdc: u32, r: Rect) -> Option<Rect> {
 
 /// Fill the logical rectangle `r` of `hdc` with `brush`.
 pub fn fill(cpu: &mut Cpu, hdc: u32, r: Rect, brush: u32) -> bool {
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let r = [r.left, r.top, r.width(), r.height()];
+        return gdi32::record::fill(cpu, hdc, &[r], Some(brush));
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return false;
@@ -2437,6 +2527,18 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if r.is_empty() {
         return Some(TRUE);
     }
+    if gdi32::record::recording(cpu, hdc) {
+        let brush = metafile_brush(cpu, brush);
+        let (w, h) = (r.width(), r.height());
+        let sides = [
+            [r.left, r.top, w, 1],
+            [r.left, r.bottom - 1, w, 1],
+            [r.left, r.top + 1, 1, h - 2],
+            [r.right - 1, r.top + 1, 1, h - 2],
+        ];
+        let done = gdi32::record::fill(cpu, hdc, &sides, Some(brush));
+        return Some(done as u32);
+    }
     let brush = brush_of(cpu, hdc, brush);
     let Some(d) = device_rect(cpu, hdc, r) else {
         return Some(FALSE);
@@ -2455,6 +2557,10 @@ pub fn frame_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// InvertRect(hdc, rect).
 pub fn invert_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::read(cpu, args[1]);
+    if gdi32::record::recording(cpu, args[0]) {
+        let r = [r.left, r.top, r.width(), r.height()];
+        return Some(gdi32::record::fill(cpu, args[0], &[r], None) as u32);
+    }
     let Some(d) = device_rect(cpu, args[0], r) else {
         return Some(FALSE);
     };
@@ -2510,7 +2616,9 @@ pub const BF_ADJUST: u32 = 0x2000;
 pub const BF_FLAT: u32 = 0x4000;
 pub const BF_MONO: u32 = 0x8000;
 
-/// DrawEdge's colors, by the edge's bits: Wine's tables (uitools.c).
+/// DrawEdge's colors, by the edge's bits: Wine's tables (uitools.c, under
+/// the LGPL 2.1 or later: Copyright 1997 Dimitrie O. Paun, Copyright 1997
+/// Bertho A. Stultiens).
 const N: i8 = -1;
 const LT_INNER_NORMAL: [i8; 16] = [N, N, N, N, N, 20, 20, N, N, 21, 21, N, N, N, N, N];
 const LT_OUTER_NORMAL: [i8; 16] = [N, 22, 16, N, 20, 22, 16, N, 21, 22, 16, N, N, 22, 16, N];
@@ -3113,7 +3221,7 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
     // The bits that each channel of a pixel of the desktop lacks to 8.
     let lacks: [u32; 3] = if depth == 16 { [3, 2, 3] } else { [0; 3] };
     // An icon that no resource has (CreateIcon) is left with its bitmap,
-    // where the bits that a channel lacks repeat its highest ones.
+    // where the bits that a channel lacks repeat its lowest one.
     let (big, repeated) = match super::resource::original_colors(cpu, ic) {
         Some(original) => (original, [0; 3]),
         None => (Surface::load_all(cpu, Target::Bitmap(ic.color))?, lacks),
@@ -3155,13 +3263,7 @@ fn small_copy(cpu: &mut Cpu, ic: &super::resource::Icon) -> Option<gdi32::surfac
                 let rgb = c.map(|v| v / 51 * 51);
                 nearest(table, rgb[0] | rgb[1] << 8 | rgb[2] << 16)
             } else {
-                // A 5 or 6-bit channel rounds up, except next to 0.
-                let round = |v: u32, lacks: u32| match (v >> lacks, lacks) {
-                    (0, _) | (_, 0) => v >> lacks << lacks,
-                    (level, _) => ((level + 1) << lacks).min(0xFF),
-                };
-                let [r, g, b] = [0, 1, 2].map(|i| round(c[i], lacks[i]));
-                small.value_of(r | g << 8 | b << 16)
+                small.value_of(c[0] | c[1] << 8 | c[2] << 16)
             };
             small.put(x, y, value);
         }
@@ -3198,6 +3300,7 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
         return false;
     };
     let mode = dc::set_stretch_blt_mode(cpu, &[hdc, dc::BLACKONWHITE]);
+    let colors = icon_colors(cpu, hdc, (0, WHITE));
     let old = dc::select_object(cpu, &[mem, ic.mask]).unwrap_or(0);
     let blt = |cpu: &mut Cpu, sy: u32, rop: u32| {
         let (x, y) = (at.0 as u32, at.1 as u32);
@@ -3221,11 +3324,25 @@ fn draw_small_copy(cpu: &mut Cpu, hdc: u32, at: (i32, i32), ic: &super::resource
     if old != 0 {
         dc::select_object(cpu, &[mem, old]);
     }
+    icon_colors(cpu, hdc, colors);
     if let Some(mode) = mode.filter(|&m| m != 0) {
         dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
     }
     dc::delete_dc(cpu, &[mem]);
     true
+}
+
+const WHITE: u32 = 0xFF_FFFF;
+
+/// Give the DC these text and background colours, and return the ones it
+/// had. An icon's mask is a two-colour bitmap, whose bits a blit turns
+/// into the DC's colours. Windows 98 SE's DrawIcon, DrawIconEx,
+/// DrawCaption and static controls draw an icon as if they were black on
+/// white (fixtures/probe-icon-colors).
+fn icon_colors(cpu: &mut Cpu, hdc: u32, (text, back): (u32, u32)) -> (u32, u32) {
+    let text = gdi32::dc::set_text_color(cpu, &[hdc, text]).unwrap_or(0);
+    let back = gdi32::dc::set_bk_color(cpu, &[hdc, back]).unwrap_or(WHITE);
+    (text, back)
 }
 
 /// A step passed to DrawIconEx, or the first step for an explicit small
@@ -3277,6 +3394,7 @@ fn draw_icon_step(
         gdi32::dc::COLORONCOLOR
     };
     let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, stretch]);
+    let colors = icon_colors(cpu, hdc, (0, WHITE));
     let blt = |cpu: &mut Cpu, bitmap: u32, sy: i32, rop: u32| {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
         let args = [
@@ -3305,6 +3423,7 @@ fn draw_icon_step(
             blt(cpu, ic.mask, h, rop);
         }
     }
+    icon_colors(cpu, hdc, colors);
     if let Some(mode) = mode.filter(|&m| m != 0) {
         gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, mode]);
     }
@@ -4063,5 +4182,41 @@ mod tests {
         begin_paint(&mut cpu, &[hwnd, 0x1000]);
         let paint = user(&mut cpu).window(hwnd).expect("window").paint;
         assert_eq!(paint & (PAINT_BEGUN | PAINT_IN_DISPATCH), 0);
+    }
+
+    /// An icon looks the same whatever text and background colours the DC
+    /// has, and the DC keeps them. A program's dialog that sets its static
+    /// controls' colours showed the icon in them on a black square, as the
+    /// Atari 2600 Action Pack's settings did (#5255).
+    #[test]
+    fn an_icon_takes_no_text_colors() {
+        use gdi32::{bitmap, dc, draw};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let icon = super::super::resource::load_icon(&mut cpu, &[0, 32514]).unwrap();
+        let hdc = dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let paper = bitmap::create_bitmap(&mut cpu, &[32, 32, 1, 32, 0]).unwrap();
+        dc::select_object(&mut cpu, &[hdc, paper]);
+        let mut drawn = |text: u32, back: u32, flags: u32| -> Vec<u32> {
+            dc::set_text_color(&mut cpu, &[hdc, 0]);
+            draw::pat_blt(&mut cpu, &[hdc, 0, 0, 32, 32, 0x00FF_0062]);
+            dc::set_text_color(&mut cpu, &[hdc, text]);
+            dc::set_bk_color(&mut cpu, &[hdc, back]);
+            assert_eq!(
+                draw_icon_ex(&mut cpu, &[hdc, 0, 0, icon, 32, 32, 0, 0, flags]),
+                Some(1)
+            );
+            assert_eq!(dc::get_text_color(&mut cpu, &[hdc]), Some(text));
+            assert_eq!(dc::get_bk_color(&mut cpu, &[hdc]), Some(back));
+            (0..32 * 32)
+                .map(|i| draw::get_pixel(&mut cpu, &[hdc, i % 32, i / 32]).unwrap())
+                .collect()
+        };
+        for flags in [DI_NORMAL, DI_MASK, DI_IMAGE] {
+            let plain = drawn(0, WHITE, flags);
+            assert!(plain.iter().any(|&c| c != plain[0]), "flags {flags}");
+            assert!(drawn(WHITE, 0, flags) == plain, "flags {flags}");
+            assert!(drawn(0xFF_0000, 0x80_8080, flags) == plain, "flags {flags}");
+        }
     }
 }

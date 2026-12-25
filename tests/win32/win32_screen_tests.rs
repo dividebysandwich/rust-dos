@@ -500,14 +500,15 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
     assert_eq!(r[4], 0x0000_00FF, "SetPixel");
-    // The screen has the color in 5-6-5, which reads back widened.
-    assert_eq!(r[6], 0x0010_3452, "GetPixel");
+    // The screen has the color in 5-6-5, half a step taken off first, and
+    // GetPixel gives the step after it (fixtures/probe-dib-to-16bit).
+    assert_eq!(r[6], 0x0010_3458, "GetPixel");
     assert_eq!(r[7], 0, "GetDisplayMode");
     // The card's mode: 640x480, 5-6-5, 1280 bytes a row, from 0.
     assert_eq!(card_mode(&cpu), (640, 480, 1, 1280));
     assert_eq!(card_reg(&cpu, VID_DESKTOP_START_ADDR), 0);
     assert_eq!(card_word(&cpu, 200 * 1280 + 300 * 2), 0xF800);
-    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x51A2);
+    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x5181);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     // DirectDraw's mode is the desktop's: 16 bits, 5-6-5.
     let mode = |o: u32| peek(&cpu, data + MODE + o);
@@ -523,19 +524,19 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
 /// chain, a pixel written to the back buffer through Lock and a flip
 /// that shows it (step 2); then the mode given back (step 3).
 fn fullscreen_program() -> (Vec<u8>, u32) {
-    flipping_program(0)
+    flipping_program(0, 0)
 }
 
 /// `fullscreen_program` that makes `more` flips one after the other
 /// after step 2, each waiting for the last to show, and stops at step 3
-/// after them.
-fn flipping_program(more: u32) -> (Vec<u8>, u32) {
+/// after them. The chain has `caps` as well.
+fn flipping_program(more: u32, caps: u32) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(
         &mut d,
         DESC,
         DDSD_CAPS | DDSD_BACKBUFFERCOUNT,
-        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX,
+        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | caps,
         0,
         0,
         1,
@@ -692,29 +693,38 @@ fn a_flip_on_the_card_counts_as_a_frame() {
 }
 
 /// A flip made as the retrace has begun shows from the picture's first
-/// line, a millisecond later, and the next flip waits only for that: two
-/// frames in one refresh, which counted as one.
+/// line, a millisecond later. The next flip of a 16-bit 3D chain waits only
+/// for that, on the Voodoo3, and of any chain on the ToadForce: two frames
+/// in one refresh, which counted as one.
 #[test]
 fn two_flips_before_one_retrace_count_as_two_frames() {
-    let (program, data) = flipping_program(2);
-    assert_eq!(frames_of_two_flips(machine("two_flips", program), data), 2);
-    let (program, data) = flipping_program(2);
+    let (program, data) = flipping_program(2, DDSCAPS_3DDEVICE);
+    assert_eq!(
+        frames_of_two_flips(machine("two_flips", program), data),
+        (2, true)
+    );
+    let (program, data) = flipping_program(2, 0);
     let cpu = vesa_machine("two_flips_toadforce", Adapter::ToadForce, program);
-    assert_eq!(frames_of_two_flips(cpu, data), 2);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, true));
 }
 
-/// An S3 goes over to a flip's surface at the retrace: the first of two
-/// before it never shows.
+/// On an S3 a second flip waits until the last is a frame old
+/// (`fixtures/probe-flip-pending`), so that one made as a retrace has begun
+/// shows as well. On the Voodoo3 one of a chain without DDSCAPS_3DDEVICE
+/// waits for the retrace after it (`fixtures/probe-flip-chains`).
 #[test]
-fn two_flips_before_one_retrace_count_as_one_frame_on_an_s3() {
-    let (program, data) = flipping_program(2);
-    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program);
-    assert_eq!(frames_of_two_flips(cpu, data), 1);
+fn a_flip_waits_a_frame_for_one_made_in_the_retrace() {
+    let (program, data) = flipping_program(2, 0);
+    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program.clone());
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
+    let cpu = machine("two_flips_2d", program);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
 }
 
-/// The frames counted for the last two flips of `flipping_program(2)`,
-/// made between one retrace and the next.
-fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
+/// The frames counted for the last two flips of `flipping_program(2, _)`,
+/// the first made as a retrace begins, and whether the second was made
+/// before the next one.
+fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> (u64, bool) {
     run_until(&mut cpu, data, 1);
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
@@ -732,10 +742,17 @@ fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> u64 {
     let next = next_retrace_ns(&cpu);
     let before = cpu.bus.frames_drawn;
     go_on(&mut cpu, data);
-    run_until(&mut cpu, data, 3);
-    assert!(cpu.bus.clock.now_ns() < next, "both flips in one refresh");
+    // In short batches, for the display to see the retrace in between, as
+    // it does in play (`Pacer::retrace_batch_end`).
+    while peek(&cpu, data + DONE) < 3 {
+        assert!(cpu.bus.clock.now_ns() < next + (next - at), "the flips");
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        cpu.bus.sync_display();
+    }
+    let one_refresh = cpu.bus.clock.now_ns() < next;
     frames_over_retraces(&mut cpu);
-    cpu.bus.frames_drawn - before
+    (cpu.bus.frames_drawn - before, one_refresh)
 }
 
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same
@@ -873,6 +890,8 @@ enum Step {
     Print,
     /// Show a window.
     Window,
+    /// Show a window and set a full-screen DirectDraw mode for it.
+    FullScreen,
     /// Make a DirectDraw surface in video memory, without a window.
     Surface,
     /// Load a 16-bit DLL through the flat thunks' LoadLibrary16, which
@@ -902,7 +921,7 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
         let text = match step {
             Step::Run(name) | Step::RunHidden(name) => name,
             Step::Print => TOOL_TEXT,
-            Step::Window => "STATIC",
+            Step::Window | Step::FullScreen => "STATIC",
             Step::LoadLibrary16 => "KEYBOARD",
             _ => continue,
         };
@@ -925,7 +944,8 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
     // Only for the steps that need them, as USER32 changes how Windows
     // treats a program.
     let mut dlls = vec![kernel32];
-    if (steps.iter()).any(|s| matches!(s, Step::Window | Step::Surface)) {
+    let needs = |s: &Step| matches!(s, Step::Window | Step::FullScreen | Step::Surface);
+    if steps.iter().any(needs) {
         dlls.extend([("USER32.DLL", &["CreateWindowExA"][..]), DDRAW]);
     }
     let (mut image, _) = program(&dlls, &d, |a, l| {
@@ -953,12 +973,20 @@ fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
                     c.api(a, l, 7, &args)?;
                 }
                 Step::LoadLibrary16 => c.api(a, l, 8, &[Arg::At(at(i))])?,
-                Step::Window => {
+                Step::Window | Step::FullScreen => {
                     let mut args = [Arg::I(0); 12];
                     args[1] = Arg::At(at(i));
                     args[3] = Arg::I(WS_POPUP | WS_VISIBLE);
                     (args[6], args[7], args[10]) = (Arg::I(64), Arg::I(64), Arg::I(BASE));
                     c.api(a, l, 9, &args)?;
+                    if matches!(step, Step::FullScreen) {
+                        a.mov(dword_ptr(l.at(HWND)), eax)?;
+                        c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+                        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+                        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+                        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+                        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                    }
                 }
                 Step::Surface => {
                     c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
@@ -1002,7 +1030,9 @@ fn screens(cpu: &mut Cpu) -> Vec<&'static str> {
 /// the program that ran it ends at once. Without windows, the desktop
 /// stays only for a GUI program that no console was opened after, or for
 /// a surface in video memory, and it leaves for a failing program's
-/// message, also when that has a task in the Win16 process.
+/// message, also when that has a task in the Win16 process. If windows or
+/// a full-screen mode come on the screen later, or are there already, the
+/// message is there again once the session has ended.
 #[test]
 fn the_desktop_waits_for_consoles_and_dos_programs() {
     use Step::*;
@@ -1037,7 +1067,7 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
     // screen when it has ended.
     type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
     let (text, desktop) = ("vga", "banshee");
-    let cases: [Case; 21] = [
+    let cases: [Case; 24] = [
         (
             "long_child",
             CONSOLE,
@@ -1170,7 +1200,28 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             GUI,
             &[Sleep(1200), Run("FAIL.EXE"), Sleep(100)],
             &[text, desktop],
-            "",
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_child_before_the_desktop",
+            GUI,
+            &[Run("FAIL.EXE"), Sleep(1200)],
+            &[text, desktop],
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_with_window",
+            GUI,
+            &[Window, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
+        ),
+        (
+            "failing_full_screen",
+            GUI,
+            &[FullScreen, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
         ),
         (
             "failing_with_win16_task",
@@ -1180,17 +1231,23 @@ fn the_desktop_waits_for_consoles_and_dos_programs() {
             "T.EXE ended",
         ),
     ];
+    let mut wrong = Vec::new();
     for (name, subsystem, steps, expected, left) in cases {
         let mut files = files.to_vec();
         files.push(("T.EXE", steps_program(subsystem, steps)));
         let mut cpu = machine_with(&format!("desktop_{name}"), &files);
         let seen = screens(&mut cpu);
-        assert_eq!(seen, expected, "{name}: {:?}", printed(&cpu));
+        if seen != expected {
+            wrong.push(format!("{name}: {seen:?}, {:?}", printed(&cpu)));
+        }
         let shown: String = (0..80 * 25)
             .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
             .collect();
-        assert!(shown.contains(left), "{name}: {shown}");
+        if !shown.contains(left) {
+            wrong.push(format!("{name}: no {left:?} in {:?}", shown.trim()));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A program whose second thread makes a visible window and ends, which
@@ -2724,10 +2781,10 @@ fn a_high_color_desktop_on_an_s3_has_16_bits() {
     let r = results(&cpu, data, 8);
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
-    assert_eq!(r[6], 0x0010_3452, "GetPixel, 5-6-5 widened");
+    assert_eq!(r[6], 0x0010_3458, "GetPixel, 5-6-5");
     assert_eq!(r[7], 0, "GetDisplayMode");
     let at = 200 * 1280 + 301 * 2;
-    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0xA2, 0x51]);
+    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0x81, 0x51]);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     let mode = |o: u32| peek(&cpu, data + MODE + o);
     assert_eq!((mode(0x0C), mode(0x08), mode(0x10)), (640, 480, 1280));
@@ -4582,6 +4639,21 @@ fn with_cursors(cpu: &Cpu, at: &[(usize, usize)]) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// The pixels of the screen that drawing the cursors marks as drawn over
+/// the picture, and those that Windows' cursor set, by their index. The
+/// frame has marks of an earlier cursor, which go.
+fn cursor_marks(cpu: &Cpu) -> (Vec<usize>, Vec<usize>) {
+    let (width, height) = video::frame_size(&cpu.bus);
+    let mut frame = Frame::new(width, height);
+    frame.track_overlays(true);
+    frame.cursor_pixels = vec![7];
+    video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
+    let mask = frame.overlay_mask().unwrap();
+    let marked = (0..mask.len()).filter(|&at| mask[at] != 0).collect();
+    let set = frame.cursor_pixels.iter().map(|&at| at as usize).collect();
+    (marked, set)
+}
+
 /// The built-in Windows draws the cursor SetCursor set where the mouse
 /// is, on a desktop of 256 colours: the arrow's tip at the cursor's place
 /// is black and its inside white. ShowCursor(FALSE) takes it away.
@@ -4604,11 +4676,22 @@ fn the_cursor_shows(test: &str, board: Option<Board>) {
     assert_eq!(shown[1], [0xFF, 0xFF, 0xFF], "the arrow's inside");
     let background = shown[2];
     assert_ne!(background, [0xFF, 0xFF, 0xFF], "the background isn't white");
+    // The black pixels count as drawn over the picture like the white
+    // ones: a card's compositor and the upscalers go by that.
+    let (marked, set) = cursor_marks(&cpu);
+    let width = video::frame_size(&cpu.bus).0 as usize;
+    for (x, y) in [(100, 100), (101, 102)] {
+        assert!(marked.contains(&(y * width + x)), "({x}, {y}) is marked");
+        assert!(set.contains(&(y * width + x)), "({x}, {y}) is noted");
+    }
+    assert_eq!(marked, set, "the arrow inverts nothing");
+    assert!(!marked.contains(&(150 * width + 150)), "nothing beside it");
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
     assert_eq!(results(&cpu, data, 5)[4], u32::MAX, "ShowCursor(FALSE)");
     let hidden = with_cursors(&cpu, &points);
     assert_eq!(hidden[1], background, "no cursor over the window");
+    assert_eq!(cursor_marks(&cpu), (Vec::new(), Vec::new()), "nothing marked");
 }
 
 #[test]

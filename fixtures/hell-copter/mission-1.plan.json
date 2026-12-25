@@ -1,0 +1,404 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "activity.flips"
+    ]
+   }
+  },
+  "toadforce": {
+   "window": "none",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "label": "video",
+     "hash": "307a5954dbcd08ac0739d3e0",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "video",
+    "ms": 500,
+    "limit_ms": 90000
+   },
+   "shot": "video",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "films",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "films",
+    "ms": 4000,
+    "limit_ms": 120000
+   },
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "label": "menu",
+     "hash": "13f7ba66bd1affdbb2f63af1",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 180000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -900,
+     "dy": -900
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 148,
+     "dy": 226
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "label": "pilots",
+     "hash": "2ed275e4cab5ed485276c45a",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "pilots",
+    "ms": 500,
+    "limit_ms": 240000
+   },
+   "shot": "pilots",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -900,
+     "dy": -900
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 382
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "a",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "c",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "e",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -900,
+     "dy": -900
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 374,
+     "dy": 416
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -900,
+     "dy": -900
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 435,
+     "dy": 461
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "label": "briefing",
+     "hash": "47ef2228439ef7cd57cd99f1",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "briefing",
+    "ms": 500,
+    "limit_ms": 300000
+   },
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -900,
+     "dy": -900
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 379,
+     "dy": 461
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_address",
+     "lin": "0040F7E1",
+     "label": "level",
+     "timeout_ms": 120000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 3000,
+    "limit_ms": 420000
+   },
+   "shot": "level",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 4000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 5000,
+    "limit_ms": 430000
+   },
+   "shot": "flying"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 8000,
+    "limit_ms": 440000
+   },
+   "shot": "further",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 1000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 11000,
+    "limit_ms": 450000
+   },
+   "shot": "turned"
+  }
+ ]
+}

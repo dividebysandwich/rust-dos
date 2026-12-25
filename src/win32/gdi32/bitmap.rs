@@ -42,6 +42,9 @@ pub struct DibInfo {
     pub core: bool,
     /// How many entries its color table has.
     pub table_len: u32,
+    /// biXPelsPerMeter and biYPelsPerMeter, and biClrImportant.
+    pub resolution: [u32; 2],
+    pub important: u32,
     /// With DIB_PAL_COLORS, the logical palette's indices its color
     /// table had, which `colors` has the colors of.
     pub pal_indices: Option<Vec<u16>>,
@@ -95,6 +98,18 @@ fn color_to_quad(c: u32) -> u32 {
 /// GDI draws, or no BITMAPINFO is given: SetDIBits then returns 0 with
 /// error 87 (gapse-*.txt).
 pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo> {
+    read_info_for(cpu, at, usage, hdc, false)
+}
+
+/// `read_info`, for a new DIB section with `section`, whose table takes
+/// other colors for some indices of DIB_PAL_COLORS.
+fn read_info_for(
+    cpu: &mut Cpu,
+    at: u32,
+    usage: u32,
+    hdc: u32,
+    section: bool,
+) -> Option<DibInfo> {
     if at == 0 {
         return None;
     }
@@ -116,7 +131,9 @@ pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo
         info.bpp = w[3] >> 16;
         info.compression = w[4];
         info.image_size = w[5];
+        info.resolution = [w[6], w[7]];
         info.table_len = w[8];
+        info.important = w[9];
     } else {
         return None;
     }
@@ -162,14 +179,30 @@ pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo
                 let indices: Vec<u16> = (0..n)
                     .map(|i| cpu.bus.guest_read_16(colors_at + 2 * i))
                     .collect();
+                // A PC_EXPLICIT entry is the system palette's color, on a
+                // palette device. Elsewhere a section gets a VGA color, and
+                // a DIB given to SetDIBits and the like that color without
+                // its blue. An index past the palette's end is black in a
+                // section and else the first entry
+                // (fixtures/probe-dib-explicit-palette, on 8 and 16-bit
+                // displays; deeper ones are taken to be as the 16-bit one).
+                let system = super::palette::palette_device(cpu)
+                    .then(|| super::palette::system_colors(cpu));
                 let colors = indices
                     .iter()
                     .map(|&index| {
-                        // An index past the palette's end wraps around it.
-                        let e = match palette.len() {
-                            0 => [0; 4],
-                            n => palette[index as usize % n],
-                        };
+                        let past = if section { None } else { palette.first() };
+                        let e = palette.get(index as usize).or(past);
+                        let e = e.copied().unwrap_or([0; 4]);
+                        if e[3] & super::palette::PC_EXPLICIT != 0 {
+                            return match &system {
+                                Some(system) => system[e[0] as usize],
+                                None => {
+                                    let color = super::palette::explicit_color(e[0] as u32);
+                                    if section { color } else { color & 0xFFFF }
+                                }
+                            };
+                        }
                         e[0] as u32 | (e[1] as u32) << 8 | (e[2] as u32) << 16
                     })
                     .collect();
@@ -392,6 +425,12 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap).map(|b| b.clone_header())
     {
         if let Some(dib) = &b.dib {
+            // The new one has the old one's resolution and biClrImportant
+            // too (Windows 98 SE, fixtures/probe-win16-wing-palette).
+            let kept = |at: usize| {
+                let word = dib.header.get(at..at + 4);
+                word.map_or(0, |w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+            };
             let info = DibInfo {
                 width: w,
                 height: if dib.top_down { -h } else { h },
@@ -401,6 +440,8 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 masks: dib.masks,
                 header_size: 40,
                 table_len: dib.colors.len() as u32,
+                resolution: [kept(24), kept(28)],
+                important: kept(36),
                 ..DibInfo::default()
             };
             return Some(make_dib_section(cpu, &info, 0, 0).0);
@@ -445,14 +486,17 @@ fn make_dib_section(cpu: &mut Cpu, info: &DibInfo, section: u32, offset: u32) ->
         1 | info.bpp << 16,
         info.compression,
         info.bits_size(),
-        0,
-        0,
+        // The resolution and biClrImportant are kept as the program gave
+        // them, where the size of the bits is GDI's own (Windows 98 SE,
+        // fixtures/probe-win16-wing-palette).
+        info.resolution[0],
+        info.resolution[1],
         if info.bpp <= 8 {
             info.colors.len() as u32
         } else {
             0
         },
-        0,
+        info.important,
     ];
     for (i, w) in words.iter().enumerate() {
         header[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
@@ -614,7 +658,7 @@ pub fn create_dib_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    let Some(info) = read_info(cpu, at, usage, hdc) else {
+    let Some(info) = read_info_for(cpu, at, usage, hdc, true) else {
         if cpu.bus.guest_faulted() {
             return None;
         }
@@ -768,8 +812,11 @@ fn header(cpu: &mut Cpu, handle: u32) -> Option<Bitmap> {
     gdi(cpu).bitmap(handle).map(|b| b.clone_header())
 }
 
-/// GetBitmapBits(bitmap, count, bits): its rows, top first, each a whole
-/// number of words.
+/// GetBitmapBits(bitmap, count, bits): the first `count` bytes of its
+/// rows, top first, each a whole number of words, and how many. Windows
+/// 98 SE stops within a row, gives 0 with ERROR_INVALID_PARAMETER for a
+/// count of 0 or less, and 0 without a buffer
+/// (fixtures/probe-dib-to-16bit).
 pub fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, count, out) = (args[0], args[1] as usize, args[2]);
     // In Windows 3.1's GDI heap, the bitmap's own bits, at the size it was
@@ -789,25 +836,30 @@ pub fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
-    let stride = surface::ddb_stride(b.width, b.bpp as u32);
-    let total = stride * b.height as usize;
-    if out == 0 {
-        return Some(total as u32);
+    if args[1] as i32 <= 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
     }
+    if out == 0 {
+        return Some(0);
+    }
+    let stride = surface::ddb_stride(b.width, b.bpp as u32);
+    let count = count.min(stride * b.height as usize);
     let Some(s) = bitmap_surface(cpu, handle) else {
         return Some(0);
     };
-    let rows = (count / stride.max(1)).min(b.height as usize);
-    let mut data = Vec::with_capacity(rows * stride);
-    for y in 0..rows {
+    let mut data = Vec::with_capacity(count);
+    for y in 0..count.div_ceil(stride.max(1)) {
         let start = y * s.stride;
-        data.extend_from_slice(&s.data[start..start + stride]);
+        let part = stride.min(count - data.len());
+        data.extend_from_slice(&s.data[start..start + part]);
     }
     cpu.bus.guest_write_bytes(out, &data);
     Some(data.len() as u32)
 }
 
-/// SetBitmapBits(bitmap, count, bits).
+/// SetBitmapBits(bitmap, count, bits): the first `count` bytes of its
+/// rows, as GetBitmapBits.
 pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, count, at) = (args[0], args[1] as usize, args[2]);
     // In Windows 3.1's GDI heap, the bitmap's own bits, at the size it was
@@ -831,6 +883,10 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
+    if args[1] as i32 <= 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
     let stride = surface::ddb_stride(b.width, b.bpp as u32);
     let Some(mut s) = bitmap_surface(cpu, handle) else {
         return Some(0);
@@ -1152,7 +1208,6 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 dib.put(x, 0, high_color_index(v, x, bpp));
                 continue;
             }
-            let color = src.color_of(v);
             let same = bpp == bitmap_bpp
                 && if bpp > 8 {
                     src.masks == dib.masks
@@ -1162,7 +1217,7 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let nv = if same || (bpp == 1 && src.mono) {
                 v
             } else {
-                dib.value_of(color)
+                dib.value_from(&src, v)
             };
             dib.put(x, 0, nv);
         }
@@ -2497,7 +2552,7 @@ pub fn pattern_of(cpu: &mut Cpu, handle: u32) -> Option<Pattern> {
     for y in 0..h {
         for x in 0..w {
             let v = s.get(x, y);
-            pixels.push(if mono { v } else { s.color_of(v) });
+            pixels.push(if mono { v } else { s.marked_color(v) });
         }
     }
     Some(Pattern {
@@ -2508,23 +2563,27 @@ pub fn pattern_of(cpu: &mut Cpu, handle: u32) -> Option<Pattern> {
     })
 }
 
-/// A DIB pattern brush's pattern from the packed DIB at `at`.
+/// A DIB pattern brush's pattern from the packed DIB at `at`: none for
+/// one without pixels.
 pub fn pattern_of_packed_dib(cpu: &mut Cpu, at: u32, usage: u32) -> Option<Pattern> {
     let info = read_info(cpu, at, usage, 0)?;
     let bits = at + info.header_size + table_bytes(&info, usage);
     let s = read_dib(cpu, &info, bits, 0, info.abs_height() as u32)?;
     let (w, h) = (info.width.min(8), info.abs_height().min(8));
+    if w < 1 || h < 1 {
+        return None;
+    }
     let mut pixels = Vec::with_capacity((w * h) as usize);
     for y in 0..h {
         // The pattern's rows from the image's top.
         let row = s.height - h + y;
         for x in 0..w {
-            pixels.push(s.color_of(s.get(x, row.max(0))));
+            pixels.push(s.marked_color(s.get(x, row.max(0))));
         }
     }
     Some(Pattern {
-        width: w.max(1),
-        height: h.max(1),
+        width: w,
+        height: h,
         pixels,
         mono: false,
     })

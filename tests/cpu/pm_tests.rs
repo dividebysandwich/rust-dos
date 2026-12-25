@@ -220,14 +220,22 @@ fn ring_3_is_kept_out_of_privileged_things() {
     let (vector, stack) = rig.recorded();
     assert_eq!((vector, stack[0]), (GP as u32, 0x41 * 8 + 2));
 
-    // HLT, CLI (with IOPL 0) and port I/O without a bitmap: #GP(0).
-    for body in [0u8, 1, 2] {
+    // HLT, CLI (with IOPL 0), port I/O without a bitmap, and moves to and
+    // from the system's registers: #GP(0), for whatever system runs there.
+    // Only the built-in Windows passes over some of these (win32/seh.rs).
+    for body in 0u8..9 {
         let mut rig = Rig::new();
         rig.record(GP);
         rig.ring3(|a| {
             match body {
                 0 => a.hlt()?,
                 1 => a.cli()?,
+                2 => a.mov(eax, cr0)?,
+                3 => a.mov(cr0, eax)?,
+                4 => a.mov(eax, dr0)?,
+                5 => a.mov(dr0, eax)?,
+                6 => a.clts()?,
+                7 => a.invd()?,
                 _ => a.out(0x80, al)?,
             }
             a.int3()

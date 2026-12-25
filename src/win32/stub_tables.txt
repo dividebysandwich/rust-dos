@@ -671,6 +671,8 @@ DeleteFiber
 SwitchToFiber
 FiberEndHandler
 CreateDirectoryExA
+GetPrivateProfileStructA
+WritePrivateProfileStructA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2121,6 +2123,9 @@ DisplayDibWndProc
 WriteMain
 AttachThreadInput
 MessageBoxDlgProc
+WINNLSEnableIME
+WINNLSGetEnableStatus
+WINNLSGetIMEHotkey
 
 DLL GDI32.DLL
 GetStockObject
@@ -2376,6 +2381,12 @@ GetEnhMetaFileBits
 GetEnhMetaFileHeader
 PlayEnhMetaFile
 DeleteEnhMetaFile
+CreateMetaFileA
+CloseMetaFile
+CopyMetaFileA
+CloseEnhMetaFile
+GetEnhMetaFilePaletteEntries
+SetWinMetaFileBits
 
 DLL OLE32.DLL
 CoInitialize
@@ -4308,6 +4319,9 @@ EnumPrintersA
 OpenPrinterA
 ClosePrinter
 DocumentPropertiesA
+GetPrinterA
+SetPrinterA
+DeviceCapabilitiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
@@ -6443,6 +6457,25 @@ Picked_GetPick
 
 DLL RICHED32.DLL
 RichEditWndProc
+IRichEditOle_QueryInterface
+IRichEditOle_AddRef
+IRichEditOle_Release
+IRichEditOle_GetClientSite
+IRichEditOle_GetObjectCount
+IRichEditOle_GetLinkCount
+IRichEditOle_GetObject
+IRichEditOle_InsertObject
+IRichEditOle_ConvertObject
+IRichEditOle_ActivateAs
+IRichEditOle_SetHostNames
+IRichEditOle_SetLinkAvailable
+IRichEditOle_SetDvaspect
+IRichEditOle_HandsOffStorage
+IRichEditOle_SaveCompleted
+IRichEditOle_InPlaceDeactivate
+IRichEditOle_ContextSensitiveHelp
+IRichEditOle_GetClipboardData
+IRichEditOle_ImportDataObject
 
 DLL OLESVR32.DLL
 WEP
@@ -6697,6 +6730,25 @@ Validator9_End
 
 DLL RICHED20.DLL
 RichEditWndProc
+IRichEditOle_QueryInterface
+IRichEditOle_AddRef
+IRichEditOle_Release
+IRichEditOle_GetClientSite
+IRichEditOle_GetObjectCount
+IRichEditOle_GetLinkCount
+IRichEditOle_GetObject
+IRichEditOle_InsertObject
+IRichEditOle_ConvertObject
+IRichEditOle_ActivateAs
+IRichEditOle_SetHostNames
+IRichEditOle_SetLinkAvailable
+IRichEditOle_SetDvaspect
+IRichEditOle_HandsOffStorage
+IRichEditOle_SaveCompleted
+IRichEditOle_InPlaceDeactivate
+IRichEditOle_ContextSensitiveHelp
+IRichEditOle_GetClipboardData
+IRichEditOle_ImportDataObject
 
 DLL DXDIAGN.DLL
 DllCanUnloadNow
@@ -7554,6 +7606,32 @@ RasEnumDevicesA
 RasGetEntryProperties
 RasGetEntryPropertiesA
 
+DLL URLMON.DLL
+DllCanUnloadNow
+DllRegisterServer
+
+DLL CTL3D32.DLL
+Ctl3dGetVer
+Ctl3dSubclassDlg
+Ctl3dSubclassCtl
+Ctl3dEnabled
+Ctl3dColorChange
+Ctl3dRegister
+Ctl3dUnregister
+Ctl3dAutoSubclass
+Ctl3dCtlColorEx
+Ctl3dDlgFramePaint
+Ctl3dSubclassDlgEx
+Ctl3dIsAutoSubclass
+Ctl3dControlProc
+Ctl3dDialogProc
+Ctl3dCtlColor
+Ctl3dWinIniChange
+Ctl3dUnAutoSubclass
+Ctl3dSubclassCtlEx
+Ctl3dUnsubclassCtl
+Ctl3dAutoSubclassEx
+
 DLL AVICAP32.DLL
 capCreateCaptureWindowA
 capGetDriverDescriptionA
@@ -8096,6 +8174,17 @@ ExitWindowsExec
 InSendMessage
 GetSystemDebugState
 SubtractRect
+LoadMenuIndirect
+GetOpenClipboardWindow
+GetMessageExtraInfo
+GetClipCursor
+ScrollWindowEx
+EnableHardwareInput
+GetPriorityClipboardFormat
+DlgDirSelectEx
+DlgDirSelectComboBoxEx
+keybd_event
+mouse_event
 
 MODULE GDI
 SetBkColor
@@ -8314,6 +8403,10 @@ GetAspectRatioFilterEx
 IsDCCurrentPalette
 CreateScalableFontResource
 GetOutlineTextMetrics
+GetCharABCWidths
+GetGlyphOutline
+GetKerningPairs
+CreateHalftonePalette
 
 MODULE KEYBOARD
 ToAscii
@@ -8534,6 +8627,7 @@ mciGetDriverData
 mciDriverYield
 mciDriverNotify
 DrvDefDriverProc
+mciExecute
 
 MODULE LZEXPAND
 LZCopy
@@ -9219,6 +9313,20 @@ MODULE DISPDIB
 DISPLAYDIB
 DISPLAYDIBEX
 WEP
+
+MODULE OLESVR
+WEP
+OLEREGISTERSERVER
+OLEREVOKESERVER
+OLEBLOCKSERVER
+OLEUNBLOCKSERVER
+OLEREGISTERSERVERDOC
+OLEREVOKESERVERDOC
+OLERENAMESERVERDOC
+OLEREVERTSERVERDOC
+OLESAVEDSERVERDOC
+OLEREVOKEOBJECT
+OLEQUERYSERVERVERSION
 
 VARS MSVCRT.DLL
 _iob 640

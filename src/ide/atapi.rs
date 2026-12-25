@@ -15,6 +15,9 @@
 //! seeks that take as long as the head and the disc take to reach and
 //! read their sectors (`cdrom::timing`), where DOSBox-X waits 3 ms for
 //! any read and 1 ms for a seek.
+//!
+//! DOSBox-X's ide.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2012-2022 Jonathan Campbell.
 
 use super::{BSY, DRDY, DRQ, DSC, ERR, Env, ticks};
 use crate::cdrom::audio::PlayState;

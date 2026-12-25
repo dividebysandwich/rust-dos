@@ -10,7 +10,7 @@
 use super::region::{
     COMPLEXREGION, ERROR, NULLREGION, Op, RGN_AND, RGN_COPY, RGN_DIFF, SIMPLEREGION,
 };
-use super::surface::Target;
+use super::surface::{self, Surface, Target};
 use super::{
     ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, GDI_ERROR, Kind, Rect, Region, State,
     TRUE, add, gdi, init, set_error,
@@ -1253,7 +1253,9 @@ pub fn get_graphics_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// on a palette device, the system palette's color the DC draws it with.
 /// A plain RGB gives its nearest static color with SYSPAL_NOSTATIC too,
 /// where the entry it draws with has a color of the program's
-/// (fixtures/probe-mono-mask-palette).
+/// (fixtures/probe-mono-mask-palette). In a DIB section with a color
+/// table it is the table's nearest color
+/// (fixtures/probe-dib-explicit-palette).
 pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(super::CLR_INVALID);
@@ -1279,13 +1281,59 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let color = resolve_color(cpu, &dc, args[1]);
     if dc.kind == MEMORY
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap)
-        && b.bpp == 1
-        && b.dib.is_none()
     {
-        let sum = (color & 0xFF) + ((color >> 8) & 0xFF) + ((color >> 16) & 0xFF);
-        return Some(if sum >= 384 { 0xFFFFFF } else { 0 });
+        if b.bpp == 1 && b.dib.is_none() {
+            let sum = (color & 0xFF) + ((color >> 8) & 0xFF) + ((color >> 16) & 0xFF);
+            return Some(if sum >= 384 { 0xFFFFFF } else { 0 });
+        }
+        if let Some(dib) = &b.dib
+            && b.bpp <= 8
+            && !dib.colors.is_empty()
+        {
+            let index = super::surface::nearest(&dib.colors, color);
+            return Some(dib.colors[index as usize]);
+        }
+    }
+    // At 16 bits a pixel, the color GetPixel gives of the pixel that a
+    // SetPixel of this one makes (fixtures/probe-dib-to-16bit,
+    // `GetNearestColor`).
+    let (bpp, masks) = pixel_format(cpu, &dc);
+    if bpp == 16 {
+        let s = Surface::memory(1, 1, 16, Vec::new(), masks);
+        return Some(s.color_ref_of(s.value_of(color)));
     }
     Some(color & 0xFFFFFF)
+}
+
+/// The bits a pixel of what the DC draws on, and at 16 of them the masks
+/// of its colors. A printer has 0 bits here.
+pub fn pixel_format(cpu: &mut Cpu, dc: &Dc) -> (u32, [u32; 3]) {
+    match dc.kind {
+        MEMORY => surface::format(cpu, dc.attrs.bitmap).unwrap_or_default(),
+        PRINTER => (0, [0; 3]),
+        _ => (device_depth(cpu), surface::ddb_masks(cpu, 16)),
+    }
+}
+
+/// The entry of the DC's palette that a PALETTEINDEX color means: its
+/// first for an index past its end (fixtures/probe-dib-explicit-palette).
+fn palette_entry(cpu: &mut Cpu, dc: &Dc, color: u32) -> Option<[u8; 4]> {
+    if color >> 24 != 1 {
+        return None;
+    }
+    let entries = &gdi(cpu).palette(dc.attrs.palette)?.entries;
+    let index = (color & 0xFFFF) as usize;
+    entries.get(index).or(entries.first()).copied()
+}
+
+/// The number that `color` names in the DC when it is the PALETTEINDEX of
+/// a PC_EXPLICIT entry. A DIB section's pixels get the number itself,
+/// whatever its color table has there. Brandish 4 draws its characters
+/// that way, in a section whose table has black twice.
+pub fn explicit_index(cpu: &mut Cpu, dc: &Dc, color: u32) -> Option<u32> {
+    let e = palette_entry(cpu, dc, color)?;
+    let explicit = e[3] & super::palette::PC_EXPLICIT != 0;
+    explicit.then(|| u16::from_le_bytes([e[0], e[1]]) as u32)
 }
 
 /// The RGB color a COLORREF means in the DC: PALETTEINDEX takes the
@@ -1293,13 +1341,11 @@ pub fn get_nearest_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn resolve_color(cpu: &mut Cpu, dc: &Dc, color: u32) -> u32 {
     match color >> 24 {
         1 => {
-            // An index past the palette's end wraps around it.
-            let index = (color & 0xFFFF) as usize;
-            let entry = gdi(cpu)
-                .palette(dc.attrs.palette)
-                .filter(|p| !p.entries.is_empty())
-                .map(|p| p.entries[index % p.entries.len()])
-                .unwrap_or([0; 4]);
+            let entry = palette_entry(cpu, dc, color).unwrap_or([0; 4]);
+            if entry[3] & super::palette::PC_EXPLICIT != 0 {
+                let n = u16::from_le_bytes([entry[0], entry[1]]);
+                return super::palette::explicit_color(n as u32);
+            }
             entry[0] as u32 | (entry[1] as u32) << 8 | (entry[2] as u32) << 16
         }
         _ => color & 0xFFFFFF,
