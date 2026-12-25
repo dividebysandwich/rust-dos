@@ -22352,10 +22352,12 @@ fn begin_paint_reports_an_erase_the_window_did_not_do() {
         a.push(esi)?;
         a.call(f("InvalidateRect"))?;
         paint(a, 0, 7)?;
-        a.mov(eax, ebx)?;
+        // The first bit that isn't set.
+        a.not(ebx)?;
+        a.bsf(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("keep_erase", exe).0 & 0x7FF, 0x7FF);
+    assert_eq!(run("keep_erase", exe).0, 11, "the bits 0 to 10 are set");
 }
 
 /// An erase sent outside BeginPaint, as at a show, counts for fErase as
