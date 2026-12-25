@@ -199,7 +199,7 @@ fn commit_leaves_a_system_that_games_share() {
             run(cpu, 20);
         }
         run(cpu, 500);
-        screen(cpu)
+        crate::command_tests::unbroken(cpu)
     };
     let before = fs::read(dir.join("os/system.img")).unwrap();
     let text = typed(&mut cpu, "COMMIT D:");

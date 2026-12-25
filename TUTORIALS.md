@@ -810,19 +810,18 @@ a Windows game whose installer is the one file `dxball19.exe`.
 
 1. **Put the installer in a folder of its own**, such as
    `D:\Games\DX-Ball\installer`. If it came in a zip, unpack all of it
-   there.
+   there. The game keeps this folder as its drive D:, so don't install
+   from your downloads folder: the game could read everything in it.
 
 2. **Pick the installer.** Start Rust-DOS and press **Ctrl+F12**. On
    **Games**, choose **+ Install a game from an installer file** and go
    to `dxball19.exe`.
 
-3. **Name the game and choose its folder.** Both fields are filled in:
-   delete what is there and type your own. Make **Game's name**
-   `DX-Ball`, press **Tab** (**Enter** would start the installer at
-   once), and make **Install into** `D:\Games\DX-Ball\installed`. This is
-   where the game goes: an empty folder, or a new one, which Rust-DOS
-   makes. The folder it offers is inside the installer's folder. Then
-   choose **Install**.
+3. **Name the game and choose its folder.** Delete what is in **Game's
+   name**, type `DX-Ball` and press **Enter**. **Install into** is where
+   the game goes: keep the folder it offers, `D:\Games\DX-Ball\DX-Ball`,
+   or delete it and type the path of another empty or new one. Press
+   **Enter**, and then choose **Install**.
 
 4. **Go through the installer.** Keep the folder it offers. If it asks
    for a drive, choose **C**: that is the folder from step 3. If the
@@ -844,8 +843,8 @@ The game and what it saves are in the folder you installed into. Keep
 the installer's folder where it is too: the profile has it as drive D:,
 and Rust-DOS doesn't start a game when the folder of one of its drives is
 missing. To delete it, open the game's file in the `games` folder. Its
-`C=` line is the folder the game is in: if that is inside the installer's
-folder, keep that folder. Otherwise remove the lines `D=` and
+`C=` line is the folder the game is in: if you chose one inside the
+installer's folder, keep that folder. Otherwise remove the lines `D=` and
 `installer=`, and then delete the installer's folder.
 
 If a Windows installer doesn't run, [getting the game
