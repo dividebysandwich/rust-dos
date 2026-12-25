@@ -42,6 +42,9 @@ impl ConfigUi {
         if self.outside_box.is_some() {
             return self.outside_box_key(key, host);
         }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_key(key, host);
+        }
         if key == UiKey::Overlay {
             self.overlay_key();
         } else if key == UiKey::Help {
@@ -138,6 +141,9 @@ impl ConfigUi {
         }
         if self.outside_box.is_some() {
             return self.outside_box_clicked(target, host);
+        }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_clicked(target, host);
         }
         // The offer to add what a setup installed takes its keys only: a
         // tab clicked under it would change the page its Enter selects
