@@ -421,10 +421,15 @@ pub(crate) fn change_sys_colors(cpu: &mut Cpu, indices: &[u32], colors: &[u32]) 
 }
 
 /// The LOGFONTA of the screen's 8-point MS Sans Serif, bold or not, in
-/// the system locale's character set.
+/// the system locale's character set. A Japanese Windows 98 SE has 9-point
+/// MS UI Gothic, never bold, for its captions, menus, messages and icons
+/// (fixtures/probe-japanese-faces).
 pub fn sans_serif(cpu: &Cpu, bold: bool) -> Vec<u8> {
     let weight = if bold { 700 } else { 400 };
     let charset = crate::win32::nls::current(cpu).charset;
+    if charset == crate::win32::nls::SHIFTJIS_CHARSET {
+        return gdi32::font::logfont(-12, 0, 400, charset, 0, "MS UI Gothic");
+    }
     gdi32::font::logfont(-11, 0, weight, charset, 0x22, "MS Sans Serif")
 }
 

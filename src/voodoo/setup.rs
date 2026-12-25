@@ -3,6 +3,10 @@
 //! its scan conversion into scanlines), and the fastfill that clears a
 //! rectangle. From DOSBox-X's `triangle`, `triangle_create_work_item`,
 //! `poly_render_triangle` and `fastfill` (voodoo_emu.cpp).
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::raster::{RasterState, TmuParams, TmuRaster, TriParams};
 use super::backlog;

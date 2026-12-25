@@ -8,6 +8,9 @@
 //! eight data bits, an acknowledge from the receiver) and the EEPROM's
 //! random and sequential reads, as 86Box's i2c_gpio.c and i2c_eeprom.c
 //! do; the EDID's layout is VESA's EDID 1.3.
+//!
+//! 86Box's i2c_gpio.c and i2c_eeprom.c (86Box is under the GPL 2.0 or
+//! later): Copyright 2020 RichardG.
 
 /// The EEPROM's I2C address, for writes (reads are A1h).
 const ADDRESS: u8 = 0xA0;

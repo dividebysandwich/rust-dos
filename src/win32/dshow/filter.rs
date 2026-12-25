@@ -61,6 +61,11 @@
 //!
 //! Wine's quartz is under the LGPL 2.1 or later; what is taken from it
 //! here is its behaviour, with credit to its authors.
+//!
+//! The files' notices: Copyright 2002 Lionel Ulmer, Copyright 2004
+//! Christian Costa (filtergraph.c), Copyright 2003 Robert Shearman,
+//! Copyright 2010 Aric Stewart, CodeWeavers (pin.c), Copyright 2022 Anton
+//! Baskanov (quartz_transform.c).
 
 use super::graph::{graph, graph_of};
 use super::sample;

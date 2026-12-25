@@ -6,6 +6,9 @@
 //! (vid_voodoo_blitter.c), with the Voodoo2 specification's sizes (a
 //! fill is |bltSizeX| + 1 pixels wide, as a copy is) and its byte
 //! swizzling and transparent monochrome bits.
+//!
+//! 86Box's vid_voodoo_blitter.c (86Box is under the GPL 2.0 or later):
+//! Copyright 2008-2020 Sarah Walker.
 
 use super::regs::*;
 use super::workers::{Buffer, Job, Word};

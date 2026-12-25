@@ -21,6 +21,7 @@
 
 use crate::command::ShellCommand;
 use crate::cpu::Cpu;
+use crate::host_guard::Actor;
 use crate::video::print_string;
 
 /// How long CONFIG -SET waits for the frontend to take its settings, in
@@ -56,6 +57,13 @@ impl ShellCommand for ConfigCommand {
         };
         for warning in &warnings {
             tell(cpu, warning);
+        }
+        let (settings, hosts): (Vec<_>, Vec<_>) =
+            settings.into_iter().partition(|(section, key, value)| {
+                cpu.actor == Actor::Host || crate::config::guest_may_set(section, key, value)
+            });
+        for (_, key, _) in &hosts {
+            tell(cpu, &format!("{key} is yours to set, in the settings window"));
         }
         let (at_start, settings): (Vec<_>, Vec<_>) = settings
             .into_iter()
