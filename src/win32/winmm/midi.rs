@@ -343,9 +343,12 @@ pub fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let device = match device_of(cpu, id) {
+        // A stream's handle has no caps.
+        Ok(_) if find_stream(cpu, id).is_some() => {
+            return Some(super::no_caps(cpu, id, at, MMSYSERR_BADDEVICEID));
+        }
         Ok(device) => device,
-        Err(MMSYSERR_BADDEVICEID) if at == 0 => return Some(MMSYSERR_INVALPARAM),
-        Err(error) => return Some(error),
+        Err(error) => return Some(super::no_caps(cpu, id, at, error)),
     };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
@@ -614,10 +617,12 @@ pub fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(MMSYSERR_NOERROR)
 }
 
-/// midiOutGetID(handle, id): the device it was opened as.
+/// midiOutGetID(handle, id): the device it was opened as. A stream's handle
+/// is a bad one here, as on Windows 98 SE ("an open MIDI stream handle" in
+/// fixtures/probe-winmm-device-id).
 pub fn midi_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, at] = args else { unreachable!() };
-    let Some(i) = find(cpu, handle) else {
+    let Some(i) = find(cpu, handle).filter(|_| find_stream(cpu, handle).is_none()) else {
         return Some(MMSYSERR_INVALHANDLE);
     };
     if at == 0 {

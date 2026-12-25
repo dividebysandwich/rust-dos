@@ -234,6 +234,11 @@ fn find(cpu: &Cpu, handle: u32) -> Option<usize> {
         .position(|o| o.handle == handle && handle != 0)
 }
 
+/// Whether `handle` is an open mixer's.
+pub fn is_handle(cpu: &Cpu, handle: u32) -> bool {
+    find(cpu, handle).is_some()
+}
+
 /// The mixer device an object of mixerOpen's or the others' `flags`
 /// names: the mixer (0), or the error.
 ///

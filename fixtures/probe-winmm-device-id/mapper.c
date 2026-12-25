@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-static char line[500];
+static char line[600];
 
 static void put(LPCSTR text) {
     HFILE out = _lopen("C:\\PRB\\MAPPER.TXT", OF_WRITE);
@@ -197,6 +197,68 @@ static void more(void) {
     auxSetVolume(0, 0xFFFFFFFF);
 }
 
+/* What each function makes of the handle of an open device, also of a kind
+   it isn't for, with a place for the answer and without. One device is open
+   at a time. */
+static void open_handles(void) {
+    static LPCSTR kinds[] = {"wave out", "MIDI out", "MIDI stream", "mixer", "wave in", "MIDI in"};
+    static LPCSTR names[] = {"waveOutGetDevCaps", "waveInGetDevCaps", "midiOutGetDevCaps", "midiInGetDevCaps",
+        "auxGetDevCaps", "waveOutGetVolume", "midiOutGetVolume", "auxGetVolume", "waveOutGetID", "midiOutGetID",
+        "waveOutSetVolume", "midiOutSetVolume", "auxSetVolume", "waveOutMessage", "midiOutMessage", "auxOutMessage"};
+    static DWORD answer[64];
+    int kind, place, f;
+    for (kind = 0; kind < 6; kind++) {
+        DWORD h = 0;
+        UINT id = 0, r = 999;
+        switch (kind) {
+        case 0: r = waveOutOpen((HWAVEOUT *)&h, 0, &format, 0, 0, 0); break;
+        case 1: r = midiOutOpen((HMIDIOUT *)&h, 0, 0, 0, 0); break;
+        case 2: r = midiStreamOpen((HMIDISTRM *)&h, &id, 1, 0, 0, 0); break;
+        case 3: r = mixerOpen((HMIXER *)&h, 0, 0, 0, 0); break;
+        case 4: r = waveInOpen((HWAVEIN *)&h, 0, &format, 0, 0, 0); break;
+        case 5: r = midiInOpen((HMIDIIN *)&h, 0, 0, 0, 0); break;
+        }
+        wsprintfA(line, "an open %s handle: open=%u", kinds[kind], r);
+        put(line);
+        if (r) continue;
+        for (place = 1; place >= 0; place--) {
+            DWORD *to = place ? answer : NULL;
+            wsprintfA(line, "an open %s handle, %s for the answer:", kinds[kind], place ? "a place" : "no place");
+            /* The last six have no answer to write. */
+            for (f = 0; f < (place ? 16 : 10); f++) {
+                switch (f) {
+                case 0: r = waveOutGetDevCapsA(h, (LPWAVEOUTCAPSA)to, sizeof(WAVEOUTCAPSA)); break;
+                case 1: r = waveInGetDevCapsA(h, (LPWAVEINCAPSA)to, sizeof(WAVEINCAPSA)); break;
+                case 2: r = midiOutGetDevCapsA(h, (LPMIDIOUTCAPSA)to, sizeof(MIDIOUTCAPSA)); break;
+                case 3: r = midiInGetDevCapsA(h, (LPMIDIINCAPSA)to, sizeof(MIDIINCAPSA)); break;
+                case 4: r = auxGetDevCapsA(h, (LPAUXCAPSA)to, sizeof(AUXCAPSA)); break;
+                case 5: r = waveOutGetVolume((HWAVEOUT)h, to); break;
+                case 6: r = midiOutGetVolume((HMIDIOUT)h, to); break;
+                case 7: r = auxGetVolume(h, to); break;
+                case 8: r = waveOutGetID((HWAVEOUT)h, (LPUINT)to); break;
+                case 9: r = midiOutGetID((HMIDIOUT)h, (LPUINT)to); break;
+                case 10: r = waveOutSetVolume((HWAVEOUT)h, 0xFFFFFFFF); break;
+                case 11: r = midiOutSetVolume((HMIDIOUT)h, 0xFFFFFFFF); break;
+                case 12: r = auxSetVolume(h, 0xFFFFFFFF); break;
+                case 13: r = waveOutMessage((HWAVEOUT)h, 0x7FF0, 0, 0); break;
+                case 14: r = midiOutMessage((HMIDIOUT)h, 0x7FF0, 0, 0); break;
+                case 15: r = auxOutMessage(h, 0x7FF0, 0, 0); break;
+                }
+                add(names[f], r);
+            }
+            put(line);
+        }
+        switch (kind) {
+        case 0: waveOutClose((HWAVEOUT)h); break;
+        case 1: midiOutClose((HMIDIOUT)h); break;
+        case 2: midiStreamClose((HMIDISTRM)h); break;
+        case 3: mixerClose((HMIXER)h); break;
+        case 4: waveInClose((HWAVEIN)h); break;
+        case 5: midiInClose((HMIDIIN)h); break;
+        }
+    }
+}
+
 void start(void) {
     static LPCSTR names[] = {"waveOutGetDevCapsA", "waveInGetDevCapsA", "midiOutGetDevCapsA",
         "midiInGetDevCapsA", "auxGetDevCapsA", "waveOutOpen query", "waveOutOpen", "waveInOpen query",
@@ -230,6 +292,7 @@ void start(void) {
     }
     more();
     nowhere();
+    open_handles();
     put("done");
     ExitProcess(0);
 }

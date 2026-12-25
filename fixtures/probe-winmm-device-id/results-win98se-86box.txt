@@ -43,4 +43,22 @@ no place for the answer, midiInGetDevCaps: 0=11 1=11 1234=11 FFFF=11 10000=5 1FF
 no place for the answer, waveOutGetVolume: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=11 open MIDI=5
 no place for the answer, midiOutGetVolume: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=11
 no place for the answer, auxGetVolume: 0=11 1=11 1234=11 FFFF=11 10000=11 1FFFF=11 12340000=11 FFFF0000=11 FFFFFFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+an open wave out handle: open=0
+an open wave out handle, a place for the answer: waveOutGetDevCaps=0 waveInGetDevCaps=2 midiOutGetDevCaps=2 midiInGetDevCaps=2 auxGetDevCaps=2 waveOutGetVolume=0 midiOutGetVolume=5 auxGetVolume=2 waveOutGetID=0 midiOutGetID=5 waveOutSetVolume=0 midiOutSetVolume=5 auxSetVolume=2 waveOutMessage=8 midiOutMessage=5 auxOutMessage=5
+an open wave out handle, no place for the answer: waveOutGetDevCaps=11 waveInGetDevCaps=11 midiOutGetDevCaps=11 midiInGetDevCaps=11 auxGetDevCaps=11 waveOutGetVolume=11 midiOutGetVolume=5 auxGetVolume=11 waveOutGetID=11 midiOutGetID=5
+an open MIDI out handle: open=0
+an open MIDI out handle, a place for the answer: waveOutGetDevCaps=2 waveInGetDevCaps=2 midiOutGetDevCaps=0 midiInGetDevCaps=2 auxGetDevCaps=2 waveOutGetVolume=5 midiOutGetVolume=8 auxGetVolume=2 waveOutGetID=5 midiOutGetID=0 waveOutSetVolume=5 midiOutSetVolume=8 auxSetVolume=2 waveOutMessage=5 midiOutMessage=8 auxOutMessage=5
+an open MIDI out handle, no place for the answer: waveOutGetDevCaps=11 waveInGetDevCaps=11 midiOutGetDevCaps=11 midiInGetDevCaps=11 auxGetDevCaps=11 waveOutGetVolume=5 midiOutGetVolume=11 auxGetVolume=11 waveOutGetID=5 midiOutGetID=11
+an open MIDI stream handle: open=0
+an open MIDI stream handle, a place for the answer: waveOutGetDevCaps=2 waveInGetDevCaps=2 midiOutGetDevCaps=2 midiInGetDevCaps=2 auxGetDevCaps=2 waveOutGetVolume=5 midiOutGetVolume=8 auxGetVolume=2 waveOutGetID=5 midiOutGetID=5 waveOutSetVolume=5 midiOutSetVolume=8 auxSetVolume=2 waveOutMessage=5 midiOutMessage=8 auxOutMessage=5
+an open MIDI stream handle, no place for the answer: waveOutGetDevCaps=11 waveInGetDevCaps=11 midiOutGetDevCaps=11 midiInGetDevCaps=11 auxGetDevCaps=11 waveOutGetVolume=5 midiOutGetVolume=11 auxGetVolume=11 waveOutGetID=5 midiOutGetID=5
+an open mixer handle: open=0
+an open mixer handle, a place for the answer: waveOutGetDevCaps=2 waveInGetDevCaps=2 midiOutGetDevCaps=2 midiInGetDevCaps=2 auxGetDevCaps=2 waveOutGetVolume=5 midiOutGetVolume=5 auxGetVolume=2 waveOutGetID=5 midiOutGetID=5 waveOutSetVolume=5 midiOutSetVolume=5 auxSetVolume=2 waveOutMessage=5 midiOutMessage=5 auxOutMessage=5
+an open mixer handle, no place for the answer: waveOutGetDevCaps=11 waveInGetDevCaps=11 midiOutGetDevCaps=11 midiInGetDevCaps=11 auxGetDevCaps=11 waveOutGetVolume=5 midiOutGetVolume=5 auxGetVolume=11 waveOutGetID=5 midiOutGetID=5
+an open wave in handle: open=0
+an open wave in handle, a place for the answer: waveOutGetDevCaps=2 waveInGetDevCaps=0 midiOutGetDevCaps=2 midiInGetDevCaps=2 auxGetDevCaps=2 waveOutGetVolume=5 midiOutGetVolume=5 auxGetVolume=2 waveOutGetID=5 midiOutGetID=5 waveOutSetVolume=5 midiOutSetVolume=5 auxSetVolume=2 waveOutMessage=5 midiOutMessage=5 auxOutMessage=5
+an open wave in handle, no place for the answer: waveOutGetDevCaps=11 waveInGetDevCaps=11 midiOutGetDevCaps=11 midiInGetDevCaps=11 auxGetDevCaps=11 waveOutGetVolume=5 midiOutGetVolume=5 auxGetVolume=11 waveOutGetID=5 midiOutGetID=5
+an open MIDI in handle: open=0
+an open MIDI in handle, a place for the answer: waveOutGetDevCaps=2 waveInGetDevCaps=2 midiOutGetDevCaps=2 midiInGetDevCaps=0 auxGetDevCaps=2 waveOutGetVolume=5 midiOutGetVolume=5 auxGetVolume=2 waveOutGetID=5 midiOutGetID=5 waveOutSetVolume=5 midiOutSetVolume=5 auxSetVolume=2 waveOutMessage=5 midiOutMessage=5 auxOutMessage=5
+an open MIDI in handle, no place for the answer: waveOutGetDevCaps=11 waveInGetDevCaps=11 midiOutGetDevCaps=11 midiInGetDevCaps=11 auxGetDevCaps=11 waveOutGetVolume=5 midiOutGetVolume=5 auxGetVolume=11 waveOutGetID=5 midiOutGetID=5
 done

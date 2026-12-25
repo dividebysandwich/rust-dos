@@ -256,6 +256,12 @@ fn out_of(cpu: &mut Cpu, handle: u32) -> Option<usize> {
     wave(cpu).outs.iter().position(|o| o.handle == handle)
 }
 
+/// Whether `handle` is an open device's.
+pub fn is_handle(cpu: &Cpu, handle: u32) -> bool {
+    let outs = &cpu.bus.win32.winmm.wave.outs;
+    outs.iter().any(|o| o.handle == handle)
+}
+
 /// Write the double word `value` at `lin` in the memory of the process
 /// `pid`, whichever runs.
 fn write_32(cpu: &mut Cpu, pid: u32, lin: u32, value: u32) {
@@ -482,8 +488,7 @@ pub fn wave_out_get_dev_caps_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let mapper = match device_of(cpu, id) {
         Ok(id) => id == WAVE_MAPPER,
-        Err(MMSYSERR_BADDEVICEID) if caps == 0 => return Some(MMSYSERR_INVALPARAM),
-        Err(error) => return Some(error),
+        Err(error) => return Some(super::no_caps(cpu, id, caps, error)),
     };
     if caps == 0 {
         return Some(MMSYSERR_INVALPARAM);

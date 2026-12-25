@@ -323,6 +323,20 @@ fn no_device(cpu: &Cpu, id: u32) -> u32 {
     }
 }
 
+/// The error of a caps function for `id`, which names no device of its
+/// kind, with the place `at` for the caps: `error`, but the handle of an
+/// open device of another kind is a bad id, no bad handle ("an open MIDI
+/// out handle" in fixtures/probe-winmm-device-id). A bad id with no place
+/// is a bad parameter.
+fn no_caps(cpu: &Cpu, id: u32, at: u32, error: u32) -> u32 {
+    let open = wave::is_handle(cpu, id) || midi::is_handle(cpu, id) || mixer::is_handle(cpu, id);
+    match error {
+        MMSYSERR_INVALHANDLE if !open => MMSYSERR_INVALHANDLE,
+        _ if at == 0 => MMSYSERR_INVALPARAM,
+        _ => MMSYSERR_BADDEVICEID,
+    }
+}
+
 /// waveOutMessage, midiOutMessage and auxOutMessage with an id, not an open
 /// device's handle: whether a small one has a device isn't looked at.
 fn no_message(cpu: &Cpu, id: u32) -> u32 {
@@ -340,12 +354,12 @@ fn no_message(cpu: &Cpu, id: u32) -> u32 {
 /// devices.
 fn input_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, at) = (args[0], args[1]);
-    Some(match device_id(id) {
-        Ok(_) if at == 0 => no_message(cpu, id),
+    let error = match device_id(id) {
         Ok(MAPPER) => MMSYSERR_BADDEVICEID,
         Ok(id) => no_device(cpu, id),
         Err(error) => error,
-    })
+    };
+    Some(no_caps(cpu, id, at, error))
 }
 
 /// The device an id names for a function that opens one, or for an aux
@@ -733,5 +747,63 @@ mod tests {
             mixer::aux_get_volume(cpu, &[0xFFFF, at]),
             Some(MMSYSERR_BADDEVICEID)
         );
+    }
+
+    /// To a caps function the handle of an open device of another kind is
+    /// a bad id, where to a volume function it is a bad handle. Once closed
+    /// it is a bad handle to both. A MIDI stream's handle has a volume but
+    /// no caps and no id. As on Windows 98 SE
+    /// (fixtures/probe-winmm-device-id).
+    #[test]
+    fn the_caps_take_an_open_handle_of_another_kind_for_a_bad_id() {
+        type Call = fn(&mut Cpu, &[u32]) -> Option<u32>;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        crate::win32::user32::message::tests::process_with_threads(cpu, &[1, 2]);
+        let thread = callback::MmThread {
+            pid: crate::win32::user32::current_pid(cpu),
+            tid: 2,
+            ..Default::default()
+        };
+        cpu.bus.win32.winmm.threads.push(thread);
+        let at = 0x2_0000;
+        // 11025 Hz, 8 bits, mono.
+        for (i, word) in [0x1_0001, 11025, 11025, 0x8_0001, 0].iter().enumerate() {
+            cpu.bus.guest_write_32(at + 0x40 + 4 * i as u32, *word);
+        }
+        let opened = wave::wave_out_open(cpu, &[at, 0, at + 0x40, 0, 0, 0]);
+        assert_eq!(opened, Some(0));
+        let wave_out = cpu.bus.guest_read_32(at);
+        assert_eq!(midi::midi_out_open(cpu, &[at, 0, 0, 0, 0]), Some(0));
+        let midi_out = cpu.bus.guest_read_32(at);
+        assert_eq!(mixer::mixer_open(cpu, &[at, 0, 0, 0, 0]), Some(0));
+        let mixer = cpu.bus.guest_read_32(at);
+        cpu.bus.guest_write_32(at + 4, 0);
+        let opened = midi::midi_stream_open(cpu, &[at, at + 4, 1, 0, 0, 0]);
+        assert_eq!(opened, Some(0));
+        let stream = cpu.bus.guest_read_32(at);
+        let handles = [wave_out, midi_out, mixer, stream];
+        let wave_caps: Call = wave::wave_out_get_dev_caps_a;
+        let midi_caps: Call = midi::midi_out_get_dev_caps;
+        let cases = [
+            (wave_caps, [0, 2, 2, 2]),
+            (midi_caps, [2, 0, 2, 2]),
+            (input_get_dev_caps, [2, 2, 2, 2]),
+        ];
+        for (call, results) in cases {
+            for (handle, result) in handles.into_iter().zip(results) {
+                assert_eq!(call(cpu, &[handle, at, 48]), Some(result), "{handle:X}");
+                assert_eq!(call(cpu, &[handle, 0, 48]), Some(11), "{handle:X}");
+            }
+        }
+        for at in [at, 0] {
+            assert_eq!(wave::wave_out_get_volume(cpu, &[midi_out, at]), Some(5));
+            assert_eq!(midi::midi_out_get_volume(cpu, &[wave_out, at]), Some(5));
+            assert_eq!(midi::midi_out_get_id(cpu, &[stream, at]), Some(5));
+        }
+        assert_eq!(midi::midi_out_close(cpu, &[midi_out]), Some(0));
+        for at in [at, 0] {
+            assert_eq!(input_get_dev_caps(cpu, &[midi_out, at, 48]), Some(5));
+        }
     }
 }
