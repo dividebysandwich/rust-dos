@@ -463,6 +463,17 @@ mod tests {
         assert_eq!(material.textures, [b"a.bmp"]);
     }
 
+    /// What is damaged behind the first mesh doesn't count
+    /// (odd-win98se.txt, "a second mesh cut off").
+    #[test]
+    fn damage_behind_the_first_mesh_is_not_read() {
+        let (mut file, _) = triangle();
+        let whole = file.clone();
+        file.extend(&whole[16..whole.len() - 20]);
+        let mesh = first_mesh(&file).unwrap().unwrap();
+        assert_eq!(mesh.points.len(), 3);
+    }
+
     /// A name that no file can have is damage: a list can name its material
     /// thousands of times, and each would hold the name.
     #[test]

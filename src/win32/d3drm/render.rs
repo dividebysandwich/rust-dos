@@ -346,7 +346,7 @@ pub(super) fn places(
 }
 
 /// The places in a `tree` of the frames right under each one.
-fn below(order: &[(u32, Option<usize>)]) -> Vec<Vec<usize>> {
+pub(super) fn below(order: &[(u32, Option<usize>)]) -> Vec<Vec<usize>> {
     let mut under = vec![Vec::new(); order.len()];
     for (i, &(_, up)) in order.iter().enumerate() {
         if let Some(up) = up {
@@ -354,19 +354,6 @@ fn below(order: &[(u32, Option<usize>)]) -> Vec<Vec<usize>> {
         }
     }
     under
-}
-
-/// The frames of a `tree`, each with all that is under it before the next
-/// one beside it, whatever their sort modes.
-pub(super) fn depth_first(order: &[(u32, Option<usize>)]) -> Vec<usize> {
-    let under = below(order);
-    let mut all = Vec::with_capacity(order.len());
-    let mut pending = vec![0];
-    while let Some(i) = pending.pop() {
-        all.push(i);
-        pending.extend(under[i].iter().rev());
-    }
-    all
 }
 
 /// The order in which the frames of a `tree` draw their visuals: each
@@ -998,6 +985,8 @@ struct Beam<'a> {
     to_light: [f32; 3],
     /// Halfway between that and the way to the camera.
     middle: [f32; 3],
+    /// Its attenuation can take some of the diffuse light.
+    fades: bool,
 }
 
 impl Beam<'_> {
@@ -1011,6 +1000,7 @@ impl Beam<'_> {
             lamp,
             to_light,
             middle,
+            fades: lamp.fades() && lamp.fade != [1.0, 0.0, 0.0],
         }
     }
 }
@@ -1041,10 +1031,10 @@ fn shine(lamps: &[Beam], at: [f32; 3], normal_there: [f32; 3], place: &Matrix) -
             // point does.
             _ => dot(normal_there, normal(sub(lamp.position, at))),
         };
-        let amount = match lamp.fade {
-            [1.0, 0.0, 0.0] => amount,
-            _ if lamp.fades() => amount * lamp.left(inverse(sub(lamp.position, at), place)),
-            _ => amount,
+        let amount = if beam.fades {
+            amount * lamp.left(inverse(sub(lamp.position, at), place))
+        } else {
+            amount
         };
         for (sum, color) in sum.iter_mut().zip(lamp.color) {
             *sum += color * amount.max(0.0);

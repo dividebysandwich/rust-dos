@@ -1343,4 +1343,61 @@ mod tests {
         assert_eq!(colors, [0xffff_ffff, 0xff00_00ff]);
         assert_eq!(part.materials.len(), 1);
     }
+
+    /// A builder of a file's text, and its groups.
+    fn groups_of(mesh: &str) -> (Builder, Vec<Group>) {
+        let file = format!("xof 0302txt 0032\nMesh {{ {mesh} }}");
+        let mesh = d3dxof::mesh::first_mesh(file.as_bytes()).unwrap().unwrap();
+        let mut builder = Builder::default();
+        builder.join(read(mesh));
+        let groups = builder.groups();
+        (builder, groups)
+    }
+
+    const STRIP: &str = "6; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;0.0;0.0;,
+        1.0;1.0;0.0;, 2.0;0.0;0.0;, 2.0;1.0;0.0;;
+        4; 3;0,1,2;, 3;2,1,3;, 3;2,3,4;, 3;4,3,5;;";
+
+    /// odd-win98se.txt, "bent": a face's normal is that of its last three
+    /// corners, and a group with a bent one keeps the counts in its data.
+    #[test]
+    fn a_bent_face_has_the_normal_of_its_last_corners() {
+        let (builder, groups) = groups_of(
+            "5; 0.0;0.0;0.0;, 0.0;1.0;0.0;, 1.0;2.0;1.0;, 2.0;1.0;0.0;, 2.0;0.0;3.0;;
+            1; 5;0,1,2,3,4;;",
+        );
+        let expected = [-0.784_465, -0.588_348, -0.196_116];
+        let off = sub(builder.normals[0], expected);
+        assert!(super::super::dot(off, off) < 1e-10, "{:?}", builder.normals);
+        assert_eq!(groups[0].per_face, 0);
+        assert_eq!(groups[0].data, [5, 0, 1, 2, 3, 4]);
+    }
+
+    /// The same log, "two indices for four faces" and "wraps, 1 0 and 0 1".
+    #[test]
+    fn faces_differ_by_their_material_and_their_wraps() {
+        let material =
+            |color| format!("Material {{ {color};1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; }}");
+        let [red, green] = ["1.0;0.0;0.0", "0.0;1.0;0.0"].map(material);
+        let list = format!("{STRIP} MeshMaterialList {{ 2; 2; 0,1;; {red} {green} }}");
+        let (_, groups) = groups_of(&list);
+        let found: Vec<_> = groups.iter().map(|g| (g.color, g.faces)).collect();
+        let expected = [(0xffff_ffff, 2), (0xff00_ff00, 1), (0xffff_0000, 1)];
+        assert_eq!(found, expected);
+        let wraps = format!("{STRIP} MeshFaceWraps {{ 4; 1;0;, 0;1;, 0;1;, 1;0;;; }}");
+        let (_, groups) = groups_of(&wraps);
+        let found: Vec<_> = groups.iter().map(|g| (g.mapping, g.faces)).collect();
+        assert_eq!(found, [(6, 2), (5, 2)]);
+    }
+
+    /// The same log, "normals for one of two faces" and "a normal that
+    /// isn't there": what has no normal in a file with normals goes.
+    #[test]
+    fn corners_without_their_normal_are_left_out() {
+        let normals = "MeshNormals { 1; 0.0;1.0;0.0;; 2; 3;0,0,0;, 3;0,7,0;; }";
+        let (builder, groups) = groups_of(&format!("{STRIP} {normals}"));
+        let corners: Vec<_> = builder.faces.iter().map(|f| f.corners.len()).collect();
+        assert_eq!(corners, [3, 2, 0, 0]);
+        assert_eq!(groups[0].faces, 1);
+    }
 }

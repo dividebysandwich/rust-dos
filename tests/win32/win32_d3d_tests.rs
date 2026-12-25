@@ -8229,12 +8229,11 @@ fn a_retained_texture_keeps_the_colors_of_its_palette() {
     assert_eq!(peek(&cpu, base + SEEN), 0x61a0);
 }
 
-// Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
-// first, with the frames from the scene down, before anything was drawn.
-// The device and the viewport are found through their lists.
 /// Hits of one depth: Windows goes through a frame's children before the
-/// frame beside it, and lists the last one first
-/// (fixtures/probe-d3drm-places, "deep and its parent's sibling").
+/// frame beside it, and through a frame's visuals in the order they were
+/// added, frames and meshes alike. It lists the last one first
+/// (fixtures/probe-d3drm-places, "deep and its parent's sibling" and "a
+/// shown frame, the frame's own and a child").
 #[test]
 fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     const ONE: u32 = 0x64;
@@ -8243,6 +8242,8 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     const OTHER: u32 = 0x70;
     const PICKED: u32 = 0x74;
     const FOUND: u32 = 0x78;
+    const SHOWN: u32 = 0x80;
+    const MIXED: u32 = 0x84;
     const IID_RM_MESH: u32 = 0xa80;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
@@ -8264,6 +8265,18 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
             let args = [Arg::I(i), Arg::At(FOUND + 4 * i), Arg::I(0), Arg::I(0)];
             c.com(a, l, PICKED, 4, &args)?;
         }
+        // A frame among the visuals, and then a mesh.
+        c.com(a, l, DEEP, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, TWO, 41, &[Arg::Val(OTHER)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SHOWN)])?;
+        c.com(a, l, SHOWN, 18, &[Arg::Val(OTHER)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(SHOWN)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        for i in 0..2 {
+            let args = [Arg::I(i), Arg::At(MIXED + 4 * i), Arg::I(0), Arg::I(0)];
+            c.com(a, l, PICKED, 4, &args)?;
+        }
         count = c.next;
         Ok(())
     });
@@ -8273,8 +8286,12 @@ fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
     let at = |i: u32| peek(&cpu, base + i);
     assert_eq!([at(FOUND), at(FOUND + 4)], [at(OTHER), at(RM_MESH)]);
+    assert_eq!([at(MIXED), at(MIXED + 4)], [at(RM_MESH), at(OTHER)]);
 }
 
+// Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
+// first, with the frames from the scene down, before anything was drawn.
+// The device and the viewport are found through their lists.
 #[test]
 fn a_retained_pick_and_the_lists_find_what_is_there() {
     const NEAR: u32 = 0x64;
@@ -8744,11 +8761,23 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
         c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
         retained_look(a, l, c, SEEN + 16)?;
+        // Without a material and without light a group turns that off.
+        c.com(a, l, MESH, 20, &[Arg::I(u32::MAX), Arg::I(0)])?;
+        retained_look(a, l, c, SEEN + 24)?;
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
         c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
         c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xffff_0000)])?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
         retained_look(a, l, c, SEEN + 20)?;
+        // The group's alpha says that it is blended, and the vertices' how
+        // much, all of it here (odd-win98se.txt, "alphas").
+        c.com(a, l, WRAPPER, 36, &[Arg::I(1)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0x40ff_0000)])?;
+        retained_look(a, l, c, SEEN + 28)?;
+        // A frame's color takes the place of the vertices'.
+        c.com(a, l, RM_SCENE, 56, &[Arg::I(0xff00_ff00)])?;
+        c.com(a, l, RM_SCENE, 59, &[Arg::I(2)])?;
+        retained_look(a, l, c, SEEN + 32)?;
         count = c.next;
         Ok(())
     });
@@ -8757,8 +8786,10 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
     let r = &results(&cpu, base, count)[10..];
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
     assert_eq!(other, [BAD_FILE, 8, 2], "{r:X?}");
-    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
-    assert_eq!(seen, [0x001f, 0, 0x001f, 0x001f, 0x8000, 0x001f], "{seen:X?}");
+    let seen: Vec<u32> = (0..9).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let blue = 0x001f;
+    let expected = [blue, 0, blue, blue, 0x8000, blue, 0, blue, 0x07e0];
+    assert_eq!(seen, expected, "{seen:X?}");
     let [found, made] = [FOUND, BUILDER].map(|at| peek(&cpu, base + at));
     // CreateMeshBuilder of the second root gives the second interface.
     assert_eq!(found + 8, made);

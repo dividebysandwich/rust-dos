@@ -1736,7 +1736,7 @@ mod tests {
         (239, 0xA47A_9C98_79E4_5616), // who holds the system's lock
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0x65B3_A093_576F_66AD), // Retained Mode's fog and motion
-        (242, 0xE8C8_6527_DF68_0E2C), // its mesh builders, what vertices were made ready for
+        (242, 0xBBB8_C8EB_F08E_E009), // its mesh builders, what vertices were made ready for
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
