@@ -26,26 +26,33 @@ Both load 3dfx's DLLs themselves. Build them with OpenWatcom:
 - While Glide is open, GetSystemMetrics, GetDeviceCaps, the desktop window
   and EnumDisplaySettings give Glide's mode, of 16 bits, and the cursor
   reaches all of it.
-- grSstWinOpen first brings the window it is given, or the foreground window
-  for 0, to the front as a topmost window that covers the desktop. A
-  maximized window is restored, a hidden one shown. Then the mode is set, and
-  the window gets WM_SIZE for its size. The metrics are the mode's by then,
-  and ClipCursor's rectangle is the whole new screen. Then every top-level
-  window gets WM_DISPLAYCHANGE, unless the desktop had this mode, before the
-  call returns.
+- grSstWinOpen first makes the window it is given, or the foreground window
+  for 0, a topmost window that covers the desktop, shows it if it was hidden
+  and brings it to the front. A maximized window is restored to its own size
+  instead. Then the mode is set, and the window gets WM_SIZE for its size.
+  The metrics are the mode's by then, and ClipCursor's rectangle is the whole
+  screen, also when the desktop had this mode. Then every top-level window
+  gets WM_DISPLAYCHANGE, unless the desktop had this mode, before the call
+  returns.
 - grSstWinOpen returns 0 for a child window and for a handle that is no
   window.
 - grSstWinClose gives the desktop's mode back and sends the two messages in
   the same order, WM_DISPLAYCHANGE also after an 800x600 mode on the 800x600
-  desktop. grGlideShutdown without a close does the same. The window that
-  Glide made 640x480 is then as large as the desktop, whatever size it had
-  before; the one that it made 1024x768 stays so. It isn't topmost any more.
+  desktop. grGlideShutdown without a close gives the mode back too, with
+  WM_DISPLAYCHANGE and a window of the desktop's size. That session logged
+  no WM_SIZE and no size in between. The window that Glide made 640x480 is
+  as large as the desktop afterwards, whatever size it had before; the one
+  that it made 1024x768 stays so. It isn't topmost any more.
 - A second grSstWinOpen on the same window sends nothing in the same mode.
   In another mode it resizes the window and sends WM_DISPLAYCHANGE once,
   without the desktop's mode in between.
-- Glide 3 does the same as Glide 2, and so does a desktop of 8 or 32 bits.
-- 320x240 is the screen's size too, 400x256 fails, and 400x300 gives a mode
-  of 1600x1200.
+- Glide 3 does the same as Glide 2 for a 640x480 open and close, the only one
+  tried, and so does Glide 2 on a desktop of 8 or 32 bits.
+- 320x240 is the screen's size too, and 400x256 fails. The line of 400x300 is
+  1600x1200's: the program gives the number of that mode.
+- The program's other window is moved by a few pixels when the mode changes.
+  After a mode larger than the one before, Glide's window gets one more
+  WM_ACTIVATEAPP.
 - grSstControl and Glide 3's GR_PASSTHRU change neither mode nor windows.
 - ChangeDisplaySettings while Glide is open sets its mode, resizes Glide's
   window, and that mode is the desktop's afterwards.
@@ -58,13 +65,16 @@ Both load 3dfx's DLLs themselves. Build them with OpenWatcom:
   TerminateProcess does with Glide open. ChangeDisplaySettings gave the
   desktop's mode back in the end.
 
-rust-dos does the first six, with these differences, some of them in
-#5360:
+rust-dos does the first six, with these differences. #5360 has them, but for
+those on purpose, and the cases that weren't tried.
 
 - It shows 320x200 to 400x300 doubled, and the screen has the doubled size.
+- Other windows aren't moved, and the additional WM_ACTIVATEAPP doesn't come.
 - grSstControl and GR_PASSTHRU give the desktop's mode back until Glide takes
   the display again, on purpose (`display::give_back`).
 - A mode set with ChangeDisplaySettings waits until Glide closes.
 - Another program's window coming to the front doesn't minimize Glide's.
-- When the program ends, the desktop's mode comes back, so that the player
-  gets a usable desktop.
+- When the program ends, the desktop's mode comes back, on purpose, so that
+  the player gets a usable desktop.
+- A window of another process, or none in front, is taken as no window. The
+  display opens, and no window is changed.

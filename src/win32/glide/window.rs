@@ -5,10 +5,11 @@
 //! own, on the window that grSstWinOpen is given, or the foreground window
 //! without one. What Windows 98 SE does then (fixtures/probe-glide-screen):
 //!
-//! - The window comes to the front as a topmost one that covers the
-//!   desktop, restored or shown if it has to be. Then the mode is set, the
-//!   window gets its size, and every top-level window gets WM_DISPLAYCHANGE
-//!   if the mode is another one, all before grSstWinOpen returns.
+//! - The window becomes a topmost one that covers the desktop, shows and
+//!   comes to the front. A maximized one is restored to its own size
+//!   instead. Then the mode is set, the window gets its size, and every
+//!   top-level window gets WM_DISPLAYCHANGE if the mode is another one, all
+//!   before grSstWinOpen returns.
 //! - grSstWinOpen fails for a child window and for a handle that is no
 //!   window.
 //! - grSstWinClose and grGlideShutdown give the desktop's mode back. The
@@ -89,6 +90,8 @@ fn opened(cpu: &mut Cpu, version: u32, args: &[u32], window: u32) -> Vec<u32> {
         let resize = if closed { released(cpu) } else { None };
         return telling(cpu, value, resize, notice);
     }
+    // The cursor is free, also when the mode was the desktop's.
+    user32::input::screen_changed(cpu);
     let (w, h) = sysparams::screen_size(cpu);
     *state(cpu).window = (window, w, h);
     let resize = covering(cpu, window);
@@ -158,7 +161,7 @@ fn released(cpu: &mut Cpu) -> Option<Resized> {
 
 /// The size that the window which Glide made as large as its mode has
 /// without Glide's picture: the screen's if that is larger than the mode,
-/// else the mode's. Glide's mode is the one it opened with, as grSstControl
+/// else its own, given as 0. Glide's mode is the one it opened with, as grSstControl
 /// may have given the display back before.
 fn outgrown(cpu: &Cpu, (window, w, h): Resized) -> Option<Resized> {
     if window == 0 {
@@ -166,7 +169,7 @@ fn outgrown(cpu: &Cpu, (window, w, h): Resized) -> Option<Resized> {
     }
     let (sw, sh) = sysparams::screen_size(cpu);
     let keeps = sw <= w && sh <= h;
-    let (w, h) = if keeps { (w, h) } else { (sw, sh) };
+    let (w, h) = if keeps { (0, 0) } else { (sw, sh) };
     Some((window, w, h))
 }
 
@@ -179,15 +182,17 @@ fn covering(cpu: &Cpu, hwnd: u32) -> Option<Resized> {
 }
 
 /// The variables of `tell_step`: `resize`'s window gets its size, among the
-/// topmost ones while Glide's picture shows and out of them else, every
-/// top-level window gets WM_DISPLAYCHANGE with `notice`'s wParam and
-/// lParam, and the program gets `value`.
+/// topmost ones while Glide's picture shows, or a DirectDraw object has
+/// exclusive mode again, and out of them else, every top-level window gets
+/// WM_DISPLAYCHANGE with `notice`'s wParam and lParam, and the program gets
+/// `value`.
 fn telling(cpu: &Cpu, value: u32, resize: Option<Resized>, notice: Option<(u32, u32)>) -> Vec<u32> {
     // A window may be gone since Glide opened on it.
     let resize = resize.filter(|r| cpu.bus.win32.user.is_window(r.0));
     let (hwnd, w, h) = resize.unwrap_or_default();
     let (wparam, lparam) = notice.unwrap_or_default();
-    let topmost = display::glide_picture(cpu) as u32;
+    let exclusive = cpu.bus.win32.ddraw.display.exclusive != 0;
+    let topmost = (display::glide_picture(cpu) || exclusive) as u32;
     vec![
         TELL, value, hwnd, w as u32, h as u32, topmost, wparam, lparam,
     ]
@@ -215,23 +220,41 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
     }
 }
 
-/// The window comes to the front, topmost and as large as the screen, and
-/// then the display opens, which goes on with a task of its own.
+/// The window covers the screen as a topmost one, shows, and comes to the
+/// front. A maximized or minimized window is restored to its own size
+/// instead. Then the display opens, which goes on with a task of its own.
 fn cover_step(cpu: &mut Cpu, t: &mut Task) -> Next {
-    use user32::window::{HWND_TOPMOST, SW_RESTORE, SWP_SHOWWINDOW, WS_MAXIMIZE, WS_MINIMIZE};
+    use user32::window::*;
     const RESTORED: u16 = 1;
     const COVERS: u16 = 2;
+    const SHOWN: u16 = 3;
+    const FRONT: u16 = 4;
     let (version, hwnd) = (t.var(1), t.var(2));
     let style = cpu.bus.win32.user.window(hwnd).map(|w| w.style);
-    if t.step == 0 && style.is_some_and(|s| s & (WS_MAXIMIZE | WS_MINIMIZE) != 0) {
-        let show = user32::address_of(cpu, "ShowWindow");
-        return Next::call(show, &[hwnd, SW_RESTORE], RESTORED);
-    }
-    if t.step < COVERS && style.is_some() {
-        let (w, h) = sysparams::screen_size(cpu);
-        let args = [hwnd, HWND_TOPMOST, 0, 0, w as u32, h as u32, SWP_SHOWWINDOW];
-        let resize = user32::address_of(cpu, "SetWindowPos");
-        return Next::call(resize, &args, COVERS);
+    let call = |cpu: &mut Cpu, name: &str, args: &[u32], step: u16| {
+        Next::call(user32::address_of(cpu, name), args, step)
+    };
+    if let Some(style) = style {
+        if t.step == 0 && style & (WS_MAXIMIZE | WS_MINIMIZE) != 0 {
+            return call(cpu, "ShowWindow", &[hwnd, SW_RESTORE], RESTORED);
+        }
+        if t.step < COVERS {
+            let (w, h) = sysparams::screen_size(cpu);
+            let keep = if t.step == RESTORED {
+                SWP_NOSIZE | SWP_NOMOVE
+            } else {
+                0
+            };
+            let flags = SWP_NOACTIVATE | keep;
+            let args = [hwnd, HWND_TOPMOST, 0, 0, w as u32, h as u32, flags];
+            return call(cpu, "SetWindowPos", &args, COVERS);
+        }
+        if t.step == COVERS && style & WS_VISIBLE == 0 {
+            return call(cpu, "ShowWindow", &[hwnd, SW_SHOWNA], SHOWN);
+        }
+        if t.step < FRONT {
+            return call(cpu, "SetForegroundWindow", &[hwnd], FRONT);
+        }
     }
     let args: Vec<u32> = (3..10).map(|i| t.var(i)).collect();
     // A window that its own procedure has destroyed is none.
@@ -243,12 +266,14 @@ fn cover_step(cpu: &mut Cpu, t: &mut Task) -> Next {
 
 /// `tell`'s calls.
 fn tell_step(cpu: &mut Cpu, t: &mut Task) -> Next {
-    use user32::window::{HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE};
+    use user32::window::*;
     const RESIZED: u16 = 1;
     const TOLD: u16 = 2;
     if t.step == 0 && t.var(2) != 0 {
         let after = [HWND_NOTOPMOST, HWND_TOPMOST][(t.var(5) != 0) as usize];
-        let args = [t.var(2), after, 0, 0, t.var(3), t.var(4), SWP_NOACTIVATE];
+        let (w, h) = (t.var(3), t.var(4));
+        let keep = if w == 0 { SWP_NOSIZE | SWP_NOMOVE } else { 0 };
+        let args = [t.var(2), after, 0, 0, w, h, SWP_NOACTIVATE | keep];
         let resize = user32::address_of(cpu, "SetWindowPos");
         return Next::call(resize, &args, RESIZED);
     }
