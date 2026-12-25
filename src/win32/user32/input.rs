@@ -3713,6 +3713,16 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let next = other_window(cpu, hwnd, how);
     let state = user(cpu);
     let target = state.window_queue(next);
+    // A dialog or a message box that ends gives nothing if it goes to its
+    // owner, of another program or of its own (`d`, `i` and `I` of
+    // fixtures/probe-second-window), nor may its hiding have
+    // (`hidden_in_front`).
+    let to_owner = how == DIALOG_ENDED && state.window(hwnd).is_some_and(|w| w.owner != 0);
+    if to_owner {
+        let own = current_own_queue(cpu);
+        user(cpu).input.use_closed_front(own);
+    }
+    let state = user(cpu);
     if next == 0 || target == queue {
         return start_switch(cpu, 0, None, Some([next, 0, 0]));
     }
@@ -3720,16 +3730,10 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Only the queue in front gets another queue's window here
     // (`other_window`), so `hwnd` was in front if it is of this queue. The
     // foreground may go to another program or to another thread of this one
-    // (cases `s` and `E` of fixtures/probe-second-window). A dialog or a
-    // message box that ends gives nothing if it goes to its owner (`d` and
-    // `i`), nor may its hiding have (`hidden_in_front`).
-    if how == DIALOG_ENDED && state.window(hwnd).is_some_and(|w| w.owner != 0) {
-        let own = current_own_queue(cpu);
-        user(cpu).input.use_closed_front(own);
-    } else {
+    // (cases `s` and `E` of fixtures/probe-second-window).
+    if !to_owner {
         gone_from_front(state, hwnd, queue);
     }
-    let state = user(cpu);
     state.input.foreground = target;
     let tid = current_tid(cpu);
     post_activation(cpu, target, EV_ACTIVATE, next, tid);
@@ -6518,8 +6522,9 @@ mod tests {
     /// Which window that goes from the front gives its thread the next turn
     /// (`Input::closed_front`), from the cases of
     /// fixtures/probe-second-window: one that SetWindowPos hides (`A`), but
-    /// not one behind; and one destroyed, but not a dialog that ends with
-    /// the foreground going to its owner (`d`, `i`).
+    /// not one behind; and one destroyed, but not a dialog that hides and
+    /// ends with the foreground going to its owner, of another thread
+    /// (`d`, `i`) or of its own (`I`).
     #[test]
     fn an_ended_dialog_of_the_window_in_front_gives_no_turn() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -6542,6 +6547,23 @@ mod tests {
             assert_eq!(input.foreground, 11, "{how}");
             assert_eq!(*input.closed_front, turns, "{how}");
         }
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (one, two) = two_threads_with_windows(&mut cpu);
+        let state = user(&mut cpu);
+        let own = window::Window {
+            tid: 10,
+            style: WS_VISIBLE,
+            ..state.window(two).unwrap().clone()
+        };
+        let own = state.new_window(own).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![one, own, two];
+        state.window_mut(one).unwrap().owner = own;
+        hidden_in_front(state, one);
+        activate_other_window(&mut cpu, &[one, DIALOG_ENDED]);
+        let input = &user(&mut cpu).input;
+        assert_eq!(input.foreground, 10);
+        assert!(input.closed_front.is_empty());
     }
 
     /// A window that a window of the program in front owns may come in
