@@ -73,9 +73,10 @@ or repeat the last into every target.
 
 ## Metafile records and other ways to call
 
-`reach.c` is a second program, whose log on the ViRGE is
-`reach-win98se-86box.txt`. It draws DIBs into a window, a bitmap of the
-screen's format, sections of 8, 16 and 32 bits and a monochrome bitmap:
+`reach.c` is a second program, whose logs are `reach-win98se-86box.txt` on
+the ViRGE and `reach-trio64-win98se-86box.txt` on the Trio64. It draws DIBs
+into a window, a bitmap of the screen's format, sections of 8, 16 and 32
+bits and a monochrome bitmap:
 
 - with StretchDIBits, with the STRETCHDIBITS, STRETCHBLT and BITBLT records
   of an enhanced metafile, and with a Windows metafile's records 0F43h, 0B41h
@@ -83,12 +84,14 @@ screen's format, sections of 8, 16 and 32 bits and a monochrome bitmap:
 - with StretchDIBits in more ways: 13 sizes, directions, modes and raster
   operations, for RLE4, top-down and DIB_PAL_COLORS DIBs too.
 
-The log shows:
+The logs show the same rules on both cards:
 
 - A STRETCHDIBITS record gives what the call does in every line.
 - A STRETCHBLT or BITBLT record gives what StretchDIBits does with an RLE8
   DIB, whatever the DIB's format: it is stretched as pixels of the target's
-  own kind.
+  own kind. Into a monochrome bitmap 4x2 to 2x1 merges its two rows too,
+  where a monochrome source leaves out the last (`mono more BLACKONWHITE 2
+  to 1 down` in `fixtures/probe-enh-metafile`).
 - A Windows metafile's records give what the call does, but for two kinds.
   A 16-bit DIB with BI_BITFIELDS shows nothing in any of them. A 32-bit one
   in record 0F43h shows its pixels one place to the left. rust-dos draws
