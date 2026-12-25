@@ -21,7 +21,8 @@ rust-dos-lock shared --name enumptr -- python "$root/tools/guest_probe.py" --kin
   after the interface's release and after DirectDraw's. Another list and
   the other interfaces give the same pointers.
 - Windows keeps D3DIM.DLL when the program frees DDRAW, so the pointers
-  last beyond that. In rust-dos they are in DDRAW and go with it.
+  last beyond that, and after DDRAW is loaded again. In rust-dos they are in
+  DDRAW, which stays mapped, and a load fills them again.
 - The two device descriptions are on the stack.
 - IDirect3D2 lists a fourth device after the card's, the MMX one
   (881949a1). The built-in Windows doesn't have it.

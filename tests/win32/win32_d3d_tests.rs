@@ -4606,40 +4606,65 @@ fn direct3d_5s_enum_texture_formats_lists_only_rgb_and_palettized_formats() {
     assert_eq!(peek(&cpu, data + SEEN_COUNT), 7);
 }
 
+/// Where a list of devices that `list_devices` makes puts the pointers of
+/// each one's GUID and name.
+const DEVICE_LIST: u32 = 0x700;
+const DEVICES_LISTED: usize = 3;
+
+/// List IDirect3D2's devices from the DirectDraw object at DD, and keep
+/// the pointers that the callback gets.
+fn list_devices(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    const D3D2_ENUM_DEVICES: u32 = 3;
+    // The callback: GUID, description, name, two D3DDEVICEDESC, context.
+    let mut after = a.create_label();
+    a.call(after)?;
+    a.mov(ecx, dword_ptr(l.at(SEEN_COUNT)))?;
+    a.mov(eax, dword_ptr(esp + 4))?;
+    a.mov(dword_ptr(ecx * 8 + l.at(DEVICE_LIST)), eax)?;
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.mov(dword_ptr(ecx * 8 + l.at(DEVICE_LIST + 4)), eax)?;
+    a.inc(dword_ptr(l.at(SEEN_COUNT)))?;
+    a.mov(eax, 1)?;
+    a.ret_1(24)?;
+    a.set_label(&mut after)?;
+    a.pop(dword_ptr(l.at(ENUM_OK)))?;
+    let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+    c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+    let args = [Arg::Val(ENUM_OK), Arg::I(0)];
+    c.com(a, l, D3D, D3D2_ENUM_DEVICES, &args)
+}
+
+/// Copy the first four bytes of what each kept pointer points at now.
+fn look_at_devices(a: &mut CodeAssembler, l: &Layout, to: u32) -> Result<(), IcedError> {
+    for i in 0..2 * DEVICES_LISTED as u32 {
+        a.mov(eax, dword_ptr(l.at(DEVICE_LIST + 4 * i)))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.mov(dword_ptr(l.at(to + 4 * i)), eax)?;
+    }
+    Ok(())
+}
+
+fn assert_devices_kept(cpu: &Cpu, at: u32) {
+    let kept: Vec<u32> = (0..2 * DEVICES_LISTED as u32)
+        .map(|i| peek(cpu, at + 4 * i))
+        .collect();
+    let name = |text: &[u8; 4]| u32::from_le_bytes(*text);
+    let [ramp, rgb, hal] = [name(b"Ramp"), name(b"RGB "), name(b"Dire")];
+    let expected = [0xf208_6b20, ramp, 0xa466_5c60, rgb, 0x84e6_3de0, hal];
+    assert_eq!(kept, expected, "{kept:X?}");
+}
+
 // Windows 98 SE, fixtures/probe-d3d-enum-pointers: each device's GUID and
 // name have a place of their own that outlasts the list. Super Taxi Driver
 // keeps the GUIDs' pointers and makes its device from one of them later.
 #[test]
 fn the_guids_that_enum_devices_gives_stay_where_they_are() {
-    const D3D2_ENUM_DEVICES: u32 = 3;
-    const LIST: u32 = 0x700;
+    const KEPT: u32 = DEVICE_LIST + 0x20;
     let (exe, data) = program(&[USER32, DDRAW], &data(), |a, l| {
         let mut c = Calls { next: 0 };
-        // The callback (GUID, description, name, two D3DDEVICEDESC,
-        // context) pushes the pointers of the GUID and the name to a list.
-        let mut after = a.create_label();
-        a.call(after)?;
-        a.mov(ecx, dword_ptr(l.at(SEEN_COUNT)))?;
-        a.mov(eax, dword_ptr(esp + 4))?;
-        a.mov(dword_ptr(ecx * 8 + l.at(LIST)), eax)?;
-        a.mov(eax, dword_ptr(esp + 12))?;
-        a.mov(dword_ptr(ecx * 8 + l.at(LIST + 4)), eax)?;
-        a.inc(dword_ptr(l.at(SEEN_COUNT)))?;
-        a.mov(eax, 1)?;
-        a.ret_1(24)?;
-        a.set_label(&mut after)?;
-        a.pop(dword_ptr(l.at(ENUM_OK)))?;
         start(a, l, &mut c, false, false)?;
-        let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
-        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
-        let args = [Arg::Val(ENUM_OK), Arg::I(0)];
-        c.com(a, l, D3D, D3D2_ENUM_DEVICES, &args)?;
-        // The first four bytes of what each pointer points at now.
-        for i in 0..6 {
-            a.mov(eax, dword_ptr(l.at(LIST + 4 * i)))?;
-            a.mov(eax, dword_ptr(eax))?;
-            a.mov(dword_ptr(l.at(LIST + 0x20 + 4 * i)), eax)?;
-        }
+        list_devices(a, l, &mut c)?;
+        look_at_devices(a, l, KEPT)?;
         a.mov(dword_ptr(l.at(CALLS)), c.next)?;
         finish(a, l)
     });
@@ -4648,14 +4673,55 @@ fn the_guids_that_enum_devices_gives_stay_where_they_are() {
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
-    assert_eq!(peek(&cpu, data + SEEN_COUNT), 3);
-    let kept: Vec<u32> = (0..6)
-        .map(|i| peek(&cpu, data + LIST + 0x20 + 4 * i))
-        .collect();
-    let name = |text: &[u8; 4]| u32::from_le_bytes(*text);
-    let [ramp, rgb, hal] = [name(b"Ramp"), name(b"RGB "), name(b"Dire")];
-    let expected = [0xf208_6b20, ramp, 0xa466_5c60, rgb, 0x84e6_3de0, hal];
-    assert_eq!(kept, expected, "{kept:X?}");
+    assert_eq!(peek(&cpu, data + SEEN_COUNT), DEVICES_LISTED as u32);
+    assert_devices_kept(&cpu, data + KEPT);
+}
+
+// The same probe: they are there after DDRAW is freed, and after it is
+// loaded again.
+#[test]
+fn the_guids_that_enum_devices_gives_outlast_ddraw() {
+    const KERNEL32: (&str, &[&str]) = (
+        "KERNEL32.DLL",
+        &["LoadLibraryA", "GetProcAddress", "FreeLibrary"],
+    );
+    const RELEASE: u32 = 2;
+    const DLL: u32 = 0x7c0;
+    const CREATE: u32 = 0x7d0;
+    const MODULE: u32 = 0x7f0;
+    const KEPT: u32 = DEVICE_LIST + 0x20;
+    let mut data = data();
+    put(&mut data, DLL, b"DDRAW.DLL\0");
+    put(&mut data, CREATE, b"DirectDrawCreate\0");
+    let (exe, data) = program(&[KERNEL32], &data, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::At(DLL)])?;
+        a.mov(dword_ptr(l.at(MODULE)), eax)?;
+        c.api(a, l, 1, &[Arg::Val(MODULE), Arg::At(CREATE)])?;
+        a.push(0)?;
+        a.push(l.at(DD) as u32 as i32)?;
+        a.push(0)?;
+        a.call(eax)?;
+        list_devices(a, l, &mut c)?;
+        c.com(a, l, D3D, RELEASE, &[])?;
+        c.com(a, l, DD, RELEASE, &[])?;
+        c.api(a, l, 2, &[Arg::Val(MODULE)])?;
+        look_at_devices(a, l, KEPT)?;
+        c.api(a, l, 0, &[Arg::At(DLL)])?;
+        look_at_devices(a, l, KEPT + 0x20)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("enum_devices_reload", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    // The list's two calls succeed, the last Release leaves no reference,
+    // and DDRAW is freed and there again.
+    assert_eq!(r[2..4], [0, 0], "{r:X?}");
+    assert_eq!(r[5..], [0, 1, r[0]], "{r:X?}");
+    assert_eq!(peek(&cpu, data + SEEN_COUNT), DEVICES_LISTED as u32);
+    assert_devices_kept(&cpu, data + KEPT);
+    assert_devices_kept(&cpu, data + KEPT + 0x20);
 }
 
 // The same scenes on a ToadForce, whose HAL sends them to the card as

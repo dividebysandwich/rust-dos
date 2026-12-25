@@ -90,7 +90,7 @@ pub static DLL: Dll = Dll {
             size: d3d::direct3d::KEPT_SIZE,
         },
     ],
-    init: None,
+    init: Some(d3d::direct3d::init),
     term: None,
     vtables: VTABLES,
     resources: None,
