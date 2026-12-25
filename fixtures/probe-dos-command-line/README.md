@@ -37,8 +37,9 @@ follows the name on the line, as it was typed: blanks before and after
 the arguments, a line's end of blanks alone (also from a batch file's
 empty `%1 %2 %3`), and `/x`, `=a`, `,a`, `;a` or a tab right after the
 name. A redirection is taken out of the line and the blanks around it
-stay. CALL, IF, FOR, LH, a pipe and `COMMAND.COM /C` change nothing. A CR
-ends the command after /C, and an LF doesn't.
+stay. CALL, IF, FOR, LH, a pipe and `COMMAND.COM /C` change nothing.
+COMMAND.COM's own command tail ends at a CR: in the command after /C, and
+before a /C, which it then doesn't see. An LF doesn't end it.
 
 **A Win32 program's command line** is a name and that command tail, with
 a blank before it if it doesn't start with one:
@@ -48,9 +49,10 @@ a blank before it if it doesn't start with one:
 - From EXEC, a console program gets the name that EXEC was given, as it
   is. A GUI program gets the full path of it, in the case it was given
   and from the current directory's long name, as the disk has it.
-- A GUI program gets it in quotes, and a console program without them. A
-  console program whose short name has a letter beyond ASCII (`CAFÉ.EXE`)
-  gets them too.
+- A GUI program gets it in quotes, and a console program without them,
+  also for `A&B.EXE` and `T(1).EXE`. A console program gets them too if
+  the name, or a folder in it, has a letter beyond ASCII (`CAFÉ.EXE`,
+  `ÉT\CHILD.EXE`), from COMMAND.COM and from EXEC.
 
 **The path** after the environment of a DOS program that COMMAND.COM
 starts is the one in 8.3 names.
@@ -60,7 +62,7 @@ long folder too, and so has Toolhelp's name for the process.
 
 **A Windows 3.1 program** gets the arguments in WinMain without the
 blanks before them, and with those after them. GetModuleFileName gives it
-the path in 8.3 names.
+the path in 8.3 names, from COMMAND.COM and from EXEC.
 
 ## What rust-dos does otherwise
 
@@ -68,6 +70,8 @@ the path in 8.3 names.
   Windows 98 SE finds it only by the folder's 8.3 name.
 - `DEXEC C:child.exe` starts the GUI program too. On Windows 98 SE only
   the console one starts.
+- `DEXEC C:\PRB\A B\CHILD.EXE` starts the program. EXEC of Windows 98 SE
+  finds the folder only by its 8.3 name.
 - A Windows 3.1 program's command tail in its PSP starts with a blank.
   Windows 98 SE leaves out the first one.
 - `ECHO` drops the blanks at the end of its line, which the labels in the
@@ -76,13 +80,17 @@ the path in 8.3 names.
   full one. Windows 98 SE has the name that EXEC was given there.
 - A program gets 126 characters of a longer line and a count of 126.
   Windows 98 SE gives the same characters, and counts the CR after them.
-- The prompt doesn't find `"Café.exe"` in a host folder, so nothing shows
-  the quotes of such a console program.
+- In a host folder, the 8.3 names are ASCII only (`CAF~1.EXE`), so the
+  lines with `CAFÉ.EXE` and the folder `ÉT` start nothing there.
+- A COMMAND.COM without a command doesn't read its lines from a file that
+  its input was redirected to, so `lines.bat` leaves out the line with
+  `BYE.TXT`.
 
 The probe says nothing of names with characters outside the system's code
-page: its COPY made no file by the name with Greek letters. rust-dos
-keeps the 8.3 path for GetModuleFileNameA where the long one has such a
-character.
+page: its COPY made no file by the name with Greek letters. What rust-dos
+does there is its own choice: where the long path has such a character,
+GetModuleFileNameA gives the 8.3 one, and so does the command line of a
+GUI program that EXEC starts by a relative name.
 
 ## Running it
 

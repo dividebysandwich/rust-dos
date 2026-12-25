@@ -71,6 +71,15 @@ AB~1\CHILD.EXE modules
   subsystem [GUI]
   dll from []
   toolhelp [C:\PRB\CAF\xE9.EXE]
+"A&B.EXE" -a
+  gives ["C:\PRB\A&B.EXE" -a]
+  from [C:\PRB\A&B.EXE]
+"T(1).EXE" -a
+  gives ["C:\PRB\T(1).EXE" -a]
+  from [C:\PRB\T(1).EXE]
+?T\CHILD.EXE -a
+  gives ["C:\PRB\\xC9T\CHILD.EXE" -a]
+  from [C:\PRB\\xC9T\CHILD.EXE]
 CHILD=a
   gives ["C:\PRB\CHILD.EXE" =a]
   from [C:\PRB\CHILD.EXE]
@@ -117,6 +126,15 @@ DEXEC c:\prb\..\prb\child.exe! -a
   gives ["C:\prb\child.exe" -a]
   from [C:\PRB\CHILD.EXE]
 DEXEC C:\PRB\A B\CHILD.EXE! -a
+DEXEC CAF?.EXE! -a
+  gives ["C:\PRB\CAF\xC9.EXE" -a]
+  from [C:\PRB\CAF\xE9.EXE]
+DEXEC C:\PRB\CAF?.EXE! -a
+  gives ["C:\PRB\CAF\xC9.EXE" -a]
+  from [C:\PRB\CAF\xE9.EXE]
+DEXEC ?T\CHILD.EXE! -a
+  gives ["C:\PRB\\xC9T\CHILD.EXE" -a]
+  from [C:\PRB\\xC9T\CHILD.EXE]
 CD "Long Folder"
 CHILD modules
   gives ["C:\PRB\LONGFO~1\CHILD.EXE" modules]
@@ -234,6 +252,15 @@ AB~1\CHILD.EXE modules
   subsystem [console]
   dll from []
   toolhelp [C:\PRB\CAF\xE9.EXE]
+"A&B.EXE" -a
+  gives [C:\PRB\A&B.EXE -a]
+  from [C:\PRB\A&B.EXE]
+"T(1).EXE" -a
+  gives [C:\PRB\T(1).EXE -a]
+  from [C:\PRB\T(1).EXE]
+?T\CHILD.EXE -a
+  gives ["C:\PRB\\xC9T\CHILD.EXE" -a]
+  from [C:\PRB\\xC9T\CHILD.EXE]
 CHILD=a
   gives [C:\PRB\CHILD.EXE =a]
   from [C:\PRB\CHILD.EXE]
@@ -282,6 +309,15 @@ DEXEC c:\prb\..\prb\child.exe! -a
   gives [c:\prb\..\prb\child.exe -a]
   from [C:\PRB\CHILD.EXE]
 DEXEC C:\PRB\A B\CHILD.EXE! -a
+DEXEC CAF?.EXE! -a
+  gives ["CAF\xC9.EXE" -a]
+  from [C:\PRB\CAF\xE9.EXE]
+DEXEC C:\PRB\CAF?.EXE! -a
+  gives ["C:\PRB\CAF\xC9.EXE" -a]
+  from [C:\PRB\CAF\xE9.EXE]
+DEXEC ?T\CHILD.EXE! -a
+  gives ["\xC9T\CHILD.EXE" -a]
+  from [C:\PRB\\xC9T\CHILD.EXE]
 CD "Long Folder"
 CHILD modules
   gives [C:\PRB\LONGFO~1\CHILD.EXE modules]
@@ -449,6 +485,9 @@ DEXEC C:\COMMAND.COM! /C TAIL -a@
   tail [ -a
 ]
   path [C:\PRB\TAIL.COM]
+DEXEC C:\COMMAND.COM! /E:512~/C TAIL -a {BYE.TXT
+  tail [ -i]
+  path [C:\PRB\TAIL.COM]
 TAIL } X -b
   tail [  -b]
   path [C:\PRB\TAIL.COM]
@@ -500,4 +539,18 @@ DEXEC w16.exe!
   winmain []
   tail []
   from [C:\PRB\W16.EXE]
+DEXEC C:\PRB\AB~1\W16.EXE! -a
+  winmain [-a]
+  tail [-a]
+  from [C:\PRB\AB~1\W16.EXE]
+DEXEC ab~1\w16.exe! -a
+  winmain [-a]
+  tail [-a]
+  from [C:\PRB\AB~1\W16.EXE]
+CD "A B"
+C:\PRB\DEXEC w16.exe! -a
+  winmain [-a]
+  tail [-a]
+  from [C:\PRB\AB~1\W16.EXE]
+CD ..
 done

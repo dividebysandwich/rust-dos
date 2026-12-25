@@ -130,8 +130,9 @@ impl SecondaryShell {
             command: None,
             asked: Asked::Nothing,
         };
-        // A CR ends the command, also one that the tail's length counts, as
-        // on Windows 98 SE (fixtures/probe-dos-command-line).
+        // A CR ends the tail, also one before a /C and one that the tail's
+        // length counts, as on Windows 98 SE
+        // (fixtures/probe-dos-command-line).
         let tail = tail.split('\r').next().unwrap_or_default();
         let mut rest = tail.trim_start();
         while !rest.is_empty() {
@@ -394,6 +395,7 @@ mod tests {
     fn switches_say_what_it_runs() {
         let shell = SecondaryShell::new(1, " /C GAME  -a \r");
         assert_eq!(shell.command.as_deref(), Some("GAME  -a "));
+        assert_eq!(SecondaryShell::new(1, " /E:512\r/C GAME").command, None);
         let shell = SecondaryShell::new(1, " /C DIR /W");
         assert_eq!((shell.once, shell.command.as_deref()), (true, Some("DIR /W")));
         let shell = SecondaryShell::new(1, "C:\\ /E:1024 /k game");

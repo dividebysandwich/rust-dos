@@ -3,11 +3,11 @@
  * file with the lines below, and runs it with COMMAND.COM /C. Each copy
  * logs its command line and its GetModuleFileNameA in brackets, with a
  * character beyond ASCII as \xNN; with "modules" for its argument also its
- * subsystem, the path of a DLL beside it and Toolhelp's name for it. TAIL.COM logs the
- * command tail and the path that a DOS program gets, W16.EXE those of a
- * Windows 3.1 program, and DEXEC.COM starts a program with EXEC, as a DOS
- * program does. Built twice: doscmd.exe for the GUI subsystem and
- * doscon.exe for a console, which COMMAND.COM waits for. */
+ * subsystem, the path of a DLL beside it and Toolhelp's name for it.
+ * TAIL.COM logs the command tail and the path that a DOS program gets,
+ * W16.EXE those of a Windows 3.1 program, and DEXEC.COM starts a program
+ * with EXEC, as a DOS program does. Built twice: doscmd.exe for the GUI
+ * subsystem and doscon.exe for a console, which COMMAND.COM waits for. */
 #include <windows.h>
 
 static const char file[] = "C:\\PRB\\DOSCMD.TXT";
@@ -45,6 +45,9 @@ static const char *const both[] = {
     "\"C:\\PRB\\A B\\CHILD.EXE\" modules",
     "AB~1\\CHILD.EXE modules",
     "\"Caf\202.exe\" modules",
+    "\"A&B.EXE\" -a",
+    "\"T(1).EXE\" -a",
+    "\220T\\CHILD.EXE -a",
     "CHILD=a",
     "CHILD,a",
     "CHILD\011a",
@@ -63,6 +66,9 @@ static const char *const both[] = {
     "DEXEC C:/PRB/child.exe! -a",
     "DEXEC c:\\prb\\..\\prb\\child.exe! -a",
     "DEXEC C:\\PRB\\A B\\CHILD.EXE! -a",
+    "DEXEC CAF\220.EXE! -a",
+    "DEXEC C:\\PRB\\CAF\220.EXE! -a",
+    "DEXEC \220T\\CHILD.EXE! -a",
     "CD \"Long Folder\"",
     "CHILD modules",
     "C:\\PRB\\DEXEC child.exe! -a",
@@ -125,6 +131,7 @@ static const char *const dos[] = {
     "DEXEC C:\\COMMAND.COM! /C TAIL -a~",
     "DEXEC C:\\COMMAND.COM! /C TAIL~",
     "DEXEC C:\\COMMAND.COM! /C TAIL -a@",
+    "DEXEC C:\\COMMAND.COM! /E:512~/C TAIL -a <BYE.TXT",
     "TAIL > X -b",
     "TAIL 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901",
     "TAIL 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890",
@@ -139,6 +146,11 @@ static const char *const dos[] = {
     "DEXEC C:\\PRB\\W16.EXE!   -a  b ",
     "DEXEC w16.exe!-a",
     "DEXEC w16.exe!",
+    "DEXEC C:\\PRB\\AB~1\\W16.EXE! -a",
+    "DEXEC ab~1\\w16.exe! -a",
+    "CD \"A B\"",
+    "C:\\PRB\\DEXEC w16.exe! -a",
+    "CD ..",
 };
 
 /* The line as its label in the log: no pipes, redirections or percent
@@ -180,8 +192,8 @@ static void report(const char *what, const char *text)
     put(file, OPEN_ALWAYS, buf);
 }
 
-/* The path of XLIB.DLL, which is beside the copies in "A B", and the name
- * that Toolhelp has for this process. */
+/* The path of XLIB.DLL, which is beside the copies in "A B" and "Long
+ * Folder", and the name that Toolhelp has for this process. */
 static void modules(void)
 {
     typedef HANDLE(WINAPI * Snapshot)(DWORD, DWORD);
@@ -214,6 +226,7 @@ void start(void)
 {
     static const char *const copies[] = {
         "CHILD.EXE", "My Tool (1).exe", "LongProgramName.exe", "Caf\351.exe",
+        "A&B.EXE", "T(1).EXE", "\311T\\CHILD.EXE",
         "A B\\CHILD.EXE", "A B\\My Tool (1).exe", "A B\\ONPATH.EXE",
         "Long Folder\\CHILD.EXE",
     };
@@ -238,12 +251,15 @@ void start(void)
     SetCurrentDirectoryA("C:\\PRB");
     CreateDirectoryA("A B", NULL);
     CreateDirectoryA("Long Folder", NULL);
+    CreateDirectoryA("\311T", NULL);
     CopyFileA("XLIB.DLL", "Long Folder\\XLIB.DLL", FALSE);
     CopyFileA("TAIL.COM", "A B\\LONGTAIL.COM", FALSE);
     CopyFileA("XLIB.DLL", "A B\\XLIB.DLL", FALSE);
     CopyFileA("W16.EXE", "A B\\W16.EXE", FALSE);
     DeleteFileA("XLIB.DLL");
     put("PARM.BAT", CREATE_ALWAYS, "TAIL %1 %2 %3\r\n");
+    /* What a COMMAND.COM that finds no /C reads. */
+    put("BYE.TXT", CREATE_ALWAYS, "TAIL -i\r\nEXIT\r\n");
     /* The console copy waits, so that the next line finds the log done. */
     CopyFileA("DOSCON.EXE", "WAIT.EXE", FALSE);
     for (code = 0; code < 2; ++code) {
