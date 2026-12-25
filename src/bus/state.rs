@@ -38,7 +38,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 242;
+const WIN32_VERSION: u16 = 243;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -167,13 +167,14 @@ const WIN32_VERSION: u16 = 242;
 /// device was opened as the mapper is missing through 240
 /// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
 /// depth modes and lights' attenuation are missing through 241
-/// (`d3drm::scene::FOG_SAVED`).
+/// (`d3drm::scene::FOG_SAVED`), and its mesh builders through 242
+/// (`d3drm::scene::BUILDERS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 101] = [
+const WIN32_LOADS: [u16; 102] = [
     136,
     137,
     138,
@@ -274,6 +275,7 @@ const WIN32_LOADS: [u16; 101] = [
     239,
     240,
     241,
+    242,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1754,6 +1756,7 @@ mod tests {
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
         (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
+        (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

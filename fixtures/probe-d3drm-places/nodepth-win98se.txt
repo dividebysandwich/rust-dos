@@ -1,0 +1,959 @@
+screen=00000000
+# software=00000000
+device=00000000
+viewport=00000000
+states before 1:0 4:0 7:0 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+sort 0 z 0, a frame, 012 001f 001f 001f
+sort 0 z 0, a frame, 210 f800 07e0 001f
+sort 0 z 0, a frame, 102 001f 001f 001f
+sort 0 z 0, frames, 012 001f 001f 001f
+sort 0 z 0, frames, 210 f800 07e0 001f
+sort 0 z 0, frames, 102 001f 001f 001f
+sort 0 z 0, groups, 012 001f 001f 001f
+sort 0 z 0, groups, 210 f800 07e0 001f
+sort 0 z 0, groups, 102 001f 001f 001f
+sort 0 z 0, faces, 012 001f 001f 001f
+sort 0 z 0, faces, 210 f800 07e0 001f
+sort 0 z 0, faces, 102 001f 001f 001f
+sort 0 z 0, frames apart, 012 001f 001f 001f
+sort 0 z 0, frames apart, 210 f800 07e0 001f
+sort 0 z 0, frames apart, 102 001f 001f 001f
+sort 0, between, 0 07e0 07e0 001f
+sort 0, between, 1 07e0 07e0 001f
+sort 0, between, 2 001f 001f 001f
+sort 0, between, 3 f800 001f 001f
+sort 0 z 1, a frame, 012 001f 001f 001f
+sort 0 z 1, a frame, 210 f800 07e0 001f
+sort 0 z 1, a frame, 102 001f 001f 001f
+sort 0 z 1, frames, 012 001f 001f 001f
+sort 0 z 1, frames, 210 f800 07e0 001f
+sort 0 z 1, frames, 102 001f 001f 001f
+sort 0 z 1, groups, 012 001f 001f 001f
+sort 0 z 1, groups, 210 f800 07e0 001f
+sort 0 z 1, groups, 102 001f 001f 001f
+sort 0 z 1, faces, 012 001f 001f 001f
+sort 0 z 1, faces, 210 f800 07e0 001f
+sort 0 z 1, faces, 102 001f 001f 001f
+sort 0 z 1, frames apart, 012 001f 001f 001f
+sort 0 z 1, frames apart, 210 f800 07e0 001f
+sort 0 z 1, frames apart, 102 001f 001f 001f
+sort 0 z 2, a frame, 012 001f 001f 001f
+sort 0 z 2, a frame, 210 f800 07e0 001f
+sort 0 z 2, a frame, 102 001f 001f 001f
+sort 0 z 2, frames, 012 001f 001f 001f
+sort 0 z 2, frames, 210 f800 07e0 001f
+sort 0 z 2, frames, 102 001f 001f 001f
+sort 0 z 2, groups, 012 001f 001f 001f
+sort 0 z 2, groups, 210 f800 07e0 001f
+sort 0 z 2, groups, 102 001f 001f 001f
+sort 0 z 2, faces, 012 001f 001f 001f
+sort 0 z 2, faces, 210 f800 07e0 001f
+sort 0 z 2, faces, 102 001f 001f 001f
+sort 0 z 2, frames apart, 012 001f 001f 001f
+sort 0 z 2, frames apart, 210 f800 07e0 001f
+sort 0 z 2, frames apart, 102 001f 001f 001f
+sort 1 z 0, a frame, 012 001f 001f 001f
+sort 1 z 0, a frame, 210 f800 07e0 001f
+sort 1 z 0, a frame, 102 001f 001f 001f
+sort 1 z 0, frames, 012 001f 001f 001f
+sort 1 z 0, frames, 210 f800 07e0 001f
+sort 1 z 0, frames, 102 001f 001f 001f
+sort 1 z 0, groups, 012 001f 001f 001f
+sort 1 z 0, groups, 210 f800 07e0 001f
+sort 1 z 0, groups, 102 001f 001f 001f
+sort 1 z 0, faces, 012 001f 001f 001f
+sort 1 z 0, faces, 210 f800 07e0 001f
+sort 1 z 0, faces, 102 001f 001f 001f
+sort 1 z 0, frames apart, 012 001f 001f 001f
+sort 1 z 0, frames apart, 210 f800 07e0 001f
+sort 1 z 0, frames apart, 102 001f 001f 001f
+sort 1, between, 0 07e0 07e0 001f
+sort 1, between, 1 07e0 07e0 001f
+sort 1, between, 2 001f 001f 001f
+sort 1, between, 3 f800 001f 001f
+sort 2 z 0, a frame, 012 001f 001f 001f
+sort 2 z 0, a frame, 210 f800 07e0 001f
+sort 2 z 0, a frame, 102 001f 001f 001f
+sort 2 z 0, frames, 012 001f 001f 001f
+sort 2 z 0, frames, 210 f800 07e0 001f
+sort 2 z 0, frames, 102 001f 001f 001f
+sort 2 z 0, groups, 012 001f 001f 001f
+sort 2 z 0, groups, 210 f800 07e0 001f
+sort 2 z 0, groups, 102 001f 001f 001f
+sort 2 z 0, faces, 012 001f 001f 001f
+sort 2 z 0, faces, 210 f800 07e0 001f
+sort 2 z 0, faces, 102 001f 001f 001f
+sort 2 z 0, frames apart, 012 001f 001f 001f
+sort 2 z 0, frames apart, 210 001f 001f 001f
+sort 2 z 0, frames apart, 102 001f 001f 001f
+sort 2, between, 0 07e0 07e0 001f
+sort 2, between, 1 07e0 07e0 001f
+sort 2, between, 2 001f 001f 001f
+sort 2, between, 3 f800 001f 001f
+sort 3 z 0, a frame, 012 001f 001f 001f
+sort 3 z 0, a frame, 210 f800 07e0 001f
+sort 3 z 0, a frame, 102 001f 001f 001f
+sort 3 z 0, frames, 012 001f 001f 001f
+sort 3 z 0, frames, 210 f800 07e0 001f
+sort 3 z 0, frames, 102 001f 001f 001f
+sort 3 z 0, groups, 012 001f 001f 001f
+sort 3 z 0, groups, 210 f800 07e0 001f
+sort 3 z 0, groups, 102 001f 001f 001f
+sort 3 z 0, faces, 012 001f 001f 001f
+sort 3 z 0, faces, 210 f800 07e0 001f
+sort 3 z 0, faces, 102 001f 001f 001f
+sort 3 z 0, frames apart, 012 f800 07e0 001f
+sort 3 z 0, frames apart, 210 f800 07e0 001f
+sort 3 z 0, frames apart, 102 f800 07e0 001f
+sort 3, between, 0 07e0 07e0 001f
+sort 3, between, 1 07e0 07e0 001f
+sort 3, between, 2 001f 001f 001f
+sort 3, between, 3 f800 001f 001f
+sort 0, triangles, leaning first, other at 8 07e0 07e0
+sort 0, triangles, leaning first, other at 10 07e0 07e0
+sort 0, triangles, leaning first, other at 12 07e0 07e0
+sort 0, triangles, leaning first, other at 14 07e0 07e0
+sort 0, triangles, leaning first, other at 16 07e0 07e0
+sort 0, triangles, leaning first, other at 18 07e0 07e0
+sort 0, triangles, leaning first, other at 20 07e0 07e0
+sort 0, triangles, leaning first, other at 22 07e0 07e0
+sort 0, triangles, leaning first, other at 24 07e0 07e0
+sort 0, triangles, leaning first, other at 26 07e0 07e0
+sort 0, triangles, leaning first, other at 28 07e0 07e0
+sort 0, triangles, leaning first, other at 30 07e0 07e0
+sort 0, triangles, leaning first, other at 32 07e0 07e0
+sort 0, triangles, leaning last, other at 8 f800 f800
+sort 0, triangles, leaning last, other at 10 f800 f800
+sort 0, triangles, leaning last, other at 12 f800 f800
+sort 0, triangles, leaning last, other at 14 f800 f800
+sort 0, triangles, leaning last, other at 16 f800 f800
+sort 0, triangles, leaning last, other at 18 f800 f800
+sort 0, triangles, leaning last, other at 20 f800 f800
+sort 0, triangles, leaning last, other at 22 f800 f800
+sort 0, triangles, leaning last, other at 24 f800 f800
+sort 0, triangles, leaning last, other at 26 f800 f800
+sort 0, triangles, leaning last, other at 28 f800 f800
+sort 0, triangles, leaning last, other at 30 f800 f800
+sort 0, triangles, leaning last, other at 32 f800 f800
+sort 0, a square, leaning first, other at 8 07e0 07e0
+sort 0, a square, leaning first, other at 10 07e0 07e0
+sort 0, a square, leaning first, other at 12 07e0 07e0
+sort 0, a square, leaning first, other at 14 07e0 07e0
+sort 0, a square, leaning first, other at 16 07e0 07e0
+sort 0, a square, leaning first, other at 18 07e0 07e0
+sort 0, a square, leaning first, other at 20 07e0 07e0
+sort 0, a square, leaning first, other at 22 07e0 07e0
+sort 0, a square, leaning first, other at 24 07e0 07e0
+sort 0, a square, leaning first, other at 26 07e0 07e0
+sort 0, a square, leaning first, other at 28 07e0 07e0
+sort 0, a square, leaning first, other at 30 07e0 07e0
+sort 0, a square, leaning first, other at 32 07e0 07e0
+sort 0, a square, leaning last, other at 8 f800 f800
+sort 0, a square, leaning last, other at 10 f800 f800
+sort 0, a square, leaning last, other at 12 f800 f800
+sort 0, a square, leaning last, other at 14 f800 f800
+sort 0, a square, leaning last, other at 16 f800 f800
+sort 0, a square, leaning last, other at 18 f800 f800
+sort 0, a square, leaning last, other at 20 f800 f800
+sort 0, a square, leaning last, other at 22 f800 f800
+sort 0, a square, leaning last, other at 24 f800 f800
+sort 0, a square, leaning last, other at 26 f800 f800
+sort 0, a square, leaning last, other at 28 f800 f800
+sort 0, a square, leaning last, other at 30 f800 f800
+sort 0, a square, leaning last, other at 32 f800 f800
+sort 0, one group, leaning first, other at 8 07e0 07e0
+sort 0, one group, leaning first, other at 10 07e0 07e0
+sort 0, one group, leaning first, other at 12 07e0 07e0
+sort 0, one group, leaning first, other at 14 07e0 07e0
+sort 0, one group, leaning first, other at 16 07e0 07e0
+sort 0, one group, leaning first, other at 18 07e0 07e0
+sort 0, one group, leaning first, other at 20 07e0 07e0
+sort 0, one group, leaning first, other at 22 07e0 07e0
+sort 0, one group, leaning first, other at 24 07e0 07e0
+sort 0, one group, leaning first, other at 26 07e0 07e0
+sort 0, one group, leaning first, other at 28 07e0 07e0
+sort 0, one group, leaning first, other at 30 07e0 07e0
+sort 0, one group, leaning first, other at 32 07e0 07e0
+sort 0, one group, leaning last, other at 8 f800 f800
+sort 0, one group, leaning last, other at 10 f800 f800
+sort 0, one group, leaning last, other at 12 f800 f800
+sort 0, one group, leaning last, other at 14 f800 f800
+sort 0, one group, leaning last, other at 16 f800 f800
+sort 0, one group, leaning last, other at 18 f800 f800
+sort 0, one group, leaning last, other at 20 f800 f800
+sort 0, one group, leaning last, other at 22 f800 f800
+sort 0, one group, leaning last, other at 24 f800 f800
+sort 0, one group, leaning last, other at 26 f800 f800
+sort 0, one group, leaning last, other at 28 f800 f800
+sort 0, one group, leaning last, other at 30 f800 f800
+sort 0, one group, leaning last, other at 32 f800 f800
+sort 1, triangles, leaning first, other at 8 07e0 07e0
+sort 1, triangles, leaning first, other at 10 07e0 07e0
+sort 1, triangles, leaning first, other at 12 07e0 07e0
+sort 1, triangles, leaning first, other at 14 07e0 07e0
+sort 1, triangles, leaning first, other at 16 07e0 07e0
+sort 1, triangles, leaning first, other at 18 07e0 07e0
+sort 1, triangles, leaning first, other at 20 07e0 07e0
+sort 1, triangles, leaning first, other at 22 07e0 07e0
+sort 1, triangles, leaning first, other at 24 07e0 07e0
+sort 1, triangles, leaning first, other at 26 07e0 07e0
+sort 1, triangles, leaning first, other at 28 07e0 07e0
+sort 1, triangles, leaning first, other at 30 07e0 07e0
+sort 1, triangles, leaning first, other at 32 07e0 07e0
+sort 1, triangles, leaning last, other at 8 f800 f800
+sort 1, triangles, leaning last, other at 10 f800 f800
+sort 1, triangles, leaning last, other at 12 f800 f800
+sort 1, triangles, leaning last, other at 14 f800 f800
+sort 1, triangles, leaning last, other at 16 f800 f800
+sort 1, triangles, leaning last, other at 18 f800 f800
+sort 1, triangles, leaning last, other at 20 f800 f800
+sort 1, triangles, leaning last, other at 22 f800 f800
+sort 1, triangles, leaning last, other at 24 f800 f800
+sort 1, triangles, leaning last, other at 26 f800 f800
+sort 1, triangles, leaning last, other at 28 f800 f800
+sort 1, triangles, leaning last, other at 30 f800 f800
+sort 1, triangles, leaning last, other at 32 f800 f800
+sort 1, a square, leaning first, other at 8 07e0 07e0
+sort 1, a square, leaning first, other at 10 07e0 07e0
+sort 1, a square, leaning first, other at 12 07e0 07e0
+sort 1, a square, leaning first, other at 14 07e0 07e0
+sort 1, a square, leaning first, other at 16 07e0 07e0
+sort 1, a square, leaning first, other at 18 07e0 07e0
+sort 1, a square, leaning first, other at 20 07e0 07e0
+sort 1, a square, leaning first, other at 22 07e0 07e0
+sort 1, a square, leaning first, other at 24 07e0 07e0
+sort 1, a square, leaning first, other at 26 07e0 07e0
+sort 1, a square, leaning first, other at 28 07e0 07e0
+sort 1, a square, leaning first, other at 30 07e0 07e0
+sort 1, a square, leaning first, other at 32 07e0 07e0
+sort 1, a square, leaning last, other at 8 f800 f800
+sort 1, a square, leaning last, other at 10 f800 f800
+sort 1, a square, leaning last, other at 12 f800 f800
+sort 1, a square, leaning last, other at 14 f800 f800
+sort 1, a square, leaning last, other at 16 f800 f800
+sort 1, a square, leaning last, other at 18 f800 f800
+sort 1, a square, leaning last, other at 20 f800 f800
+sort 1, a square, leaning last, other at 22 f800 f800
+sort 1, a square, leaning last, other at 24 f800 f800
+sort 1, a square, leaning last, other at 26 f800 f800
+sort 1, a square, leaning last, other at 28 f800 f800
+sort 1, a square, leaning last, other at 30 f800 f800
+sort 1, a square, leaning last, other at 32 f800 f800
+sort 1, one group, leaning first, other at 8 07e0 07e0
+sort 1, one group, leaning first, other at 10 07e0 07e0
+sort 1, one group, leaning first, other at 12 07e0 07e0
+sort 1, one group, leaning first, other at 14 07e0 07e0
+sort 1, one group, leaning first, other at 16 07e0 07e0
+sort 1, one group, leaning first, other at 18 07e0 07e0
+sort 1, one group, leaning first, other at 20 07e0 07e0
+sort 1, one group, leaning first, other at 22 07e0 07e0
+sort 1, one group, leaning first, other at 24 07e0 07e0
+sort 1, one group, leaning first, other at 26 07e0 07e0
+sort 1, one group, leaning first, other at 28 07e0 07e0
+sort 1, one group, leaning first, other at 30 07e0 07e0
+sort 1, one group, leaning first, other at 32 07e0 07e0
+sort 1, one group, leaning last, other at 8 f800 f800
+sort 1, one group, leaning last, other at 10 f800 f800
+sort 1, one group, leaning last, other at 12 f800 f800
+sort 1, one group, leaning last, other at 14 f800 f800
+sort 1, one group, leaning last, other at 16 f800 f800
+sort 1, one group, leaning last, other at 18 f800 f800
+sort 1, one group, leaning last, other at 20 f800 f800
+sort 1, one group, leaning last, other at 22 f800 f800
+sort 1, one group, leaning last, other at 24 f800 f800
+sort 1, one group, leaning last, other at 26 f800 f800
+sort 1, one group, leaning last, other at 28 f800 f800
+sort 1, one group, leaning last, other at 30 f800 f800
+sort 1, one group, leaning last, other at 32 f800 f800
+sort 2, triangles, leaning first, other at 8 07e0 07e0
+sort 2, triangles, leaning first, other at 10 07e0 07e0
+sort 2, triangles, leaning first, other at 12 07e0 07e0
+sort 2, triangles, leaning first, other at 14 07e0 07e0
+sort 2, triangles, leaning first, other at 16 07e0 07e0
+sort 2, triangles, leaning first, other at 18 07e0 07e0
+sort 2, triangles, leaning first, other at 20 07e0 07e0
+sort 2, triangles, leaning first, other at 22 07e0 07e0
+sort 2, triangles, leaning first, other at 24 07e0 07e0
+sort 2, triangles, leaning first, other at 26 07e0 07e0
+sort 2, triangles, leaning first, other at 28 07e0 07e0
+sort 2, triangles, leaning first, other at 30 07e0 07e0
+sort 2, triangles, leaning first, other at 32 07e0 07e0
+sort 2, triangles, leaning last, other at 8 f800 f800
+sort 2, triangles, leaning last, other at 10 f800 f800
+sort 2, triangles, leaning last, other at 12 f800 f800
+sort 2, triangles, leaning last, other at 14 f800 f800
+sort 2, triangles, leaning last, other at 16 f800 f800
+sort 2, triangles, leaning last, other at 18 f800 f800
+sort 2, triangles, leaning last, other at 20 f800 f800
+sort 2, triangles, leaning last, other at 22 f800 f800
+sort 2, triangles, leaning last, other at 24 f800 f800
+sort 2, triangles, leaning last, other at 26 f800 f800
+sort 2, triangles, leaning last, other at 28 f800 f800
+sort 2, triangles, leaning last, other at 30 f800 f800
+sort 2, triangles, leaning last, other at 32 f800 f800
+sort 2, a square, leaning first, other at 8 07e0 07e0
+sort 2, a square, leaning first, other at 10 07e0 07e0
+sort 2, a square, leaning first, other at 12 07e0 07e0
+sort 2, a square, leaning first, other at 14 07e0 07e0
+sort 2, a square, leaning first, other at 16 07e0 07e0
+sort 2, a square, leaning first, other at 18 07e0 07e0
+sort 2, a square, leaning first, other at 20 07e0 07e0
+sort 2, a square, leaning first, other at 22 07e0 07e0
+sort 2, a square, leaning first, other at 24 07e0 07e0
+sort 2, a square, leaning first, other at 26 07e0 07e0
+sort 2, a square, leaning first, other at 28 07e0 07e0
+sort 2, a square, leaning first, other at 30 07e0 07e0
+sort 2, a square, leaning first, other at 32 07e0 07e0
+sort 2, a square, leaning last, other at 8 f800 f800
+sort 2, a square, leaning last, other at 10 f800 f800
+sort 2, a square, leaning last, other at 12 f800 f800
+sort 2, a square, leaning last, other at 14 f800 f800
+sort 2, a square, leaning last, other at 16 f800 f800
+sort 2, a square, leaning last, other at 18 f800 f800
+sort 2, a square, leaning last, other at 20 f800 f800
+sort 2, a square, leaning last, other at 22 f800 f800
+sort 2, a square, leaning last, other at 24 f800 f800
+sort 2, a square, leaning last, other at 26 f800 f800
+sort 2, a square, leaning last, other at 28 f800 f800
+sort 2, a square, leaning last, other at 30 f800 f800
+sort 2, a square, leaning last, other at 32 f800 f800
+sort 2, one group, leaning first, other at 8 07e0 07e0
+sort 2, one group, leaning first, other at 10 07e0 07e0
+sort 2, one group, leaning first, other at 12 07e0 07e0
+sort 2, one group, leaning first, other at 14 07e0 07e0
+sort 2, one group, leaning first, other at 16 07e0 07e0
+sort 2, one group, leaning first, other at 18 07e0 07e0
+sort 2, one group, leaning first, other at 20 07e0 07e0
+sort 2, one group, leaning first, other at 22 07e0 07e0
+sort 2, one group, leaning first, other at 24 07e0 07e0
+sort 2, one group, leaning first, other at 26 07e0 07e0
+sort 2, one group, leaning first, other at 28 07e0 07e0
+sort 2, one group, leaning first, other at 30 07e0 07e0
+sort 2, one group, leaning first, other at 32 07e0 07e0
+sort 2, one group, leaning last, other at 8 f800 f800
+sort 2, one group, leaning last, other at 10 f800 f800
+sort 2, one group, leaning last, other at 12 f800 f800
+sort 2, one group, leaning last, other at 14 f800 f800
+sort 2, one group, leaning last, other at 16 f800 f800
+sort 2, one group, leaning last, other at 18 f800 f800
+sort 2, one group, leaning last, other at 20 f800 f800
+sort 2, one group, leaning last, other at 22 f800 f800
+sort 2, one group, leaning last, other at 24 f800 f800
+sort 2, one group, leaning last, other at 26 f800 f800
+sort 2, one group, leaning last, other at 28 f800 f800
+sort 2, one group, leaning last, other at 30 f800 f800
+sort 2, one group, leaning last, other at 32 f800 f800
+sort 3, triangles, leaning first, other at 8 07e0 07e0
+sort 3, triangles, leaning first, other at 10 07e0 07e0
+sort 3, triangles, leaning first, other at 12 07e0 07e0
+sort 3, triangles, leaning first, other at 14 07e0 07e0
+sort 3, triangles, leaning first, other at 16 07e0 07e0
+sort 3, triangles, leaning first, other at 18 07e0 07e0
+sort 3, triangles, leaning first, other at 20 07e0 07e0
+sort 3, triangles, leaning first, other at 22 07e0 07e0
+sort 3, triangles, leaning first, other at 24 07e0 07e0
+sort 3, triangles, leaning first, other at 26 07e0 07e0
+sort 3, triangles, leaning first, other at 28 07e0 07e0
+sort 3, triangles, leaning first, other at 30 07e0 07e0
+sort 3, triangles, leaning first, other at 32 07e0 07e0
+sort 3, triangles, leaning last, other at 8 f800 f800
+sort 3, triangles, leaning last, other at 10 f800 f800
+sort 3, triangles, leaning last, other at 12 f800 f800
+sort 3, triangles, leaning last, other at 14 f800 f800
+sort 3, triangles, leaning last, other at 16 f800 f800
+sort 3, triangles, leaning last, other at 18 f800 f800
+sort 3, triangles, leaning last, other at 20 f800 f800
+sort 3, triangles, leaning last, other at 22 f800 f800
+sort 3, triangles, leaning last, other at 24 f800 f800
+sort 3, triangles, leaning last, other at 26 f800 f800
+sort 3, triangles, leaning last, other at 28 f800 f800
+sort 3, triangles, leaning last, other at 30 f800 f800
+sort 3, triangles, leaning last, other at 32 f800 f800
+sort 3, a square, leaning first, other at 8 07e0 07e0
+sort 3, a square, leaning first, other at 10 07e0 07e0
+sort 3, a square, leaning first, other at 12 07e0 07e0
+sort 3, a square, leaning first, other at 14 07e0 07e0
+sort 3, a square, leaning first, other at 16 07e0 07e0
+sort 3, a square, leaning first, other at 18 07e0 07e0
+sort 3, a square, leaning first, other at 20 07e0 07e0
+sort 3, a square, leaning first, other at 22 07e0 07e0
+sort 3, a square, leaning first, other at 24 07e0 07e0
+sort 3, a square, leaning first, other at 26 07e0 07e0
+sort 3, a square, leaning first, other at 28 07e0 07e0
+sort 3, a square, leaning first, other at 30 07e0 07e0
+sort 3, a square, leaning first, other at 32 07e0 07e0
+sort 3, a square, leaning last, other at 8 f800 f800
+sort 3, a square, leaning last, other at 10 f800 f800
+sort 3, a square, leaning last, other at 12 f800 f800
+sort 3, a square, leaning last, other at 14 f800 f800
+sort 3, a square, leaning last, other at 16 f800 f800
+sort 3, a square, leaning last, other at 18 f800 f800
+sort 3, a square, leaning last, other at 20 f800 f800
+sort 3, a square, leaning last, other at 22 f800 f800
+sort 3, a square, leaning last, other at 24 f800 f800
+sort 3, a square, leaning last, other at 26 f800 f800
+sort 3, a square, leaning last, other at 28 f800 f800
+sort 3, a square, leaning last, other at 30 f800 f800
+sort 3, a square, leaning last, other at 32 f800 f800
+sort 3, one group, leaning first, other at 8 07e0 07e0
+sort 3, one group, leaning first, other at 10 07e0 07e0
+sort 3, one group, leaning first, other at 12 07e0 07e0
+sort 3, one group, leaning first, other at 14 07e0 07e0
+sort 3, one group, leaning first, other at 16 07e0 07e0
+sort 3, one group, leaning first, other at 18 07e0 07e0
+sort 3, one group, leaning first, other at 20 07e0 07e0
+sort 3, one group, leaning first, other at 22 07e0 07e0
+sort 3, one group, leaning first, other at 24 07e0 07e0
+sort 3, one group, leaning first, other at 26 07e0 07e0
+sort 3, one group, leaning first, other at 28 07e0 07e0
+sort 3, one group, leaning first, other at 30 07e0 07e0
+sort 3, one group, leaning first, other at 32 07e0 07e0
+sort 3, one group, leaning last, other at 8 f800 f800
+sort 3, one group, leaning last, other at 10 f800 f800
+sort 3, one group, leaning last, other at 12 f800 f800
+sort 3, one group, leaning last, other at 14 f800 f800
+sort 3, one group, leaning last, other at 16 f800 f800
+sort 3, one group, leaning last, other at 18 f800 f800
+sort 3, one group, leaning last, other at 20 f800 f800
+sort 3, one group, leaning last, other at 22 f800 f800
+sort 3, one group, leaning last, other at 24 f800 f800
+sort 3, one group, leaning last, other at 26 f800 f800
+sort 3, one group, leaning last, other at 28 f800 f800
+sort 3, one group, leaning last, other at 30 f800 f800
+sort 3, one group, leaning last, other at 32 f800 f800
+states after 1:0 4:0 7:1 8:3 9:1 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+# hardware=00000000
+device=00000000
+viewport=00000000
+states before 1:0 4:0 7:0 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+sort 0 z 0, a frame, 012 001f 001f 001f
+sort 0 z 0, a frame, 210 f800 07e0 001f
+sort 0 z 0, a frame, 102 001f 001f 001f
+sort 0 z 0, frames, 012 001f 001f 001f
+sort 0 z 0, frames, 210 f800 07e0 001f
+sort 0 z 0, frames, 102 001f 001f 001f
+sort 0 z 0, groups, 012 001f 001f 001f
+sort 0 z 0, groups, 210 f800 07e0 001f
+sort 0 z 0, groups, 102 001f 001f 001f
+sort 0 z 0, faces, 012 001f 001f 001f
+sort 0 z 0, faces, 210 f800 07e0 001f
+sort 0 z 0, faces, 102 001f 001f 001f
+sort 0 z 0, frames apart, 012 001f 001f 001f
+sort 0 z 0, frames apart, 210 f800 07e0 001f
+sort 0 z 0, frames apart, 102 001f 001f 001f
+sort 0, between, 0 07e0 07e0 001f
+sort 0, between, 1 07e0 07e0 001f
+sort 0, between, 2 001f 001f 001f
+sort 0, between, 3 f800 001f 001f
+sort 0 z 1, a frame, 012 001f 001f 001f
+sort 0 z 1, a frame, 210 f800 07e0 001f
+sort 0 z 1, a frame, 102 001f 001f 001f
+sort 0 z 1, frames, 012 001f 001f 001f
+sort 0 z 1, frames, 210 f800 07e0 001f
+sort 0 z 1, frames, 102 001f 001f 001f
+sort 0 z 1, groups, 012 001f 001f 001f
+sort 0 z 1, groups, 210 f800 07e0 001f
+sort 0 z 1, groups, 102 001f 001f 001f
+sort 0 z 1, faces, 012 001f 001f 001f
+sort 0 z 1, faces, 210 f800 07e0 001f
+sort 0 z 1, faces, 102 001f 001f 001f
+sort 0 z 1, frames apart, 012 001f 001f 001f
+sort 0 z 1, frames apart, 210 f800 07e0 001f
+sort 0 z 1, frames apart, 102 001f 001f 001f
+sort 0 z 2, a frame, 012 001f 001f 001f
+sort 0 z 2, a frame, 210 f800 07e0 001f
+sort 0 z 2, a frame, 102 001f 001f 001f
+sort 0 z 2, frames, 012 001f 001f 001f
+sort 0 z 2, frames, 210 f800 07e0 001f
+sort 0 z 2, frames, 102 001f 001f 001f
+sort 0 z 2, groups, 012 001f 001f 001f
+sort 0 z 2, groups, 210 f800 07e0 001f
+sort 0 z 2, groups, 102 001f 001f 001f
+sort 0 z 2, faces, 012 001f 001f 001f
+sort 0 z 2, faces, 210 f800 07e0 001f
+sort 0 z 2, faces, 102 001f 001f 001f
+sort 0 z 2, frames apart, 012 001f 001f 001f
+sort 0 z 2, frames apart, 210 f800 07e0 001f
+sort 0 z 2, frames apart, 102 001f 001f 001f
+sort 1 z 0, a frame, 012 001f 001f 001f
+sort 1 z 0, a frame, 210 f800 07e0 001f
+sort 1 z 0, a frame, 102 001f 001f 001f
+sort 1 z 0, frames, 012 001f 001f 001f
+sort 1 z 0, frames, 210 f800 07e0 001f
+sort 1 z 0, frames, 102 001f 001f 001f
+sort 1 z 0, groups, 012 001f 001f 001f
+sort 1 z 0, groups, 210 f800 07e0 001f
+sort 1 z 0, groups, 102 001f 001f 001f
+sort 1 z 0, faces, 012 001f 001f 001f
+sort 1 z 0, faces, 210 f800 07e0 001f
+sort 1 z 0, faces, 102 001f 001f 001f
+sort 1 z 0, frames apart, 012 001f 001f 001f
+sort 1 z 0, frames apart, 210 f800 07e0 001f
+sort 1 z 0, frames apart, 102 001f 001f 001f
+sort 1, between, 0 07e0 07e0 001f
+sort 1, between, 1 07e0 07e0 001f
+sort 1, between, 2 001f 001f 001f
+sort 1, between, 3 f800 001f 001f
+sort 2 z 0, a frame, 012 001f 001f 001f
+sort 2 z 0, a frame, 210 f800 07e0 001f
+sort 2 z 0, a frame, 102 001f 001f 001f
+sort 2 z 0, frames, 012 001f 001f 001f
+sort 2 z 0, frames, 210 f800 07e0 001f
+sort 2 z 0, frames, 102 001f 001f 001f
+sort 2 z 0, groups, 012 001f 001f 001f
+sort 2 z 0, groups, 210 f800 07e0 001f
+sort 2 z 0, groups, 102 001f 001f 001f
+sort 2 z 0, faces, 012 001f 001f 001f
+sort 2 z 0, faces, 210 f800 07e0 001f
+sort 2 z 0, faces, 102 001f 001f 001f
+sort 2 z 0, frames apart, 012 001f 001f 001f
+sort 2 z 0, frames apart, 210 001f 001f 001f
+sort 2 z 0, frames apart, 102 001f 001f 001f
+sort 2, between, 0 07e0 07e0 001f
+sort 2, between, 1 07e0 07e0 001f
+sort 2, between, 2 001f 001f 001f
+sort 2, between, 3 f800 001f 001f
+sort 3 z 0, a frame, 012 001f 001f 001f
+sort 3 z 0, a frame, 210 f800 07e0 001f
+sort 3 z 0, a frame, 102 001f 001f 001f
+sort 3 z 0, frames, 012 001f 001f 001f
+sort 3 z 0, frames, 210 f800 07e0 001f
+sort 3 z 0, frames, 102 001f 001f 001f
+sort 3 z 0, groups, 012 001f 001f 001f
+sort 3 z 0, groups, 210 f800 07e0 001f
+sort 3 z 0, groups, 102 001f 001f 001f
+sort 3 z 0, faces, 012 001f 001f 001f
+sort 3 z 0, faces, 210 f800 07e0 001f
+sort 3 z 0, faces, 102 001f 001f 001f
+sort 3 z 0, frames apart, 012 f800 07e0 001f
+sort 3 z 0, frames apart, 210 f800 07e0 001f
+sort 3 z 0, frames apart, 102 f800 07e0 001f
+sort 3, between, 0 07e0 07e0 001f
+sort 3, between, 1 07e0 07e0 001f
+sort 3, between, 2 001f 001f 001f
+sort 3, between, 3 f800 001f 001f
+sort 0, triangles, leaning first, other at 8 07e0 07e0
+sort 0, triangles, leaning first, other at 10 07e0 07e0
+sort 0, triangles, leaning first, other at 12 07e0 07e0
+sort 0, triangles, leaning first, other at 14 07e0 07e0
+sort 0, triangles, leaning first, other at 16 07e0 07e0
+sort 0, triangles, leaning first, other at 18 07e0 07e0
+sort 0, triangles, leaning first, other at 20 07e0 07e0
+sort 0, triangles, leaning first, other at 22 07e0 07e0
+sort 0, triangles, leaning first, other at 24 07e0 07e0
+sort 0, triangles, leaning first, other at 26 07e0 07e0
+sort 0, triangles, leaning first, other at 28 07e0 07e0
+sort 0, triangles, leaning first, other at 30 07e0 07e0
+sort 0, triangles, leaning first, other at 32 07e0 07e0
+sort 0, triangles, leaning last, other at 8 f800 f800
+sort 0, triangles, leaning last, other at 10 f800 f800
+sort 0, triangles, leaning last, other at 12 f800 f800
+sort 0, triangles, leaning last, other at 14 f800 f800
+sort 0, triangles, leaning last, other at 16 f800 f800
+sort 0, triangles, leaning last, other at 18 f800 f800
+sort 0, triangles, leaning last, other at 20 f800 f800
+sort 0, triangles, leaning last, other at 22 f800 f800
+sort 0, triangles, leaning last, other at 24 f800 f800
+sort 0, triangles, leaning last, other at 26 f800 f800
+sort 0, triangles, leaning last, other at 28 f800 f800
+sort 0, triangles, leaning last, other at 30 f800 f800
+sort 0, triangles, leaning last, other at 32 f800 f800
+sort 0, a square, leaning first, other at 8 07e0 07e0
+sort 0, a square, leaning first, other at 10 07e0 07e0
+sort 0, a square, leaning first, other at 12 07e0 07e0
+sort 0, a square, leaning first, other at 14 07e0 07e0
+sort 0, a square, leaning first, other at 16 07e0 07e0
+sort 0, a square, leaning first, other at 18 07e0 07e0
+sort 0, a square, leaning first, other at 20 07e0 07e0
+sort 0, a square, leaning first, other at 22 07e0 07e0
+sort 0, a square, leaning first, other at 24 07e0 07e0
+sort 0, a square, leaning first, other at 26 07e0 07e0
+sort 0, a square, leaning first, other at 28 07e0 07e0
+sort 0, a square, leaning first, other at 30 07e0 07e0
+sort 0, a square, leaning first, other at 32 07e0 07e0
+sort 0, a square, leaning last, other at 8 f800 f800
+sort 0, a square, leaning last, other at 10 f800 f800
+sort 0, a square, leaning last, other at 12 f800 f800
+sort 0, a square, leaning last, other at 14 f800 f800
+sort 0, a square, leaning last, other at 16 f800 f800
+sort 0, a square, leaning last, other at 18 f800 f800
+sort 0, a square, leaning last, other at 20 f800 f800
+sort 0, a square, leaning last, other at 22 f800 f800
+sort 0, a square, leaning last, other at 24 f800 f800
+sort 0, a square, leaning last, other at 26 f800 f800
+sort 0, a square, leaning last, other at 28 f800 f800
+sort 0, a square, leaning last, other at 30 f800 f800
+sort 0, a square, leaning last, other at 32 f800 f800
+sort 0, one group, leaning first, other at 8 07e0 07e0
+sort 0, one group, leaning first, other at 10 07e0 07e0
+sort 0, one group, leaning first, other at 12 07e0 07e0
+sort 0, one group, leaning first, other at 14 07e0 07e0
+sort 0, one group, leaning first, other at 16 07e0 07e0
+sort 0, one group, leaning first, other at 18 07e0 07e0
+sort 0, one group, leaning first, other at 20 07e0 07e0
+sort 0, one group, leaning first, other at 22 07e0 07e0
+sort 0, one group, leaning first, other at 24 07e0 07e0
+sort 0, one group, leaning first, other at 26 07e0 07e0
+sort 0, one group, leaning first, other at 28 07e0 07e0
+sort 0, one group, leaning first, other at 30 07e0 07e0
+sort 0, one group, leaning first, other at 32 07e0 07e0
+sort 0, one group, leaning last, other at 8 f800 f800
+sort 0, one group, leaning last, other at 10 f800 f800
+sort 0, one group, leaning last, other at 12 f800 f800
+sort 0, one group, leaning last, other at 14 f800 f800
+sort 0, one group, leaning last, other at 16 f800 f800
+sort 0, one group, leaning last, other at 18 f800 f800
+sort 0, one group, leaning last, other at 20 f800 f800
+sort 0, one group, leaning last, other at 22 f800 f800
+sort 0, one group, leaning last, other at 24 f800 f800
+sort 0, one group, leaning last, other at 26 f800 f800
+sort 0, one group, leaning last, other at 28 f800 f800
+sort 0, one group, leaning last, other at 30 f800 f800
+sort 0, one group, leaning last, other at 32 f800 f800
+sort 1, triangles, leaning first, other at 8 07e0 07e0
+sort 1, triangles, leaning first, other at 10 07e0 07e0
+sort 1, triangles, leaning first, other at 12 07e0 07e0
+sort 1, triangles, leaning first, other at 14 07e0 07e0
+sort 1, triangles, leaning first, other at 16 07e0 07e0
+sort 1, triangles, leaning first, other at 18 07e0 07e0
+sort 1, triangles, leaning first, other at 20 07e0 07e0
+sort 1, triangles, leaning first, other at 22 07e0 07e0
+sort 1, triangles, leaning first, other at 24 07e0 07e0
+sort 1, triangles, leaning first, other at 26 07e0 07e0
+sort 1, triangles, leaning first, other at 28 07e0 07e0
+sort 1, triangles, leaning first, other at 30 07e0 07e0
+sort 1, triangles, leaning first, other at 32 07e0 07e0
+sort 1, triangles, leaning last, other at 8 f800 f800
+sort 1, triangles, leaning last, other at 10 f800 f800
+sort 1, triangles, leaning last, other at 12 f800 f800
+sort 1, triangles, leaning last, other at 14 f800 f800
+sort 1, triangles, leaning last, other at 16 f800 f800
+sort 1, triangles, leaning last, other at 18 f800 f800
+sort 1, triangles, leaning last, other at 20 f800 f800
+sort 1, triangles, leaning last, other at 22 f800 f800
+sort 1, triangles, leaning last, other at 24 f800 f800
+sort 1, triangles, leaning last, other at 26 f800 f800
+sort 1, triangles, leaning last, other at 28 f800 f800
+sort 1, triangles, leaning last, other at 30 f800 f800
+sort 1, triangles, leaning last, other at 32 f800 f800
+sort 1, a square, leaning first, other at 8 07e0 07e0
+sort 1, a square, leaning first, other at 10 07e0 07e0
+sort 1, a square, leaning first, other at 12 07e0 07e0
+sort 1, a square, leaning first, other at 14 07e0 07e0
+sort 1, a square, leaning first, other at 16 07e0 07e0
+sort 1, a square, leaning first, other at 18 07e0 07e0
+sort 1, a square, leaning first, other at 20 07e0 07e0
+sort 1, a square, leaning first, other at 22 07e0 07e0
+sort 1, a square, leaning first, other at 24 07e0 07e0
+sort 1, a square, leaning first, other at 26 07e0 07e0
+sort 1, a square, leaning first, other at 28 07e0 07e0
+sort 1, a square, leaning first, other at 30 07e0 07e0
+sort 1, a square, leaning first, other at 32 07e0 07e0
+sort 1, a square, leaning last, other at 8 f800 f800
+sort 1, a square, leaning last, other at 10 f800 f800
+sort 1, a square, leaning last, other at 12 f800 f800
+sort 1, a square, leaning last, other at 14 f800 f800
+sort 1, a square, leaning last, other at 16 f800 f800
+sort 1, a square, leaning last, other at 18 f800 f800
+sort 1, a square, leaning last, other at 20 f800 f800
+sort 1, a square, leaning last, other at 22 f800 f800
+sort 1, a square, leaning last, other at 24 f800 f800
+sort 1, a square, leaning last, other at 26 f800 f800
+sort 1, a square, leaning last, other at 28 f800 f800
+sort 1, a square, leaning last, other at 30 f800 f800
+sort 1, a square, leaning last, other at 32 f800 f800
+sort 1, one group, leaning first, other at 8 07e0 07e0
+sort 1, one group, leaning first, other at 10 07e0 07e0
+sort 1, one group, leaning first, other at 12 07e0 07e0
+sort 1, one group, leaning first, other at 14 07e0 07e0
+sort 1, one group, leaning first, other at 16 07e0 07e0
+sort 1, one group, leaning first, other at 18 07e0 07e0
+sort 1, one group, leaning first, other at 20 07e0 07e0
+sort 1, one group, leaning first, other at 22 07e0 07e0
+sort 1, one group, leaning first, other at 24 07e0 07e0
+sort 1, one group, leaning first, other at 26 07e0 07e0
+sort 1, one group, leaning first, other at 28 07e0 07e0
+sort 1, one group, leaning first, other at 30 07e0 07e0
+sort 1, one group, leaning first, other at 32 07e0 07e0
+sort 1, one group, leaning last, other at 8 f800 f800
+sort 1, one group, leaning last, other at 10 f800 f800
+sort 1, one group, leaning last, other at 12 f800 f800
+sort 1, one group, leaning last, other at 14 f800 f800
+sort 1, one group, leaning last, other at 16 f800 f800
+sort 1, one group, leaning last, other at 18 f800 f800
+sort 1, one group, leaning last, other at 20 f800 f800
+sort 1, one group, leaning last, other at 22 f800 f800
+sort 1, one group, leaning last, other at 24 f800 f800
+sort 1, one group, leaning last, other at 26 f800 f800
+sort 1, one group, leaning last, other at 28 f800 f800
+sort 1, one group, leaning last, other at 30 f800 f800
+sort 1, one group, leaning last, other at 32 f800 f800
+sort 2, triangles, leaning first, other at 8 07e0 07e0
+sort 2, triangles, leaning first, other at 10 07e0 07e0
+sort 2, triangles, leaning first, other at 12 07e0 07e0
+sort 2, triangles, leaning first, other at 14 07e0 07e0
+sort 2, triangles, leaning first, other at 16 07e0 07e0
+sort 2, triangles, leaning first, other at 18 07e0 07e0
+sort 2, triangles, leaning first, other at 20 07e0 07e0
+sort 2, triangles, leaning first, other at 22 07e0 07e0
+sort 2, triangles, leaning first, other at 24 07e0 07e0
+sort 2, triangles, leaning first, other at 26 07e0 07e0
+sort 2, triangles, leaning first, other at 28 07e0 07e0
+sort 2, triangles, leaning first, other at 30 07e0 07e0
+sort 2, triangles, leaning first, other at 32 07e0 07e0
+sort 2, triangles, leaning last, other at 8 f800 f800
+sort 2, triangles, leaning last, other at 10 f800 f800
+sort 2, triangles, leaning last, other at 12 f800 f800
+sort 2, triangles, leaning last, other at 14 f800 f800
+sort 2, triangles, leaning last, other at 16 f800 f800
+sort 2, triangles, leaning last, other at 18 f800 f800
+sort 2, triangles, leaning last, other at 20 f800 f800
+sort 2, triangles, leaning last, other at 22 f800 f800
+sort 2, triangles, leaning last, other at 24 f800 f800
+sort 2, triangles, leaning last, other at 26 f800 f800
+sort 2, triangles, leaning last, other at 28 f800 f800
+sort 2, triangles, leaning last, other at 30 f800 f800
+sort 2, triangles, leaning last, other at 32 f800 f800
+sort 2, a square, leaning first, other at 8 07e0 07e0
+sort 2, a square, leaning first, other at 10 07e0 07e0
+sort 2, a square, leaning first, other at 12 07e0 07e0
+sort 2, a square, leaning first, other at 14 07e0 07e0
+sort 2, a square, leaning first, other at 16 07e0 07e0
+sort 2, a square, leaning first, other at 18 07e0 07e0
+sort 2, a square, leaning first, other at 20 07e0 07e0
+sort 2, a square, leaning first, other at 22 07e0 07e0
+sort 2, a square, leaning first, other at 24 07e0 07e0
+sort 2, a square, leaning first, other at 26 07e0 07e0
+sort 2, a square, leaning first, other at 28 07e0 07e0
+sort 2, a square, leaning first, other at 30 07e0 07e0
+sort 2, a square, leaning first, other at 32 07e0 07e0
+sort 2, a square, leaning last, other at 8 f800 f800
+sort 2, a square, leaning last, other at 10 f800 f800
+sort 2, a square, leaning last, other at 12 f800 f800
+sort 2, a square, leaning last, other at 14 f800 f800
+sort 2, a square, leaning last, other at 16 f800 f800
+sort 2, a square, leaning last, other at 18 f800 f800
+sort 2, a square, leaning last, other at 20 f800 f800
+sort 2, a square, leaning last, other at 22 f800 f800
+sort 2, a square, leaning last, other at 24 f800 f800
+sort 2, a square, leaning last, other at 26 f800 f800
+sort 2, a square, leaning last, other at 28 f800 f800
+sort 2, a square, leaning last, other at 30 f800 f800
+sort 2, a square, leaning last, other at 32 f800 f800
+sort 2, one group, leaning first, other at 8 07e0 07e0
+sort 2, one group, leaning first, other at 10 07e0 07e0
+sort 2, one group, leaning first, other at 12 07e0 07e0
+sort 2, one group, leaning first, other at 14 07e0 07e0
+sort 2, one group, leaning first, other at 16 07e0 07e0
+sort 2, one group, leaning first, other at 18 07e0 07e0
+sort 2, one group, leaning first, other at 20 07e0 07e0
+sort 2, one group, leaning first, other at 22 07e0 07e0
+sort 2, one group, leaning first, other at 24 07e0 07e0
+sort 2, one group, leaning first, other at 26 07e0 07e0
+sort 2, one group, leaning first, other at 28 07e0 07e0
+sort 2, one group, leaning first, other at 30 07e0 07e0
+sort 2, one group, leaning first, other at 32 07e0 07e0
+sort 2, one group, leaning last, other at 8 f800 f800
+sort 2, one group, leaning last, other at 10 f800 f800
+sort 2, one group, leaning last, other at 12 f800 f800
+sort 2, one group, leaning last, other at 14 f800 f800
+sort 2, one group, leaning last, other at 16 f800 f800
+sort 2, one group, leaning last, other at 18 f800 f800
+sort 2, one group, leaning last, other at 20 f800 f800
+sort 2, one group, leaning last, other at 22 f800 f800
+sort 2, one group, leaning last, other at 24 f800 f800
+sort 2, one group, leaning last, other at 26 f800 f800
+sort 2, one group, leaning last, other at 28 f800 f800
+sort 2, one group, leaning last, other at 30 f800 f800
+sort 2, one group, leaning last, other at 32 f800 f800
+sort 3, triangles, leaning first, other at 8 07e0 07e0
+sort 3, triangles, leaning first, other at 10 07e0 07e0
+sort 3, triangles, leaning first, other at 12 07e0 07e0
+sort 3, triangles, leaning first, other at 14 07e0 07e0
+sort 3, triangles, leaning first, other at 16 07e0 07e0
+sort 3, triangles, leaning first, other at 18 07e0 07e0
+sort 3, triangles, leaning first, other at 20 07e0 07e0
+sort 3, triangles, leaning first, other at 22 07e0 07e0
+sort 3, triangles, leaning first, other at 24 07e0 07e0
+sort 3, triangles, leaning first, other at 26 07e0 07e0
+sort 3, triangles, leaning first, other at 28 07e0 07e0
+sort 3, triangles, leaning first, other at 30 07e0 07e0
+sort 3, triangles, leaning first, other at 32 07e0 07e0
+sort 3, triangles, leaning last, other at 8 f800 f800
+sort 3, triangles, leaning last, other at 10 f800 f800
+sort 3, triangles, leaning last, other at 12 f800 f800
+sort 3, triangles, leaning last, other at 14 f800 f800
+sort 3, triangles, leaning last, other at 16 f800 f800
+sort 3, triangles, leaning last, other at 18 f800 f800
+sort 3, triangles, leaning last, other at 20 f800 f800
+sort 3, triangles, leaning last, other at 22 f800 f800
+sort 3, triangles, leaning last, other at 24 f800 f800
+sort 3, triangles, leaning last, other at 26 f800 f800
+sort 3, triangles, leaning last, other at 28 f800 f800
+sort 3, triangles, leaning last, other at 30 f800 f800
+sort 3, triangles, leaning last, other at 32 f800 f800
+sort 3, a square, leaning first, other at 8 07e0 07e0
+sort 3, a square, leaning first, other at 10 07e0 07e0
+sort 3, a square, leaning first, other at 12 07e0 07e0
+sort 3, a square, leaning first, other at 14 07e0 07e0
+sort 3, a square, leaning first, other at 16 07e0 07e0
+sort 3, a square, leaning first, other at 18 07e0 07e0
+sort 3, a square, leaning first, other at 20 07e0 07e0
+sort 3, a square, leaning first, other at 22 07e0 07e0
+sort 3, a square, leaning first, other at 24 07e0 07e0
+sort 3, a square, leaning first, other at 26 07e0 07e0
+sort 3, a square, leaning first, other at 28 07e0 07e0
+sort 3, a square, leaning first, other at 30 07e0 07e0
+sort 3, a square, leaning first, other at 32 07e0 07e0
+sort 3, a square, leaning last, other at 8 f800 f800
+sort 3, a square, leaning last, other at 10 f800 f800
+sort 3, a square, leaning last, other at 12 f800 f800
+sort 3, a square, leaning last, other at 14 f800 f800
+sort 3, a square, leaning last, other at 16 f800 f800
+sort 3, a square, leaning last, other at 18 f800 f800
+sort 3, a square, leaning last, other at 20 f800 f800
+sort 3, a square, leaning last, other at 22 f800 f800
+sort 3, a square, leaning last, other at 24 f800 f800
+sort 3, a square, leaning last, other at 26 f800 f800
+sort 3, a square, leaning last, other at 28 f800 f800
+sort 3, a square, leaning last, other at 30 f800 f800
+sort 3, a square, leaning last, other at 32 f800 f800
+sort 3, one group, leaning first, other at 8 07e0 07e0
+sort 3, one group, leaning first, other at 10 07e0 07e0
+sort 3, one group, leaning first, other at 12 07e0 07e0
+sort 3, one group, leaning first, other at 14 07e0 07e0
+sort 3, one group, leaning first, other at 16 07e0 07e0
+sort 3, one group, leaning first, other at 18 07e0 07e0
+sort 3, one group, leaning first, other at 20 07e0 07e0
+sort 3, one group, leaning first, other at 22 07e0 07e0
+sort 3, one group, leaning first, other at 24 07e0 07e0
+sort 3, one group, leaning first, other at 26 07e0 07e0
+sort 3, one group, leaning first, other at 28 07e0 07e0
+sort 3, one group, leaning first, other at 30 07e0 07e0
+sort 3, one group, leaning first, other at 32 07e0 07e0
+sort 3, one group, leaning last, other at 8 f800 f800
+sort 3, one group, leaning last, other at 10 f800 f800
+sort 3, one group, leaning last, other at 12 f800 f800
+sort 3, one group, leaning last, other at 14 f800 f800
+sort 3, one group, leaning last, other at 16 f800 f800
+sort 3, one group, leaning last, other at 18 f800 f800
+sort 3, one group, leaning last, other at 20 f800 f800
+sort 3, one group, leaning last, other at 22 f800 f800
+sort 3, one group, leaning last, other at 24 f800 f800
+sort 3, one group, leaning last, other at 26 f800 f800
+sort 3, one group, leaning last, other at 28 f800 f800
+sort 3, one group, leaning last, other at 30 f800 f800
+sort 3, one group, leaning last, other at 32 f800 f800
+states after 1:0 4:0 7:1 8:3 9:1 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+# software with depth=00000000
+device=00000000
+viewport=00000000
+states before 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+sort 0 z 0, a frame, 012 f800 07e0 001f
+sort 0 z 0, a frame, 210 f800 07e0 001f
+sort 0 z 0, a frame, 102 f800 07e0 001f
+sort 0 z 0, frames, 012 f800 07e0 001f
+sort 0 z 0, frames, 210 f800 07e0 001f
+sort 0 z 0, frames, 102 f800 07e0 001f
+sort 0 z 0, groups, 012 f800 07e0 001f
+sort 0 z 0, groups, 210 f800 07e0 001f
+sort 0 z 0, groups, 102 f800 07e0 001f
+sort 0 z 0, faces, 012 f800 07e0 001f
+sort 0 z 0, faces, 210 f800 07e0 001f
+sort 0 z 0, faces, 102 f800 07e0 001f
+sort 0 z 0, frames apart, 012 f800 07e0 001f
+sort 0 z 0, frames apart, 210 f800 07e0 001f
+sort 0 z 0, frames apart, 102 f800 07e0 001f
+sort 0, between, 0 f800 07e0 001f
+sort 0, between, 1 f800 07e0 001f
+sort 0, between, 2 f800 07e0 001f
+sort 0, between, 3 f800 07e0 001f
+sort 0 z 1, a frame, 012 f800 07e0 001f
+sort 0 z 1, a frame, 210 f800 07e0 001f
+sort 0 z 1, a frame, 102 f800 07e0 001f
+sort 0 z 1, frames, 012 f800 07e0 001f
+sort 0 z 1, frames, 210 f800 07e0 001f
+sort 0 z 1, frames, 102 f800 07e0 001f
+sort 0 z 1, groups, 012 f800 07e0 001f
+sort 0 z 1, groups, 210 f800 07e0 001f
+sort 0 z 1, groups, 102 f800 07e0 001f
+sort 0 z 1, faces, 012 f800 07e0 001f
+sort 0 z 1, faces, 210 f800 07e0 001f
+sort 0 z 1, faces, 102 f800 07e0 001f
+sort 0 z 1, frames apart, 012 f800 07e0 001f
+sort 0 z 1, frames apart, 210 f800 07e0 001f
+sort 0 z 1, frames apart, 102 f800 07e0 001f
+sort 0 z 2, a frame, 012 001f 001f 001f
+sort 0 z 2, a frame, 210 f800 07e0 001f
+sort 0 z 2, a frame, 102 001f 001f 001f
+sort 0 z 2, frames, 012 001f 001f 001f
+sort 0 z 2, frames, 210 f800 07e0 001f
+sort 0 z 2, frames, 102 001f 001f 001f
+sort 0 z 2, groups, 012 001f 001f 001f
+sort 0 z 2, groups, 210 f800 07e0 001f
+sort 0 z 2, groups, 102 001f 001f 001f
+sort 0 z 2, faces, 012 001f 001f 001f
+sort 0 z 2, faces, 210 f800 07e0 001f
+sort 0 z 2, faces, 102 001f 001f 001f
+sort 0 z 2, frames apart, 012 001f 001f 001f
+sort 0 z 2, frames apart, 210 f800 07e0 001f
+sort 0 z 2, frames apart, 102 001f 001f 001f
+sort 1 z 0, a frame, 012 f800 07e0 001f
+sort 1 z 0, a frame, 210 f800 07e0 001f
+sort 1 z 0, a frame, 102 f800 07e0 001f
+sort 1 z 0, frames, 012 f800 07e0 001f
+sort 1 z 0, frames, 210 f800 07e0 001f
+sort 1 z 0, frames, 102 f800 07e0 001f
+sort 1 z 0, groups, 012 f800 07e0 001f
+sort 1 z 0, groups, 210 f800 07e0 001f
+sort 1 z 0, groups, 102 f800 07e0 001f
+sort 1 z 0, faces, 012 f800 07e0 001f
+sort 1 z 0, faces, 210 f800 07e0 001f
+sort 1 z 0, faces, 102 f800 07e0 001f
+sort 1 z 0, frames apart, 012 f800 07e0 001f
+sort 1 z 0, frames apart, 210 f800 07e0 001f
+sort 1 z 0, frames apart, 102 f800 07e0 001f
+sort 1, between, 0 f800 07e0 001f
+sort 1, between, 1 f800 07e0 001f
+sort 1, between, 2 f800 07e0 001f
+sort 1, between, 3 f800 07e0 001f
+sort 2 z 0, a frame, 012 f800 07e0 001f
+sort 2 z 0, a frame, 210 f800 07e0 001f
+sort 2 z 0, a frame, 102 f800 07e0 001f
+sort 2 z 0, frames, 012 f800 07e0 001f
+sort 2 z 0, frames, 210 f800 07e0 001f
+sort 2 z 0, frames, 102 f800 07e0 001f
+sort 2 z 0, groups, 012 f800 07e0 001f
+sort 2 z 0, groups, 210 f800 07e0 001f
+sort 2 z 0, groups, 102 f800 07e0 001f
+sort 2 z 0, faces, 012 f800 07e0 001f
+sort 2 z 0, faces, 210 f800 07e0 001f
+sort 2 z 0, faces, 102 f800 07e0 001f
+sort 2 z 0, frames apart, 012 f800 07e0 001f
+sort 2 z 0, frames apart, 210 f800 07e0 001f
+sort 2 z 0, frames apart, 102 f800 07e0 001f
+sort 2, between, 0 f800 07e0 001f
+sort 2, between, 1 f800 07e0 001f
+sort 2, between, 2 f800 07e0 001f
+sort 2, between, 3 f800 07e0 001f
+sort 3 z 0, a frame, 012 f800 07e0 001f
+sort 3 z 0, a frame, 210 f800 07e0 001f
+sort 3 z 0, a frame, 102 f800 07e0 001f
+sort 3 z 0, frames, 012 f800 07e0 001f
+sort 3 z 0, frames, 210 f800 07e0 001f
+sort 3 z 0, frames, 102 f800 07e0 001f
+sort 3 z 0, groups, 012 f800 07e0 001f
+sort 3 z 0, groups, 210 f800 07e0 001f
+sort 3 z 0, groups, 102 f800 07e0 001f
+sort 3 z 0, faces, 012 f800 07e0 001f
+sort 3 z 0, faces, 210 f800 07e0 001f
+sort 3 z 0, faces, 102 f800 07e0 001f
+sort 3 z 0, frames apart, 012 f800 07e0 001f
+sort 3 z 0, frames apart, 210 f800 07e0 001f
+sort 3 z 0, frames apart, 102 f800 07e0 001f
+sort 3, between, 0 f800 07e0 001f
+sort 3, between, 1 f800 07e0 001f
+sort 3, between, 2 f800 07e0 001f
+sort 3, between, 3 f800 07e0 001f
+states after 1:0 4:0 7:1 8:3 9:1 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+done

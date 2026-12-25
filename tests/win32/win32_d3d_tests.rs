@@ -8116,11 +8116,13 @@ fn a_retained_material_gives_a_group_a_highlight() {
     assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0, 0x0841], "{seen:X?}");
 }
 
-// A group that is out of the view isn't lit or sent, which a program must
-// not notice: the device has its states and counts its vertices, and with
+// A group that is out of the view isn't lit or sent. On Windows 98 SE it
+// leaves the device's states too, unless the box around its mesh is in the
+// view (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside", and
+// flags-win98se.txt, "both sides"). The device counts its vertices, and with
 // clipping off, a group past the far plane is drawn.
 #[test]
-fn a_retained_group_out_of_the_view_leaves_its_states() {
+fn a_retained_group_out_of_the_view_changes_no_states() {
     const MATERIAL: u32 = 0x6c;
     const SEEN: u32 = 0xa00;
     const STATES: u32 = 0xa10;
@@ -8130,18 +8132,28 @@ fn a_retained_group_out_of_the_view_leaves_its_states() {
     const WRAPU: u32 = 5;
     const SPECULARENABLE: u32 = 29;
     const CLIPPING: u32 = 136;
+    const FACES: u32 = 0x700;
+    const ID: u32 = 0xa80;
+    const LAST: u32 = 0xa90;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
-        // The square at `z`, with sides of twice `half`.
-        let move_to = |a: &mut CodeAssembler, c: &mut Calls, z: f32, half: f32| {
+        // A group's square at `z`, with sides of twice `half`.
+        let move_to = |a: &mut CodeAssembler, c: &mut Calls, id: u32, z: f32, half: f32| {
             for (i, (x, y)) in [(-1., 1.), (1., 1.), (1., -1.), (-1., -1.)].iter().enumerate() {
                 for (k, v) in [x * half, y * half, z].into_iter().enumerate() {
                     let at = RM_VERTICES + 36 * i as u32 + 4 * k as u32;
                     a.mov(dword_ptr(l.at(at)), v.to_bits())?;
                 }
             }
-            let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
+            let args = [Arg::I(id), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
             c.com(a, l, RM_MESH, 15, &args)
+        };
+        let read = |a: &mut CodeAssembler, c: &mut Calls, to: u32| {
+            for (i, state) in [WRAPU, SPECULARENABLE].into_iter().enumerate() {
+                let args = [Arg::I(state), Arg::At(to + 4 * i as u32)];
+                c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+            }
+            Ok::<(), IcedError>(())
         };
         retained_scene(a, l, c)?;
         retained_lamp(a, l, c, 0)?;
@@ -8150,23 +8162,42 @@ fn a_retained_group_out_of_the_view_leaves_its_states() {
         c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
         c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
         c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(1)])?;
-        move_to(a, c, -10.0, 1.0)?;
+        move_to(a, c, 0, -10.0, 1.0)?;
         for at in [COUNTS, COUNTS + 24] {
             a.mov(dword_ptr(l.at(at)), 24)?;
         }
         c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS)])?;
         retained_look(a, l, c, SEEN + 4)?;
         c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS + 24)])?;
-        for (i, state) in [WRAPU, SPECULARENABLE].into_iter().enumerate() {
-            let args = [Arg::I(state), Arg::At(STATES + 4 * i as u32)];
-            c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
-        }
+        read(a, c, STATES)?;
         // Past the far plane, which is at 100, then without clipping.
-        move_to(a, c, 200.0, 32.0)?;
+        move_to(a, c, 0, 200.0, 32.0)?;
         retained_look(a, l, c, SEEN + 8)?;
         let args = [Arg::I(CLIPPING), Arg::I(0)];
         c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
         retained_look(a, l, c, SEEN + 12)?;
+        // With a plain group in the view beside it.
+        let args = [Arg::I(CLIPPING), Arg::I(1)];
+        c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, RM_MESH, 14, &args)?;
+        move_to(a, c, 1, -10.0, 1.0)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(1), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(1), Arg::I(1)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(0)])?;
+        move_to(a, c, 0, 10.0, 1.0)?;
+        retained_look(a, l, c, LAST + 4)?;
+        read(a, c, STATES + 8)?;
+        // One group behind the camera and one past the far plane: the box
+        // around the mesh is in the view, so both set their states.
+        move_to(a, c, 0, 200.0, 32.0)?;
+        for state in [WRAPU, SPECULARENABLE] {
+            let args = [Arg::I(state), Arg::I(0)];
+            c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        }
+        retained_look(a, l, c, LAST)?;
+        read(a, c, STATES + 16)?;
         count = c.next;
         Ok(())
     });
@@ -8174,8 +8205,8 @@ fn a_retained_group_out_of_the_view_leaves_its_states() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    let states = [0, 4].map(|i| peek(&cpu, base + STATES + i));
-    assert_eq!(states, [1, 1], "wrapping and highlights");
+    let states = [0, 4, 8, 12, 16, 20].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [0, 0, 1, 1, 1, 1], "wrapping and highlights");
     let counted = |at: u32| peek(&cpu, base + COUNTS + at);
     assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
     assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
@@ -8183,6 +8214,91 @@ fn a_retained_group_out_of_the_view_leaves_its_states() {
     assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
     assert_ne!(seen[0], 0);
     assert_ne!(seen[3], 0, "without clipping");
+    assert_ne!(peek(&cpu, base + LAST + 4), 0, "the plain group");
+}
+
+// Windows 98 SE, keeps-win98se.txt in fixtures/probe-d3drm-builder, "steps"
+// and "calls". A group that was drawn with a material still adds highlights
+// once that is gone, whatever the program set, until it gets another quality.
+#[test]
+fn retained_highlights_stay_on_whatever_the_program_sets() {
+    const MATERIAL: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa10;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    const SPECULARENABLE: u32 = 29;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        // The group's quality, and what the program sets before it is drawn.
+        for (i, (quality, state)) in [(0x89, 0), (0x80, 1), (0x89, 1)].into_iter().enumerate() {
+            c.com(a, l, RM_MESH, 19, &[Arg::I(0), Arg::I(quality)])?;
+            let args = [Arg::I(SPECULARENABLE), Arg::I(state)];
+            c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+            retained_look(a, l, c, SEEN)?;
+            let args = [Arg::I(SPECULARENABLE), Arg::At(STATES + 4 * i as u32)];
+            c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_highlights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let states = [0, 4, 8].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [1, 0, 0]);
+}
+
+// Windows 98 SE, modes-win98se.txt in fixtures/probe-d3drm-builder. A group
+// with an alpha of less than 1 is drawn with the factors that the device has.
+// Render mode 1 sets them, and going back to 0 leaves them, so that the group
+// still shows what is behind it. The program can set them too.
+#[test]
+fn a_retained_group_blends_by_the_factors_that_are_left() {
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa20;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0x80ff_0000)])?;
+        for (i, mode) in [0, 1, 0, 0, 2].into_iter().enumerate() {
+            if i == 3 {
+                // SRCBLEND and DESTBLEND: one and zero.
+                for (state, factor) in [(19, 2), (20, 1)] {
+                    let args = [Arg::I(state), Arg::I(factor)];
+                    c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+                }
+            }
+            c.com(a, l, WRAPPER, 36, &[Arg::I(mode)])?;
+            retained_look(a, l, c, SEEN + 4 * i as u32)?;
+        }
+        c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &[Arg::I(27), Arg::At(STATES)])?;
+        // A solid group turns the blending off.
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xffff_0000)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &[Arg::I(27), Arg::At(STATES + 4)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_factors", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let (solid, half) = (seen[0], seen[1]);
+    assert!(half != 0 && half < solid, "{seen:X?}");
+    assert_eq!(seen, [solid, half, half, solid, solid, solid], "{seen:X?}");
+    assert_eq!([0, 4].map(|i| peek(&cpu, base + STATES + i)), [1, 0]);
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-objects/objects-win98se.txt,
@@ -8694,4 +8810,115 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
     let seen: Vec<u32> = (0..8).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
     let expected = [GREEN, RED, RED, RED, GREEN, RED, 0x001f, RED];
     assert_eq!(seen, expected, "{seen:X?}");
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-builder. A builder takes the points,
+// faces and material of an X file in memory, a second file goes behind
+// them, and a file that is cut off changes nothing. Its mesh is drawn in
+// the material's color, and so is the builder itself, with the light off
+// too. The mesh's vertices have that color then, whatever the group's is.
+// Pick finds the builder under its first interface.
+#[test]
+fn a_retained_builder_loads_a_file_and_is_drawn_as_its_mesh() {
+    const BAD_FILE: u32 = 0x8876_0314;
+    const BUILDER: u32 = 0x6c;
+    const MESH: u32 = 0x70;
+    const FILE: u32 = 0x74;
+    const PICKED: u32 = 0x7c;
+    const FOUND: u32 = 0x88;
+    const TEXT: u32 = 0xb00;
+    const SEEN: u32 = 0xa00;
+    let mut text = b"xof 0302txt 0032
+Mesh { 4; -1.0;1.0;10.0;, 1.0;1.0;10.0;, 1.0;-1.0;10.0;, -1.0;-1.0;10.0;;
+1; 4;0,1,2,3;;
+MeshMaterialList { 1; 1; 0;;
+Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
+"
+    .to_vec();
+    let size = text.len() as u32;
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in text.chunks(4).enumerate() {
+            let word = u32::from_le_bytes(word.try_into().unwrap());
+            a.mov(dword_ptr(l.at(TEXT + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(FILE)), l.at(TEXT) as u32)?;
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        for size in [size, size, size / 2] {
+            a.mov(dword_ptr(l.at(FILE + 4)), size)?;
+            let none = Arg::I(0);
+            let args = [Arg::At(FILE), none, Arg::I(2), none, none];
+            c.com(a, l, BUILDER, 11, &args)?;
+        }
+        c.com(a, l, BUILDER, 46, &[])?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        let args = [Arg::I(0), Arg::At(FOUND), Arg::I(0), Arg::I(0)];
+        c.com(a, l, PICKED, 4, &args)?;
+        retained_look(a, l, c, SEEN + 8)?;
+        c.com(a, l, BUILDER, 30, &[Arg::I(0x80)])?;
+        retained_look(a, l, c, SEEN + 12)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(BUILDER)])?;
+        // The mesh has a group from each file. They were lit at first, which
+        // leaves them the bits of the normals' y and z as their two colors:
+        // 0, and 0xbf800000 for -1. The second one is added since the groups
+        // have a material, with their light off too. A new mesh shows its
+        // vertices' own color.
+        c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 16)?;
+        // That ends with a new color once the material is gone.
+        c.com(a, l, MESH, 20, &[Arg::I(u32::MAX), Arg::I(0)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xff00_ff00)])?;
+        retained_look(a, l, c, SEEN + 24)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xffff_0000)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        // The group's alpha says that it is blended, and the vertices' how
+        // much, all of it here (odd-win98se.txt, "alphas").
+        c.com(a, l, WRAPPER, 36, &[Arg::I(1)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0x40ff_0000)])?;
+        retained_look(a, l, c, SEEN + 28)?;
+        // A frame's color takes the place of the vertices'.
+        c.com(a, l, RM_SCENE, 56, &[Arg::I(0xff00_ff00)])?;
+        c.com(a, l, RM_SCENE, 59, &[Arg::I(2)])?;
+        retained_look(a, l, c, SEEN + 32)?;
+        // It also makes the vertices of a mesh that was lit start anew, so
+        // that they show their own color afterwards ("alike" there).
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        c.com(a, l, BUILDER, 30, &[Arg::I(0x89)])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        for (mode, quality) in [(0, 0x89), (2, 0x89), (0, 0x80)] {
+            c.com(a, l, RM_SCENE, 59, &[Arg::I(mode)])?;
+            c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(quality)])?;
+            retained_look(a, l, c, SEEN + 36)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_builder", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [BAD_FILE, 8, 2], "{r:X?}");
+    let seen: Vec<u32> = (0..10).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let blue = 0x001f;
+    let expected = [blue, 0, blue, blue, 0x8000, blue, 0, blue, 0x07e0, blue];
+    assert_eq!(seen, expected, "{seen:X?}");
+    let [found, made] = [FOUND, BUILDER].map(|at| peek(&cpu, base + at));
+    // CreateMeshBuilder of the second root gives the second interface.
+    assert_eq!(found + 8, made);
 }

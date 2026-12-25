@@ -4,10 +4,11 @@
 //! made of is host state, by the block's address. See
 //! fixtures/probe-d3drm-meshes.
 
+use super::render::Bounds;
 use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use super::{
     frame, scene,
-    scene::{SURFACES_SAVED, VISUALS_SAVED},
+    scene::{BUILDERS_SAVED, SURFACES_SAVED, VISUALS_SAVED},
 };
 use crate::savestate::Since;
 use crate::win32::ddraw::{
@@ -26,12 +27,16 @@ const TEXTURE_VIEWS: usize = 5;
 /// A material's: its two versions, Object2's and IUnknown's.
 const MATERIAL: usize = TEXTURE + TEXTURE_VIEWS;
 const MATERIAL_VIEWS: usize = 4;
+/// A mesh builder's: its three versions, Object2's and IUnknown's.
+const BUILDER: usize = 39;
+const BUILDER_VIEWS: usize = 5;
 
 /// The interfaces of an object of the class with that first vtable.
 const fn views_of(first: usize) -> usize {
     match first {
         MESH => MESH_VIEWS,
         TEXTURE => TEXTURE_VIEWS,
+        BUILDER => BUILDER_VIEWS,
         _ => MATERIAL_VIEWS,
     }
 }
@@ -61,6 +66,25 @@ const IID_MESH: Guid = versioned(
     [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
 );
 
+const IID_BUILDER: Guid = versioned(
+    0xa3a8_0d02,
+    0x6e12,
+    0x11cf,
+    [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+);
+const IID_BUILDER2: Guid = versioned(
+    0x4516_ec77,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+);
+const IID_BUILDER3: Guid = versioned(
+    0x4516_ec82,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+);
+
 const IID_MATERIAL: Guid = versioned(0xeb16_cb0b, 0xd271, 0x11ce, V1);
 const IID_MATERIAL2: Guid = versioned(
     0xff6b_7f75,
@@ -69,7 +93,7 @@ const IID_MATERIAL2: Guid = versioned(
     [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
 );
 
-/// What meshes, textures and materials have in common.
+/// What meshes, textures, materials and mesh builders have in common.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Object {
     refs: u32,
@@ -99,9 +123,91 @@ pub(super) struct Group {
     pub texture: u32,
     /// The material's, or 0.
     pub material: Since<SURFACES_SAVED, u32>,
+    /// What its vertices were made ready for (`make_ready`).
+    pub ready: Since<BUILDERS_SAVED, u32>,
+    /// It was drawn with a material and didn't change since, so it is drawn
+    /// with highlights, also once the material is gone. A new color,
+    /// quality, mapping or texture, other vertices and Translate or Scale
+    /// end that, and SetGroupMaterial doesn't. A clone doesn't have it
+    /// (fixtures/probe-d3drm-builder, keeps-win98se.txt, "calls", and
+    /// flags-win98se.txt, "groups").
+    pub shiny: Since<BUILDERS_SAVED, bool>,
+    /// What `bounds` found. Every change of a vertex drops it, through
+    /// `start_anew`. It isn't saved.
+    pub around: Option<Bounds>,
 }
 
+/// `Group::ready`: nothing yet, a drawing with light, or one without.
+const FOR_LIGHT: u32 = 1;
+const FOR_NO_LIGHT: u32 = 2;
+
 impl Group {
+    /// Make the vertices ready for a first drawing, with or without light.
+    ///
+    /// Windows keeps them so until the next SetVertices, Translate or Scale
+    /// or a drawing in a frame's color, whatever the quality becomes
+    /// (fixtures/probe-d3drm-builder, unlit-win98se.txt, "lit again", and
+    /// odd-win98se.txt, "ready" and "alike"). A vertex for light has its
+    /// normal's y and z where one without has its two colors.
+    pub fn make_ready(&mut self, lit: bool) {
+        if *self.ready == 0 {
+            *self.ready = if lit { FOR_LIGHT } else { FOR_NO_LIGHT };
+        }
+    }
+
+    /// It was drawn with a frame's color and material. Its next drawing with
+    /// its own makes the vertices ready again, and without light that also
+    /// ends its highlights (flags-win98se.txt, "frame's look" and "groups").
+    pub fn show_as_frame(&mut self, lit: bool) {
+        *self.ready = 0;
+        *self.shiny &= lit;
+    }
+
+    /// Its vertices are other ones: nothing of an earlier drawing counts.
+    pub fn start_anew(&mut self) {
+        self.around = None;
+        *self.ready = 0;
+        *self.shiny = false;
+    }
+
+    /// The color and the specular color that a drawing without light gives
+    /// a vertex: its own, whatever the group's is, or bits of its normal.
+    pub fn unlit_colors(&self, vertex: &Vertex) -> [u32; 2] {
+        match *self.ready {
+            FOR_LIGHT => [vertex[4], vertex[5]],
+            _ => [vertex[8], 0],
+        }
+    }
+
+    /// Whether `unlit_colors` has a specular one.
+    pub fn odd(&self, lit: bool) -> bool {
+        !lit && *self.ready == FOR_LIGHT
+    }
+
+    /// Whether light falls on its vertices' own normals (`lit_normal`).
+    pub fn takes_light(&self) -> bool {
+        *self.ready != FOR_NO_LIGHT
+    }
+
+    /// The box around its vertices.
+    pub fn bounds(&mut self) -> Bounds {
+        let vertices = &self.vertices;
+        *self.around.get_or_insert_with(|| Bounds::of(vertices))
+    }
+
+    /// The normal that light falls on. Once made ready for no light, the
+    /// vertices show only the ambient light, as without a normal.
+    pub fn lit_normal(&self, vertex: &Vertex) -> super::Vector {
+        match *self.ready {
+            FOR_NO_LIGHT => [0.0; 3],
+            _ => Self::normal(vertex),
+        }
+    }
+
+    pub fn normal(vertex: &Vertex) -> super::Vector {
+        [3, 4, 5].map(|i| f32::from_bits(vertex[i]))
+    }
+
     /// The objects it holds a reference of. Either can be 0.
     fn held(&self) -> [u32; 2] {
         [self.texture, *self.material]
@@ -159,8 +265,10 @@ crate::state_fields!(Group {
     mapping,
     quality,
     texture,
-    material
-});
+    material,
+    ready,
+    shiny
+} skip { around });
 crate::state_fields!(Mesh { groups });
 crate::state_fields!(Texture {
     image,
@@ -182,22 +290,37 @@ crate::state_fields!(Texture {
 });
 
 /// The block and the vtable's place, from the class's first, of one of
-/// the interfaces of a mesh, a texture or a material.
+/// the interfaces of a mesh, a texture, a material or a mesh builder.
 fn view<const FIRST: usize>(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
-    let views = views_of(FIRST);
     let (table, base) = com::interface_of(cpu, dll_index(), this)?;
-    let index = table.checked_sub(FIRST)?;
-    let own = index < views && base.checked_add(index as u32 * com::HEADER) == Some(this);
+    of_class(cpu, FIRST, table, base, this)
+}
+
+/// `view` for the class with the vtable `first`, where `this` has the vtable
+/// `table` and names the block `base`.
+fn of_class(
+    cpu: &mut Cpu,
+    first: usize,
+    table: usize,
+    base: u32,
+    this: u32,
+) -> Option<(usize, u32)> {
+    let index = table.checked_sub(first)?;
+    let own = index < views_of(first) && base.checked_add(index as u32 * com::HEADER) == Some(this);
     (own && scene::state(cpu, |s| s.objects.contains_key(&base))).then_some((index, base))
 }
 
-/// The block of the mesh or texture `this` is an interface of.
+/// The block of the mesh, texture or mesh builder `this` is an interface
+/// of. Render asks this for each visual, so its vtable is looked up once.
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
-    mesh(cpu, this).or_else(|| texture(cpu, this))
+    let (table, base) = com::interface_of(cpu, dll_index(), this)?;
+    let of = |&first: &usize| (first..first + views_of(first)).contains(&table);
+    let first = [MESH, TEXTURE, BUILDER].into_iter().find(of)?;
+    of_class(cpu, first, table, base, this).map(|(_, base)| base)
 }
 
-/// The first vtable of the class and the block of the mesh, texture or
-/// material `this` is an interface of.
+/// The first vtable of the class and the block of the mesh, texture, mesh
+/// builder or material `this` is an interface of.
 fn counted(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     if let Some(base) = mesh(cpu, this) {
         return Some((MESH, base));
@@ -205,18 +328,41 @@ fn counted(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     if let Some(base) = texture(cpu, this) {
         return Some((TEXTURE, base));
     }
+    if let Some(base) = builder(cpu, this) {
+        return Some((BUILDER, base));
+    }
     material(cpu, this).map(|base| (MATERIAL, base))
 }
 
-/// The IUnknown interface of a mesh or a texture: its last one.
+/// The IUnknown interface of a mesh, a texture or a mesh builder: its last
+/// one.
 pub(super) fn unknown(cpu: &mut Cpu, base: u32) -> Option<u32> {
-    let views = if mesh(cpu, base).is_some() {
-        MESH_VIEWS
-    } else {
-        texture(cpu, base)?;
-        TEXTURE_VIEWS
-    };
-    Some(base + (views as u32 - 1) * com::HEADER)
+    let base = object(cpu, base)?;
+    let (class, _) = counted(cpu, base)?;
+    Some(base + (views_of(class) as u32 - 1) * com::HEADER)
+}
+
+pub(super) fn builder(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    view::<BUILDER>(cpu, this).map(|(_, base)| base)
+}
+
+pub(super) fn new_builder(cpu: &mut Cpu, root: u32) -> Option<u32> {
+    new::<BUILDER>(cpu, root)
+}
+
+/// The root that an object holds.
+pub(super) fn root_of(cpu: &mut Cpu, base: u32) -> Option<u32> {
+    scene::state(cpu, |s| s.objects.get(&base).map(|o| o.root))
+}
+
+/// A mesh object made of `mesh`, with references of what that holds.
+pub(super) fn give_mesh(cpu: &mut Cpu, root: u32, mesh: Mesh) -> Option<u32> {
+    let base = new::<MESH>(cpu, root)?;
+    for held in mesh.groups.iter().flat_map(Group::held) {
+        retain(cpu, held);
+    }
+    scene::state(cpu, |s| s.meshes.insert(base, mesh));
+    Some(base)
 }
 
 pub(super) fn mesh(cpu: &mut Cpu, this: u32) -> Option<u32> {
@@ -304,7 +450,10 @@ pub(super) fn reach(cpu: &mut Cpu, base: u32) {
     let held = scene::state(cpu, |s| {
         let groups = s.meshes.get(&base).map(|mesh| mesh.groups.iter());
         let groups = groups.into_iter().flatten();
-        groups.flat_map(Group::held).collect::<Vec<u32>>()
+        let builder = s.builders.get(&base);
+        let held = builder.into_iter().flat_map(|b| b.held());
+        held.chain(groups.flat_map(Group::held))
+            .collect::<Vec<u32>>()
     });
     for at in std::iter::once(base).chain(held) {
         let root = scene::state(cpu, |s| s.objects.get(&at).map(|o| o.root));
@@ -356,7 +505,15 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         }
         let mesh = scene::state(cpu, |s| s.meshes.remove(&base));
         scene::state(cpu, |s| s.materials.remove(&base));
-        for held in mesh.unwrap_or_default().groups.iter().flat_map(Group::held) {
+        // The groups that draw a builder hold nothing (`builder::draw_as`).
+        let held = match scene::state(cpu, |s| s.builders.remove(&base)) {
+            Some(builder) => builder.held(),
+            None => {
+                let groups = mesh.unwrap_or_default().groups;
+                groups.iter().flat_map(Group::held).collect()
+            }
+        };
+        for held in held {
             drop_ref(cpu, held);
         }
         task.vars.extend(take_leaving(cpu));
@@ -400,6 +557,9 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         IID_TEXTURE if class == TEXTURE => 0,
         IID_TEXTURE2 if class == TEXTURE => 1,
         IID_TEXTURE3 if class == TEXTURE => 2,
+        IID_BUILDER if class == BUILDER => 0,
+        IID_BUILDER2 if class == BUILDER => 1,
+        IID_BUILDER3 if class == BUILDER => 2,
         IID_MATERIAL if class == MATERIAL => 0,
         IID_MATERIAL2 if class == MATERIAL => 1,
         super::OBJECT2 => last - 1,
@@ -457,8 +617,15 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let class: &[u8] = match class {
         MESH => b"Mesh\0",
         TEXTURE => b"Texture\0",
+        BUILDER => b"Builder\0",
         _ => b"Material\0",
     };
+    give_text(cpu, size, name, class)
+}
+
+/// Write a text with its 0 to `name`, and its length to `size`, which has
+/// the room there.
+fn give_text(cpu: &mut Cpu, size: u32, name: u32, class: &[u8]) -> Option<u32> {
     if !cpu.bus.guest_probe(size, 4, true) {
         return Some(BAD_VALUE);
     }
@@ -477,8 +644,9 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// GetName(size, name) of an object without a name, and none has one while
-/// SetName is missing: the size 0 and an empty string.
+/// GetName(size, name). While SetName is missing, only a mesh builder has
+/// one, from its file (odd-win98se.txt, "named"). The others give the size
+/// 0 and an empty string. How a short room fails isn't in the log.
 pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if counted(cpu, args[0]).is_none() {
         return Some(D3DRMERR_BADVALUE);
@@ -488,6 +656,11 @@ pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(BAD_VALUE);
+    }
+    let own = builder(cpu, args[0]).map(|base| super::builder::name(cpu, base));
+    if let Some(mut own) = own.filter(|own| !own.is_empty()) {
+        own.push(0);
+        return give_text(cpu, args[1], args[2], &own);
     }
     let room = cpu.bus.guest_read_32(args[1]);
     if args[2] != 0 && room != 0 {
@@ -543,7 +716,12 @@ pub(super) fn clone_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_OUTOFMEMORY);
     };
     let groups = scene::state(cpu, |s| {
-        let mesh = s.meshes.get(&base).cloned().unwrap_or_default();
+        let mut mesh = s.meshes.get(&base).cloned().unwrap_or_default();
+        // The copy's own first drawing decides (`make_ready`), as on Windows
+        // (again-win98se.txt, "copies").
+        for group in &mut mesh.groups {
+            group.start_anew();
+        }
         let held: Vec<u32> = mesh.groups.iter().flat_map(Group::held).collect();
         s.meshes.insert(copy, mesh);
         held
@@ -611,6 +789,9 @@ pub(super) fn add_group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             quality: GOURAUD,
             texture: 0,
             material: Since(0),
+            ready: Since(0),
+            shiny: Since(false),
+            around: None,
         });
         mesh.groups.len() as u32 - 1
     })?;
@@ -628,7 +809,7 @@ const MOST_IN_ALL: usize = 1 << 26;
 
 impl Mesh {
     /// The words of its groups, with some for each group itself.
-    fn words(&self) -> usize {
+    pub(super) fn words(&self) -> usize {
         let groups = self.groups.iter();
         groups
             .map(|g| 32 + 9 * g.vertices.len() + g.data.len())
@@ -636,9 +817,12 @@ impl Mesh {
     }
 }
 
-/// Whether the meshes can take that many words more.
-fn room(cpu: &mut Cpu, words: usize) -> bool {
-    let used: usize = scene::state(cpu, |s| s.meshes.values().map(Mesh::words).sum());
+/// Whether the meshes and mesh builders can take that many words more.
+pub(super) fn room(cpu: &mut Cpu, words: usize) -> bool {
+    let used: usize = scene::state(cpu, |s| {
+        let meshes: usize = s.meshes.values().map(Mesh::words).sum();
+        meshes + s.builders.values().map(|b| b.words()).sum::<usize>()
+    });
     used + words <= MOST_IN_ALL
 }
 
@@ -665,7 +849,13 @@ fn groups(mesh: &mut Mesh, id: u32) -> Option<&mut [Group]> {
     mesh.groups.get_mut(id as usize).map(std::slice::from_mut)
 }
 
+/// Set the color, quality or mapping of the groups that a setter names.
 fn set_groups(cpu: &mut Cpu, args: &[u32], f: impl Fn(&mut Group)) -> Option<u32> {
+    let f = |g: &mut Group| {
+        let before = (g.color, g.quality, g.mapping);
+        f(g);
+        *g.shiny &= before == (g.color, g.quality, g.mapping);
+    };
     let done = with_mesh(cpu, args[0], |mesh| {
         groups(mesh, args[1]).map(|g| g.iter_mut().for_each(f))
     });
@@ -730,7 +920,10 @@ pub(super) fn set_group_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if mesh(cpu, args[0]).is_none() {
         return Some(D3DRMERR_BADVALUE);
     }
-    let set = change_groups(cpu, args, new, |g| std::mem::replace(&mut g.texture, new))?;
+    let set = change_groups(cpu, args, new, |g| {
+        *g.shiny &= g.texture == new;
+        std::mem::replace(&mut g.texture, new)
+    })?;
     settle(cpu, if set { 0 } else { BAD_VALUE })
 }
 
@@ -838,7 +1031,9 @@ pub(super) fn set_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let words = read_words(cpu, from, 9 * count)?;
     with_mesh(cpu, this, |mesh| {
-        let to = &mut mesh.groups[id as usize].vertices[first as usize..];
+        let group = &mut mesh.groups[id as usize];
+        group.start_anew();
+        let to = &mut group.vertices[first as usize..];
         for (to, from) in to.iter_mut().zip(words.as_chunks::<9>().0) {
             *to = *from;
         }
@@ -881,9 +1076,13 @@ fn no_vertices(cpu: &mut Cpu, this: u32, id: u32, first: u32, count: u32) -> Opt
     (size == 0 || end.is_none_or(|end| end > size)).then_some(BAD_VALUE)
 }
 
-/// Change each coordinate of a mesh's vertices. The normals stay.
+/// Change each coordinate of a mesh's vertices. The normals stay. They are
+/// made ready again, as after SetVertices.
 fn move_vertices(cpu: &mut Cpu, args: &[u32], f: impl Fn(f32, f32) -> f32) -> Option<u32> {
     let done = with_mesh(cpu, args[0], |mesh| {
+        for group in &mut mesh.groups {
+            group.start_anew();
+        }
         for vertex in mesh.groups.iter_mut().flat_map(|g| &mut g.vertices) {
             for (word, &by) in vertex.iter_mut().zip(&args[1..4]) {
                 *word = f(super::float(*word), super::float(by)).to_bits();
@@ -1113,6 +1312,28 @@ pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     set_texture_value(cpu, args, |t| *t.stale |= args[1] != 0)
+}
+
+/// D3DRMTEXTURE_CHANGEDPIXELS and D3DRMTEXTURE_CHANGEDPALETTE.
+const CHANGED: [u32; 2] = [0x40, 0x80];
+
+/// Texture3's Changed(what, count, rectangles). The whole picture is taken
+/// again whatever the rectangles.
+pub(super) fn changed3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, what, count, rectangles] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if texture(cpu, this).is_none() {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    if what & !(CHANGED[0] | CHANGED[1]) != 0 {
+        return Some(BAD_VALUE);
+    }
+    if count != 0 && rectangles == 0 {
+        return Some(com::E_INVALIDARG);
+    }
+    let [pixels, palette] = CHANGED.map(|bit| what & bit);
+    changed(cpu, &[this, pixels, palette])
 }
 
 pub(super) fn set_decal_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
