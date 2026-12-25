@@ -135,7 +135,8 @@ pub static THENS: &[Then] = &[
     super::olesvr::then_released,
 ];
 
-// Place 0 is then_keep, and 13 then_block, which no call names now.
+// Place 13 is then_block, which no call names now.
+pub const THEN_KEEP: u16 = 0;
 pub const THEN_PROC: u16 = 1;
 pub const THEN_TASK: u16 = 2;
 pub const THEN_MESSAGE: u16 = 3;

@@ -1866,6 +1866,73 @@ fn put_commands(test: &str, style: &str, commands: &[(&str, i32, &str)]) {
     }
 }
 
+/// An AVI opens with "nostatic", with its device after "type" and as
+/// "avivideo!FILE", which is how Dark Seed II opens its movies. waveaudio
+/// and sequencer know none of digitalvideo's words, cdaudio finds no drive
+/// before it looks at them, and the errors are those of Windows 98 SE
+/// (fixtures/probe-mciavi-keywords). An alias can be a keyword's name,
+/// which isn't probed.
+#[test]
+fn an_avi_opens_with_nostatic() {
+    const COMMANDS: [(&str, i32); 23] = [
+        ("open C:\\CLIP.AVI type avivideo alias v nostatic", 0),
+        ("close v", 0),
+        ("open avivideo!C:\\CLIP.AVI nostatic alias v", 0),
+        ("play v from 0 to 1 wait", 0),
+        ("close v", 0),
+        ("open new type waveaudio alias w nostatic", 259),
+        ("close w", 263),
+        ("open new type waveaudio alias w style child", 259),
+        ("open new type waveaudio alias w parent 5", 259),
+        ("open new type waveaudio nostatic", 299),
+        ("open new alias w nostatic", 263),
+        ("open C:\\NONE.WAV alias w nostatic", 259),
+        ("open C:\\NONE.XYZ alias w nostatic", 263),
+        ("open C:\\NONE.WAV alias w nostatic style", 259),
+        ("open x type nodevice alias w nostatic", 263),
+        ("open sequencer alias w style child", 259),
+        ("open C:\\CLIP.AVI alias w style child", 347),
+        ("open C:\\CLIP.AVI alias w nostatic nostatic", 295),
+        ("open new type waveaudio alias w nostatic nostatic", 259),
+        ("open cdaudio alias w nostatic", 266),
+        ("open cdaudio alias w style child", 266),
+        ("open C:\\CLIP.AVI alias type nostatic", 0),
+        ("close type", 0),
+    ];
+    let mut data = vec![0u8; 0x40 * COMMANDS.len()];
+    for (i, (command, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendStringA"]),
+        // MCIAVI opens with USER32's and GDI32's help.
+        ("USER32.dll", &["GetDesktopWindow"]),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // The exit code is the first command that gives another error,
+        // counted from 1.
+        for (i, &(_, error)) in COMMANDS.iter().enumerate() {
+            call(a, l.import(1), &[l.at(i as u32 * 0x40) as i32, 0, 0, 0])?;
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.push(i as i32 + 1)?;
+            a.call(l.import(0))?;
+            a.set_label(&mut right)?;
+        }
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("avistatic", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let wrong = (cpu.errorlevel as usize).checked_sub(1);
+    assert_eq!(wrong.map(|i| COMMANDS[i]), None);
+}
+
 /// What "sysinfo ... installname" answers, as Windows 98 SE's MCI did in
 /// fixtures/probe-mci-sysinfo: an open device's driver name, "all"
 /// refused, and a device type that isn't open refused.
