@@ -123,6 +123,10 @@ pub const FRAME_FORMAT_SAVED: u16 = 196;
 /// renderers are ready (`Graph::ready_at`).
 pub const READY_SAVED: u16 = 222;
 
+/// The W32 save-state version from which a filter graph keeps how many of
+/// the program's filters joined it after RenderFile's (`Graph::newer`).
+pub const NEWER_SAVED: u16 = 260;
+
 /// How long after a stopped graph pauses or runs its renderers have the
 /// first of what they show or play, in emulated microseconds. On Windows
 /// 98 SE it took between 1 and 10 ms (fixtures/probe-dshow-run).
@@ -208,6 +212,10 @@ pub struct Graph {
     pub settles_at: Since<READY_SAVED, u64>,
     /// Whether the graph has paused or run.
     pub started: Since<READY_SAVED, bool>,
+    /// How many of `filters`, the last ones, the program has added since
+    /// RenderFile put the renderer and the decoder in: EnumFilters gives
+    /// them before those two (`filter::in_graph`).
+    pub newer: Since<NEWER_SAVED, u32>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -360,13 +368,22 @@ fn renderer(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
 
 /// `renderer` for the methods of IVideoWindow that quartz refuses while
 /// full-screen mode is on: all but those of that mode (Windows 98 SE,
-/// case H of fixtures/probe-dshow-full-screen). IBasicVideo's work on.
+/// case H of fixtures/probe-dshow-full-screen). IBasicVideo's work on, and
+/// so do those of the renderer's own IVideoWindow
+/// (fixtures/probe-dshow-enum-filters).
 fn windowed(cpu: &mut Cpu, this: u32) -> Result<(u32, usize, Arc<Media>), u32> {
     let found = renderer(cpu, this)?;
-    if full_screen(cpu, found.0).is_some() {
+    if full_screen(cpu, found.0).is_some() && !is_renderers(cpu, this) {
         return Err(VFW_E_IN_FULLSCREEN_MODE);
     }
     Ok(found)
+}
+
+/// Whether the interface `this` is the renderer filter's own: it has no
+/// full-screen mode, which is the graph's.
+fn is_renderers(cpu: &mut Cpu, this: u32) -> bool {
+    let id = super::object_of(cpu, this).unwrap_or(0);
+    matches!(super::kind(cpu, id), Some(Kind::Renderer { .. }))
 }
 
 /// The video renderer's window: the device's own.
@@ -451,7 +468,12 @@ fn render(cpu: &mut Cpu, this: u32, file: u32) -> Result<u32, u32> {
         return Err(VFW_E_NOT_STOPPED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
-    render_path(cpu, id, path)
+    let done = render_path(cpu, id, path)?;
+    // The renderer and the decoder are the filters added last now.
+    if let Some(g) = graph(cpu, id) {
+        *g.newer = 0;
+    }
+    Ok(done)
 }
 
 /// Render the file `path` for the graph `id`: open a device of the
@@ -2019,6 +2041,9 @@ pub fn get_border_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// covers the screen.
 pub fn get_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, _, _) = hr!(renderer(cpu, args[0]));
+    if is_renderers(cpu, args[0]) {
+        return Some(E_NOTIMPL);
+    }
     let on = full_screen(cpu, id).is_some();
     Some(put32(cpu, args[1], if on { OATRUE } else { OAFALSE }).map_or_else(|e| e, |_| S_OK))
 }
@@ -2073,6 +2098,9 @@ pub fn put_full_screen_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, on) = (args[0], args[1] != OAFALSE);
     with_calls(cpu, |cpu| {
         let (id, i, m) = renderer(cpu, this)?;
+        if is_renderers(cpu, this) {
+            return Ok(E_NOTIMPL);
+        }
         let own = own(cpu, i);
         // Kept by the first run of the method; it is `on` once the
         // calls that make the window full-screen are made.
@@ -2308,6 +2336,11 @@ fn video_rect(cpu: &mut Cpu, i: usize, source: bool) -> [i32; 4] {
     user32::user(cpu)
         .window(own)
         .map_or([0; 4], |w| [0, 0, w.client.width(), w.client.height()])
+}
+
+/// The source and the destination rectangle of the device `i`.
+pub(super) fn video_rects(cpu: &mut Cpu, i: usize) -> [[i32; 4]; 2] {
+    [true, false].map(|source| video_rect(cpu, i, source))
 }
 
 /// Set a rectangle of the graph `this`: the source must be inside the
@@ -2708,7 +2741,8 @@ crate::state_fields!(Graph {
     frame_format,
     ready_at,
     settles_at,
-    started
+    started,
+    newer
 });
 
 crate::state_fields!(FullScreen {

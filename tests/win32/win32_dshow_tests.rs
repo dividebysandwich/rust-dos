@@ -1444,6 +1444,9 @@ const X_VR_PIN: u32 = 0x178;
 const X_UP: u32 = 0x17C;
 const X_VR_NAME: u32 = 0x1A0;
 const X_VR_ENUM: u32 = 0x1D4;
+/// The graph's filters' enumerator, and the filter it gave last.
+const X_FILTERS: u32 = 0x1D8;
+const X_FILTER: u32 = 0x1DC;
 
 /// The program of the renderer tests: with its own allocator when
 /// `given` says so, and putting its renderer in place of the graph's
@@ -1918,6 +1921,19 @@ fn renderer_program(given: bool, replace: bool) -> Vec<u8> {
             a.mov(eax, dword_ptr(l.at(R_CONNECTOR)))?;
             a.cmp(eax, dword_ptr(l.at(X_UP)))?;
             a.jne(fail)?;
+            // EnumFilters gives the filter added last first: the
+            // program's renderer, then the decoder, as Windows 98 SE gives
+            // "Second Renderer" (`data/win98-graph-renderer.txt`).
+            let args = [Ptr(X_FILTERS)];
+            method(a, l, fail, 75, (GRAPH, GRAPH_ENUM_FILTERS), &args, S_OK)?;
+            let args = [Imm(1), Ptr(X_FILTER), Imm(0)];
+            method(a, l, fail, 76, (X_FILTERS, ENUM_NEXT), &args, S_OK)?;
+            check(a, l, fail, 77, X_FILTER, l.at(R_FILTER) as u32)?;
+            method(a, l, fail, 78, (X_FILTERS, ENUM_NEXT), &args, S_OK)?;
+            // The graph's reference and the connection's.
+            method(a, l, fail, 79, (X_FILTER, RELEASE), &[], 2)?;
+            method(a, l, fail, 80, (X_FILTERS, ENUM_NEXT), &args, S_FALSE)?;
+            method(a, l, fail, 81, (X_FILTERS, RELEASE), &[], 0)?;
         }
         // The decoder's types in order, RGB565 the sixth.
         check(a, l, fail, 8, R_ATTEMPTS, 6)?;
@@ -3778,12 +3794,20 @@ const O_CO_CREATE: usize = 4;
 const GRAPH_ENUM_FILTERS: i32 = 20;
 const ENUM_SKIP: i32 = 16;
 const ENUM_CLONE: i32 = 24;
-const WINDOW_PUT_AUTO_SHOW: i32 = 52;
-const WINDOW_GET_VISIBLE: i32 = 80;
+const OVERLAY_GET_PALETTE: i32 = 12;
+const OVERLAY_GET_DEFAULT_KEY: i32 = 20;
 const OVERLAY_GET_COLOR_KEY: i32 = 24;
+const OVERLAY_SET_COLOR_KEY: i32 = 28;
 const OVERLAY_GET_WINDOW_HANDLE: i32 = 32;
+const OVERLAY_GET_CLIP_LIST: i32 = 36;
+const OVERLAY_GET_POSITION: i32 = 40;
+const OVERLAY_UNADVISE: i32 = 48;
 const VFW_E_ENUM_OUT_OF_SYNC: u32 = 0x8004_0203;
 const VFW_E_NO_COLOR_KEY_SET: u32 = 0x8004_021A;
+const VFW_E_NOT_OVERLAY_CONNECTION: u32 = 0x8004_021B;
+const VFW_E_NO_PALETTE_AVAILABLE: u32 = 0x8004_0220;
+const VFW_E_NO_ADVISE_SET: u32 = 0x8004_0239;
+const VFW_E_NOT_STOPPED: u32 = 0x8004_0224;
 
 // The places in the test's data, after `data`'s.
 const W_IID_WINDOW: u32 = 0x300;
@@ -3800,6 +3824,11 @@ const W_COPY: u32 = 0x340;
 const W_FETCHED: u32 = 0x344;
 const W_OTHER: u32 = 0x348;
 const W_KEY: u32 = 0x350;
+const W_DECODER_NAME: u32 = 0x360;
+const W_PIN_NAME: u32 = 0x390;
+const W_RENDERER_NAME: u32 = 0x3A0;
+const W_SOURCE: u32 = 0x3C0;
+const W_DEST: u32 = 0x3D0;
 
 /// The Windows Media Player control (msdxm.ocx) shows a film by the
 /// window that the video renderer's pin gives: it turns AutoShow off,
@@ -3876,6 +3905,40 @@ fn a_films_window_is_found_through_the_graphs_filters() {
             expect(a, fail, step + 1, u32::MAX)?;
         }
 
+        // The renderer has no overlay. Its position and what shows of it
+        // are its window's, and full-screen mode is the graph's alone.
+        let key = OVERLAY_GET_DEFAULT_KEY;
+        method(a, l, fail, 50, (W_OVERLAY, key), &[Ptr(W_KEY)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_KEY)))?;
+        expect(a, fail, 51, 3)?;
+        let key = OVERLAY_SET_COLOR_KEY;
+        let none = VFW_E_NOT_OVERLAY_CONNECTION;
+        method(a, l, fail, 52, (W_OVERLAY, key), &[Ptr(W_KEY)], none)?;
+        let args = [Ptr(VALUE), Ptr(W_OTHER)];
+        let none = VFW_E_NO_PALETTE_AVAILABLE;
+        method(a, l, fail, 53, (W_OVERLAY, OVERLAY_GET_PALETTE), &args, none)?;
+        let none = VFW_E_NO_ADVISE_SET;
+        method(a, l, fail, 54, (W_OVERLAY, OVERLAY_UNADVISE), &[], none)?;
+        let args = [Ptr(W_SOURCE), Ptr(W_DEST)];
+        method(a, l, fail, 55, (W_OVERLAY, OVERLAY_GET_POSITION), &args, S_OK)?;
+        let args = [Ptr(W_SOURCE), Ptr(W_DEST), Ptr(W_OTHER)];
+        method(a, l, fail, 56, (W_OVERLAY, OVERLAY_GET_CLIP_LIST), &args, S_OK)?;
+        // One rectangle, the whole destination.
+        a.mov(ecx, dword_ptr(l.at(W_OTHER)))?;
+        a.mov(eax, dword_ptr(ecx + 8))?;
+        expect(a, fail, 57, 1)?;
+        for (step, at) in [(58, 0), (59, 4), (60, 8), (61, 12)] {
+            a.mov(ecx, dword_ptr(l.at(W_OTHER)))?;
+            a.mov(eax, dword_ptr(ecx + 32 + at))?;
+            a.sub(eax, dword_ptr(l.at(W_DEST + at)))?;
+            expect(a, fail, step, 0)?;
+        }
+        let args = [Ptr(VALUE)];
+        let get = (W_OWN, WINDOW_GET_FULL_SCREEN_MODE);
+        method(a, l, fail, 62, get, &args, E_NOTIMPL)?;
+        let put = (W_OWN, WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 63, put, &[Imm(u32::MAX)], E_NOTIMPL)?;
+
         // The decoder is next, and then none is left.
         let args = [Imm(2), Ptr(W_OTHER), Imm(0)];
         method(a, l, fail, 24, (W_FILTERS, ENUM_NEXT), &args, E_INVALIDARG)?;
@@ -3910,6 +3973,79 @@ fn a_films_window_is_found_through_the_graphs_filters() {
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("graph-filters", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+const FILTER_FIND_PIN: i32 = 44;
+
+/// A program empties its graph by taking out the first filter that
+/// EnumFilters gives until there is none. The decoder has to leave the
+/// graph too, or the program never gets out of that loop. It is in the
+/// graph after the renderer has gone, also when the program hadn't seen
+/// it before, and the graph and the decoder find it and its pin by the
+/// names they give.
+#[test]
+fn every_filter_of_a_graph_can_be_taken_out() {
+    let mut d = data();
+    let mut put = |at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(W_DECODER_NAME, &wide("MPEG Video Decoder"));
+    put(W_PIN_NAME, &wide("Output"));
+    put(W_RENDERER_NAME, &wide("Video Renderer"));
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let find = (GRAPH, GRAPH_FIND_FILTER_BY_NAME);
+        let args = [Ptr(W_RENDERER_NAME), Ptr(W_FILTER)];
+        method(a, l, fail, 4, find, &args, S_OK)?;
+        // Not while the film plays.
+        let remove = (GRAPH, GRAPH_REMOVE_FILTER);
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 20, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 21, (CONTROL, CONTROL_RUN), &[], S_FALSE)?;
+        let args = [Val(W_FILTER)];
+        method(a, l, fail, 22, remove, &args, VFW_E_NOT_STOPPED)?;
+        method(a, l, fail, 23, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        method(a, l, fail, 24, (CONTROL, RELEASE), &[], 1)?;
+        method(a, l, fail, 5, remove, &[Val(W_FILTER)], S_OK)?;
+        method(a, l, fail, 6, (W_FILTER, RELEASE), &[], 0)?;
+
+        // The decoder is left.
+        let args = [Ptr(W_FILTERS)];
+        method(a, l, fail, 7, (GRAPH, GRAPH_ENUM_FILTERS), &args, S_OK)?;
+        let next = [Imm(1), Ptr(W_FILTER), Imm(0)];
+        method(a, l, fail, 8, (W_FILTERS, ENUM_NEXT), &next, S_OK)?;
+        let args = [Ptr(W_DECODER_NAME), Ptr(W_OTHER)];
+        method(a, l, fail, 9, find, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(W_OTHER)))?;
+        a.mov(ebx, 10)?;
+        a.cmp(eax, dword_ptr(l.at(W_FILTER)))?;
+        a.jne(fail)?;
+        method(a, l, fail, 11, (W_OTHER, RELEASE), &[], 2)?;
+        let args = [Ptr(W_PIN_NAME), Ptr(W_PIN)];
+        method(a, l, fail, 12, (W_FILTER, FILTER_FIND_PIN), &args, S_OK)?;
+        method(a, l, fail, 13, (W_PIN, RELEASE), &[], 1)?;
+        method(a, l, fail, 14, remove, &[Val(W_FILTER)], S_OK)?;
+        method(a, l, fail, 15, (W_FILTER, RELEASE), &[], 0)?;
+        method(a, l, fail, 16, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
+        method(a, l, fail, 17, (W_FILTERS, ENUM_NEXT), &next, S_FALSE)?;
+        method(a, l, fail, 18, (W_FILTERS, RELEASE), &[], 0)?;
+        method(a, l, fail, 19, (GRAPH, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-emptied", exe, &[("CLIP.AVI", clip())]);
     let code = run(&mut cpu);
     assert_eq!(code, 0, "{}", printed(&cpu));
 }

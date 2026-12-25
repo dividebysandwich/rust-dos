@@ -496,6 +496,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
                 | "DINPUT.DLL"
                 | "DPLAYX.DLL"
                 | "RPCRT4.DLL"
+                | "QUARTZ.DLL"
                 | "RICHED32.DLL"
                 | "RICHED20.DLL"
         ) {
@@ -631,11 +632,11 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
 }
 
 /// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX, RPCRT4,
-/// RICHED32 or RICHED20 image its appended stubs, and the vtables after
-/// them. Leave an earlier code layout alone. A later load of a mended
-/// image has the same section size, so leave a stub's bytes if already
-/// set. The code is written a stub's length at a time, the last piece
-/// shorter where a vtable's length isn't a multiple of it
+/// QUARTZ, RICHED32 or RICHED20 image its appended stubs, and the vtables
+/// after them. Leave an earlier code layout alone. A later load of a
+/// mended image has the same section size, so leave a stub's bytes if
+/// already set. The code is written a stub's length at a time, the last
+/// piece shorter where a vtable's length isn't a multiple of it
 /// (IOleAdviseHolder's nine methods take 36 bytes).
 fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
@@ -1450,23 +1451,27 @@ mod tests {
     }
 
     /// A process restored from a state saved before DINPUT and DPLAYX had
-    /// DllRegisterServer, or before RPCRT4 had UuidEqual, keeps its
-    /// images' code, vtables included, and finds the functions added
-    /// since through GetProcAddress, as DirectX 9's setup asks for the
-    /// registration functions from a process that may have mapped the DLL
-    /// before the save.
+    /// DllRegisterServer, before RPCRT4 had UuidEqual, or before QUARTZ had
+    /// IEnumFilters and IOverlay, keeps its images' code, vtables
+    /// included, and gets the functions added since after it. It finds
+    /// those exported through GetProcAddress, as DirectX 9's setup asks
+    /// for the registration functions from a process that may have mapped
+    /// the DLL before the save. QUARTZ's are methods, which aren't
+    /// exported.
     #[test]
-    fn restored_dinput_dplayx_and_rpcrt4_find_the_functions_added_since() {
+    fn restored_dinput_dplayx_rpcrt4_and_quartz_get_the_functions_added_since() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
         use super::super::version::WindowsVersion;
         use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
 
         let register: &[&str] = &["DllRegisterServer", "DllUnregisterServer"];
         let uuid_equal: &[&str] = &["UuidEqual"];
+        let methods: &[&str] = &[];
         for (name, added) in [
             ("DINPUT.DLL", register),
             ("DPLAYX.DLL", register),
             ("RPCRT4.DLL", uuid_equal),
+            ("QUARTZ.DLL", methods),
         ] {
             let d = stubs::find_dll(name).unwrap();
             let base = stubs::DLLS[d].base;

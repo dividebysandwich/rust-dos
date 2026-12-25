@@ -404,6 +404,10 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         "RPCRT4.DLL" => &[(49, 1)],
         // The window procedure alone, before IRichEditOle.
         "RICHED32.DLL" | "RICHED20.DLL" => &[(1, 0)],
+        // Through IEnumRegFilters' methods, before IEnumFilters' and
+        // IOverlay's: the filter graphs of states saved before them point
+        // at the vtables there.
+        "QUARTZ.DLL" => &[(283, 24)],
         _ => &[],
     }
 }
@@ -950,13 +954,18 @@ fn unknown_message(id: u32, module: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    /// DINPUT's, DPLAYX's and RPCRT4's vtables, and the first two's
-    /// variables, stay where they were before the functions after them
-    /// came: right after the first 48, 97 and 49 stubs, and the data
-    /// section on the page after the first page of code.
+    /// DINPUT's, DPLAYX's, RPCRT4's and QUARTZ's vtables, and the first
+    /// two's variables, stay where they were before the functions after
+    /// them came: right after the first 48, 97, 49 and 283 stubs, and the
+    /// data section on the page after the first page of code.
     #[test]
-    fn dinput_dplayx_and_rpcrt4_vtables_stay_after_their_first_stubs() {
-        for (name, apis) in [("DINPUT.DLL", 48), ("DPLAYX.DLL", 97), ("RPCRT4.DLL", 49)] {
+    fn dinput_dplayx_rpcrt4_and_quartz_vtables_stay_after_their_first_stubs() {
+        for (name, apis) in [
+            ("DINPUT.DLL", 48),
+            ("DPLAYX.DLL", 97),
+            ("RPCRT4.DLL", 49),
+            ("QUARTZ.DLL", 283),
+        ] {
             let dll = DLLS[find_dll(name).unwrap()];
             assert!(dll.apis.len() > apis, "{name}");
             assert_eq!(vtable_offset(dll, 0), apis as u32 * STUB, "{name}");

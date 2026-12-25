@@ -18,7 +18,15 @@ by `mkavi.py`) and logs:
 - the window's state before and after SetWindowPos shows and hides it;
 - what each call of IEnumFilters returns, at the end of the list and once
   a filter has left the graph under it;
-- what the renderer's interfaces return once it has left the graph.
+- what the renderer's interfaces return once it has left the graph;
+- every other method of IOverlay, on a display with 256 colours and on one
+  with 16 bits per pixel, and what a sink given to Advise is told;
+- the renderer after its pin alone disconnected, and after the filter
+  before it left the graph;
+- RemoveFilter while the film plays, and a graph emptied from its first
+  filter on;
+- the full-screen methods of the renderer's own IVideoWindow, and its other
+  methods while the graph covers the screen.
 
 A value of 9 is one that the method hadn't written yet.
 
@@ -43,7 +51,21 @@ A value of 9 is one that the method hadn't written yet.
   VFW_E_ENUM_OUT_OF_SYNC until `Reset`. `Clone` works, and its copy is
   out of sync too.
 - The renderer that left the graph gives VFW_E_NOT_CONNECTED from
-  IVideoWindow and IBasicVideo.
+  IVideoWindow and IBasicVideo. So it does once its pin is disconnected, or
+  the filter before it has left.
+- The renderer has no overlay: SetPalette and SetColorKey give
+  VFW_E_NOT_OVERLAY_CONNECTION. GetPalette has the 256 colours of a display
+  with a palette, and VFW_E_NO_PALETTE_AVAILABLE with 16 bits per pixel.
+  GetVideoPosition and GetClipList give the place on the screen, and the
+  second what shows of it: no rectangle for a hidden window.
+- Advise takes one sink, and tells it the position, the clip and the
+  palette before it returns. A second Advise tells it again and fails with
+  VFW_E_ADVISE_ALREADY_SET.
+- RemoveFilter fails with VFW_E_NOT_STOPPED while the film plays, and the
+  filter stays. In a stopped graph every filter can be removed.
+- The filter's own get_ and put_FullScreenMode give E_NOTIMPL, and its other
+  methods work while the graph's full-screen mode is on. The graph's give
+  VFW_E_IN_FULLSCREEN_MODE then.
 
 ## What rust-dos does
 
@@ -54,8 +76,9 @@ A value of 9 is one that the method hadn't written yet.
   "MPEG Video Decoder" for every film. The splitter, the file source and
   the audio renderer aren't filters here, and the decoder shows its
   output pin only.
-- The renderer's pin has no IMemInputPin, and its IOverlay doesn't write
-  GetPalette's and GetDefaultColorKey's results (E_NOTIMPL).
+- The renderer's pin has no IMemInputPin, and its IOverlay has no Advise
+  (E_NOTIMPL). GetPalette gives VFW_E_NO_PALETTE_AVAILABLE on every
+  display, as IBasicVideo's palette methods do here.
 - A renderer that left the graph has no window any more, so
   GetWindowHandle gives VFW_E_NOT_CONNECTED where Windows gives the
   window it keeps.

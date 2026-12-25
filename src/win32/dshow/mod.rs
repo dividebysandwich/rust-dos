@@ -294,8 +294,10 @@ pub const VFW_E_NOT_COMMITTED: u32 = 0x8004_0211;
 pub const VFW_E_SIZENOTSET: u32 = 0x8004_0212;
 pub const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
 pub const VFW_E_NO_COLOR_KEY_SET: u32 = 0x8004_021A;
+pub const VFW_E_NOT_OVERLAY_CONNECTION: u32 = 0x8004_021B;
 pub const VFW_E_NOT_STOPPED: u32 = 0x8004_0224;
 pub const VFW_E_TIMEOUT: u32 = 0x8004_022E;
+pub const VFW_E_NO_ADVISE_SET: u32 = 0x8004_0239;
 pub const VFW_E_SAMPLE_TIME_NOT_SET: u32 = 0x8004_0249;
 pub const VFW_E_MEDIA_TIME_NOT_SET: u32 = 0x8004_0251;
 
@@ -740,16 +742,24 @@ static QUARTZ_APIS: &[Api] = &[
     method("FilterEnum_Skip", 2, filters::enum_skip),
     method("FilterEnum_Reset", 1, filters::enum_reset),
     method("FilterEnum_Clone", 2, filters::enum_clone),
-    method("Overlay_GetPalette", 3, e_notimpl),
-    method("Overlay_SetPalette", 3, e_notimpl),
-    method("Overlay_GetDefaultColorKey", 2, e_notimpl),
+    method("Overlay_GetPalette", 3, renderer::overlay_get_palette),
+    method("Overlay_SetPalette", 3, renderer::overlay_set_palette),
+    method(
+        "Overlay_GetDefaultColorKey",
+        2,
+        renderer::overlay_get_default_color_key,
+    ),
     method("Overlay_GetColorKey", 2, renderer::overlay_get_color_key),
-    method("Overlay_SetColorKey", 2, e_notimpl),
+    method("Overlay_SetColorKey", 2, renderer::overlay_set_color_key),
     method("Overlay_GetWindowHandle", 2, renderer::overlay_get_window),
-    method("Overlay_GetClipList", 4, e_notimpl),
-    method("Overlay_GetVideoPosition", 3, e_notimpl),
+    method("Overlay_GetClipList", 4, renderer::overlay_get_clip_list),
+    method(
+        "Overlay_GetVideoPosition",
+        3,
+        renderer::overlay_get_video_position,
+    ),
     method("Overlay_Advise", 3, e_notimpl),
-    method("Overlay_Unadvise", 1, e_notimpl),
+    method("Overlay_Unadvise", 1, renderer::overlay_unadvise),
 ];
 
 static QUARTZ_VTABLES: &[Vtable] = &[

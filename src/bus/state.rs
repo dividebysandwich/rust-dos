@@ -166,7 +166,9 @@ const WIN32_VERSION: u16 = 260;
 /// device was opened as the mapper is missing through 240
 /// (`winmm::wave::MAPPER_SAVED`). Retained Mode's fog, motion, sort and
 /// depth modes and lights' attenuation are missing through 241
-/// (`d3drm::scene::FOG_SAVED`).
+/// (`d3drm::scene::FOG_SAVED`). Which of a filter graph's filters joined it
+/// after RenderFile's, and the enumerators of its filters, are missing
+/// through 242 (`dshow::graph::NEWER_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1739,7 +1741,7 @@ mod tests {
         (240, 0xAC69_618A_B1EE_F758), // the mode a DirectDraw object set
         (241, 0xE2A5_0AB5_513D_91E7), // the wave out devices opened as the mapper
         (242, 0x18A8_0B85_36B6_2D78), // Retained Mode's fog and motion
-        (260, 0x4E51_657A_44C5_77A8), // DirectShow's enumerators of a graph's filters
+        (260, 0xE2FB_DF52_E79A_F03B), // DirectShow's enumerators of a graph's filters
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
