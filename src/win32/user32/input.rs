@@ -1898,6 +1898,17 @@ impl State {
     }
 }
 
+/// `hwnd` becomes the foreground's active window, or none is as it is 0.
+/// After a time without one, or as the last went and none took its place,
+/// none was active before the next: on Windows the shell's was, whatever
+/// this program had in front earlier.
+fn activated_in_front(state: &mut State, hwnd: u32) {
+    let last = state.input.fronts[0];
+    if last != hwnd {
+        *state.input.fronts = [hwnd, if last == GONE { 0 } else { last }];
+    }
+}
+
 /// A state from before `FRONTS_SAVED` was loaded: a window is active, and
 /// which one was before it isn't known.
 pub fn fronts_after_load(state: &mut State) {
@@ -3237,8 +3248,8 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(previous);
                 }
                 state.activation_mut(queue).active = hwnd;
-                if hwnd != 0 && state.input.foreground == queue && state.input.fronts[0] != hwnd {
-                    *state.input.fronts = [hwnd, state.input.fronts[0]];
+                if state.input.foreground == queue {
+                    activated_in_front(state, hwnd);
                 }
                 if hwnd != 0 {
                     // Track the most recently activated popup on the
@@ -3797,10 +3808,15 @@ pub const MINIMIZED: u32 = 3;
 /// 98 SE (fixtures/probe-thread-msgbox, `gone.c`) a window that is hidden
 /// leaves only its own owner, and one that is destroyed also that
 /// window's owner, but none further up. The end of a message box makes its
-/// owner active even when that is hidden.
+/// owner active even when that is hidden. A window that is minimized
+/// doesn't go to its owner (fixtures/probe-capture-hidden, `nextwin.c`,
+/// "A's owner, active before C").
 fn next_owner(state: &State, hwnd: u32, how: u32, usable: impl Fn(u32) -> bool) -> u32 {
     let owner_of = |h: u32| state.window(h).map_or(0, |w| w.owner);
     let owner = owner_of(hwnd);
+    if how == MINIMIZED {
+        return 0;
+    }
     if usable(owner) {
         return owner;
     }
@@ -5936,7 +5952,9 @@ mod tests {
             assert_eq!(next(alone, peer, how), peer);
             assert_eq!(next(alone, 0, how), top);
         }
-        assert_eq!(next(alone, peer, MINIMIZED), top);
+        for h in [alone, a, popup] {
+            assert_eq!(next(h, peer, MINIMIZED), top);
+        }
         let state = user(&mut cpu);
         for (h, first) in [(popup, false), (a, true), (alone, true)] {
             let queue = state.window_queue(h);
@@ -5944,6 +5962,19 @@ mod tests {
             *state.input.fronts = [h, 0];
             assert_eq!(first_active(state, h, HIDDEN), first);
         }
+        // What was active before: `a`, which then goes, and nothing after
+        // the window in front went or none was in front.
+        *state.input.fronts = [a, 0];
+        activated_in_front(state, alone);
+        assert_eq!(*state.input.fronts, [alone, a]);
+        state.forget_fronts(|h| h == a);
+        assert_eq!(*state.input.fronts, [alone, GONE]);
+        state.forget_fronts(|h| h == alone);
+        activated_in_front(state, top);
+        assert_eq!(*state.input.fronts, [top, 0]);
+        activated_in_front(state, 0);
+        activated_in_front(state, a);
+        assert_eq!(*state.input.fronts, [a, 0]);
         state.activation_mut(1).active = alone;
         for h in [shell, owner, peer, a, popup, top] {
             state.window_mut(h).unwrap().style |= WS_MINIMIZE;
