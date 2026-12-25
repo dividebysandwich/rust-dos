@@ -356,11 +356,11 @@ impl Indeo3Dither {
 
 /// When the built-in Windows' window timers come (`window_timers`): at
 /// Windows 98 SE's ticks, 55 ms apart, or each after its own period, as in
-/// rust-dos 1.11 (`win32::shims::Shim::FastWindowTimers`).
+/// rust-dos 1.11 (`win32::has_fast_window_timers`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum WindowTimers {
-    #[default]
     Win98,
+    #[default]
     Fast,
 }
 

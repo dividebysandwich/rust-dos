@@ -734,9 +734,9 @@ pub struct Win32 {
     /// The shims every program gets as it starts (the `windows_shims`
     /// setting).
     pub shims: shims::Shims,
-    /// When the window timers of a program come (the `window_timers`
-    /// setting): with `Fast` it gets the shim `FastWindowTimers` as it
-    /// starts.
+    /// When window timers come (the `window_timers` setting), for the
+    /// programs that run too: a state doesn't hold it, and one that is
+    /// loaded goes on with the machine's (`has_fast_window_timers`).
     pub window_timers: crate::config::WindowTimers,
     /// Where Arial, Times New Roman and Courier New are drawn from (the
     /// `windows_fonts` setting, which `Outlines::set` takes), and the font
@@ -2303,11 +2303,11 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
 }
 
 /// The shims the program file `file`, read from `path`, gets: those of
-/// the settings `windows_shims` and `window_timers` and of the game fixes
-/// for it. `win16` says whether it is the Win16 process, whose tasks the
-/// shims checked on a task go to (`Shim::is_task_only`).
+/// the `windows_shims` setting and of the game fixes for it. `win16` says
+/// whether it is the Win16 process, whose tasks the shims checked on a
+/// task go to (`Shim::is_task_only`).
 fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::Shims {
-    let mut all = cpu.bus.win32.shims;
+    let all = cpu.bus.win32.shims;
     let finder = if win16 {
         ShimFinder::Win16Process
     } else {
@@ -2318,21 +2318,33 @@ fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::
         let set = shims::name_of(all).unwrap_or("?");
         cpu.bus.log_string(&format!("[W32] windows_shims={}: {} gets {}", set, path, names));
     }
-    if cpu.bus.win32.window_timers == crate::config::WindowTimers::Fast {
-        let fast = shims::Shims::of(&[shims::Shim::FastWindowTimers]);
+    if cpu.bus.win32.window_timers == crate::config::WindowTimers::Win98 {
         cpu.bus.log_string(&format!(
-            "[W32] window_timers=fast: {} gets {}",
-            path,
-            finder.names(fast)
+            "[W32] window_timers=win98: {path}'s window timers come at Windows 98's ticks"
         ));
-        all = all.union(fast);
     }
     all.union(fixed_shims(cpu, path, file.len(), finder))
 }
 
+impl Win32 {
+    /// How many window timers the programs have, for the tests.
+    #[doc(hidden)]
+    pub fn window_timer_count(&self) -> usize {
+        self.user.timers.len()
+    }
+}
+
+/// Whether the window timers of the thread `tid` come each after its own
+/// period, as in rust-dos 1.11: the setting `window_timers` says so, or its
+/// program has the shim `FastWindowTimers`.
+pub(crate) fn has_fast_window_timers(win32: &Win32, tid: u32) -> bool {
+    win32.window_timers == crate::config::WindowTimers::Fast
+        || thread_has_shim(win32, tid, shims::Shim::FastWindowTimers)
+}
+
 /// Whether the thread `tid` finds the shim `shim`: its process has it, or
 /// it is a Win16 task that has it, as a game fix gives it to one task.
-pub(crate) fn thread_has_shim(win32: &Win32, tid: u32, shim: shims::Shim) -> bool {
+fn thread_has_shim(win32: &Win32, tid: u32, shim: shims::Shim) -> bool {
     crate::win16::thread_has_task_shim(win32, tid, shim)
         || win32
             .processes
@@ -2351,7 +2363,7 @@ pub(crate) enum ShimFinder {
     /// it and the others for its tasks, which start with its shims.
     Win16Process,
     /// A Win16 task: only those checked on the task. The others are
-    /// checked on the Win16 process, whose shims are the settings'.
+    /// checked on the Win16 process, whose shims are the setting's.
     Win16Task,
 }
 

@@ -1844,7 +1844,7 @@ fn changed_settings() -> Settings {
         win32_indeo3_dither: crate::config::Indeo3Dither::Smooth,
         win32_trace: Win32Trace::Off,
         win32_shims: crate::win32::shims::win32s::WIN32S,
-        window_timers: crate::config::WindowTimers::Fast,
+        window_timers: Some(crate::config::WindowTimers::Win98),
         dos_high: false,
         dos_version: DosVersion::new(7, 10),
         ansi_sys: false,
@@ -2421,27 +2421,47 @@ fn the_win32_shims_set_is_read_and_written_back() {
     assert!(config.warnings[0].contains("win31"), "{:?}", config.warnings);
 }
 
+/// No line of `window_timers` means the default, `fast`, in this version.
+/// Writing the settings names a value only where one was chosen, in a
+/// configuration file with every setting too, so a later default reaches
+/// the others.
 #[test]
-fn window_timers_are_windows_98s_unless_the_setting_says_fast() {
+fn window_timers_are_written_only_where_a_value_was_chosen() {
     use crate::config::WindowTimers;
-    let read = |text: &str| parse(text, Path::new("/cfg"), None);
-    let none = read("[emulator]\n");
-    assert_eq!(Settings::from_config(&none).window_timers, WindowTimers::Win98);
-    for (value, expected) in [("win98", WindowTimers::Win98), ("Fast", WindowTimers::Fast)] {
-        let config = read(&format!("[emulator]\nwindow_timers={value}\n"));
+    let read = |text: &str| {
+        let config = parse(text, Path::new("/cfg"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-        let settings = Settings::from_config(&config);
-        assert_eq!(settings.window_timers, expected);
-        let written = entries(&settings, None)
-            .into_iter()
-            .find(|(_, key, _)| *key == "window_timers")
-            .and_then(|(_, _, value)| value);
-        assert_eq!(written, Some(value.to_ascii_lowercase()));
+        Settings::from_config(&config)
+    };
+    assert_eq!(WindowTimers::default(), WindowTimers::Fast);
+    let none = read("[emulator]\n");
+    assert_eq!(none.window_timers, None);
+    let mut changed = none.clone();
+    changed.scale += 1;
+    let all = |text: &str, before: &Settings, now: &Settings| {
+        complete_text(text, Path::new("/cfg"), before, now, &[], None)
+    };
+    for text in ["", "[emulator]\nmemsize=32\n"] {
+        let written = all(text, &none, &changed);
+        assert!(written.contains("windows_version="), "{written}");
+        assert!(!written.contains("window_timers"), "{written}");
     }
-    let config = read("[emulator]\nwindow_timers=slow\n");
+    for (value, expected) in [("win98", WindowTimers::Win98), ("Fast", WindowTimers::Fast)] {
+        let text = format!("[emulator]\nwindow_timers={value}\n");
+        let own = read(&text);
+        assert_eq!(own.window_timers, Some(expected));
+        // The player's line stays as other settings are saved, and a value
+        // chosen anew is written, the default's name too.
+        let more = Settings { scale: changed.scale, ..own.clone() };
+        assert!(all(&text, &own, &more).contains(&format!("window_timers={value}\n")));
+        let line = format!("window_timers={}\n", expected.name());
+        assert!(all("", &none, &own).contains(&line));
+        assert!(update_text("", &none, &own, &[], None).contains(&line));
+    }
+    let config = parse("[emulator]\nwindow_timers=slow\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(config.warnings[0].contains("win98 or fast"), "{:?}", config.warnings);
-    assert_eq!(Settings::from_config(&config).window_timers, WindowTimers::Win98);
+    assert_eq!(Settings::from_config(&config).window_timers, None);
 }
 
 #[test]

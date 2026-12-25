@@ -143,7 +143,8 @@ doesn't show how long the steps are.
 At 46dc4282e rust-dos sent a timer at its period, and one of 1 ms every
 10 ms. With `windows_shims=win31` the timers come at the same ticks as
 on Windows 3.11, and the messages' times, the callbacks' and TimerCount
-match its results too. Without it they come at Windows 98's ticks.
+match its results too. Without it they come at Windows 98's ticks with
+`window_timers=win98`, and at their periods with `fast`.
 
 The English machine with the Trio64 gave the same results as the German
 one with the Stealth64: steps of 55 ms and three of 54 ms in each

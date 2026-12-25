@@ -162,14 +162,20 @@ pub fn track_mouse_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The hover's system timer for `hwnd`, on the window's thread, due
 /// after `ms` at a tick of window timers, as on Windows 98 SE
-/// (fixtures/probe-window-timers, tmmore.c), in place of the one it had.
+/// (fixtures/probe-window-timers, tmmore.c), or just after `ms` as in
+/// rust-dos 1.11 (`message::takes_oldest_first`), in place of the one it
+/// had.
 fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
     let Some(tid) = user(cpu).window(hwnd).map(|w| w.tid) else {
         return;
     };
     let now = cpu.bus.clock.now_micros();
-    let due = message::timer_due(cpu, tid, None, now, ms);
     let elapse = ms.max(message::MIN_ELAPSE);
+    let due = if message::takes_oldest_first(&cpu.bus.win32, tid) {
+        now + elapse as u64 * 1000
+    } else {
+        message::timer_due(cpu, tid, false, None, now, ms)
+    };
     let other_thread = tid != current_tid(cpu);
     kill_hover_timer(user(cpu), hwnd);
     let timer = Timer {

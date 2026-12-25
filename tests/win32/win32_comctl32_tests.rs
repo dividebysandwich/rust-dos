@@ -5848,8 +5848,8 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }
 
-/// With ACS_TIMER a clip of 100 ms a frame plays at the ticks of window
-/// timers, a frame every 110 ms, as on Windows 98 SE
+/// With ACS_TIMER and `window_timers=win98` a clip of 100 ms a frame plays
+/// at the ticks of window timers, a frame every 110 ms, as on Windows 98 SE
 /// (fixtures/probe-window-timers, tmmore.c). Without it the clip doesn't
 /// wait for the ticks there either: it takes the 100 ms here, and some 14
 /// ms more in the probe, which doesn't show why. With `window_timers=fast`

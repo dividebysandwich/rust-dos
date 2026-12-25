@@ -374,9 +374,13 @@ impl Timer {
         Timer { due: u64::MAX, ..Timer::default() }
     }
 
-    /// When its message is new to a wait for new messages.
-    fn new_at(&self) -> u64 {
-        if *self.seen { *self.new_again } else { self.due }
+    /// When its message is new to a wait for new messages: None for one
+    /// seen already that is new only `once`.
+    fn new_at(&self, once: bool) -> Option<u64> {
+        match *self.seen {
+            false => Some(self.due),
+            true => (!once).then_some(*self.new_again),
+        }
     }
 
     fn is_free(&self) -> bool {
@@ -417,11 +421,12 @@ pub(super) fn add_timer(cpu: &mut Cpu, timer: Timer) {
 }
 
 /// Whether the thread `tid` gets the messages of its due timers in the
-/// order in which they were set, as rust-dos 1.11 gave them: its program
-/// has the shim `FastWindowTimers`, or it is a Win16 task with
-/// `Win31Ticks`, as nothing shows Windows 3.1's order.
-fn takes_oldest_first(win32: &crate::win32::Win32, tid: u32) -> bool {
-    crate::win32::thread_has_shim(win32, tid, Shim::FastWindowTimers)
+/// order in which they were set, and each is new to a wait only once, as
+/// in rust-dos 1.11: its window timers are fast
+/// (`win32::has_fast_window_timers`), or it is a Win16 task with
+/// `Win31Ticks`, as nothing shows what Windows 3.1 does.
+pub(super) fn takes_oldest_first(win32: &crate::win32::Win32, tid: u32) -> bool {
+    crate::win32::has_fast_window_timers(win32, tid)
         || crate::win16::thread_has_task_shim(win32, tid, Shim::Win31Ticks)
 }
 
@@ -561,19 +566,25 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     {
         return true;
     }
-    wait_timer(state, tid, wait).is_some_and(|due| due <= now)
+    wait_timer(win32, tid, wait).is_some_and(|due| due <= now)
 }
 
 /// When the first of the timers of `tid` that end `wait` is due.
-pub(crate) fn wait_timer(state: &State, tid: u32, wait: &QueueWait) -> Option<u64> {
+pub(crate) fn wait_timer(
+    win32: &crate::win32::Win32,
+    tid: u32,
+    wait: &QueueWait,
+) -> Option<u64> {
     if wait.mask & QS_TIMER == 0 {
         return None;
     }
+    let state = &win32.user;
+    let once = *wait.new_only && takes_oldest_first(win32, tid);
     state
         .timers
         .iter()
         .filter(|t| t.tid == tid && timer_wanted(state, t, &wait.filter))
-        .map(|t| if *wait.new_only { t.new_at() } else { t.due })
+        .filter_map(|t| if *wait.new_only { t.new_at(once) } else { Some(t.due) })
         .min()
 }
 
@@ -603,12 +614,14 @@ fn next_timer(state: &super::State, tid: u32) -> Option<u64> {
 }
 
 /// When WaitMessage should check again for an unread timer.
-pub(crate) fn next_unseen_timer(state: &State, tid: u32) -> Option<u64> {
-    state
+pub(crate) fn next_unseen_timer(win32: &crate::win32::Win32, tid: u32) -> Option<u64> {
+    let once = takes_oldest_first(win32, tid);
+    win32
+        .user
         .timers
         .iter()
         .filter(|t| t.tid == tid)
-        .map(Timer::new_at)
+        .filter_map(|t| t.new_at(once))
         .min()
 }
 
@@ -1698,7 +1711,7 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if wait_ready(&cpu.bus.win32, tid, &wait, now) {
         return Some(TRUE);
     }
-    let deadline = next_unseen_timer(user(cpu), tid);
+    let deadline = next_unseen_timer(&cpu.bus.win32, tid);
     thread::block(
         cpu,
         Wait {
@@ -2110,11 +2123,8 @@ fn take_message(
     };
     let Timer { elapse, due, .. } = state.timers[i];
     let (hwnd, id) = (state.timers[i].hwnd, state.timers[i].id);
-    let due = if animate::plays_on_a_thread(cpu, hwnd, id) {
-        now + u64::from(elapse) * 1000
-    } else {
-        timer_due(cpu, tid, Some(due), now, elapse)
-    };
+    let clip = animate::plays_on_a_thread(cpu, hwnd, id);
+    let due = timer_due(cpu, tid, clip, Some(due), now, elapse);
     let state = user(cpu);
     let t = &mut state.timers[i];
     t.due = due;
@@ -2167,7 +2177,7 @@ fn look_starts(cpu: &mut Cpu, tid: u32, f: Filter) {
     if f.wants_message(WM_TIMER) {
         seen |= QS_TIMER;
     }
-    mark_seen(cpu, tid, now, seen);
+    mark_seen(state, tid, now, seen);
 }
 
 /// Whether `message` is a key or a mouse button going down: the input
@@ -3145,8 +3155,9 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
     }
-    mark_seen(cpu, tid, now, have & (QS_PAINT | QS_TIMER));
-    let q = user(cpu).queue_mut(tid);
+    let state = user(cpu);
+    mark_seen(state, tid, now, have & (QS_PAINT | QS_TIMER));
+    let q = state.queue_mut(tid);
     have |= *q.retained_input;
     changed |= q.changed & mask;
     q.changed &= !mask;
@@ -3180,10 +3191,8 @@ pub(super) fn sync_paint(state: &mut State, tid: u32) {
 /// Make the thread's pending paints (QS_PAINT in `classes`) and due
 /// timers (QS_TIMER) old, so a wait for new messages doesn't count them. A
 /// timer's is new again at its next period, but for a thread that
-/// `takes_oldest_first`, as in rust-dos 1.11.
-fn mark_seen(cpu: &mut Cpu, tid: u32, now: u64, classes: u32) {
-    let once = classes & QS_TIMER != 0 && takes_oldest_first(&cpu.bus.win32, tid);
-    let state = user(cpu);
+/// `takes_oldest_first` (`Timer::new_at`).
+fn mark_seen(state: &mut State, tid: u32, now: u64, classes: u32) {
     if classes & QS_PAINT != 0 {
         state.queue_mut(tid);
         sync_paint(state, tid);
@@ -3196,11 +3205,7 @@ fn mark_seen(cpu: &mut Cpu, tid: u32, now: u64, classes: u32) {
             .filter(|t| t.tid == tid && t.due <= now)
         {
             *t.seen = true;
-            *t.new_again = if once {
-                u64::MAX
-            } else {
-                crate::idle::window_timer_again(t.due, now, t.elapse)
-            };
+            *t.new_again = crate::idle::window_timer_again(t.due, now, t.elapse);
         }
     }
 }
@@ -3215,8 +3220,9 @@ pub fn get_input_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::input::poll(cpu);
     let tid = current_tid(cpu);
     let now = cpu.bus.clock.now_micros();
-    mark_seen(cpu, tid, now, QS_PAINT);
-    let q = user(cpu).queue_mut(tid);
+    let state = user(cpu);
+    mark_seen(state, tid, now, QS_PAINT);
+    let q = state.queue_mut(tid);
     let changed = std::mem::take(&mut q.changed);
     Some((changed & (QS_KEY | QS_MOUSEBUTTON) != 0) as u32)
 }
@@ -3602,25 +3608,32 @@ pub(super) const MIN_ELAPSE: u32 = 10;
 /// milliseconds is due that is set at `now`, or, with `was`, whose message
 /// due then is taken at `now`: at a tick of the PC's timer for a Win16
 /// task with the shim `Win31Ticks`, as on Windows 3.1
-/// (`idle::win31_timer_due`), `elapse` after `now` for a program with the
-/// shim `FastWindowTimers`, and at one of Windows 98's ticks, 55 ms apart,
-/// for others (`idle::window_timer_due`, `idle::window_timer_again`).
+/// (`idle::win31_timer_due`), `elapse` after `now` with fast window timers
+/// (`win32::has_fast_window_timers`) and for the timer of a `clip` that
+/// Windows plays on a thread (`animate::plays_on_a_thread`), and at one of
+/// Windows 98's ticks, 55 ms apart, for others (`idle::window_timer_due`,
+/// `idle::window_timer_again`).
 pub(super) fn timer_due(
     cpu: &Cpu,
     owner: u32,
+    clip: bool,
     was: Option<u64>,
     now: u64,
     elapse: u32,
 ) -> u64 {
     if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
-        return crate::idle::win31_timer_due(now, elapse);
+        return crate::idle::win31_timer_due(now, elapse.max(MIN_ELAPSE));
     }
-    if crate::win32::thread_has_shim(&cpu.bus.win32, owner, Shim::FastWindowTimers) {
+    if clip || crate::win32::has_fast_window_timers(&cpu.bus.win32, owner) {
         return now + u64::from(elapse.max(MIN_ELAPSE)) * 1000;
     }
+    let uptime = crate::idle::uptime_ms(cpu);
     match was {
-        Some(due) => crate::idle::window_timer_again(due, now, elapse),
-        None => crate::idle::window_timer_due(crate::idle::uptime_ms(cpu), now, elapse),
+        Some(due) => {
+            let due = crate::idle::window_timer_tick(uptime, due);
+            crate::idle::window_timer_again(due, now, elapse)
+        }
+        None => crate::idle::window_timer_due(uptime, now, elapse),
     }
 }
 
@@ -3661,14 +3674,12 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         tid
     };
-    // The first message counts the time asked for: with `MIN_ELAPSE`, a
-    // timer of 1 ms set 50 ms after a tick would miss the next one.
+    // At Windows 98's ticks the first message counts the time asked for:
+    // with `MIN_ELAPSE`, a timer of 1 ms set 50 ms after a tick would miss
+    // the next one.
     let elapse = elapse.clamp(1, 0x7FFF_FFFF);
-    let due = if animate::plays_on_a_thread(cpu, hwnd, id) {
-        now + u64::from(elapse) * 1000
-    } else {
-        timer_due(cpu, owner, None, now, elapse)
-    };
+    let clip = animate::plays_on_a_thread(cpu, hwnd, id);
+    let due = timer_due(cpu, owner, clip, None, now, elapse);
     let elapse = elapse.max(MIN_ELAPSE);
     let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
@@ -3704,7 +3715,11 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     }
     if owner != tid {
         wake_for_timer(cpu, owner, hwnd, system, due);
-        thread::schedule_waits(&mut cpu.bus);
+        // A wait whose deadline stays may end with the timer all the same
+        // (`thread::wait_due`).
+        if !crate::win32::has_fast_window_timers(&cpu.bus.win32, owner) {
+            thread::schedule_waits(&mut cpu.bus);
+        }
     }
     // A wait for messages wakes in time for it.
     thread::wake(cpu);
@@ -3722,7 +3737,8 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
 /// MsgWaitForMultipleObjects keeps its deadline: that is its time-out,
 /// which returns WAIT_TIMEOUT when the queue has nothing, so an earlier
 /// one would end even an INFINITE wait if the timer went or moved. The
-/// system wakes it as the timer is due (`thread::wait_due`).
+/// system wakes it as the timer is due (`thread::wait_due`), and with fast
+/// window timers at the next interrupt after that.
 fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) {
     let probe = Timer {
         hwnd,
@@ -3760,6 +3776,7 @@ fn wake_for_timer(cpu: &mut Cpu, owner: u32, hwnd: u32, system: bool, due: u64) 
         return;
     };
     wait.deadline = Some(wait.deadline.map_or(due, |d| d.min(due)));
+    thread::schedule_waits(&mut cpu.bus);
 }
 
 /// KillTimer(hwnd, id).
@@ -3873,7 +3890,7 @@ crate::state_fields!(Queue {
 });
 pub const TIMER_STATUS_SAVED: u16 = 189;
 /// The W32 section's version that added when a seen timer is new again.
-pub const TIMER_NEW_AGAIN_SAVED: u16 = 270;
+pub const TIMER_NEW_AGAIN_SAVED: u16 = 249;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3905,12 +3922,13 @@ pub(crate) mod tests {
     use crate::win32::shims::Shims;
 
     /// A timer killed and set over and over beside another leaves no free
-    /// places for a program with `FastWindowTimers`, whose new timers go
+    /// places for a program with fast window timers, whose new timers go
     /// after the others, and at most one for another program.
     #[test]
     fn a_timer_killed_and_set_over_and_over_leaves_no_free_places() {
         for shims in [Shims::NONE, Shims::of(&[Shim::FastWindowTimers])] {
             let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.win32.window_timers = crate::config::WindowTimers::Win98;
             cpu.bus.win32.processes.push(crate::win32::Process {
                 shims: Since(shims),
                 threads: vec![crate::win32::thread::Thread {
@@ -3933,6 +3951,41 @@ pub(crate) mod tests {
                 assert!(free_timers(&mut user(&mut cpu).timers, |t| t.id == id));
                 add_timer(&mut cpu, timer(id));
                 assert_eq!(user(&mut cpu).timers.len(), 2, "{shims:?}");
+            }
+        }
+    }
+
+    /// A timer's message that the thread has seen ends no wait for new
+    /// ones with fast window timers, whatever time a state holds for it,
+    /// and with `window_timers=win98` it does at the timer's next period.
+    /// One from a state older than that time is new at once there.
+    #[test]
+    fn a_seen_timer_is_new_again_only_at_windows_98s_ticks() {
+        use crate::config::WindowTimers;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let wait = QueueWait {
+            mask: QS_TIMER,
+            new_only: Since(true),
+            ..QueueWait::default()
+        };
+        for new_again in [0, 165_000] {
+            user(&mut cpu).timers = vec![Timer {
+                hwnd: 1,
+                id: 1,
+                tid: 42,
+                elapse: 40,
+                due: 110_000,
+                seen: Since(true),
+                new_again: Since(new_again),
+                ..Timer::default()
+            }];
+            for (timers, at) in [
+                (WindowTimers::Fast, None),
+                (WindowTimers::Win98, Some(new_again)),
+            ] {
+                cpu.bus.win32.window_timers = timers;
+                assert_eq!(wait_timer(&cpu.bus.win32, 42, &wait), at, "{timers:?}");
+                assert_eq!(next_unseen_timer(&cpu.bus.win32, 42), at, "{timers:?}");
             }
         }
     }

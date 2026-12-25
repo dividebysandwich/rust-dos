@@ -1,12 +1,11 @@
 //! Compatibility shims: API behaviours of an older Windows that some
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
-//! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting or
-//! `window_timers=fast`, every program a run starts: each of them gets a
-//! set of [`Shim`]s when it starts, which lives on its process, or for a
-//! Win16 program on its task (`win16::Task16::shims`), so other programs
-//! keep Windows 98's behaviour.
-//! The 16-bit programs share one process, whose shims are the settings': of
+//! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting,
+//! every program a run starts: each of them gets a set of [`Shim`]s when it
+//! starts, which lives on its process, or for a Win16 program on its task
+//! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
+//! The 16-bit programs share one process, whose shims are the setting's: of
 //! a game fix's shims, only those checked on the task change what a Win16
 //! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],
 //! [`Shim::Win31FileDialog`], [`Shim::Win31DibCosts`],
@@ -92,8 +91,10 @@ pub enum Shim {
     /// 1.11, not at Windows 98's ticks, 55 ms apart
     /// (`user32::message::timer_due`). WM_MOUSEHOVER, the caret and
     /// animation controls with ACS_TIMER go by it too. No older Windows
-    /// had it, so it is in no set: `window_timers=fast` gives it to every
-    /// program. A Win16 task with [`Shim::Win31Ticks`] keeps Windows 3.1's.
+    /// had it, so it is in no set. The setting `window_timers=fast`, the
+    /// default, does the same for every program
+    /// (`win32::has_fast_window_timers`). A Win16 task with
+    /// [`Shim::Win31Ticks`] keeps Windows 3.1's.
     FastWindowTimers = 9,
 }
 

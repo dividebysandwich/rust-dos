@@ -2661,15 +2661,19 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   takes effect for the next Win32 program that starts, and for 16-bit
   programs, which share one process, once none of them runs.
 * `window_timers` is when the timers that Windows programs set with
-  SetTimer come. `win98` (the default) sends them in steps of 55 ms, 18 a
-  second at most, as Windows 98 does. `fast` sends each one after the time
-  the program asked for, up to 100 a second, as rust-dos 1.11 and earlier
-  did. Try `fast` when a game's animation looks slow or jerky and it
-  wasn't so in rust-dos 1.11. It can also make a game run too fast or, as
-  in Mayday: Conflict Earth, stand still. The mouse's hover time and the
-  blinking of the text cursor follow it too. Windows 3.1 programs that
-  have the `win31` shims (above) keep Windows 3.1's timers with either
-  value. A change takes effect as one of `windows_shims` does.
+  SetTimer come. `fast` (the default) sends each one after the time the
+  program asked for, up to 100 a second. `win98` sends them in steps of 55
+  ms, 18 a second at most, as Windows 98 does. Set `win98` for Mayday:
+  Conflict Earth, whose missions can stand still with `fast`, and try it
+  when another game stands still or its animation runs too fast. Some
+  games move a little more slowly or less smoothly with `win98`. The
+  mouse's hover time and the blinking of the text cursor follow it too.
+  Windows 3.1 programs that have the `win31` shims (above) keep Windows
+  3.1's timers with either value. A change takes effect at once, and a
+  program from a save state goes by the setting that rust-dos has when it
+  loads the state. rust-dos writes this setting into a configuration file
+  only once you choose a value: files without it follow the default, which
+  a later version may change.
 * `windows_color_depth` is the depth of the built-in Windows' desktop:
   `auto` (the default) is the display adapter's own, 32 bits a pixel (24 on
   an S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256

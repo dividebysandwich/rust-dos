@@ -1611,6 +1611,14 @@ pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32) -> u64 {
     due.saturating_sub(uptime) * 1000
 }
 
+/// The first tick of window timers at or after `at`, both in microseconds
+/// of the machine's clock. A timer that was set with `window_timers=fast`
+/// comes to the ticks with it, once the setting is `win98`.
+pub(crate) fn window_timer_tick(uptime: u64, at: u64) -> u64 {
+    let tick = (at.div_ceil(1000) + uptime).next_multiple_of(TIMER_TICK_MS);
+    tick.saturating_sub(uptime) * 1000
+}
+
 /// When a window timer that was due at `due`, and whose message a thread
 /// takes at `now`, is due again. The periods go on from `due` while the
 /// message waits, and those that passed meanwhile give no message of their
@@ -2852,6 +2860,12 @@ mod tests {
                 let next = window_timer_again(due, due, period);
                 assert_eq!((next - due) / 1000, then, "period {period}");
             }
+        }
+        // A timer that was due between two ticks goes on at the next.
+        for uptime in [0, WINDOWS_UPTIME_MS] {
+            let tick = (uptime + 100).next_multiple_of(55) - uptime;
+            assert_eq!(window_timer_tick(uptime, tick * 1000), tick * 1000);
+            assert_eq!(window_timer_tick(uptime, tick * 1000 + 1), (tick + 55) * 1000);
         }
         // Of 100 ms and not looked at for 230 ms after its second message,
         // at 220 ms: one message then, and the next at 550 ms (tmtie.c).

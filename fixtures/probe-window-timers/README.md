@@ -34,6 +34,10 @@ Build them with OpenWatcom:
     wcl386 -bt=nt -l=nt_win tmagain.c user32.lib gdi32.lib
     wcl386 -bm -bt=nt -l=nt_win tmseen.c user32.lib gdi32.lib
 
+rust-dos's timers do as these logs show with `window_timers=win98`, but
+for what the list says. With `fast`, the default, each one comes at its own
+period.
+
 The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
 
 - The messages come at ticks 55 ms apart. A period is rounded up to whole

@@ -126,12 +126,13 @@
 //! tick, of 56 to 100 ms every second tick, of 1000 ms every nineteenth,
 //! and one of 55 or 110 ms a tick later when a step of 54 ms falls in it
 //! (`timers.c` there), with GetTickCount's time then (`msgtime.c`). The
-//! built-in Windows sends it at Windows 98's ticks, 55 ms apart
-//! (`idle::window_timer_due`), and its periods go on while a message
-//! waits. With the shim, the task's timers come at Windows 3.1's ticks
-//! (`idle::win31_timer_due`), counted from when the program takes the
-//! message. The probe takes each one at once, so where Windows 3.1 counts
-//! from when one is taken late isn't known (#3708).
+//! built-in Windows sends it at its period, so a timer of 10 ms came five
+//! times a tick, or with `window_timers=win98` at Windows 98's ticks, 55
+//! ms apart (`idle::window_timer_due`). With the shim, the task's timers
+//! come at Windows 3.1's ticks (`idle::win31_timer_due`), counted from
+//! when the program takes the message. The probe takes each one at once,
+//! so where Windows 3.1 counts from when one is taken late isn't known
+//! (#3708).
 //!
 //! COMMDLG's file dialog differs too. Measured on Windows for Workgroups
 //! 3.11 and Windows 98 on 86Box (fixtures/probe-old-file-dialog/), with

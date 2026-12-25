@@ -1268,20 +1268,18 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
             // 98 SE (fixtures/probe-window-timers, tmtie.c, and tmseen.c
             // for objects signaled during the wait). They may be signaled
             // until the timer is due, so only the look for what is overdue
-            // (`now` 0) leaves out one that still lacks them. A wait of a
-            // program with `FastWindowTimers` looks at the next interrupt,
-            // and so keeps the pace it had in rust-dos 1.11.
+            // (`now` 0) leaves out one that still lacks them. With fast
+            // window timers a wait looks at the next interrupt, and so
+            // keeps the pace it had in rust-dos 1.11.
             let timer = wait
                 .queue
                 .as_ref()
+                .filter(|_| !super::has_fast_window_timers(win32, tid))
                 .filter(|_| {
                     let has = |&o: &u32| signaled(&win32.objects, o, tid);
                     now != 0 || !wait.all || wait.objects.iter().all(has)
                 })
-                .and_then(|q| super::user32::message::wait_timer(&win32.user, tid, q))
-                .filter(|_| {
-                    !super::thread_has_shim(win32, tid, super::shims::Shim::FastWindowTimers)
-                });
+                .and_then(|q| super::user32::message::wait_timer(win32, tid, q));
             [wait.deadline, timer]
         })
         .flatten()
@@ -1468,7 +1466,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                     if wait.queue.as_ref().is_some_and(|q| q.wake_result.is_some()) {
                         // WaitMessage has no timeout. A timer may have
                         // been canceled or moved since it blocked.
-                        let due = super::user32::message::next_unseen_timer(&win32.user, tid);
+                        let due = super::user32::message::next_unseen_timer(win32, tid);
                         if let Some(wait) = &mut win32.processes[p].threads[t].wait {
                             wait.deadline = due;
                         }
@@ -1806,6 +1804,7 @@ mod tests {
             due: 110_000,
             ..Default::default()
         });
+        cpu.bus.win32.window_timers = crate::config::WindowTimers::Win98;
         let mut queue = message::QueueWait::default();
         queue.mask = message::QS_TIMER;
         let wait = Wait {
@@ -1832,6 +1831,10 @@ mod tests {
             signaled: true,
         };
         assert_eq!(wait_due(win32, 0), Some(110_000));
+        // With `window_timers=fast` only the time-out ends it by itself.
+        win32.window_timers = crate::config::WindowTimers::Fast;
+        assert_eq!(wait_due(win32, 0), Some(2_000_000));
+        assert_eq!(wait_due(win32, 30_000), Some(2_000_000));
     }
 
     #[test]
