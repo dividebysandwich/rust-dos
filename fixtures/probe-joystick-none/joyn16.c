@@ -24,6 +24,31 @@ static void changed(const char *name, void *at, unsigned size)
     _lwrite(file, "\r\n", 2);
 }
 
+/* The fields of JOYCAPS with a known meaning, the name up to its 0, and how
+   many bytes the call changed. */
+static void changed_caps(BYTE *b, unsigned size)
+{
+    JOYCAPS *caps = (JOYCAPS *)b;
+    unsigned i, n = 0;
+    for (i = 0; i < size; i++)
+        n += b[i] != 0x5A;
+    if (n == 0)
+        _lwrite(file, text, wsprintf(text, "  JOYCAPS: as it was\r\n"));
+    else
+        _lwrite(file, text,
+                wsprintf(text, "  JOYCAPS: wMid %u, wPid %u, szPname \"%s\", %u bytes changed in all\r\n",
+                         caps->wMid, caps->wPid, (LPCSTR)caps->szPname, n));
+}
+
+/* How many bytes a call changed. */
+static void changed_bytes(const char *name, BYTE *b, unsigned size)
+{
+    unsigned i, n = 0;
+    for (i = 0; i < size; i++)
+        n += b[i] != 0x5A;
+    _lwrite(file, text, wsprintf(text, "  %s: %u bytes changed\r\n", (LPCSTR)name, n));
+}
+
 int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
 {
     static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFE, 0xFFFF};
@@ -51,14 +76,14 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
                 wsprintf(text, "id %u: joyGetDevCaps %u, joyGetPos %u, joyGetThreshold %u, "
                                "joySetThreshold %u, joySetCapture %u, joyReleaseCapture %u\r\n",
                          id, c, p, t, s, k, r));
-        changed("JOYCAPS", caps, sizeof caps);
-        changed("JOYINFO", info, sizeof info);
+        changed_caps(caps, sizeof caps);
+        changed_bytes("JOYINFO", info, sizeof info);
         changed("threshold", threshold, sizeof threshold);
     }
     for (i = 0; i < 4; i++) {
         static const UINT some[] = {0, 15, 16, 0xFFFF};
         static BYTE room[80];
-        UINT c, p, t, k, b;
+        UINT c, p, t, k, b, z;
         id = some[i];
         c = joyGetDevCaps(id, 0, sizeof(JOYCAPS));
         p = joyGetPos(id, 0);
@@ -71,7 +96,9 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
                          id, c, p, t, k, b));
         c = joyGetDevCaps(id, (JOYCAPS FAR *)room, 0);
         p = joyGetDevCaps(id, (JOYCAPS FAR *)room, 4);
-        _lwrite(file, text, wsprintf(text, "  joyGetDevCaps with size 0 %u and 4 %u\r\n", c, p));
+        z = joyGetDevCaps(id, 0, 0);
+        _lwrite(file, text,
+                wsprintf(text, "  joyGetDevCaps with size 0 %u and 4 %u, null with size 0 %u\r\n", c, p, z));
     }
     _lwrite(file, "done\r\n", 6);
     _lclose(file);

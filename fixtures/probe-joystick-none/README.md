@@ -10,10 +10,10 @@ probe asks what Windows 98 SE gives a program on a PC with no joystick.
 `joynone.c` calls joyGetNumDevs, and then for the ids 0 to 17,
 FFFEh, FFFFh, some above them and -1 joyGetDevCapsA, joyGetPos and
 joyGetPosEx with JOY_RETURNALL. It fills what they get with 5Ah first and
-logs what they left there. It calls
-joyGetPosEx with other sizes and flags, and for the same ids
-joyGetThreshold, joySetThreshold, joyGetThreshold again, joySetCapture and
-joyReleaseCapture. Last come null pointers and a window that isn't there.
+logs what they left there: of JOYCAPS the named fields, and how many bytes
+changed. It calls joyGetPosEx with other sizes and flags, and for the same
+ids joyGetThreshold, joySetThreshold, joyGetThreshold again, joySetCapture
+and joyReleaseCapture. Last come null pointers and a window that isn't there.
 The log is `C:\PRB\JOYNONE.TXT`. `joyn16.c` asks MMSYSTEM the same of the
 calls that a 16-bit program has, and writes `C:\PRB\JOYN16.TXT`.
 MMSYSTEM's joySetCalibration isn't in it: the SDK doesn't have the
@@ -22,9 +22,9 @@ function, and rust-dos always gives JOYERR_UNPLUGGED for it.
 `build.cmd` builds `JOYNONE.EXE` with Visual Studio 2019's compiler in
 an x86 developer command prompt, without the C runtime, and sets its
 subsystem version to 4.0 with `../probe-kernel32-win98/subsys.py`. The
-build that ran had the XXH3-128 90516a230698028952e9cea0319839af.
+build that ran had the XXH3-128 1084a971fc2f599180b74f44a395dee5.
 OpenWatcom builds `JOYN16.EXE` with the command in its source, here with
-d0546bf26f4deea7304c58ee0e642151.
+bcfee572fc15a66855a638047bd68d57.
 
 ## The runs
 
@@ -56,8 +56,8 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   for dwReserved1, where joyGetPosEx writes A5h, with every flag that was
   tried (the JOY_RETURN ones, JOY_USEDEADZONE and the JOY_CAL ones).
 - A null pointer, a window that isn't there and a JOYINFOEX smaller than 52
-  bytes give 11. A larger one is taken. joyGetDevCaps with the size 0
-  succeeds, with a null pointer too.
+  bytes give 11, whatever the id is. A larger one is taken. joyGetDevCaps
+  with the size 0 succeeds, with a null pointer too.
 
 `results-win98se-86box-win16.txt`: the 16-bit calls give the same but for
 this:
@@ -65,12 +65,12 @@ this:
 - joyGetPos gives 6 for the ids past 15.
 - joyGetThreshold leaves the UINT alone where it fails.
 - For the ids 0 to 15 joyGetPos fails and still writes the 8 bytes of
-  JOYINFO, with what happened to be in memory: here every other pair of
-  letters of the path of ZEBRA.EXE, as which the program ran.
+  JOYINFO, with what happened to be in memory. The log has how many of them
+  changed.
 - JOYCAPS has the 54 bytes of Windows 3.1.
 
 The driver's caps have values with no meaning to see where a joystick's
-range, buttons, axes and VxD go, pieces of addresses among them.
+range, buttons, axes and VxD go, so the log leaves them out.
 
 ## What rust-dos does
 
@@ -86,6 +86,8 @@ program started it, with these differences:
 What Windows does where a joystick is set up wasn't measured, plugged in or
 not (#5401). There joyGetNumDevs gives 2, the other ids give JOYERR_PARMS,
 and a joystick that isn't plugged in gives JOYERR_UNPLUGGED for its place.
+joyGetDevCaps gives the driver's caps for -1 there too, "whether a device is
+present or not" (Microsoft Learn, joyGetDevCaps function, uJoyID).
 A controller unplugged while Windows runs is one of those, and so are the
 other values of `joysticktype`, but for `none`: without a game port there
 is no driver, so joyGetNumDevs gives 0 and joyGetDevCaps 6.

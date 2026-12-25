@@ -40,9 +40,26 @@ static void changed(const char *name, void *at, unsigned size)
     unsigned i, n = 0;
     put("  %s:", name);
     for (i = 0; i < size; i++)
-        if (b[i] != 0x5A && n++ < 404)
+        if (b[i] != 0x5A && n++ < 24)
             put(" %u=%02X", i, b[i]);
-    put(n > 404 ? " and %u more\r\n" : "\r\n", n - 404);
+    put(n > 24 ? " and %u more\r\n" : "\r\n", n - 24);
+}
+
+/* The fields of JOYCAPS with a known meaning, the strings up to their 0,
+   and how many of the other bytes the call changed. */
+static void changed_caps(JOYCAPSA *caps)
+{
+    unsigned char *b = (unsigned char *)caps;
+    unsigned i, n = 0;
+    for (i = 0; i < sizeof *caps; i++)
+        n += b[i] != 0x5A;
+    if (n == 0) {
+        put("  JOYCAPS: as it was\r\n");
+        return;
+    }
+    put("  JOYCAPS: wMid %u, wPid %u", caps->wMid, caps->wPid);
+    put(", szPname \"%s\", szRegKey \"%s\"", caps->szPname, caps->szRegKey);
+    put(", %u bytes changed in all\r\n", n);
 }
 
 typedef UINT(WINAPI *NumDevs)(void);
@@ -103,7 +120,7 @@ void start(void)
         for (k = 0; k < sizeof ex / 4; k++)
             put(" %08X", words[k]);
         put("\r\n");
-        changed("JOYCAPS", &caps, sizeof caps);
+        changed_caps(&caps);
         changed("JOYINFO", &info, sizeof info);
     }
     /* Other sizes and flags of JOYINFOEX. */
@@ -117,6 +134,15 @@ void start(void)
         big.ex.dwFlags = flags[i];
         put("joyGetPosEx with size %u and flags %X: %u\r\n", size[i], flags[i], pos_ex(0, &big.ex));
         changed("past the flags", big.room + 8, sizeof big - 8);
+    }
+    /* Which of a wrong size and a wrong id counts. */
+    for (i = 0; i < 12; i++) {
+        static const DWORD size[] = {40, 51, 56};
+        static const UINT some[] = {15, 16, 0xFFFF, 0xFFFFFFFF};
+        fill(&big, sizeof big);
+        big.ex.dwSize = size[i % 3];
+        big.ex.dwFlags = JOY_RETURNALL;
+        put("id %u: joyGetPosEx with size %u: %u\r\n", some[i / 3], size[i % 3], pos_ex(some[i / 3], &big.ex));
     }
     get_threshold = (GetThreshold)GetProcAddress(winmm, "joyGetThreshold");
     set_threshold = (SetThreshold)GetProcAddress(winmm, "joySetThreshold");
