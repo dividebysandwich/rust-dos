@@ -4641,6 +4641,148 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
     );
 }
 
+/// The main thread shows, minimizes and hides a window of a second thread,
+/// which minimized it itself first. As on Windows 98 SE
+/// (fixtures/probe-show-other-thread), the window has the focus once it is
+/// restored, also when it stays behind; SW_MINIMIZE brings the main window
+/// in front; and SW_HIDE activates nothing. GTA 2's Manager restores the
+/// game's window so, and the game waits for the focus before it goes on
+/// (#4237).
+#[test]
+fn a_window_another_thread_restores_gets_the_focus() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "ShowWindow",
+        "SetForegroundWindow",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "GetFocus",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..7]), ("KERNEL32.DLL", &names[7..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const THEIRS: u32 = 0x24;
+    /// What GetFocus gives the second thread.
+    const FOCUS: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    /// 0, for a check that there is no window.
+    const NONE: u32 = 0x38;
+    const SW_HIDE: i32 = 0;
+    const SW_SHOWNORMAL: i32 = 1;
+    const SW_SHOWNOACTIVATE: i32 = 4;
+    const SW_MINIMIZE: i32 = 6;
+    const SW_SHOWMINNOACTIVE: i32 = 7;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // A visible popup of 100x100, whose handle goes to `at`.
+        let create = |a: &mut CodeAssembler, at: u32| -> Result<(), IcedError> {
+            let (style, class) = (0x9000_0000u32 as i32, l.at(CLASS) as i32);
+            for value in [0, 0, 0, 0, 100, 100, 0, 0, style, 0, class, 0] {
+                a.push(value)?;
+            }
+            a.call(f("CreateWindowExA"))?;
+            a.mov(dword_ptr(l.at(at)), eax)
+        };
+        let show = |a: &mut CodeAssembler, cmd: i32| -> Result<(), IcedError> {
+            a.push(cmd)?;
+            a.push(dword_ptr(l.at(THEIRS)))?;
+            a.call(f("ShowWindow"))
+        };
+        let to_front = |a: &mut CodeAssembler, at: u32| -> Result<(), IcedError> {
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("SetForegroundWindow"))
+        };
+        let look = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for value in [1, 0, 0, 0, l.at(MSG) as i32] {
+                a.push(value)?;
+            }
+            a.call(f("PeekMessageA"))?;
+            a.push(10)?;
+            a.call(f("Sleep"))
+        };
+        // 200 ms, in which both threads look for messages.
+        let settle = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for _ in 0..20 {
+                look(a)?;
+            }
+            Ok(())
+        };
+        // Sets `bit` in ebx when eax is what `at` holds.
+        let check = |a: &mut CodeAssembler, at: u32, bit: i32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.cmp(eax, dword_ptr(l.at(at)))?;
+            a.jne(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        create(a, MAIN)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        for value in [0, 0, 0] {
+            a.push(value)?;
+        }
+        let mut start = a.create_label();
+        a.call(start)?;
+        create(a, THEIRS)?;
+        show(a, SW_SHOWMINNOACTIVE)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        look(a)?;
+        a.call(f("GetFocus"))?;
+        a.mov(dword_ptr(l.at(FOCUS)), eax)?;
+        a.jmp(idle)?;
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.xor(ebx, ebx)?;
+        settle(a)?;
+        to_front(a, MAIN)?;
+        settle(a)?;
+        // Restored in front.
+        to_front(a, THEIRS)?;
+        show(a, SW_SHOWNORMAL)?;
+        settle(a)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, THEIRS, 0x01)?;
+        // Minimized in front.
+        show(a, SW_MINIMIZE)?;
+        settle(a)?;
+        a.call(f("GetForegroundWindow"))?;
+        check(a, MAIN, 0x02)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, NONE, 0x04)?;
+        // Restored behind.
+        show(a, SW_SHOWNOACTIVATE)?;
+        settle(a)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, THEIRS, 0x08)?;
+        a.call(f("GetForegroundWindow"))?;
+        check(a, MAIN, 0x10)?;
+        // Hidden in front.
+        to_front(a, THEIRS)?;
+        settle(a)?;
+        show(a, SW_HIDE)?;
+        settle(a)?;
+        a.call(f("GetActiveWindow"))?;
+        check(a, NONE, 0x20)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("restored_by_another_thread", image);
+    assert_eq!(
+        code, 0x3F,
+        "bits: focus once restored, main window in front and no focus once minimized, \
+         focus and main window still in front once shown behind, nothing activated by SW_HIDE"
+    );
+}
+
 /// A second thread makes a window that the main thread's window owns,
 /// activates the main window and its own again, and destroys it. The
 /// main window has handled its WM_ACTIVATE before each of the first three
