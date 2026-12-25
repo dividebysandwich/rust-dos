@@ -434,6 +434,8 @@ pub(crate) fn one(
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
+    // The [launch] that --game-program replaces.
+    let mut replaced = None;
     let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
@@ -466,7 +468,10 @@ pub(crate) fn one(
             // A [launch] there already, as make-config writes it: it, after
             // the [autoexec] lines as they are.
             (Some(launch), None) => from_existing = Some(Ok(Split { setup: lines, launch })),
-            (Some(_), Some(_)) => game.setup = lines,
+            (Some(launch), Some(_)) => {
+                game.setup = lines;
+                replaced = Some(launch);
+            }
             (None, _) => {
                 // Do not turn the old installer into the game's program.
                 // Keep any commands that set the machine up before it.
@@ -532,8 +537,10 @@ pub(crate) fn one(
             if let Some(args) = &make.game_args {
                 launch.args = Some(args.clone()).filter(|a| !a.is_empty());
             }
-            if make.installer.is_some() {
+            if make.installer.is_some() && launch.installer != installer {
+                // The arguments were the other installer's.
                 launch.installer = installer;
+                launch.installer_args = None;
             }
             if let Some(folder) = game_folder {
                 launch.folder = folder;
@@ -551,13 +558,17 @@ pub(crate) fn one(
             (Start::Autoexec(lines), Outcome::OwnStart)
         }
         (None, Some(program), installer) => {
-            let launch = Launch {
+            let mut launch = Launch {
                 game: launch::dos_path(program)?,
                 folder: game_folder.flatten(),
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
+            if let Some(had) = &replaced {
+                launch.keep_setup(had);
+            }
             (Start::Launch(launch), Outcome::Launch)
         }
         // The almanac's [launch], with the installer chosen above, where
@@ -576,6 +587,7 @@ pub(crate) fn one(
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
             match make_config::launch_problem(&launch) {
                 None => {

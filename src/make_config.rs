@@ -745,8 +745,9 @@ fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
     let mut launch = launch.clone();
     let fetched = without_fetched_launch(text);
     let text = match &fetched {
-        Some((rest, installer)) => {
-            launch.installer = launch.installer.or(installer.clone());
+        Some((rest, had)) => {
+            launch.installer = launch.installer.or(had.installer.clone());
+            launch.keep_setup(had);
             rest.as_str()
         }
         None if text
@@ -800,9 +801,10 @@ fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
 }
 
 /// `text` without the `[launch]` that `with_launch` wrote into it, which
-/// holds `FROM_ALMANAC`, and that section's installer. None when `text`
+/// holds `FROM_ALMANAC`, and what that section has of the installer and
+/// the patches, which the player may have added to it. None when `text`
 /// has no such section, or has another `[launch]` too.
-fn without_fetched_launch(text: &str) -> Option<(String, Option<String>)> {
+fn without_fetched_launch(text: &str) -> Option<(String, Launch)> {
     let lines: Vec<&str> = text.lines().collect();
     let is_header = |l: &str| l.trim().starts_with('[') && l.trim().ends_with(']');
     let launches: Vec<usize> = (0..lines.len())
@@ -818,14 +820,16 @@ fn without_fetched_launch(text: &str) -> Option<(String, Option<String>)> {
     if !section.iter().any(|l| l.trim() == FROM_ALMANAC) {
         return None;
     }
-    let installer = section
+    let had = section
         .iter()
+        .filter(|l| !l.trim_start().starts_with(['#', ';']))
         .filter_map(|l| l.split_once('='))
-        .find(|(key, _)| key.trim().eq_ignore_ascii_case("installer"))
-        .and_then(|(_, value)| launch::dos_path(value).ok());
+        .map(|(key, value)| (key.trim().to_ascii_lowercase(), value.trim().to_string()))
+        .collect::<Vec<_>>();
+    let had = launch::setup_of(&had);
     let mut kept = lines[..at].to_vec();
     kept.extend(&lines[end..]);
-    Some((kept.join("\n"), installer))
+    Some((kept.join("\n"), had))
 }
 
 /// What keeps `launch` from reading back as a `[launch]` section, as
@@ -964,6 +968,23 @@ fn after_first_word(line: &str) -> &str {
     ""
 }
 
+/// The program that the command `line` starts, as `quoted_words` gives a
+/// word, and its arguments as they are written. The program's name ends
+/// at a `/` after its extension too, as DOS reads `SETUP.EXE/S`.
+fn program_and_args(line: &str) -> (String, &str) {
+    let line = line.trim_start();
+    let upper = line.to_ascii_uppercase();
+    let word = line.len() - line.trim_start_matches(|c: char| !c.is_whitespace()).len();
+    let switch = [".EXE/", ".COM/", ".BAT/"].iter().filter_map(|e| upper.find(e)).min();
+    match switch.map(|at| at + ".EXE".len()).filter(|&at| at < word && !line.starts_with('"')) {
+        Some(at) => (line[..at].to_string(), line[at..].trim()),
+        None => {
+            let name = quoted_words(line).into_iter().next().unwrap_or_default();
+            (name, after_first_word(line))
+        }
+    }
+}
+
 /// Whether `line` only changes the drive or folder, or the screen: the
 /// lines between an install test and the program, or before the test.
 fn positions(line: &str) -> bool {
@@ -1073,9 +1094,10 @@ fn walk(folder: &str, path: &str) -> String {
 
 /// `[autoexec]` lines split into the setup and a [`Launch`], when they end
 /// with the collections' pattern: maybe `IF NOT EXIST <program>
-/// <installer>`, the changes of drive and folder to the program (or to
-/// the folder it runs in, `[launch]`'s `folder`), the program (or `CALL`
-/// of a batch file) with its arguments, and maybe `EXIT`. None for lines
+/// <installer>` with the installer's arguments, the changes of drive and
+/// folder to the program (or to the folder it runs in, `[launch]`'s
+/// `folder`), the program (or `CALL` of a batch file) with its arguments,
+/// and maybe `EXIT`. None for lines
 /// that start the game another way: a menu (`GOTO`, `CHOICE`, labels),
 /// `BOOT`, a CD's own menu program run in place of the program the
 /// install test looks for. An error when the program the lines start
@@ -1111,8 +1133,8 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         "CALL" => program_line[4..].trim(),
         _ => program_line,
     };
-    let words = quoted_words(program_line);
-    let name = words.first().map_or("", String::as_str);
+    let (name, args) = program_and_args(program_line);
+    let name = name.as_str();
     // A name with a space was in quotes, which make it a program's: `"Set
     // Up.exe"` isn't SET.
     let builtin = |word: &str| {
@@ -1128,7 +1150,7 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         return Ok(None);
     }
     // The arguments as written, so that one in quotes stays one.
-    let args = after_first_word(program_line).to_string();
+    let args = args.to_string();
 
     // Back over the lines that move to the program, then an install test
     // and the lines that move to its installer.
@@ -1154,18 +1176,23 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
 
     let mut place = Place::new();
     let mut tested = None;
+    // The installer's arguments.
+    let mut given = None;
     for (at, line) in meaningful[..end - 1].iter().enumerate() {
         if Some(at) == test_at {
             let line = line.trim().trim_start_matches('@');
-            let words = quoted_words(line);
-            // `IF NOT EXIST <program> <installer>` and nothing more: the
-            // installer's arguments, or a CALL or GOTO in its place, are
-            // more than `[launch]`'s installer= says.
-            let [_, _, _, path, installer] = words.as_slice() else { return Ok(None) };
-            if builtin(installer) {
+            // `IF NOT EXIST <program> <installer> <arguments>`. A CALL or
+            // GOTO in the installer's place is more than `[launch]`'s
+            // installer= says.
+            let test = after_first_word(after_first_word(after_first_word(line)));
+            let run = after_first_word(test);
+            let Some(path) = quoted_words(test).into_iter().next() else { return Ok(None) };
+            let (installer, installer_args) = program_and_args(run);
+            if installer.is_empty() || (!run.starts_with('"') && builtin(&installer)) {
                 return Ok(None);
             }
-            tested = Some((place.path(path), place.path(installer)));
+            tested = Some((place.path(&path), place.path(&installer)));
+            given = (!installer_args.is_empty()).then(|| installer_args.to_string());
             continue;
         }
         place.after(line);
@@ -1218,7 +1245,8 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         Err(_) => return Ok(None),
     };
     let args = (!args.is_empty()).then_some(args);
-    let launch = Launch { game, folder, installer, args, exit };
+    let launch =
+        Launch { game, folder, installer, installer_args: given, patches: Vec::new(), args, exit };
     Ok(Some(Split { setup, launch }))
 }
 
@@ -2167,14 +2195,52 @@ mod tests {
 
     #[test]
     fn installer_lines_launch_cannot_say() {
-        // An installer's arguments, a CALL or a GOTO in the install test.
+        // A CALL or a GOTO in the install test, or no installer.
         for test in [
-            "IF NOT EXIST C:\\GAME\\GAME.EXE D:\\SETUP.EXE /S",
+            "IF NOT EXIST C:\\GAME\\GAME.EXE",
             "IF NOT EXIST C:\\GAME\\GAME.EXE CALL D:\\INSTALL.BAT",
             "IF NOT EXIST C:\\GAME\\GAME.EXE GOTO INSTALL",
         ] {
             let lines = autoexec(&format!("C:\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
             assert_eq!(split_autoexec(&lines), Ok(None), "{test}");
+        }
+    }
+
+    /// An installer's arguments, as they are written, and make the same
+    /// line again.
+    #[test]
+    fn installer_arguments_become_installer_args() {
+        for (run, installer, args) in [
+            ("D:\\SETUP.EXE /S", "D:\\SETUP.EXE", "/S"),
+            ("D:\\SETUP.EXE/S", "D:\\SETUP.EXE", "/S"),
+            ("\"D:\\Set Up.exe\" -d \"C:\\A  B\" %SND%", "D:\\SET UP.EXE", "-d \"C:\\A  B\" %SND%"),
+        ] {
+            let test = format!("IF NOT EXIST C:\\GAME\\GAME.EXE {run}");
+            let lines = autoexec(&format!("D:\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
+            let launch = split_autoexec(&lines).unwrap().expect(run).launch;
+            assert_eq!(launch.installer.as_deref(), Some(installer), "{run}");
+            assert_eq!(launch.installer_args.as_deref(), Some(args), "{run}");
+            assert!(launch.commands()[2].ends_with(&format!(" {args}")), "{:?}", launch.commands());
+        }
+    }
+
+    /// What the player added to a fetched `[launch]`, its patches and the
+    /// installer's arguments, stays through the next fetch. Another
+    /// installer doesn't get the arguments of the one before.
+    #[test]
+    fn a_fetch_keeps_the_patches() {
+        let added = |text: &str, launch: &Launch| match with_launch(text, launch) {
+            LaunchFit::Added(text) => text,
+            other => panic!("{other:?}"),
+        };
+        let own = "installer_args=/S\npatch=D:\\P1.EXE\npatch=D:\\P2.EXE /x\n";
+        let first = added("", &ei(Some(r"D:\SETUP.EXE"))).trim_end().to_string() + "\n" + own;
+        for (installer, args) in [(r"D:\SETUP.EXE", Some("/S")), (r"D:\AUTO.EXE", None)] {
+            let text = added(&first, &ei(Some(installer)));
+            let config = crate::config::parse(&text, Path::new("/"), None);
+            let launch = config.launch.expect("a [launch]");
+            assert_eq!(launch.patches.len(), 2, "{text}");
+            assert_eq!(launch.installer_args.as_deref(), args, "{text}");
         }
     }
 
