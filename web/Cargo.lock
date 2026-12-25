@@ -959,9 +959,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-mpeg12video"
-version = "0.0.13"
+version = "0.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f9004fa786827c64dec526454e5f9de6f9a6426b9e239124fed494ab4816776"
+checksum = "e768f806de06a28efb5b8729d8e89a3e29329ab68d5ffa85b71d6df91227d407"
 dependencies = [
  "oxideav-core",
 ]
