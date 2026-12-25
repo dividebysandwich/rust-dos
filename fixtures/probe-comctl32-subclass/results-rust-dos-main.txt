@@ -109,6 +109,66 @@ a tool's text
     the mouse on it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
 a size over 44
   TTM_GETTOOLINFO gives 1, flags 10
+two tools in one place
+  two rectangles: TTM_HITTEST gives 1, the first rectangle
+    the mouse on it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+two tools in one place
+  a rectangle, then the window: TTM_HITTEST gives 1, the first rectangle
+    the mouse on it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+two tools in one place
+  the window, then a rectangle: TTM_HITTEST gives 1, the first rectangle
+    the mouse on it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+a place for the text
+  a string: TTM_HITTESTA gives 1, flags 10
+    TTM_GETTOOLINFOA of 48 bytes gives 1, flags 10, right 100
+  a string: TTM_HITTESTW gives 1, flags 10
+    TTM_GETTOOLINFOW of 48 bytes gives 1, flags 10, right 100
+a place for the text
+  a resource's id: TTM_HITTESTA gives 1, flags 10
+    TTM_GETTOOLINFOA of 48 bytes gives 1, flags 10, right 100
+  a resource's id: TTM_HITTESTW gives 1, flags 10
+    TTM_GETTOOLINFOW of 48 bytes gives 1, flags 10, right 100
+a place for the text
+  a callback: TTM_HITTESTA gives 1, flags 10
+    TTM_GETTOOLINFOA of 48 bytes gives 1, flags 10, right 100
+  a callback: TTM_HITTESTW gives 1, flags 10
+    TTM_GETTOOLINFOW of 48 bytes gives 1, flags 10, right 100
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  TTM_POP: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  a button: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  its time: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  TTM_ACTIVATE FALSE: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  TTM_ACTIVATE TRUE: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  the mouse moved on it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  the mouse moved off it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+the last tool deleted below A
+  deleted: procedure A, message to A, current tool 0 -1
+  A taken away: procedure COMCTL32's, message to , current tool 0 -1
+  again: procedure COMCTL32's, message to , current tool 0 -1
+the buddy leaves below A
+  no buddy: procedure A, message to A, positions 0 -1
+  A taken away: procedure COMCTL32's, message to , positions 0 -1
+  again: procedure COMCTL32's, message to , positions 0 -1
 the current tool
   before the mouse: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
   the mouse on it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
@@ -127,10 +187,12 @@ a shown tip
   after its time: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
 a shown tip, and its tool moved to the top window
   the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
-  the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1276, flags 11, 1 without a place
+  the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1128, flags 11, 1 without a place
   changed: the tip shows, TTN_SHOW 2, TTN_POP 0, the top window's procedure W
-  changed: TTM_GETCURRENTTOOL gives 1, id 1276, flags 10, 1 without a place
+  changed: TTM_GETCURRENTTOOL gives 1, id 1128, flags 10, 1 without a place
   a little later: the tip shows, TTN_SHOW 2, TTN_POP 0, the top window's procedure W
+  half a second later: the tip is hidden, TTN_SHOW 2, TTN_POP 1, the top window's procedure W
+  half a second later: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
 two tools, the first loses TTF_SUBCLASS and goes first
   changed: procedure COMCTL32's, message to W, current tool 0 -1
   one deleted: procedure COMCTL32's, message to W, current tool 0 -1

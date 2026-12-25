@@ -87,9 +87,11 @@ machine of `docs/guest-probes.md`.
 `results-rust-dos-main.txt` is from main at 08fe71741: with A over it,
 COMCTL32 takes a second place in the chain, and A and COMCTL32 call each
 other. `results-rust-dos-branch.txt` is from the change that this folder
-came with. It differs from Windows 98 SE's log in what DefWindowProc returns
-for WM_SETTEXT: 1, where Windows gives 0 and sets the text all the same
-(`fixtures/probe-ctl3d` has that too).
+came with. It differs from Windows 98 SE's log only once the program has put
+COMCTL32's procedure back: the window's procedure is DefWindowProc then, and
+WM_SETTEXT returns 1, as from every DefWindowProc of rust-dos's, where
+Windows gives 0 and sets the text all the same (`fixtures/probe-ctl3d`).
+The `id` of some lines is a window's handle.
 
 ## Running it
 
