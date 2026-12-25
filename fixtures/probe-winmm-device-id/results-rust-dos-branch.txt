@@ -1,8 +1,8 @@
 devices: wave out 1, wave in 0, MIDI out 1, MIDI in 0, aux 7
 waveOutGetDevCapsA: 0=0 (Built-in Windows sound) 1=2 1234=2 FFFF=0 (Microsoft Sound Mapper) 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=0 (Microsoft Sound Mapper) closed wave=5 closed MIDI=5
-waveInGetDevCapsA: 0=2 1=2 1234=2 FFFF=2 10000=2 1FFFF=2 12340000=2 FFFF0000=2 FFFFFFFF=2 closed wave=2 closed MIDI=2
+waveInGetDevCapsA: 0=2 1=2 1234=2 FFFF=2 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=2 closed wave=5 closed MIDI=5
 midiOutGetDevCapsA: 0=0 (MPU-401 Synthesizer) 1=2 1234=2 FFFF=0 (MIDI Mapper) 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=0 (MIDI Mapper) closed wave=5 closed MIDI=5
-midiInGetDevCapsA: 0=2 1=2 1234=2 FFFF=2 10000=2 1FFFF=2 12340000=2 FFFF0000=2 FFFFFFFF=2 closed wave=2 closed MIDI=2
+midiInGetDevCapsA: 0=2 1=2 1234=2 FFFF=2 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=2 closed wave=5 closed MIDI=5
 auxGetDevCapsA: 0=0 (Sound Card Aux: Wave) 1=0 (Sound Card Aux: MIDI Synth) 1234=2 FFFF=2 10000=0 (Sound Card Aux: Wave) 1FFFF=2 12340000=0 (Sound Card Aux: Wave) FFFF0000=0 (Sound Card Aux: Wave) FFFFFFFF=2 closed wave=2 closed MIDI=2
 waveOutOpen query: 0=0 1=2 1234=2 FFFF=0 10000=0 1FFFF=0 12340000=0 FFFF0000=0 FFFFFFFF=0 closed wave=2 closed MIDI=2
 waveOutOpen: 0=0 1=2 1234=2 FFFF=0 10000=0 1FFFF=0 12340000=0 FFFF0000=0 FFFFFFFF=0 closed wave=2 closed MIDI=2
@@ -37,10 +37,10 @@ wave volume of device 0: 40004000, once the mapper's is set 80008000, the mapper
 aux volume of device 0: 40004000, once 10000h's is set 80008000
 no place for the answer, waveOutGetDevCaps: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=11 open MIDI=5
 no place for the answer, midiOutGetDevCaps: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=11
-no place for the answer, auxGetDevCaps: 0=11 1=11 1234=2 FFFF=2 10000=11 1FFFF=2 12340000=11 FFFF0000=11 FFFFFFFF=2 closed wave=2 closed MIDI=2 open wave=2 open MIDI=2
-no place for the answer, waveInGetDevCaps: 0=2 1=2 1234=2 FFFF=2 10000=2 1FFFF=2 12340000=2 FFFF0000=2 FFFFFFFF=2 closed wave=2 closed MIDI=2 open wave=2 open MIDI=2
-no place for the answer, midiInGetDevCaps: 0=2 1=2 1234=2 FFFF=2 10000=2 1FFFF=2 12340000=2 FFFF0000=2 FFFFFFFF=2 closed wave=2 closed MIDI=2 open wave=2 open MIDI=2
-no place for the answer, waveOutGetVolume: 0=11 1=2 1234=2 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=11 open MIDI=5
-no place for the answer, midiOutGetVolume: 0=11 1=2 1234=2 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=11
+no place for the answer, auxGetDevCaps: 0=11 1=11 1234=11 FFFF=11 10000=11 1FFFF=11 12340000=11 FFFF0000=11 FFFFFFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
+no place for the answer, waveInGetDevCaps: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=5
+no place for the answer, midiInGetDevCaps: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=5
+no place for the answer, waveOutGetVolume: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=11 open MIDI=5
+no place for the answer, midiOutGetVolume: 0=11 1=11 1234=11 FFFF=11 10000=5 1FFFF=5 12340000=5 FFFF0000=5 FFFFFFFF=11 closed wave=5 closed MIDI=5 open wave=5 open MIDI=11
 no place for the answer, auxGetVolume: 0=11 1=11 1234=11 FFFF=11 10000=11 1FFFF=11 12340000=11 FFFF0000=11 FFFFFFFF=11 closed wave=11 closed MIDI=11 open wave=11 open MIDI=11
 done
