@@ -2467,7 +2467,7 @@ impl ActiveGame {
             Some(text) => {
                 let (steps, warnings) = crate::autoinput::parse(text);
                 let command = command
-                    .map(|c| crate::dosstr::from_bytes(&crate::dosstr::to_bytes(c)));
+                    .map(|c| crate::dosstr::from_bytes(&crate::dosstr::encode_cp437(c)));
                 let keys = GameKeys { steps, command, loaded: 0 };
                 ((!keys.steps.is_empty()).then_some(keys), warnings)
             }
