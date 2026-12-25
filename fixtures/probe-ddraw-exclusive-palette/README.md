@@ -126,10 +126,7 @@ at the same steps. What differs:
   palette of one entry: on Windows 98 SE as another 8-bit mode is set
   ("another 8-bit mode" in the fourth game), and here after
   RestoreDisplayMode on a desktop of 256 colours.
-- A realization in the background returns 0 (#5303). In
-  `results-rust-dos.txt` GetSystemPaletteEntries also gives other colours
-  on a high-colour desktop. The built-in Windows has given Windows 98 SE's
-  there since that log (`fixtures/probe-system-palette-entries`).
+- A realization in the background returns 0 (#5303).
 - Setting the mode the display has loses the primary surface (#5306), so
   its release then leaves the DAC alone. RestoreDisplayMode on a desktop
   of 256 colours and the mode's own size also loses it, and puts the

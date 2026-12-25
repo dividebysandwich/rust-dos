@@ -48,16 +48,22 @@ ChangeDisplaySettings.
   has what came free to paint.
 
 Not probed: a window with a region or WS_EX_TRANSPARENT among those that
-cover the screen, a window of another program, and a change of the system's
-colours.
+cover the screen, and a change of the system's colours. The windows here are
+of one program. A launcher that is a program of its own got no WM_PAINT
+behind its game either, as the game came back, in a run of
+`fixtures/probe-ddraw-exclusive-palette` that counted them.
 
 ## What rust-dos does differently
 
+- Its desktop has 32 bits a pixel, and Windows 98 SE's here 256 colours.
 - A window that another covers in part or whole gets its WM_ERASEBKGND at
   other moments.
 - ChangeDisplaySettings back to the desktop's mode moves a window that
   reaches off the screen onto it on Windows 98 SE ("edge" to 390,252), and
   as 800x600 becomes 640x480 also one that was on it whole ("inside" to
   81,65 in "large"). Neither moves here.
+- As the game's window is minimized or destroyed, "edge" has other parts of
+  itself to paint: Windows 98 SE leaves out some of it, such as the lowest
+  lines in "fits".
 - The minimized game lies at 3000,3000 on Windows 98 SE, and at the bottom of
   the screen here.
