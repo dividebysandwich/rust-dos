@@ -1265,8 +1265,9 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
             // MsgWaitForMultipleObjects ends at a timer, though its own
             // deadline is only its time-out, and one that waits for all
             // its objects too (WAITALL) once it has them, as on Windows
-            // 98 SE (fixtures/probe-window-timers, tmtie.c). They may be
-            // signaled until then, so only the look for what is overdue
+            // 98 SE (fixtures/probe-window-timers, tmtie.c, and tmseen.c
+            // for objects signaled during the wait). They may be signaled
+            // until the timer is due, so only the look for what is overdue
             // (`now` 0) leaves out one that still lacks them. A wait of a
             // program with `FastWindowTimers` looks at the next interrupt,
             // and so keeps the pace it had in rust-dos 1.11.
@@ -1780,6 +1781,58 @@ mod tests {
         crate::win32::memory::exhaust_test_pool(bus);
         assert!(reserve_stack(&mut memory, bus, GRANULARITY, PAGE).is_none());
         assert_eq!(memory.reserve(Some(base), size, PRIVATE, SHARED), Some(base));
+    }
+
+    /// A wait for a message and an event (WAITALL) is looked at again as
+    /// its thread's timer is due while the event isn't set, which another
+    /// thread may do until then. Once the timer is overdue, only the set
+    /// event ends the wait, so that it isn't looked at over and over.
+    #[test]
+    fn a_waitall_s_timer_wakes_it_whether_its_event_is_set_yet_or_not() {
+        use crate::win32::user32::message;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let event = cpu.bus.win32.objects.add(
+            Kind::Event {
+                manual: true,
+                signaled: false,
+            },
+            None,
+        );
+        cpu.bus.win32.user.timers.push(message::Timer {
+            hwnd: 1,
+            id: 1,
+            tid: 42,
+            elapse: 100,
+            due: 110_000,
+            ..Default::default()
+        });
+        let wait = Wait {
+            objects: vec![event],
+            all: true,
+            deadline: Some(2_000_000),
+            queue: Some(message::QueueWait {
+                mask: message::QS_TIMER,
+                ..Default::default()
+            }),
+            ..Wait::default()
+        };
+        cpu.bus.win32.processes.push(super::super::Process {
+            threads: vec![Thread {
+                id: 42,
+                wait: Some(wait),
+                ..Thread::default()
+            }],
+            ..Default::default()
+        });
+        let win32 = &mut cpu.bus.win32;
+        assert_eq!(wait_due(win32, 30_000), Some(110_000));
+        assert_eq!(wait_due(win32, 120_000), Some(2_000_000));
+        assert_eq!(wait_due(win32, 0), Some(2_000_000));
+        win32.objects.get_mut(event).unwrap().kind = Kind::Event {
+            manual: true,
+            signaled: true,
+        };
+        assert_eq!(wait_due(win32, 0), Some(110_000));
     }
 
     #[test]

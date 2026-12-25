@@ -124,6 +124,59 @@ static void end(void)
     drain();
 }
 
+static DWORD WINAPI poster(void *to)
+{
+    Sleep(1800);
+    PostMessage((HWND)to, WM_USER, 0, 0);
+    return 0;
+}
+
+/* When a wait ends while the message of a timer of 220 ms is left where it
+   is: `how` 0 waits in MsgWaitForMultipleObjects, 1 in WaitMessage, and
+   after each a look at another window makes what waits old. 2 asks
+   GetQueueStatus over and over, and logs when QS_TIMER is new. A posted
+   message ends it. */
+static void left_waiting(int how)
+{
+    static const char *const names[] = {
+        "MsgWaitForMultipleObjects", "WaitMessage", "GetQueueStatus"
+    };
+    HWND other = CreateWindow("tmseen", "other", WS_POPUP, 0, 0, 5, 5, 0, 0, 0, 0);
+    double t0, t[30];
+    DWORD tid;
+    HANDLE h;
+    MSG m;
+    int n = 0;
+    drain();
+    t0 = at_tick();
+    SetTimer(win, 1, 220, 0);
+    h = CreateThread(0, 0, poster, other, 0, &tid);
+    while (n < 30) {
+        if (how == 0)
+            MsgWaitForMultipleObjects(0, 0, FALSE, 3000, QS_ALLINPUT);
+        else if (how == 1)
+            WaitMessage();
+        else
+            while (!(LOWORD(GetQueueStatus(QS_TIMER)) & QS_TIMER) && now() < t0 + 1900)
+                ;
+        t[n++] = now();
+        if (PeekMessage(&m, other, WM_USER, WM_USER, PM_REMOVE))
+            break;
+        if (how < 2)
+            PeekMessage(&m, other, 0, 0, PM_NOREMOVE);
+    }
+    KillTimer(win, 1);
+    WaitForSingleObject(h, INFINITE);
+    CloseHandle(h);
+    DestroyWindow(other);
+    drain();
+    fprintf(out, "a timer of 220 ms left waiting, %s:", names[how]);
+    for (how = 0; how < n; how++)
+        fprintf(out, " %.0f", t[how] - t0);
+    fprintf(out, "\n");
+    fflush(out);
+}
+
 static void waitall(double after, double work)
 {
     double t0 = at_tick(), t;
@@ -169,6 +222,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     one_a_wait(220, 40, 0);
     one_a_wait(40, 220, 20);
     one_a_wait(40, 40, 60);
+    one_a_wait(220, 220, 0);
+    left_waiting(0);
+    left_waiting(1);
+    left_waiting(2);
 
     three();
     KillTimer(win, 1);
@@ -203,6 +260,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     SetTimer(win, 5, 40, 0);
     SetTimer(win, 6, 40, 0);
     messages("the same, then 6 set", 12);
+    end();
+
+    three();
+    KillTimer(win, 1);
+    SetTimer(win, 4, 40, 0);
+    KillTimer(win, 2);
+    KillTimer(win, 4);
+    SetTimer(win, 5, 40, 0);
+    SetTimer(win, 6, 40, 0);
+    messages("1, 2, 3 set, 1 killed, 4 set, 2 and 4 killed, 5 and 6 set", 12);
     end();
 
     event = CreateEvent(0, TRUE, FALSE, 0);

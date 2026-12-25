@@ -21,8 +21,9 @@ SetTimer timer come on Windows 98 SE, and when does its first one?
 - `tmagain.c` sets one of three such timers again, and has timers of two
   windows and of none.
 - `tmseen.c` takes one message for each MsgWaitForMultipleObjects while two
-  timers are due, sets new timers where others were killed, and has another
-  thread set the event that a WAITALL waits for.
+  timers are due, leaves a timer's message waiting, sets new timers where
+  others were killed, and has another thread set the event that a WAITALL
+  waits for.
 
 Build them with OpenWatcom:
 
@@ -64,10 +65,14 @@ The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
   period and whichever was due before. With a handler of 60 ms and a timer
   of 40 ms set last, the messages of the others never come. Timers of other
   windows and of none are in the same order. One that is set again keeps
-  its place, and a new one takes the place of the one killed that was set
-  first: with 1, 2 and 3 set, 1 killed and 4 set, 3 comes first and 4 last.
-- A message that a loop of one PeekMessage a wait leaves waiting ends the
-  wait again at its timer's next period.
+  its place, and a new one takes the first place that a killed one left,
+  whichever was killed first: with 1, 2 and 3 set, 1 killed and 4 set, 3
+  comes first and 4 last.
+- A message left waiting ends MsgWaitForMultipleObjects and WaitMessage
+  again at its timer's next period, 220 ms later for a timer of 220 ms, and
+  GetQueueStatus then has QS_TIMER as new again. On Windows 95 this comes
+  sooner, at ticks without a pattern that the logs show; rust-dos does as
+  Windows 98 SE does for both.
 - WM_MOUSEHOVER comes at the ticks too: with a hover time of 100 ms, 110 ms
   after the last tick when asked for 1 or 10 ms after it, and 165 ms after
   it when asked for 19 to 46 ms after it.

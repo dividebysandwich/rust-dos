@@ -3873,7 +3873,7 @@ crate::state_fields!(Queue {
 });
 pub const TIMER_STATUS_SAVED: u16 = 189;
 /// The W32 section's version that added when a seen timer is new again.
-pub const TIMER_NEW_AGAIN_SAVED: u16 = 247;
+pub const TIMER_NEW_AGAIN_SAVED: u16 = 270;
 
 crate::state_fields!(Timer {
     hwnd,
@@ -3902,6 +3902,39 @@ crate::state_fields!(QueueWait {
 pub(crate) mod tests {
     use super::super::input;
     use super::*;
+
+    /// A timer killed and set over and over beside another leaves no free
+    /// places for a program with `FastWindowTimers`, whose new timers go
+    /// after the others, and at most one for another program.
+    #[test]
+    fn a_timer_killed_and_set_over_and_over_leaves_no_free_places() {
+        for shims in [Shims::NONE, Shims::of(&[Shim::FastWindowTimers])] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.win32.processes.push(crate::win32::Process {
+                shims: Since(shims),
+                threads: vec![crate::win32::thread::Thread {
+                    id: 42,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            let timer = |id| Timer {
+                hwnd: 1,
+                id,
+                tid: 42,
+                elapse: 40,
+                ..Timer::default()
+            };
+            add_timer(&mut cpu, timer(1));
+            add_timer(&mut cpu, timer(2));
+            for i in 0..100 {
+                let id = 1 + i % 2;
+                assert!(free_timers(&mut user(&mut cpu).timers, |t| t.id == id));
+                add_timer(&mut cpu, timer(id));
+                assert_eq!(user(&mut cpu).timers.len(), 2, "{shims:?}");
+            }
+        }
+    }
 
     /// A desktop with one window, which has the capture: the thread that
     /// gets its mouse messages.
