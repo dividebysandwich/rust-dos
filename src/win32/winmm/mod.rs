@@ -649,6 +649,8 @@ mod tests {
     fn a_device_id_of_ffffh_is_the_mapper() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let cpu = &mut cpu;
+        // Closing a device looks for the running process.
+        crate::win32::user32::message::tests::process_with_threads(cpu, &[1]);
         let at = 0x2_0000;
         // What the caps functions give, with no place for the answer too,
         // and the message functions.

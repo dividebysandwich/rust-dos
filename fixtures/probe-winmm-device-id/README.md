@@ -8,9 +8,15 @@ that a bad id. Which ids does each function take?
 FFFFh, FFFFFFFFh, ids with a high word and the handles of a wave and a MIDI
 device that were closed again. Then it calls them with the handles of open
 devices, opens MIDI streams, sends the drivers' volume messages, gives no
-place for an answer, and sets one volume to read another. It writes what each returned to
-`C:\PRB\MAPPER.TXT`, with the name or id it gave. `build.cmd` builds it with
-the Visual Studio 2019 Build Tools. Run `mapper.exe`.
+place for an answer, and sets one volume to read another. It writes what
+each returned to `C:\PRB\MAPPER.TXT`, with the name or id it gave.
+`build.cmd` builds it with the Visual Studio 2019 Build Tools. Run
+`mapper.exe`.
+
+`mapper16.c` asks MMSYSTEM the same for a 16-bit program, with 0, 1, 1234h,
+FFFFh and the handles of closed and open devices, and writes to
+`C:\PRB\MAPPER16.TXT`. `build.sh` builds it with Open Watcom. It leaves
+midiInGetDevCaps out, from which it didn't come back on Windows 98 SE.
 
 ## Where it ran
 
@@ -19,6 +25,7 @@ the Visual Studio 2019 Build Tools. Run `mapper.exe`.
   `results-win98se-86box.txt`.
 - **rust-dos**: `results-rust-dos-main.txt` before the change and
   `results-rust-dos-branch.txt` with it.
+- The 16-bit program in the same three places: `results16-*.txt`.
 
 ## What Windows 98 SE does
 
@@ -45,6 +52,20 @@ the Visual Studio 2019 Build Tools. Run `mapper.exe`.
   auxSetVolume of 10000h sets aux device 0's.
 - An open device's handle is above FFFFh.
 
+For a 16-bit program MMSYSTEM has rules of its own:
+
+- The caps and volume functions give 11 for a null pointer, whatever the
+  id. Else they give 2 for each id or handle that names no device, a closed
+  handle too. FFFFh is the mapper, but not for the aux functions.
+- waveOutGetID and midiOutGetID give 5 for anything but an open device's
+  handle, and only then 11 for a null pointer. A device opened as the
+  mapper has the id FFFFh.
+- waveOutMessage and midiOutMessage give 11 for the id of a device and for
+  the mapper, 5 for other numbers, and 8 for an unknown message to an open
+  device's handle.
+- A handle is given again: the wave device that opened next got that of the
+  closed MIDI device ("closed MIDI=0" in the wave functions' lines).
+
 ## What rust-dos does differently
 
 - It has one MIDI out device and no wave or MIDI input, so id 1 is a bad
@@ -65,3 +86,5 @@ the Visual Studio 2019 Build Tools. Run `mapper.exe`.
   the mapper (FFFFFFFFh) on mixer 0, and has the MIDI device on that mixer.
   Windows gives 6 (MMSYSERR_NODRIVER) for the mapper and 5 for a high word.
   For an input that isn't there, a function gives 2 for every id.
+- MMSYSTEM has no waveOutMessage and midiOutMessage on rust-dos (9999 in
+  the log).

@@ -17,6 +17,7 @@ const WAVE_OUT_RESET: u16 = 411;
 const WAVE_OUT_GET_POSITION: u16 = 412;
 const WAVE_OUT_GET_DEV_CAPS: u16 = 402;
 const WAVE_OUT_GET_ID: u16 = 420;
+const WAVE_OUT_SET_VOLUME: u16 = 416;
 const WAVE_OUT_GET_PITCH: u16 = 413;
 const WAVE_OUT_SET_PITCH: u16 = 414;
 const WAVE_OUT_GET_PLAYBACK_RATE: u16 = 417;
@@ -397,10 +398,13 @@ fn null_call(code: &mut Code, ordinal: u16, first: u16, size: Option<u16>, error
 }
 
 #[test]
-fn a_null_pointer_is_refused_after_the_handle_or_device() {
-    // A null pointer is MMSYSERR_INVALPARAM (11) for a good handle or
-    // device, and the handle's MMSYSERR_INVALHANDLE (5) or the device's
-    // MMSYSERR_BADDEVICEID (2) for a bad one; nothing is written at
+fn a_null_pointer_or_a_bad_device_gives_the_error_of_windows() {
+    // As on Windows 98 SE (results16-win98se-86box.txt in
+    // fixtures/probe-winmm-device-id): a null pointer for the caps or the
+    // volume is MMSYSERR_INVALPARAM (11), whatever the device. The function
+    // that gives a handle's id looks at the handle first: 5
+    // (MMSYSERR_INVALHANDLE) for a bad one. A device that isn't there is
+    // MMSYSERR_BADDEVICEID (2), a closed handle too. Nothing is written at
     // linear 0.
     let mut code = Code::new();
     open_wave(&mut code, |code| _ = code.push(0), 0, 2);
@@ -409,15 +413,26 @@ fn a_null_pointer_is_refused_after_the_handle_or_device() {
     expect_ax(&mut code, 11, 3);
     null_call(&mut code, WAVE_OUT_GET_ID, 0x1234, None, 5, 4);
     null_call(&mut code, WAVE_OUT_GET_DEV_CAPS, 0, Some(52), 11, 5);
-    null_call(&mut code, WAVE_OUT_GET_DEV_CAPS, 0x1234, Some(52), 2, 6);
+    null_call(&mut code, WAVE_OUT_GET_DEV_CAPS, 0x1234, Some(52), 11, 6);
     null_call(&mut code, AUX_GET_DEV_CAPS, 0, Some(44), 11, 7);
-    null_call(&mut code, AUX_GET_DEV_CAPS, 0xFFFF, Some(44), 2, 8);
+    null_call(&mut code, AUX_GET_DEV_CAPS, 0xFFFF, Some(44), 11, 8);
     null_call(&mut code, AUX_GET_VOLUME, 0, None, 11, 9);
-    null_call(&mut code, AUX_GET_VOLUME, 0xFFFF, None, 2, 10);
+    null_call(&mut code, AUX_GET_VOLUME, 0xFFFF, None, 11, 10);
     push_word(&mut code, HANDLE);
-    code.call("MMSYSTEM", WAVE_OUT_CLOSE)
-        .emit(&[0xB0, 0x01])
-        .exit_al();
+    code.call("MMSYSTEM", WAVE_OUT_CLOSE);
+    // The handle that was closed, and an id without a device.
+    push_word(&mut code, HANDLE);
+    code.push(0x8000).push(0x8000);
+    code.call("MMSYSTEM", WAVE_OUT_SET_VOLUME);
+    expect_ax(&mut code, 2, 11);
+    code.push(0x1234).push(0x8000).push(0x8000);
+    code.call("MMSYSTEM", WAVE_OUT_SET_VOLUME);
+    expect_ax(&mut code, 2, 12);
+    // FFFFh is the mapper.
+    code.push(0xFFFF).push(0x8000).push(0x8000);
+    code.call("MMSYSTEM", WAVE_OUT_SET_VOLUME);
+    expect_ax(&mut code, 0, 13);
+    code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("null_pointers", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
