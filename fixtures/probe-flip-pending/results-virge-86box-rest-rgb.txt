@@ -1,0 +1,45 @@
+Windows 4.10 build 2222 platform 1
+counter 1193180 Hz
+DirectDrawCreateEx = 00000000
+card S3 ViRGE PCI (325), driver S3V.dll 4.10.0.1681
+SetCooperativeLevel(813) = 00000000
+SetDisplayMode(800, 600, 16) = 00000000
+GetMonitorFrequency: 0
+CreateSurface with 1 back buffers = 00000000
+a plain surface = 00000000
+a texture = 00000000
+a surface in system memory = 00000000
+a call over and over
+  Flip(20), then until it goes through, 0 us between two, 6790 refused
+    Lock(DONOTWAIT): 00000000 x24, 17 to 15917 us, mean 8381
+  Flip(20), then until it goes through, 100 us between two, 1778 refused
+    Lock(DONOTWAIT): 00000000 x24, 907 to 16567 us, mean 9438
+  Flip(20), then until it goes through, 0 us between two, 6474 refused
+    Blt(DONOTWAIT): 00000000 x24, 697 to 16496 us, mean 8790
+  Flip(20), then until it goes through, 0 us between two, 8672 refused
+    GetFlipStatus(ISFLIPDONE): 00000000 x24, 223 to 15464 us, mean 8639
+  Flip(20), then until it goes through, 0 us between two, 9186 refused
+    Flip(20): 00000000 x24, 1085 to 16056 us, mean 9525
+a chain made after a flip
+  Flip(20), a new chain
+    the release and the new chain: 00000000 x24, 176 to 16491 us, mean 8266
+    Lock(DONOTWAIT): 8876021C x24, 18 to 20 us, mean 18
+  Flip(20), a new chain
+    the release and the new chain: 00000000 x24, 599 to 15320 us, mean 7648
+    Flip(20): 8876021C x24, 13 to 15 us, mean 14
+a Z buffer = 00000000
+AddAttachedSurface = 00000000
+QueryInterface(IDirect3D7) = 00000000
+Direct3D device: RGB Emulation
+Direct3D device: Direct3D HAL
+CreateDevice(RGB) = 00000000
+SetViewport = 00000000
+render states set
+a scene = 00000000
+  after 0 Flip(20), 2 calls
+    Clear of the Z buffer only: 00000000 x24, 1402 to 14225 us, mean 1937
+    Clear: 00000000 x24, 15 to 17 us, mean 15
+  after 1 Flip(20), 2 calls
+    Clear of the Z buffer only: 00000000 x24, 1402 to 1404 us, mean 1402
+    Clear: 00000000 x24, 2269 to 15071 us, mean 8864
+done

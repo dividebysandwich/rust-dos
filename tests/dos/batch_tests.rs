@@ -3,7 +3,10 @@
 //! variables put in, programs they start run before the next line, and
 //! chaining, CALL, labels and Ctrl+C behave as in DOS.
 
+use crate::fatimage;
+
 use rust_dos::cpu::Cpu;
+use rust_dos::disk::MountOptions;
 use rust_dos::exec::{self, NoHook, StopReason};
 use rust_dos::shell::{self, ShellWait};
 use std::fs;
@@ -1039,7 +1042,7 @@ fn the_end_of_a_batch_file_after_a_reload_gets_one_more_cr_lf() {
         screen_after_reload("reload_none", &["n"]),
         "C:\\>n\n\nC:\\>nop\n\nC:\\>\nC:\\>"
     );
-    // Nor does an .EXE program's, whose memory the loader clears.
+    // Nor does an .EXE program's.
     assert_eq!(
         screen_after_reload("reload_exe", &["x"]),
         "C:\\>x\n\nC:\\>nopx\n\nC:\\>\nC:\\>"
@@ -1169,6 +1172,35 @@ fn a_batch_file_started_with_a_redirection_makes_its_output_file() {
     assert_eq!(fs::read(dir.join("BATOUT.TXT")).unwrap(), b"");
     let screen = screen(&cpu);
     assert!(screen.contains("from the batch"), "{}", screen);
+}
+
+/// A secondary COMMAND.COM starts a program from a disk image's folder with
+/// a letter beyond ASCII in its name, and one with such a name of its own.
+/// Windows 98 SE's finds programs by both, shown with Win32 ones
+/// (fixtures/probe-dos-command-line).
+#[test]
+fn command_c_starts_programs_with_a_letter_beyond_ascii_in_their_path() {
+    let dir = scratch("command_c_beyond_ascii", &[]);
+    let hi = prints(b"hi$");
+    let files: [(&str, &[u8]); 2] = [("CAF_.COM", &hi), ("_T\\CHILD.COM", &hi)];
+    let mut bytes = fatimage::image(fatimage::FLOPPY_1440, None, &[], &files);
+    for (name, letter) in [(b"CAF_    COM", 3), (b"_T         ", 0)] {
+        let at = bytes.windows(11).position(|entry| entry == name).unwrap();
+        bytes[at + letter] = 0x90;
+    }
+    let image = fatimage::write(&fatimage::scratch("command_c_beyond_ascii"), "a.img", &bytes);
+    let mut cpu = machine(&dir);
+    cpu.bus.mount_drive(0, &image, MountOptions::default(), true).unwrap();
+    cpu.queue_batch_lines([
+        "@A:",
+        "@COMMAND /C CAF\u{90} >C:\\NAME.TXT",
+        "@CD \u{90}T",
+        "@COMMAND /C CHILD >C:\\FOLDER.TXT",
+    ]);
+    run_batch_files(&mut cpu);
+    for out in ["NAME.TXT", "FOLDER.TXT"] {
+        assert_eq!(fs::read(dir.join(out)).unwrap(), b"hi", "{out}: {}", screen(&cpu));
+    }
 }
 
 /// A .COM program that copies up to 20 bytes of standard input to standard
@@ -1420,7 +1452,7 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     assert_eq!(cpu.errorlevel, 5);
 }
 
-/// With `almanac_auto`, `win game` at the prompt asks the almanac about
+/// With `almanac`, `win game` at the prompt asks the almanac about
 /// the game before it starts, as `game` does.
 #[test]
 fn win_asks_the_almanac_about_the_program_first() {
@@ -1431,4 +1463,24 @@ fn win_asks_the_almanac_about_the_program_first() {
     rust_dos::exec::run_command_line(&mut cpu, "win game");
     let asked = rust_dos::almanac::waiting(&cpu).map(str::to_ascii_uppercase);
     assert!(asked.is_some_and(|p| p.ends_with("GAME.EXE")), "{}", screen(&cpu));
+}
+
+/// A program that starts with the almanac's settings, while nothing else is
+/// looked up, waits again at its next start. It used to start at once then,
+/// with the player's own settings.
+#[test]
+fn a_program_waits_for_the_almanac_at_each_start() {
+    let dir = scratch("almanac_again", &[("GAME.COM", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    for start in 1..=2 {
+        cpu.errorlevel = 0;
+        cpu.almanac.auto = true;
+        rust_dos::exec::run_command_line(&mut cpu, "game");
+        assert!(rust_dos::almanac::waiting(&cpu).is_some(), "start {start}");
+        cpu.almanac.answer = Some("with its settings".into());
+        cpu.almanac.auto = false;
+        assert!(!rust_dos::almanac::tick(&mut cpu));
+        run_batch_files(&mut cpu);
+        assert_eq!(cpu.errorlevel, 4, "start {start}");
+    }
 }

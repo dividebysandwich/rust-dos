@@ -3,10 +3,13 @@
 //! fills, lines, polylines and polygon fills, through four ternary
 //! raster operations chosen by the source and destination colour keys.
 //!
-//! A port of 86Box's vid_voodoo_banshee_blitter.c (Sarah Walker, PCem;
-//! GPLv2), with the register layout of 3dfx's Voodoo3 specification
-//! (revision 1.0, chapter 7). The engine runs a command when its last
-//! word arrives, so it is never busy when the host looks.
+//! A port of 86Box's vid_voodoo_banshee_blitter.c (Sarah Walker, PCem),
+//! with the register layout of 3dfx's Voodoo3 specification (revision 1.0,
+//! chapter 7). The engine runs a command when its last word arrives, so it
+//! is never busy when the host looks.
+//!
+//! 86Box's vid_voodoo_banshee_blitter.c (86Box is under the GPL 2.0 or
+//! later): Copyright 2008-2020 Sarah Walker.
 
 use crate::voodoo::mem::Vram;
 use crate::voodoo::mirror::Plane;

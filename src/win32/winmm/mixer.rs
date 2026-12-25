@@ -856,17 +856,17 @@ pub fn aux_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// auxGetDevCapsA(id, caps, size). There is no aux mapper: -1 is a bad
-/// id, as on Windows 95.
+/// id, as on Windows 98 SE.
 pub fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at, size] = args else {
         unreachable!()
     };
-    let Some(aux) = AUX.get(id as usize) else {
-        return Some(MMSYSERR_BADDEVICEID);
-    };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
+    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
+        return Some(MMSYSERR_BADDEVICEID);
+    };
     let support = if aux.stereo {
         AUXCAPS_VOLUME | AUXCAPS_LRVOLUME
     } else {
@@ -886,12 +886,12 @@ pub fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// auxGetVolume(id, volume): the volume of the device's line.
 pub fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, at] = args else { unreachable!() };
-    let Some(aux) = AUX.get(id as usize) else {
-        return Some(MMSYSERR_BADDEVICEID);
-    };
     if at == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
+    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
+        return Some(MMSYSERR_BADDEVICEID);
+    };
     if !cpu.bus.guest_probe(at, 4, true) {
         return None;
     }
@@ -904,7 +904,7 @@ pub fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// auxSetVolume(id, volume): the volume of the device's line.
 pub fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, volume] = args else { unreachable!() };
-    let Some(aux) = AUX.get(id as usize) else {
+    let Some(aux) = AUX.get(super::device_id_to_open(id) as usize) else {
         return Some(MMSYSERR_BADDEVICEID);
     };
     set_line_volume(cpu, aux.line, volume);
@@ -912,11 +912,8 @@ pub fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// auxOutMessage(id, message, p1, p2).
-pub fn aux_out_message(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if args[0] as usize >= AUX.len() {
-        return Some(MMSYSERR_BADDEVICEID);
-    }
-    Some(MMSYSERR_NOTSUPPORTED)
+pub fn aux_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(super::no_message(cpu, args[0]))
 }
 
 /// A process ended: its mixers close.

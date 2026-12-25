@@ -153,6 +153,8 @@ impl Bus {
             net: crate::net::Net::new(),
             serial: crate::serial::Serial::default(),
             ultrasnd_drive: None,
+            ultrasnd_missing: false,
+            ultrasnd_lacked: None,
             cdaudio: crate::cdrom::audio::CdPlayer::new(),
             disk_io: crate::diskio::DiskIo::default(),
             disknoise: crate::disknoise::DiskNoise::new(),
@@ -191,7 +193,9 @@ impl Bus {
 
         // The default Ultrasound's software, and the equipment word, hard
         // disk count and DPBs for the drives C:, X: and Z:.
-        let _ = bus.mount_ultrasnd(crate::gus::GusConfig::default().drive);
+        let gus = crate::ultrasnd::installed(crate::gus::GusConfig::default());
+        bus.ultrasnd_missing = gus.drive.is_none();
+        let _ = bus.mount_ultrasnd(gus.drive);
         // The file table, with the standard devices open, and the code the
         // built-in drivers keep in DOS's data segment.
         crate::dos_files::write_table(&mut bus);
@@ -316,6 +320,10 @@ impl Bus {
         self.page_gen.resize(len >> GEN_SHIFT, 0);
         self.code_blocks.resize(len >> GEN_SHIFT, 0);
         self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);
+        // A booted system's memory is its own DOS's.
+        if self.boot.is_none() {
+            crate::dos_data::memory_changed(self);
+        }
     }
 
     /// The layout text typed in from the host goes in as: the keyboard's,

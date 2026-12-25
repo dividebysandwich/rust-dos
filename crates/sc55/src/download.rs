@@ -56,7 +56,7 @@ pub fn download(romset: &'static Romset, dir: &Path) -> Result<PathBuf, String> 
 
 #[cfg(not(all(feature = "download", not(target_arch = "wasm32"))))]
 pub fn download(_romset: &'static Romset, _dir: &Path) -> Result<PathBuf, String> {
-    Err("downloads are only available in the rust-dos program".to_string())
+    Err("this rust-dos is built without downloads".to_string())
 }
 
 /// Put the ROMs of `romset` in the archive `zip` into `dir`/<set name>.

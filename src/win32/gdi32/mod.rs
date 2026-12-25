@@ -27,6 +27,8 @@ mod emf_tests;
 #[cfg(test)]
 mod get_bits_tests;
 #[cfg(test)]
+mod high_color_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod set_bits_tests;
@@ -34,10 +36,12 @@ pub mod fnt;
 pub mod font;
 mod fot;
 mod gamma;
+mod japanese;
 pub mod metafile;
 pub mod outlines;
 pub mod palette;
 pub mod print;
+mod raster_charsets;
 pub mod record;
 #[cfg(test)]
 mod record_tests;
@@ -199,7 +203,8 @@ impl Pen {
 }
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
-/// 0 and 1, which the DC's text and background colors draw.
+/// 0 and 1, which the DC's text and background colors draw. The colors
+/// are `Surface::marked_color`'s.
 #[derive(Clone, Debug, Default)]
 pub struct Pattern {
     pub width: i32,
@@ -676,6 +681,24 @@ pub fn init(cpu: &mut Cpu) {
     // The stock fonts are in the system locale's character set, Terminal
     // in its OEM one.
     let sys = crate::win32::nls::current(cpu).charset;
+    // The Japanese Windows' Courier and MS Sans Serif are in ANSI_CHARSET,
+    // its DEFAULT_GUI_FONT is MS UI Gothic, and its DEVICE_DEFAULT_FONT has
+    // a fixed pitch (fixtures/probe-japanese-faces).
+    let japanese = sys == crate::win32::nls::SHIFTJIS_CHARSET;
+    let raster = match japanese {
+        true => crate::win32::nls::ANSI_CHARSET,
+        false => sys,
+    };
+    // Courier is Western in the Baltic Windows as well
+    // (fixtures/probe-raster-charsets).
+    let courier = match sys {
+        crate::win32::nls::BALTIC_CHARSET => crate::win32::nls::ANSI_CHARSET,
+        _ => raster,
+    };
+    let gui = match japanese {
+        true => (-12, "MS UI Gothic"),
+        false => (-11, "MS Sans Serif"),
+    };
     let state = gdi(cpu);
     if !state.objects.is_empty() {
         return;
@@ -728,13 +751,18 @@ pub fn init(cpu: &mut Cpu) {
         }),
         None,
         Some(font(12, 8, 400, 255, 0x31, "Terminal")),
-        Some(font(12, 9, 400, sys, 0x31, "Courier")),
-        Some(font(12, 9, 400, sys, 0x22, "MS Sans Serif")),
+        Some(font(12, 9, 400, courier, 0x31, "Courier")),
+        Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
-        Some(font(16, 0, 400, sys, 0x00, "")),
+        // DEVICE_DEFAULT_FONT (fixtures/probe-japanese-faces).
+        Some(if japanese {
+            font(16, 0, 400, sys, 1, "")
+        } else {
+            font(0, 0, 0, sys, 1, "Courier New")
+        }),
         None,
         Some(font(16, 8, 400, sys, 0x31, "Fixedsys")),
-        Some(font(-11, 0, 400, sys, 0x00, "MS Sans Serif")),
+        Some(font(gui.0, 0, 400, sys, 0x00, gui.1)),
         None,
         None,
         Some(Kind::Bitmap {
@@ -852,6 +880,7 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
         && matches!(object.kind, Kind::Bitmap { .. })
     {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle);
     }
 }
 
@@ -932,6 +961,7 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     };
     if let Kind::Bitmap { .. } = object.kind {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle);
     }
     if let Kind::Palette { .. } = object.kind {
         palette::palette_deleted(cpu, handle);
@@ -1001,6 +1031,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     }
     for bitmap in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
+        crate::win16::bitmap_freed(cpu, bitmap);
     }
 }
 

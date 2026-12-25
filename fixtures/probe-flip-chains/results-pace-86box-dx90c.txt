@@ -1,0 +1,392 @@
+card 3dfx Voodoo3, driver 3dfx32v3.dll 4.11.1.1151
+349 clocks in a microsecond
+== 800x600, 8 bits, IDirectDraw: a refresh is 9112 us
+  1 locks,  1822 us of work in them, Flip(0): 90 frames in 775499 us, one each 8616 us = 0.94 refreshes
+    the first lock waits 1267..20151 us, mean 6708; later ones over 300 us: 0, longest 0
+    Flip takes 3..7044 us, mean 81; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks,  4556 us of work in them, Flip(0): 90 frames in 769133 us, one each 8545 us = 0.93 refreshes
+    the first lock waits 553..22493 us, mean 3946; later ones over 300 us: 0, longest 0
+    Flip takes 3..1664 us, mean 39; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks,  7289 us of work in them, Flip(0): 90 frames in 760774 us, one each 8453 us = 0.92 refreshes
+    the first lock waits 679..8792 us, mean 1156; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks,  8200 us of work in them, Flip(0): 90 frames in 852735 us, one each 9474 us = 1.03 refreshes
+    the first lock waits 147..8970 us, mean 1210; later ones over 300 us: 0, longest 0
+    Flip takes 3..767 us, mean 19; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks,  9112 us of work in them, Flip(0): 90 frames in 1563346 us, one each 17370 us = 1.90 refreshes
+    the first lock waits 398..27332 us, mean 7981; later ones over 300 us: 0, longest 0
+    Flip takes 3..1609 us, mean 38; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 10934 us of work in them, Flip(0): 90 frames in 1521547 us, one each 16906 us = 1.85 refreshes
+    the first lock waits 399..11159 us, mean 5635; later ones over 300 us: 0, longest 0
+    Flip takes 3..15445 us, mean 272; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 13668 us of work in them, Flip(0): 90 frames in 1588429 us, one each 17649 us = 1.93 refreshes
+    the first lock waits 229..7742 us, mean 3135; later ones over 300 us: 0, longest 0
+    Flip takes 3..6325 us, mean 268; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 17312 us of work in them, Flip(0): 90 frames in 2265604 us, one each 25173 us = 2.76 refreshes
+    the first lock waits 524..14363 us, mean 7365; later ones over 300 us: 0, longest 0
+    Flip takes 3..11330 us, mean 453; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 19135 us of work in them, Flip(0): 90 frames in 2390218 us, one each 26557 us = 2.91 refreshes
+    the first lock waits 1869..25707 us, mean 6782; later ones over 300 us: 0, longest 0
+    Flip takes 3..3890 us, mean 99; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 22780 us of work in them, Flip(0): 90 frames in 2282323 us, one each 25359 us = 2.78 refreshes
+    the first lock waits 401..7616 us, mean 2276; later ones over 300 us: 0, longest 0
+    Flip takes 3..3036 us, mean 81; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 26424 us of work in them, Flip(0): 90 frames in 3243745 us, one each 36041 us = 3.95 refreshes
+    the first lock waits 242..25266 us, mean 6678; later ones over 300 us: 0, longest 0
+    Flip takes 3..19082 us, mean 2866; flips refused: 0 (00000000), locks: 0 (00000000)
+  1 locks, 28247 us of work in them, Flip(0): 90 frames in 3009435 us, one each 33438 us = 3.66 refreshes
+    the first lock waits 4580..5792 us, mean 5183; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  1822 us of work in them, Flip(0): 90 frames in 752430 us, one each 8360 us = 0.91 refreshes
+    the first lock waits 4561..7925 us, mean 6218; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  4556 us of work in them, Flip(0): 90 frames in 752426 us, one each 8360 us = 0.91 refreshes
+    the first lock waits 2678..4310 us, mean 3490; later ones over 300 us: 0, longest 0
+    Flip takes 3..7 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7289 us of work in them, Flip(0): 90 frames in 760779 us, one each 8453 us = 0.92 refreshes
+    the first lock waits 208..8002 us, mean 853; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  8200 us of work in them, Flip(0): 90 frames in 1504840 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 7409..8772 us, mean 8206; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  9112 us of work in them, Flip(0): 90 frames in 1504844 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 5280..9330 us, mean 7293; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10934 us of work in them, Flip(0): 90 frames in 1504843 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 4790..6100 us, mean 5477; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 13668 us of work in them, Flip(0): 90 frames in 1504841 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 1865..3631 us, mean 2748; later ones over 300 us: 0, longest 0
+    Flip takes 3..31 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17312 us of work in them, Flip(0): 90 frames in 2357235 us, one each 26191 us = 2.87 refreshes
+    the first lock waits 920..8591 us, mean 7378; later ones over 300 us: 1, longest 107169
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 19135 us of work in them, Flip(0): 90 frames in 2257216 us, one each 25080 us = 2.75 refreshes
+    the first lock waits 4347..6750 us, mean 5649; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 22780 us of work in them, Flip(0): 90 frames in 2257225 us, one each 25080 us = 2.75 refreshes
+    the first lock waits 1162..2839 us, mean 2005; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 26424 us of work in them, Flip(0): 90 frames in 3009660 us, one each 33440 us = 3.66 refreshes
+    the first lock waits 6206..7241 us, mean 6721; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 28247 us of work in them, Flip(0): 90 frames in 3009892 us, one each 33443 us = 3.67 refreshes
+    the first lock waits 2929..6892 us, mean 4906; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  1822 us of work in them, Flip(0): 90 frames in 752443 us, one each 8360 us = 0.91 refreshes
+    the first lock waits 4857..6878 us, mean 5868; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  4556 us of work in them, Flip(0): 90 frames in 752432 us, one each 8360 us = 0.91 refreshes
+    the first lock waits 988..5329 us, mean 3155; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  7289 us of work in them, Flip(0): 90 frames in 786268 us, one each 8736 us = 0.95 refreshes
+    the first lock waits 314..8287 us, mean 851; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  8200 us of work in them, Flip(0): 90 frames in 1504851 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 7309..8543 us, mean 7921; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  9112 us of work in them, Flip(0): 90 frames in 1504860 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 6407..7662 us, mean 7039; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 10934 us of work in them, Flip(0): 90 frames in 1504862 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 4066..6421 us, mean 5242; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 13668 us of work in them, Flip(0): 90 frames in 1504849 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 2020..2693 us, mean 2366; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 17312 us of work in them, Flip(0): 90 frames in 2256720 us, one each 25074 us = 2.75 refreshes
+    the first lock waits 5269..9003 us, mean 7125; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 19135 us of work in them, Flip(0): 90 frames in 2257273 us, one each 25080 us = 2.75 refreshes
+    the first lock waits 4118..6610 us, mean 5335; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 25661, the next lock has the surface at 30450
+    flip at 50190, the next lock has the surface at 55530
+    flip at 75267, the next lock has the surface at 80611
+    flip at 100348, the next lock has the surface at 105692
+    flip at 125429, the next lock has the surface at 130771
+    flip at 150508, the next lock has the surface at 155854
+    flip at 175591, the next lock has the surface at 180933
+    flip at 200670, the next lock has the surface at 206014
+    flip at 225751, the next lock has the surface at 231212
+    flip at 250949, the next lock has the surface at 256174
+    flip at 275911, the next lock has the surface at 281254
+    flip at 300993, the next lock has the surface at 306335
+    flip at 326072, the next lock has the surface at 331416
+150 locks, 22780 us of work in them, Flip(0): 90 frames in 2265087 us, one each 25167 us = 2.76 refreshes
+    the first lock waits 765..7643 us, mean 1828; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 26424 us of work in them, Flip(0): 90 frames in 3009689 us, one each 33440 us = 3.66 refreshes
+    the first lock waits 5301..7398 us, mean 6345; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 28247 us of work in them, Flip(0): 90 frames in 3009693 us, one each 33441 us = 3.66 refreshes
+    the first lock waits 2831..6271 us, mean 4548; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+-- the work outside the locks, and Flip with DDFLIP_WAIT
+150 locks,  4556 us of work between them, Flip(0): 90 frames in 752461 us, one each 8360 us = 0.91 refreshes
+    the first lock waits 2621..4153 us, mean 3384; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  4556 us of work in them, Flip(1): 90 frames in 752452 us, one each 8360 us = 0.91 refreshes
+    the first lock waits 2576..3739 us, mean 3154; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  8200 us of work between them, Flip(0): 90 frames in 1504864 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 7599..8689 us, mean 8148; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks,  8200 us of work in them, Flip(1): 90 frames in 1504860 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 7359..8465 us, mean 7921; later ones over 300 us: 0, longest 0
+    Flip takes 3..4 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 10934 us of work between them, Flip(0): 90 frames in 1504860 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 2..6026 us, mean 5409; later ones over 300 us: 0, longest 0
+    Flip takes 3..5476 us, mean 63; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 10934 us of work in them, Flip(1): 90 frames in 1504866 us, one each 16720 us = 1.83 refreshes
+    the first lock waits 4434..6053 us, mean 5242; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 19135 us of work between them, Flip(0): 90 frames in 2257361 us, one each 25081 us = 2.75 refreshes
+    the first lock waits 5013..6123 us, mean 5567; later ones over 300 us: 0, longest 0
+    Flip takes 3..4 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 19135 us of work in them, Flip(1): 90 frames in 2256631 us, one each 25073 us = 2.75 refreshes
+    the first lock waits 4781..6061 us, mean 5328; later ones over 300 us: 0, longest 0
+    Flip takes 3..7 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 26424 us of work between them, Flip(0): 90 frames in 3009645 us, one each 33440 us = 3.66 refreshes
+    the first lock waits 5312..8056 us, mean 6575; later ones over 300 us: 0, longest 0
+    Flip takes 3..4 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+150 locks, 26424 us of work in them, Flip(1): 90 frames in 3009684 us, one each 33440 us = 3.66 refreshes
+    the first lock waits 5682..7008 us, mean 6344; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+== 800x600, 8 bits, IDirectDraw: a refresh is 8360 us
+-- 1 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 752430 us, one each 8360 us = 1.00 refreshes
+    the first lock waits 3288..4506 us, mean 3902; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 785869 us, one each 8731 us = 1.04 refreshes
+    the first lock waits 142..8403 us, mean 921; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 1504843 us, one each 16720 us = 2.00 refreshes
+    the first lock waits 5437..7177 us, mean 6370; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 2256871 us, one each 25076 us = 2.99 refreshes
+    the first lock waits 5829..8681 us, mean 7245; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 24710, the next lock has the surface at 31961
+    flip at 49784, the next lock has the surface at 57044
+    flip at 74879, the next lock has the surface at 82123
+    flip at 99947, the next lock has the surface at 107206
+    flip at 125030, the next lock has the surface at 132565
+    flip at 150388, the next lock has the surface at 157367
+    flip at 175190, the next lock has the surface at 182445
+    flip at 200269, the next lock has the surface at 207524
+    flip at 225359, the next lock has the surface at 232704
+    flip at 250527, the next lock has the surface at 257690
+    flip at 275582, the next lock has the surface at 282772
+    flip at 300595, the next lock has the surface at 307847
+    flip at 325670, the next lock has the surface at 332927
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2307682 us, one each 25640 us = 3.06 refreshes
+    the first lock waits 128..8445 us, mean 1088; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+-- 2 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 497707 us, one each 5530 us = 0.66 refreshes
+    the first lock waits 2..4039 us, mean 1082; later ones over 300 us: 0, longest 0
+    Flip takes 2..4 us, mean 3; flips refused: 30 (8876021C), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 750163 us, one each 8335 us = 0.99 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..1113 us, mean 541; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 929548 us, one each 10328 us = 1.23 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 1603338 us, one each 17814 us = 2.13 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 17809, the next lock has the surface at 17816
+    flip at 35622, the next lock has the surface at 35629
+    flip at 53436, the next lock has the surface at 53443
+    flip at 71248, the next lock has the surface at 71255
+    flip at 89062, the next lock has the surface at 89069
+    flip at 106876, the next lock has the surface at 106883
+    flip at 124689, the next lock has the surface at 124696
+    flip at 142503, the next lock has the surface at 142510
+    flip at 160316, the next lock has the surface at 160323
+    flip at 178130, the next lock has the surface at 178137
+    flip at 195943, the next lock has the surface at 195950
+    flip at 213767, the next lock has the surface at 213774
+    flip at 231580, the next lock has the surface at 231587
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2208536 us, one each 24539 us = 2.93 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+== 800x600, 8 bits, IDirectDraw7: a refresh is 8360 us
+-- 1 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 752431 us, one each 8360 us = 1.00 refreshes
+    the first lock waits 3002..4662 us, mean 3892; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 810950 us, one each 9010 us = 1.07 refreshes
+    the first lock waits 468..8906 us, mean 1189; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 1504426 us, one each 16715 us = 1.99 refreshes
+    the first lock waits 5859..6883 us, mean 6364; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 2257259 us, one each 25080 us = 3.00 refreshes
+    the first lock waits 5529..8958 us, mean 7243; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 25101, the next lock has the surface at 32615
+    flip at 50447, the next lock has the surface at 57424
+    flip at 75256, the next lock has the surface at 82504
+    flip at 100336, the next lock has the surface at 107582
+    flip at 125413, the next lock has the surface at 133303
+    flip at 151135, the next lock has the surface at 157744
+    flip at 175579, the next lock has the surface at 182824
+    flip at 200656, the next lock has the surface at 207906
+    flip at 225738, the next lock has the surface at 232985
+    flip at 250817, the next lock has the surface at 258064
+    flip at 275895, the next lock has the surface at 283146
+    flip at 300979, the next lock has the surface at 308225
+    flip at 326057, the next lock has the surface at 333305
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2332491 us, one each 25916 us = 3.10 refreshes
+    the first lock waits 154..8594 us, mean 1355; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+-- 2 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 752415 us, one each 8360 us = 1.00 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 3201..4624 us, mean 3911; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 750683 us, one each 8340 us = 0.99 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..771 us, mean 536; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 930324 us, one each 10336 us = 1.23 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..12 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 1604118 us, one each 17823 us = 2.13 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 17817, the next lock has the surface at 17825
+    flip at 35639, the next lock has the surface at 35647
+    flip at 53472, the next lock has the surface at 53479
+    flip at 71310, the next lock has the surface at 71318
+    flip at 89133, the next lock has the surface at 89140
+    flip at 106956, the next lock has the surface at 106963
+    flip at 124778, the next lock has the surface at 124785
+    flip at 142601, the next lock has the surface at 142608
+    flip at 160426, the next lock has the surface at 160433
+    flip at 178249, the next lock has the surface at 178256
+    flip at 196071, the next lock has the surface at 196078
+    flip at 213894, the next lock has the surface at 213901
+    flip at 231721, the next lock has the surface at 231728
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2209259 us, one each 24547 us = 2.93 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+== 800x600, 16 bits, IDirectDraw: a refresh is 8360 us
+-- 1 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 752429 us, one each 8360 us = 1.00 refreshes
+    the first lock waits 3183..4570 us, mean 3901; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 819306 us, one each 9103 us = 1.08 refreshes
+    the first lock waits 185..9127 us, mean 1291; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 1504844 us, one each 16720 us = 2.00 refreshes
+    the first lock waits 5702..7052 us, mean 6378; later ones over 300 us: 0, longest 0
+    Flip takes 3..4 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 2257258 us, one each 25080 us = 3.00 refreshes
+    the first lock waits 6532..7973 us, mean 7251; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 25089, the next lock has the surface at 32385
+    flip at 50208, the next lock has the surface at 57427
+    flip at 75249, the next lock has the surface at 82506
+    flip at 100328, the next lock has the surface at 107588
+    flip at 125410, the next lock has the surface at 133211
+    flip at 151034, the next lock has the surface at 157746
+    flip at 175571, the next lock has the surface at 182831
+    flip at 200653, the next lock has the surface at 207908
+    flip at 225731, the next lock has the surface at 232988
+    flip at 250811, the next lock has the surface at 258070
+    flip at 275892, the next lock has the surface at 283151
+    flip at 300974, the next lock has the surface at 308230
+    flip at 326052, the next lock has the surface at 333313
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2290698 us, one each 25452 us = 3.04 refreshes
+    the first lock waits 138..8345 us, mean 899; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+-- 2 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 497704 us, one each 5530 us = 0.66 refreshes
+    the first lock waits 2..3924 us, mean 1083; later ones over 300 us: 0, longest 0
+    Flip takes 1..4 us, mean 3; flips refused: 30 (8876021C), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 750157 us, one each 8335 us = 0.99 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..1083 us, mean 539; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 929557 us, one each 10328 us = 1.23 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 1603418 us, one each 17815 us = 2.13 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 17809, the next lock has the surface at 17815
+    flip at 35622, the next lock has the surface at 35629
+    flip at 53435, the next lock has the surface at 53442
+    flip at 71257, the next lock has the surface at 71264
+    flip at 89070, the next lock has the surface at 89077
+    flip at 106884, the next lock has the surface at 106891
+    flip at 124697, the next lock has the surface at 124704
+    flip at 142511, the next lock has the surface at 142518
+    flip at 160325, the next lock has the surface at 160331
+    flip at 178139, the next lock has the surface at 178146
+    flip at 195952, the next lock has the surface at 195959
+    flip at 213766, the next lock has the surface at 213773
+    flip at 231579, the next lock has the surface at 231586
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2208477 us, one each 24538 us = 2.93 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+== 800x600, 16 bits, IDirectDraw7: a refresh is 8360 us
+-- 1 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 752421 us, one each 8360 us = 1.00 refreshes
+    the first lock waits 2742..5109 us, mean 3894; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 785861 us, one each 8731 us = 1.04 refreshes
+    the first lock waits 154..8904 us, mean 912; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 1504846 us, one each 16720 us = 2.00 refreshes
+    the first lock waits 5987..6925 us, mean 6371; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 2257254 us, one each 25080 us = 3.00 refreshes
+    the first lock waits 6700..7811 us, mean 7243; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 25087, the next lock has the surface at 32338
+    flip at 50168, the next lock has the surface at 57419
+    flip at 75262, the next lock has the surface at 82501
+    flip at 100332, the next lock has the surface at 107577
+    flip at 125408, the next lock has the surface at 132658
+    flip at 150488, the next lock has the surface at 157740
+    flip at 175570, the next lock has the surface at 182860
+    flip at 200690, the next lock has the surface at 207900
+    flip at 225731, the next lock has the surface at 233020
+    flip at 250850, the next lock has the surface at 258062
+    flip at 275892, the next lock has the surface at 283151
+    flip at 300981, the next lock has the surface at 308223
+    flip at 326054, the next lock has the surface at 333304
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2307418 us, one each 25637 us = 3.06 refreshes
+    the first lock waits 127..8860 us, mean 1078; later ones over 300 us: 0, longest 0
+    Flip takes 3..3 us, mean 3; flips refused: 0 (00000000), locks: 0 (00000000)
+-- 2 back buffers
+ 70 locks,  4180 us of work in them, Flip(0): 90 frames in 752417 us, one each 8360 us = 1.00 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 3319..4508 us, mean 3912; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks,  7524 us of work in them, Flip(1): 90 frames in 751268 us, one each 8347 us = 0.99 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..1354 us, mean 545; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 10032 us of work in them, Flip(0): 90 frames in 930275 us, one each 10336 us = 1.23 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+ 70 locks, 17556 us of work in them, Flip(1): 90 frames in 1604160 us, one each 17824 us = 2.13 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+    flip at 17815, the next lock has the surface at 17822
+    flip at 35637, the next lock has the surface at 35644
+    flip at 53457, the next lock has the surface at 53464
+    flip at 71279, the next lock has the surface at 71286
+    flip at 89099, the next lock has the surface at 89106
+    flip at 106921, the next lock has the surface at 106928
+    flip at 124741, the next lock has the surface at 124749
+    flip at 142565, the next lock has the surface at 142572
+    flip at 160385, the next lock has the surface at 160393
+    flip at 178207, the next lock has the surface at 178214
+    flip at 196032, the next lock has the surface at 196040
+    flip at 213853, the next lock has the surface at 213860
+    flip at 231674, the next lock has the surface at 231682
+ 70 locks, 24244 us of work in them, Flip(0): 90 frames in 2209054 us, one each 24545 us = 2.93 refreshes
+    the first lock waits 2..2 us, mean 2; later ones over 300 us: 0, longest 0
+    Flip takes 4..4 us, mean 4; flips refused: 0 (00000000), locks: 0 (00000000)
+done

@@ -170,7 +170,9 @@ impl Core {
         initial_image: Option<(usize, PathBuf)>,
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY).unwrap_or_else(|| fallback.clone());
+        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+        let own_folder = system.is_some();
+        let system = system.unwrap_or_else(|| fallback.clone());
         let save = directory(cb, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY).unwrap_or_else(|| system.clone());
         let dirs = Dirs::new(system, save);
         // The AWE32's ROM, as frontends keep BIOS files.
@@ -180,11 +182,27 @@ impl Core {
         // folder of either.
         rust_dos::sc55::rom::add_search_dir(dirs.sys.clone());
         rust_dos::sc55::rom::add_search_dir(dirs.system.clone());
+        // The user's own Ultrasound software, in an ultrasnd folder.
+        rust_dos::ultrasnd::add_search_dir(dirs.sys.clone());
+        rust_dos::ultrasnd::add_search_dir(dirs.system.clone());
         if let Err(e) = fs::create_dir_all(dirs.drive_c()) {
             cb.log(RETRO_LOG_WARN, &format!("{}: {}", dirs.drive_c().display(), e));
         }
         let base = Base::load(&dirs);
         content::add_os_dirs(&dirs.system);
+        // Without a system folder, the file is in the content's folder, so
+        // it can be the game's. Some frontends give that folder themselves.
+        let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        // Every folder is in a drive's root, so that says nothing.
+        let games = content.is_some().then(|| real(&fallback)).filter(|games| games.parent().is_some());
+        let beside_game = games.is_some_and(|games| real(&base.file).starts_with(games));
+        if own_folder && beside_game {
+            cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess, phonebook, print_command, open_with and mt32lib aren't used", base.file.display()));
+        }
+        let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
+        let own_base = own_file.is_some();
+        rust_dos::config::set_host_code(own_file, content::home().as_deref());
+        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();
@@ -220,7 +238,7 @@ impl Core {
         // rust-dos.conf's drives, those of the configuration beside the
         // content, then the content's own.
         let content_c = plan.c_root != dirs.drive_c() || plan.mounts.iter().any(|s| s.drive == DRIVE_C);
-        let mut mounts: Vec<(MountSpec, bool)> = base
+        let mounts: Vec<(MountSpec, bool)> = base
             .config()
             .drives
             .into_iter()
@@ -230,13 +248,14 @@ impl Core {
                 (s, replace)
             })
             .collect();
-        if let Some(overlay) = &plan.overlay {
-            mounts.extend(content::overlay_drives(overlay).into_iter().map(|s| (s, true)));
-        }
-        mounts.extend(plan.mounts.iter().cloned().map(|s| (s, true)));
+        let own = plan.overlay.iter().flat_map(content::overlay_drives);
+        let own: Vec<MountSpec> = own.chain(plan.mounts.iter().cloned()).collect();
+        let theirs = mounts.len();
+        let mounts = mounts.into_iter().chain(own.iter().cloned().map(|s| (s, true)));
         // A drive that can't be set up stops the start, as the program's
         // does: a game would otherwise run without its CD and end at once.
-        for (spec, replace) in mounts {
+        for (at, (spec, replace)) in mounts.enumerate() {
+            let _off = (at >= theirs).then(|| rust_dos::games::off_other_shares(&own, &[]));
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
                 let key = rust_dos::disk::drive_key(spec.drive);
                 let path = spec.path.display();
@@ -265,6 +284,7 @@ impl Core {
                 cpu,
                 dirs,
                 base,
+                own_base,
                 options,
                 overlay: plan.overlay.clone(),
                 profile: plan.profile.clone(),
@@ -337,13 +357,28 @@ impl Core {
         notes.extend(rust_dos::boot::drive_c_note(&m.cpu.bus.disk));
         // A reboot runs the commands again, the game a profile starts not.
         let mut commands = vec![
-            StartupItem::Lines(m.base.config().autoexec.clone()),
+            match m.own_base {
+                true => StartupItem::HostLines(m.base.config().autoexec.clone()),
+                false => StartupItem::Lines(m.base.config().autoexec.clone()),
+            },
             StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
         ];
         if plan.profile.is_none() {
-            commands.push(StartupItem::Lines(plan.commands.clone()));
+            let mut lines = plan.commands.clone();
+            if let Some(name) = &plan.program {
+                let disk = &m.cpu.bus.disk;
+                let drive = rust_dos::disk::DRIVE_C;
+                lines.extend(rust_dos::launch::program_commands(disk, drive, name));
+            }
+            commands.push(StartupItem::Lines(lines));
         }
-        m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
+        m.cpu.startup = Startup {
+            notes,
+            update: None,
+            commands,
+            settings_key: Some("Ctrl+F12 or L3+R3".to_string()),
+            ..Default::default()
+        };
         m.cpu.start_dos();
         if let Some(overlay) = &plan.overlay {
             m.show_metadata(&overlay.file, m.settings.known_good_notice);
@@ -352,6 +387,17 @@ impl Core {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {
                 m.choose = Some(profile.id.clone());
+                // The frontend can load a state of the game before that.
+                let home = content::home();
+                let (base, dir) = (&m.settings, &profile.dir);
+                let id = &profile.id;
+                let prepared =
+                    rust_dos::games::prepare(id, base, &profile.text, dir, home.as_deref());
+                if let Ok(mut prepared) = prepared {
+                    rust_dos::games::set_saves_overlays(&mut prepared, id, &m.dirs.saves());
+                    m.cpu.bus.disk.guard.give_drives(&prepared.drives);
+                    m.cpu.bus.disk.guard.give_drives(&prepared.boots);
+                }
             } else if let Err(e) = m.start_game(&profile.id, &profile.text, &profile.dir) {
                 m.warn(&e);
                 m.notices.push(e);
@@ -436,9 +482,14 @@ impl Core {
         let m = &mut self.m;
         self.memmap.refresh(&mut m.cpu.bus, cb.env);
         m.notices.extend(m.cpu.bus.printer_notices());
+        // What the machine was kept from on this computer.
+        for (refused, shown) in m.cpu.bus.net.take_refused() {
+            m.cpu.bus.log_string(&format!("[NET] {refused}"));
+            m.notices.extend(shown.then_some(refused));
+        }
         // The machine's notices, such as the built-in Windows starting on
         // demand, as the program's OSD shows them.
-        let machine = std::mem::take(&mut m.cpu.bus.notices);
+        let machine = rust_dos::sound::take_notices(&mut m.cpu, &m.settings.sound);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
         // A program lacks memory: once for each time the hint shows.
         // Or it uses more than there is, which is told once a session.
@@ -1273,6 +1324,7 @@ impl Core {
         if let Some(drive) = self.disk.drive {
             return self.m.cpu.bus.disk.add_image(drive, path);
         }
+        let _opening = rust_dos::beside::Opening::as_around();
         let kind = rust_dos::diskimage::detect(path, DriveKind::HardDisk)?;
         let (drive, kind) = match kind {
             rust_dos::diskimage::ImageKind::Floppy => (0, DriveKind::Floppy),

@@ -20,6 +20,7 @@ pub mod dispdib;
 pub mod dlgdir;
 pub(crate) mod group;
 pub mod hook;
+pub mod ime;
 pub mod input;
 mod marshal;
 pub mod menu;
@@ -189,6 +190,8 @@ pub struct State {
     /// played, 0 for none: the hook is asked for the next one once that
     /// thread took it (`message::journal_due`).
     pub journal_to: crate::savestate::Since<{ message::JOURNAL_SAVED }, u32>,
+    /// The threads that turned the input method off (ime.rs).
+    pub ime_disabled: crate::savestate::Since<{ ime::IME_SAVED }, Vec<u32>>,
 }
 
 impl State {
@@ -626,6 +629,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         crate::win32::gdi32::dc::window_gone(cpu, hwnd);
     }
     let state = user(cpu);
+    input::part_window(state, &gone);
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }
@@ -681,7 +685,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         input.capture = 0;
     }
     if !alive(state.caret.hwnd) {
-        state.caret = input::Caret::default();
+        state.caret.go();
     }
     if state.clipboard.owner != 0 && !alive(state.clipboard.owner) {
         state.clipboard.owner = 0;
@@ -866,7 +870,7 @@ static APIS: &[Api] = &[
     stdcall("GetInputState", 263, 0, message::get_input_state),
     stdcall("GetMessagePos", 293, 0, message::get_message_pos),
     stdcall("GetMessageTime", 294, 0, message::get_message_time),
-    stdcall("GetMessageExtraInfo", 292, 0, nothing),
+    stdcall("GetMessageExtraInfo", 292, 0, message::get_message_extra_info),
     stdcall("SetMessageExtraInfo", 542, 1, nothing),
     stdcall("InSendMessage", 359, 0, message::in_send_message),
     stdcall("ReplyMessage", 492, 1, message::reply_message),
@@ -974,7 +978,7 @@ static APIS: &[Api] = &[
     stdcall("SetCaretPos", 514, 2, input::set_caret_pos),
     stdcall("GetCaretPos", 225, 1, input::get_caret_pos),
     stdcall("GetCaretBlinkTime", 224, 0, input::get_caret_blink_time),
-    stdcall("SetCaretBlinkTime", 513, 1, succeed),
+    stdcall("SetCaretBlinkTime", 513, 1, input::set_caret_blink_time),
     stdcall("EnableMenuItem", 179, 3, menu::enable_menu_item),
     stdcall("ActivateKeyboardLayout", 1, 2, input::get_keyboard_layout),
     stdcall("LoadKeyboardLayoutA", 409, 2, input::get_keyboard_layout),
@@ -1566,6 +1570,10 @@ static APIS: &[Api] = &[
     stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
     // Dialogs: a message box's DWL_DLGPROC procedure (dialog.rs).
     stdcall("MessageBoxDlgProc", 0, 4, dialog::message_box_proc),
+    // The input method of East Asian Windows (ime.rs).
+    stdcall("WINNLSEnableIME", 630, 2, ime::enable_ime),
+    stdcall("WINNLSGetEnableStatus", 631, 1, ime::get_enable_status),
+    stdcall("WINNLSGetIMEHotkey", 632, 1, ime::get_ime_hotkey),
 ];
 
 crate::state_fields!(State {
@@ -1595,7 +1603,8 @@ crate::state_fields!(State {
     cascade,
     hook_modules,
     journal_wait,
-    journal_to
+    journal_to,
+    ime_disabled
 } skip {
     help,
     palette_exit,

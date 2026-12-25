@@ -13,6 +13,9 @@
 //! program that imports it by name or by ordinal loads, and calling it
 //! does what calling a missing function does (`super::not_written`): the
 //! program ends with a message naming it.
+//!
+//! Wine's oleaut.c, whose OleTranslateColor the one here follows, is under
+//! the LGPL 2.1 or later: Copyright 1999, 2000 Marcus Meissner.
 
 use super::com::{E_INVALIDARG, E_NOTIMPL, S_OK};
 use super::stubs::{Api, Conv, Dll};

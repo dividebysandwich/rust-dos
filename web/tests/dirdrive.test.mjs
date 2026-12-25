@@ -19,6 +19,7 @@ import {
   parseDirParam,
   prefetchBudget,
   prefetchList,
+  requestAllowed,
   serverStamps,
 } from '../www/dirdrive.js';
 
@@ -225,4 +226,18 @@ test('archive folder drives: scope and stamps', () => {
     ['sub/x.txt', '5 4.3'],
   ]);
   assert.deepEqual([...folderStamps(files, paths, '').keys()], ['data/save.dat', 'data/sub/x.txt', 'game.exe']);
+});
+
+test('a file that the server sends on to an unknown origin is not loaded', () => {
+  const from = (url) => () => ({ status: 200, statusText: 'OK', text: 'abc', range: null, url });
+  const load = (url) => {
+    const warnings = [];
+    const allowed = (address) => new URL(address).origin === 'https://dos.example';
+    const bytes = downloadNow('https://dos.example/d/A.EXE', 3, (w) => warnings.push(w), requestAllowed(allowed, from(url)));
+    return [bytes && bytes.length, warnings.join()];
+  };
+  assert.deepEqual(load('https://dos.example/v2/A.EXE'), [3, '']);
+  const [bytes, warning] = load('https://other.example/A.EXE');
+  assert.equal(bytes, null);
+  assert.match(warning, /sends it on to https:\/\/other\.example/);
 });
