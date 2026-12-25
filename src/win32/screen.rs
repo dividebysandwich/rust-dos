@@ -1073,6 +1073,9 @@ pub fn gdi_mode(cpu: &Cpu) -> Option<Mode> {
     if cpu.bus.win32.ddraw.display.mode.0 == 0 {
         return Some(desktop(cpu));
     }
+    if super::ddraw::display::glide_picture(cpu) {
+        return None;
+    }
     let (width, height, bpp) = super::ddraw::display::screen_mode(cpu)?;
     let pitch = mode(cpu)
         .filter(|m| (m.width, m.height, m.bpp) == (width, height, bpp))

@@ -142,7 +142,7 @@ running in the machine.
 | Ctrl+Shift+F3 | Pick the previous slot |
 | Ctrl+F9 | Open the settings window on the save states |
 | Ctrl+Shift+M | Show the running game's [manuals and extras](CONFIGURATION.md#manuals-and-extras) over the picture, and hide them |
-| Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
+| Ctrl+F4 | Put the next disc or floppy in, or pick one ([more](CONFIGURATION.md#changing-discs)) |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
 | Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`). In the pause, Alt+F11 or Left (arrow key, d-pad, left stick) steps back a state and Right steps forward one, up to where rewinding started |

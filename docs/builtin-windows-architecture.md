@@ -255,16 +255,31 @@ program's image, or from the surface that the texture was made from and
 holds references of. A material's highlight goes into the vertices'
 specular color (`d3drm/material.rs` has the object). Pick
 (`d3drm/pick.rs`) looks for the point in the scene itself and draws
-nothing. Fog and update callbacks still report missing calls. See
+nothing. Update callbacks still report missing calls. See
 `fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
 `fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
+
+`d3drm/frame/place.rs` sets a frame's place, turn and motion in another
+frame's space. The scene's fog is worked out for each vertex by its
+distance along the camera's axis, and goes to the device in the alpha of
+the specular color, so a table that the program chose isn't read. See
+`fixtures/probe-d3drm-places`.
+
+A mesh builder (`d3drm/builder.rs`) keeps points, normals and faces apart,
+and CreateMesh makes groups of them, one for each look that faces have.
+Load reads the first mesh of an X file (`d3dxof/mesh.rs`) by the ids of
+the file's templates. The program's function for textures runs as a task.
+A builder among a frame's visuals is drawn from groups of its own, which
+are made again after it changes. See `fixtures/probe-d3drm-builder`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
 extra page inside the DLL's existing image reservation. When the page
 already holds viewport methods, the loader fills missing light entries
-in its unused tail. Earlier code, tables and variables keep their guest
-addresses.
+in its unused tail. The mesh builder's methods and tables, for which that
+page had no room, start a third section on the page behind it, which the
+loader adds in the same way. Earlier code, tables and variables keep
+their guest addresses.
 
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the
@@ -864,6 +879,16 @@ registry has the same keys for them as 98 SE (`MediaResources\icm`), and
 none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
 handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
 Indeo 5 before it starts, to see that it is there.
+
+A codec that a program's own setup installs, a DLL that SYSTEM.INI's
+`[drivers32]` names as `VIDC.<FourCC>`, opens with ICOpen and ICLocate
+too (`vfw/driver.rs`), after the built-in ones. It runs as the program's
+code: its DriverProc gets the messages that Windows 98 SE's MSVFW32 sends
+(`fixtures/probe-vfw-installed-codec`). Mayday: Conflict Earth starts its
+campaign only with the one it installs. MCI's AVIVideo device plays films
+with such a codec as well (`winmm/mci/film.rs`): the process's multimedia
+thread calls it for each frame. AVIStreamGetFrame, DrawDib and the
+ICSeqCompress functions use the built-in codecs only.
 
 ## Sound and input
 

@@ -494,6 +494,8 @@ back to how the package has it.
 
 A disk image in the package isn't copied out when the game writes to it:
 its changes go to `<image name>.rdelta` in that folder, a block at a time.
+A second image with the same file name, in another folder, has its changes
+in `<image name>.2.rdelta`.
 
 For a folder package, `overlay=false` in `[game]` lets the game write into
 the folder itself. An archive can't be written to, so its changes always go
