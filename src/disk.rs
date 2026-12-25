@@ -32,10 +32,11 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-pub(crate) use state::{FilesOnDiscs, SavedDisc, SavedImage};
+pub(crate) use state::{FilesOnDiscs, JoinedDiscs, SavedDisc, SavedImage};
 use host_dir::{DirCount, HostDirCache, HostStats, LargeUse, SearchKey, Size};
 use identity::{FileId, moved_path};
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
+pub use mount::{Discs, Picked};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
 pub use search::NameFilter;
 
@@ -645,11 +646,14 @@ struct Drive {
     /// again. A state keeps it in a section of its own (LABL).
     set_label: Option<String>,
     read_only: bool,
-    /// The mount as it was asked for.
+    /// The mount as it was asked for, which the configuration keeps.
     mount: Option<MountSpec>,
     /// The images of a drive mounted from images, and which one is in.
     images: Vec<PathBuf>,
     image: usize,
+    /// The images that `mount` names, while others that joined them
+    /// (`DiskController::set_images`) are among `images` too.
+    own: Option<Vec<PathBuf>>,
     /// Another disk went in since INT 13h last looked (AH=16h).
     media_changed: bool,
     /// For a host folder mounted as a CD, the disc made from it that a
@@ -700,6 +704,56 @@ impl Drive {
     /// directory or archive below; others as they are.
     fn shown(&self, path: PathBuf) -> PathBuf {
         self.overlay.as_ref().and_then(|o| o.shown(&path)).unwrap_or(path)
+    }
+
+    /// `shown` the other way: the path that the drive's images have for
+    /// one as people know it.
+    fn unshown(&self, path: &Path) -> PathBuf {
+        let inner = self.overlay.as_ref().and_then(|o| {
+            let inner = path.strip_prefix(&o.lower).ok()?;
+            Some(o.layer.root().join(inner))
+        });
+        inner.unwrap_or_else(|| path.to_path_buf())
+    }
+
+    /// The images the drive was mounted from, without those that joined
+    /// them.
+    fn own_images(&self) -> &[PathBuf] {
+        self.own.as_deref().unwrap_or(&self.images)
+    }
+
+    /// Whether the drive was mounted from `image` or has it in. One that
+    /// only joined its images leaves for a drive that is mounted from it
+    /// (`DiskController::take_from_others`).
+    fn holds(&self, image: &Path) -> bool {
+        self.own_images().iter().any(|own| own == image)
+            || self.images.get(self.image).is_some_and(|now| now == image)
+    }
+
+    /// The mount that has image `index` in the drive, and the image's
+    /// place in it, as a save state keeps them: the drive's own for an
+    /// image it was mounted from, and a mount of that image alone for one
+    /// that joined. The label a mount names is its own images'.
+    fn mount_of(&self, index: usize) -> (Option<MountSpec>, usize) {
+        let Some((own, image)) = self.own.as_ref().zip(self.images.get(index)) else {
+            return (self.mount.clone(), index);
+        };
+        if let Some(at) = own.iter().position(|i| i == image) {
+            return (self.mount.clone(), at);
+        }
+        let alone = self.mount.clone().map(|mut spec| {
+            spec.path = image.clone();
+            spec.opts.label = None;
+            spec.opts.more_images.clear();
+            spec.opts.variant = None;
+            spec
+        });
+        (alone, 0)
+    }
+
+    /// The options that image `index` is opened with.
+    fn options_of(&self, index: usize) -> MountOptions {
+        self.mount_of(index).0.map(|m| m.opts).unwrap_or_default()
     }
 
     /// The drive's files, if they are held in memory.
@@ -1322,6 +1376,9 @@ pub struct DiskController {
     /// The discs of a state's open files that aren't in their drives
     /// (`saved_discs`), for `load_state` to open the files on.
     pub(crate) discs_from_state: Option<Vec<SavedDisc>>,
+    /// The discs that joined the drives' own in a state (`saved_joined`),
+    /// for `load_state` to put in.
+    pub(crate) joined_from_state: Vec<JoinedDiscs>,
     /// The files on discs that were open before a load that failed, for
     /// the load that goes back: a disc held in memory can't be read again.
     /// Empty at any other time.
@@ -1368,6 +1425,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
@@ -1402,6 +1460,7 @@ impl DiskController {
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
             discs_from_state: None,
+            joined_from_state: Vec::new(),
             held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,
@@ -1509,6 +1568,7 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,

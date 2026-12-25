@@ -4988,6 +4988,7 @@ ICSeqCompressFrameStart
 ICSeqCompressFrame
 ICSeqCompressFrameEnd
 ICCompressorFree
+FilmOpen
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -6454,6 +6455,80 @@ Picked_AddRef
 Picked_Release
 Picked_GetSize
 Picked_GetPick
+MeshBuilder_QueryInterface
+MeshBuilder_AddRef
+MeshBuilder_Release
+MeshBuilder_Clone
+MeshBuilder_AddDestroyCallback
+MeshBuilder_DeleteDestroyCallback
+MeshBuilder_SetAppData
+MeshBuilder_GetAppData
+MeshBuilder_SetName
+MeshBuilder_GetName
+MeshBuilder_GetClassName
+MeshBuilder_Load
+MeshBuilder_Save
+MeshBuilder_Scale
+MeshBuilder_Translate
+MeshBuilder_SetColorSource
+MeshBuilder_GetBox
+MeshBuilder_GenerateNormals
+MeshBuilder_GetColorSource
+MeshBuilder_AddMesh
+MeshBuilder_AddMeshBuilder
+MeshBuilder_AddFrame
+MeshBuilder_AddFace
+MeshBuilder_AddFaces
+MeshBuilder_ReserveSpace
+MeshBuilder_SetColorRGB
+MeshBuilder_SetColor
+MeshBuilder_SetTexture
+MeshBuilder_SetMaterial
+MeshBuilder_SetTextureTopology
+MeshBuilder_SetQuality
+MeshBuilder_SetPerspective
+MeshBuilder_SetVertex
+MeshBuilder_SetNormal
+MeshBuilder_SetTextureCoordinates
+MeshBuilder_SetVertexColor
+MeshBuilder_SetVertexColorRGB
+MeshBuilder_GetFaces
+MeshBuilder_GetVertices
+MeshBuilder_GetTextureCoordinates
+MeshBuilder_AddVertex
+MeshBuilder_AddNormal
+MeshBuilder_CreateFace
+MeshBuilder_GetQuality
+MeshBuilder_GetPerspective
+MeshBuilder_GetFaceCount
+MeshBuilder_GetVertexCount
+MeshBuilder_GetVertexColor
+MeshBuilder_CreateMesh
+MeshBuilder_GenerateNormals2
+MeshBuilder_GetFace
+MeshBuilder3_GenerateNormals
+MeshBuilder3_AddMeshBuilder
+MeshBuilder3_GetGeometry
+MeshBuilder3_GetVertex
+MeshBuilder3_GetNormal
+MeshBuilder3_DeleteVertices
+MeshBuilder3_DeleteNormals
+MeshBuilder3_DeleteFace
+MeshBuilder3_Empty
+MeshBuilder3_Optimize
+MeshBuilder3_AddFacesIndexed
+MeshBuilder3_CreateSubMesh
+MeshBuilder3_GetParentMesh
+MeshBuilder3_GetSubMeshes
+MeshBuilder3_DeleteSubMesh
+MeshBuilder3_Enable
+MeshBuilder3_GetEnable
+MeshBuilder3_AddTriangles
+MeshBuilder3_SetVertices
+MeshBuilder3_GetVertices
+MeshBuilder3_SetNormals
+MeshBuilder3_GetNormals
+MeshBuilder3_GetNormalCount
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -9393,6 +9468,7 @@ standard_filebufs 352
 
 VARS DDRAW.DLL
 IsLostCache 4096
+Direct3DDevices 512
 
 VARS DPLAYX.DLL
 providerGuids 32

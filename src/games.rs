@@ -2182,7 +2182,7 @@ pub struct ActiveGame {
     pub saved: Settings,
     /// What each drive had before it (`drives_before`), to put back what
     /// it, its commands or its player changed: SUBST and REMOUNT too.
-    pub replaced: DrivesBefore,
+    pub replaced: Vec<DriveBefore>,
     /// `Cpu::programs_loaded` as it was launched.
     pub programs_before: u64,
     /// The keys it presses once its program has started (`input=`), until
@@ -2273,15 +2273,29 @@ pub fn mount_profile_drives(
     failed
 }
 
-/// The drives as a game starts: what each has mounted (None: nothing, or a
-/// drive held in memory), and whether a batch file or a program did it.
-pub type DrivesBefore = Vec<(u8, Option<MountSpec>, bool)>;
+/// What a drive had as a game started (`drives_before`).
+#[derive(Clone, Debug)]
+pub struct DriveBefore {
+    pub drive: u8,
+    /// Its mount: None for nothing, or a drive held in memory.
+    pub mount: Option<MountSpec>,
+    /// Whether a batch file or a program mounted it.
+    by_guest: bool,
+    /// The discs that had joined those of the mount, and which was in
+    /// (`DiskController::joined`).
+    joined: Option<crate::disk::Discs>,
+}
 
-pub fn drives_before(cpu: &Cpu) -> DrivesBefore {
+/// What each drive has mounted, as a game starts.
+pub fn drives_before(cpu: &Cpu) -> Vec<DriveBefore> {
     let disk = &cpu.bus.disk;
-    let mount = |drive| disk.drive_info(drive).and_then(|info| info.mount);
     (0..crate::disk::DRIVE_SLOTS)
-        .map(|drive| (drive, mount(drive), disk.is_by_guest(drive)))
+        .map(|drive| DriveBefore {
+            drive,
+            mount: disk.drive_info(drive).and_then(|info| info.mount),
+            by_guest: disk.is_by_guest(drive),
+            joined: disk.joined(drive),
+        })
         .collect()
 }
 
@@ -2352,25 +2366,35 @@ pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
 
 /// The drives as they were (`drives_before`) again, where they changed.
 /// Returns what couldn't be put back.
-pub fn restore_drives(cpu: &mut Cpu, mut before: DrivesBefore) -> Vec<String> {
+pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String> {
     cpu.bus.disk.guard.keep_changes_in(None);
+    // What the mount doesn't tell: the discs that joined the drive's, and
+    // which one is in.
+    let discs_of = |joined: &Option<crate::disk::Discs>| {
+        joined
+            .as_ref()
+            .map(|discs| (discs.images.clone(), discs.at))
+    };
     let mut errors = Vec::new();
     // The player's first: a batch file has the others from those.
-    before.sort_by_key(|&(drive, _, by_guest)| (by_guest, std::cmp::Reverse(drive)));
+    before.sort_by_key(|before| (before.by_guest, std::cmp::Reverse(before.drive)));
     let guard = cpu.bus.disk.guard.clone();
-    for (drive, spec, by_guest) in before {
+    for DriveBefore { drive, mount: spec, by_guest, joined } in before {
         let _opening = match by_guest {
             true => Opening::of_given(&guard),
             false => Opening::as_player(),
         };
         let info = cpu.bus.disk.drive_info(drive);
         let now = info.as_ref().and_then(|i| i.mount.clone());
-        if now == spec {
+        if now == spec && discs_of(&cpu.bus.disk.joined(drive)) == discs_of(&joined) {
             cpu.bus.disk.set_by_guest(drive, by_guest);
             continue;
         }
         let result = match spec {
-            Some(spec) => cpu.bus.mount_drive(drive, &spec.path, spec.opts, true).map(|_| ()),
+            Some(spec) => match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
+                Ok(_) => joined.map_or(Ok(()), |joined| cpu.bus.rejoin_discs(drive, joined)),
+                Err(e) => Err(e),
+            },
             // Drives held in memory (the Ultrasound's patches) are the
             // settings', which are back already.
             None if info.is_some_and(|i| i.kind == crate::disk::DriveKind::Virtual) => continue,
@@ -2899,6 +2923,122 @@ mod tests {
         assert!(!cpu.bus.disk.is_by_guest(4));
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(cpu.bus.disk.is_by_guest(4) && !cpu.bus.disk.is_by_guest(2));
+    }
+
+    /// A disc that the player picks while a game plays is in its drive
+    /// until the game ends. The drive's mount, which a profile is made of,
+    /// doesn't name it, and at the next start the machine hasn't got it.
+    #[test]
+    fn a_disc_picked_during_a_game_is_gone_at_its_next_start() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("picked");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "Game/discs", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        for name in ["Game/discs/Play.iso", "other/Tactics.iso"] {
+            std::fs::write(dir.join(name), &disc).unwrap();
+        }
+        let picked = dir.join("other/Tactics.iso");
+        let mut cpu = Cpu::new(dir.join("home"));
+        let lines = "[drives]\nC=Game\nD=Game/discs/Play.iso cdrom\n";
+        let drives = config::parse(lines, &dir, None).drives;
+        let mount = |cpu: &Cpu| cpu.bus.disk.drive_info(3).and_then(|info| info.mount);
+        let has = |cpu: &Cpu| cpu.bus.disk.guard.access(&picked).is_some();
+        for _ in 0..2 {
+            let before = drives_before(&cpu);
+            assert_eq!(mount_profile_drives(&mut cpu, &drives, None, None), Vec::<String>::new());
+            assert!(!has(&cpu));
+            assert_eq!(cpu.bus.disk.images(3).unwrap().0.len(), 1);
+            let asked = mount(&cpu);
+            cpu.bus.insert_disc(3, &picked, crate::disk::Picked::Named).unwrap();
+            assert!(has(&cpu));
+            assert_eq!(mount(&cpu), asked);
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            assert!(!cpu.bus.disk.is_mounted(3));
+        }
+    }
+
+    /// The disc that a player had put in a batch file's drive is in again
+    /// after a game that had that letter.
+    #[test]
+    fn the_end_of_a_game_puts_a_picked_disc_back() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("picked_back");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "game", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        for name in ["home/Play.iso", "other/Tactics.iso"] {
+            std::fs::write(dir.join(name), &disc).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        let guard = cpu.bus.disk.guard.clone();
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions { kind, ..Default::default() };
+        {
+            let _opening = Opening::of_given(&guard);
+            cpu.bus.mount_drive(3, &dir.join("home/Play.iso"), opts, false).unwrap();
+        }
+        let picked = dir.join("other/Tactics.iso");
+        cpu.bus.insert_disc(3, &picked, crate::disk::Picked::Named).unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\nD=game\n", &dir, None).drives;
+        assert_eq!(mount_profile_drives(&mut cpu, &drives, None, None), Vec::<String>::new());
+        assert!(guard.access(&picked).is_none());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+        assert!(cpu.bus.disk.is_by_guest(3));
+        cpu.bus.select_image(3, 0).unwrap();
+        cpu.bus.select_image(3, 1).unwrap();
+    }
+
+    /// What the player puts in a drive of their own while a game plays is
+    /// gone from it with the game, also with the disc from before in again.
+    #[test]
+    fn a_disc_that_joined_during_a_game_leaves_with_it() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("picked_own");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "game"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        let discs = ["Play.iso", "Tactics.iso", "Extras.iso"].map(|name| dir.join(name));
+        for path in &discs {
+            std::fs::write(path, &disc).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions {
+            kind,
+            ..Default::default()
+        };
+        cpu.bus.mount_drive(3, &discs[0], opts, false).unwrap();
+        cpu.bus
+            .insert_disc(3, &discs[1], crate::disk::Picked::Named)
+            .unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\n", &dir, None).drives;
+        assert_eq!(
+            mount_profile_drives(&mut cpu, &drives, None, None),
+            Vec::<String>::new()
+        );
+        cpu.bus
+            .insert_disc(3, &discs[2], crate::disk::Picked::Named)
+            .unwrap();
+        cpu.bus.select_image(3, 1).unwrap();
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        let (images, at) = cpu.bus.disk.images(3).unwrap();
+        assert_eq!((images.len(), at), (2, 1));
+        // And the next game's machine hasn't got it.
+        assert_eq!(
+            mount_profile_drives(&mut cpu, &drives, None, None),
+            Vec::<String>::new()
+        );
+        assert!(cpu.bus.disk.guard.access(&discs[1]).is_some());
+        assert!(cpu.bus.disk.guard.access(&discs[2]).is_none());
     }
 
     /// A `.dosz` goes over the archive beside it that it names: another

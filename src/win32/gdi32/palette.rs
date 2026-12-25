@@ -1348,14 +1348,41 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     }
 }
 
-/// GetSystemPaletteEntries(hdc, start, count, entries).
+/// Whether the display has a system palette, as RC_PALETTE of
+/// GetDeviceCaps says (`dc::device_depth`). It has one also while a raw VGA
+/// mode has the screen, where GDI draws nowhere and `palette_device` is
+/// false; no probe has checked that.
+fn has_system_palette(cpu: &Cpu) -> bool {
+    dc::device_depth(cpu) == 8
+}
+
+/// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
+/// it copied, or with no `entries` how many the palette selected in the DC
+/// has: 20 for the stock one.
+///
+/// A desktop without a palette has the halftone palette's colors here,
+/// with PC_NOCOLLAPSE on those that aren't static
+/// (fixtures/probe-system-palette-entries).
 pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const PC_NOCOLLAPSE: u8 = 4;
     let (start, count, out) = (args[1] as usize, args[2] as usize, args[3]);
     init(cpu);
-    let system = gdi(cpu).system_palette.clone();
+    let Some(palette) = gdi(cpu).dc(args[0]).map(|d| d.attrs.palette) else {
+        return Some(0);
+    };
     if out == 0 {
-        return Some(system.len() as u32);
+        let entries = gdi(cpu).palette(palette).map_or(20, |p| p.entries.len());
+        return Some(entries as u32);
     }
+    let system = if has_system_palette(cpu) {
+        gdi(cpu).system_palette.clone()
+    } else {
+        let mut colors: Vec<[u8; 4]> = HALFTONE.iter().map(|&c| entry_of(c)).collect();
+        for e in &mut colors[10..246] {
+            e[3] = PC_NOCOLLAPSE;
+        }
+        colors
+    };
     if start >= system.len() {
         return Some(0);
     }
@@ -1365,30 +1392,35 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(words.len() as u32)
 }
 
-/// GetSystemPaletteUse(hdc).
-pub fn get_system_palette_use(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+/// GetSystemPaletteUse(hdc): SYSPAL_ERROR on a desktop without a palette
+/// and for no DC, as on Windows 98 SE
+/// (fixtures/probe-system-palette-entries).
+pub fn get_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if !palette_device(cpu) {
-        return Some(SYSPAL_STATIC);
+    if gdi(cpu).dc(args[0]).is_none() || !has_system_palette(cpu) {
+        return Some(SYSPAL_ERROR);
     }
     Some(gdi(cpu).static_use)
 }
 
-/// SetSystemPaletteUse(hdc, use): the use it had. A screen without a
-/// palette keeps its static colors. On a palette device, SYSPAL_NOSTATIC
-/// leaves black and white the only static colors, and SYSPAL_STATIC
-/// puts the 20 back.
+/// SetSystemPaletteUse(hdc, use): the use it had, also for a value that
+/// it doesn't know, which changes nothing here. SYSPAL_ERROR on a screen without
+/// a palette, which keeps its static colors, and for no DC, as on Windows
+/// 98 SE (fixtures/probe-system-palette-entries). On a palette device,
+/// SYSPAL_NOSTATIC leaves black and white the only static colors, and
+/// SYSPAL_STATIC puts the 20 back.
 pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if !palette_device(cpu) {
-        return Some(SYSPAL_STATIC);
-    }
-    let new = args[1];
-    if new != SYSPAL_STATIC && new != SYSPAL_NOSTATIC {
+    if gdi(cpu).dc(args[0]).is_none() || !has_system_palette(cpu) {
         return Some(SYSPAL_ERROR);
     }
+    let new = args[1];
+    let known = palette_device(cpu) && matches!(new, SYSPAL_STATIC | SYSPAL_NOSTATIC);
     let state = gdi(cpu);
     let old = state.static_use;
+    if !known {
+        return Some(old);
+    }
     if old == new {
         return Some(old);
     }
@@ -2156,5 +2188,69 @@ mod tests {
         // (64, 64, 64): h = 32 of 64, so half the pixels are 0x80 grey.
         let lit = dither_levels(0x40_4040).iter().filter(|&&l| l == [1, 1, 1]).count();
         assert_eq!(lit, 32);
+    }
+
+    /// The 256 entries on a desktop of 16 bits are the halftone
+    /// palette's, the 236 that aren't static with PC_NOCOLLAPSE, as
+    /// Windows 98 SE gives them (fixtures/probe-system-palette-entries).
+    /// With no buffer the count is 20, at 8 bits too, and with no DC
+    /// everything is 0.
+    #[test]
+    fn a_desktop_without_a_palette_has_256_system_colors() {
+        use crate::config::DesktopDepth;
+        const OUT: u32 = 0x0010_0000;
+        for depth in [DesktopDepth::HighColor, DesktopDepth::Palette] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.win32.desktop_depth = depth;
+            crate::win32::user32::paint::ensure_desktop(&mut cpu);
+            let screen = crate::win32::user32::paint::get_dc(&mut cpu, &[0]).unwrap();
+            let mut get = |args: [u32; 4]| get_system_palette_entries(&mut cpu, &args);
+            assert_eq!(get([screen, 0, 256, 0]), Some(20));
+            assert_eq!(get([0, 0, 256, 0]), Some(0));
+            assert_eq!(get([0, 0, 256, OUT]), Some(0));
+            assert_eq!(get([screen, 250, 20, OUT]), Some(6));
+            assert_eq!(get([screen, 256, 1, OUT]), Some(0));
+            assert_eq!(get([screen, 0, 256, OUT]), Some(256));
+            let uses = [screen, 0].map(|dc| get_system_palette_use(&mut cpu, &[dc]));
+            if depth == DesktopDepth::Palette {
+                assert_eq!(uses, [Some(SYSPAL_STATIC), Some(SYSPAL_ERROR)]);
+                continue;
+            }
+            assert_eq!(uses, [Some(SYSPAL_ERROR); 2]);
+            for (i, &color) in HALFTONE.iter().enumerate() {
+                let flags = if (10..246).contains(&i) { 4 } else { 0 };
+                let entry = cpu.bus.guest_read_32(OUT + 4 * i as u32);
+                assert_eq!(entry, color | flags << 24, "entry {i}");
+            }
+        }
+    }
+
+    /// A desktop of 256 colours keeps its system palette while DISPDIB's
+    /// VGA mode shows, as RC_PALETTE of GetDeviceCaps says.
+    #[test]
+    fn a_256_colour_desktop_keeps_its_system_palette_behind_a_vga_mode() {
+        const OUT: u32 = 0x0010_0000;
+        let (mut cpu, hdc) = palette_machine();
+        gdi(&mut cpu).system_palette[10] = entry_of(0x12_3456);
+        let display = &mut cpu.bus.win32.ddraw.display;
+        display.mode = (320, 200, 8);
+        display.mode_owner = crate::win32::ddraw::display::DISPDIB;
+        assert!(!palette_device(&cpu));
+        let entries = get_system_palette_entries(&mut cpu, &[hdc, 10, 1, OUT]);
+        assert_eq!(entries, Some(1));
+        assert_eq!(cpu.bus.guest_read_32(OUT), 0x12_3456);
+        let uses = get_system_palette_use(&mut cpu, &[hdc]);
+        assert_eq!(uses, Some(SYSPAL_STATIC));
+    }
+
+    /// Without a buffer the call gives the size of the DC's palette.
+    #[test]
+    fn without_a_buffer_it_counts_the_dcs_palette() {
+        let (mut cpu, hdc) = palette_machine();
+        let ask = |cpu: &mut Cpu| get_system_palette_entries(cpu, &[hdc, 5, 3, 0]);
+        assert_eq!(ask(&mut cpu), Some(20));
+        let palette = reserved_palette(&mut cpu, 0..236);
+        select_palette(&mut cpu, &[hdc, palette, 0]);
+        assert_eq!(ask(&mut cpu), Some(236));
     }
 }
