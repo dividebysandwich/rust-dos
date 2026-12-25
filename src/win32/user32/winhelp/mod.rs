@@ -219,15 +219,16 @@ const REVEAL_TIMER: u32 = 0x5200;
 const REVEAL_DELAY: u32 = 100;
 const WM_TIMER: u32 = 0x0113;
 
-/// Whether the window `hwnd` is in the viewer: its frame, its popup or a
-/// child of one. On Windows the viewer is a program of its own, which
-/// shows its window, paints and scrolls whatever the caller does. Here
-/// the caller's message queue gives these windows' WM_PAINTs and timers
-/// before the caller's own WM_PAINTs (`message::take_message`). The
-/// viewer is told by its class: a loaded state has its windows and their
-/// timers, but no `Viewer`.
+/// Whether the window `hwnd` is in the viewer: its frame, its popup, a
+/// window that one of them owns or a child of one. On Windows the viewer
+/// is a program of its own, which shows its window and paints whatever the
+/// caller does (fixtures/probe-winhelp-busy-caller). Here the caller's
+/// message queue gives these windows' WM_PAINTs and timers before the
+/// caller's own WM_PAINTs (`message::take_message`). The viewer is told by
+/// its class: a loaded state has its windows and their timers, but no
+/// `Viewer`.
 pub(super) fn is_in_viewer(state: &super::State, hwnd: u32) -> bool {
-    is_viewer_frame(state, state.top_level(hwnd))
+    is_viewer_window(state, state.top_level(hwnd))
 }
 
 /// The first window in the viewer that the thread `tid` has to paint.
@@ -235,7 +236,7 @@ pub(super) fn window_to_paint(state: &super::State, tid: u32) -> Option<u32> {
     let mut viewers = state
         .top_levels()
         .into_iter()
-        .filter(|&h| is_viewer_frame(state, h));
+        .filter(|&h| is_viewer_window(state, h));
     viewers.find_map(|h| super::message::paint_window(state, tid, h))
 }
 
