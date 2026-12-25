@@ -10,7 +10,8 @@
 static HANDLE out;
 static char line[512];
 static HWND under, w;
-static int logging, in_paint, redraw, paints;
+static int logging, in_paint, in_erase, redraw, paints;
+static const char *class_name = "RGNBEGIN";
 
 static void put(void)
 {
@@ -34,7 +35,7 @@ static void fill(HDC dc, COLORREF c)
 
 static void name(HWND h, const char *what)
 {
-    if (!logging)
+    if (logging <= 0)
         return;
     wsprintfA(line, "    %s %s\r\n", h == w ? "window" : "behind", what);
     put();
@@ -69,6 +70,12 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         break;
     case WM_ERASEBKGND:
         name(h, "WM_ERASEBKGND");
+        if (h == w && in_erase) {
+            in_erase = 0;
+            box_of((HDC)wp, "the DC of WM_ERASEBKGND");
+            SetWindowRgn(h, CreateRectRgn(0, 40, 100, 100), FALSE);
+            box_of((HDC)wp, "after its own region changed");
+        }
         fill((HDC)wp, h == w ? RGB(0, 255, 0) : RGB(0, 255, 255));
         return 1;
     case WM_PAINT: {
@@ -80,6 +87,12 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         wsprintfA(t, "WM_PAINT, fErase %d, rcPaint %ld,%ld,%ld,%ld", ps.fErase != 0, ps.rcPaint.left,
                   ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom);
         name(h, t);
+        if (h == w && logging < 0) {
+            box_of(ps.hdc, "BeginPaint's DC");
+            wsprintfA(line, "    rcPaint %ld,%ld,%ld,%ld\r\n", ps.rcPaint.left, ps.rcPaint.top,
+                      ps.rcPaint.right, ps.rcPaint.bottom);
+            put();
+        }
         if (h == w && in_paint > 1) {
             HWND cover;
             kind = in_paint;
@@ -112,6 +125,18 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
                 box_of(ps.hdc, "hidden");
                 ShowWindow(h, SW_SHOWNA);
                 box_of(ps.hdc, "shown");
+                break;
+            case 8:
+                SetWindowRgn(h, CreateRectRgn(0, 40, 100, 100), FALSE);
+                box_of(ps.hdc, "after its own region changed");
+                break;
+            case 9:
+                SetWindowRgn(h, CreateRectRgn(0, 40, 100, 100), TRUE);
+                box_of(ps.hdc, "after its own region changed, with a redraw");
+                break;
+            case 10:
+                SetWindowRgn(h, NULL, FALSE);
+                box_of(ps.hdc, "after its own region went");
                 break;
             case 7:
                 SetWindowPos(h, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
@@ -170,6 +195,18 @@ static void picture(const char *what)
     ReleaseDC(NULL, dc);
 }
 
+static void to_paint(HWND h, const char *whose)
+{
+    RECT r;
+    HRGN region = CreateRectRgn(0, 0, 0, 0);
+    int kind = GetUpdateRgn(h, region, FALSE);
+    GetRgnBox(region, &r);
+    wsprintfA(line, "    %s GetUpdateRgn %d %ld,%ld,%ld,%ld\r\n", whose, kind, r.left, r.top,
+              r.right, r.bottom);
+    put();
+    DeleteObject(region);
+}
+
 /* child: a child window, which the window behind it then holds. */
 static void begin(const char *what, int child, int region, int shown)
 {
@@ -177,7 +214,7 @@ static void begin(const char *what, int child, int region, int shown)
     wsprintfA(line, "%s, %s\r\n", what, child ? "a child" : "a popup");
     put();
     InvalidateRect(under, NULL, TRUE);
-    w = CreateWindowExA(0, "RGNBEGIN", "", (child ? WS_CHILD : WS_POPUP) | (shown ? WS_VISIBLE : 0),
+    w = CreateWindowExA(0, class_name, "", (child ? WS_CHILD : WS_POPUP) | (shown ? WS_VISIBLE : 0),
         child ? 50 : 100, child ? 50 : 100, 100, 100, under, 0, 0, 0);
     if (region)
         SetWindowRgn(w, shape(0), FALSE);
@@ -206,6 +243,15 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
     int child;
     c.lpfnWndProc = proc;
     c.lpszClassName = "RGNBEGIN";
+    RegisterClassA(&c);
+    c.lpszClassName = "RGNOWN";
+    c.style = CS_OWNDC;
+    RegisterClassA(&c);
+    c.lpszClassName = "RGNCLASS";
+    c.style = CS_CLASSDC;
+    RegisterClassA(&c);
+    c.lpszClassName = "RGNPARENT";
+    c.style = CS_PARENTDC;
     RegisterClassA(&c);
     out = CreateFileA("C:\\PRB\\RGNBEGIN.TXT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
     under = CreateWindowExA(WS_EX_TOPMOST, "RGNBEGIN", "", WS_POPUP | WS_VISIBLE, 50, 50, 200, 200,
@@ -284,6 +330,102 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
             SetWindowRgn(w, shape(1), FALSE);
             box_of(dc, "after SetWindowRgn");
             ReleaseDC(w, dc);
+            DestroyWindow(w);
+            pump();
+        }
+    }
+    /* Its own region, with 20,20 to 60,60 to paint, by the class's DC. */
+    for (child = 1; child >= 0; child--) {
+        static const char *classes[] = { "RGNBEGIN", "RGNOWN", "RGNCLASS", "RGNPARENT" };
+        static const char *how[] = { "a new region", "a new region with a redraw", "no region" };
+        RECT part = { 20, 20, 60, 60 };
+        int i, kind;
+        for (i = 0; i < 4; i++) {
+            class_name = classes[i];
+            for (kind = 0; kind < 3; kind++) {
+                begin(classes[i], child, 1, 1);
+                logging = 0;
+                wsprintfA(line, "   %s\r\n", how[kind]);
+                put();
+                in_paint = kind + 8;
+                InvalidateRect(w, &part, FALSE);
+                pump();
+                DestroyWindow(w);
+                pump();
+            }
+            /* A window that had no region. */
+            begin(classes[i], child, 0, 1);
+            logging = 0;
+            lstrcpyA(line, "   its first region\r\n");
+            put();
+            in_paint = 8;
+            InvalidateRect(w, &part, FALSE);
+            pump();
+            DestroyWindow(w);
+            pump();
+            begin(classes[i], child, 1, 1);
+            logging = 0;
+            lstrcpyA(line, "   a new region in WM_ERASEBKGND\r\n");
+            put();
+            logging = -1;
+            in_erase = 1;
+            InvalidateRect(w, &part, TRUE);
+            pump();
+            logging = 0;
+            DestroyWindow(w);
+            pump();
+        }
+        class_name = "RGNBEGIN";
+        /* What is to paint once a window with a region is shown, moved,
+         * sized or invalidated, and once its parent is shown. */
+        for (i = 0; i < 9; i++) {
+            static const char *how[] = { "a show", "InvalidateRect(NULL)", "a move", "a larger size",
+                "SWP_FRAMECHANGED", "a hide and a show of the parent",
+                "a show, with a child", "a show, moved half off the screen",
+                "a window over it going" };
+            HWND inner = 0, cover;
+            begin(how[i], child, 1, i && i != 6 && i != 7);
+            logging = 0;
+            if (i == 6)
+                inner = CreateWindowExA(0, "RGNBEGIN", "", WS_CHILD | WS_VISIBLE, 30, 30, 60, 60, w, 0,
+                    0, 0);
+            ValidateRect(w, NULL);
+            switch (i) {
+            case 1:
+                InvalidateRect(w, NULL, TRUE);
+                break;
+            case 2:
+                SetWindowPos(w, 0, child ? 60 : 110, child ? 60 : 110, 0, 0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                break;
+            case 3:
+                SetWindowPos(w, 0, 0, 0, 120, 120, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                break;
+            case 4:
+                SetWindowPos(w, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
+                    | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                break;
+            case 5:
+                ShowWindow(under, SW_HIDE);
+                ShowWindow(under, SW_SHOWNA);
+                break;
+            case 7:
+                SetWindowPos(w, 0, -50, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                /* fall through */
+            case 0:
+            case 6:
+                ShowWindow(w, SW_SHOWNA);
+                break;
+            case 8:
+                cover = CreateWindowExA(WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 100, 100,
+                    100, 50, 0, 0, 0, 0);
+                ValidateRect(w, NULL);
+                DestroyWindow(cover);
+                break;
+            }
+            to_paint(w, "its");
+            if (inner)
+                to_paint(inner, "its child's");
             DestroyWindow(w);
             pump();
         }

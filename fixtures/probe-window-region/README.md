@@ -66,15 +66,25 @@ without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
 
 `rgnbegin.c` has a window that gives itself a new region between BeginPaint
 and EndPaint, as the arrow of LEGO Creator: Knights' Kingdom does, and logs
-the messages, the DC's clip box and the picture.
-`results-rgnbegin-win98se-86box.txt` shows:
+the messages, the DC's clip box and the picture. It also logs what is to
+paint after a show and other changes. `results-rgnbegin-win98se-86box.txt`
+shows:
 
-- BeginPaint's DC is clipped to what was to paint. Once the window has its
-  new region, the DC is clipped to that region alone, so the window draws
-  all of it, also where nothing was to paint. This is so with a redraw or
-  without, for a child and for a popup.
-- Nothing else tried has that effect: the parent's region, a move, another
-  size, a window over a part of it, a hide and show, or SWP_FRAMECHANGED.
+- A show has all of the window painted, also outside its region, and all of
+  its children. So has InvalidateRect. If the region lies off the screen,
+  nothing is to paint. A window that goes away from over a popup has only
+  what shows of the popup painted.
+- BeginPaint's DC stays clipped to what was to paint when the window gets a
+  new region, and to that region too. The arrow is whole there because all
+  of its window was to paint after the show.
+- For a popup with a class or own DC, a new region with a redraw clips the
+  DC to the new region alone. rust-dos keeps the clipping there.
+- The same goes for a region that changes in WM_ERASEBKGND. BeginPaint's
+  rcPaint is still the box from before it.
+- A CS_PARENTDC child's DC isn't clipped to its region.
+- The parent's region, a move, another size, a window over a part of the
+  window, a hide and show, and SWP_FRAMECHANGED don't end the clipping to
+  the update region either.
 - A DC from GetDCEx with DCX_INTERSECTRGN keeps the region it was given.
 - GetDCEx with DCX_INTERSECTUPDATE didn't clip to the update region, which
   no program at hand uses and rust-dos doesn't look at.

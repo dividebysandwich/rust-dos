@@ -365,4 +365,270 @@ GetDCEx(DCX_INTERSECTUPDATE), a popup
   before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
     the DC: clip box 2 0,0,50,100
     after SetWindowRgn: clip box 2 0,60,100,100
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNBEGIN, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNOWN, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNCLASS, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   a new region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed, with a redraw: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   no region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region went: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,20,60,60
+    BeginPaint's DC: clip box 2 20,20,60,60
+    rcPaint 20,20,60,60
+a show, a child
+    its GetUpdateRgn 2 0,0,100,100
+InvalidateRect(NULL), a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,100
+a move, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a larger size, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+SWP_FRAMECHANGED, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a hide and a show of the parent, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,100
+a show, with a child, a child
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,60,60
+a show, moved half off the screen, a child
+    its GetUpdateRgn 1 0,0,0,0
+a window over it going, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,50
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNBEGIN, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 0,40,100,100
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNOWN, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 0,40,100,100
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNCLASS, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNPARENT, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+a show, a popup
+    its GetUpdateRgn 2 0,0,100,100
+InvalidateRect(NULL), a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,100
+a move, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a larger size, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+SWP_FRAMECHANGED, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a hide and a show of the parent, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a show, with a child, a popup
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,60,60
+a show, moved half off the screen, a popup
+    its GetUpdateRgn 1 0,0,0,0
+a window over it going, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,50,50
 done

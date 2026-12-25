@@ -21966,21 +21966,22 @@ const WINDOW_100: UpdWindow = UpdWindow {
     child: None,
 };
 
-/// A window that gives itself another region between BeginPaint and
-/// EndPaint draws on all of the new one: its DC is no longer clipped to
-/// what was to paint, which was within the old region (50 wide, bit 0).
-/// The arrow of LEGO Creator: Knights' Kingdom gives itself its shape that
-/// way, and showed only where that overlapped its last one. The new region
-/// is 100 wide (bit 1) from line 60 on (bit 2). A DC from GetDCEx keeps the
-/// region it was given: 20 to 60 of the 50 columns there are (bits 3 and
-/// 4). As Windows 98 SE does (fixtures/probe-window-region, `rgnbegin.c`).
+/// A window with a region that is shown and gives itself another one
+/// between BeginPaint and EndPaint draws on all of the new one: a show has
+/// all of the window painted, whatever its region. The arrow of LEGO
+/// Creator: Knights' Kingdom gives itself its shape that way, and showed
+/// only where that overlapped its last one. The first region is 50 wide
+/// (bit 0), the new one 100 (bit 1) from line 60 on (bit 2). A DC from
+/// GetDCEx keeps the region it was given: 20 to 60 of the 50 columns there
+/// are (bits 3 and 4). As Windows 98 SE does (fixtures/probe-window-region, `rgnbegin.c`).
 #[test]
-fn a_new_region_ends_the_clipping_of_begin_paints_dc() {
+fn a_shown_window_draws_all_of_a_region_it_takes_as_it_paints() {
     const DCX_CACHE_INTERSECTRGN: i32 = 0x0082;
+    const SW_SHOWNA: i32 = 8;
     let user: &[&str] = &[
         "CreateWindowExA",
         "SetWindowRgn",
-        "InvalidateRect",
+        "ShowWindow",
         "BeginPaint",
         "EndPaint",
         "GetDCEx",
@@ -22015,7 +22016,7 @@ fn a_new_region_ends_the_clipping_of_begin_paints_dc() {
             a.push(edi)?;
             a.call(f("GetClipBox"))
         };
-        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, POPUP] {
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, WS_POPUP] {
             a.push(value)?;
         }
         a.push(0)?;
@@ -22025,10 +22026,9 @@ fn a_new_region_ends_the_clipping_of_begin_paints_dc() {
         a.mov(esi, eax)?;
         a.xor(ebx, ebx)?;
         set_region(a, [0, 0, 50, 100])?;
-        a.push(0)?;
-        a.push(0)?;
+        a.push(SW_SHOWNA)?;
         a.push(esi)?;
-        a.call(f("InvalidateRect"))?;
+        a.call(f("ShowWindow"))?;
         a.push(l.at(ps) as i32)?;
         a.push(esi)?;
         a.call(f("BeginPaint"))?;

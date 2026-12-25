@@ -677,7 +677,7 @@ pub fn window_from_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Change the update regions of `hwnd` and its children by RedrawWindow's
 /// `flags`, over `area` (screen coordinates).
 fn redraw_tree(state: &mut State, hwnd: u32, area: &Region, flags: u32) {
-    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, false));
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, Cause::Program));
 }
 
 /// Run `change` on the update regions of `hwnd` and its children, and
@@ -701,17 +701,35 @@ fn with_paint_status(state: &mut State, hwnd: u32, change: impl FnOnce(&mut Stat
     }
 }
 
+/// Why a part of a window needs painting (`redraw_in`).
+#[derive(Clone, Copy, PartialEq)]
+enum Cause {
+    /// A program asked for it.
+    Program,
+    /// A change on the screen uncovered it. A window only has what its
+    /// shape shows.
+    Uncovered,
+    /// The window, or one it is in, is shown. If any of its shape can
+    /// show, all of its rectangle is to paint, also outside its region, and
+    /// all of its children's: so says GetUpdateRgn on Windows 98 SE
+    /// (fixtures/probe-window-region, `rgnbegin.c`). It matters once the
+    /// window takes another region before it paints, or as it does. The
+    /// arrow of LEGO Creator: Knights' Kingdom gives itself its shape
+    /// between BeginPaint and EndPaint, and only showed where that
+    /// overlapped its last one.
+    Shown,
+}
+
 /// redraw_tree for `hwnd`; `from_parent` when its parent's area spreads
 /// to it. A CS_PARENTDC window then takes all of it, as it draws on its
-/// parent's client area. `uncovered` when `area` is what a change on the
-/// screen uncovered, of which a window only has what its shape shows.
+/// parent's client area. `cause` is why `area` needs painting.
 fn redraw_in(
     state: &mut State,
     hwnd: u32,
     area: &Region,
     flags: u32,
     from_parent: bool,
-    uncovered: bool,
+    cause: Cause,
 ) {
     let Some(w) = state.window(hwnd) else {
         return;
@@ -722,7 +740,7 @@ fn redraw_in(
     let client = state.screen_client(hwnd);
     // A window region doesn't limit what a program invalidates: a window
     // with a 50x50 region reports all of its 100x100 client area.
-    let own = if uncovered {
+    let own = if cause == Cause::Uncovered {
         area.and(&shape(state, hwnd))
     } else {
         area.and_rect(&wr)
@@ -744,7 +762,7 @@ fn redraw_in(
     // client area, as on Windows 98 SE (fixtures/probe-child-invalidate).
     // What a change on the screen uncovers gives one only where it
     // reaches the frame.
-    let frame = if uncovered || hwnd == DESKTOP {
+    let frame = if cause != Cause::Program || hwnd == DESKTOP {
         !part.diff_rect(&client).is_empty()
     } else {
         flags & RDW_FRAME != 0 && !part.is_empty()
@@ -760,8 +778,12 @@ fn redraw_in(
     // Windows ignores new damage wholly outside the desktop. Keep the
     // whole region when it does reach the screen: a no-redraw move or
     // resize leaves previously recorded damage pending.
-    let damages_screen =
-        flags & RDW_INVALIDATE != 0 && part.overlaps(&state.screen_client(DESKTOP));
+    let screen = state.screen_client(DESKTOP);
+    let damages_screen = flags & RDW_INVALIDATE != 0
+        && match cause {
+            Cause::Shown => part.and(&shape(state, hwnd)).overlaps(&screen),
+            _ => part.overlaps(&screen),
+        };
     if damages_screen {
         stale_bits_under(state, hwnd, &part);
     }
@@ -808,7 +830,7 @@ fn redraw_in(
     }
     // Of what a change on the screen uncovers, its children only have what
     // its region lets them show.
-    let reach = if uncovered { &own } else { area };
+    let reach = if cause == Cause::Program { area } else { &own };
     let inside = reach.and_rect(&client);
     // A child that its parent's invalidation reaches is invalidated with
     // its frame and to be erased, whatever the parent was given: on
@@ -824,7 +846,7 @@ fn redraw_in(
             .window(child)
             .is_some_and(|c| c.style & WS_VISIBLE != 0)
         {
-            redraw_in(state, child, &inside, flags, true, uncovered);
+            redraw_in(state, child, &inside, flags, true, cause);
         }
     }
 }
@@ -875,7 +897,16 @@ pub fn clips_children(state: &State, hwnd: u32) -> bool {
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
     let flags = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
-    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, true));
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, Cause::Uncovered));
+}
+
+/// The window `hwnd` is shown: it and its children paint all of `area`,
+/// frames included (`Cause::Shown`).
+fn invalidate_shown(state: &mut State, hwnd: u32, area: &Region) {
+    let flags = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
+    with_paint_status(state, hwnd, |state| {
+        redraw_in(state, hwnd, area, flags, false, Cause::Shown);
+    });
 }
 
 /// What a window that is hidden needs painted goes: a window shows
@@ -1296,7 +1327,11 @@ pub fn moved(
             let under = shown_region(state, hwnd);
             invalidate_screen(state, parent, &under);
         }
-        invalidate_screen(state, hwnd, &area);
+        if was_visible {
+            invalidate_screen(state, hwnd, &area);
+        } else {
+            invalidate_shown(state, hwnd, &area);
+        }
     }
     // A change of place among the siblings alone is `restacked`'s.
     if now_visible && (!was_visible || old != new || flags & super::window::SWP_FRAMECHANGED != 0) {
@@ -3620,6 +3655,42 @@ mod tests {
         assert_eq!(update(state), Rect::new(0, 0, 50, 50));
         redraw_tree(state, hwnd, &Region::from_rect(rect), RDW_INVALIDATE);
         assert_eq!(update(state), rect);
+    }
+
+    /// A window with a region that is shown has all of itself to paint, and
+    /// so has a child that reaches past that region (Windows 98 SE,
+    /// fixtures/probe-window-region). One whose region lies off the screen
+    /// has nothing to paint.
+    #[test]
+    fn a_window_with_a_region_is_all_to_paint_once_shown() {
+        use super::super::window::WS_CHILD;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let window = |rect: Rect, style: u32, parent: u32| Window {
+            style: style | WS_VISIBLE,
+            parent,
+            rect,
+            client: rect,
+            ..Window::default()
+        };
+        let update = |state: &State, h: u32| state.window(h).unwrap().update.bounds();
+        for (left, shows) in [(100, true), (-50, false)] {
+            let all = Rect::new(left, 100, left + 100, 200);
+            let hwnd = state.new_window(window(all, 0, DESKTOP)).expect("a window");
+            let at = Rect::new(30, 30, 90, 90);
+            let child = state.new_window(window(at, WS_CHILD, hwnd)).expect("a window");
+            let w = state.window_mut(hwnd).unwrap();
+            w.region = Some(Region::from_rect(Rect::new(0, 0, 50, 100)));
+            w.children.push(child);
+            invalidate_shown(state, hwnd, &Region::from_rect(all));
+            if shows {
+                assert_eq!(update(state, hwnd), Rect::new(0, 0, 100, 100));
+                assert_eq!(update(state, child), Rect::new(0, 0, 60, 60));
+            } else {
+                assert!(update(state, hwnd).is_empty());
+            }
+        }
     }
 
     /// A child draws, and is there for the mouse, only within the region
