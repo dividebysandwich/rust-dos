@@ -16,8 +16,8 @@ each returned to `C:\PRB\MAPPER.TXT`, with the name or id it gave.
 `mapper16.c` asks MMSYSTEM the same for a 16-bit program, with 0, 1, 1234h,
 FFFFh and the handles of closed and open devices, and writes to
 `C:\PRB\MAPPER16.TXT`. `build.sh` builds it with Open Watcom. It leaves
-midiInGetDevCaps out: an earlier version didn't come back from it on
-Windows 98 SE. That run's log isn't kept.
+midiInGetDevCaps out: an earlier version didn't come back from it on Windows
+98 SE. That run's log isn't kept.
 
 ## Where it ran
 
@@ -58,8 +58,9 @@ Windows 98 SE. That run's log isn't kept.
 For a 16-bit program MMSYSTEM has rules of its own:
 
 - The caps and volume functions called here give 11 for a null pointer,
-  whatever the id. Else they give 2 for each id or handle that names no device, a closed
-  handle too. FFFFh is the mapper, but not for the aux functions.
+  whatever the id. Else they give 2 for each id or handle that names no
+  device, a closed handle too. FFFFh is the mapper, but not for the aux
+  functions.
 - waveOutGetID and midiOutGetID give 5 for anything but an open device's
   handle, and only then 11 for a null pointer. A device opened as the
   mapper has the id FFFFh.
