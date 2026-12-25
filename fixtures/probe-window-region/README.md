@@ -100,7 +100,11 @@ rust-dos's log. `results-rgnbegin-win98se-86box.txt` shows:
 - In the game's case Windows 98 SE erases the child after its parent has
   painted, so the erased part of the old region stays on the screen.
   rust-dos erases it before, and the parent paints over it. A window without
-  a frame gets no WM_NCPAINT here as it is shown (#3905, #3824).
+  a frame gets no WM_NCPAINT here as it is shown (#3905, #3824) or gets a
+  region with a redraw. As a popup hides, the window behind it gets
+  WM_WINDOWPOSCHANGING, WM_NCPAINT and WM_ERASEBKGND on Windows 98 SE before
+  the popup's WM_WINDOWPOSCHANGED, and in rust-dos only WM_ERASEBKGND, after
+  it.
 - GetDCEx with DCX_INTERSECTUPDATE didn't clip to the update region, which
   no program at hand uses and rust-dos doesn't look at.
 
