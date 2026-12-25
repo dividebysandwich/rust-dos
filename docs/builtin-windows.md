@@ -76,7 +76,7 @@ describes:
   InstallShield 3 archives. The registry keys come from a `.reg` file
   beside the profile. On the host, `rust-dos unpack` lists or extracts
   the same archives
-  ([Unpacking InstallShield installers](../CONFIGURATION.md#unpacking-installshield-installers)).
+  ([Unpacking installer archives](../CONFIGURATION.md#unpacking-installer-archives)).
 - **Copy an installed game** from Windows 98, with its registry keys in
   a `.reg` file. This works whatever the installer.
 
@@ -110,9 +110,11 @@ built-in Windows lacks:
   installs its INF files through SETUPAPI.DLL, as the runtime patch
   `DXM6PTCH.EXE` does, finds the built-in one under `98` and `98se`
   and copies its files. It registers them, but for `datime.dll`, which
-  needs a URLMON.DLL the built-in Windows doesn't have (#4556). Where
-  a file would be missing or a copy fails, Windows' SETUPAPI asks what
-  to do; the built-in one skips the file and says so in the log.
+  needs a function (`FindMimeFromData`) of a newer URLMON.DLL than the one
+  an earlier DirectX Media setup leaves, and that the built-in one lacks
+  (#4556). Where a file would be missing or a copy fails, Windows'
+  SETUPAPI asks what to do; the built-in one skips the file and says so in
+  the log.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
@@ -124,9 +126,11 @@ built-in Windows lacks:
   plays through DirectShow or Video for Windows don't need it.
 - **Internet Explorer 4 or 5:** skip it. Under `windows_version=98` and
   `98se` the built-in Windows has its own `WININET.DLL`, which tells
-  programs there is no connection to the Internet. Under `95` there is
-  none, and a game that loads it while it runs, as Myth III does, goes
-  on without it (#1491).
+  programs there is no connection to the Internet, and a `URLMON.DLL`
+  for programs that import it without using it, as Deer Hunter 2's
+  configuration program does. A `URLMON.DLL` that a setup copied is used
+  in its place. Under `95` there is neither, and a game that loads
+  WININET while it runs, as Myth III does, goes on without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and
@@ -430,14 +434,21 @@ MS Sans Serif 8, the font of menus, dialogs and buttons, has glyphs drawn in
 its style, with one-pixel strokes. Its larger sizes are drawn from the
 outlines of Liberation Sans, and MS Serif's of Liberation Serif. Small Fonts
 and MS Serif up to 8 points have glyphs drawn for the letters, digits and
-common signs; their other signs, such as ©, and the other raster fonts are
-the VGA's ROM glyphs, scaled. Each character of the dialog fonts, MS Serif
-and Small Fonts is as wide as in Windows 98's. Text still looks different,
-so some lines wrap or are cut where Windows 98's aren't, and characters the
-built-in fonts lack show as `?`.
+common signs; their other signs, such as ©, the few letters whose width has
+no room for their strokes, and the other raster fonts are the VGA's ROM
+glyphs, scaled. Each character of the dialog fonts, MS Serif and Small Fonts
+is as wide as in Windows 98's. Text still looks different, so some lines
+wrap or are cut where Windows 98's aren't, and characters the built-in fonts
+lack show as `?`.
 Raster fonts a program adds from its own .FON or .FNT files with
 `AddFontResource` are drawn with their own glyphs; its TrueType fonts get a
 built-in face.
+
+A name that no font has gets the font that Windows 98 takes for it: a raster
+font where one has just the size asked for, else a TrueType one. Arial is
+drawn for Windows' Tahoma, Verdana, Arial Black, Comic Sans MS and Impact,
+and Courier New for Lucida Console (`fixtures/probe-japanese-faces`). The
+log names each such font once.
 
 ### Painting
 
@@ -446,11 +457,9 @@ probes compared: shrinking, window regions, validating, frames,
 BeginPaint and DefWindowProc. A program that counts paint messages can
 see these differences:
 
-- A child shown in a visible parent also invalidates the parent over
-  the child on Windows, even with WS_CLIPCHILDREN. The built-in Windows
-  doesn't, so the parent gets one WM_PAINT fewer, and PeekMessage
-  filtered on the child finds the child's WM_PAINT, where on Windows
-  the parent's comes first.
+- A child that grows invalidates its parent and siblings where it grew on
+  Windows, as a child that is shown does. The built-in Windows
+  invalidates only the child (`fixtures/probe-shown-child-erase`).
 - SetWindowPos with a redraw sends WM_NCPAINT and WM_ERASEBKGND at once
   on Windows and leaves a shrunk window nothing to paint. The built-in
   Windows invalidates the whole window and paints it later.

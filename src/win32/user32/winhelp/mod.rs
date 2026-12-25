@@ -15,6 +15,10 @@
 //!
 //! C:\WINDOWS\WINHELP.EXE and WINHLP32.EXE open a help file in the same
 //! viewer, for a command line or a shortcut that names one (`program`).
+//!
+//! Wine's winhelp.c is under the LGPL 2.1 or later: Copyright 1996 Ulrich
+//! Schmid, 2002 Sylvain Petreolle, 2002, 2008 Eric Pouech, 2004 Ken
+//! Belleau, 2008 Kirill K. Smirnov.
 
 pub mod hlpfile;
 pub mod layout;
@@ -115,6 +119,18 @@ pub const POPUP_CLASS: &str = "MS_WINPOPUP";
 /// so `input::app_of` tells them apart by this. No thread has this id.
 pub const APP: u32 = 0xFFFF_4850;
 
+/// Whether `hwnd` is the viewer's frame or its popup.
+///
+/// Only the system's classes are the viewer's. A copy of the real
+/// WINHLP32.EXE registers MS_WINHELP itself, and is a program like any
+/// other, whose accelerators work.
+pub fn is_viewer_frame(state: &super::State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .and_then(|w| state.classes.get(w.class as usize)?.as_ref())
+        .is_some_and(|c| c.system && (c.name == FRAME_CLASS || c.name == POPUP_CLASS))
+}
+
 /// Whether `hwnd` is a top-level window of the viewer: its frame, a
 /// popup, or a window that one of them owns, such as the message box of
 /// Version Information, which is WINHLP32's on Windows too.
@@ -125,8 +141,7 @@ pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
         let Some(w) = state.window(h) else {
             return false;
         };
-        let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
-        if class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS) {
+        if is_viewer_frame(state, h) {
             return true;
         }
         h = w.owner;
@@ -687,13 +702,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         },
         K_VERSION => match t.step {
             0 => {
-                // Windows 98 SE's Version Information box: its WinHelp's
-                // version and copyright, then the file's title.
+                // The Version Information box, laid out as Windows 98
+                // SE's, with the version its WinHelp gives, a line of our
+                // own in place of the copyright, and the file's title.
                 let (text, caption) = (t.scratch + S_TEXT, t.scratch);
                 write_str(cpu, caption, "Version Information", 32);
                 let about = format!(
-                    "Microsoft Windows Help\n4.10.1998\n\
-                     Copyright \u{A9} 1990-1995 Microsoft Corp.\n\n{}",
+                    "Windows Help\n4.10.1998\n\
+                     Part of rust-dos, free software under the GNU GPL\n\n{}",
                     title(cpu)
                 );
                 write_str(cpu, text, &about, (SCRATCH - S_TEXT) as usize);
@@ -1359,5 +1375,38 @@ mod tests {
         for id in grayed {
             assert_eq!(state(&mut cpu, id), Some(MF_GRAYED), "{id} is grayed");
         }
+    }
+
+    /// A program with a class of its own called MS_WINHELP, as the real
+    /// WINHLP32.EXE has, isn't the built-in viewer: taken for it, none of
+    /// its accelerators would work.
+    #[test]
+    fn a_programs_own_ms_winhelp_class_isnt_the_viewers() {
+        use crate::win32::user32::class::{self, Class};
+        use crate::win32::user32::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::init(&mut cpu);
+        let state = user(&mut cpu);
+        let system = class::find_system(state, FRAME_CLASS).unwrap();
+        state.classes.push(Some(Class {
+            name: FRAME_CLASS.to_string(),
+            pid: 1,
+            ..Class::default()
+        }));
+        let own = state.classes.len() as u32 - 1;
+        let mut open = |class: u32, owner: u32| {
+            let window = Window {
+                class,
+                owner,
+                ..Window::default()
+            };
+            state.new_window(window).unwrap()
+        };
+        let (viewer, program) = (open(system, 0), open(own, 0));
+        // A window of the program's that has the viewer for its owner.
+        let owned = open(own, viewer);
+        assert!(is_viewer_window(state, viewer) && is_viewer_frame(state, viewer));
+        assert!(!is_viewer_window(state, program) && !is_viewer_frame(state, program));
+        assert!(is_viewer_window(state, owned) && !is_viewer_frame(state, owned));
     }
 }

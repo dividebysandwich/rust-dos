@@ -11,4 +11,4 @@ license.workspace = true
 
 # On Windows the directories come from the environment (see lib.rs).
 [target.'cfg(not(windows))'.dependencies]
-dirs = "7.0.0"
+dirs = ">=6, <8"

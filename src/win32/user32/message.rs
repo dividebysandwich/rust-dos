@@ -322,6 +322,11 @@ pub struct Queue {
     /// GetMessagePos.
     pub last_time: u32,
     pub last_pos: (i32, i32),
+    /// Its GetMessageExtraInfo.
+    pub last_extra: Since<{ super::input::HARDWARE_INPUT_SAVED }, u32>,
+    /// What keybd_event and mouse_event were given for messages in
+    /// `input`, where it isn't 0 (`extra_key`), the newest last.
+    pub extras: Since<{ super::input::HARDWARE_INPUT_SAVED }, Vec<([u32; 4], u32)>>,
     /// What the thread is to do about the foreground when it next looks
     /// for messages (input::take_activation): what, the window, the
     /// thread on the other side and the input queue; zeros for nothing.
@@ -894,22 +899,10 @@ fn resume_wait(
 /// place in the process's list to a new thread, and the process's end
 /// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    // AttachThreadInput's joins end with either thread. A thread that
-    // shared this one's queue takes back its own windows' activation, as
-    // its last detach would.
-    let attached = &mut win32.user.input.attached;
-    let left: Vec<u32> = attached
-        .iter()
-        .filter(|&&(from, queue, _)| queue == tid && from != tid)
-        .map(|&(from, _, _)| from)
-        .collect();
-    attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    // Its joins with other threads' queues end, and those threads keep
+    // their own windows' activation.
+    win32.user.part_from_all(tid);
     win32.user.input.boxed.retain(|&(_, queue)| queue != tid);
-    for from in left {
-        let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
-        let own = win32.user.queue_key(pid, from);
-        win32.user.leave_queue(from, own, tid);
-    }
     let queues = &mut win32.user.queues;
     let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
@@ -2103,6 +2096,13 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     t.set(GET_LOOKED, 1);
                     look_starts(cpu, tid, f);
                 }
+                // A window that was active before its queue was joined with
+                // another hears so before what the other thread sends it.
+                if user(cpu).has_left(tid)
+                    && let Some(next) = super::input::take_activation(cpu, 4)
+                {
+                    return next;
+                }
                 // Messages other threads sent come first.
                 if let Some(next) = handle_sent(cpu, 1) {
                     return next;
@@ -2608,6 +2608,13 @@ fn mouse_message_for_delivery(state: &State, m: &Msg) -> Msg {
     visible
 }
 
+/// What tells the input message `m` from the others in `Queue::extras`,
+/// also after the read made another message of it: its class, time and
+/// place.
+pub fn extra_key(m: &Msg) -> [u32; 4] {
+    [qs_of(m.message), m.time, m.x as u32, m.y as u32]
+}
+
 /// Whether the queued message `queued` is the one `m` a look found:
 /// `m` has the window and the message a key got as it was read
 /// (`key_target`), and a client mouse message's buttons and keys as
@@ -2699,6 +2706,7 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     write_words(cpu, t.var(GET_MSG), &m.words());
     let flags = t.var(GET_FLAGS);
     let remove = t.var(GET_REMOVE) != 0;
+    let input = matches!(taken, Taken::Input(_));
     let state = user(cpu);
     let q = state.queue_mut(tid);
     // GetMessageTime and GetMessagePos keep the last message's time and
@@ -2709,6 +2717,11 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     if taken != Taken::Made {
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
+        let at = q.extras.iter().position(|e| input && e.0 == extra_key(m));
+        *q.last_extra = at.map_or(0, |i| q.extras[i].1);
+        if let Some(i) = at.filter(|_| remove) {
+            q.extras.drain(..=i);
+        }
     }
     // A mouse move the call returns, client or non-client, removed or
     // not, from an opaque window or through a transparent popup, by
@@ -2723,7 +2736,7 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
     // click B, read move", "move over B, key, read move" and "move A,
     // key A, click B, peek B once"). GET_TESTED_AT is where the move was
     // in the queue.
-    if matches!(taken, Taken::Input(_)) && qs_of(m.message) == QS_MOUSEMOVE {
+    if input && qs_of(m.message) == QS_MOUSEMOVE {
         let after = t.var(GET_TESTED_AT) as usize + usize::from(!remove);
         let input = QS_KEY | QS_MOUSEMOVE | QS_MOUSEBUTTON;
         if !q.input.iter().skip(after).any(|x| qs_of(x.message) & input != 0) {
@@ -3115,6 +3128,13 @@ pub fn get_message_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
     let time = user(cpu).queue_mut(tid).last_time;
     Some(crate::win16::task_time(cpu, time))
+}
+
+/// GetMessageExtraInfo: what keybd_event or mouse_event was given for the
+/// thread's last message, 0 for one from the devices or a program.
+pub fn get_message_extra_info(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let tid = current_tid(cpu);
+    Some(*user(cpu).queue_mut(tid).last_extra)
 }
 
 /// InSendMessage: whether the thread handles a message another thread
@@ -3721,7 +3741,9 @@ crate::state_fields!(Queue {
     changed,
     last_time,
     last_pos,
-    activation
+    activation,
+    last_extra,
+    extras
 });
 pub const TIMER_STATUS_SAVED: u16 = 189;
 

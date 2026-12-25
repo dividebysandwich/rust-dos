@@ -29,7 +29,7 @@ mod status;
 mod wait;
 
 use std::collections::{HashSet, VecDeque};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -1234,6 +1234,13 @@ impl DebugHub {
             }
         }));
 
+        // Listening on every address, it is opened at this computer's own.
+        let open = match addr.ip() {
+            IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+            ip => ip,
+        };
+        let addr = SocketAddr::new(open, addr.port());
         println!("[DEBUG] Debug server listening on http://{}/", addr);
         let mut hub = Self::new(Some(rx), Some(shared), trace_capacity);
         hub.addr = Some(addr);

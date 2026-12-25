@@ -35,7 +35,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "e76f074328c718bc2987621e",
+          "hash": "385b03c026fda3d98b6732c3",
           "label": "exit-dialog",
           "timeout_ms": 15000
         }

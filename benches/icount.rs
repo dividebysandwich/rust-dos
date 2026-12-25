@@ -5,11 +5,12 @@
 //! modes, a VESA page flip rendered, the Voodoo 3's desktop drawn,
 //! triangles drawn through the built-in Glide on a Voodoo3, a triangle's
 //! scanlines through the Voodoo software rasterizer, a skinned mesh run
-//! through a vertex shader on the processor, the 3D cards' raster threads
-//! handing out a frame's rows, the band of rows the window draws over
-//! their picture, the lookup of a COM interface's vtable, the Win32
-//! heap's allocations and frees among thousands of blocks, and sprites
-//! drawn through GDI's blits.
+//! through a vertex shader on the processor, a long range of vertices
+//! counted in Direct3D's clip status, the 3D cards' raster threads handing
+//! out a frame's rows, the band of rows the window draws over their
+//! picture, the lookup of a COM interface's vtable, the Win32 heap's
+//! allocations and frees among thousands of blocks, and sprites drawn
+//! through GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -159,7 +160,7 @@ mod counted {
     // A slice (20,000 guest instructions) of a Win32 program that draws
     // a small Gouraud-shaded, depth-tested triangle through the built-in
     // Glide over and over, on a Voodoo3 drawing on this thread: each
-    // triangle's trap, its register writes and the card's setup and
+    // triangle's trap, handing it to the card, and the card's setup and
     // rasterizing of it. `recorded` has the card record its drawing for
     // an OpenGL renderer that takes every triangle: the setup, the
     // recording and what the card keeps for the renderer, and no
@@ -278,6 +279,19 @@ mod counted {
         b
     }
 
+    // The extents of a draw's 4096 transformed vertices, of which it
+    // uses 64, for the clip status, as Project IGI's draws have them
+    // counted (`ddraw::d3d::draw::clip_codes`).
+    #[library_benchmark]
+    #[bench::range_4096(rust_dos::win32::clip_status_bench(4096))]
+    fn clip_status(b: rust_dos::win32::ClipStatusBench) -> rust_dos::win32::ClipStatusBench {
+        assert_eq!(
+            black_box(rust_dos::win32::clip_status_bench_run(&b)),
+            Some([0.0, 639.0, 0.0, 479.0])
+        );
+        b
+    }
+
     // Every COM interface of the built-in DLL with the most vtables
     // looked up by its vtable's address, as each COM call does
     // (`com::interface_of`).
@@ -302,7 +316,8 @@ mod counted {
 
     library_benchmark_group!(
         name = direct3d;
-        benchmarks = vertex_shader, pipeline_draw, pipeline_execute, com_lookup, texture_levels
+        benchmarks = vertex_shader, pipeline_draw, pipeline_execute, clip_status, com_lookup,
+            texture_levels
     );
 
     // 4,000 blocks allocated and 4,000 freed, one of each in turn, in a
@@ -329,7 +344,20 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit);
+    // 400 `dynamic_cast`s to the eighth of a class's twelve bases, as
+    // Star Wars: Force Commander casts its material at nearly every draw
+    // (`msvcrt::cxx::rt_dynamic_cast`).
+    #[library_benchmark]
+    #[bench::bases_12(rust_dos::win32::cast_bench(scratch("icount_dynamic_cast")))]
+    fn dynamic_cast(mut b: rust_dos::win32::CastBench) -> rust_dos::win32::CastBench {
+        assert_eq!(
+            black_box(rust_dos::win32::cast_bench_run(&mut b)),
+            400
+        );
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
 }
 
 #[cfg(target_os = "linux")]

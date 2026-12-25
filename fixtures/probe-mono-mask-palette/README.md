@@ -44,10 +44,11 @@ What they show, the same on both:
 - PALETTEINDEX(n) is the system palette's entry that RealizePalette gave
   the palette's entry n, which can be another one than n (below).
 - PALETTEINDEX past the palette's end is its first entry: 16, 19 and 200
-  store 10 with the palette of 16 entries, as 0 does. Only 8-bit bitmaps
-  of GDI's and a window were measured. In DIB sections, monochrome bitmaps
-  and DIB_PAL_COLORS tables, and on deeper desktops, the built-in Windows
-  wraps the index around the palette's end.
+  store 10 with the palette of 16 entries, as 0 does. This probe measured
+  8-bit bitmaps of GDI's and a window, and probe-dib-explicit-palette DIB
+  sections. The built-in Windows does the same for monochrome bitmaps and
+  on deeper desktops. probe-dib-explicit-palette has DIB_PAL_COLORS
+  tables.
 - In a window, pens and the text color of a blit from a monochrome bitmap
   draw with the same entries, and WHITENESS and BLACKNESS store 255 and 0.
   (BLACKNESS reads 30 with the palette in the background on Windows for
