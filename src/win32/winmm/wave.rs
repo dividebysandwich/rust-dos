@@ -251,6 +251,11 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     }
 }
 
+/// Whether `handle` is an open wave out device's.
+pub fn is_handle(cpu: &mut Cpu, handle: u32) -> bool {
+    out_of(cpu, handle).is_some()
+}
+
 /// The open device `handle`, by its place.
 fn out_of(cpu: &mut Cpu, handle: u32) -> Option<usize> {
     wave(cpu).outs.iter().position(|o| o.handle == handle)
@@ -483,6 +488,11 @@ pub fn wave_out_get_dev_caps_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mapper = match device_of(cpu, id) {
         Ok(id) => id == WAVE_MAPPER,
         Err(MMSYSERR_BADDEVICEID) if caps == 0 => return Some(MMSYSERR_INVALPARAM),
+        // An open MIDI device's handle isn't a bad one ("open MIDI=11" in
+        // fixtures/probe-winmm-device-id).
+        Err(_) if caps == 0 && super::midi::is_handle(cpu, id) => {
+            return Some(MMSYSERR_INVALPARAM);
+        }
         Err(error) => return Some(error),
     };
     if caps == 0 {
