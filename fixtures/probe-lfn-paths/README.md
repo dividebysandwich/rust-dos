@@ -1,0 +1,40 @@
+# INT 21h's long name calls and odd paths
+
+What the long name calls answer in a DOS box on Windows 98 SE for paths
+with `...`, `..`, wildcards and characters that no name has.
+KERNEL32's answers for such paths are in
+`tests/win32/data/win98-path-wildcards.md`. This probe shows where DOS's
+differ, since both take a path apart with the same code in rust-dos.
+
+`lfnp.c` makes `C:\WP\DIR` with `SUB` and `F.TXT` in it. For each path it
+asks for the attributes (7143h), the first match (714Eh) and the full, the
+short and the long name (7160h, CL 0 to 2), opens and creates the file
+(716Ch), makes and removes the directory (7139h and 713Ah), and changes to
+it from `C:\WP\DIR\SUB` (713Bh, then 7147h). It logs the error, or -1 for a
+call that worked. The program's first lines say how to build it.
+
+```
+python tools/guest_probe.py --kind windows --image w98se.img \
+    --put lfnp.exe='C:\LFNP.EXE' --run 'C:\LFNP.EXE' \
+    --log 'C:\PRB\LFNP.TXT' --done done --settle 40 --timeout 400
+```
+
+## What Windows 98 SE does
+
+`results-win98se-86box.txt`:
+
+- `...` is two folders up and `....` three, in every call. Going up past
+  the root gives error 3. A folder that `..` or `...` takes out needn't be
+  there.
+- A wildcard in a folder's name gives an error even where `..` takes it
+  out, unlike in KERNEL32: 3 from 7139h, 713Ah, 713Bh and 714Eh, and 2 from
+  the others. 7160h with CL 0 takes one in the last part.
+- A wildcard in the last part gives 2, but 3 from 7139h, 713Ah and 713Bh.
+  714Eh finds what it matches.
+- `|` and `<` in the last part give 2, but 3 from 7139h, 713Ah and 713Bh.
+  In a folder's name `|` gives 3 from every call.
+- 7160h with CL 1 or 2 gives 3 for a name that isn't there, also when its
+  folder is.
+- 713Bh gives 3 for every path that it refuses.
+
+rust-dos has the `...` in all of them, and 713Bh's error.

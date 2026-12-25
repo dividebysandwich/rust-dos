@@ -321,13 +321,22 @@ pub(crate) fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
     if names_wildcards(cpu, name) {
         return Err(ERROR_FILE_NOT_FOUND);
     }
-    enter_directory(cpu, name)
+    go_to_directory(cpu, name)
 }
 
-/// `change_directory` for DOS's own call, INT 21h AX=713Bh (lfn.rs),
-/// without the errors KERNEL32 has for a name that no directory can
-/// have: to DOS it is one that isn't there (`not_found`).
+/// `change_directory` for DOS's own call, INT 21h AX=713Bh (lfn.rs). A
+/// wildcard or a bad character anywhere in the name is a directory that
+/// isn't there to it, even in a part that ".." takes out
+/// (fixtures/probe-lfn-paths).
 pub(crate) fn enter_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
+    if has_wildcards(name) || has_bad_characters(cpu, name) {
+        return Err(ERROR_PATH_NOT_FOUND);
+    }
+    go_to_directory(cpu, name)
+}
+
+/// What the two above do with a name that they take.
+fn go_to_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
     let full = full_path(cpu, &dos_path(name));
     let full = trim_slash(&full).to_string();
     let disk = &mut cpu.bus.disk;
@@ -1764,13 +1773,22 @@ mod tests {
         assert!(has_bad_characters(&cpu, &name(b"C:\\\x83\x01")));
     }
 
-    /// INT 21h AX=713Bh keeps DOS's error for a name that
-    /// SetCurrentDirectoryA refuses with one of its own.
+    /// INT 21h AX=713Bh gives error 3 for a name that SetCurrentDirectoryA
+    /// refuses with an error of its own, and for one whose wildcard ".."
+    /// takes out, which that call accepts. Both take "..." as two folders
+    /// up (fixtures/probe-lfn-paths and
+    /// tests/win32/data/win98-path-wildcards.txt).
     #[test]
-    fn dos_has_no_error_of_its_own_for_a_bad_name() {
+    fn dos_refuses_a_wildcard_that_is_taken_out() {
         let dir = crate::test_dir::path("path-enter-directory");
-        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("WP/DIR/SUB")).unwrap();
         let mut cpu = Cpu::new(dir);
+        let name = "C:\WP\DIR\*.*\..";
+        assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));
+        assert_eq!(change_directory(&mut cpu, name), Ok(()));
+        assert_eq!(current_directory(&cpu, 2), "C:\WP\DIR");
+        assert_eq!(enter_directory(&mut cpu, "C:\WP\DIR\SUB\..."), Ok(()));
+        assert_eq!(current_directory(&cpu, 2), "C:\WP");
         let name = "C:\\NONE\\A|B";
         assert_eq!(change_directory(&mut cpu, name), Err(ERROR_BAD_PATHNAME));
         assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));

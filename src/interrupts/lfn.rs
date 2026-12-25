@@ -134,8 +134,8 @@ pub(crate) fn long_path(cpu: &Cpu, path: &str) -> String {
 }
 
 /// 713Bh: change to the directory DS:DX, by its long or its short name,
-/// as SetCurrentDirectoryA does, but for the errors that are KERNEL32's
-/// own (`path::enter_directory`). As AH=3Bh, it changes the directory of
+/// as SetCurrentDirectoryA does, but for the names it refuses
+/// (`path::enter_directory`). As AH=3Bh, it changes the directory of
 /// the drive the name is on, and the current drive stays: "D:\SAVES"
 /// from C: leaves C: current, where SetCurrentDirectoryA would go to D:.
 fn change_directory(cpu: &mut Cpu) {

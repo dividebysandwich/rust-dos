@@ -1,0 +1,320 @@
+path C:\WP\DIR\F.TXT
+  attributes -1
+  find -1 F.TXT
+  name 0: -1 C:\WP\DIR\F.TXT
+  name 1: -1 C:\WP\DIR\F.TXT
+  name 2: -1 C:\WP\DIR\F.TXT
+  open -1
+  create 80, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR
+  attributes -1
+  find -1 DIR
+  name 0: -1 C:\WP\DIR
+  name 1: -1 C:\WP\DIR
+  name 2: -1 C:\WP\DIR
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir -1, now WP\DIR
+path C:\WP\DIR\N
+  attributes 2
+  find 2 
+  name 0: -1 C:\WP\DIR\N
+  name 1: 3 
+  name 2: 3 
+  open 2
+  create -1, C:\WP\DIR\N -1
+  mkdir -1, C:\WP\DIR\N -1
+  rmdir -1
+  chdir 3, now WP\DIR\SUB
+path C:\WP\NONE\F.TXT
+  attributes 3
+  find 3 
+  name 0: -1 C:\WP\NONE\F.TXT
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\NONE.TXT
+  attributes 2
+  find 2 
+  name 0: -1 C:\WP\DIR\NONE.TXT
+  name 1: 3 
+  name 2: 3 
+  open 2
+  create -1, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\SUB\...\DIR\F.TXT
+  attributes -1
+  find -1 F.TXT
+  name 0: -1 C:\WP\DIR\F.TXT
+  name 1: -1 C:\WP\DIR\F.TXT
+  name 2: -1 C:\WP\DIR\F.TXT
+  open -1
+  create 80, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\SUB\...\DIR
+  attributes -1
+  find -1 DIR
+  name 0: -1 C:\WP\DIR
+  name 1: -1 C:\WP\DIR
+  name 2: -1 C:\WP\DIR
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir -1, now WP\DIR
+path C:\WP\DIR\SUB\...\DIR\N
+  attributes 2
+  find 2 
+  name 0: -1 C:\WP\DIR\N
+  name 1: 3 
+  name 2: 3 
+  open 2
+  create -1, C:\WP\DIR\N -1
+  mkdir -1, C:\WP\DIR\N -1
+  rmdir -1
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\SUB\...
+  attributes -1
+  find -1 WP
+  name 0: -1 C:\WP
+  name 1: -1 C:\WP
+  name 2: -1 C:\WP
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir -1, now WP
+path C:\WP\DIR\SUB\....
+  attributes -1
+  find 2 
+  name 0: -1 C:\
+  name 1: -1 C:\
+  name 2: -1 C:\
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir -1, now 
+path C:\WP\NONE\X\...\DIR
+  attributes -1
+  find -1 DIR
+  name 0: -1 C:\WP\DIR
+  name 1: -1 C:\WP\DIR
+  name 2: -1 C:\WP\DIR
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir -1, now WP\DIR
+path C:\WP\...\...\WP
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\NONE\..
+  attributes -1
+  find -1 DIR
+  name 0: -1 C:\WP\DIR
+  name 1: -1 C:\WP\DIR
+  name 2: -1 C:\WP\DIR
+  open 5
+  create 5, C:\WP\DIR\N 2
+  mkdir 5, C:\WP\DIR\N 2
+  rmdir 5
+  chdir -1, now WP\DIR
+path C:\WP\DIR\*.*\..
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\*.*\..\F.TXT
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\*.*\..\N
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\*.*
+  attributes 2
+  find -1 .
+  name 0: -1 C:\WP\DIR\*.*
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DI*
+  attributes 2
+  find -1 DIR
+  name 0: -1 C:\WP\DI*
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DI*\F.TXT
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\NONE\*.*
+  attributes 2
+  find 3 
+  name 0: -1 C:\WP\NONE\*.*
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\N|X
+  attributes 2
+  find 2 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\N<X
+  attributes 2
+  find 2 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\NONE\N|X
+  attributes 2
+  find 2 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\A|B\..\F.TXT
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path C:\WP\DIR\A|B\..
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path Q:\N|X
+  attributes 2
+  find 2 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path Q:\*.*
+  attributes 2
+  find 3 
+  name 0: 2 
+  name 1: 2 
+  name 2: 2 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path Q:\F.TXT
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 3
+  create 3, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+path 
+  attributes 3
+  find 3 
+  name 0: 3 
+  name 1: 3 
+  name 2: 3 
+  open 2
+  create 2, C:\WP\DIR\N 2
+  mkdir 3, C:\WP\DIR\N 2
+  rmdir 3
+  chdir 3, now WP\DIR\SUB
+done
