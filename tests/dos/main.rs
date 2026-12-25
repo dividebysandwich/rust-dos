@@ -34,6 +34,7 @@ mod mcb_tests;
 mod mem_tests;
 mod mode_tests;
 mod mscdex_tests;
+mod patch_once_tests;
 mod quoted_names_tests;
 mod rc_tests;
 mod region_lock_tests;

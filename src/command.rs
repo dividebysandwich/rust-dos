@@ -56,6 +56,7 @@ static COMMANDS: &[(&str, &(dyn ShellCommand + Sync))] = &[
     ("SUBST", &SubstCommand),
     ("MAKEIMG", &crate::makeimg_command::MakeImgCommand),
     ("COMMIT", &crate::commit_command::CommitCommand),
+    ("PATCHONCE", &crate::patch_once::PatchOnceCommand),
     ("SET", &SetCommand),
     ("PATH", &PathCommand),
     ("DOSCONFIG", &DosConfigCommand),
@@ -1011,7 +1012,7 @@ impl ShellCommand for IfCommand {
 }
 
 /// What separates words on a command line.
-const WHITESPACE: &[char] = &[' ', '\t'];
+pub(crate) const WHITESPACE: &[char] = &[' ', '\t'];
 /// What separates the words of IF ERRORLEVEL and IF EXIST.
 const IF_DELIMITERS: &[char] = &[' ', '\t', ',', ';', '='];
 
@@ -1043,7 +1044,7 @@ fn first_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
 /// `first_word_in`, where a delimiter between double quotes is part of
 /// the word, which keeps its quotes: `"C:\Program Files\A.EXE" X` is
 /// `"C:\Program Files\A.EXE"` and `X`.
-fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
+pub(crate) fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
     let text = text.trim_start_matches(delimiters);
     let mut quoted = false;
     for (i, c) in text.char_indices() {

@@ -42,6 +42,8 @@ fn range(s: &Surface) -> (u32, u32) {
 }
 
 impl Host for Recorder {
+    fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
     fn name(&self) -> &str {
         "recorder"
     }

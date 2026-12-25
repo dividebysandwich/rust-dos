@@ -1,0 +1,1120 @@
+record: 4x2 to 2x1 BLACKONWHITE, with SRCAND, COLORONCOLOR, 5x1 to 4x1 COLORONCOLOR, 4x1 to 5x1 COLORONCOLOR
+call: 4x2 to 2x1 BLACKONWHITE, with SRCAND, both back, both back with SRCAND, 2x4 to 1x2 both up, COLORONCOLOR 5x1 to 4x1, 4x1 to 5x1, 1x5 to 1x4, 1x4 to 1x5, 5x3 to 4x2, 5x1 to 4x1 both back, 4x1 to 5x1 both back, 5x1 to 4x1 with SRCAND
+desktop 8 bits
+record StretchDIBits of 8 to window: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to window: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to window: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to window: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to window: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to window: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to window: 5 7, 5 7, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to window: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to window: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to window: 5 7, 5 7, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to window: 5 7, 5 7, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+record StretchDIBits of 8 to bitmap: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to bitmap: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to bitmap: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to bitmap: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to bitmap: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to bitmap: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to bitmap: 5 7, 5 7, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to bitmap: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to bitmap: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to bitmap: 5 7, 5 7, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to bitmap: 5 7, 5 7, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+record StretchDIBits of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+call of 16 555 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+call of 16 555 top-down to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+record StretchDIBits of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+call of 8 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to mono: - -, - -, - -, - -, - -, - - - -, - - - - -, - - - -, - - - - -, - - - - - - - -, - - - -, - - - - -, - - - -
+desktop 16 bits
+record StretchDIBits of 8 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to window: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to window: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to window: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to window: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to window: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to window: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+record StretchDIBits of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to bitmap: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to bitmap: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to bitmap: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to bitmap: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to bitmap: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+record StretchDIBits of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+call of 16 555 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+call of 16 555 top-down to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+record StretchDIBits of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+call of 8 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to mono: - -, - -, - -, - -, - -, - - - -, - - - - -, - - - -, - - - - -, - - - - - - - -, - - - -, - - - - -, - - - -
+desktop 24 bits: ChangeDisplaySettings -2
+desktop 32 bits
+record StretchDIBits of 8 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to window: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to window: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to window: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to window: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to window: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to window: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to window: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to window: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+record StretchDIBits of 8 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to bitmap: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to bitmap: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to bitmap: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to bitmap: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to bitmap: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to bitmap: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to bitmap: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+record StretchDIBits of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 8: 5 7, 5 7, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 8: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 8: 5 7, 5 7, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+call of 16 555 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+call of 16 555 top-down to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 8: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 8: 5 7, 5 7, 5 7, 5 7, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 2 3 4
+record StretchDIBits of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 16 555: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 16 555: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 16 555: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 16 555: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 32 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 32 to 16 565: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 16 565: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 16 565: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 16 565: 5 7, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 8 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 555 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 555 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 16 565 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 16 565 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of 24 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of 24 to 32: 0145 2367, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record StretchDIBits of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to 32: 5 7, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to 32: 5 7, 0145 2367, 5 7, 0 1 2 3, 0 1 2 3 3
+call of 8 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 565 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 24 to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE8 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 16 555 top-down to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 32 top-down to 32: 5 7, 0145 2367, 5 7, 0145 2367, 7 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 palette to 32: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+record StretchDIBits of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 8 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 555 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 555 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 555 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 16 565 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 16 565 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 16 565 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 24 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 24 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 24 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHDIBITS of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record STRETCHBLT of 32 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of 32 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0B41 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record 0940 of 32 to mono: 0145 2367, 0145 2367, 5 7, 0 2 3 4, 0 1 1 2 3
+record StretchDIBits of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record STRETCHDIBITS of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record STRETCHBLT of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record BITBLT of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0F43 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0B41 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+record 0940 of RLE8 to mono: 0145 2367, 0145 2367, 0 2, 0 1 2 3, 0 1 2 3 3
+call of 8 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 565 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 24 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of RLE8 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of RLE4 to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 1 2 3, 0 1 2 3 3, 0 1 2 3, 0 1 2 3 3, 0 1 2 3 5 6 7 8, 0 1 2 3, 0 1 2 3 3, 0 1 2 3
+call of 8 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 16 555 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 32 top-down to mono: 0145 2367, 0145 2367, 0145 2367, 0145 2367, 4567 -, 0 2 3 4, 0 1 1 2 3, 0 1 3 4, 0 1 2 2 3, 0 2 3 4 a c d e, 0 2 3 4, 0 1 1 2 3, 0 2 3 4
+call of 8 palette to mono: - -, - -, - -, - -, - -, - - - -, - - - - -, - - - -, - - - - -, - - - - - - - -, - - - -, - - - - -, - - - -
+done

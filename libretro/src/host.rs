@@ -223,7 +223,8 @@ impl Machine {
         self.show_metadata(&self.profile_file(id), settings.known_good_notice);
         let message = format!("Starting {}", prepared.name);
         let (pad, pad_warnings) = rust_dos::padmap::PadMapping::parse(&prepared.pad);
-        let (input, warnings) = ActiveGame::input_steps(prepared.input.as_deref());
+        let (input, warnings) =
+            ActiveGame::game_keys(prepared.input.as_deref(), prepared.game_command.as_deref());
         let warnings: Vec<String> = warnings.into_iter().chain(pad_warnings).collect();
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));

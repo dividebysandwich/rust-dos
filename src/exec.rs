@@ -995,6 +995,14 @@ pub fn call(cpu: &mut Cpu, line: &str) {
     }
 }
 
+/// `call` for a built-in that has to know whether the program or batch
+/// file `command` started, with `args` as they follow the name on a line.
+/// It runs no built-in and doesn't ask the almanac. False if there is no
+/// such program, or it can't be loaded.
+pub(crate) fn call_program(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    start(cpu, command, args, false, true).is_some()
+}
+
 /// The command tail a program gets for `args`, what follows its name on
 /// the command line: all of it as it was typed, blanks too, as COMMAND.COM
 /// of Windows 98 SE gives it (fixtures/probe-dos-command-line). Arguments

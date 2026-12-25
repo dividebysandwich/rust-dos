@@ -552,6 +552,9 @@ pub struct Key {
     /// The draw's steps with what is the host's fixed state taken out.
     pub steps: Vec<Step>,
     pub native: Native,
+    /// The host pixels a side of a cell of the dither's matrix, where
+    /// more than one: a scaled target's (`scale.rs`), else 0.
+    pub cell: u32,
 }
 
 /// The stages whose texture the host's own filter samples (`native`),
@@ -574,7 +577,8 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
 
 /// Make `key` the key of the program that draws `state`, for vertices
 /// that have a depth outside 0 to 1 where `outside` says so. The room
-/// of its list is used again.
+/// of its list is used again. `cell` is the host pixels a side of one
+/// of the card's, for a state that dithers.
 ///
 /// With the depth test on (`Step::Depth`'s `ranged`) the card leaves
 /// out a pixel whose depth is outside 0 to 1, which the program of
@@ -583,7 +587,14 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
 /// draw, so the vertices nearly every draw has, whose depths are all
 /// inside the range and so are those of their pixels, get the program
 /// without one.
-pub fn set_key(key: &mut Key, state: &DrawState, anisotropic: bool, outside: bool) {
+pub fn set_key(
+    key: &mut Key,
+    state: &DrawState,
+    anisotropic: bool,
+    outside: bool,
+    cell: u32,
+) {
+    key.cell = if cell > 1 { cell } else { 0 };
     key.native = Native::default();
     for (stage, tex) in state.tex.iter().enumerate() {
         if tex.as_ref().is_some_and(|tex| native(tex, anisotropic)) {
@@ -958,11 +969,15 @@ uniform ivec4 u_tb{stage};"
             }
             Step::Dither => {
                 let matrix: Vec<String> = DITHER.iter().map(|d| d.to_string()).collect();
+                let cell = match key.cell {
+                    0 => String::new(),
+                    cell => format!(" / {cell}"),
+                };
                 let _ = write!(
                     body,
                     "    {{
         const int matrix[16] = int[16]({});
-        ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+        ivec2 p = ivec2(gl_FragCoord.xy){cell} & 3;
         int d = matrix[p.y * 4 + p.x];
         ivec2 five = min((cur.rb + d / 2) >> 3, 31);
         int six = min((cur.g + d / 4) >> 2, 63);
@@ -1157,14 +1172,14 @@ mod tests {
 
         let made = |state: &DrawState| {
             let mut key = Key::default();
-            set_key(&mut key, state, false, false);
+            set_key(&mut key, state, false, false, 1);
             key
         };
         assert!(made(&textured).native.has(0) && !made(&plain).native.has(0));
         assert!(made(&textured).steps.len() > made(&plain).steps.len());
         let mut key = Key::default();
         for state in [&textured, &plain, &textured] {
-            set_key(&mut key, state, false, false);
+            set_key(&mut key, state, false, false, 1);
             assert_eq!(key, made(state));
         }
     }
@@ -1185,6 +1200,7 @@ mod tests {
             fragment(&Key {
                 steps: steps_key(&steps, outside),
                 native: Native::default(),
+                cell: 1,
             })
         };
         assert_eq!(steps_key(&steps, false), steps_key(&steps[1..], true));
@@ -1197,6 +1213,7 @@ mod tests {
         let key = Key {
             steps: vec![Step::Colours { specular: false }],
             native: Native::default(),
+            cell: 1,
         };
         let (plain, tnl) = (fragment(&key), fragment_tnl(&key));
         assert!(plain.contains(LINEAR) && plain.contains(MAIN));
@@ -1226,6 +1243,7 @@ mod tests {
         let source = fragment(&Key {
             steps: vec![step],
             native: Native::default(),
+            cell: 1,
         });
         assert!(source.contains("ivec4 a = tex;"));
         assert!(source.contains("ivec4 b = ivec4((255 - dif).a);"));
