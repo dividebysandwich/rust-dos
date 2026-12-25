@@ -229,6 +229,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetActiveWindow",
             "PostQuitMessage",
             "PeekMessageA",
+            "GetMessageA",
             "SetWindowLongA",
             "GetDlgCtrlID",
             "GetWindowTextLengthA",
