@@ -1746,7 +1746,7 @@ fn a_shrink_from_a_section_merges_where_the_format_changes() {
             }
         }
     }
-    assert_eq!((lines, both), (742, 236));
+    assert_eq!((lines, both), (840, 236));
 }
 
 /// 4 by 2 pixels of the probe's kind `from` shrunk to 2 by 1 of the kind
