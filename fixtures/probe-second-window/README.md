@@ -74,9 +74,9 @@ top, after each step.
 `results-rust-dos.txt` is from a build with the rule, and
 `results-rust-dos-main.txt` from main at 08fe71741, without it. On main 50
 of the 178 cases are the same in every step and 74 end the same. With the
-rule 86 are the same in every step and 118 end the same, and none is worse.
+rule 85 are the same in every step and 118 end the same, and none is worse.
 
-In 32 cases only a step in between differs:
+In 33 cases only a step in between differs:
 
 - The program doesn't share the setup's input queue, so GetActiveWindow and
   GetFocus give it no window.
