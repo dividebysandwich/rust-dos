@@ -230,6 +230,12 @@ This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
 read-only stays so, however it is mounted again. With your whole C: as
 the emulated C:, all of it can be mounted.
 
+A disc that you put in with [Ctrl+F4](#changing-discs) or drop on the
+window counts as mounted by you, also in a drive that a batch file
+mounted. One that Ctrl+F4 found brings along the files in its folder. If
+it needs one elsewhere (its track is a link, or it holds the changes to
+another disk), mount it in the settings window, under **Drives**.
+
 Where a game's changes are kept in its saves, so are those to a folder
 or an image of it that its batch file mounts by its path on your
 computer: in `mounts` there. Without such a place, a mount of a folder
@@ -3730,7 +3736,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `record_sound` | Start and stop recording the sound | Ctrl+F6 |
 | `record_video` | Start and stop recording video | Ctrl+F7 |
 | `record_animation` | Start and stop recording a GIF | PrintScreen, with any modifiers |
-| `swap_disk` | Put the next disk in drives with lists of images | Ctrl+F4 |
+| `swap_disk` | Put the next disc or floppy in, or pick one ([more](#changing-discs)) | Ctrl+F4 |
 | `copy_text` | Copy the selected text or the text screen | Ctrl+Shift+C |
 | `paste_text` | Type the clipboard's text | Ctrl+Shift+V |
 | `printer_eject` | Eject the printer's page | Ctrl+Shift+F5 |
@@ -4241,10 +4247,10 @@ the setup as well as the game. The games whose setups are known to run
 are in
 [docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows),
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
-says how an install differs from one on Windows 98. For a game on more
-than one CD, list every image on the drive's `[drives]` line; when the
-setup asks for the next disc, Ctrl+F4 puts it in. `game=` names the
-program in the folder the setup offers, by its long names.
+says how an install differs from one on Windows 98. When the setup of a
+game on more than one CD asks for the next disc, Ctrl+F4 puts it in
+([Changing discs](#changing-discs)). `game=` names the program in the
+folder the setup offers, by its long names.
 
 InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
 When you start it and `_INST32I.EX_` is beside it, the built-in Windows
@@ -5062,6 +5068,10 @@ MOUNT 2 win95.img -overlay saves/carmageddon
 MOUNT 2 win95.img -overlay saves/fury3
 ```
 
+Two images with one file name (`Disk 1/GAME.IMG` and `Disk 2/GAME.IMG`)
+can share the folder: the second one's changes go to
+`GAME.IMG.2.rdelta`.
+
 An image in an archive gets a delta file in the overlay folder in the
 same way (one copied there whole by an older Rust-DOS is still used).
 `-inplace` and `-overlay` can't be given together.
@@ -5372,14 +5382,50 @@ that check for their original disk with these find what's on the image.
 Drives from host directories have no sectors; INT 13h reports success for
 them without reading anything, which passes simple presence checks.
 
-A list of images (`MOUNT A disk1.img disk2.img disk3.img`, `MOUNT A
-disk*.img`, or the same in `[drives]`) puts the first disk in the drive.
-**Ctrl+F4** changes every drive with a list to its next disk, as in DOSBox;
-files a program has open keep reading the disk they were opened on, and
-INT 13h's disk change line tells the program another disk went in. CD image
-lists work the same way. A CD image that you change in the settings window
-or with `MOUNT`, or unmount, keeps its open files too, so an installer that
-asks for disc 2 and then for disc 1 again goes on where it was.
+### Changing discs
+
+**Ctrl+F4** changes the CD or floppy in a drive while a program runs. A
+message says which one is in, as in "D: disc 2 of 3" or "D: Tactics CD,
+disc 2 of 2". When a game starts from a disc that has others, a message
+names the key once. Which disc Ctrl+F4 puts in depends on the drive:
+
+- **The disc is one of a set.** Images in one folder whose names differ
+  only in the disc's number, such as `Game (Disc 1).cue` and
+  `Game (Disc 2).cue` or `disk1.img` to `disk5.img`, are one. A number
+  without such a word before it, as in `gk2-1.iso`, counts only for CDs
+  whose volume labels have it too. Mount any of them, and Ctrl+F4 goes
+  through all of them in order.
+- **The disc isn't.** A small window lists the other images of its folder,
+  and those of the same game in the folders beside it. **Enter** puts the
+  selected one in, *Pick another file...* finds one elsewhere, and
+  **Left** and **Right** go to the other drives. Once every disc of the
+  folder was in, Ctrl+F4 changes them without asking.
+- **You mounted a list of images** (`MOUNT A disk1.img disk2.img
+  disk3.img`, `MOUNT A disk*.img`, or the same in `[drives]`). Ctrl+F4
+  changes every drive with a list to its next disk, as in DOSBox, and
+  leaves the other drives alone.
+
+The other discs aren't found for an image in an archive, or for one that a
+batch file mounts from a drive with an [`-overlay`](#mounting-drives)
+folder: pick them with *Pick another file...*, or mount a list.
+
+A drive without a list is changed by itself: the one that was read or
+changed last. You can also drop an image on the window while a program
+runs. It goes into the CD-ROM drive (a floppy into A:), and the disc that
+was in it stays among those Ctrl+F4 changes, as after a change on the
+settings window's Drives page (there, a disc inside an archive doesn't).
+Saving with **F2** keeps the drive as you mounted it, and once a game
+started from the Games page has ended, the drive has the disc from before
+it again.
+
+In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
+drives mounted from a list.
+
+Files a program has open keep reading the disk they were opened on, and
+INT 13h's disk change line tells the program another disk went in. A CD
+image that you change in the settings window or with `MOUNT`, or unmount,
+keeps its open files too, so an installer that asks for disc 2 and then
+for disc 1 again goes on where it was.
 
 ### New disk images
 
