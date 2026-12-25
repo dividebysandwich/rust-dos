@@ -3158,8 +3158,8 @@ fn film_codec_dll() -> Vec<u8> {
 /// AVIVideo plays a film of a codec that SYSTEM.INI names, as Mayday:
 /// Conflict Earth's intro needs of pvez32.drv: it asks the codecs in
 /// ICMODE_DECOMPRESS when none takes the film in ICMODE_FASTDECOMPRESS,
-/// and asks for the pictures in the film's size, as Windows 98 SE's
-/// MCIAVI does (fixtures/probe-vfw-installed-codec).
+/// as Windows 98 SE's MCIAVI does (fixtures/probe-vfw-installed-codec),
+/// and asks for the pictures in the film's size.
 #[test]
 fn avivideo_plays_a_film_of_an_installed_codec() {
     let ini = b"[drivers32]\r\nvidc.test=testvid.drv\r\n";
@@ -3247,13 +3247,27 @@ fn open_driver_frees_a_dll_that_refuses_to_open() {
 
 /// The last error of a driver that can't be opened, as Windows 98 SE
 /// leaves it (fixtures/probe-vfw-installed-codec): 2 when its file isn't
-/// there, and 127 when the DLL has no DriverProc.
+/// there, 127 when the DLL has no DriverProc, and as it was when the
+/// DriverProc refuses. IDS.DRV takes DRV_OPEN with the id 3, which the
+/// first driver a program opens has there, and refuses the second one's 4.
 #[test]
 fn open_driver_leaves_why_it_failed() {
     const GONE: u32 = 0x00;
     const NO_PROC: u32 = 0x20;
     let dll = driver_dll("NOPROC.DRV", "Other", |a, _| a.ret());
-    let mut data = vec![0u8; 0x40];
+    const IDS: u32 = 0x40;
+    let ids = driver_dll("IDS.DRV", "DriverProc", |a, _| {
+        let mut done = a.create_label();
+        a.mov(eax, 1)?;
+        a.cmp(dword_ptr(esp + 12), 3)?;
+        a.jne(done)?;
+        a.cmp(dword_ptr(esp + 4), 3)?;
+        a.sete(al)?;
+        a.set_label(&mut done)?;
+        a.ret_1(20)
+    });
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, IDS as usize, &wide("IDS.DRV"));
     put(&mut data, GONE as usize, &wide("GONE.DRV"));
     put(&mut data, NO_PROC as usize, &wide("NOPROC.DRV"));
     let imports: &[(&str, &[&str])] = &[
@@ -3272,14 +3286,24 @@ fn open_driver_leaves_why_it_failed() {
             a.call(l.import(1))?;
             check_eax(a, error, bit + 1)?;
         }
+        call(a, l.import(3), &[l.at(IDS) as i32, 0, 0])?;
+        // 0 for a handle.
+        a.cmp(eax, 1)?;
+        a.sbb(eax, eax)?;
+        check_eax(a, 0, 4)?;
+        call(a, l.import(2), &[0])?;
+        call(a, l.import(3), &[l.at(IDS) as i32, 0, 0])?;
+        check_eax(a, 0, 5)?;
+        a.call(l.import(1))?;
+        check_eax(a, 0, 6)?;
         a.push(ebx)?;
         a.call(l.import(0))?;
         a.int3()
     });
-    let files = [("T.EXE", exe), ("NOPROC.DRV", dll)];
+    let files = [("T.EXE", exe), ("NOPROC.DRV", dll), ("IDS.DRV", ids)];
     let mut cpu = machine("driver_errors", CoreMode::Normal, &files, |_| {});
     run_to_exit(&mut cpu, 1_000, |_| {});
-    assert_eq!(cpu.errorlevel, 0xF, "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x7F, "{:?}", printed(&cpu));
 }
 
 /// A short AVI with a mark at its end, as Sting opens one. The guest

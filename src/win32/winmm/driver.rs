@@ -236,13 +236,15 @@ fn send(cpu: &mut Cpu, handle: u32, step: u32, message: u32, p1: u32, p2: u32, r
         return;
     };
     // DRV_DISABLE and DRV_FREE are the DLL's, not a driver's, and have no
-    // id. The first parameter of OpenDriver's DRV_OPEN is a text, which
+    // id. DRV_OPEN has 3 on Windows 98 SE, and 4 with another driver open
+    // (fixtures/probe-vfw-installed-codec). The first parameter of OpenDriver's DRV_OPEN is a text, which
     // Windows 98 SE leaves empty (fixtures/probe-vfw-installed-codec).
+    let (proc, id) = (driver.proc, driver.id);
     let id = match step {
-        STEP_DISABLE | STEP_FREE => 0,
-        _ => driver.id,
+        STEP_DISABLE | STEP_FREE | STEP_REFUSED_DISABLE | STEP_REFUSED_FREE => 0,
+        STEP_OPEN => 3 + others_open(cpu, handle),
+        _ => id,
     };
-    let proc = driver.proc;
     let text = match step {
         STEP_OPEN => crate::win32::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 4)),
         _ => None,
@@ -299,6 +301,16 @@ pub(in crate::win32) fn returned(cpu: &mut Cpu, value: u32, call: Call) {
         STEP_FREE => remove(cpu, handle, module, resume, TRUE),
         _ => call::finish(cpu, resume, value),
     }
+}
+
+/// How many drivers the running process has open besides `handle`.
+fn others_open(cpu: &mut Cpu, handle: u32) -> u32 {
+    let pid = crate::win32::user32::current_pid(cpu);
+    let drivers = &cpu.bus.win32.winmm.drivers;
+    drivers
+        .iter()
+        .filter(|d| d.pid == pid && d.handle != handle)
+        .count() as u32
 }
 
 /// Whether the running process has no driver but `handle` of the DLL at

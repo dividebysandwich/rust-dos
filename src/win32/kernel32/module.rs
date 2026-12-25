@@ -46,6 +46,7 @@ const THEN_EXIT_THREAD: u32 = 3;
 const THEN_EXIT_PROCESS: u32 = 4;
 const THEN_FREE_EXIT: u32 = 5;
 const THEN_DRIVER: u32 = 6;
+const THEN_FREE_SYSTEM: u32 = 7;
 
 /// The W32 version whose processes first keep the modules the outermost
 /// FreeLibrary frees (`Process::unloading`). A state saved before it
@@ -74,7 +75,7 @@ fn chain(then: u32, arg: u32, reason: u32, reserved: u32, bases: &[u32]) -> Vec<
 /// started it returns to.
 fn run_chain(cpu: &mut Cpu, resume: (u32, u32), mut data: Vec<u32>) {
     let reason = data[REASON];
-    let freeing = matches!(data[THEN], THEN_FREE | THEN_FREE_EXIT);
+    let freeing = matches!(data[THEN], THEN_FREE | THEN_FREE_EXIT | THEN_FREE_SYSTEM);
     while data[NEXT] as usize + LIST < data.len() {
         let base = data[LIST + data[NEXT] as usize];
         data[NEXT] += 1;
@@ -166,7 +167,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
         THEN_START => cpu.set_eip(arg),
         THEN_LOAD => call::finish(cpu, resume, arg),
         THEN_DRIVER => crate::win32::winmm::driver::loaded(cpu, resume, arg),
-        THEN_FREE | THEN_FREE_EXIT => {
+        THEN_FREE | THEN_FREE_EXIT | THEN_FREE_SYSTEM => {
             let p = process(cpu);
             let bases = p
                 .unloading
@@ -331,18 +332,18 @@ pub(in crate::win32) fn load_driver(cpu: &mut Cpu, name: &str) {
 
 /// FreeLibrary for the system, from a call's continuation or a task's
 /// step: the module at `module` loses a reference, and when the DLLs'
-/// entry points have run `value` returns to `resume`. While the process
-/// ends, nothing is freed (`free`).
+/// entry points have run `value` returns to `resume`. The last error stays
+/// as it is, also for 0. While the process ends, nothing is freed (`free`).
 pub(in crate::win32) fn free_then(cpu: &mut Cpu, module: u32, resume: (u32, u32), value: u32) {
     if process(cpu).exiting {
         call::finish(cpu, resume, value);
         return;
     }
-    free_module(cpu, module, THEN_FREE, value, resume);
+    free_module(cpu, module, THEN_FREE_SYSTEM, value, resume);
 }
 
-/// The module at `module` loses a reference, and `then` (THEN_FREE or
-/// THEN_FREE_EXIT) goes on with `arg` from `resume`. The outermost free
+/// The module at `module` loses a reference, and `then` (THEN_FREE,
+/// THEN_FREE_EXIT or THEN_FREE_SYSTEM) goes on with `arg` from `resume`. The outermost free
 /// starts a chain that tells the modules whose last reference went that
 /// they are detached, and then unmaps them (`done`). A free made while
 /// that chain runs adds the modules it lets go of to the chain's and
@@ -378,7 +379,7 @@ fn free_module(cpu: &mut Cpu, module: u32, then: u32, arg: u32, resume: (u32, u3
 /// those an exception unwound past (`call::unwound_to`).
 fn free_chain_runs(p: &crate::win32::Process) -> bool {
     p.threads.iter().flat_map(|t| &t.calls).any(|c| {
-        c.then == DLL_NOTIFIED && matches!(c.data.get(THEN), Some(&(THEN_FREE | THEN_FREE_EXIT)))
+        c.then == DLL_NOTIFIED && matches!(c.data.get(THEN), Some(&(THEN_FREE | THEN_FREE_EXIT | THEN_FREE_SYSTEM)))
     })
 }
 
@@ -391,7 +392,7 @@ fn freed(cpu: &mut Cpu, resume: (u32, u32), then: u32, arg: u32) {
         exit_thread(cpu, arg);
         return;
     }
-    if arg == 0 {
+    if then == THEN_FREE && arg == 0 {
         set_error(cpu, ERROR_DLL_INIT_FAILED);
     }
     call::finish(cpu, resume, arg);

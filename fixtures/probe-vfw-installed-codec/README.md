@@ -42,8 +42,8 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
   an ICOPEN: its size (36), `vidc`, the FourCC in lower case, a dwVersion
   that is what the stack had, the mode as dwFlags, and zeros. What that
   returns is the id of every later message. The first DRV_OPEN has the id
-  3, or 4 while another driver is open, where the built-in Windows gives
-  0. DRV_LOAD, DRV_ENABLE, DRV_DISABLE and DRV_FREE have the id 0.
+  3, or 4 while another driver is open. DRV_LOAD, DRV_ENABLE, DRV_DISABLE
+  and DRV_FREE have the id 0.
 - The mode doesn't matter: ICMODE_COMPRESS, ICMODE_DRAW and ICMODE_QUERY
   open the codec too. The type `VIDC` does as `vidc`, and 0 opens
   nothing.
@@ -58,7 +58,8 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
   handle DRV_DISABLE and DRV_FREE.
 - ICGetInfo fills in ICINFO's dwSize and szDriver, the path of the file
   that loaded, then sends ICM_GETINFO, whatever `cb` is. ICM_GETINFO by
-  ICSendMessage fills in neither.
+  ICSendMessage fills in neither. The ICINFO held zeros before, so
+  another field that is set to 0 wouldn't show.
 - ICSendMessage passes every message on, and returns what the driver
   returns. ICDecompress sends ICM_DECOMPRESS with an ICDECOMPRESS of 24
   bytes, whose ckid is 0.
@@ -77,6 +78,13 @@ from the `run=` line of `WIN.INI`, by `tools/guest_probe.py`. Its log is
   16 and 24 bits in the window's size and, when the codec refuses those,
   in the film's. It decodes every frame of a play, the last one
   included, and a seek with `wait` has decoded its frame when it returns.
+
+The built-in Windows plays a film with fewer messages. Its device opens
+the codec once, asks it for its own format and then for 24, 32, 16 and 8
+bits in the film's size, never for 16 bits with BI_BITFIELDS, and
+stretches the picture itself. It sends no ICM_DRAW_BEGIN,
+ICM_DECOMPRESS_SET_PALETTE or ICM_DECOMPRESSEX_END, and not the messages
+4012h and 4013h.
 
 One earlier observation isn't in the log: ICGetInfo with no ICINFO
 ended the program with a page fault.

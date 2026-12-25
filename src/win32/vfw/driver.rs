@@ -380,11 +380,11 @@ const DEPTHS: [u16; 4] = [24, 32, 16, 8];
 /// (`fixtures/probe-vfw-installed-codec`), it asks the codecs in
 /// ICMODE_FASTDECOMPRESS and, when all refuse, in ICMODE_DECOMPRESS, and
 /// asks the one it finds for its own choice of format first. MCIAVI then
-/// asks for the formats the screen takes best, in the film's size. Here
-/// the pictures are drawn from 24 bits, so that is asked for first, and
-/// 8 bits, in the codec's colours (ICM_DECOMPRESS_GET_PALETTE), last. The
-/// size is always the film's, with the rows from the bottom, which is
-/// what the caller has room for.
+/// asks for 8, 16, 24 and 32 bits in the window's size, and in the film's
+/// when the codec refuses those. Here the pictures are drawn from 24
+/// bits, so that is asked for first, and 8 bits, in the codec's colours
+/// (ICM_DECOMPRESS_GET_PALETTE), last. The size is always the film's,
+/// with the rows from the bottom, which is what the caller has room for.
 pub fn film_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut vars = vec![OP_FILM];
     vars.extend_from_slice(args);

@@ -623,10 +623,16 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
 
 /// After a command: a play with MCI_WAIT has the thread wait until it
 /// ends, and the function that sent it returns `result` then. True when
-/// the thread waits (the handler returns None).
+/// the thread waits (the handler returns None). Another command with
+/// MCI_WAIT returns once the calls it queued are made.
 pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32, result: u32) -> bool {
-    if msg != MCI_PLAY || flags & MCI_WAIT == 0 {
+    if flags & MCI_WAIT == 0 {
         return false;
+    }
+    if msg != MCI_PLAY {
+        // A film's codec has decoded the frame, or closed, before the
+        // command returns (fixtures/probe-vfw-installed-codec).
+        return callback::let_thread_run(cpu, result);
     }
     let pid = crate::win32::user32::current_pid(cpu);
     let Some(i) = cpu

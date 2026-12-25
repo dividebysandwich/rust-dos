@@ -222,6 +222,28 @@ pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: impl AsRef<[u32]>
     set_event(cpu, wake);
 }
 
+/// A WinMM call queued calls that it waits for, a film's codec's: the
+/// multimedia thread makes them now, if its priority is higher than the
+/// caller's, and the call returns `result` when that thread waits. True
+/// when it took the processor.
+pub fn let_thread_run(cpu: &mut Cpu, result: u32) -> bool {
+    let pid = crate::win32::user32::current_pid(cpu);
+    let winmm = &cpu.bus.win32.winmm;
+    let film = |d: &super::mci::Device| {
+        let film = d.video.film.as_ref();
+        d.pid == pid && film.is_some_and(|f| f.wanted.is_some())
+    };
+    let waits = winmm.queued.iter().any(|q| q.pid == pid) || winmm.mci.devices.iter().any(film);
+    let Some((tid, true)) = pid_thread(cpu, pid) else {
+        return false;
+    };
+    if !waits || cpu.bus.guest_faulted() {
+        return false;
+    }
+    cpu.set_eax(result);
+    thread::give_way_to(cpu, tid)
+}
+
 /// End a WinMM call that queued a call of the function `callback` for its
 /// message, and doesn't wait for it: waveOutOpen, midiOutLongMsg and
 /// others. The multimedia thread takes the processor at once if its
@@ -303,6 +325,11 @@ fn function_thread(cpu: &mut Cpu, callback: &Callback) -> Option<(u32, bool)> {
     let Callback::Function { pid, .. } = *callback else {
         return None;
     };
+    pid_thread(cpu, pid)
+}
+
+/// The multimedia thread of the process `pid`, as `function_thread`.
+fn pid_thread(cpu: &mut Cpu, pid: u32) -> Option<(u32, bool)> {
     let tid = state(cpu).threads.iter().find(|t| t.pid == pid)?.tid;
     let win32 = &cpu.bus.win32;
     let (p, t) = thread::find(win32, tid)?;

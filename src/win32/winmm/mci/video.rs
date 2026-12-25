@@ -784,7 +784,7 @@ pub fn next_due(d: &Device) -> Option<u64> {
         None => f.rest,
     });
     if v.film.as_ref().is_some_and(|f| f.wanted.is_some()) {
-        return Some(rest);
+        return Some(0);
     }
     let started = v.started?;
     let end = end_at(d)?.max(rest);
@@ -861,6 +861,7 @@ pub fn poll(cpu: &mut Cpu, i: usize, now: u64) -> bool {
 /// way to the one the play is at, or the one wanted while the device
 /// doesn't play, which is drawn when it is there.
 fn decode(cpu: &mut Cpu, i: usize, now: u64) {
+    film::decoded(cpu, i, now);
     let Some(m) = media(cpu, i).filter(|m| m.needs_codec()) else {
         // The file isn't there any more after a restore. A frame still
         // wanted would keep the thread busy (`next_due`).

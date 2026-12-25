@@ -143,15 +143,26 @@ pub(super) fn give_up(cpu: &mut Cpu, film: &Film) -> Option<()> {
     Some(())
 }
 
-/// On the multimedia thread: the call it made for the device `i` is
-/// done, and the one for the next frame on the way to `target` is
-/// queued. True once the picture is `target`.
+/// On the multimedia thread: the call it made for the device `i` is done.
+pub(super) fn decoded(cpu: &mut Cpu, i: usize, now: u64) {
+    if let Some(film) = device(cpu, i).video.film.as_mut()
+        && let Some(done) = film.decoding.take()
+    {
+        film.at = Some(done);
+        film.rest = now + now.saturating_sub(film.began);
+    }
+}
+
+/// On the multimedia thread, after `decoded`: the call for the next frame
+/// on the way to `target` is queued. True once the picture is `target`.
 ///
 /// The thread is time critical, so nothing else of the program runs while
 /// its codec does. A codec that takes longer for a frame than the film
 /// shows it would keep the program from its input until the film ends, so
-/// the thread rests after each frame for as long as the frame took.
+/// the thread rests after each frame of a play for as long as the frame
+/// took. This is rust-dos's own choice.
 pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32, now: u64) -> bool {
+    let playing = device(cpu, i).video.started.is_some();
     let Kind::Avi(video) = &m.video else {
         return false;
     };
@@ -159,10 +170,6 @@ pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32, now: u64) 
     let Some(film) = device(cpu, i).video.film.as_mut() else {
         return false;
     };
-    if let Some(done) = film.decoding.take() {
-        film.at = Some(done);
-        film.rest = now + now.saturating_sub(film.began);
-    }
     let (hic, block, picture) = (film.hic, film.block, film.picture);
     let bytes = block + data_at(video);
     while film.at != Some(target) {
@@ -173,7 +180,7 @@ pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32, now: u64) 
             film.at = Some(n);
             continue;
         }
-        if now < film.rest {
+        if playing && now < film.rest {
             return false;
         }
         film.decoding = Some(n);
