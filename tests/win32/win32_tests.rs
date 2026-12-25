@@ -22118,6 +22118,103 @@ const WINDOW_100: UpdWindow = UpdWindow {
     child: None,
 };
 
+/// A window with a region that is shown and gives itself another one
+/// between BeginPaint and EndPaint draws on all of the new one: a show has
+/// all of the window painted, whatever its region. The arrow of LEGO
+/// Creator: Knights' Kingdom gives itself its shape that way, and showed
+/// only where that overlapped its last one. The first region is 50 wide
+/// (bit 0), the new one 100 (bit 1) from line 60 on (bit 2). A DC from
+/// GetDCEx keeps the region it was given: 20 to 60 of the 50 columns there
+/// are (bits 3 and 4). As Windows 98 SE does (fixtures/probe-window-region, `rgnbegin.c`).
+#[test]
+fn a_shown_window_draws_all_of_a_region_it_takes_as_it_paints() {
+    const DCX_CACHE_INTERSECTRGN: i32 = 0x0082;
+    const SW_SHOWNA: i32 = 8;
+    let user: &[&str] = &[
+        "CreateWindowExA",
+        "SetWindowRgn",
+        "ShowWindow",
+        "BeginPaint",
+        "EndPaint",
+        "GetDCEx",
+    ];
+    let gdi: &[&str] = &["CreateRectRgn", "GetClipBox"];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", user), ("GDI32.dll", gdi)];
+    let mut d = Data::default();
+    let class = d.text("STATIC");
+    let ps = d.add(&[0; 64]);
+    let clip = d.add(&[0; 16]);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(gdi);
+            l.import(names.into_iter().position(|n| *n == name).unwrap())
+        };
+        let region = |a: &mut CodeAssembler, r: [i32; 4]| -> Result<(), IcedError> {
+            for value in r.into_iter().rev() {
+                a.push(value)?;
+            }
+            a.call(f("CreateRectRgn"))
+        };
+        let set_region = |a: &mut CodeAssembler, r: [i32; 4]| -> Result<(), IcedError> {
+            region(a, r)?;
+            a.push(0)?;
+            a.push(eax)?;
+            a.push(esi)?;
+            a.call(f("SetWindowRgn"))
+        };
+        // The clip box of the DC in EDI.
+        let clip_box = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(l.at(clip) as i32)?;
+            a.push(edi)?;
+            a.call(f("GetClipBox"))
+        };
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, WS_POPUP] {
+            a.push(value)?;
+        }
+        a.push(0)?;
+        a.push(l.at(class) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        set_region(a, [0, 0, 50, 100])?;
+        a.push(SW_SHOWNA)?;
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.push(l.at(ps) as i32)?;
+        a.push(esi)?;
+        a.call(f("BeginPaint"))?;
+        a.mov(edi, eax)?;
+        clip_box(a)?;
+        a.cmp(dword_ptr(l.at(clip + 8)), 50)?;
+        bit_if_equal(a, 0)?;
+        set_region(a, [0, 60, 100, 100])?;
+        clip_box(a)?;
+        a.cmp(dword_ptr(l.at(clip + 8)), 100)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(l.at(clip + 4)), 60)?;
+        bit_if_equal(a, 2)?;
+        a.push(l.at(ps) as i32)?;
+        a.push(esi)?;
+        a.call(f("EndPaint"))?;
+        region(a, [20, 20, 60, 80])?;
+        a.push(DCX_CACHE_INTERSECTRGN)?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("GetDCEx"))?;
+        a.mov(edi, eax)?;
+        set_region(a, [0, 0, 50, 100])?;
+        clip_box(a)?;
+        a.cmp(dword_ptr(l.at(clip)), 20)?;
+        bit_if_equal(a, 3)?;
+        a.cmp(dword_ptr(l.at(clip + 8)), 50)?;
+        bit_if_equal(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("region_in_paint", exe).0 & 0x1F, 0x1F);
+}
+
 /// Run `script` on `window`. The exit code: the number of the first
 /// step that went differently, from 1, or 0.
 fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
