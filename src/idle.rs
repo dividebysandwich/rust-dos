@@ -1581,6 +1581,39 @@ pub fn windows_millis(uptime: u64, micros: u64) -> u32 {
     (micros / 1000 + uptime) as u32
 }
 
+/// The milliseconds from one tick of Windows 98's window timers to the
+/// next. The timers of SetTimer come due only at these ticks
+/// (fixtures/probe-window-timers).
+const TIMER_TICK_MS: u64 = 55;
+
+/// A window timer's period, in milliseconds, with a period of `elapse`
+/// asked for: whole ticks, rounded up.
+fn window_timer_period(elapse: u32) -> u64 {
+    u64::from(elapse).max(1).next_multiple_of(TIMER_TICK_MS)
+}
+
+/// When a window timer that SetTimer sets at `from` for `elapse`
+/// milliseconds first comes due, both in microseconds of the machine's
+/// clock, with the built-in Windows' `uptime` (`uptime_ms`): at the first
+/// tick `elapse` or more after the time by a clock that moves on every 5
+/// ms, as GetTickCount does on Windows 98 SE. The probe found the ticks 55
+/// ms apart in GetTickCount's time. That they are its multiples of 55 is
+/// a guess.
+pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32) -> u64 {
+    let set = (from / 1000 + uptime) / 5 * 5;
+    let due = (set + u64::from(elapse).max(1)).next_multiple_of(TIMER_TICK_MS);
+    due.saturating_sub(uptime) * 1000
+}
+
+/// When a window timer that was due at `due`, and whose message a thread
+/// takes at `now`, is due again. The periods go on from `due` while the
+/// message waits, and those that passed meanwhile give no message of their
+/// own.
+pub(crate) fn window_timer_again(due: u64, now: u64, elapse: u32) -> u64 {
+    let period = window_timer_period(elapse) * 1000;
+    due + (now.saturating_sub(due) / period + 1) * period
+}
+
 /// The milliseconds since Windows started (`windows_millis`), by the
 /// machine's clock, as GetTickCount reads them. The service changes
 /// nothing, and what it read stays the same until the next millisecond. A
@@ -2779,6 +2812,45 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    /// A window timer set some milliseconds after a tick of Windows' timers
+    /// comes when it did on Windows 98 SE, and then once a period of whole
+    /// ticks (fixtures/probe-window-timers, tmphase.c). The rows are the
+    /// period, the milliseconds after the tick, when the first message came
+    /// after the tick, and the time from it to the second.
+    #[test]
+    fn window_timers_come_at_the_ticks_windows_98_se_gave_them() {
+        let rows = [
+            (1, 19, 55, 55),
+            (1, 49, 55, 55),
+            (40, 1, 55, 55),
+            (40, 19, 55, 55),
+            (40, 25, 110, 55),
+            (40, 49, 110, 55),
+            (55, 1, 55, 55),
+            (55, 7, 110, 55),
+            (56, 1, 110, 110),
+            (56, 49, 110, 110),
+            (100, 13, 110, 110),
+            (100, 19, 165, 110),
+            (250, 25, 275, 275),
+            (250, 31, 330, 275),
+        ];
+        for uptime in [0, WINDOWS_UPTIME_MS] {
+            // A tick, in the machine's milliseconds.
+            let tick = (uptime + 100).next_multiple_of(55) - uptime;
+            for (period, after, first, then) in rows {
+                let set = (tick + after) * 1000 + 300;
+                let due = window_timer_due(uptime, set, period);
+                assert_eq!(due / 1000 - tick, first, "period {period}, set after {after}");
+                let next = window_timer_again(due, due, period);
+                assert_eq!((next - due) / 1000, then, "period {period}");
+            }
+        }
+        // Not looked at for 300 ms: one message then, at 300 ms, and the
+        // next at 330 ms, the first tick after it.
+        assert_eq!(window_timer_again(55_000, 300_000, 40), 330_000);
+    }
 
     /// A new machine's Windows clocks start at the boot's 13.58 s, a
     /// state saved with this version keeps its uptime, and one saved

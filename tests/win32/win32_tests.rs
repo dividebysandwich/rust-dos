@@ -3887,6 +3887,71 @@ fn a_peek_message_loop_finds_the_window_another_thread_makes() {
     assert!(stats.skipped > 15 * ms, "{stats:?}");
 }
 
+/// The messages of a timer of 40 ms come 55 ms apart, as on Windows 98 SE
+/// (fixtures/probe-window-timers), while each one's handler works for 45
+/// ms. Mayday: Conflict Earth draws in such a handler and moves its game on
+/// only when PeekMessage finds nothing. With 40 ms from one message to the
+/// next, it never did.
+#[test]
+fn a_window_timer_leaves_time_for_a_program_whose_handler_works_longer_than_its_period() {
+    let names: &[&str] = &["SetTimer", "PeekMessageA"];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", names), ("KERNEL32.DLL", &["GetTickCount"])];
+    // The MSG at 0. EBX counts the messages after the first, ESI is the
+    // first one's time and EBP is 1 once a look found nothing.
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, -1)?;
+        a.xor(ebp, ebp)?;
+        let mut look = a.create_label();
+        let mut found = a.create_label();
+        let mut work = a.create_label();
+        let mut done = a.create_label();
+        a.set_label(&mut look)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jnz(found)?;
+        a.cmp(ebx, 0)?;
+        a.jl(look)?;
+        a.mov(ebp, 1)?;
+        a.jmp(look)?;
+        a.set_label(&mut found)?;
+        a.cmp(dword_ptr(l.at(4)), 0x113)?;
+        a.jne(look)?;
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+        let mut later = a.create_label();
+        a.inc(ebx)?;
+        a.jnz(later)?;
+        a.mov(esi, eax)?;
+        a.set_label(&mut later)?;
+        a.cmp(ebx, 4)?;
+        a.je(done)?;
+        a.set_label(&mut work)?;
+        a.call(l.import(2))?;
+        a.sub(eax, edi)?;
+        a.cmp(eax, 45)?;
+        a.jb(work)?;
+        a.jmp(look)?;
+        // The exit code: the time of four periods, or 0 if every look
+        // found a message.
+        a.set_label(&mut done)?;
+        a.mov(eax, edi)?;
+        a.sub(eax, esi)?;
+        a.imul_2(eax, ebp)?;
+        a.ret()
+    });
+    let (code, _) = run("timer_leaves_time", image);
+    assert!((219..=221).contains(&code), "exit code {code}");
+}
+
 /// A thread sets a timer on a window of the program's main thread, as Age
 /// of Empires II's setup does from the thread that copies its files
 /// (#2832), while the main thread waits in GetMessageA with no timer of

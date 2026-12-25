@@ -2015,8 +2015,8 @@ fn take_message(
         .timers
         .iter()
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
-    let elapse = state.timers[i].elapse;
-    let due = timer_due(cpu, tid, now, elapse);
+    let Timer { elapse, due, .. } = state.timers[i];
+    let due = timer_due(cpu, tid, Some(due), now, elapse);
     let state = user(cpu);
     let t = &mut state.timers[i];
     t.due = due;
@@ -3490,18 +3490,22 @@ fn idle_done(cpu: &mut Cpu, t: &Task, result: u32) -> Next {
     Next::Done(result)
 }
 
-/// The smallest time between a timer's messages, in milliseconds.
+/// The smallest period a timer keeps, in milliseconds.
 pub(super) const MIN_ELAPSE: u32 = 10;
 
 /// When a timer of the thread `owner` with a period of `elapse`
-/// milliseconds, counted from `now`, is due: at a tick of the PC's timer
-/// for a Win16 task with the shim `Win31Ticks`, as on Windows 3.1
-/// (`idle::win31_timer_due`), and `elapse` later for others.
-fn timer_due(cpu: &Cpu, owner: u32, now: u64, elapse: u32) -> u64 {
+/// milliseconds is due that is set at `now`, or, with `was`, whose message
+/// due then is taken at `now`: at a tick of the PC's timer for a Win16
+/// task with the shim `Win31Ticks`, as on Windows 3.1
+/// (`idle::win31_timer_due`), and at one of Windows 98's, 55 ms apart, for
+/// others (`idle::window_timer_due`, `idle::window_timer_again`).
+fn timer_due(cpu: &Cpu, owner: u32, was: Option<u64>, now: u64, elapse: u32) -> u64 {
     if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
-        crate::idle::win31_timer_due(now, elapse)
-    } else {
-        now + elapse as u64 * 1000
+        return crate::idle::win31_timer_due(now, elapse);
+    }
+    match was {
+        Some(due) => crate::idle::window_timer_again(due, now, elapse),
+        None => crate::idle::window_timer_due(crate::idle::uptime_ms(cpu), now, elapse),
     }
 }
 
@@ -3543,7 +3547,7 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         tid
     };
     let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
-    let due = timer_due(cpu, owner, now, elapse);
+    let due = timer_due(cpu, owner, None, now, elapse);
     let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {
