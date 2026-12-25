@@ -1633,7 +1633,7 @@ fn enter_desktop_mode(cpu: &mut Cpu) {
 
 /// Put the desktop back on the screen after a DirectDraw mode or a
 /// Win16 program's own mode: its mode again, the mouse's range over it,
-/// and everything painted.
+/// and what `redraw_after_mode` paints.
 pub fn restore_desktop(cpu: &mut Cpu) {
     if !user(cpu).desktop {
         return;
@@ -1645,7 +1645,7 @@ pub fn restore_desktop(cpu: &mut Cpu) {
     let (w, h) = sysparams::screen_size(cpu);
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
-    redraw_screen(cpu);
+    redraw_after_mode(cpu);
 }
 
 /// Take the desktop off the screen: the display goes back to text.
@@ -1695,6 +1695,43 @@ pub fn redraw_screen(cpu: &mut Cpu) {
     }
     let (w, h) = sysparams::screen_size(cpu);
     expose(cpu, &Region::from_rect(Rect::new(0, 0, w, h)));
+}
+
+/// Paint the screen again after its mode changed: `redraw_screen`, but for
+/// the windows under others that cover the whole screen.
+pub fn redraw_after_mode(cpu: &mut Cpu) {
+    if !user(cpu).desktop {
+        return;
+    }
+    let (w, h) = sysparams::screen_size(cpu);
+    let screen = Region::from_rect(Rect::new(0, 0, w, h));
+    let state = user(cpu);
+    stale_bits_under(state, DESKTOP, &screen);
+    invalidate_after_mode(state, &screen);
+    paint_background(cpu, &screen);
+    thread::wake(cpu);
+}
+
+/// The windows have the new `screen` to paint, from the top of the Z order
+/// down until they cover all of it together. The ones under those get
+/// nothing. While a part of the screen is left free, a window has all of
+/// itself to paint, also what another covers: so it is on Windows 98 SE,
+/// after DirectDraw's mode sets and ChangeDisplaySettings
+/// (fixtures/probe-mode-set-paint).
+fn invalidate_after_mode(state: &mut State, screen: &Region) {
+    let mut free = screen.clone();
+    for top in state.top_levels() {
+        if state.window(top).is_none_or(|w| w.style & WS_VISIBLE == 0) {
+            continue;
+        }
+        invalidate_screen(state, top, screen);
+        if clips_out(state, top) {
+            free = free.diff(&shape(state, top));
+            if free.is_empty() {
+                break;
+            }
+        }
+    }
 }
 
 // RedrawWindow and the rest, and their task.

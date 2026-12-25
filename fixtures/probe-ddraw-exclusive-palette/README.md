@@ -118,20 +118,15 @@ alone, on the desktop of 16 bits a pixel: the launcher's or the game's.
 In an 8-bit mode the built-in Windows writes the DAC, and leaves it alone,
 at the same steps. What differs:
 
-- On a high-colour desktop the launcher repaints behind the game as it
-  comes back from being minimized, and realizes its palette. If entries of
-  the system palette are free, it takes them, and the DAC has the system
-  palette at "back" instead of DirectDraw's colours (#5335). On Windows 98
-  SE the covered launcher got no WM_PAINT there, in a run with a step that
-  counted them, which isn't in these logs.
+- On a high-colour desktop, a palette that the launcher realizes behind the
+  game after it came back finds free entries, and puts the system palette
+  in the DAC ("launcher realizes after back" in the second game). On
+  Windows 98 SE none is free there, and the game's colours stay (#5405).
 - The launcher realizes its palette at other moments behind the game with a
   palette of one entry: on Windows 98 SE as another 8-bit mode is set
   ("another 8-bit mode" in the fourth game), and here after
   RestoreDisplayMode on a desktop of 256 colours.
-- A realization in the background returns 0 (#5303). In
-  `results-rust-dos.txt` GetSystemPaletteEntries also gives other colours
-  on a high-colour desktop. The built-in Windows has given Windows 98 SE's
-  there since that log (`fixtures/probe-system-palette-entries`).
+- A realization in the background returns 0 (#5303).
 - Setting the mode the display has loses the primary surface (#5306), so
   its release then leaves the DAC alone. RestoreDisplayMode on a desktop
   of 256 colours and the mode's own size also loses it, and puts the
