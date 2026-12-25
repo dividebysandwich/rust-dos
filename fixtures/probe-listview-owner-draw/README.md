@@ -34,7 +34,7 @@ hit tests of lists that are owner-drawn or not. Build them with OpenWatcom:
   ODT_LISTVIEW, the control's id, and tmHeight of the icon titles' font plus
   1. The item, the width and the data hold what was in memory. The height
   that the parent leaves there is used, whatever it returns. With 0 the
-  program ends as the first item is added.
+  program ends before the list is filled and measured.
 - With LVS_EX_FULLROWSELECT the first row starts 2 pixels lower, in every
   report list. The nearest pixels above it count as the row, also over the
   header.
