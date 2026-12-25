@@ -1,0 +1,430 @@
+height -1, returns 0
+  measure 14, sets -1, returns 0
+  item 0 bounds 0,0-120,14
+  item 1 bounds 0,14-120,28
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+height -1, returns 1
+  measure 14, sets -1, returns 1
+  item 0 bounds 0,0-120,14
+  item 1 bounds 0,14-120,28
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+height 30, returns 0
+  measure 14, sets 30, returns 0
+  item 0 bounds 0,0-120,30
+  item 1 bounds 0,30-120,60
+  draw item 0 state 0000 rect 0,0-120,30
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,30-120,60
+    DC: mode 1, back FFFFFF, text 000000
+height 30, returns 1
+  measure 14, sets 30, returns 1
+  item 0 bounds 0,0-120,30
+  item 1 bounds 0,30-120,60
+  draw item 0 state 0000 rect 0,0-120,30
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,30-120,60
+    DC: mode 1, back FFFFFF, text 000000
+height 14, returns 0
+  measure 14, sets 14, returns 0
+  item 0 bounds 0,0-120,14
+  item 1 bounds 0,14-120,28
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+height 14, returns 1
+  measure 14, sets 14, returns 1
+  item 0 bounds 0,0-120,14
+  item 1 bounds 0,14-120,28
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+height 5, returns 0
+  measure 14, sets 5, returns 0
+  item 0 bounds 0,0-120,5
+  item 1 bounds 0,5-120,10
+  draw item 0 state 0000 rect 0,0-120,5
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,5-120,10
+    DC: mode 1, back FFFFFF, text 000000
+height 5, returns 1
+  measure 14, sets 5, returns 1
+  item 0 bounds 0,0-120,5
+  item 1 bounds 0,5-120,10
+  draw item 0 state 0000 rect 0,0-120,5
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,5-120,10
+    DC: mode 1, back FFFFFF, text 000000
+height 1, returns 0
+  measure 14, sets 1, returns 0
+  item 0 bounds 0,0-120,1
+  item 1 bounds 0,1-120,2
+  draw item 0 state 0000 rect 0,0-120,1
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,1-120,2
+    DC: mode 1, back FFFFFF, text 000000
+height 1, returns 1
+  measure 14, sets 1, returns 1
+  item 0 bounds 0,0-120,1
+  item 1 bounds 0,1-120,2
+  draw item 0 state 0000 rect 0,0-120,1
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,1-120,2
+    DC: mode 1, back FFFFFF, text 000000
+icon titles' font of height -8
+  measure 14, sets -1, returns 0
+  the list's font: MS Sans Serif, height -8, tmHeight 13, external leading 0
+  item 0 bounds 0,0-120,14
+icon titles' font of height -11
+  measure 14, sets -1, returns 0
+  the list's font: MS Sans Serif, height -11, tmHeight 13, external leading 0
+  item 0 bounds 0,0-120,14
+icon titles' font of height -16
+  measure 21, sets -1, returns 0
+  the list's font: MS Sans Serif, height -16, tmHeight 20, external leading 0
+  item 0 bounds 0,0-120,21
+icon titles' font of height -24
+  measure 30, sets -1, returns 0
+  the list's font: MS Sans Serif, height -24, tmHeight 29, external leading 0
+  item 0 bounds 0,0-120,30
+  the system font: System, height 16, tmHeight 16, external leading 0
+two columns of 120 and 80, in the order 1 0, style 0
+  measure 14, sets -1, returns 0
+  item 0 bounds 0,0-200,14
+  item 0 icon 82,0-82,14
+  item 0 label 82,0-200,14
+  item 0 select bounds 82,0-125,14
+  draw item 0 state 0000 rect 0,0-200,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-200,28
+    DC: mode 1, back FFFFFF, text 000000
+two columns of 120 and 80, in the order 1 0, style 1
+  item 0 bounds 0,0-200,14
+  item 0 icon 82,0-82,14
+  item 0 label 82,0-200,14
+  item 0 select bounds 82,0-125,14
+two columns of 200 and 160, 20 items, scrolled, style 0
+  measure 14, sets -1, returns 0
+  item 0 bounds -30,0-330,14
+  item 0 icon -28,0--28,14
+  item 0 label -28,0-170,14
+  item 0 select bounds -28,0-15,14
+  draw item 0 state 0000 rect -30,0-330,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect -30,14-330,28
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 2 state 0000 rect -30,28-330,42
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 3 state 0000 rect -30,42-330,56
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 4 state 0000 rect -30,56-330,70
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 5 state 0000 rect -30,70-330,84
+    DC: mode 1, back FFFFFF, text 000000
+  top index 2
+  item 0 bounds -30,-28-330,-14
+  item 2 bounds -30,0-330,14
+  draw item 2 state 0000 rect -30,0-330,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 3 state 0000 rect -30,14-330,28
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 4 state 0000 rect -30,28-330,42
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 5 state 0000 rect -30,42-330,56
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 6 state 0000 rect -30,56-330,70
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 7 state 0000 rect -30,70-330,84
+    DC: mode 1, back FFFFFF, text 000000
+two columns of 200 and 160, 20 items, scrolled, style 1
+  item 0 bounds -30,0-330,14
+  item 0 icon -28,0--28,14
+  item 0 label -28,0-170,14
+  item 0 select bounds -28,0-15,14
+  top index 2
+  item 0 bounds -30,-28-330,-14
+  item 2 bounds -30,0-330,14
+custom draw for each item, which returns 0
+  measure 14, sets -1, returns 0
+  custom draw stage 00000001 item -1074326534, colours 6FD8016F on 6776A38
+    its DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 0, colours FF000000 on FF000000
+    its DC: mode 1, back FFFFFF, text 000000
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 1, colours FF000000 on FF000000
+    its DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+custom draw for each item, which returns CDRF_NEWFONT
+  measure 14, sets -1, returns 0
+  custom draw stage 00000001 item -1074326534, colours 6FD8016F on 6776A38
+    its DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 0, colours FF000000 on FF000000
+    its DC: mode 1, back FFFFFF, text 000000
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 1, colours FF000000 on FF000000
+    its DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+custom draw for each item, which returns CDRF_SKIPDEFAULT
+  measure 14, sets -1, returns 0
+  custom draw stage 00000001 item -1074326534, colours 6FD8016F on 6776A38
+    its DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 0, colours FF000000 on FF000000
+    its DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 1, colours FF000000 on FF000000
+    its DC: mode 1, back FFFFFF, text 000000
+custom draw, the parent sets the DC before the items
+  measure 14, sets -1, returns 0
+  custom draw stage 00000001 item -1074326534, colours 6FD8016F on 6776A38
+    its DC: mode 1, back FFFFFF, text 000000
+  custom draw stage 00010001 item 0, colours FF000000 on FF000000
+    its DC: mode 2, back 445566, text 112233
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 2, back 445566, text 112233
+  custom draw stage 00010001 item 1, colours FF000000 on FF000000
+    its DC: mode 2, back 445566, text 112233
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 2, back 445566, text 112233
+item 1 selected, without the focus, without LVS_SHOWSELALWAYS
+  measure 14, sets -1, returns 0
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0011 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+item 1 selected, with the focus, without LVS_SHOWSELALWAYS
+  measure 14, sets -1, returns 0
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0011 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+item 1 selected, without the focus, with LVS_SHOWSELALWAYS
+  measure 14, sets -1, returns 0
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0011 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+item 1 selected, with the focus, with LVS_SHOWSELALWAYS
+  measure 14, sets -1, returns 0
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0011 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+item 1 selected, the focus in another top-level window
+  measure 14, sets -1, returns 0
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back FFFFFF, text 000000
+  draw item 1 state 0011 rect 0,14-120,28
+    DC: mode 1, back FFFFFF, text 000000
+WM_PRINTCLIENT into a DC with colours
+  measure 14, sets -1, returns 0
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back 654321, text 123456
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back 654321, text 123456
+    the DC after it: mode 1, back 654321, text 123456
+WM_PAINT with the DC
+  draw item 0 state 0000 rect 0,0-120,14
+    DC: mode 1, back 654321, text 123456
+  draw item 1 state 0000 rect 0,14-120,28
+    DC: mode 1, back 654321, text 123456
+    the DC after it: mode 1, back 654321, text 123456
+not owner-drawn, no header, without whole rows
+  item 0 bounds 0,0-120,14
+  item 0 icon 2,0-2,14
+  item 0 label 2,0-120,14
+  item 0 select bounds 2,0-45,14
+  item 1 bounds 0,14-120,28
+  y 0: item 0, flags 0004
+  y 1: item 0, flags 0004
+  y 2: item 0, flags 0004
+  y 3: item 0, flags 0004
+  y 15: item 1, flags 0004
+  y 16: item 1, flags 0004
+  y 17: item 1, flags 0004
+  y 18: item 1, flags 0004
+  y 19: item 1, flags 0004
+  y 20: item 1, flags 0004
+  y 21: item 1, flags 0004
+  y 22: item 1, flags 0004
+  y 23: item 1, flags 0004
+  per page 7
+  item 19 visible: top index 13
+  item 19 bounds 0,84-120,98
+owner-drawn, no header, without whole rows
+  measure 14, sets -1, returns 0
+  item 0 bounds 0,0-120,14
+  item 0 icon 2,0-2,14
+  item 0 label 2,0-120,14
+  item 0 select bounds 2,0-45,14
+  item 1 bounds 0,14-120,28
+  y 0: item 0, flags 000E
+  y 1: item 0, flags 000E
+  y 2: item 0, flags 000E
+  y 3: item 0, flags 000E
+  y 15: item 1, flags 000E
+  y 16: item 1, flags 000E
+  y 17: item 1, flags 000E
+  y 18: item 1, flags 000E
+  y 19: item 1, flags 000E
+  y 20: item 1, flags 000E
+  y 21: item 1, flags 000E
+  y 22: item 1, flags 000E
+  y 23: item 1, flags 000E
+  per page 7
+  item 19 visible: top index 13
+  item 19 bounds 0,84-120,98
+not owner-drawn, a header, without whole rows
+  item 0 bounds 0,17-120,31
+  item 0 icon 2,17-2,31
+  item 0 label 2,17-120,31
+  item 0 select bounds 2,17-45,31
+  item 1 bounds 0,31-120,45
+  y 0: item -1, flags 0001
+  y 1: item -1, flags 0001
+  y 2: item -1, flags 0001
+  y 3: item -1, flags 0001
+  y 15: item 0, flags 0004
+  y 16: item 0, flags 0004
+  y 17: item 0, flags 0004
+  y 18: item 0, flags 0004
+  y 19: item 0, flags 0004
+  y 20: item 0, flags 0004
+  y 21: item 0, flags 0004
+  y 22: item 0, flags 0004
+  y 23: item 0, flags 0004
+  per page 5
+  item 19 visible: top index 15
+  item 19 bounds 0,73-120,87
+owner-drawn, a header, without whole rows
+  measure 14, sets -1, returns 0
+  item 0 bounds 0,17-120,31
+  item 0 icon 2,17-2,31
+  item 0 label 2,17-120,31
+  item 0 select bounds 2,17-45,31
+  item 1 bounds 0,31-120,45
+  y 0: item -1, flags 0001
+  y 1: item -1, flags 0001
+  y 2: item -1, flags 0001
+  y 3: item -1, flags 0001
+  y 15: item 0, flags 000E
+  y 16: item 0, flags 000E
+  y 17: item 0, flags 000E
+  y 18: item 0, flags 000E
+  y 19: item 0, flags 000E
+  y 20: item 0, flags 000E
+  y 21: item 0, flags 000E
+  y 22: item 0, flags 000E
+  y 23: item 0, flags 000E
+  per page 5
+  item 19 visible: top index 15
+  item 19 bounds 0,73-120,87
+not owner-drawn, no header, with whole rows
+  item 0 bounds 0,2-120,16
+  item 0 icon 2,2-2,16
+  item 0 label 2,2-120,16
+  item 0 select bounds 0,2-120,16
+  item 1 bounds 0,16-120,30
+  y 0: item 0, flags 0004
+  y 1: item 0, flags 0004
+  y 2: item 0, flags 0004
+  y 3: item 0, flags 0004
+  y 15: item 0, flags 0004
+  y 16: item 1, flags 0004
+  y 17: item 1, flags 0004
+  y 18: item 1, flags 0004
+  y 19: item 1, flags 0004
+  y 20: item 1, flags 0004
+  y 21: item 1, flags 0004
+  y 22: item 1, flags 0004
+  y 23: item 1, flags 0004
+  per page 7
+  item 19 visible: top index 13
+  item 19 bounds 0,86-120,100
+owner-drawn, no header, with whole rows
+  measure 14, sets -1, returns 0
+  item 0 bounds 0,2-120,16
+  item 0 icon 2,2-2,16
+  item 0 label 2,2-120,16
+  item 0 select bounds 0,2-120,16
+  item 1 bounds 0,16-120,30
+  y 0: item 0, flags 000E
+  y 1: item 0, flags 000E
+  y 2: item 0, flags 000E
+  y 3: item 0, flags 000E
+  y 15: item 0, flags 000E
+  y 16: item 1, flags 000E
+  y 17: item 1, flags 000E
+  y 18: item 1, flags 000E
+  y 19: item 1, flags 000E
+  y 20: item 1, flags 000E
+  y 21: item 1, flags 000E
+  y 22: item 1, flags 000E
+  y 23: item 1, flags 000E
+  per page 7
+  item 19 visible: top index 13
+  item 19 bounds 0,86-120,100
+not owner-drawn, a header, with whole rows
+  item 0 bounds 0,19-120,33
+  item 0 icon 2,19-2,33
+  item 0 label 2,19-120,33
+  item 0 select bounds 0,19-120,33
+  item 1 bounds 0,33-120,47
+  y 0: item -1, flags 0001
+  y 1: item -1, flags 0001
+  y 2: item -1, flags 0001
+  y 3: item -1, flags 0001
+  y 15: item 0, flags 0004
+  y 16: item 0, flags 0004
+  y 17: item 0, flags 0004
+  y 18: item 0, flags 0004
+  y 19: item 0, flags 0004
+  y 20: item 0, flags 0004
+  y 21: item 0, flags 0004
+  y 22: item 0, flags 0004
+  y 23: item 0, flags 0004
+  per page 5
+  item 19 visible: top index 15
+  item 19 bounds 0,75-120,89
+owner-drawn, a header, with whole rows
+  measure 14, sets -1, returns 0
+  item 0 bounds 0,19-120,33
+  item 0 icon 2,19-2,33
+  item 0 label 2,19-120,33
+  item 0 select bounds 0,19-120,33
+  item 1 bounds 0,33-120,47
+  y 0: item -1, flags 0001
+  y 1: item -1, flags 0001
+  y 2: item -1, flags 0001
+  y 3: item -1, flags 0001
+  y 15: item 0, flags 000E
+  y 16: item 0, flags 000E
+  y 17: item 0, flags 000E
+  y 18: item 0, flags 000E
+  y 19: item 0, flags 000E
+  y 20: item 0, flags 000E
+  y 21: item 0, flags 000E
+  y 22: item 0, flags 000E
+  y 23: item 0, flags 000E
+  per page 5
+  item 19 visible: top index 15
+  item 19 bounds 0,75-120,89
+whole rows, LVS_LIST and LVS_ICON
+  item 0 bounds 0,0-96,14
+  item 0 bounds 2,0-41,21
+a copy: height 0, returns 0
+  measure 14, sets 0, returns 0
+exit code FFFFFFFF
+a copy: height 0, returns 1
+  measure 14, sets 0, returns 1
+exit code FFFFFFFF
+done
