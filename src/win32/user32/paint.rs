@@ -4234,10 +4234,11 @@ mod tests {
         assert_eq!(stale(button, None, all, false), Rect::new(60, 72, 140, 98));
         assert!(stale(frame, None, small, true).is_empty());
         assert!(stale(popup, None, all, false).is_empty());
-        // Nor does SetPixel count.
+        // Nor does SetPixel count, which fails where the popup covers.
         user(&mut cpu).saved_bits[0].stale = Region::new();
         let hdc = window_dc(&mut cpu, frame, DCX_CACHE, None);
-        assert_eq!(gdi32::draw::set_pixel(&mut cpu, &[hdc, 65, 65, 0]), Some(0));
+        let set = gdi32::draw::set_pixel(&mut cpu, &[hdc, 65, 65, 0]);
+        assert_eq!(set, Some(u32::MAX));
         release(&mut cpu, hdc, false);
         assert!(user(&mut cpu).saved_bits[0].stale.is_empty());
         // A DC with DCX_PARENTCLIP draws beside its window too, which
