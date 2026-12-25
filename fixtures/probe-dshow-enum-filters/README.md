@@ -42,9 +42,9 @@ A value of 9 is one that the method hadn't written yet.
 `results-win98se-86box.txt`, from Windows 98 SE in 86Box:
 
 - The filters of a film come from the renderer back to the file: "Video
-  Renderer", "Color Space Converter", "AVI Splitter", then the file. Only the renderer has
-  IVideoWindow and IBasicVideo, as interfaces of its own that work on
-  the graph's film.
+  Renderer", "Color Space Converter", "AVI Splitter", then the file. Only
+  the renderer has IVideoWindow and IBasicVideo, as interfaces of its own
+  that work on the graph's film.
 - The renderer's pin has IOverlay. GetWindowHandle gives the film's
   window while it is hidden and while it shows, and GetColorKey returns
   VFW_E_NO_COLOR_KEY_SET.
@@ -58,8 +58,9 @@ A value of 9 is one that the method hadn't written yet.
   VFW_E_ENUM_OUT_OF_SYNC until `Reset`. `Clone` works, and its copy is
   out of sync too.
 - The renderer that left the graph gives VFW_E_NOT_CONNECTED from
-  IVideoWindow and IBasicVideo. So it does once its pin is disconnected, or
-  the filter before it has left.
+  IVideoWindow and IBasicVideo. So it does once its own pin is
+  disconnected, or the filter before it has left, or once it is added again
+  without a connection. Its IOverlay goes on answering.
 - The renderer has no overlay: SetPalette and SetColorKey give
   VFW_E_NOT_OVERLAY_CONNECTION. GetPalette has the 256 colours of a display
   with a palette, and VFW_E_NO_PALETTE_AVAILABLE with 16 and 24 bits per
@@ -84,8 +85,9 @@ A value of 9 is one that the method hadn't written yet.
   disconnect with VFW_E_NOT_STOPPED, in a graph that never ran.
 - The filter's own get_ and put_FullScreenMode give E_NOTIMPL, and its
   get_Visible and get_WindowStyle work while the graph's full-screen mode is
-  on. The graph's give
-  VFW_E_IN_FULLSCREEN_MODE then.
+  on. The graph's give VFW_E_IN_FULLSCREEN_MODE then.
+- Run with the renderer's own pin disconnected ended the program with a
+  fault. That step isn't in `enumflt.c`.
 
 ## What rust-dos does
 
