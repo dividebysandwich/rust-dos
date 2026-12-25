@@ -5113,8 +5113,11 @@ fn msg_wait_ends_as_the_thread_s_timer_is_due() {
         a.mov(eax, esi)?;
         a.ret()
     });
-    let (code, _) = run("msg_wait_timer", image);
-    assert!(code <= 1, "a message came {code} ms after its tick");
+    let mut cpu = machine("msg_wait_timer", image);
+    // Each wait ends a batch early, so this takes many.
+    assert!(run_to_exit(&mut cpu, 4000), "the program didn't end");
+    let late = cpu.errorlevel;
+    assert!(late <= 1, "a message came {late} ms after its tick");
 }
 
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)
