@@ -125,8 +125,12 @@ static void begin(const char *name, int kept)
     }
 }
 
+/* Shows a window and draws nothing. */
+#define SHOW_ONLY (SWP_SHOWWINDOW | SWP_NOREDRAW | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)
+
 static void part2(void)
 {
+    HWND parent;
     int n;
     begin("again and again", 1);
     InvalidateRect(hwnd, NULL, FALSE);
@@ -176,6 +180,29 @@ static void part2(void)
     InvalidateRect(hwnd, NULL, FALSE);
     paint("invalidated FALSE");
     DestroyWindow(hwnd);
+
+    begin("hidden, and shown without a redraw", 1);
+    ShowWindow(hwnd, SW_HIDE);
+    paint("hidden");
+    n = erases;
+    SetWindowPos(hwnd, 0, 0, 0, 0, 0, SHOW_ONLY);
+    sent("the show", n);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(hwnd);
+
+    begin("a child of a window that hides", 0);
+    parent = hwnd;
+    hwnd = CreateWindowExA(0, "ERAINV", "", WS_CHILD | WS_VISIBLE, 10, 10, 50, 40, parent, 0, 0, 0);
+    InvalidateRect(hwnd, NULL, TRUE);
+    paint("invalidated TRUE");
+    ShowWindow(parent, SW_HIDE);
+    n = erases;
+    SetWindowPos(parent, 0, 0, 0, 0, 0, SHOW_ONLY);
+    sent("the show", n);
+    InvalidateRect(hwnd, NULL, FALSE);
+    paint("invalidated FALSE");
+    DestroyWindow(parent);
 
     begin("an erase from the show", 0);
     InvalidateRect(hwnd, NULL, FALSE);

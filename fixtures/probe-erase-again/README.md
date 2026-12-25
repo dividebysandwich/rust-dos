@@ -18,8 +18,9 @@ ends the wait after the film, never came.
    which Windows gives only when there is nothing to paint.
 2. A window whose WM_ERASEBKGND gave 0, for an erase from BeginPaint, from
    the show or from RDW_ERASENOW, and then paints again: after more
-   invalidations, validated, hidden, with GetUpdateRect. The log has the
-   WM_ERASEBKGND that each BeginPaint sends, and its fErase and rcPaint.
+   invalidations, validated, hidden, with GetUpdateRect, and as a child
+   whose parent hides. The log has the WM_ERASEBKGND that each BeginPaint
+   sends, and its fErase and rcPaint.
 
 ## Results
 
@@ -28,8 +29,9 @@ machine of `docs/guest-probes.md`.
 
 - fErase is 1 while the window's last WM_ERASEBKGND returned 0, whoever sent
   it. It stays so in every later BeginPaint, also in one with nothing to
-  paint, after ValidateRect, RDW_VALIDATE with RDW_NOERASE, and a hide and a
-  show, until a WM_ERASEBKGND returns something else.
+  paint or of a hidden window, after ValidateRect, RDW_VALIDATE with
+  RDW_NOERASE, and a hide of the window or its parent and a show without a
+  redraw, until a WM_ERASEBKGND returns something else.
 - BeginPaint sends no WM_ERASEBKGND for it. Only an invalidation with an
   erase brings one.
 - So a window that invalidates itself in WM_ERASEBKGND without an erase

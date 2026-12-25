@@ -62,13 +62,15 @@ pub const PAINT_INTERNAL: u32 = 0x04;
 /// The window didn't do its last erase: its WM_ERASEBKGND returned 0,
 /// whoever sent it. Every BeginPaint reports that as fErase, also with
 /// nothing to paint, until a WM_ERASEBKGND returns nonzero. Validating the
-/// window doesn't end it, and no erase is sent again for it
+/// window or hiding it doesn't end it, and no erase is sent again for it
 /// (fixtures/probe-erase-again on Windows 98 SE). Diablo's STORM.DLL
 /// relies on fErase: it draws a control only when that is set, which it
 /// gets by taking the class brush away for BeginPaint, and the menus'
-/// animations invalidate without an erase. (States of older builds may
-/// have 0x10 set too, which means nothing now.)
+/// animations invalidate without an erase.
 pub const PAINT_DELAYED_ERASE: u32 = 0x08;
+/// `PAINT_DELAYED_ERASE` in the states of older versions, from 1.9.5 on, for
+/// an erase that BeginPaint sent (`after_load`).
+const PAINT_OLD_DELAYED_ERASE: u32 = 0x10;
 /// BeginPaint ran during the enclosing DispatchMessageA(WM_PAINT), so
 /// `pending_erase` does not immediately erase damage added afterwards
 /// (fixtures/probe-child-zorder, C8). `PAINT_IN_DISPATCH` scopes it so
@@ -877,12 +879,24 @@ fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
 }
 
 /// What a window that is hidden needs painted goes: a window shows
-/// whole.
+/// whole. That it didn't do its last erase stays.
 fn clear_updates(state: &mut State, hwnd: u32) {
     for h in super::window::pre_order(state, hwnd) {
         if let Some(w) = state.window_mut(h) {
             w.update = Region::new();
-            w.paint &= PAINT_BEGUN | PAINT_IN_DISPATCH;
+            w.paint &= PAINT_DELAYED_ERASE | PAINT_BEGUN | PAINT_IN_DISPATCH;
+        }
+    }
+}
+
+/// After a save state loads: in an older state `PAINT_OLD_DELAYED_ERASE`
+/// says that the window didn't do the erase BeginPaint sent, and
+/// `PAINT_DELAYED_ERASE` went as BeginPaint reported it. Without this, the
+/// animations of Diablo's menus would stop in a state saved there.
+pub(in crate::win32) fn after_load(state: &mut State) {
+    for w in state.windows.iter_mut().flatten() {
+        if w.paint & PAINT_OLD_DELAYED_ERASE != 0 {
+            w.paint = (w.paint & !PAINT_OLD_DELAYED_ERASE) | PAINT_DELAYED_ERASE;
         }
     }
 }
@@ -4168,6 +4182,61 @@ mod tests {
         begin_paint(&mut cpu, &[hwnd, 0x1000]);
         let paint = user(&mut cpu).window(hwnd).expect("window").paint;
         assert_eq!(paint & (PAINT_BEGUN | PAINT_IN_DISPATCH), 0);
+    }
+
+    /// A window that didn't do its last erase keeps that flag when it
+    /// hides, and so do its children, while what they had to paint goes.
+    /// Without it, a window shown again with SWP_NOREDRAW would report
+    /// fErase 0.
+    #[test]
+    fn a_hidden_window_still_has_not_done_its_erase() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let all = Rect::new(0, 0, 100, 100);
+        let paint = PAINT_ERASE | PAINT_FRAME | PAINT_INTERNAL | PAINT_DELAYED_ERASE;
+        let window = |style: u32, parent: u32| Window {
+            style,
+            parent,
+            rect: all,
+            client: all,
+            update: Region::from_rect(all),
+            paint,
+            ..Window::default()
+        };
+        let top = state
+            .new_window(window(WS_VISIBLE, DESKTOP))
+            .expect("a window");
+        let child = state
+            .new_window(window(WS_VISIBLE | super::super::window::WS_CHILD, top))
+            .expect("a window");
+        state.window_mut(top).unwrap().children.push(child);
+        clear_updates(state, top);
+        for h in [top, child] {
+            let w = state.window(h).unwrap();
+            assert!(w.update.is_empty());
+            assert_eq!(w.paint, PAINT_DELAYED_ERASE);
+        }
+    }
+
+    /// A state of an older version has 0x10 for a window that didn't do
+    /// the erase BeginPaint sent. Ignored, that window's next BeginPaint
+    /// would report fErase 0, and Diablo's menus would draw no more after
+    /// the load.
+    #[test]
+    fn an_older_state_keeps_an_erase_the_window_did_not_do() {
+        let mut state = State::default();
+        for paint in [0x10, 0x10 | PAINT_INTERNAL, PAINT_FRAME] {
+            state.windows.push(Some(Window {
+                paint,
+                ..Window::default()
+            }));
+        }
+        state.windows.push(None);
+        after_load(&mut state);
+        let paint: Vec<u32> = state.windows.iter().flatten().map(|w| w.paint).collect();
+        let internal = PAINT_DELAYED_ERASE | PAINT_INTERNAL;
+        assert_eq!(paint, [PAINT_DELAYED_ERASE, internal, PAINT_FRAME]);
     }
 
     /// An icon looks the same whatever text and background colours the DC
