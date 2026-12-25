@@ -63,7 +63,8 @@ registers all four bundled TrueType fonts: `ABAEXBC.TTF`, `ARLRDBD.TTF`,
 
 ### Results
 
-Build: main at 0dd64c1e0. One run from power-on, without the state cache.
+Build: main at 0dd64c1e0. Two runs from power-on without the state cache
+gave the same results.
 
 | Stop | Emulated time (ns) | Instructions | Picture | Flips | Triangles |
 |---|---|---|---|---|---|
@@ -77,9 +78,9 @@ Build: main at 0dd64c1e0. One run from power-on, without the state cache.
 Two changes of the built-in Windows show in the pictures that are waited
 for, and builds before them stop at these waits:
 
-- Reset Defaults in the configuration dialog, which has the focus, has
-  the border of a default button (#5177), as on Windows 98 SE, also when
-  the dialog hides the lists before it (`fixtures/probe-dialog-default-button`).
+- Reset Defaults in the configuration dialog, which has the focus, has the
+  border of a default button (#5177), as on Windows 98 SE, also when the
+  dialog hides the lists before it (`fixtures/probe-dialog-default-button`).
 - The license is in "Times", which gives Times New Roman (#5194), and
   wraps where Windows 98 SE wraps it (`wrap.c` in
   `fixtures/probe-rich-edit`).
@@ -124,8 +125,8 @@ scene's.
 
 ### Results
 
-Build: main at 0dd64c1e0. One run of each setup, from power-on without the
-state cache.
+Build: main at 0dd64c1e0. Two runs of each setup, from power-on without the
+state cache, gave the same results.
 
 `voodoo3`:
 

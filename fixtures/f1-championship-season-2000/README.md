@@ -54,8 +54,8 @@ results.
   bits: an `IDirect3DDevice3` (from `IDirect3D3_CreateDevice`) that draws
   transformed vertices (FVF 2C4h), which the log names by the slots it
   shares with `IDirect3DDevice2` and `IDirect3DTexture`. The field is
-  ahead of the player from 14 s after `race`. The emulator's log counts
-  1,841,060 `IDirect3DDevice2_DrawPrimitive` calls, 1,098
+  ahead of the player from 14 s after `race`. On main at 5a8e4794 the log
+  counts 1,841,060 `IDirect3DDevice2_DrawPrimitive` calls, 1,098
   `IDirect3DTexture_Load` and 62,980 `Surface_Lock`, against 2,642
   `Surface_Flip`, to the last stop. From `race`+14 s to `race`+36 s the
   card draws 2,083,952 triangles (`video.voodoo.triangles`), at 461 flips
@@ -68,34 +68,32 @@ results.
 
 ### Results
 
-The plan's `config` is main's frame at 0dd64c1e0. F1Config's dialog asks
-for Tahoma. Builds before #5194 drew it in System, larger and with OK in
-another place. It is still taller than on Windows 98 SE (#5381). The
-tables are an older build's:
+Build: main at 0dd64c1e0, one run from power-on without the state cache.
+The hashes are XXH3-128 of the picture's dimensions and decoded RGB
+pixels, as `compare.py` gives them.
 
-Build: main at 5a8e4794. Two runs of it gave the same results on one
-PC, and met all six waits at the same times. That doesn't show that
-they always repeat. The hashes are XXH3-128 of the picture's dimensions
-and decoded RGB pixels, as `compare.py` gives them.
+F1Config's dialog asks for Tahoma. Builds before #5194 drew it in System,
+larger and with OK in another place, and stop at the wait `config`. It is
+still taller than on Windows 98 SE (#5381).
 
 | Stop (emulated ms) | Shot | Instructions | Picture | Triangles | Win32 calls |
 |---|---|---:|---|---:|---:|
-| 3000 | boot | 112844950 | `5779b0d9cea1800d18e5eb9f661f7492` | 0 | 23162 |
-| config+500 | config | 837530472 | `dffa5d17a8df539a251197d7972dd583` | 0 | 3892945 |
-| menu+1000 | menu | 10011726051 | `057343c1ced37fe961d85af9e42babb5` | 0 | 8288006 |
-| loading+3000 | team | 10489207519 | `3f4b13c93af9f970fb0b33aabe930019` | 67295 | 8459336 |
-| circuit+1000 | circuit | 10661147846 | `ab43d6d878f1c9ab0a046edc08a5a1af` | 105146 | 8559282 |
-| list+1000 | list | 19152890759 | `c2636c0df2f31664b94d14bd0ed14241` | 106038 | 11046851 |
-| race+2000 | grid | 19486736550 | `28fd55e8467350f868de880382efec10` | 284490 | 11263317 |
-| race+7000 | lights | 20232859261 | `641dceb9a006570f84c7b58470c48657` | 785732 | 11738062 |
-| race+14000 | start | 21277519931 | `414e675ae924726128dfed8a479857a5` | 1494822 | 12422503 |
-| race+18000 | launch | 21875030688 | `fb4ef6c8ac17ff062d72cd3926fd9882` | 1887600 | 12804455 |
-| race+24000 | field | 22771425224 | `23993b7037039b28a55350d7798973b2` | 2483041 | 13379092 |
-| race+30000 | chase | 23667838307 | `de47be4e060010fc189b6640d2ac27f5` | 3014379 | 13915313 |
-| race+36000 | race | 24563941882 | `991685882c86bd219443a46c6e520f21` | 3578774 | 14476846 |
+| 3000 | boot | 112814581 | `9a80a06079acf237c2829781fb8abe2f` | 0 | 23159 |
+| config+500 | config | 837499774 | `6d70ac70f7cb7117f316f318c36f82f0` | 0 | 3891338 |
+| menu+1000 | menu | 10011629701 | `057343c1ced37fe961d85af9e42babb5` | 0 | 8286500 |
+| loading+3000 | team | 10486704941 | `b30fe94d8c0fbbd873516a7d14a31ff4` | 67372 | 8458208 |
+| circuit+1000 | circuit | 10646165196 | `7bf536dda00de56558deeb782cd131b2` | 99893 | 8548718 |
+| list+1000 | list | 19155835164 | `7be47c7639fe0f36da22d5f6b943e238` | 100769 | 11035138 |
+| race+2000 | grid | 19489650730 | `8ddbcd4044a5019148624968afb31d2d` | 279229 | 11251557 |
+| race+7000 | lights | 20235799610 | `b06f44686a8e0297858ecf02895e9748` | 776757 | 11721694 |
+| race+14000 | start | 21280505565 | `7946f9f64bb4d0f817a1f7c084718503` | 1480236 | 12402330 |
+| race+18000 | launch | 21877981923 | `8377ae69f4caf4097c92a12a071033cd` | 1869684 | 12785889 |
+| race+24000 | field | 22774458235 | `0be54126dd2788930c20fbb1e25a6a8f` | 2451130 | 13340310 |
+| race+30000 | chase | 23670852664 | `84dc9f0e45f9295edf56984b9ad5fbf9` | 2940021 | 13851848 |
+| race+36000 | race | 24566794387 | `da65d255f3909f65a09c8f3df70d4f79` | 3487911 | 14403539 |
 
 The waits, with the instructions run by then: `config` met at 7790 ms
-(762,531,480), `menu` at 89060 ms (9,991,570,888), `loading` at
-92500 ms (10,100,192,251), `circuit` at 97060 ms (10,639,837,265),
-`list` at 159050 ms (19,101,422,519) and `race` at 160530 ms
-(19,188,803,335).
+(762,500,782), `menu` at 89090 ms (9,991,421,096), `loading` at
+92540 ms (10,101,293,706), `circuit` at 97090 ms (10,624,613,157),
+`list` at 159350 ms (19,104,045,073) and `race` at 160830 ms
+(19,191,871,869).

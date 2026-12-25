@@ -85,96 +85,87 @@ and the tables below leave out their frame hashes.
 
 ## Results
 
-On main at 680e9c630. A second run and a run on another build gave the
-same frames, times and instruction counts. The hash of a frame is
-`/api/frame/hash`'s. Times are emulated.
-
-The tables are that build's. The plans wait for newer frames, main's at
-8425db521: `4a18d14a6cf02b8772596892` for `install-type`,
-`e99eedd7bead531d3e1324c8` for `folder`, `daf5289367bd09cc50e2096d` for
-`readme`, `6abbb2ca0f09b7b68a0f2515` for `last-page`,
-`6f2e93427848c46f088fc9b0`, main's at 0dd64c1e0, for `license-page` and
-`f72998d92d3758760b38013c` for `video-message`. They differ from the tables'
-in four ways: the license asks for Arial Narrow and gets Arial (#5194), as
-on Windows 98 SE, the 16x16 icon in the game's caption is the large one
-averaged, as Windows does (`fixtures/probe-class-icon`), the license text
-keeps its fonts and sizes, and pixels between 16-bit bitmaps and the screen
-are converted as Windows 98 SE converts them.
+The tables are from main at 0dd64c1e0, one run of each scene from power-on
+without the state cache. The hash of a picture is the one that `compare.py`
+gives. Times are emulated. Builds before #5194 stop at `install-type` and
+`license-page`: the license asks for Arial Narrow and gets Arial, as on
+Windows 98 SE, and the setup asks for Gill Sans MTCondensed, bold, and gets
+System.
 
 ### setup
 
 | Wait | Met at (ms) | Instructions |
 |---|---|---|
-| `welcome` | 13960 | 105167907 |
-| `install-type` | 16976 | 146016105 |
-| `folder` | 18822 | 168357582 |
-| `readme` | 58801 | 5632364627 |
-| `last-page` | 59420 | 5632379158 |
-| `menu-back` | 60950 | 5688347904 |
+| `welcome` | 13960 | 105168196 |
+| `install-type` | 16977 | 145983427 |
+| `folder` | 18802 | 168323985 |
+| `readme` | 59200 | 5632379737 |
+| `last-page` | 59820 | 5632394144 |
+| `menu-back` | 61350 | 5688126657 |
 
-| Shot | At (ms) | Instructions | Frame |
+| Shot | At (ms) | Instructions | Picture |
 |---|---|---|---|
-| `menu` | 12000 | 69761726 | shows the product ID |
-| `welcome` | 14960 | 105593308 | shows the product ID |
-| `type` | 17476 | 146028234 | `25c0fc6825de2c7239441f7f` |
-| `folder` | 19321 | 168380976 | `cc387e07ab94600867ccb8a8` |
-| `readme` | 59300 | 5632374728 | `332b25330b5720d7d3c756b8` |
-| `last-page` | 59920 | 5632389051 | `7de5da7a25220adecc5d03b9` |
-| `menu-installed` | 62950 | 5689559224 | shows the product ID |
+| `menu` | 12000 | 69762042 | shows the product ID |
+| `welcome` | 14960 | 105593595 | shows the product ID |
+| `type` | 17477 | 145995556 | `68791530198a4957fafbd611ac8e010a` |
+| `folder` | 19302 | 168347531 | `779bfcceca405caa12af2f7eda770a04` |
+| `readme` | 59700 | 5632389652 | `840e91d6c66d2f3b8fec7918e7c74186` |
+| `last-page` | 60320 | 5632404035 | `042c1efb8fd8da476e9461446ddfb7b2` |
+| `menu-installed` | 63350 | 5689577204 | shows the product ID |
 
 ### title
 
 | Wait | Met at (ms) | Instructions |
 |---|---|---|
-| `license-page` | 12280 | 1035903805 |
-| `video-message` | 14910 | 1037312257 |
-| `film-start` | 24210 | 1746169430 |
-| `title-open` | 26530 | 1907541593 |
+| `license-page` | 11850 | 1035913505 |
+| `video-message` | 14480 | 1037319355 |
+| `film-start` | 23780 | 1746175937 |
+| `title-open` | 26080 | 1907556430 |
 
-| Shot | At (ms) | Instructions | Frame |
+| Shot | At (ms) | Instructions | Picture |
 |---|---|---|---|
-| `prompt` | 4000 | 4943 | `5e44d2ede1d13f2981ff9e4f` |
-| `license` | 12780 | 1035904958 | `c2038bdcd34f7be1e0c915c4` |
-| `message` | 15410 | 1037313410 | `d956cc0bf6a38fbd602a75f8` |
-| `film` | 26210 | 1861771761 | `685dbab309eda6236d7d782f` |
-| `title` | 30531 | 2656521378 | `6e048edb50ed66809d891b19` |
-| `menu` | 36530 | 3780388805 | `5289f50a79522167286f3aae` |
+| `prompt` | 4000 | 4943 | `90a538dbfcdd518d7005d84e77912383` |
+| `license` | 12350 | 1035914658 | `294a175b4e3c576d17a1204349d96a8c` |
+| `message` | 14980 | 1037320508 | `30342ec24563b79f9416be910937ef96` |
+| `film` | 25780 | 1861744332 | `b51a10493295171c22c46cedc2200d9a` |
+| `title` | 30081 | 2656488401 | `84dcdddb8162ff78abf71fbf6142d971` |
+| `menu` | 36080 | 3780403642 | `06a82c0842a5d721cac6f02d4e99e816` |
 
 ### vr-alert
 
 | Wait | Met at (ms) | Instructions |
 |---|---|---|
-| `license-page` | 12420 | 1053738128 |
-| `video-message` | 15050 | 1055173263 |
-| `film-start` | 24670 | 1722324599 |
-| `title-open` | 27290 | 2185863495 |
-| `mode-open` | 31450 | 2914307838 |
-| `weapon-open` | 37300 | 3619167807 |
-| `kind-open` | 43200 | 4299029528 |
-| `level-open` | 49100 | 4983571048 |
-| `brief-open` | 53300 | 5538883202 |
-| `play-open` | 59600 | 6535398542 |
+| `license-page` | 12410 | 1053758279 |
+| `video-message` | 15040 | 1055190810 |
+| `film-start` | 24660 | 1722339315 |
+| `title-open` | 27280 | 2185877697 |
+| `mode-open` | 31440 | 2914320971 |
+| `weapon-open` | 37290 | 3619040284 |
+| `kind-open` | 43190 | 4298902817 |
+| `level-open` | 49090 | 4983443631 |
+| `brief-open` | 53290 | 5538801548 |
+| `play-open` | 59590 | 6535313914 |
 
-| Shot | At (ms) | Instructions | Frame |
+| Shot | At (ms) | Instructions | Picture |
 |---|---|---|---|
-| `prompt` | 4000 | 4943 | `5e44d2ede1d13f2981ff9e4f` |
-| `license` | 12920 | 1053739281 | `c2038bdcd34f7be1e0c915c4` |
-| `message` | 15550 | 1055174416 | `d956cc0bf6a38fbd602a75f8` |
-| `film` | 26670 | 2107471960 | `8503d4495a39192d5b4d96d2` |
-| `title` | 30290 | 2748833210 | `135ce200caa6d91c5c68c29e` |
-| `mode` | 34450 | 3290382445 | `2c45586705ff47da6dc69e1f` |
-| `weapon` | 40300 | 3963034437 | `4f06d2fc61d3961a9733c103` |
-| `kind` | 46200 | 4647012637 | `cd5ea614c552aac3168d2da6` |
-| `level` | 52100 | 5331826921 | `819549ba9246b0c24dfe6b21` |
-| `brief` | 56300 | 6042932067 | `abe2035804b7f3cf4ba5817a` |
-| `run` | 61200 | 6749249797 | `350bea80eaddec674f25b32d` |
-| `corner` | 62600 | 6935528350 | `758182326e0a793b44a6abc0` |
-| `seen-1` | 64200 | 7149324242 | `8c0d189d0264a4f7bca5628d` |
-| `seen-2` | 65200 | 7282940259 | `83c11c79f9361ae86e40f395` |
-| `alert-1` | 66200 | 7453166596 | `21705b64bbc6b2088d6fd7b1` |
-| `alert-2` | 67200 | 7632901447 | `c828f04d40740d89686dbbb1` |
-| `alert-3` | 68200 | 7800782516 | `74e26b3436d3e18338b0436e` |
-| `alert-4` | 70200 | 7817822683 | `ffc050e396beede348f8627c` |
-| `alert-5` | 72200 | 7834960994 | `761652ed8d3aad1337cfc108` |
-| `alert-6` | 74200 | 7852002865 | `ab6ec9fb3977c9bfdea3f393` |
-| `alert-7` | 78200 | 7886087641 | `49b46d4f864a74540e567b91` |
+| `prompt` | 4000 | 4943 | `90a538dbfcdd518d7005d84e77912383` |
+| `license` | 12910 | 1053759449 | `294a175b4e3c576d17a1204349d96a8c` |
+| `message` | 15540 | 1055191963 | `30342ec24563b79f9416be910937ef96` |
+| `film` | 26660 | 2107486526 | `6a2e352d1d6885bfff9cc914b132e683` |
+| `title` | 30280 | 2748847412 | `2ca5a9242658a20244ed9f2c7f2c0fe5` |
+| `mode` | 34440 | 3290300951 | `008ded97ce4f589740099bf31db02ac0` |
+| `weapon` | 40290 | 3962907575 | `a02d3ca1f788d17506132540516d15b1` |
+| `kind` | 46190 | 4646885046 | `e38303ba3c928a3ee3026bf5d1518f13` |
+| `level` | 52090 | 5331699148 | `917292662f5b5e62531a011d0578d06f` |
+| `brief` | 56290 | 6042847661 | `715b700fdff0720e60d790d85593871e` |
+| `run` | 61190 | 6749164610 | `500280e336e3c5ceebce0562723579f6` |
+| `corner` | 62590 | 6935438327 | `38a53dc1c1bf838fb0e5a3e27193303b` |
+| `seen-1` | 64190 | 7149233363 | `e024bcea4331201ec4b601c5ba7db378` |
+| `seen-2` | 65190 | 7282849017 | `926a20906718379db9209cb04864ce4e` |
+| `alert-1` | 66190 | 7453074976 | `aad31d36b74619349c815889ef10e594` |
+| `alert-2` | 67190 | 7632906198 | `db587e7cfae94ed8898918391d2b5b93` |
+| `alert-3` | 68190 | 7800732962 | `b8b9869e9bc5a6a4388c97512f815740` |
+| `alert-4` | 70190 | 7817772852 | `c578eff272fc9567a3fca89c22bc4908` |
+| `alert-5` | 72190 | 7834910902 | `520d606335cf196d68fce68486fdbcd2` |
+| `alert-6` | 74190 | 7851953012 | `f37bf66ee1a4e779f5777dbf11b95274` |
+| `alert-7` | 78190 | 7886037298 | `1972523bf62ab79dcce3c97dba8100e7` |

@@ -26,9 +26,9 @@ tracks.
 setups. The built-in Windows 98 SE at 800x600 in 16 bits, `pentium_ii`,
 128 MB, 150000 cycles, from 1999-06-01 12:00:00.
 
-- **What it runs:** `MECH3.EXE` from power-on. Escape ends the film before
-  the menu. There, a pilot named A, then Instant Action: Big Lake, Battle,
-  the player and three lancemates against four enemies, all of them
+- **What it runs:** `MECH3.EXE` from power-on. Escape at 5 s ends the film
+  before the menu. There, a pilot named A, then Instant Action: Big Lake,
+  Battle, the player and three lancemates against four enemies, all of them
   Annihilators. The mission starts by `cockpit`. From `quiet` the 'Mech
   turns to the enemies, targets the nearest one and walks. At `crest` it
   stops, with the enemies about 300 m away in front of it, and fires until

@@ -2,9 +2,9 @@
  * for the fonts and sizes of an RTF document. The control has the style and
  * the size of the one that shows MechWarrior 4's licence. Writes
  * C:\PRB\WRAP.TXT: for each document the font that GDI gives for its name,
- * then each line's first character, the place of its last one and its
- * height. If there is a C:\PRB\FILE.RTF, that comes last, with the lines'
- * places alone. */
+ * then for each line, up to 400, its first character, the width up to its
+ * last one (0 for the last line) and how far down it is. If there is a
+ * C:\PRB\FILE.RTF, that comes last, with its size and the lines alone. */
 #include <windows.h>
 #include <richedit.h>
 #include <stdarg.h>
@@ -132,7 +132,7 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
                  {"Arial", FF_SWISS, "fswiss"},
                  {"MS Sans Serif", FF_SWISS, "fswiss"}};
     static const int sizes[] = {16, 20, 24, 28};
-    static char rtf[2000], file[60000];
+    static char rtf[2000];
     HWND w;
     HANDLE f;
     DWORD n = 0;
@@ -154,11 +154,16 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
         }
     f = CreateFileA("C:\\PRB\\FILE.RTF", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
     if (f != INVALID_HANDLE_VALUE) {
-        ReadFile(f, file, sizeof file, &n, 0);
+        DWORD size = GetFileSize(f, 0);
+        char *file = (char *)GlobalAlloc(GMEM_FIXED, size + 1);
+        if (file && ReadFile(f, file, size, &n, 0) && n == size) {
+            put("FILE.RTF: %lu bytes", size);
+            show(w, 0, "1.0", file, size);
+            show(w, 1, "2.0", file, size);
+        } else {
+            put("FILE.RTF can't be read");
+        }
         CloseHandle(f);
-        put("FILE.RTF");
-        show(w, 0, "1.0", file, n);
-        show(w, 1, "2.0", file, n);
     }
     put("done");
     CloseHandle(out);

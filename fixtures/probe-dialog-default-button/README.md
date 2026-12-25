@@ -17,7 +17,8 @@ sheet, then with two pages or two controls, moving the focus before Enter.
 The logs named `-win98se-86box.txt` are from Windows 98 SE in 86Box, on the
 standard machine of `docs/guest-probes.md`. `defbtn` and `def16` ran as
 built, which expect Windows 4.0 and 3.0, and with the version in the header
-changed: `defbtn-3` to 3.10 and `def16-4` to 4.0.
+changed: `defbtn-3` to 3.10 and `def16-4` to 4.0. The last four cases of
+`defbtn.c`, with a control that WM_INITDIALOG hides, ran only as built.
 
 - If WM_INITDIALOG returns TRUE, the first control with a tab stop gets the
   focus. If it is a push button, it is the default one from then on, also

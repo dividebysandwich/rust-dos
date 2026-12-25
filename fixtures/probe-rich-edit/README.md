@@ -123,11 +123,11 @@ width: an RTF document of one paragraph in five fonts, at 8, 10, 12 and
 14 points, in a control with the style and the size of the one that shows
 MechWarrior 4's license (`results-wrap-win98se-86box.txt`). For each line
 it gives the number of the first character, the width up to the last
-character and how far down the window it is. With a `C:\PRB\FILE.RTF` it
-does the same for that document.
+character (0 for the last line) and how far down the window it is. With a
+`C:\PRB\FILE.RTF` it does the same for that document's first 400 lines.
 
-- The names `Times` and `Helvetica`, which Windows' registry maps to
-  Times New Roman and Arial, wrap as those do.
+- The names `Times` and `Helvetica`, which `[FontSubstitutes]` in
+  `WIN.INI` maps to Times New Roman and Arial, wrap as those do.
 - The `\par` that ends the document makes no line after it.
 - 1.0 and 2.0 don't wrap all lines at the same words. In Times New Roman at
   12 points the first line of 1.0 holds 80 characters and that of 2.0 75.
@@ -140,7 +140,9 @@ does the same for that document.
   1.0's (#5382).
 - In 1.0, Arial and MS Sans Serif at 8 points wrap some lines a word later.
   At 10 to 14 points, and in Times New Roman, all lines of `wrap.c` start
-  at the same characters (#5382).
+  at the same characters (#5382). In a paragraph with a hanging indent and
+  a tab, lines are up to 8 pixels wider and wrap elsewhere at 12 points too,
+  as the licenses of three games showed.
 - The text of 2.0 has a CR and an LF for each break. The real control has
   a CR alone, so its character numbers after a break are lower.
 - Both controls draw the selection in the highlight's colors. The real 1.0
