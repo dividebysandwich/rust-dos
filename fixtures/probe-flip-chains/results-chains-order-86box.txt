@@ -1,0 +1,83 @@
+card Voodoo3 PCI, driver 3dfx32v3.dll 4.12.1.666
+== 800x600, 16 bits: a refresh is 13367 us
+-- a plain surface attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004054
+  1 Flip(20) (4..9707 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..59 us, mean 3; failed 24 (8876021C)
+  1 Flip(20) (4..5 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..5 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- a plain surface with DDSCAPS_3DDEVICE attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10006054
+  1 Flip(20) (4..5 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..5 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- a DDSCAPS_BACKBUFFER one attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004014
+  1 Flip(20) (4..5 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..5 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- a DDSCAPS_3DDEVICE primary surface alone
+-- a DDSCAPS_BACKBUFFER one attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004014
+  1 Flip(20) (4..5 us, 0 refused), GetFlipStatus(ISFLIPDONE): 0..0 us, mean 0; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 3..3 us, mean 3; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 3..3 us, mean 3; failed 0 (00000000)
+-- a plain surface attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004054
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 0..0 us, mean 0; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 3..3 us, mean 3; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 3..3 us, mean 3; failed 0 (00000000)
+-- 1 back buffer: 00000000
+  caps 1000C238
+  caps of the back buffer 1000401C
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 0..0 us, mean 0; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 3..3 us, mean 3; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 3..3 us, mean 3; failed 0 (00000000)
+-- a plain surface attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004054
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..21 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..5 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- a DDSCAPS_BACKBUFFER one attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004014
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- 1 back buffer, DDSCAPS_3DDEVICE: 00000000
+  caps 1000E238
+  caps of the back buffer 1000601C
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 0..0 us, mean 0; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 3..3 us, mean 3; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 3..3 us, mean 3; failed 0 (00000000)
+-- a plain surface attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004054
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..14 us, 0 refused), Flip(20): 1..2 us, mean 1; failed 24 (8876021C)
+-- a DDSCAPS_BACKBUFFER one attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004014
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..5 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..5 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- the same with DDSCAPS_3DDEVICE: 00000000
+  caps 1000C230
+  caps of the back buffer 10006014
+  1 Flip(20) (4..5 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..5 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+-- a primary surface alone
+-- a DDSCAPS_BACKBUFFER one attached: 00000000
+  caps 1000C230
+  caps of the back buffer 10004014
+  1 Flip(20) (4..4 us, 0 refused), GetFlipStatus(ISFLIPDONE): 1..1 us, mean 1; failed 24 (8876021C)
+  1 Flip(20) (4..4 us, 0 refused), Lock(DONOTWAIT) of a plain surface: 4..4 us, mean 4; failed 0 (00000000)
+  1 Flip(20) (4..4 us, 0 refused), Flip(20): 1..1 us, mean 1; failed 24 (8876021C)
+done

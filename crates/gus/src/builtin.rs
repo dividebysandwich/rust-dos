@@ -5,6 +5,8 @@
 //! drive of their own, in `\ULTRASND`, and ULTRADIR points there, so
 //! programs find the patches without a Gravis installation.
 //!
+//! A build without the `gravis-patches` feature has none of them.
+//!
 //! The files are in `assets/ultrasnd`, and `FILES` lists them. The list is
 //! in the source, with paths from this file, because checkouts that share
 //! a target directory can also share a list that a build script writes:
@@ -12,6 +14,7 @@
 
 /// Embeds the files of `assets/ultrasnd/MIDI` and those of
 /// `assets/ultrasnd` itself, each with its DOS path.
+#[cfg(feature = "gravis-patches")]
 macro_rules! embed {
     (MIDI { $($midi:literal,)* } $($top:literal,)*) => {
         &[
@@ -26,6 +29,7 @@ macro_rules! embed {
 
 /// The files, by path in the Ultrasound directory ("MIDI\ACPIANO.PAT"),
 /// sorted by it.
+#[cfg(feature = "gravis-patches")]
 pub static FILES: &[(&str, &[u8])] = embed! {
     MIDI {
         "ACBASS.PAT", "ACCORDN.PAT", "ACGUITAR.PAT", "ACPIANO.PAT",
@@ -81,8 +85,15 @@ pub static FILES: &[(&str, &[u8])] = embed! {
     "ULTRASND.INI",
 };
 
+#[cfg(not(feature = "gravis-patches"))]
+pub static FILES: &[(&str, &[u8])] = &[];
+
 /// The directory on the drive that holds them.
 pub const DIR: &str = "ULTRASND";
+
+/// Where the Gravis installer puts the software: ULTRADIR without a drive
+/// for it.
+pub const INSTALLED: &str = "C:\\ULTRASND";
 
 /// Volume label of the drive.
 pub const LABEL: &str = "ULTRASND";
@@ -92,7 +103,7 @@ pub fn file(path: &str) -> Option<&'static [u8]> {
     FILES.iter().find(|(p, _)| p.eq_ignore_ascii_case(path)).map(|&(_, data)| data)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "gravis-patches"))]
 mod tests {
     use super::FILES;
     use crate::patch::PatchBank;

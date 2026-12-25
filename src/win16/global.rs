@@ -240,6 +240,8 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
     state.ldt.free(sel, a.selectors);
+    // A task's end frees the selectors of its WinG bitmaps' bits.
+    state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 != sel);
     if let Some(block) = a.resource.0 {
         resource::rebind(state, block.origin().0, a.handle, None);
     }
@@ -269,12 +271,15 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
     let big = ldt::is_big(desc);
     let access = if code { ACCESS_CODE } else { ACCESS_DATA };
 
-    // Discard the block.
+    // Discard the block. The lock count decides, whatever page locks there
+    // are: Windows 98 SE discards one whose page lock GlobalUnWire took from
+    // the count ("a page lock with a count of 0" in
+    // fixtures/probe-win16-globalunwire). None of the page locks is left once
+    // the block is made anew ("two page locks kept" there).
     if size == 0 && flags & GMEM_MOVEABLE != 0 && flags & GMEM_MODIFY == 0 {
         if a.flags & GA_MOVEABLE == 0
             || a.flags & GA_DISCARDABLE == 0
             || a.lock > 0
-            || a.page_lock > 0
         {
             return 0;
         }
@@ -288,6 +293,7 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
         }
         if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle) {
             a.base = 0;
+            a.page_lock = 0;
         }
         return handle;
     }
@@ -418,25 +424,69 @@ pub(super) fn restore_resource(cpu: &mut Cpu, a: &Arena, size: u32) -> u16 {
 }
 
 /// GlobalLock: the block's selector (with offset 0), or 0 for a block
-/// that is discarded or isn't one.
+/// that is discarded or isn't one. A count of 255 goes to 0, as
+/// GlobalPageLock's does ("discardable at 255" in
+/// fixtures/probe-win16-globalunwire).
 pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.base != 0 => {
-            a.lock = a.lock.saturating_add(1);
+            a.lock = a.lock.wrapping_add(1);
             handle_to_sel(handle)
         }
         _ => 0,
     }
 }
 
-/// GlobalUnlock: whether the block is still locked.
-pub fn unlock(cpu: &mut Cpu, handle: u16) -> bool {
+/// GlobalFix's and LockSegment's lock, which leaves a count of 255.
+pub fn fix(cpu: &mut Cpu, handle: u16) {
+    if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle)
+        && a.base != 0
+    {
+        a.lock = a.lock.saturating_add(1);
+    }
+}
+
+/// Take one from the lock count: the locks left, 0 for no block. A count
+/// of 255 stays, and is none left.
+pub fn unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.lock == 0xFF => 0,
         Some(a) => {
             a.lock = a.lock.saturating_sub(1);
-            a.lock > 0
+            a.lock
         }
-        None => false,
+        None => 0,
+    }
+}
+
+/// GlobalPageLock: the block's page locks with this one, which adds to
+/// the lock count too (fixtures/probe-win16-globalunwire). 0 for a block
+/// that is discarded or isn't one, and for a selector that starts none.
+/// 255 page locks are the most a block has: one more gives 0 and adds
+/// nothing.
+pub fn page_lock(cpu: &mut Cpu, handle: u16) -> u8 {
+    match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.base != 0 && a.page_lock < 0xFF => {
+            a.page_lock += 1;
+            a.lock = a.lock.wrapping_add(1);
+            a.page_lock
+        }
+        _ => 0,
+    }
+}
+
+/// GlobalPageUnlock: the page locks left. With none it does nothing. With
+/// one that GlobalUnWire took from the lock count before, the count goes
+/// from 0 to 255 ("GLOBALPAGEUNLOCK 0/00FF" in
+/// fixtures/probe-win16-globalunwire). A discarded block's count stays.
+pub fn page_unlock(cpu: &mut Cpu, handle: u16) -> u8 {
+    match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.base != 0 && a.page_lock > 0 => {
+            a.page_lock -= 1;
+            a.lock = a.lock.wrapping_sub(1);
+            a.page_lock
+        }
+        _ => 0,
     }
 }
 

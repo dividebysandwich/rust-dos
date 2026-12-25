@@ -5,6 +5,10 @@
 //! table and vRetrace as MAME has them, and the Voodoo2's registers as
 //! MAME's voodoo_2.cpp has them: their decoding (`map_register_w`), the
 //! fbiInit5-7, command FIFO, setup engine and blitter registers.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::regs::*;
 use super::tables::{float_to_int32, float_to_int64};
@@ -12,7 +16,7 @@ use super::chip::fields;
 use super::{Effect, LOG_IGNORED, Now, Voodoo};
 
 /// A 24-bit signed value in the low bits.
-fn s24(data: u32) -> i32 {
+pub(super) fn s24(data: u32) -> i32 {
     ((data << 8) as i32) >> 8
 }
 

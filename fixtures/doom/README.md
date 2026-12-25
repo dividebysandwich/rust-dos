@@ -114,6 +114,65 @@ picture is the prompt:
 | 10000 | 10000000050 | 12373 | `6862097a7408db7a722b13b747e1a69f` | `12e4b83d8baa7b832119af9bdf5d9f13` |
 | 14000 | 14000000050 | 17309 | `6862097a7408db7a722b13b747e1a69f` | `12e4b83d8baa7b832119af9bdf5d9f13` |
 
+## Scene: sound
+
+For what plays DOOM's music and effects: the Ultrasound with its patches
+on drive X:, or a General MIDI synthesizer behind the MPU-401.
+
+    python fixtures/run.py fixtures/doom/sound.plan.json --setup SETUP \
+        --exe RUST-DOS --work WORK --name NAME --arg game=DIR
+
+- **Setups:** `gus` has DOOM's effects and music on the Ultrasound. It
+  loads each instrument's patch from `ULTRADIR` itself. `midi` has the
+  music on General MIDI at 330h, which the same patches play as no
+  SoundFont is set, and the effects on the Sound Blaster.
+- **Its files:** each setup's `[autoexec]` copies the `DEFAULT.CFG` of the
+  folder `GUS` or `SC55` over the game's. DOOM's setup program writes the
+  same settings. `sound.files.json` has their hashes.
+- **What it runs:** the plan types `DOOM` at 1 s. The title's music and
+  the first demo with its own play until 22 s, with a picture and the
+  loudest sample every 2 s from 6 s on. 30000 cycles, from 1995-04-11
+  12:34:56.
+
+Compare two runs of one setup, which use the same WORK one after the
+other, with `fixtures/compare.py`.
+
+### Results
+
+Build: the branch `build/distro-without-gravis` at ae4806cd9, `quick`
+profile, on Windows. A second run of each setup is identical, and so is
+one of main at 8425db521.
+
+`gus`:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 1000 | 1000000050 | 1241 | `3d91a1dea2dfb104fd720331cf42a9d3` | `97aeb8a06aefe69e17c5938a5526f0a7` | 0 |
+| 6000 | 6000000083 | 102731801 | `806981c11194dd38f807dfa598be1eb5` | `4507926dd1a7d5379b77321451304b8e` | 6308 |
+| 8000 | 8000000016 | 149509135 | `806981c11194dd38f807dfa598be1eb5` | `4507926dd1a7d5379b77321451304b8e` | 3945 |
+| 10000 | 10000000016 | 195752896 | `9232b84abd54008ed5f621c1ba9c8df6` | `4507926dd1a7d5379b77321451304b8e` | 4043 |
+| 12000 | 12000000250 | 240399201 | `50c796e7b43e7bc3f69cc966685d4df1` | `4507926dd1a7d5379b77321451304b8e` | 1542 |
+| 14000 | 14000000016 | 286197302 | `77221e66c09ead8c2925b451e1563e5a` | `4507926dd1a7d5379b77321451304b8e` | 4242 |
+| 16000 | 16000000016 | 331468773 | `407173337675257978277423ab4fb9c1` | `4507926dd1a7d5379b77321451304b8e` | 9090 |
+| 18000 | 18000000016 | 376792600 | `7dfe8e7acf9fa55cfd6d2c4370c105f0` | `4507926dd1a7d5379b77321451304b8e` | 10994 |
+| 20000 | 20000000016 | 423386428 | `4ab017d34ef2d9eff3212eca54f01631` | `4507926dd1a7d5379b77321451304b8e` | 10788 |
+| 22000 | 22000000016 | 468781717 | `b018988fc36b417074ad8e41db4ab969` | `4507926dd1a7d5379b77321451304b8e` | 13571 |
+
+`midi`:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 1000 | 1000000050 | 1241 | `680ff794454dfb8579929a116f4673e9` | `97aeb8a06aefe69e17c5938a5526f0a7` | 0 |
+| 6000 | 6000000016 | 117181647 | `806981c11194dd38f807dfa598be1eb5` | `4507926dd1a7d5379b77321451304b8e` | 6392 |
+| 8000 | 8000000016 | 165200620 | `265b62f0bab9df1c587bba069f7f3cf7` | `4507926dd1a7d5379b77321451304b8e` | 2972 |
+| 10000 | 10000000016 | 209926997 | `6f574d970b246225abf448963d9b9b35` | `4507926dd1a7d5379b77321451304b8e` | 1653 |
+| 12000 | 12000000016 | 256033978 | `e164029be4f61dcd06398aabfa79013c` | `4507926dd1a7d5379b77321451304b8e` | 4687 |
+| 14000 | 14000000016 | 301834037 | `4b30de6b1bd9c76ef4f872c45df4720d` | `4507926dd1a7d5379b77321451304b8e` | 8972 |
+| 16000 | 16000000016 | 347240913 | `226c31cb401a0a409ea76cd7ed89e867` | `4507926dd1a7d5379b77321451304b8e` | 13504 |
+| 18000 | 18000000116 | 394225161 | `cc08fce344d99b650c52771d55979f92` | `4507926dd1a7d5379b77321451304b8e` | 15311 |
+| 20000 | 20000000150 | 440073179 | `600e88b04753b6b3d34cdb03004abf47` | `4507926dd1a7d5379b77321451304b8e` | 12884 |
+| 22000 | 22000000016 | 486888506 | `112fb7ade22c0a2ca08741e0f604adc4` | `4507926dd1a7d5379b77321451304b8e` | 17407 |
+
 ## Scene: capture
 
 For `POST /api/capture` and `POST /api/memory/dump`

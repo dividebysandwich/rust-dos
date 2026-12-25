@@ -126,12 +126,11 @@ pub fn surface_release_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let (id, s) = hr!(d8resource::surface_of(cpu, this));
-    let hr = ddraw::surface::release_dc(cpu, &[s.dd_iface, dc]).unwrap_or(D3DERR_INVALIDCALL);
-    if hr != 0 {
+    let Ok(freed) = ddraw::surface::let_dc_go(cpu, &[s.dd_iface, dc]) else {
         return Some(D3DERR_INVALIDCALL);
-    }
+    };
     d8copy::changed(cpu, id);
-    Some(D3D_OK)
+    ddraw::system_lock::done(cpu, freed)
 }
 
 // IDirect3DBaseTexture9's automatic mipmaps, which the device doesn't

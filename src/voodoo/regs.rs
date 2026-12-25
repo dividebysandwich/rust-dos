@@ -3,6 +3,10 @@
 //! alternate map of the first 64 that fbiInit3 selects, and their names
 //! for the debugger. From DOSBox-X's voodoo_def.h (MAME's SST-1 emulation
 //! by Aaron Giles), the Voodoo2's from MAME's voodoo_2.cpp register table.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 // FBI registers.
 pub const STATUS: usize = 0; // 000h

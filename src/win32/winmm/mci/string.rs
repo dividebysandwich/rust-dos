@@ -9,6 +9,7 @@
 //! ends, and can't take "notify".
 
 use super::*;
+use crate::win32::task::{self, Next, Task};
 
 /// What follows a keyword.
 #[derive(Clone, Copy)]
@@ -788,13 +789,16 @@ pub fn mci_send_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // makes a char of each byte, whose UTF-8 is longer when the byte is
     // above 7Fh.
     let command = Some((at, text.chars().count() as u32 + 1));
-    with_calls(cpu, |cpu| send_string(cpu, &text, command, ret, size, hwnd))
+    with_calls(cpu, |cpu| {
+        send_string(cpu, &text, command, ret, size, hwnd, 0)
+    })
 }
 
 /// mciSendStringA's work, for the command `text`, read from `command`
 /// (its address and length with the NUL; mciExecute, whose status
 /// returns nothing a loop could poll, gives none): None when the thread
-/// waits for a play, or a page isn't there.
+/// waits for a play, or a page isn't there. The function that sent it
+/// returns `waited` once that play has ended.
 fn send_string(
     cpu: &mut Cpu,
     text: &str,
@@ -802,6 +806,7 @@ fn send_string(
     ret: u32,
     size: u32,
     hwnd: u32,
+    waited: u32,
 ) -> Option<u32> {
     if ret != 0 && size != 0 {
         if !cpu.bus.guest_probe(ret, 1, true) {
@@ -978,7 +983,7 @@ fn send_string(
         }
         write_text(cpu, ret, size, &text)?;
     }
-    if wait_for_play(cpu, id, msg, flags) {
+    if wait_for_play(cpu, id, msg, flags, waited) {
         return None;
     }
     // A status of an open device that the device read without changing
@@ -1033,186 +1038,71 @@ const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
 const MCIERR_DEVICE_TYPE_REQUIRED: u32 = 287;
 
 /// mciExecute(command): mciSendStringA without a return, TRUE when it
-/// worked.
+/// worked. An error's text comes up in a message box, which has no owner
+/// and is named after the command's device (fixtures/probe-mciexecute).
 pub fn mci_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = read_string(cpu, args[0], 1024)?;
-    let error = with_calls(cpu, |cpu| send_string(cpu, &text, None, 0, 0, 0))?;
-    Some((error == 0) as u32)
+    let error = with_calls(cpu, |cpu| send_string(cpu, &text, None, 0, 0, 0, TRUE))?;
+    if error == 0 {
+        return Some(TRUE);
+    }
+    // The box is USER32's: map it in a program that doesn't import it.
+    if crate::win32::loader::map_builtin_named(cpu, "USER32.DLL").is_none() {
+        return Some(FALSE);
+    }
+    task::start(cpu, task::MCI_EXECUTE, vec![args[0], error], BOX_SCRATCH)
+}
+
+/// The room for `mci_execute`'s two strings, of `BOX_TEXT` bytes each.
+const BOX_SCRATCH: u32 = 2 * BOX_TEXT;
+const BOX_TEXT: u32 = 512;
+const MB_ICONHAND: u32 = 0x10;
+
+/// The task of `mci_execute`'s message box. Its variables are the
+/// command's address and the error.
+pub fn execute_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+    if t.step != 0 {
+        return Next::Done(FALSE);
+    }
+    let command = read_string(cpu, t.var(0), 1024).unwrap_or_default();
+    let text = errors::error_string(t.var(1)).unwrap_or_default();
+    let (text_at, caption_at) = (t.scratch, t.scratch + BOX_TEXT);
+    let device = device_word(&command);
+    let written = write_text(cpu, text_at, BOX_TEXT, &text)
+        .and_then(|_| write_text(cpu, caption_at, BOX_TEXT, device.unwrap_or("")));
+    if written.is_none() {
+        return Next::Done(FALSE);
+    }
+    // Without one, the box is called "Error".
+    let caption = if device.is_some() { caption_at } else { 0 };
+    let message_box = crate::win32::user32::address_of(cpu, "MessageBoxA");
+    Next::call(message_box, &[0, text_at, caption, MB_ICONHAND], 1)
+}
+
+/// The second word of a command string, its device, as it stands there but
+/// for its quotes: the caption of `mci_execute`'s message box. None if the
+/// quote it starts with isn't closed.
+fn device_word(command: &str) -> Option<&str> {
+    let space = |c: char| c.is_ascii_whitespace();
+    let command = command.trim_start_matches(space);
+    let rest = command.split_once(space).map_or("", |(_, rest)| rest);
+    let rest = rest.trim_start_matches(space);
+    match rest.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"').map(|(device, _)| device),
+        None => rest.split(space).next(),
+    }
 }
 
 /// mciGetErrorStringA(error, text, size): TRUE when the error has a
-/// text.
+/// text, also when the buffer has no room for it.
 pub fn mci_get_error_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[error, at, size] = args else {
         unreachable!()
     };
-    if at == 0 || size == 0 {
+    if at == 0 {
         return Some(FALSE);
     }
-    let text = match error {
-        0..=255 => super::super::error_text(error),
-        _ => error_string(error),
-    };
-    let Some(text) = text else {
-        write_text(cpu, at, size, "")?;
-        return Some(FALSE);
-    };
-    write_text(cpu, at, size, text)?;
-    Some(TRUE)
-}
-
-/// The texts of MCI's errors, as Windows 95 has them.
-fn error_string(error: u32) -> Option<&'static str> {
-    Some(match error {
-        257 => "Invalid device ID. Use the ID given to the device when the device was opened.",
-        259 => "The driver cannot recognize the specified command parameter.",
-        261 => "The driver cannot recognize the specified command.",
-        262 => {
-            "There is a problem with your media device. Make sure it is working correctly \
-             or contact the device manufacturer."
-        }
-        263 => "The specified device is not open or is not recognized by MCI.",
-        264 => {
-            "Not enough memory available for this task. Quit one or more applications to \
-             increase available memory, and then try again."
-        }
-        265 => {
-            "The device name is already being used as an alias by this application. Use a \
-             unique alias."
-        }
-        266 => "There is an undetectable problem in loading the specified device driver.",
-        267 => "No command was specified.",
-        268 => {
-            "The output string was too large to fit in the return buffer. Increase the size \
-             of the buffer."
-        }
-        269 => {
-            "The specified command requires a character-string parameter. Please provide \
-             one."
-        }
-        270 => "The specified integer is invalid for this command.",
-        271 => {
-            "The device driver returned an invalid return type. Check with the device \
-             manufacturer about obtaining a new driver."
-        }
-        272 => {
-            "There is a problem with the device driver. Check with the device manufacturer \
-             about obtaining a new driver."
-        }
-        273 => "The specified command requires a parameter. Please supply one.",
-        274 => "The MCI device you are using does not support the specified command.",
-        275 => "Cannot find the specified file. Make sure the path and filename are correct.",
-        276 => "The device driver is not ready.",
-        277 => "A problem occurred in initializing MCI. Try restarting Windows.",
-        278 => {
-            "There is a problem with the device driver. The driver has closed. Cannot \
-             access error."
-        }
-        279 => "Cannot use 'all' as the device name with the specified command.",
-        280 => {
-            "Errors occurred in more than one device. Specify each command and device \
-             separately to determine which devices caused the error."
-        }
-        281 => "Cannot determine the device type from the given filename extension.",
-        282 => "The specified parameter is out of range for the specified command.",
-        284 => "The specified parameters cannot be used together.",
-        286 => {
-            "Cannot save the specified file. Make sure you have enough disk space or are \
-             still connected to the network."
-        }
-        287 => {
-            "Cannot find the specified device. Make sure it is installed or that the device \
-             name is spelled correctly."
-        }
-        288 => {
-            "The specified device is now being closed. Wait a few seconds, and then try \
-             again."
-        }
-        289 => "The specified alias is already being used in this application. Use a unique alias.",
-        290 => "The specified parameter is invalid for this command.",
-        291 => {
-            "The device driver is already in use. To share it, use the 'shareable' \
-             parameter with each 'open' command."
-        }
-        292 => {
-            "The specified command requires an alias, file, driver, or device name. Please \
-             supply one."
-        }
-        293 => {
-            "The specified value for the time format is invalid. Refer to the MCI \
-             documentation for valid formats."
-        }
-        294 => {
-            "A closing double-quotation mark is missing from the parameter value. Please \
-             supply one."
-        }
-        295 => "A parameter or value was specified twice. Only specify it once.",
-        296 => {
-            "The specified file cannot be played on the specified MCI device. The file may \
-             be corrupt, or not in the correct format."
-        }
-        297 => "A null parameter block was passed to MCI.",
-        298 => "Cannot save an unnamed file. Supply a filename.",
-        299 => "You must specify an alias when using the 'new' parameter.",
-        300 => "Cannot use the 'notify' flag with auto-opened devices.",
-        301 => "Cannot use a filename with the specified device.",
-        302 => {
-            "Cannot carry out the commands in the order specified. Correct the command \
-             sequence, and then try again."
-        }
-        303 => {
-            "Cannot carry out the specified command on an auto-opened device. Wait until \
-             the device is closed, and then try again."
-        }
-        304 => {
-            "The filename is invalid. Make sure the filename is not longer than 8 \
-             characters, followed by a period and an extension."
-        }
-        305 => "Cannot specify extra characters after a string enclosed in quotation marks.",
-        306 => {
-            "The specified device is not installed on the system. Use the Drivers option in \
-             Control Panel to install the device."
-        }
-        307 => {
-            "Cannot access the specified file or MCI device. Try changing directories or \
-             restarting your computer."
-        }
-        308 => {
-            "Cannot access the specified file or MCI device because the application cannot \
-             change directories."
-        }
-        309 => {
-            "Cannot access specified file or MCI device because the application cannot \
-             change drives."
-        }
-        310 => "Specify a device or driver name that is less than 79 characters.",
-        311 => "Specify a device or driver name that is less than 69 characters.",
-        312 => "The specified command requires an integer parameter. Please provide one.",
-        336 => {
-            "The time formats of the 'song pointer' and SMPTE are mutually exclusive. You \
-             can't use them together."
-        }
-        337 => "The specified MIDI port is already in use. Wait until it is free; then try again.",
-        338 => {
-            "The specified MIDI device is not installed on your system. Use the Drivers \
-             option from the Control Panel to install a MIDI device."
-        }
-        339 => {
-            "The current MIDI Mapper setup refers to a MIDI device that is not installed \
-             on the system. Use the MIDI Mapper option from the Control Panel to edit the \
-             setup."
-        }
-        340 => "An error occurred with the specified port.",
-        341 => {
-            "All multimedia timers are being used by other applications. Quit one of these \
-             applications; then try again."
-        }
-        342 => "There is no current MIDI port.",
-        343 => {
-            "There are no MIDI devices installed on your system. Use the Drivers option \
-             from the Control Panel to install a MIDI driver."
-        }
-        350 => "No identity.",
-        _ => return None,
-    })
+    let text = errors::error_string(error);
+    write_text(cpu, at, size, text.as_deref().unwrap_or_default())?;
+    Some(text.is_some() as u32)
 }

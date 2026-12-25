@@ -1,0 +1,436 @@
+GetVersion C0000A04
+== RICHED32.DLL RICHEDIT
+new: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 40000001 height 195 offset 0 color 00000000 charset 0 pitch 22 [System]
+new: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 40000001 height 195 offset 0 color 00000000 charset 0 pitch 22 [System]
+EM_SETEVENTMASK 00000000 EM_GETEVENTMASK 00000000
+plain: text 14 [One<0D><0A>Two three]
+plain: pixels FFFFFF:63589 000000:311 green rows -1--1
+doc: EM_STREAMIN 33 error 0 length 33 lines 5
+doc: text 33 [First line<0D><0A><0D><0A>Second<0D><0A><0D><0A>Third one]
+doc: EM_GETSEL 00000000 0-0 EM_EXGETSEL 0-0 type 0
+doc: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-62
+client 355,180
+doc: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 40000001 height 195 offset 0 color 00000000 charset 0 pitch 22 [System]
+doc: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 0 pitch 00 [Courier New]
+  char 0: EM_POSFROMCHAR(&p) 00000000 0,0 line 0 exline 0
+  char 1: EM_POSFROMCHAR(&p) 00000000 14,0 line 0 exline 0
+  char 2: EM_POSFROMCHAR(&p) 00000000 28,0 line 0 exline 0
+  char 3: EM_POSFROMCHAR(&p) 00000000 42,0 line 0 exline 0
+  char 4: EM_POSFROMCHAR(&p) 00000000 56,0 line 0 exline 0
+  char 5: EM_POSFROMCHAR(&p) 00000000 70,0 line 0 exline 0
+  char 6: EM_POSFROMCHAR(&p) 00000000 84,0 line 0 exline 0
+  char 7: EM_POSFROMCHAR(&p) 00000000 98,0 line 0 exline 0
+  char 8: EM_POSFROMCHAR(&p) 00000000 112,0 line 0 exline 0
+  char 9: EM_POSFROMCHAR(&p) 00000000 126,0 line 0 exline 0
+  char 10: EM_POSFROMCHAR(&p) 00000000 140,0 line 0 exline 0
+  char 11: EM_POSFROMCHAR(&p) 00000000 144,0 line 0 exline 0
+  char 12: EM_POSFROMCHAR(&p) 00000000 0,27 line 1 exline 1
+  char 13: EM_POSFROMCHAR(&p) 00000000 4,27 line 1 exline 1
+  char 14: EM_POSFROMCHAR(&p) 00000000 0,43 line 2 exline 2
+  char 17: EM_POSFROMCHAR(&p) 00000000 42,43 line 2 exline 2
+  char 20: EM_POSFROMCHAR(&p) 00000000 84,43 line 2 exline 2
+  char 23: EM_POSFROMCHAR(&p) 00000000 4,70 line 3 exline 3
+  char 26: EM_POSFROMCHAR(&p) 00000000 28,86 line 4 exline 4
+  char 29: EM_POSFROMCHAR(&p) 00000000 70,86 line 4 exline 4
+  char 32: EM_POSFROMCHAR(&p) 00000000 112,86 line 4 exline 4
+  char 35: EM_POSFROMCHAR(&p) 00000000 0,113 line 4 exline 4
+  char 38: EM_POSFROMCHAR(&p) 00000000 91,86 line 4 exline 4
+  char -1: EM_POSFROMCHAR(&p) 00000000 0,0 line 0 exline 0
+  char 500: EM_POSFROMCHAR(&p) 00000000 0,86 line 4 exline 4
+  at 0,0: EM_CHARFROMPOS 00000000
+  at 5,5: EM_CHARFROMPOS 00000000
+  at 30,10: EM_CHARFROMPOS 00000002
+  at 200,10: EM_CHARFROMPOS 0000000A
+  at 350,10: EM_CHARFROMPOS 0000000A
+  at 30,40: EM_CHARFROMPOS 0000000C
+  at 30,70: EM_CHARFROMPOS 00000016
+  at 5,130: EM_CHARFROMPOS 00000021
+  at 350,130: EM_CHARFROMPOS 00000021
+  at 30,175: EM_CHARFROMPOS 00000021
+  at -5,10: EM_CHARFROMPOS 00000000
+  at 30,-5: EM_CHARFROMPOS 00000000
+  at 400,10: EM_CHARFROMPOS 0000000A
+  at 30,200: EM_CHARFROMPOS 00000021
+  packed 30,10: EM_CHARFROMPOS 00000000
+  EM_GETTEXTRANGE 0-5 5 [First]
+  EM_GETTEXTRANGE 6-18 12 [line~~~~Seco]
+  EM_GETTEXTRANGE 10-500 23 [~~~~Second~~~~Third one]
+  EM_GETTEXTRANGE 0--1 0 [zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]
+  EM_GETTEXTRANGE 5-5 0 []
+EM_SETSEL 0000000A
+0-10: EM_GETSEL 000A0000 0-10 EM_EXGETSEL 0-10 type 5
+0-10: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 0 pitch 00 [Courier New]
+EM_SETCHARFORMAT 0000000A
+0-10 blue: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00C80000 charset 0 pitch 00 [Courier New]
+selected without the focus: pixels 000000:3496 FFFFFF:59645 008080:284 008000:203 0000FF:272 green rows 48-62
+EM_HIDESELECTION(0) 00000000
+EM_HIDESELECTION(0): pixels 000000:3496 FFFFFF:59645 008080:284 008000:203 0000FF:272 green rows 48-62
+style 50000004
+EM_HIDESELECTION(1) 00000000
+EM_HIDESELECTION(1): pixels FFFFFF:63141 FF0000:284 008000:203 0000FF:272 green rows 48-62
+EM_HIDESELECTION(0, 1) 00000000
+EM_HIDESELECTION(0, 1): pixels 000000:3496 FFFFFF:59645 008080:284 008000:203 0000FF:272 green rows 48-62
+style 50000004
+EM_HIDESELECTION(1, 1) 00000000
+EM_HIDESELECTION(1, 1): pixels FFFFFF:63141 FF0000:284 008000:203 0000FF:272 green rows 48-62
+style 50000004
+with the focus, hidden: pixels 000000:3496 FFFFFF:59645 008080:284 008000:203 0000FF:272 green rows 48-62
+EM_HIDESELECTION(0) 00000000
+with the focus, shown: pixels 000000:3523 FFFFFF:59618 008080:284 008000:203 0000FF:272 green rows 48-62
+2-20: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 00000000 height 360 offset 0 color 00C80000 charset 0 pitch 00 [Courier New]
+EM_GETSELTEXT 18 [rst line~~~~Second]
+EM_SETSEL(-1, 0): EM_GETSEL 00140014 20-20 EM_EXGETSEL 20-20 type 0
+4-4: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00C80000 charset 0 pitch 00 [Courier New]
+empty selection: EM_SETCHARFORMAT 00000001
+4-4 set: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00090909 charset 0 pitch 00 [Courier New]
+put in: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00090909 charset 0 pitch 00 [Courier New]
+SCF_ALL: EM_SETCHARFORMAT 00000026
+all: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00070707 charset 0 pitch 00 [Courier New]
+default: EM_SETCHARFORMAT 00000001
+default set: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 00000001 height 195 offset 0 color 00050505 charset 0 pitch 22 [System]
+default set: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000001 height 195 offset 0 color 00050505 charset 0 pitch 22 [System]
+WM_SETTEXT after: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000001 height 195 offset 0 color 00050505 charset 0 pitch 22 [System]
+WM_SETTEXT after: text 11 [Plain again]
+in the selection: EM_STREAMIN 33 error 0 length 41 lines 5
+in the selection: text 41 [First line<0D><0A><0D><0A>Second<0D><0A><0D><0A>Third onein again]
+first of it: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 0 pitch 00 [Courier New]
+last of it: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000001 height 195 offset 0 color 00050505 charset 0 pitch 22 [System]
+WM_SETFONT: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 40000000 height 165 offset 0 color 00000000 charset 0 pitch 02 [MS Sans Serif]
+WM_SETFONT: EM_GETCHARFORMAT(0) EEEEEEEE mask EEEEEEEE effects 40000000 height 165 offset 0 color 00000000 charset 0 pitch 02 [MS Sans Serif]
+WM_GETFONT is the font: 0
+== RICHED20.DLL RichEdit20A
+new: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 40000001 height 240 offset 0 color 00000000 charset 0 pitch 22 [System]
+new: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 40000001 height 240 offset 0 color 00000000 charset 0 pitch 22 [System]
+EM_SETEVENTMASK 00000000 EM_GETEVENTMASK 00000000
+plain: text 14 [One<0D><0A>Two three]
+plain: pixels FFFFFF:63589 000000:311 green rows -1--1
+doc: EM_STREAMIN 29 error 0 length 33 lines 5
+doc: text 33 [First line<0D><0A><0D><0A>Second<0D><0A><0D><0A>Third one]
+doc: EM_GETSEL 00000000 0-0 EM_EXGETSEL 0-0 type 0
+doc: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-64
+client 355,180
+doc: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 40000001 height 240 offset 0 color 00000000 charset 0 pitch 22 [System]
+doc: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 1 pitch 00 [Courier New]
+  char 0: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 1: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 2: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 3: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 4: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 5: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 6: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 7: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 8: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 9: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 10: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 11: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 1 exline 1
+  char 12: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 2 exline 2
+  char 13: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 2 exline 2
+  char 14: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 2 exline 2
+  char 17: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 2 exline 2
+  char 20: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char 23: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char 26: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char 29: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char 32: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char 35: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char 38: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  char -1: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 0 exline 0
+  char 500: EM_POSFROMCHAR(&p) 005A007F -7777,-7777 line 4 exline 4
+  at 0,0: EM_CHARFROMPOS 00000000
+  at 5,5: EM_CHARFROMPOS 00000000
+  at 30,10: EM_CHARFROMPOS 00000002
+  at 200,10: EM_CHARFROMPOS 0000000A
+  at 350,10: EM_CHARFROMPOS 0000000A
+  at 30,40: EM_CHARFROMPOS 0000000B
+  at 30,70: EM_CHARFROMPOS 0000000E
+  at 5,130: EM_CHARFROMPOS 00000014
+  at 350,130: EM_CHARFROMPOS 0000001D
+  at 30,175: EM_CHARFROMPOS 00000016
+  at -5,10: EM_CHARFROMPOS 00000000
+  at 30,-5: EM_CHARFROMPOS 00000002
+  at 400,10: EM_CHARFROMPOS 0000000A
+  at 30,200: EM_CHARFROMPOS 00000016
+  packed 30,10: EM_CHARFROMPOS 00000000
+  EM_GETTEXTRANGE 0-5 5 [First]
+  EM_GETTEXTRANGE 6-18 12 [line~~Second]
+  EM_GETTEXTRANGE 10-500 19 [~~Second~~Third one]
+  EM_GETTEXTRANGE 0--1 29 [First line~~Second~~Third one]
+  EM_GETTEXTRANGE 5-5 0 [zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]
+EM_SETSEL 00000000
+0-10: EM_GETSEL 000A0000 0-10 EM_EXGETSEL 0-10 type 5
+0-10: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 1 pitch 00 [Courier New]
+EM_SETCHARFORMAT 00000001
+0-10 blue: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00C80000 charset 1 pitch 00 [Courier New]
+selected without the focus: pixels FFFFFF:63141 FF0000:284 008000:203 0000FF:272 green rows 50-64
+EM_HIDESELECTION(0) 00000000
+EM_HIDESELECTION(0): pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+style 50000004
+EM_HIDESELECTION(1) 00000000
+EM_HIDESELECTION(1): pixels FFFFFF:63141 FF0000:284 008000:203 0000FF:272 green rows 50-64
+EM_HIDESELECTION(0, 1) 00000000
+EM_HIDESELECTION(0, 1): pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+style 50000004
+EM_HIDESELECTION(1, 1) 00000000
+EM_HIDESELECTION(1, 1): pixels FFFFFF:63141 FF0000:284 008000:203 0000FF:272 green rows 50-64
+style 50000004
+with the focus, hidden: pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+EM_HIDESELECTION(0) 00000000
+with the focus, shown: pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+2-20: EM_GETCHARFORMAT(1) 1800003F mask 1800003F effects 40000000 height 240 offset 0 color 00000000 charset 1 pitch 00 [Arial]
+EM_GETSELTEXT 18 [rst line~~Second~~]
+EM_SETSEL(-1, 0): EM_GETSEL 00140014 20-20 EM_EXGETSEL 20-20 type 0
+4-4: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00C80000 charset 1 pitch 00 [Courier New]
+empty selection: EM_SETCHARFORMAT 00000001
+4-4 set: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00090909 charset 1 pitch 00 [Courier New]
+put in: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00090909 charset 1 pitch 00 [Courier New]
+SCF_ALL: EM_SETCHARFORMAT 00000000
+all: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00070707 charset 1 pitch 00 [Courier New]
+default: EM_SETCHARFORMAT 00000001
+default set: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 00000001 height 240 offset 0 color 00050505 charset 0 pitch 22 [System]
+default set: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00070707 charset 1 pitch 00 [Courier New]
+WM_SETTEXT after: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000001 height 240 offset 0 color 00050505 charset 0 pitch 22 [System]
+WM_SETTEXT after: text 11 [Plain again]
+in the selection: EM_STREAMIN 29 error 0 length 41 lines 5
+in the selection: text 41 [First line<0D><0A><0D><0A>Second<0D><0A><0D><0A>Third onein again]
+first of it: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 1 pitch 00 [Courier New]
+last of it: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000001 height 240 offset 0 color 00050505 charset 0 pitch 22 [System]
+WM_SETFONT: EM_GETCHARFORMAT(1) F800003F mask F800003F effects 00000000 height 360 offset 0 color 00008000 charset 1 pitch 00 [Courier New]
+WM_SETFONT: EM_GETCHARFORMAT(0) F800003F mask F800003F effects 40000000 height 180 offset 0 color 00000000 charset 0 pitch 02 [MS Sans Serif]
+WM_GETFONT is the font: 0
+== fonts, RICHEDIT
+no font table: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 1 at 8,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 2 at 12,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 3 at 0,16: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 4 at 8,16: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 5 at 12,16: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 6 at 0,32: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+f0 without fs: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 9,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 21,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 0,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 4 at 9,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 5 at 21,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 6 at 0,36: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+deff0 alone: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 1 at 8,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 2 at 12,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 3 at 0,16: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 4 at 8,16: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 5 at 12,16: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 6 at 0,32: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+pard plain: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 9,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 21,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 0,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 4 at 9,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 5 at 21,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 6 at 0,36: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+plain f0: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 9,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 21,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 0,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 4 at 9,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 5 at 21,18: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 6 at 0,36: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+fs alone: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 1 at 16,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 2 at 24,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 3 at 0,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 4 at 16,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 5 at 24,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 6 at 0,64: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+a font that isn't there: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+  char 1 at 15,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+  char 2 at 35,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+  char 3 at 0,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+  char 4 at 15,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+  char 5 at 35,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+  char 6 at 0,64: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Nosuch]
+a font number that isn't there: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 15,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 35,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 0,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 4 at 15,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 5 at 35,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 6 at 0,64: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [Arial]
+styles: EM_STREAMIN 9 error 0 length 9 lines 1
+  char 0 at 0,0: effects 40000001 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 8,0: effects 40000002 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 16,0: effects 40000004 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 23,0: effects 40000008 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 4 at 30,0: effects 40000003 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 5 at 37,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 6 at 41,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 12 [Times New Roman]
+  char 7 at 48,0: effects 40000000 height 240 offset 60 color 000000 charset 0 pitch 12 [Times New Roman]
+  char 8 at 55,0: effects 40000000 height 240 offset -60 color 000000 charset 0 pitch 12 [Times New Roman]
+two sizes on a line: EM_STREAMIN 6 error 0 length 6 lines 2
+  char 0 at 0,0: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 7,0: effects 40000000 height 600 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 29,0: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 36,0: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 4 at 46,0: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 5 at 0,45: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+a line of one size, ended in another: EM_STREAMIN 4 error 0 length 4 lines 2
+  char 0 at 0,0: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 7,0: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 2 at 37,0: effects 40000000 height 600 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 3 at 0,16: effects 40000000 height 200 offset 0 color 000000 charset 0 pitch 22 [Arial]
+caps and nested groups: EM_STREAMIN 3 error 0 length 3 lines 1
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+  char 1 at 9,0: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 00 [Courier New]
+  char 2 at 19,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [Arial]
+WM_SETFONT before
+no font table: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+WM_SETFONT before
+f0 without fs: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 02 [Arial]
+WM_SETFONT before
+deff0 alone: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+WM_SETFONT before
+pard plain: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 02 [Arial]
+WM_SETFONT before
+plain f0: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 02 [Arial]
+WM_SETFONT before
+fs alone: EM_STREAMIN 7 error 0 length 7 lines 3
+  char 0 at 0,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 22 [System]
+focus: EM_STREAMIN 33 error 0 length 33 lines 5
+before any focus: pixels 000000:3496 FFFFFF:59645 FF00FF:284 008000:203 0000FF:272 green rows 48-62
+focus: pixels 000000:3496 FFFFFF:59645 FF00FF:284 008000:203 0000FF:272 green rows 48-62
+EM_HIDESELECTION(1) 00000000
+focus, hidden: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-62
+focus gone: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-62
+focus back: pixels 000000:3496 FFFFFF:59645 FF00FF:284 008000:203 0000FF:272 green rows 48-62
+focus gone again: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-62
+another selection: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-62
+== fonts, RichEdit20A
+no font table: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 1 at 9,0: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 2 at 1,16: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 3 at 9,16: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 4 at 1,32: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 5 at 8,32: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+  char 6 at 8,32: effects 40000001 height 240 offset 0 color 000000 charset 0 pitch 22 [System]
+f0 without fs: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 10,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 10,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+deff0 alone: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 10,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 10,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+pard plain: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 10,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 10,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+plain f0: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 10,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 10,18: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 9,36: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+fs alone: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 16,0: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,32: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 16,32: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,64: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 15,64: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 15,64: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+a font that isn't there: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+  char 1 at 16,0: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+  char 2 at 1,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+  char 3 at 16,32: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+  char 4 at 1,64: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+  char 5 at 15,64: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+  char 6 at 15,64: effects 40000000 height 400 offset 0 color 000000 charset 0 pitch 20 [Nosuch]
+a font number that isn't there: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 16,0: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,32: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 16,32: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,64: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 15,64: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 15,64: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+styles: EM_STREAMIN 9 error 0 length 9 lines 1
+  char 0 at 1,0: effects 40000001 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 9,0: effects 40000002 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 17,0: effects 40000004 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 24,0: effects 40000008 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 31,0: effects 40000003 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 38,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 6 at 42,0: effects 40000000 height 240 offset 0 color 000000 charset 0 pitch 12 [Times New Roman]
+  char 7 at 49,0: effects 40000000 height 240 offset 60 color 000000 charset 0 pitch 12 [Times New Roman]
+  char 8 at 56,0: effects 40000000 height 240 offset -60 color 000000 charset 0 pitch 12 [Times New Roman]
+two sizes on a line: EM_STREAMIN 5 error 0 length 6 lines 2
+  char 0 at 1,0: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 8,0: effects 40000000 height 600 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 30,0: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 37,0: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 4 at 1,45: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 5 at 8,45: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+a line of one size, ended in another: EM_STREAMIN 3 error 0 length 4 lines 2
+  char 0 at 1,0: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 8,0: effects 40000000 height 600 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 2 at 1,16: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 3 at 8,16: effects 40000000 height 200 offset 0 color 000000 charset 1 pitch 00 [Arial]
+caps and nested groups: EM_STREAMIN 3 error 0 length 3 lines 1
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+  char 1 at 10,0: effects 40000001 height 240 offset 0 color 000000 charset 1 pitch 00 [Courier New]
+  char 2 at 20,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+WM_SETFONT before
+no font table: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+WM_SETFONT before
+f0 without fs: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+WM_SETFONT before
+deff0 alone: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+WM_SETFONT before
+pard plain: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+WM_SETFONT before
+plain f0: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 240 offset 0 color 000000 charset 1 pitch 00 [Arial]
+WM_SETFONT before
+fs alone: EM_STREAMIN 5 error 0 length 7 lines 3
+  char 0 at 1,0: effects 40000000 height 400 offset 0 color 000000 charset 1 pitch 00 [Arial]
+focus: EM_STREAMIN 29 error 0 length 33 lines 5
+before any focus: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-64
+focus: pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+EM_HIDESELECTION(1) 00000000
+focus, hidden: pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+focus gone: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-64
+focus back: pixels FFFFFF:59929 800000:3496 008000:203 0000FF:272 green rows 50-64
+focus gone again: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-64
+another selection: pixels FFFFFF:63141 008000:487 0000FF:272 green rows 3-64
+done

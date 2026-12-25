@@ -1,4 +1,10 @@
+/// Whether the settings window offers to download other companies' files
+/// that rust-dos works without: the AWE32's and the Sound Canvas's ROMs and
+/// 3dfx's GLIDE2X.OVL (the `downloads` feature).
+pub const DOWNLOADS: bool = cfg!(all(feature = "downloads", not(target_arch = "wasm32")));
+
 pub mod almanac;
+pub mod almanac_note;
 pub mod achievements;
 pub mod apm;
 pub mod archive;
@@ -10,6 +16,7 @@ pub mod autospeed;
 pub mod aweutil;
 pub use rust_dos_soundblaster::awe32;
 pub mod batch;
+pub mod beside;
 pub mod bios;
 pub mod boot;
 pub mod boot_command;
@@ -58,6 +65,7 @@ pub mod hardware;
 pub use rust_dos_hostdirs as hostdirs;
 pub mod hostframes;
 pub mod hotkeys;
+pub mod host_guard;
 pub mod hostfs;
 pub mod hostio;
 pub mod hosttime;
@@ -65,6 +73,7 @@ pub mod ide;
 pub mod idle;
 pub mod import;
 pub mod install;
+pub mod installer_game;
 pub mod launch;
 pub mod make_config;
 pub use rust_dos_gus as gus;
@@ -109,6 +118,8 @@ pub mod null_audio;
 pub use rust_dos_mt32 as mt32;
 pub use rust_dos_opl as opl;
 pub mod os_images;
+pub mod outside_drives;
+pub mod own_files;
 pub mod overlay;
 pub mod padmap;
 pub mod pci;
@@ -134,6 +145,8 @@ pub mod shared_disk;
 pub use rust_dos_tandy as sn76489;
 pub use rust_dos_gameblaster as gameblaster;
 pub mod sound;
+pub mod soundguard;
+pub mod soundwatch;
 pub mod stats;
 #[cfg(test)]
 mod test_dir;

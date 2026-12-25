@@ -34,6 +34,7 @@ mod icm;
 mod mcidrv;
 mod message;
 mod misc;
+pub(crate) use misc::bitmap_freed;
 mod notify;
 pub(crate) mod module;
 mod ole2;
@@ -114,8 +115,9 @@ pub struct State {
     pub atoms: Vec<(String, u16)>,
     /// The transfer buffer's segment, in conventional memory (dos.rs).
     pub tb: u16,
-    /// WinG's bitmaps (misc.rs): each one's handle and the 16:16 pointer
-    /// to its bits.
+    /// The DIB sections, WinG's bitmaps among them, whose bits 16-bit code
+    /// has a pointer to (misc.rs): each one's handle and that 16:16
+    /// pointer.
     pub wing_bitmaps: Vec<(u32, u32)>,
     /// MMSYSTEM's wave headers and callback calls (misc.rs).
     pub mmsystem: Mmsystem,

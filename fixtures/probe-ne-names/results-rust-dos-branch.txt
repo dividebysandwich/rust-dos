@@ -1,0 +1,91 @@
+whole table: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+whole table with another name: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK found
+no empty name, a zero after the table: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+no empty name, another name after the table: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+cut in the last ordinal: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+cut before the last ordinal: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+cut in the last name: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+no empty name, at the end of the file: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+32 bytes, a description alone: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+32 bytes, no empty name: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+32 bytes, cut in the last ordinal: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+the size runs 1 byte past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+the empty name is there, the size runs past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+the size runs 40 bytes past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+the table starts past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+two names, cut in the second: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+two names, cut before the second's ordinal: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+two names, the size runs 1 byte past the file: loads; NONRES gives 0, ordinal 2 7, RESIDENT 8; JUNK not found
+import by ordinal, whole table: starts, its import gives 7
+import by ordinal, cut before the last ordinal: starts, its import gives 7
+import by ordinal, the size runs past the file: starts, its import gives 7
+import by ordinal, the table starts past the file: starts, its import gives 7
+import by name, whole table: starts, its import gives 7
+import by name, 32 bytes, no empty name: starts, its import gives 7
+import by name, cut before the last ordinal: starts, GetProcAddress doesn't find its import, which is an address
+import by name, the size runs past the file: starts, GetProcAddress doesn't find its import, which is an address
+import by name, the table starts past the file: starts, GetProcAddress doesn't find its import, which is an address
+a program with no empty name: starts, its import gives 7
+a program whose size runs past the file: starts, its import gives 7
+a program whose table starts past the file: starts, its import gives 7
+from COMMAND.COM, a whole table: writes nothing
+from COMMAND.COM, no empty name: writes nothing
+from COMMAND.COM, the size runs past the file: writes nothing
+from COMMAND.COM, the table starts past the file: writes nothing
+a program with a whole table: ExtractIcon counts 1, the first is there
+a program with no empty name: ExtractIcon counts 1, the first is there
+a program whose size runs past the file: ExtractIcon counts 1, the first is there
+a program whose table starts past the file: ExtractIcon counts 1, the first is there
+a DLL with a whole table: ExtractIcon counts 1, the first is there
+a DLL with no empty name: ExtractIcon counts 1, the first is there
+a DLL whose size runs past the file: ExtractIcon counts 1, the first is there
+a DLL whose table starts past the file: ExtractIcon counts 1, the first is there
+Win32, IMPORD.EXE: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, IMPCUT.EXE: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, IMPPAST.EXE: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, IMPOFF.EXE: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, WHOLE.DLL: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, FULL32.DLL: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, PASTEND.DLL: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, OFFEND.DLL: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, IMPORD.EXE: CreateProcess gives 1; starts, its import gives 7
+Win32, IMPCUT.EXE: CreateProcess gives 1; starts, its import gives 7
+Win32, IMPPAST.EXE: CreateProcess gives 1; starts, its import gives 7
+Win32, IMPOFF.EXE: CreateProcess gives 1; starts, its import gives 7
+3.10, whole table
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+4.0, whole table
+  LibMain
+  DllEntryPoint, attach
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+4.0, cut before DllEntryPoint's ordinal
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress doesn't find DllEntryPoint
+  freed
+4.0, the size runs past the file
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress doesn't find DllEntryPoint
+  freed
+LoadTypeLib, a type library's own file: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL with a whole table: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL cut before the last ordinal: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL whose size runs past the file: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL without one: 80029C4A
+4.0, DllEntryPoint a resident name
+  LibMain
+  DllEntryPoint, attach
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+done

@@ -17,6 +17,9 @@
 //! Viewports keep their geometry, camera, projection, clipping
 //! distances and field, and transform points with them.
 //! Other slots report missing calls through `super::not_written`.
+//!
+//! Wine's d3drm math.c is under the LGPL 2.1 or later: Copyright 2007 David
+//! Adam, Copyright 2007 Vijay Kiran Kamuju.
 
 mod device;
 mod frame;
