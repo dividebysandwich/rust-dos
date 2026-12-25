@@ -8624,6 +8624,9 @@ mciDriverYield
 mciDriverNotify
 DrvDefDriverProc
 mciExecute
+DriverCallback
+mciLoadCommandResource
+mciFreeCommandResource
 
 MODULE LZEXPAND
 LZCopy

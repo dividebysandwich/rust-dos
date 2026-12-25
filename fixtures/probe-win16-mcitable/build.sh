@@ -11,7 +11,7 @@ export WATCOM PATH
 rm -f ./*.obj ./MCITABLE.EXE
 wrc -q -r -bt=windows -30 table.rc
 INCLUDE="$(cygpath -w "$ow/h");$(cygpath -w "$ow/h/win")" \
-    wcl -q -bt=windows -l=windows -ms -wx -zW -fe=MCITABLE.EXE mcitable.c mmsystem.lib table.res
+    wcl -q -2 -bt=windows -l=windows -ms -wx -zW -fe=MCITABLE.EXE mcitable.c mmsystem.lib table.res
 # The object file holds the host's paths: none is left here.
 rm -f ./*.obj ./*.res
 ls -l MCITABLE.EXE

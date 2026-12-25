@@ -21,6 +21,7 @@ static LOAD load;
 static UNLOAD unload;
 static CALLER callback;
 static DWORD last = 0x55556666;
+static UINT ax_, dx_;
 
 static void put(LPCSTR text) {
     HFILE out = _lopen(LOG, OF_WRITE);
@@ -55,12 +56,37 @@ LONG FAR PASCAL __export Proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProc(w, msg, wp, lp);
 }
 
+/* The call with 7777h in AX and 8888h in DX, and what they are after it. */
+static void raw(DWORD to, UINT flags) {
+    static DWORD who;
+    static UINT how;
+    who = to;
+    how = flags;
+    _asm {
+        push word ptr who+2
+        push word ptr who
+        push how
+        push 1234h
+        push 405h
+        push 1111h
+        push 2222h
+        push 3333h
+        push 4444h
+        push word ptr last+2
+        push word ptr last
+        mov ax, 7777h
+        mov dx, 8888h
+        call dword ptr callback
+        mov ax_, ax
+        mov dx_, dx
+    }
+}
+
 static void call(LPCSTR what, DWORD to, UINT flags) {
     MSG msg;
-    BOOL r;
     got[0] = 0;
-    r = callback(to, flags, (HANDLE)0x1234, WM_USER + 5, 0x11112222, 0x33334444, last);
-    wsprintf(line, "DriverCallback %s, flags %X = %X, at once:%s", what, flags, r, (LPSTR)got);
+    raw(to, flags);
+    wsprintf(line, "DriverCallback %s, flags %X, p2 %lX = AX %X DX %X, at once:%s", what, flags, last, ax_, dx_, (LPSTR)got);
     put(line);
     got[0] = 0;
     while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) {

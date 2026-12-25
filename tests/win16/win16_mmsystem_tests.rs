@@ -2387,3 +2387,96 @@ fn a_programs_own_io_procedure_reads_its_files() {
     let (exit, log) = run("mmio_io_proc16", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
+
+/// The numbers of MCI drivers' command tables, for each load and free the
+/// lowest that is free, and what DriverCallback leaves in AX and DX and
+/// gives a function: as Windows 98 SE has them
+/// (fixtures/probe-win16-mcitable). QuickTime for Windows' driver, which
+/// Critical Path plays its movies with, ended the program without them.
+#[test]
+fn an_mci_driver_loads_command_tables_and_calls_its_program_back() {
+    const DRIVER_CALLBACK: u16 = 31;
+    const MCI_LOAD_COMMAND_RESOURCE: u16 = 705;
+    const MCI_FREE_COMMAND_RESOURCE: u16 = 713;
+    const RT_RCDATA: u16 = 10;
+    const DCB_FUNCTION: u16 = 3;
+
+    // mciLoadCommandResource(instance, name, 0).
+    let load = |code: &mut Code, name: u16, table: u16, fail: u8| {
+        code.emit(&[0x57]) // push di: instance
+            .push(0)
+            .push(name)
+            .push(0)
+            .call("MMSYSTEM", MCI_LOAD_COMMAND_RESOURCE);
+        expect_ax(code, table, fail);
+    };
+    let free = |code: &mut Code, table: u16, freed: u16, fail: u8| {
+        code.push(table)
+            .call("MMSYSTEM", MCI_FREE_COMMAND_RESOURCE);
+        expect_ax(code, freed, fail);
+    };
+    let mut code = Code::new();
+    load(&mut code, 1, 1, 1);
+    load(&mut code, 1, 2, 2);
+    load(&mut code, 2, 3, 3);
+    load(&mut code, 3, 0xFFFF, 4); // no such resource
+    free(&mut code, 2, 1, 5);
+    free(&mut code, 2, 1, 6);
+    load(&mut code, 1, 2, 7);
+    free(&mut code, 0, 0, 8);
+    free(&mut code, 4, 0, 9);
+
+    // A function, and then none, with 7777h in AX and 8888h in DX.
+    let mut function = 0;
+    for kind in [DCB_FUNCTION, 0] {
+        if kind == DCB_FUNCTION {
+            function = code.here() + 2;
+            code.push_far(0);
+        } else {
+            code.push(0).push(0);
+        }
+        code.push(kind)
+            .push(0x1234)
+            .push(0x405)
+            .push(0x1111)
+            .push(0x2222)
+            .push(0x3333)
+            .push(0x4444)
+            .push(0x5555)
+            .push(0x6666)
+            .emit(&[0xB8, 0x77, 0x77]) // mov ax,7777h
+            .emit(&[0xBA, 0x88, 0x88]) // mov dx,8888h
+            .call("MMSYSTEM", DRIVER_CALLBACK)
+            .emit(&[0x89, 0x16, lo(TIME), hi(TIME)]); // mov [TIME],dx
+        expect_ax(&mut code, 0x7777, 10);
+        expect(&mut code, TIME, 0x8888, true, 11);
+    }
+    // What the function had: the device, the message and three longs.
+    let words = [0x6666, 0x5555, 0x4444, 0x3333, 0x2222, 0x1111, 0x405, 0x1234];
+    for (i, word) in words.into_iter().enumerate() {
+        let i = i as u16;
+        expect(&mut code, HEADER + 2 * i, word, true, 12 + i as u8);
+    }
+    code.emit(&[0xB0, 0x2A]).exit_al();
+
+    let called = code.here();
+    code.patch(function, called);
+    code.emit(&[0x55, 0x8B, 0xEC]); // push bp; mov bp,sp
+    for i in 0..8u8 {
+        code.emit(&[0x8B, 0x46, 6 + 2 * i]); // mov ax,[bp+6+2*i]
+        code.emit(&[0xA3, lo(HEADER) + 2 * i, hi(HEADER)]); // mov [HEADER+2*i],ax
+    }
+    code.emit(&[0x33, 0xC0, 0x33, 0xD2]); // xor ax,ax; xor dx,dx
+    code.emit(&[0x5D, 0xCA, 0x10, 0x00]); // pop bp; retf 16
+
+    let exe = win16::program_with_resources(
+        &code,
+        CODE,
+        &[
+            (ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), b"one"),
+            (ne::ResId::Int(RT_RCDATA), ne::ResId::Int(2), b"two"),
+        ],
+    );
+    let (exit, log) = run("mci_command_tables", exe);
+    assert_eq!(exit, 0x2A, "{log}");
+}
