@@ -2377,8 +2377,9 @@ pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// (fixtures/probe-thread-activation). CreateWindowEx does so for windows
 /// of two processes too (fixtures/probe-second-window, steps `p` and `r`),
 /// which this doesn't do yet: `owned_beside_front` and `joined_to_front`
-/// only let such a thread bring its windows in front. Not for 16-bit tasks, which share a queue already, or for a
-/// client's task (flat.rs), which takes no messages between its calls.
+/// only let such a thread bring its windows in front. Not for 16-bit tasks,
+/// which share a queue already, or for a client's task (flat.rs), which
+/// takes no messages between its calls.
 pub(super) fn join_owner(cpu: &mut Cpu, hwnd: u32) {
     let win32 = &cpu.bus.win32;
     let takes_messages = |tid: u32| !crate::win16::flat::is_client(win32, tid);
