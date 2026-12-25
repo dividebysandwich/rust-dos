@@ -73,8 +73,10 @@ shows:
 - A show has all of the window painted, also outside its region, and its
   children, one that the region hides too. So has InvalidateRect. If the
   window's region lies off the screen, or for a child outside its parent,
-  neither the window nor its children have anything to paint. A window that
-  goes away from over a popup has only what shows of the popup painted.
+  neither the window nor its children have anything to paint. A child that is
+  shown by itself where its parent's region hides it has nothing either, also
+  once it comes into view without a redraw. A window that goes away from
+  over a popup has only what shows of the popup painted.
 - A framed child whose region cuts its frame off still gets WM_NCPAINT as
   it is shown.
 - BeginPaint's DC stays clipped to what was to paint when the window gets a

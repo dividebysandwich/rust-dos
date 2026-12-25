@@ -722,12 +722,17 @@ enum Cause {
 }
 
 /// Whether any of the window's shape lies on the screen, inside the client
-/// areas of the windows it is in. Their regions don't count.
-fn can_show(state: &State, hwnd: u32) -> bool {
+/// areas of the windows it is in. Their regions count for a window that is
+/// shown itself, and not for one that is shown with its parent
+/// (`with_parent`).
+fn can_show(state: &State, hwnd: u32, with_parent: bool) -> bool {
     let mut area = shape(state, hwnd);
     let mut h = state.parent(hwnd);
     while h != DESKTOP && h != 0 {
         area = area.and_rect(&state.screen_client(h));
+        if !with_parent {
+            area = area.and(&shape(state, h));
+        }
         h = state.parent(h);
     }
     area.overlaps(&state.screen_client(DESKTOP))
@@ -744,7 +749,7 @@ fn redraw_in(
     from_parent: bool,
     cause: Cause,
 ) {
-    if cause == Cause::Shown && !can_show(state, hwnd) {
+    if cause == Cause::Shown && !can_show(state, hwnd, from_parent) {
         return;
     }
     let Some(w) = state.window(hwnd) else {
@@ -3673,7 +3678,8 @@ mod tests {
     /// so have its children, one outside that region too (Windows 98 SE,
     /// fixtures/probe-window-region). One whose region lies off the screen
     /// has nothing to paint, nor have its children, and nor has a child
-    /// whose region lies outside its parent.
+    /// whose region lies outside its parent, or one that is shown by itself
+    /// where its parent's region hides it.
     #[test]
     fn a_window_with_a_region_is_all_to_paint_once_shown() {
         use super::super::window::WS_CHILD;
@@ -3709,6 +3715,10 @@ mod tests {
                 assert_eq!(update(state, children[0]), Rect::new(0, 0, 60, 60));
                 assert_eq!(update(state, children[1]), Rect::new(0, 0, 30, 60));
                 assert!(update(state, children[2]).is_empty());
+                // The second child shown by itself.
+                state.window_mut(children[1]).unwrap().update = Region::new();
+                invalidate_shown(state, children[1], &Region::from_rect(all));
+                assert!(update(state, children[1]).is_empty());
             } else {
                 for h in [hwnd, children[0], children[1], children[2]] {
                     assert!(update(state, h).is_empty());

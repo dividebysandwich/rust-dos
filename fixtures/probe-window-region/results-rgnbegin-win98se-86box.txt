@@ -656,4 +656,28 @@ a show, with a frame that the region cuts off, a popup
     window WM_PAINT, fErase 0, rcPaint 26,17,56,47
 a show under another window, a popup
     its GetUpdateRgn 2 0,0,100,100
+a child outside its parent, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    before the show: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    shown: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    in view: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+with a region, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    before the show: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    shown: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    in view: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+a child that its parent's region hides, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    before the show: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    shown: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    in view: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
 done
