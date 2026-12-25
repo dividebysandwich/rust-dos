@@ -1,0 +1,133 @@
+DOS 7.10, drive D:
+disc A is in
+ by name
+  label: error 0 [DISC_A]
+  ONE.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  TWO.DAT: not opened, error 2, INT 24h 0 times (00)
+  BOTH.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0000000]
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  ONE.DAT, not read before at 40000: seek carry 0 40000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0040000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0000000]
+  BOTH.DAT, not read before at 40000: seek carry 0 40000, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0040000]
+disc B goes in
+ by name
+  label: error 0 [DISC_B]
+  ONE.DAT: not opened, error 2, INT 24h 0 times (00)
+  TWO.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [B-TWO  0000000]
+  BOTH.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [B-BOTH 0000000]
+  TWO.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [B-TWO  0000000]
+disc A, as before goes in
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [B-TWO  0000000]
+  ONE.DAT, not read before at 60000: seek carry 0 60000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0060000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0000000]
+  BOTH.DAT, not read before at 60000: seek carry 0 60000, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0060000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  TWO.DAT, not read before at 60000: seek carry 0 60000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0060000]
+ by name
+  label: error 0 [DISC_A]
+  ONE.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  TWO.DAT: not opened, error 2, INT 24h 0 times (00)
+  BOTH.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0000000]
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  ONE.DAT, not read before at 80000: seek carry 0 80000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0080000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0000000]
+  BOTH.DAT, not read before at 80000: seek carry 0 80000, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0080000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  TWO.DAT, not read before at 80000: seek carry 0 80000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0080000]
+disc A again goes in
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  ONE.DAT, not read before at A0000: seek carry 0 A0000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  00A0000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 0000000]
+  BOTH.DAT, not read before at A0000: seek carry 0 A0000, read error 0, 14 bytes, INT 24h 0 times (00) [A-BOTH 00A0000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  0000000]
+  TWO.DAT, not read before at A0000: seek carry 0 A0000, read error 0, 14 bytes, INT 24h 0 times (00) [A-ONE  00A0000]
+no disc goes in
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 0 bytes, INT 24h 1 times (0B) []
+  ONE.DAT, not read before at C0000: seek carry 0 C0000, read error 0, 0 bytes, INT 24h 1 times (0B) []
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 0 bytes, INT 24h 1 times (0B) []
+  BOTH.DAT, not read before at C0000: seek carry 0 C0000, read error 0, 0 bytes, INT 24h 1 times (0B) []
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 0 bytes, INT 24h 1 times (0B) []
+  TWO.DAT, not read before at C0000: seek carry 0 C0000, read error 0, 0 bytes, INT 24h 1 times (0B) []
+ by name
+  label: error 18 []
+  ONE.DAT: not opened, error 5, INT 24h 1 times (0B)
+  TWO.DAT: not opened, error 5, INT 24h 1 times (0B)
+  BOTH.DAT: not opened, error 5, INT 24h 1 times (0B)
+disc B goes in
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0000000]
+  ONE.DAT, not read before at E0000: seek carry 0 E0000, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  00E0000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-BOTH 0000000]
+  BOTH.DAT, not read before at E0000: seek carry 0 E0000, read error 0, 14 bytes, INT 24h 0 times (0B) [B-BOTH 00E0000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0000000]
+  TWO.DAT, not read before at E0000: seek carry 0 E0000, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  00E0000]
+ by name
+  label: error 0 [DISC_B]
+  ONE.DAT: not opened, error 2, INT 24h 0 times (0B)
+  TWO.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0000000]
+  BOTH.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-BOTH 0000000]
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0000000]
+  ONE.DAT, not read before at 100000: seek carry 0 100000, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0100000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-BOTH 0000000]
+  BOTH.DAT, not read before at 100000: seek carry 0 100000, read error 0, 14 bytes, INT 24h 0 times (0B) [B-BOTH 0100000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0000000]
+  TWO.DAT, not read before at 100000: seek carry 0 100000, read error 0, 14 bytes, INT 24h 0 times (0B) [B-TWO  0100000]
+disc A, as before goes in
+ by name
+  label: error 0 [DISC_A]
+  ONE.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0000000]
+  TWO.DAT: not opened, error 2, INT 24h 0 times (0B)
+  BOTH.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-BOTH 0000000]
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0000000]
+  ONE.DAT, not read before at 120000: seek carry 0 120000, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0120000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-BOTH 0000000]
+  BOTH.DAT, not read before at 120000: seek carry 0 120000, read error 0, 14 bytes, INT 24h 0 times (0B) [A-BOTH 0120000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0000000]
+  TWO.DAT, not read before at 120000: seek carry 0 120000, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0120000]
+disc A2, with disc A's volume descriptor and names goes in
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0000000]
+  ONE.DAT, not read before at 140000: seek carry 0 140000, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0140000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-BOTH 0000000]
+  BOTH.DAT, not read before at 140000: seek carry 0 140000, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-BOTH 0140000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0000000]
+  TWO.DAT, not read before at 140000: seek carry 0 140000, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0140000]
+ by name
+  label: error 0 [DISC_A]
+  ONE.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0000000]
+  TWO.DAT: not opened, error 2, INT 24h 0 times (0B)
+  BOTH.DAT at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-BOTH 0000000]
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0000000]
+  ONE.DAT, not read before at 160000: seek carry 0 160000, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0160000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-BOTH 0000000]
+  BOTH.DAT, not read before at 160000: seek carry 0 160000, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-BOTH 0160000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0000000]
+  TWO.DAT, not read before at 160000: seek carry 0 160000, read error 0, 14 bytes, INT 24h 0 times (0B) [Z-ONE  0160000]
+disc A, as before goes in
+ open files
+  ONE.DAT at 0 from the end: seek carry 0 200000
+  ONE.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0000000]
+  ONE.DAT, not read before at 180000: seek carry 0 180000, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0180000]
+  BOTH.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-BOTH 0000000]
+  BOTH.DAT, not read before at 180000: seek carry 0 180000, read error 0, 14 bytes, INT 24h 0 times (0B) [A-BOTH 0180000]
+  TWO.DAT, read before at 0: seek carry 0 0, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0000000]
+  TWO.DAT, not read before at 180000: seek carry 0 180000, read error 0, 14 bytes, INT 24h 0 times (0B) [A-ONE  0180000]
+done

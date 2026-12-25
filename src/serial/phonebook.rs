@@ -112,7 +112,8 @@ pub fn set_website(entries: Vec<Entry>) {
     }
 }
 
-fn cache_path() -> Option<std::path::PathBuf> {
+/// Where that list is kept.
+pub fn cache_path() -> Option<std::path::PathBuf> {
     crate::config::user_dir().map(|dir| dir.join(CACHE))
 }
 

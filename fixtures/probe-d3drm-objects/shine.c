@@ -117,6 +117,7 @@ static void shines(void) {
   IDirect3DRMMesh_SetGroupColorRGB(m, 0, .1f, .1f, .1f);
   show("diffuse, quadratic 0.01", base);
 }
+#ifndef SHINE_PART
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT (WINAPI *make)(IDirect3DRM **);
   IDirect3DRM *first = NULL;
@@ -134,3 +135,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

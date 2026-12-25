@@ -1,0 +1,47 @@
+Critical sections: the longest time for one round
+time stamp counter: 349 per microsecond
+4 threads
+  priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 239 rounds, longest round 675804 us, longest wait 79394 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 2069 rounds, longest round 430068 us, longest wait 60438 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 1407 rounds, longest round 315085 us, longest wait 62700 us
+  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 5475 rounds, longest round 61491 us, longest wait 60487 us
+4 threads
+  priority 0, holds 1000 us, works 1000 us, sleeps 0 ms: 189 rounds, longest round 616362 us, longest wait 75173 us
+  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 390 rounds, longest round 422059 us, longest wait 53798 us
+  priority 1, holds 1000 us, works 1000 us, sleeps 0 ms: 366 rounds, longest round 402089 us, longest wait 71613 us
+  priority 2, holds 1000 us, works 1000 us, sleeps 0 ms: 3987 rounds, longest round 55792 us, longest wait 53788 us
+4 threads
+  priority 0, holds 1000 us, works 0 us, sleeps 1 ms: 343 rounds, longest round 493382 us, longest wait 0 us
+  priority 1, holds 1000 us, works 0 us, sleeps 1 ms: 478 rounds, longest round 626301 us, longest wait 0 us
+  priority 2, holds 1000 us, works 0 us, sleeps 1 ms: 4014 rounds, longest round 44950 us, longest wait 0 us
+  priority 15, holds 1000 us, works 0 us, sleeps 1 ms: 4944 rounds, longest round 2422 us, longest wait 70 us
+4 threads
+  priority 0, holds 100 us, works 100 us, sleeps 0 ms: 42998 rounds, longest round 945 us, longest wait 0 us
+  priority 1, holds 100 us, works 100 us, sleeps 1 ms: 1999 rounds, longest round 5081 us, longest wait 0 us
+  priority 2, holds 100 us, works 100 us, sleeps 1 ms: 1999 rounds, longest round 5081 us, longest wait 0 us
+  priority 15, holds 100 us, works 100 us, sleeps 1 ms: 2000 rounds, longest round 5057 us, longest wait 56 us
+3 threads
+  priority 0, holds 1000 us, works 0 us, sleeps 0 ms: 1179 rounds, longest round 185257 us, longest wait 40294 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 4403 rounds, longest round 60444 us, longest wait 59441 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 4377 rounds, longest round 61434 us, longest wait 60431 us
+3 threads
+  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 9978 rounds, longest round 195100 us, longest wait 0 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 4422 rounds, longest round 94801 us, longest wait 74942 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 4574 rounds, longest round 89751 us, longest wait 69795 us
+3 threads
+  priority 0 (without the section), holds 0 us, works 100 us, sleeps 0 ms: 8741 rounds, longest round 280118 us, longest wait 0 us
+  priority 1, holds 1000 us, works 0 us, sleeps 0 ms: 197 rounds, longest round 185028 us, longest wait 20044 us
+  priority 2, holds 1000 us, works 0 us, sleeps 0 ms: 8923 rounds, longest round 21743 us, longest wait 20743 us
+3 threads
+  priority 0, holds 50 us, works 0 us, sleeps 0 ms: 47849 rounds, longest round 100069 us, longest wait 59952 us
+  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 6783 rounds, longest round 80308 us, longest wait 20028 us
+  priority 1, holds 50 us, works 500 us, sleeps 0 ms: 6965 rounds, longest round 80306 us, longest wait 20008 us
+3 threads
+  priority 0, holds 10 us, works 0 us, sleeps 0 ms: 201684 rounds, longest round 140047 us, longest wait 120046 us
+  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 4301 rounds, longest round 80582 us, longest wait 20014 us
+  priority 1, holds 10 us, works 1000 us, sleeps 0 ms: 3414 rounds, longest round 60793 us, longest wait 20008 us
+3 threads
+  priority 0, holds 0 us, works 0 us, sleeps 0 ms: 2384262 rounds, longest round 140036 us, longest wait 140036 us
+  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 3917 rounds, longest round 70972 us, longest wait 20004 us
+  priority 1, holds 0 us, works 1000 us, sleeps 0 ms: 4169 rounds, longest round 85932 us, longest wait 20003 us
+done

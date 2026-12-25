@@ -7,6 +7,9 @@
 //!
 //! The register layout follows DOSBox-X's vga_xga.cpp (8180h-81FCh) and
 //! its compositing in vga_draw.cpp.
+//!
+//! DOSBox-X's vga_xga.cpp and vga_draw.cpp are under the GPL 2.0 or later:
+//! Copyright (C) 2002-2021 The DOSBox Team.
 
 #[derive(Clone, Debug, Default)]
 pub struct Streams {

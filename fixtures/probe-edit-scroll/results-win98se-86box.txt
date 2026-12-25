@@ -1,0 +1,441 @@
+several lines, with the focus
+  log, EM_SETSEL: length 35, selection 35 to 35, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 35, selection 35 to 35, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 350, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 350, selection 111 to 111, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+several lines, without the focus
+  log, EM_SETSEL: length 35, selection 35 to 35, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 35, selection 35 to 35, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 350, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 350, selection 111 to 111, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 0, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 37, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 37, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 8, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 0, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 37, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 37, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 8, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, WS_VSCROLL, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 3, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 4, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 8, bar 8, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, WS_VSCROLL, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 3, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 4, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 8, bar 8, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, WS_VSCROLL, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 3, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 4, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 8, bar 8, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, WS_VSCROLL, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 3, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 4, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 8, bar 8, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, WS_VSCROLL, ES_READONLY, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 3, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 4, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 361, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 361, selection 111 to 111, first 8, bar 8, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, WS_VSCROLL, ES_READONLY, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 3, bar 3, x 0, EN_VSCROLL 3, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 4, bar 4, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 36, bar 36, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 360, selection 360 to 360, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 361, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 361, selection 111 to 111, first 8, bar 8, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, ES_AUTOHSCROLL, both bars, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 4, bar 4, x 0, EN_VSCROLL 4, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 5, bar 5, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 38, bar 38, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 38, bar 38, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 38, bar 38, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 38, bar 38, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 38, bar 38, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 38, bar 38, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 9, bar 9, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+several lines, ES_AUTOVSCROLL, ES_AUTOHSCROLL, both bars, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 4, bar 4, x 0, EN_VSCROLL 4, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 5, bar 5, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  WM_SETTEXT: length 350, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 350, selection 0 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 350, selection 350 to 350, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 355, selection 355 to 355, first 37, bar 37, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 355, selection 355 to 355, first 37, bar 37, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 360, selection 360 to 360, first 38, bar 38, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 38, bar 38, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 360, selection 360 to 360, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 360, selection 360 to 360, first 38, bar 38, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 360, selection 0 to 0, first 38, bar 38, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 361, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL end: length 361, selection 361 to 361, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 362, selection 362 to 362, first 38, bar 38, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 362, selection 0 to 0, first 38, bar 38, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 363, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 363, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 363, selection 111 to 111, first 9, bar 9, x 0, EN_VSCROLL 1, EN_HSCROLL 0
+one line, with the focus
+  log, EM_SETSEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 310, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 310, selection 111 to 111, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+one line, without the focus
+  log, EM_SETSEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 310, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 310, selection 111 to 111, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+one line, ES_AUTOHSCROLL, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 31, bar 0, x -248, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 38, bar 0, x -304, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 319, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 319, selection 319 to 319, first 294, bar 0, x -2352, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 320, selection 320 to 320, first 295, bar 0, x -2360, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 320, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 321, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 321, selection 100 to 110, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 321, selection 111 to 111, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+one line, ES_AUTOHSCROLL, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 31, bar 0, x -248, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 38, bar 0, x -304, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 319, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 319, selection 319 to 319, first 294, bar 0, x -2352, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 320, selection 320 to 320, first 295, bar 0, x -2360, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 320, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 321, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 321, selection 100 to 110, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 321, selection 111 to 111, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+one line, ES_AUTOVSCROLL, with the focus
+  log, EM_SETSEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 310, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 310, selection 111 to 111, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+one line, ES_AUTOVSCROLL, without the focus
+  log, EM_SETSEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 25, selection 25 to 25, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 310, selection 310 to 310, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 310, selection 100 to 110, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 310, selection 111 to 111, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+one line, ES_AUTOHSCROLL, ES_READONLY, with the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 31, bar 0, x -248, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 38, bar 0, x -304, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 319, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 319, selection 100 to 110, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 319, selection 111 to 111, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+one line, ES_AUTOHSCROLL, ES_READONLY, without the focus
+  log, EM_SETSEL: length 56, selection 56 to 56, first 31, bar 0, x -248, EN_VSCROLL 0, EN_HSCROLL 0
+  log, EM_REPLACESEL: length 63, selection 63 to 63, first 38, bar 0, x -304, EN_VSCROLL 0, EN_HSCROLL 0
+  WM_SETTEXT: length 310, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, -1: length 310, selection 0 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL -1, 0: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 310, selection 310 to 310, first 285, bar 0, x -2280, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 314, selection 314 to 314, first 289, bar 0, x -2312, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SCROLLCARET: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL end: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  typing: length 318, selection 318 to 318, first 293, bar 0, x -2344, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 0, 0: length 318, selection 0 to 0, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_REPLACESEL: length 319, selection 1 to 1, first 0, bar 0, x 0, EN_VSCROLL 0, EN_HSCROLL 0
+  EM_SETSEL 100, 110: length 319, selection 100 to 110, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+  Right: length 319, selection 111 to 111, first 92, bar 0, x -736, EN_VSCROLL 0, EN_HSCROLL 0
+done

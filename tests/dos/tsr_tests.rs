@@ -153,6 +153,8 @@ fn tsr_started_from_shell_stays_resident() {
     cpu.bus.write_8(cpu.get_physical_addr(tsr, 0x1F0), 0x5A); // resident data
     set_ivt(&mut cpu, 0x08, tsr, 0x0180); // hooked into the TSR
     set_ivt(&mut cpu, 0x16, 0x8000, 0x0000); // hooked outside it
+    // DOS leaves its own memory as it is (fixtures/probe-dos-load-memory).
+    cpu.bus.write_8(0x600, 0x5A);
 
     cpu.set_dx(0x20);
     cpu.set_reg8(Register::AL, 0);
@@ -160,6 +162,7 @@ fn tsr_started_from_shell_stays_resident() {
     assert_eq!(cpu.state, CpuState::RebootShell);
     assert_eq!(cpu.resident_end, tsr + 0x20);
     cpu.load_shell();
+    assert_eq!(cpu.bus.read_8(0x600), 0x5A);
 
     assert_eq!(ivt(&cpu, 0x08), (tsr, 0x0180));
     assert_eq!(ivt(&cpu, 0x16).0, 0xF000);
