@@ -1870,7 +1870,8 @@ fn put_commands(test: &str, style: &str, commands: &[(&str, i32, &str)]) {
 /// "avivideo!FILE", which is how Dark Seed II opens its movies. waveaudio
 /// and sequencer know none of digitalvideo's words, cdaudio finds no drive
 /// before it looks at them, and the errors are those of Windows 98 SE
-/// (fixtures/probe-mciavi-keywords). An alias can be a keyword's name.
+/// (fixtures/probe-mciavi-keywords). An alias can be a keyword's name,
+/// which isn't probed.
 #[test]
 fn an_avi_opens_with_nostatic() {
     const COMMANDS: [(&str, i32); 23] = [

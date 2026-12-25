@@ -748,8 +748,9 @@ fn parse(mut rest: &[String], table: &[Keyword], p: &mut Parms) -> Result<u32, u
 /// (fixtures/probe-mciavi-keywords). Which of the two is first isn't
 /// probed.
 ///
-/// waveaudio and sequencer refuse the keywords. cdaudio takes them:
-/// without a CD drive its error is that there is none.
+/// waveaudio and sequencer refuse the keywords. cdaudio's error without a
+/// CD drive comes before any keyword's. With a drive it isn't probed, and
+/// rust-dos takes the words.
 fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, u32> {
     // The word after `key`, which isn't itself the value of another.
     let after = |key: &str| {
