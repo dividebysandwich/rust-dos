@@ -23,7 +23,7 @@ use crate::cpu::Cpu;
 
 pub static DLL: Dll = Dll {
     name: "AVICAP32.DLL",
-    base: 0xBF26_0000,
+    base: 0xBF22_0000,
     apis: APIS,
     vars: &[],
     init: None,
