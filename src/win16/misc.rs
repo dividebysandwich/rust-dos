@@ -2244,7 +2244,7 @@ const MMSYSTEM_SAVED: u16 = 74;
 
 /// The W32 version whose saves have the numbers of the MCI drivers'
 /// command tables (`State::mci_tables`).
-pub const MCI_TABLES_SAVED: u16 = 242;
+pub const MCI_TABLES_SAVED: u16 = 246;
 
 impl crate::savestate::State for Mmsystem {
     fn save(&self, w: &mut crate::savestate::Writer) {
