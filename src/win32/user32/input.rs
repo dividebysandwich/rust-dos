@@ -56,7 +56,7 @@ pub const BOXED_SAVED: u16 = 204;
 pub const HARDWARE_INPUT_SAVED: u16 = 238;
 /// The W32 version that saves the threads that may come back in front
 /// (`Input::closed_front`).
-pub const CLOSED_FRONT_SAVED: u16 = 261;
+pub const CLOSED_FRONT_SAVED: u16 = 248;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 

@@ -1585,6 +1585,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
     super::message::kill_window_timers(cpu, hwnd);
     super::track::window_destroyed(user(cpu), hwnd);
     crate::win32::opengl32::wgl::window_destroyed(cpu, hwnd);
+    crate::win32::comctl32::window_gone(cpu, hwnd);
     let state = user(cpu);
     let Some(slot) = super::slot(hwnd) else {
         return;
