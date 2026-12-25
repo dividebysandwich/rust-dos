@@ -60,11 +60,12 @@ From power-on with `--no-state-cache` and `RUST_DOS_VOODOO_THREADS=0`:
 
 Waits (identical on both `main` and PR #4646, `+0 ns`, `+0` instructions).
 The hashes are the plan's, from main at 8425db521, which draws the dialogs'
-MS Sans Serif in its own shape:
+MS Sans Serif in its own shape, and for `editor-start` from main at
+08fe71741, where the focused button has the default one's frame:
 
 | Wait | `wait_frame` hash | Met at (ns) | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|
-| `editor-start` | `bfd672f5a357cde389ac20e4` | 3030000010 | 2020 | 15000 |
+| `editor-start` | `f2b3ec16ae090160a3728bda` | 3030000010 | 2020 | 15000 |
 | `solo-menu` | `a2e31e5fadb3de291dd29c95` | 3350000010 | 10 | 15000 |
 | `new-mission-dialog` | `3acab0d91e7ef2267a6b4854` | 3670000010 | 10 | 15000 |
 
