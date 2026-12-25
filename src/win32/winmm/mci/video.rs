@@ -790,10 +790,12 @@ pub fn next_due(d: &Device) -> Option<u64> {
         Some(_) => 0,
         None => f.rest,
     });
-    if v.film.as_ref().is_some_and(|f| f.wanted.is_some()) {
-        return Some(0);
-    }
-    let started = v.started?;
+    let Some(started) = v.started else {
+        // A frame wanted while the film stands still is decoded at once.
+        // One still wanted as a play starts waits like the play's own.
+        let wanted = v.film.as_ref().is_some_and(|f| f.wanted.is_some());
+        return wanted.then_some(0);
+    };
     let end = end_at(d)?.max(rest);
     let signal = signal_due(v).unwrap_or(end);
     if v.hwnd == 0 {
