@@ -170,22 +170,52 @@ bound objects
     C Release 5
     C Release 4
   ReleaseBoundObjects: 00000000
-the last release
-    B AddRef 4
+which of two registrations goes
     A AddRef 5
-    C Release 3
-    C AddRef 4
+    B AddRef 4
+    A AddRef 6
+    A Release 5
+  then ReleaseBoundObjects
     B Release 3
+    A Release 4
+three parameters, registered Two A, One B, Alpha C, and One again
+    B Release 2
+    C Release 3
+    A Release 3
+    A AddRef 4
+    B AddRef 3
+    C AddRef 4
+    B Release 2
+    B AddRef 3
+    A Release 3
+    C Release 3
+    B Release 2
+  Release: 0
+another locale: the thread's was 0409, the user's 0409, the system's 0409
+  SetThreadLocale 407: 1
+  GetBindOptions size 32: 00000000
+    00000020 00000000 00000002 00000000  00000000 00000015 00000409 00000000  CCCCCCCC CCCCCCCC CCCCCCCC
+the last release
+    B AddRef 3
+    A AddRef 4
+    C AddRef 4
     B AddRef 4
   GetObjectParam One of another context: 80004005 null
-    A Release 4
-    B Release 3
     A Release 3
+    B Release 3
     C Release 3
     B Release 2
   Release: 0
   refs: A 3, B 2, C 3
 an object without IRunnableObject
+    A QueryInterface 00000126
+  OleRun: 00000000
+    A QueryInterface 00000126
+  OleRun, QueryInterface gives E_FAIL: 00000000
+    A QueryInterface 00000126
+  OleLockRunning, it too: 00000000
+    A QueryInterface 00000126
+  OleIsRunning, it too: 1
     A QueryInterface 00000126
   OleLockRunning 1 0: 00000000
     A QueryInterface 00000126
@@ -203,6 +233,10 @@ an object with IRunnableObject that answers 00000000
     A LockRunning 0 1
     A Release 3
   OleLockRunning 0 1: 00000000
+    A QueryInterface 00000126
+    A Run 0
+    A Release 3
+  OleRun: 00000000
     A QueryInterface 00000126
     A LockRunning 5 7
     A Release 3
@@ -229,6 +263,10 @@ an object with IRunnableObject that answers 00000001
     A Release 3
   OleLockRunning 0 1: 00000001
     A QueryInterface 00000126
+    A Run 0
+    A Release 3
+  OleRun: 00000001
+    A QueryInterface 00000126
     A LockRunning 5 7
     A Release 3
   OleLockRunning 5 7: 00000001
@@ -253,6 +291,10 @@ an object with IRunnableObject that answers 80004005
     A LockRunning 0 1
     A Release 3
   OleLockRunning 0 1: 80004005
+    A QueryInterface 00000126
+    A Run 0
+    A Release 3
+  OleRun: 80004005
     A QueryInterface 00000126
     A LockRunning 5 7
     A Release 3
@@ -304,5 +346,8 @@ null arguments
     0
     B AddRef 2
   OleSetContainedObject null
+    80070057
+    B AddRef 2
+  OleRun null
     80070057
 done
