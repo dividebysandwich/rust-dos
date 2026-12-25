@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::config::Settings;
 use crate::config_file::{Saved, config_dir, config_warning, drive_changes, games_dir, save_config};
 use rust_dos::bus::NextDisc;
+use rust_dos::disk::Picked;
 use crate::config_ui::Host;
 use crate::cpu::Cpu;
 use crate::describe_state;
@@ -427,12 +428,14 @@ impl MainHost<'_, '_> {
             DropAction::Disc(image) => {
                 let cd = self.cpu.bus.disk.drives_of_kind(DriveKind::CdRom).first().copied();
                 if let Some(drive) = self.changes_disc(cd) {
-                    return self.insert_disc(drive, &image).unwrap_or_else(|e| e);
+                    return self.insert_disc(drive, &image, Picked::Named).unwrap_or_else(|e| e);
                 }
                 let drive = cd.or_else(|| free(self.cpu));
                 mount(self, drive, &image, DriveKind::CdRom).map(|d| format!("{}: has {}", disk::drive_letter(d), name(&image)))
             }
-            DropAction::Floppy(image) if self.changes_disc(Some(0)).is_some() => self.insert_disc(0, &image),
+            DropAction::Floppy(image) if self.changes_disc(Some(0)).is_some() => {
+                self.insert_disc(0, &image, Picked::Named)
+            }
             DropAction::Floppy(image) => mount(self, Some(0), &image, DriveKind::Floppy).map(|_| format!("A: has {}", name(&image))),
             DropAction::HardDisk(image) => {
                 mount(self, free(self.cpu), &image, DriveKind::HardDisk).map(|d| format!("{}: is {}", disk::drive_letter(d), name(&image)))
@@ -1028,19 +1031,22 @@ impl Host for MainHost<'_, '_> {
         // The discs a running program had in the drive stay to go back to.
         let one = spec.opts.more_images.is_empty()
             && matches!(spec.opts.kind, DriveKind::CdRom | DriveKind::Floppy);
-        let before = match self.cpu.bus.disk.images(spec.drive) {
-            Some((images, _)) if replace && one && self.program_running() => images.to_vec(),
-            _ => Vec::new(),
-        };
+        let keeps = replace && one && self.program_running();
+        let before = self.cpu.bus.disk.discs(spec.drive).filter(|_| keeps);
         let mounted = self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace)?;
-        if !before.is_empty() {
+        if let Some(before) = before {
             self.cpu.bus.keep_discs(spec.drive, &before);
         }
         Ok(mounted)
     }
 
-    fn insert_disc(&mut self, drive: u8, path: &std::path::Path) -> Result<String, String> {
-        let done = self.cpu.bus.insert_disc(drive, path);
+    fn insert_disc(
+        &mut self,
+        drive: u8,
+        path: &std::path::Path,
+        picked: Picked,
+    ) -> Result<String, String> {
+        let done = self.cpu.bus.insert_disc(drive, path, picked);
         let line = done.clone().unwrap_or_else(|e| e);
         self.cpu.bus.log_string(&format!("[DISK] {}", line));
         done.map(|_| self.disc_changed(drive))

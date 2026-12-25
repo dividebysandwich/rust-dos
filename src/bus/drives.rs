@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::disc_sets;
+use crate::disk::{Discs, Picked};
 
 /// What `Bus::next_disc` did or needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -354,6 +355,14 @@ impl Bus {
     /// libretro's disk control does. Returns what changed, if anything.
     pub fn select_image(&mut self, drive: u8, index: usize) -> Result<Option<String>, String> {
         let changed = self.disk.select_image(drive, index);
+        self.selected(drive, changed)
+    }
+
+    fn selected(
+        &mut self,
+        drive: u8,
+        changed: Result<Option<String>, String>,
+    ) -> Result<Option<String>, String> {
         self.log_disk_notes();
         let changed = changed?;
         if changed.is_some() {
@@ -428,14 +437,17 @@ impl Bus {
     }
 
     /// The set of the disc in `drive` (`disc_sets::set_beside`) without the
-    /// discs that can't go in it, such as those in another drive: empty if
-    /// that leaves none to change to.
+    /// discs that can't go in it, such as those in another drive, or that
+    /// the machine wasn't given where a batch file mounted the drive: empty
+    /// if that leaves none to change to.
     fn disc_set(&self, drive: u8) -> Vec<std::path::PathBuf> {
         let Some((image, kind)) = self.disc_in(drive) else {
             return Vec::new();
         };
+        // The labels are read from images that nobody picked.
+        let _opening = self.disk.opening_beside(drive, &image);
         let mut set = disc_sets::set_beside(&image, kind);
-        set.retain(|disc| *disc == image || self.disk.joinable(drive, disc).is_ok());
+        set.retain(|disc| *disc == image || self.disk.joins_alone(drive, disc));
         if set.len() < 2 {
             set.clear();
         }
@@ -524,63 +536,34 @@ impl Bus {
     /// Put the image at `path`, which the player picked, in `drive` in
     /// place of the one in it, which stays among the drive's images for
     /// `next_disc`. Returns the message of `disc_text`.
-    pub fn insert_disc(&mut self, drive: u8, path: &std::path::Path) -> Result<String, String> {
-        let (before, _) =
-            self.disk.images(drive).ok_or("The drive isn't mounted from a disk image")?;
-        let before = before.to_vec();
-        // One of the drive's own by the name the window has for it, which
-        // is all there is of an image in an archive.
-        let info = self.disk.drive_info(drive);
-        let listed = info.and_then(|info| info.images.iter().position(|image| image == path));
-        let at = match listed {
-            Some(at) => at,
-            None => {
-                let shown = crate::mount::display_host_path(path);
-                let picked =
-                    self.disk.joinable(drive, path).map_err(|e| format!("{}: {}", shown, e))?;
-                let mut list = before.clone();
-                list.push(picked.clone());
-                self.disk.set_images(drive, &list)?;
-                let (images, _) = self.disk.images(drive).unwrap_or_default();
-                let at = images.iter().position(|image| *image == picked);
-                at.ok_or_else(|| format!("{} can't go in the drive", shown))?
-            }
-        };
-        if let Err(e) = self.select_image(drive, at) {
-            let _ = self.disk.set_images(drive, &before);
-            return Err(e);
-        }
+    pub fn insert_disc(
+        &mut self,
+        drive: u8,
+        path: &std::path::Path,
+        picked: Picked,
+    ) -> Result<String, String> {
+        let changed = self.disk.insert_image(drive, path, picked);
+        self.selected(drive, changed)?;
         Ok(self.disc_text(drive).0)
     }
 
     /// Keep the images `before`, which were in `drive` until the player
     /// mounted another there, among those it changes between.
-    pub fn keep_discs(&mut self, drive: u8, before: &[std::path::PathBuf]) {
-        let Some((image, _)) = self.disc_in(drive) else {
-            return;
-        };
-        let mut list = before.to_vec();
-        if !list.contains(&image) {
-            list.push(image);
-        }
-        let _ = self.disk.set_images(drive, &list);
+    pub fn keep_discs(&mut self, drive: u8, before: &Discs) {
+        let _ = self.disk.keep_discs(drive, before);
     }
 
     /// Give `drive`, which was just mounted again as it was, the discs that
     /// had joined it back (`DiskController::joined`), and the one of them
     /// that was in.
-    pub fn rejoin_discs(
-        &mut self,
-        drive: u8,
-        (images, at): (Vec<std::path::PathBuf>, usize),
-    ) -> Result<(), String> {
-        let own: Vec<_> = images.iter().map(|image| self.disk.unshown(drive, image)).collect();
-        self.keep_discs(drive, &own);
+    pub fn rejoin_discs(&mut self, drive: u8, discs: Discs) -> Result<(), String> {
+        self.keep_discs(drive, &discs);
+        let current = self.disk.unshown(drive, discs.current());
         let (now, _) = self.disk.images(drive).unwrap_or_default();
-        match now.iter().position(|image| *image == own[at]) {
+        match now.iter().position(|image| *image == current) {
             Some(at) => self.select_image(drive, at).map(|_| ()),
             None => {
-                let image = crate::mount::display_host_path(&images[at]);
+                let image = crate::mount::display_host_path(discs.current());
                 Err(format!("{} can't go back in the drive", image))
             }
         }

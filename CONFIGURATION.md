@@ -230,6 +230,12 @@ This goes for `MOUNT`, `IMGMOUNT`, `BOOT` and `MAKEIMG`. What you mounted
 read-only stays so, however it is mounted again. With your whole C: as
 the emulated C:, all of it can be mounted.
 
+A disc that you put in with [Ctrl+F4](#changing-discs) or drop on the
+window counts as mounted by you, also in a drive that a batch file
+mounted. One that Ctrl+F4 found brings along the files in its folder: if
+its CUE sheet names a track elsewhere, mount it in the settings window,
+under **Drives**.
+
 Where a game's changes are kept in its saves, so are those to a folder
 or an image of it that its batch file mounts by its path on your
 computer: in `mounts` there. Without such a place, a mount of a folder
@@ -5058,6 +5064,10 @@ Windows 95 install with each game's changes in its own folder:
 MOUNT 2 win95.img -overlay saves/carmageddon
 MOUNT 2 win95.img -overlay saves/fury3
 ```
+
+Two images with one file name (`Disk 1/GAME.IMG` and `Disk 2/GAME.IMG`)
+can share the folder: the second one's changes go to
+`GAME.IMG.2.rdelta`.
 
 An image in an archive gets a delta file in the overlay folder in the
 same way (one copied there whole by an older Rust-DOS is still used).

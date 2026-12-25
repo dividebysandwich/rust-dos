@@ -6,7 +6,7 @@
 use super::draw::{self, Grid};
 use super::{ConfigUi, Hit, Host, Pick, Target, UiKey};
 use crate::{disc_names, disc_sets};
-use crate::disk::{DriveInfo, DriveKind};
+use crate::disk::{DriveInfo, DriveKind, Picked};
 use std::path::{Path, PathBuf};
 
 pub(super) struct InsertDisc {
@@ -118,7 +118,7 @@ impl ConfigUi {
             UiKey::Left => insert.step(insert.drives.len() - 1),
             UiKey::Right => insert.step(1),
             UiKey::Enter => match insert.images.get(insert.row).cloned() {
-                Some(image) => self.insert_picked(&image, host),
+                Some(image) => self.insert_picked(&image, Picked::Offered, host),
                 None => self.open_browser(Pick::Disc),
             },
             _ => {
@@ -130,9 +130,9 @@ impl ConfigUi {
     }
 
     /// Put the image picked in the drive, and go back to the program.
-    pub(super) fn insert_picked(&mut self, path: &Path, host: &mut dyn Host) {
+    pub(super) fn insert_picked(&mut self, path: &Path, picked: Picked, host: &mut dyn Host) {
         let Some(insert) = &self.insert_disc else { return };
-        match host.insert_disc(insert.drives[insert.at].drive, path) {
+        match host.insert_disc(insert.drives[insert.at].drive, path, picked) {
             Ok(message) => {
                 self.close();
                 self.notice = Some(message);

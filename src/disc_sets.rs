@@ -166,7 +166,7 @@ fn files_of(folder: &Path, wanted: impl Fn(&str) -> bool) -> Vec<PathBuf> {
         .into_iter()
         .filter(|e| !e.is_dir)
         .map(|e| e.path)
-        .filter(|p| wanted(&extension(p)))
+        .filter(|p| wanted(&extension(p)) && !crate::host_guard::leads_to_other_share(p))
         .collect();
     files.sort();
     files
@@ -450,6 +450,7 @@ fn with_key(text: String, key: &str, kind: DriveKind, chooses: bool) -> String {
 mod tests {
     use super::*;
     use crate::bus::NextDisc;
+    use crate::disk::Picked;
 
     fn set(image: &str, others: &[&str], labels: &[(&str, &str)]) -> Vec<String> {
         let mut paths: Vec<PathBuf> = others.iter().map(PathBuf::from).collect();
@@ -621,7 +622,7 @@ mod tests {
     fn a_disc_picked_leaves_the_one_before_to_go_back_to() {
         let (mut bus, discs) = with_discs("picked", &["Game (Play CD).iso", "Game (Tactics CD).iso"]);
         assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
-        let tactics = bus.insert_disc(3, &discs[1]).unwrap();
+        let tactics = bus.insert_disc(3, &discs[1], Picked::Offered).unwrap();
         assert_eq!(tactics, "D: Tactics CD, disc 2 of 2");
         assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));
         assert_eq!(bus.disc_text(3).0, "D: Play CD, disc 1 of 2");
@@ -633,7 +634,7 @@ mod tests {
         // A file that is no disc stays out, and the disc stays in.
         let broken = discs[0].with_file_name("broken.iso");
         std::fs::write(&broken, b"no disc").unwrap();
-        assert!(bus.insert_disc(3, &broken).is_err());
+        assert!(bus.insert_disc(3, &broken, Picked::Named).is_err());
         assert_eq!(bus.disc_text(3).0, "D: Play CD, disc 1 of 2");
     }
 
@@ -665,7 +666,8 @@ mod tests {
         assert!(Notices::default().went_in(&mut bus, key, None).is_empty());
         bus.last_disc_drive = Some(3);
         assert_eq!(bus.next_disc(None), NextDisc::Choose(3));
-        assert!(bus.insert_disc(3, &discs[1]).unwrap_err().ends_with("it is in drive E:"));
+        let why = bus.insert_disc(3, &discs[1], Picked::Offered).unwrap_err();
+        assert!(why.ends_with("it is in drive E:"), "{why}");
 
         bus.unmount_drive(4).unwrap();
         assert!(matches!(bus.next_disc(None), NextDisc::Changed(_)));

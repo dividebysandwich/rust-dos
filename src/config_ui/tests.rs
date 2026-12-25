@@ -2,7 +2,7 @@ use super::*;
 use super::draw::Grid;
 use super::item::Applies;
 use crate::config::MidiSynth;
-use crate::disk::{MountOptions, drive_letter};
+use crate::disk::{MountOptions, Picked, drive_letter};
 use crate::games::{GameEntry, NewGame};
 use crate::mount::MountSpec;
 use crate::sb::SbModel;
@@ -220,7 +220,8 @@ impl Host for FakeHost {
         Ok(())
     }
 
-    fn insert_disc(&mut self, drive: u8, path: &Path) -> Result<String, String> {
+    fn insert_disc(&mut self, drive: u8, path: &Path, picked: Picked) -> Result<String, String> {
+        assert_eq!(picked, Picked::Offered);
         self.inserted.push((drive, path.to_path_buf()));
         Ok("D: disc 2 of 2".to_string())
     }

@@ -3,6 +3,8 @@
 
 use super::tests::{PSP, cdrom, scratch};
 use super::*;
+use crate::beside::Opening;
+use crate::bus::NextDisc;
 use crate::cpu::Cpu;
 use crate::host_guard::{Access, Actor, HostGuard};
 use crate::hostfs::tests::{link_file, link_folder};
@@ -714,6 +716,17 @@ fn the_guard_knows_each_change_of_a_drive() {
     check(&mut cpu, &["c", "d/2.ISO", "d/3.ISO"]);
     cpu.bus.remount_drive(3, 6).unwrap();
     check(&mut cpu, &["c", "d/2.ISO", "d/3.ISO"]);
+    cpu.bus.disk.remove_image(6, 1).unwrap();
+    // Those that join its own, and leave it for another drive.
+    let discs = ["d/2.ISO", "d/1.ISO", "d/3.ISO"].map(|name| base.join(name));
+    cpu.bus.disk.set_images(6, &discs).unwrap();
+    check(&mut cpu, &["c", "d/1.ISO", "d/2.ISO", "d/3.ISO"]);
+    cpu.bus.mount_drive(7, &discs[2], cdrom(), false).unwrap();
+    assert_eq!(cpu.bus.disk.images(6).unwrap().0.len(), 2);
+    cpu.bus.unmount_drive(7).unwrap();
+    check(&mut cpu, &["c", "d/1.ISO", "d/2.ISO"]);
+    cpu.bus.disk.remove_image(6, 1).unwrap();
+    check(&mut cpu, &["c", "d/2.ISO"]);
     cpu.bus.unmount_drive(6).unwrap();
     check(&mut cpu, &["c"]);
     cpu.bus
@@ -722,6 +735,219 @@ fn the_guard_knows_each_change_of_a_drive() {
     check(&mut cpu, &["e"]);
     cpu.bus.disk.empty_drive_c();
     check(&mut cpu, &[]);
+}
+
+/// A machine with two discs of a set in `discs`, the first in D:, and what
+/// the machine has besides C:. `by_guest`: a batch file mounted it.
+fn machine_with_set(base: &Path, by_guest: bool, given: &[&str]) -> Box<Cpu> {
+    for folder in ["c", "discs"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let disc = crate::cdrom::iso9660::primary_iso_disc();
+    for n in [1, 2] {
+        fs::write(base.join(format!("discs/{n}.BIN")), &disc).unwrap();
+        let sheet = "BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n";
+        let sheet = format!("FILE \"{n}.BIN\" {sheet}");
+        fs::write(base.join(format!("discs/G CD{n}.CUE")), sheet).unwrap();
+    }
+    let mut cpu = machine(base, MountOptions::default());
+    let guard = cpu.bus.disk.guard.clone();
+    for path in given {
+        guard.give(&base.join(path), Access::Read);
+    }
+    let _opening = by_guest.then(|| Opening::of_given(&guard));
+    cpu.bus.mount_drive(3, &base.join("discs/G CD1.CUE"), cdrom(), false).unwrap();
+    assert_eq!(cpu.bus.disk.is_by_guest(3), by_guest);
+    cpu
+}
+
+/// The same with floppies in drive 0 by number. The second is an image that
+/// has the changes to one in another folder, `private`.
+fn machine_with_floppies(base: &Path, by_guest: bool, given: &[&str]) -> Box<Cpu> {
+    for folder in ["c", "discs", "private"] {
+        fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let mut floppy = vec![0; 368_640];
+    fs::write(base.join("discs/G DISK1.IMG"), &floppy).unwrap();
+    floppy.extend(crate::vhd::fixed_footer(368_640));
+    let parent = std::path::absolute(base.join("private/base.vhd")).unwrap();
+    fs::write(&parent, &floppy).unwrap();
+    let id = crate::vhd::image_id(&floppy[368_640..]);
+    let parent = parent.display().to_string();
+    let second = crate::vhd::make_differencing(368_640, 1 << 20, id, &parent);
+    fs::write(base.join("discs/G DISK2.IMG"), second).unwrap();
+    let mut cpu = machine(base, MountOptions::default());
+    let guard = cpu.bus.disk.guard.clone();
+    for path in given {
+        guard.give(&base.join(path), Access::Write);
+    }
+    let _opening = by_guest.then(|| Opening::of_given(&guard));
+    let first = base.join("discs/G DISK1.IMG");
+    cpu.bus.mount_drive(numbered_drive(0), &first, MountOptions::default(), false).unwrap();
+    assert_eq!(cpu.bus.disk.is_by_guest(numbered_drive(0)), by_guest);
+    cpu
+}
+
+fn has(cpu: &Cpu, path: &Path) -> bool {
+    cpu.bus.disk.guard.access(path).is_some()
+}
+
+/// Ctrl+F4 brings the next disc of a set with the files in its folder, and
+/// the machine has them then. It brings no file from elsewhere that it
+/// names, which a game can have written into it: the disc stays out.
+#[test]
+fn a_disc_that_joins_brings_only_its_own_folder() {
+    let base = scratch("joins_folder");
+    let mut cpu = machine_with_set(&base, false, &[]);
+    let track = base.join("discs/2.BIN");
+    assert!(!has(&cpu, &track));
+    assert!(matches!(cpu.bus.next_disc(None), NextDisc::Changed(_)));
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+    assert!(has(&cpu, &track) && !has(&cpu, &base.join("discs/other.txt")));
+
+    let base = scratch("joins_outside");
+    let private = base.join("private/base.vhd");
+    let drive = numbered_drive(0);
+    let mut cpu = machine_with_floppies(&base, false, &[]);
+    let NextDisc::Changed(told) = cpu.bus.next_disc(None) else {
+        panic!("a set");
+    };
+    assert!(told[0].contains("base.vhd") && told[0].contains("under Drives"), "{told:?}");
+    assert_eq!(cpu.bus.disk.images(drive).unwrap().1, 0);
+    assert!(!has(&cpu, &private));
+}
+
+/// In a drive that a batch file mounted, a set goes on by itself only with
+/// discs that the machine could mount too. Another is the player's to pick.
+#[test]
+fn a_batch_files_drive_is_joined_by_given_discs_alone() {
+    let base = scratch("joins_guests");
+    let first = ["discs/G CD1.CUE", "discs/1.BIN"];
+    let mut cpu = machine_with_set(&base, true, &first);
+    let second = base.join("discs/G CD2.CUE");
+    assert_eq!(cpu.bus.next_disc(None), NextDisc::Choose(3));
+    assert!(!has(&cpu, &second));
+    cpu.bus.insert_disc(3, &second, Picked::Offered).unwrap();
+    assert!(has(&cpu, &second) && has(&cpu, &base.join("discs/2.BIN")));
+    // And back and forth without another question.
+    for at in [0, 1] {
+        assert!(matches!(cpu.bus.next_disc(None), NextDisc::Changed(_)));
+        assert_eq!(cpu.bus.disk.images(3).unwrap().1, at);
+    }
+
+    let base = scratch("joins_guests_folder");
+    let mut cpu = machine_with_set(&base, true, &["discs"]);
+    assert!(matches!(cpu.bus.next_disc(None), NextDisc::Changed(_)));
+    assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+}
+
+/// A disc that the player picks from the list goes in without the files
+/// elsewhere that it names, and one they name themselves with them, in the
+/// player's drives and a batch file's alike. One that doesn't go in leaves
+/// the machine with what it had.
+#[test]
+fn a_picked_disc_is_the_players_yes() {
+    for by_guest in [false, true] {
+        let base = scratch("picked").join(by_guest.to_string());
+        let drive = numbered_drive(0);
+        let mut cpu = machine_with_floppies(&base, by_guest, &["discs/G DISK1.IMG"]);
+        let second = base.join("discs/G DISK2.IMG");
+        let private = base.join("private/base.vhd");
+        let why = cpu.bus.insert_disc(drive, &second, Picked::Offered).unwrap_err();
+        assert!(why.contains("under Drives"), "{why}");
+        assert!(!has(&cpu, &second) && !has(&cpu, &private));
+        assert_eq!(cpu.bus.disk.images(drive).unwrap().0.len(), 1);
+        let broken = base.join("discs/broken.iso");
+        fs::write(&broken, b"no disc").unwrap();
+        assert!(cpu.bus.insert_disc(drive, &broken, Picked::Named).is_err());
+        assert!(!has(&cpu, &broken));
+
+        cpu.bus.insert_disc(drive, &second, Picked::Named).unwrap();
+        assert!(has(&cpu, &second) && has(&cpu, &private));
+        for at in [0, 1] {
+            cpu.bus.select_image(drive, at).unwrap();
+            assert_eq!(cpu.bus.disk.images(drive).unwrap().1, at);
+        }
+        // In another drive, with what it needs.
+        let other = numbered_drive(1);
+        cpu.bus.remount_drive(drive, other).unwrap();
+        assert_eq!(cpu.bus.disk.images(other).unwrap().1, 1);
+        assert_eq!(cpu.bus.disk.is_by_guest(other), by_guest);
+    }
+}
+
+/// A floppy that the machine may only read doesn't join a drive that would
+/// write to it.
+#[test]
+fn a_floppy_joins_a_batch_files_drive_with_no_more_rights() {
+    let base = scratch("joins_floppies");
+    fs::create_dir_all(base.join("c")).unwrap();
+    fs::create_dir_all(base.join("floppies")).unwrap();
+    let images = ["disk1.img", "disk2.img"].map(|name| base.join("floppies").join(name));
+    for image in &images {
+        fs::write(image, vec![0; 368_640]).unwrap();
+    }
+    let drive = numbered_drive(0);
+    for (access, joins) in [(Access::Read, false), (Access::Write, true)] {
+        let mut cpu = machine(&base, MountOptions::default());
+        let guard = cpu.bus.disk.guard.clone();
+        guard.give(&images[0], Access::Write);
+        guard.give(&images[1], access);
+        let opening = Opening::of_given(&guard);
+        cpu.bus.mount_drive(drive, &images[0], MountOptions::default(), false).unwrap();
+        drop(opening);
+        assert_eq!(cpu.bus.disk.joins_alone(drive, &images[1]), joins);
+        assert_eq!(cpu.bus.next_disc(None) == NextDisc::Choose(drive), !joins);
+        assert_eq!(guard.access(&images[1]), Some(access));
+    }
+}
+
+/// The discs that joined a drive are only paths in a state. From elsewhere,
+/// one that the machine wasn't given stays out: the state isn't loaded if
+/// that one is in the drive, and loses it if not. The player's own state
+/// brings them back in another run, for a batch file's drive too.
+#[test]
+fn a_state_from_elsewhere_brings_only_given_discs() {
+    let base = scratch("joined_state");
+    let first = ["discs/G DISK1.IMG"];
+    let second = base.join("discs/G DISK2.IMG");
+    let private = base.join("private/base.vhd");
+    let drive = numbered_drive(0);
+    let mut cpu = machine_with_floppies(&base, true, &first);
+    cpu.bus.insert_disc(drive, &second, Picked::Named).unwrap();
+    let second_in = as_another_session(|| save(&cpu));
+    cpu.bus.select_image(drive, 0).unwrap();
+    let first_in = as_another_session(|| save(&cpu));
+    drop(cpu);
+
+    let mut cpu = machine_with_floppies(&base, true, &first);
+    cpu.bus.disk.foreign_state = true;
+    let why = load(&mut cpu, &second_in).unwrap_err().to_string();
+    assert!(why.contains("G DISK2.IMG is outside"), "{why}");
+    assert!(!has(&cpu, &second) && !has(&cpu, &private));
+    assert_eq!(cpu.bus.disk.images(drive).unwrap().0.len(), 1);
+    cpu.bus.disk.foreign_state = true;
+    load(&mut cpu, &first_in).unwrap();
+    assert_eq!(cpu.bus.disk.images(drive).unwrap().0.len(), 1);
+    assert!(!has(&cpu, &second) && !has(&cpu, &private));
+
+    // The image is given, and the disk that it is over isn't.
+    cpu.bus.disk.guard.give(&second, Access::Write);
+    let why = load(&mut cpu, &second_in).unwrap_err().to_string();
+    assert!(why.contains("base.vhd is outside"), "{why}");
+    cpu.bus.disk.foreign_state = true;
+    cpu.bus.disk.guard.give(&second, Access::Write);
+    cpu.bus.disk.guard.give(&private, Access::Read);
+    load(&mut cpu, &second_in).unwrap();
+    assert_eq!(cpu.bus.disk.images(drive).unwrap().1, 1);
+
+    let mut cpu = machine_with_floppies(&base, true, &first);
+    load(&mut cpu, &second_in).unwrap();
+    assert_eq!(cpu.bus.disk.images(drive).unwrap().1, 1);
+    assert!(cpu.bus.disk.is_by_guest(drive));
+    for at in [0, 1] {
+        cpu.bus.select_image(drive, at).unwrap();
+    }
 }
 
 /// A state names a drive's own view in no way that `MOUNT` wouldn't take.

@@ -211,6 +211,24 @@ impl HostGuard {
         self.0.borrow_mut().keep(root.into_iter().collect());
     }
 
+    /// What this one has, and all in `folder`: an image that the player
+    /// changes to without naming it brings along what lies beside it, and
+    /// not every file that it names.
+    pub fn with_folder(&self, folder: &Path) -> Self {
+        let given = self.0.borrow();
+        let mut mounted = given.mounted.clone();
+        // As if a drive of its own had it.
+        let folder = Self::root(folder, Access::Write, false);
+        mounted.insert(u8::MAX, folder.into_iter().collect());
+        HostGuard(Rc::new(RefCell::new(Given {
+            anywhere: given.anywhere,
+            mounted,
+            before: given.before.clone(),
+            starts: given.starts.clone(),
+            ..Given::default()
+        })))
+    }
+
     /// The machine may use what `drives` mount, though they aren't yet.
     pub fn give_drives(&self, drives: &[MountSpec]) {
         for spec in drives {
@@ -554,6 +572,12 @@ fn share_behind(path: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Whether the link `path` leads to another computer than its folder is on:
+/// even a look at what is behind it would reach that one.
+pub(crate) fn leads_to_other_share(path: &Path) -> bool {
+    share_behind(path).is_some_and(|to| hostfs::share_of(&to) != hostfs::share_of(path))
+}
+
 /// The files that the image at `path` is opened with (beside.rs): none for
 /// one that can't be.
 fn opened_with(path: &Path, kind: DriveKind) -> Vec<PathBuf> {
@@ -758,6 +782,20 @@ mod tests {
         );
         let other = dir.join("other");
         assert!(guard.check_mount(4, &other, MountOptions::default()).is_err());
+    }
+
+    /// The files beside an image are there while it is opened, and the
+    /// machine itself has got nothing by that.
+    #[test]
+    fn a_folder_is_there_for_one_opening() {
+        let dir = scratch("with_folder");
+        let guard = HostGuard::default();
+        guard.give(&dir.join("ro"), Access::Read);
+        let wider = guard.with_folder(&dir.join("other"));
+        assert_eq!(wider.access(&dir.join("other/a.img")), Some(Access::Write));
+        assert_eq!(wider.access(&dir.join("ro/SUB")), Some(Access::Read));
+        assert_eq!(wider.access(&dir.join("other/../c/GAME")), None);
+        assert_eq!(guard.access(&dir.join("other/a.img")), None);
     }
 
     /// A floppy's image has no delta file: one that isn't the machine's to

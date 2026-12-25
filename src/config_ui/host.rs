@@ -2,7 +2,7 @@
 
 use super::{BootView, SlotView};
 use crate::config::{SettingKey, Settings};
-use crate::disk::DriveInfo;
+use crate::disk::{DriveInfo, Picked};
 use crate::games::{GameEntry, NewGame, ProfileLayer};
 use crate::mount::MountSpec;
 use std::path::{Path, PathBuf};
@@ -74,8 +74,8 @@ pub trait Host {
     }
     /// Put the image at `path` in `drive`, in place of the one in it, which
     /// stays among the drive's discs. Returns what to tell the user.
-    fn insert_disc(&mut self, drive: u8, path: &Path) -> Result<String, String> {
-        let _ = (drive, path);
+    fn insert_disc(&mut self, drive: u8, path: &Path, picked: Picked) -> Result<String, String> {
+        let _ = (drive, path, picked);
         Err("Discs can't be changed here".to_string())
     }
     /// The folder of the game playing, out of which no discs are offered

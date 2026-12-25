@@ -5,7 +5,7 @@ use super::browser::{Browser, IMAGES, MT32_ROMS, SOUNDFONTS};
 use super::dialog::{self, Event, MountDialog};
 use super::item::Item;
 use super::{ConfigUi, Host, Pick, UiKey, bootable, shareable};
-use crate::disk::{DRIVE_C, DriveInfo, DriveKind, drive_number, numbered_unit};
+use crate::disk::{DRIVE_C, DriveInfo, DriveKind, Picked, drive_number, numbered_unit};
 use crate::mount::{contract_home, display_host_path, expand_host_path};
 use std::path::Path;
 
@@ -416,7 +416,7 @@ impl ConfigUi {
                         Err(e) => self.error(e.to_string()),
                     },
                     Pick::Manual => self.add_manual(&path, host),
-                    Pick::Disc => self.insert_picked(&path, host),
+                    Pick::Disc => self.insert_picked(&path, Picked::Named, host),
                     Pick::AchievementsArchive => match host.identify_game(&path) {
                         Ok(message) => {
                             self.info(message);

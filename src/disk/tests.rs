@@ -5748,7 +5748,7 @@ fn floppies_called_alike_keep_their_changes_apart() {
             MountOptions { overlay: Some(saves.clone()), more_images, ..MountOptions::default() };
         change_between(&base, &images, opts);
         assert!(saves.join("GAME.IMG.rdelta").exists());
-        assert!(saves.join("Disk 2/GAME.IMG.rdelta").exists());
+        assert!(saves.join("GAME.IMG.2.rdelta").exists());
     }
 }
 
@@ -5770,6 +5770,58 @@ fn change_between(base: &Path, images: &[PathBuf], opts: MountOptions) {
         let mut sector = [0u8; 512];
         disk.bios_image(drive).unwrap().read(10, &mut sector).unwrap();
         assert_eq!(sector, [byte; 512]);
+    }
+}
+
+/// Before each had a file of its own, the changes of two floppies called
+/// alike went to one: it is that of the disk written last, and the other's
+/// was set aside, or both were. Each finds its own again, whichever goes in
+/// first, and one whose file is deleted then starts again.
+#[test]
+fn changes_of_floppies_called_alike_are_still_found() {
+    use crate::diskdelta::Delta;
+    let base = scratch("alike_before");
+    let images = ["Disk 1", "Disk 2"].map(|folder| base.join(folder).join("GAME.IMG"));
+    for (image, byte) in images.iter().zip([1u8, 2]) {
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(image, vec![byte; 368_640]).unwrap();
+    }
+    let drive = numbered_drive(0);
+    let cases = [([0, 1], false), ([1, 0], false), ([0, 1], true), ([1, 0], true)];
+    for (n, (order, both)) in cases.into_iter().enumerate() {
+        let saves = base.join(n.to_string());
+        let plain = saves.join("GAME.IMG.rdelta");
+        let write = |image: &PathBuf, byte: u8| {
+            let delta = Delta::open(&hostfs::canonicalize(image).unwrap(), &plain, false).unwrap();
+            delta.write_at(5120, &[byte; 512]).unwrap();
+        };
+        write(&images[0], 0xA1);
+        // This sets the first's aside.
+        write(&images[1], 0xA2);
+        if both {
+            let first = hostfs::canonicalize(&images[0]).unwrap();
+            Delta::open(&first, &plain, false).unwrap();
+            assert!(!plain.exists());
+        }
+        assert_eq!(fs::read_dir(&saves).unwrap().count(), 2);
+        // Each alone, as a player mounts them in two runs.
+        let read = |at: usize| {
+            let mut disk = DiskController::new(base.clone());
+            let opts = MountOptions { overlay: Some(saves.clone()), ..MountOptions::default() };
+            disk.mount(drive, &images[at], opts, false).unwrap();
+            let mut sector = [0u8; 512];
+            disk.bios_image(drive).unwrap().read(10, &mut sector).unwrap();
+            assert!(sector.iter().all(|&byte| byte == sector[0]));
+            sector[0]
+        };
+        for at in order {
+            assert_eq!(read(at), [0xA1, 0xA2][at]);
+        }
+        assert_eq!(fs::read_dir(&saves).unwrap().count(), 2);
+        assert!(plain.exists() && saves.join("GAME.IMG.2.rdelta").exists());
+        fs::remove_file(&plain).unwrap();
+        fs::remove_file(saves.join("GAME.IMG.2.rdelta")).unwrap();
+        assert_eq!(order.map(read), order.map(|at| at as u8 + 1));
     }
 }
 

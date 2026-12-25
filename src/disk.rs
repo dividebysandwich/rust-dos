@@ -36,6 +36,7 @@ pub(crate) use state::{FilesOnDiscs, JoinedDiscs, SavedDisc, SavedImage};
 use host_dir::{DirCount, HostDirCache, HostStats, LargeUse, SearchKey, Size};
 use identity::{FileId, moved_path};
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
+pub use mount::{Discs, Picked};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
 pub use search::NameFilter;
 
@@ -750,27 +751,9 @@ impl Drive {
         (alone, 0)
     }
 
-    /// The options that image `index` is opened with. Images' changes go to
-    /// files with their names in the overlay folder, so one called as
-    /// another of the drive's (`Disk 2/GAME.IMG`) has a folder of its own
-    /// there. The first that the drive was mounted from has the plain name,
-    /// which it has alone too.
+    /// The options that image `index` is opened with.
     fn options_of(&self, index: usize) -> MountOptions {
-        let mut opts = self.mount_of(index).0.map(|m| m.opts).unwrap_or_default();
-        let (Some(overlay), Some(image)) = (&mut opts.overlay, self.images.get(index)) else {
-            return opts;
-        };
-        let alike = |i: &&PathBuf| match (i.file_name(), image.file_name()) {
-            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
-            _ => false,
-        };
-        let first = self.own_images().iter().chain(&self.images).find(alike);
-        if first.is_some_and(|first| first != image)
-            && let Some(folder) = image.parent().and_then(Path::file_name)
-        {
-            overlay.push(folder);
-        }
-        opts
+        self.mount_of(index).0.map(|m| m.opts).unwrap_or_default()
     }
 
     /// The drive's files, if they are held in memory.

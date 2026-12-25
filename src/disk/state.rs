@@ -66,7 +66,18 @@ pub(crate) struct SavedDisc {
 crate::state_fields!(SavedDisc { sft, name, index, image });
 
 /// A drive that discs joined (`DiskController::saved_joined`).
-pub(crate) type JoinedDiscs = (u8, String, Vec<(PathBuf, bool)>);
+#[derive(Clone, Default)]
+pub(crate) struct JoinedDiscs {
+    drive: u8,
+    /// The drive's mount as it was asked for.
+    mount: String,
+    /// Its images, and whether it was mounted from them.
+    images: Vec<(PathBuf, bool)>,
+    /// The files that were opened with them (beside.rs).
+    beside: Vec<PathBuf>,
+}
+
+crate::state_fields!(JoinedDiscs { drive, mount, images, beside });
 
 /// What a state keeps of a disk image that a booted system writes to: its
 /// path as people know it, the file on the host that gets what is written
@@ -85,15 +96,19 @@ crate::state_fields!(SavedImage { drive, image, written, hash });
 
 /// A drive as a state has it.
 struct SavedDrive {
+    /// As it was asked for.
     mount: Option<String>,
+    /// The mount of the image in it alone, for one that joined its own.
+    joiner: Option<String>,
     dir: String,
     image: usize,
     changed: bool,
 }
 
 impl SavedDrive {
-    /// None for a drive that the state hasn't.
-    fn read(r: &mut Reader) -> Result<Option<Self>> {
+    /// `drive` as the state has it, None for one that it hasn't. `joined`
+    /// has the drives that discs joined.
+    fn read(drive: u8, joined: &[JoinedDiscs], r: &mut Reader) -> Result<Option<Self>> {
         let mut present = false;
         present.load(r)?;
         if !present {
@@ -101,6 +116,7 @@ impl SavedDrive {
         }
         let mut saved = SavedDrive {
             mount: None,
+            joiner: None,
             dir: String::new(),
             image: 0,
             changed: false,
@@ -109,6 +125,14 @@ impl SavedDrive {
         saved.dir.load(r)?;
         saved.image.load(r)?;
         saved.changed.load(r)?;
+        // A disc that joined the drive's is in: the drive is mounted as it
+        // was asked for, and then the disc goes in (`put_discs`).
+        if let Some(joined) = joined.iter().find(|joined| joined.drive == drive)
+            && saved.mount.as_ref().is_some_and(|mount| *mount != joined.mount)
+        {
+            saved.joiner = saved.mount.replace(joined.mount.clone());
+            saved.image = 0;
+        }
         Ok(Some(saved))
     }
 
@@ -314,7 +338,8 @@ impl DiskController {
                 let own = d.own.as_ref()?;
                 let images =
                     d.images.iter().map(|i| (d.shown(i.clone()), own.contains(i))).collect();
-                Some((drive, state_value(d.mount.as_ref()?), images))
+                let (mount, beside) = (state_value(d.mount.as_ref()?), d.beside.clone());
+                Some(JoinedDiscs { drive, mount, images, beside })
             })
             .collect()
     }
@@ -345,23 +370,37 @@ impl DiskController {
         let now = d.images[d.image].clone();
         let own = d.own_images().to_vec();
         let goes_in = goes_in.unwrap_or_else(|| own.get(image).unwrap_or(&own[0]).clone());
+        let own_images = own.clone();
         let mut rest = own.into_iter();
         let mut discs = Vec::new();
-        for (disc, own) in joined.map_or(&[][..], |(_, _, images)| images) {
+        for (disc, own) in joined.map_or(&[][..], |joined| &joined.images) {
             if *own {
                 discs.extend(rest.next());
             } else {
-                discs.push(disc.clone());
+                discs.extend(self.path_here(disc));
             }
         }
         discs.extend(rest);
         if !discs.contains(&goes_in) {
             discs.push(goes_in.clone());
         }
+        // A state from elsewhere can name any file of the host. It is
+        // refused if it has one in that the machine wasn't given, and loses
+        // the others.
+        if self.foreign_state {
+            let stays = |disc: &PathBuf| {
+                own_images.contains(disc) || self.is_given_for(drive, disc).is_ok()
+            };
+            if !stays(&goes_in) {
+                self.is_given_for(drive, &goes_in).map_err(super::mount::advised)?;
+            }
+            discs.retain(stays);
+        }
+        let beside = joined.filter(|_| !self.foreign_state).map_or(&[][..], |j| &j.beside);
         // With the one in now, until it is out.
         let with_now: Vec<PathBuf> =
             discs.iter().cloned().chain((!discs.contains(&now)).then_some(now)).collect();
-        self.set_images(drive, &with_now)?;
+        self.set_images_with(drive, &with_now, beside)?;
         let (images, _) = self.images(drive).unwrap_or_default();
         let Some(at) = images.iter().position(|i| *i == goes_in) else {
             return Err(format!("{} can't go in the drive", display_host_path(&goes_in)));
@@ -473,7 +512,7 @@ impl DiskController {
         current.load(r)?;
         let mut drives = Vec::new();
         for drive in 0..LASTDRIVE {
-            let saved = SavedDrive::read(r)?;
+            let saved = SavedDrive::read(drive, &joined, r)?;
             let by_guest = saved.as_ref().and_then(|saved| self.owner_of(drive, saved));
             drives.push((by_guest.is_some_and(|(_, by_guest)| by_guest), drive, saved));
         }
@@ -577,7 +616,7 @@ impl DiskController {
                     self.unmount(drive).map_err(StateError::Mismatch)?;
                 }
             } else {
-                let saved = SavedDrive::read(r)?;
+                let saved = SavedDrive::read(drive, &joined, r)?;
                 self.load_drive(drive, saved, &[], &[], &joined)?;
             }
         }
@@ -676,7 +715,7 @@ impl DiskController {
         // Whether this session mounted it so, and for whom.
         let said = saved.as_ref().and_then(|saved| self.owner_of(drive, saved));
         let view_spec = saved.as_ref().and_then(|saved| saved.view_spec(drive));
-        let Some(SavedDrive { mut mount, dir, mut image, changed }) = saved else {
+        let Some(SavedDrive { mut mount, joiner, dir, image, changed }) = saved else {
             // Drives the machine has of itself (Z:, the Ultrasound's)
             // stay; mounted ones go.
             if drive != DRIVE_C && self.drive(drive).is_some_and(|d| d.mount.is_some()) {
@@ -695,17 +734,8 @@ impl DiskController {
             let tokens = tokenize(text).map_err(StateError::Invalid)?;
             parse_mount_spec(drive, &tokens, &cwd, None).map_err(StateError::Invalid)
         };
-        // A disc that joined the drive's is in: the drive is mounted as the
-        // player did it, and then the disc goes in (`put_discs`).
-        let joined = joined.iter().find(|(d, ..)| *d == drive);
-        let mut joiner = None;
-        if let (Some(text), Some((_, asked, _))) = (&mount, joined)
-            && text != asked
-        {
-            joiner = Some(spec_of(text)?.path);
-            image = 0;
-            mount = Some(asked.clone());
-        }
+        let joined = joined.iter().find(|joined| joined.drive == drive);
+        let joiner = joiner.map(|text| spec_of(&text)).transpose()?.map(|spec| spec.path);
         let mut no_view = None;
         if let Some(mut spec) = view_spec {
             let mut views = false;
@@ -845,7 +875,9 @@ impl DiskController {
         };
         let is_named = |disk: &Self, at: usize, image_too: bool| match (&kept, &of_mount) {
             (Some(kept), _) => disk.image_files(drive, at).is_some_and(|(image, written)| {
-                same_file(&written, &kept.written) && (!image_too || same_file(&image, &kept.image))
+                let same_image = same_file(&image, &kept.image);
+                (same_file(&written, &kept.written) && (!image_too || same_image))
+                    || (same_image && same_place(&written, &kept.written))
             }),
             // A state from before the section: its mount says where the
             // writes went, and a whole copy that it wasn't to a delta file.
@@ -947,7 +979,7 @@ impl DiskController {
         });
         let delta = match at == d.image {
             true => d.disk().and_then(|disk| disk.delta_path().map(Path::to_path_buf)),
-            false => Self::delta_for(image, &opts).or_else(|| {
+            false => Self::delta_for(image, &opts, &self.others(drive, &d.images)).or_else(|| {
                 let beside =
                     d.kind == DriveKind::HardDisk && !opts.in_place && below.is_none();
                 beside.then(|| crate::diskdelta::beside(image))
@@ -1140,6 +1172,16 @@ fn same_file(a: &Path, b: &Path) -> bool {
         return false;
     }
     a == b || on_host(a).zip(on_host(b)).is_some_and(|(a, b)| a == b)
+}
+
+/// Whether two delta files are in one folder: an image has another there
+/// once one with its file name got the one that was to be its
+/// (`diskdelta::place`).
+fn same_place(a: &Path, b: &Path) -> bool {
+    let is_delta = |path: &Path| path.extension().is_some_and(|ext| ext == "rdelta");
+    is_delta(a)
+        && is_delta(b)
+        && a.parent().zip(b.parent()).is_some_and(|(a, b)| same_file(a, b))
 }
 
 /// A drive as a state has it: whether it is there, and how it was mounted

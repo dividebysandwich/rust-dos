@@ -2276,7 +2276,7 @@ pub struct DriveBefore {
     by_guest: bool,
     /// The discs that had joined those of the mount, and which was in
     /// (`DiskController::joined`).
-    joined: Option<(Vec<PathBuf>, usize)>,
+    joined: Option<crate::disk::Discs>,
 }
 
 /// What each drive has mounted, as a game starts.
@@ -2362,8 +2362,8 @@ pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
 pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String> {
     cpu.bus.disk.guard.keep_changes_in(None);
     // The disc in the drive, where the mount doesn't tell it.
-    let disc_in = |joined: &Option<(Vec<PathBuf>, usize)>| {
-        joined.as_ref().map(|(images, at)| images[*at].clone())
+    let disc_in = |joined: &Option<crate::disk::Discs>| {
+        joined.as_ref().map(|discs| discs.current().to_path_buf())
     };
     let mut errors = Vec::new();
     // The player's first: a batch file has the others from those.
@@ -2913,6 +2913,74 @@ mod tests {
         assert!(!cpu.bus.disk.is_by_guest(4));
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(cpu.bus.disk.is_by_guest(4) && !cpu.bus.disk.is_by_guest(2));
+    }
+
+    /// A disc that the player picks while a game plays is in its drive
+    /// until the game ends. The drive's mount, which a profile is made of,
+    /// doesn't name it, and at the next start the machine hasn't got it.
+    #[test]
+    fn a_disc_picked_during_a_game_is_gone_at_its_next_start() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("picked");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "Game/discs", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        for name in ["Game/discs/Play.iso", "other/Tactics.iso"] {
+            std::fs::write(dir.join(name), &disc).unwrap();
+        }
+        let picked = dir.join("other/Tactics.iso");
+        let mut cpu = Cpu::new(dir.join("home"));
+        let lines = "[drives]\nC=Game\nD=Game/discs/Play.iso cdrom\n";
+        let drives = config::parse(lines, &dir, None).drives;
+        let mount = |cpu: &Cpu| cpu.bus.disk.drive_info(3).and_then(|info| info.mount);
+        let has = |cpu: &Cpu| cpu.bus.disk.guard.access(&picked).is_some();
+        for _ in 0..2 {
+            let before = drives_before(&cpu);
+            assert_eq!(mount_profile_drives(&mut cpu, &drives, None, None), Vec::<String>::new());
+            assert!(!has(&cpu));
+            assert_eq!(cpu.bus.disk.images(3).unwrap().0.len(), 1);
+            let asked = mount(&cpu);
+            cpu.bus.insert_disc(3, &picked, crate::disk::Picked::Named).unwrap();
+            assert!(has(&cpu));
+            assert_eq!(mount(&cpu), asked);
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            assert!(!cpu.bus.disk.is_mounted(3));
+        }
+    }
+
+    /// The disc that a player had put in a batch file's drive is in again
+    /// after a game that had that letter.
+    #[test]
+    fn the_end_of_a_game_puts_a_picked_disc_back() {
+        let dir = std::path::absolute(crate::test_dir::path("games")).unwrap().join("picked_back");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["home", "game", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        for name in ["home/Play.iso", "other/Tactics.iso"] {
+            std::fs::write(dir.join(name), &disc).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        let guard = cpu.bus.disk.guard.clone();
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions { kind, ..Default::default() };
+        {
+            let _opening = Opening::of_given(&guard);
+            cpu.bus.mount_drive(3, &dir.join("home/Play.iso"), opts, false).unwrap();
+        }
+        let picked = dir.join("other/Tactics.iso");
+        cpu.bus.insert_disc(3, &picked, crate::disk::Picked::Named).unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\nD=game\n", &dir, None).drives;
+        assert_eq!(mount_profile_drives(&mut cpu, &drives, None, None), Vec::<String>::new());
+        assert!(guard.access(&picked).is_none());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert_eq!(cpu.bus.disk.images(3).unwrap().1, 1);
+        assert!(cpu.bus.disk.is_by_guest(3));
+        cpu.bus.select_image(3, 0).unwrap();
+        cpu.bus.select_image(3, 1).unwrap();
     }
 
     /// A `.dosz` goes over the archive beside it that it names: another
