@@ -6,6 +6,7 @@
 use crate::fatimage;
 
 use rust_dos::cpu::Cpu;
+use rust_dos::disk::MountOptions;
 use rust_dos::exec::{self, NoHook, StopReason};
 use rust_dos::shell::{self, ShellWait};
 use std::fs;
