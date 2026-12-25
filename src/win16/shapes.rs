@@ -133,12 +133,12 @@ pub fn block(cpu: &mut Cpu, h: u16) -> u16 {
         return h;
     };
     let base = a.base;
-    if !cpu.bus.guest_probe(base, bytes.len(), true) {
+    // Written in the Win16 process, where `changed` reads it.
+    if !cpu.bus.guest_probe(base, bytes.len(), true) || !super::poke(cpu, base, &bytes) {
         // The call runs again once the page is there.
         global::free(cpu, block);
         return h;
     }
-    cpu.bus.guest_write_bytes(base, &bytes);
     let shape = Shape {
         icon: h,
         block,
@@ -276,6 +276,7 @@ pub fn changed(cpu: &mut Cpu, h: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win16::{peek, poke};
     use crate::win32::user32;
 
     /// The handle of a cursor locks as a CURSORSHAPE, and the cursor has
@@ -302,15 +303,13 @@ mod tests {
         assert_eq!(handle(cpu, shape), h);
         assert_eq!(global::size(cpu, shape), 288);
         let base = global::get(cpu, shape).unwrap().base;
-        let mut header = [0u8; HEADER];
-        cpu.bus.guest_read_bytes(base, &mut header);
+        let header = peek(cpu, base, HEADER).unwrap();
         assert_eq!(header, [3, 0, 7, 0, 32, 0, 32, 0, 4, 0, 1, 1]);
 
         // Black, white, the screen's own and inverted.
-        cpu.bus.guest_write_bytes(base, &[5, 0]);
-        cpu.bus.guest_write_bytes(base + 12, &[0, 0, 0xFF, 0xFF]);
-        cpu.bus
-            .guest_write_bytes(base + 12 + 128, &[0, 0xFF, 0, 0xFF]);
+        assert!(poke(cpu, base, &[5, 0]));
+        assert!(poke(cpu, base + 12, &[0, 0, 0xFF, 0xFF]));
+        assert!(poke(cpu, base + 12 + 128, &[0, 0xFF, 0, 0xFF]));
         // The pointer shows them as ShowCursor shows it again, and not
         // before (`curshow.c`).
         let pixel = |cpu: &Cpu| cpu.bus.win32.user.input.cursor_image.pixel(0, 0);
@@ -332,19 +331,19 @@ mod tests {
         );
 
         // A size written there stays, with the same block.
-        cpu.bus.guest_write_bytes(base + 4, &[16, 0]);
+        assert!(poke(cpu, base + 4, &[16, 0]));
         changed(cpu, h);
         assert_eq!(block(cpu, h), shape);
-        assert_eq!(cpu.bus.guest_read_16(base + 4), 16);
+        assert_eq!(peek(cpu, base + 4, 2).unwrap(), [16, 0]);
         // What is written shows as the cursor is set after another too.
         user32::cursor::set(cpu, 0);
-        cpu.bus.guest_write_bytes(base + 12, &[0xFF]);
+        assert!(poke(cpu, base + 12, &[0xFF]));
         user32::cursor::set(cpu, cursor);
         let image = &cpu.bus.win32.user.input.cursor_image;
         assert_eq!(image.pixel(0, 0), PIXEL_KEEP);
 
         // CopyCursor's instance goes first, which the 32-bit one lacks.
-        cpu.bus.guest_write_bytes(base + 12, &[0xFF; 4]);
+        assert!(poke(cpu, base + 12, &[0xFF; 4]));
         let copy = crate::win16::user::copy_icon(cpu, &[0x1111, h as u32]).unwrap();
         let copy = resource::icon(cpu, handles::icon32(copy as u16)).unwrap();
         assert_eq!(contents(cpu, &copy).unwrap()[12..16], [0xFF; 4]);
@@ -365,7 +364,7 @@ mod tests {
 
         // Destroyed: a new cursor that gets the handle has a block of its
         // own, and nothing of the old one's.
-        cpu.bus.guest_write_bytes(base + 12, &[0x5A]);
+        assert!(poke(cpu, base + 12, &[0x5A]));
         user32::cursor::set(cpu, 0);
         resource::destroy_icon(cpu, &[cursor]);
         let again = resource::create_cursor(cpu, &args).unwrap();
@@ -373,7 +372,7 @@ mod tests {
         user32::cursor::set(cpu, again);
         let new = block(cpu, h);
         let base = global::get(cpu, new).unwrap().base;
-        assert_ne!(cpu.bus.guest_read_8(base + 12), 0x5A);
+        assert_ne!(peek(cpu, base + 12, 1).unwrap(), [0x5A]);
         assert_eq!(cpu.bus.win32.win16.shapes.len(), 1);
 
         // A block that the program freed itself isn't read any more.
