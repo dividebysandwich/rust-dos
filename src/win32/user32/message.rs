@@ -1990,10 +1990,10 @@ fn take_message(
             t.tid == tid && t.due <= now && timer_wanted(state, t, &f) && wanted(state, t)
         })
     };
-    // On Windows the help viewer is a program of its own, which shows its
-    // window, paints and scrolls whatever the caller does. So its paints
-    // come first here, then its timers, and neither waits until the
-    // caller has nothing to paint: Hard Truck's menu always has.
+    // On Windows the help viewer is a program of its own, with a message
+    // queue of its own. So its paints come first here, then its timers, and
+    // neither waits until the caller has nothing to paint: Hard Truck's
+    // menu always has.
     let mut dirty = None;
     if f.wants_message(WM_PAINT) {
         dirty = paint_window(state, tid, f.hwnd);
@@ -5002,10 +5002,8 @@ pub(crate) mod tests {
     /// The help viewer's WM_PAINTs and timers come before its caller's
     /// WM_PAINT, though the caller's window is above the viewer's and
     /// always has something to paint, as Hard Truck's menu has. On
-    /// Windows the viewer is a program of its own, which paints, and
-    /// scrolls while an arrow of its scroll bar is held, whatever the
-    /// caller does. No `Viewer` goes with the windows, as after a state
-    /// is loaded.
+    /// Windows the viewer is a program of its own, with a queue of its own.
+    /// No `Viewer` goes with the windows, as after a state is loaded.
     #[test]
     fn the_help_viewers_messages_come_before_its_callers_paints() {
         use super::super::class;

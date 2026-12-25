@@ -1764,7 +1764,8 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         202 => {
             // The help viewer's own box, Version Information, doesn't wait
             // until the viewer's caller has nothing to paint: on Windows
-            // the viewer is another program. The WM_PAINT comes again.
+            // the viewer is another program. The WM_PAINT goes on after the
+            // dialog shows, since an internal one wouldn't come again.
             let message = cpu.bus.guest_read_32(msg + 4);
             let caller_paints = value != 0
                 && message == WM_PAINT
@@ -1776,7 +1777,8 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // The dialog shows the first time the queue is empty.
             if t.var(C_FIRST) != 0 {
                 t.set(C_FIRST, 0);
-                return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], 203);
+                let then = if caller_paints { 206 } else { 203 };
+                return call_api(cpu, "ShowWindow", &[hwnd, SW_SHOWNORMAL], then);
             }
             goto(203)
         }

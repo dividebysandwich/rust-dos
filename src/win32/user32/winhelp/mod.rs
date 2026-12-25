@@ -221,8 +221,8 @@ const WM_TIMER: u32 = 0x0113;
 
 /// Whether the window `hwnd` is in the viewer: its frame, its popup, a
 /// window that one of them owns or a child of one. On Windows the viewer
-/// is a program of its own, which shows its window and paints whatever the
-/// caller does (fixtures/probe-winhelp-busy-caller). Here the caller's
+/// is a program of its own, whose windows show in front of a caller that
+/// always paints too (fixtures/probe-winhelp-busy-caller). Here the caller's
 /// message queue gives these windows' WM_PAINTs and timers before the
 /// caller's own WM_PAINTs (`message::take_message`). The viewer is told by
 /// its class: a loaded state has its windows and their timers, but no

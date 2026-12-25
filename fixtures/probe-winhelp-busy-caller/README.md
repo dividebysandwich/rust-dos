@@ -15,10 +15,9 @@ Windows 98's own, whose .HLP files open HTML Help). The run used a game's,
 which isn't here. `results-win98se-86box.txt` is Windows 98 SE's log, from
 86Box.
 
-- The viewer's frame, MS_WINHELP, is there as WinHelp returns, in another
-  process.
-- With this file the viewer first shows a dialog of its own over the hidden
-  frame. The dialog shows and is in front, whether the caller rests or always
+- The viewer's frame, MS_WINHELP, is there as WinHelp returns, but hidden.
+- With this file the viewer first shows a dialog, a window of another process
+  than the caller's. It is in front, whether the caller rests or always
   paints. The frame shows once HELP_QUIT has closed the dialog.
 - The caller that always paints gets no WM_TIMER: 18 a second at rest, none
   in 15 seconds then.
