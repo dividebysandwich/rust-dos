@@ -499,8 +499,8 @@ fn join_files(
     let mut data = Vec::new();
     // Without a destination and with a first source that isn't there, what
     // is found first counts as written over, too.
-    let first_missing =
-        copy.destination.is_none() && find_files(cpu, &copy.sources[0], false, true).map_or(true, |f| f.is_empty());
+    let first_missing = copy.destination.is_none()
+        && find_files(cpu, &copy.sources[0], false, true).map_or(true, |f| f.is_empty());
     for (i, (shown, file, ascii)) in found.iter().enumerate() {
         print_string(cpu, &format!("{}\r\n", shown));
         // By now the file has been written over by those before it.
@@ -622,7 +622,8 @@ fn del_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
 
 /// REN (RENAME) old new: give files new names in their directory; with
 /// wildcards, every matching file, after the new name's template. A
-/// directory gets a new name by its name or by wildcards in quotes. What follows the new name is ignored, as COMMAND.COM does.
+/// directory gets a new name by its name or by wildcards in quotes. What
+/// follows the new name is ignored, as COMMAND.COM does.
 pub struct RenCommand;
 impl ShellCommand for RenCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
