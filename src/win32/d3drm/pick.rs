@@ -6,7 +6,7 @@
 use super::render::{places, tree};
 use super::visual::Group;
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, com, dll_index};
-use super::{frame, render, scene, viewport, visual};
+use super::{builder, frame, render, scene, viewport, visual};
 
 /// IDirect3DRMPickedArray's vtable.
 const PICKED: usize = 38;
@@ -14,6 +14,7 @@ const PICKED: usize = 38;
 /// What a point of the target shows of one group of a mesh.
 #[derive(Clone, Debug, Default)]
 struct Pick {
+    /// The mesh, or the mesh builder that is a visual itself.
     mesh: u32,
     /// The frames from the scene down to the mesh's.
     frames: Vec<u32>,
@@ -72,6 +73,7 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // don't count (moving-win98se.txt, "pick order").
     for (i, mesh) in in_turn(cpu, &order) {
         let place = &there[i];
+        builder::draw_as(cpu, mesh);
         let found = scene::state(cpu, |s| {
             let groups = s.meshes.get(&mesh).map(|m| m.groups.iter());
             let groups = groups.into_iter().flatten().enumerate();
@@ -84,6 +86,8 @@ pub(super) fn pick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         });
         for (group, face, z) in found {
             let position = [point[0] as f32, point[1] as f32, ray.depth(z)];
+            let own = builder::picked(cpu, mesh, group, face);
+            let (group, face) = own.map_or((group, face), |face| (0, face));
             let pick = Pick {
                 mesh,
                 frames: path(&order, i),
@@ -325,7 +329,8 @@ pub(super) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     };
     // The program can have released them since.
-    let there = visual::mesh(cpu, pick.mesh) == Some(pick.mesh)
+    let mesh_there = visual::mesh(cpu, pick.mesh).or_else(|| visual::builder(cpu, pick.mesh));
+    let there = mesh_there == Some(pick.mesh)
         && pick.frames.iter().all(|&f| frame::object(cpu, f).is_some());
     if !there {
         return Some(BAD_VALUE);

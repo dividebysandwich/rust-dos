@@ -1682,6 +1682,214 @@ fn msacm32_decodes_through_a_driver_of_the_registry() {
     acm_driver(CoreMode::Normal, true);
 }
 
+/// The id the test's video codec returns to its second DRV_OPEN, which
+/// every later message has to have.
+const TEST_CODEC_ID: i32 = 0x1234;
+
+/// An installable video codec, TESTVID.DRV, as Mayday: Conflict Earth's
+/// pvez32.drv is one. Its DriverProc answers a DRV_OPEN with an empty
+/// text and no parameter with FFFF0000h, as that driver does, and one
+/// with an ICOPEN for `vidc` and `test` with TEST_CODEC_ID. It takes
+/// frames whose biCompression is `TEST`, and decompresses one by copying
+/// its first byte to the output.
+fn vfw_codec_dll() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "TESTVID.DRV");
+    let code_rva = b.next_rva();
+    let ip = (DLL_BASE + code_rva) as u64;
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut main = a.create_label();
+    vfw_codec_code(&mut a, &mut main).unwrap();
+    let assembled = a
+        .assemble_options(ip, iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS)
+        .unwrap();
+    let main = (assembled.label_ip(&main).unwrap() - ip) as u32;
+    let code = assembled.inner.code_buffer;
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.export(Some("DriverProc"), 1, code_rva);
+    b.entry(code_rva + main);
+    b.build()
+}
+
+fn vfw_codec_code(a: &mut CodeAssembler, main: &mut CodeLabel) -> Result<(), IcedError> {
+    let [mut open, mut described, mut query, mut decompress] = [(); 4].map(|_| a.create_label());
+    let [mut one, mut zero, mut refuse] = [(); 3].map(|_| a.create_label());
+    // DriverProc(id, driver, message, p1, p2).
+    let id = dword_ptr(esp + 4);
+    let p1 = dword_ptr(esp + 16);
+    let p2 = dword_ptr(esp + 20);
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.cmp(eax, 3)?;
+    a.je(open)?;
+    a.cmp(eax, 6)?;
+    a.jbe(one)?;
+    a.cmp(id, TEST_CODEC_ID)?;
+    a.jne(refuse)?;
+    a.cmp(eax, 0x400B)?;
+    a.je(query)?;
+    a.cmp(eax, 0x400D)?;
+    a.je(decompress)?;
+    a.set_label(&mut refuse)?;
+    a.mov(eax, -1)?;
+    a.ret_1(20)?;
+    a.set_label(&mut one)?;
+    a.mov(eax, 1)?;
+    a.ret_1(20)?;
+    a.set_label(&mut zero)?;
+    a.xor(eax, eax)?;
+    a.ret_1(20)?;
+    a.set_label(&mut open)?;
+    a.mov(ecx, p2)?;
+    a.test(ecx, ecx)?;
+    a.jnz(described)?;
+    a.mov(ecx, p1)?;
+    a.jecxz(zero)?;
+    a.cmp(byte_ptr(ecx), 0)?;
+    a.jne(zero)?;
+    a.mov(eax, 0xFFFF_0000u32)?;
+    a.ret_1(20)?;
+    a.set_label(&mut described)?;
+    let icopen = [36, u32::from_le_bytes(*b"vidc"), u32::from_le_bytes(*b"test")];
+    for (n, value) in icopen.into_iter().enumerate() {
+        a.cmp(dword_ptr(ecx + 4 * n as i32), value as i32)?;
+        a.jne(zero)?;
+    }
+    a.mov(eax, TEST_CODEC_ID)?;
+    a.ret_1(20)?;
+    // ICM_DECOMPRESS_QUERY.
+    a.set_label(&mut query)?;
+    a.mov(ecx, p1)?;
+    a.cmp(dword_ptr(ecx + 16), u32::from_le_bytes(*b"TEST") as i32)?;
+    a.jne(refuse)?;
+    a.jmp(zero)?;
+    // ICM_DECOMPRESS, with an ICDECOMPRESS of 24 bytes.
+    a.set_label(&mut decompress)?;
+    a.cmp(p2, 24)?;
+    a.jne(refuse)?;
+    a.mov(ecx, p1)?;
+    a.mov(edx, dword_ptr(ecx + 8))?;
+    a.mov(al, byte_ptr(edx))?;
+    a.mov(edx, dword_ptr(ecx + 16))?;
+    a.mov(byte_ptr(edx), al)?;
+    a.jmp(zero)?;
+    // DllMain.
+    a.set_label(main)?;
+    a.mov(eax, 1)?;
+    a.ret_1(12)
+}
+
+// The data of `msvfw32_opens_a_codec_of_system_ini`.
+const VID_OPENED: u32 = 0x00;
+const VID_LOCATED: u32 = 0x04;
+const VID_FRAME: u32 = 0x08;
+const VID_PIXEL: u32 = 0x0C;
+const VID_NAME: u32 = 0x10;
+const VID_FORMAT: u32 = 0x20;
+const VID_OUTPUT: u32 = 0x48;
+const VID_END: u32 = 0x70;
+
+/// ICOpen and ICLocate find the codec that SYSTEM.INI's `[drivers32]`
+/// names, and ICSendMessage and ICDecompress reach it, as Mayday:
+/// Conflict Earth needs of pvez32.drv to start a campaign. ICClose lets
+/// its DLL go. A line whose file isn't there opens nothing.
+#[test]
+fn msvfw32_opens_a_codec_of_system_ini() {
+    let four = |name: &[u8; 4]| u32::from_le_bytes(*name) as i32;
+    let mut data = vec![0u8; VID_END as usize];
+    data[VID_FRAME as usize] = 0x5A;
+    data[VID_NAME as usize..][..11].copy_from_slice(b"TESTVID.DRV");
+    for (at, compression) in [(VID_FORMAT, four(b"TEST")), (VID_OUTPUT, 0)] {
+        let header = [40, 4, 4, 1 | 24 << 16, compression as u32, 48];
+        for (n, field) in header.into_iter().enumerate() {
+            data[at as usize + 4 * n..][..4].copy_from_slice(&field.to_le_bytes());
+        }
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", KERNEL32),
+        (
+            "MSVFW32.dll",
+            &["ICOpen", "ICLocate", "ICSendMessage", "ICDecompress", "ICClose"],
+        ),
+        ("KERNEL32.dll", &["GetModuleHandleA"]),
+    ];
+    let ic = |n: usize| OTHER + n;
+    let exe = program(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        let at = |offset: u32| l.at(offset) as i32;
+        let vidc = four(b"vidc");
+        // ICOpen, in capitals.
+        for arg in [2, four(b"TEST"), vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(0)))?;
+        a.mov(dword_ptr(l.at(VID_OPENED)), eax)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        // ICLocate by the frames' biCompression alone.
+        for arg in [2, at(VID_OUTPUT), at(VID_FORMAT), 0, vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(1)))?;
+        a.mov(dword_ptr(l.at(VID_LOCATED)), eax)?;
+        a.mov(ebx, 2)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        // A message the codec doesn't know: its own answer comes back.
+        for arg in [0, 0, 0x4007] {
+            a.push(arg)?;
+        }
+        a.push(dword_ptr(l.at(VID_LOCATED)))?;
+        a.call(l.import(ic(2)))?;
+        a.mov(ebx, 3)?;
+        a.cmp(eax, -1)?;
+        a.jne(fail)?;
+        // ICDecompress, which is cdecl.
+        for arg in [at(VID_PIXEL), at(VID_OUTPUT), at(VID_FRAME), at(VID_FORMAT), 0] {
+            a.push(arg)?;
+        }
+        a.push(dword_ptr(l.at(VID_LOCATED)))?;
+        a.call(l.import(ic(3)))?;
+        a.add(esp, 24)?;
+        check(a, fail, 4)?;
+        a.mov(ebx, 5)?;
+        a.cmp(byte_ptr(l.at(VID_PIXEL)), 0x5A)?;
+        a.jne(fail)?;
+        for (step, handle) in [(6, VID_OPENED), (7, VID_LOCATED)] {
+            a.push(dword_ptr(l.at(handle)))?;
+            a.call(l.import(ic(4)))?;
+            check(a, fail, step)?;
+        }
+        // The DLL went with the last handle.
+        a.push(at(VID_NAME))?;
+        a.call(l.import(ic(5)))?;
+        check(a, fail, 8)?;
+        // No codec takes other frames.
+        a.mov(dword_ptr(l.at(VID_FORMAT + 16)), four(b"ELSE"))?;
+        for arg in [2, at(VID_OUTPUT), at(VID_FORMAT), four(b"test"), vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(1)))?;
+        check(a, fail, 9)?;
+        // A line whose file isn't there.
+        for arg in [2, four(b"GONE"), vidc] {
+            a.push(arg)?;
+        }
+        a.call(l.import(ic(0)))?;
+        check(a, fail, 10)?;
+        exit(a, l, &mut fail)
+    });
+    let ini = "[drivers32]\r\nvidc.gone=gone.dll\r\nVIDC.TEST=testvid.drv\r\n";
+    let files = [
+        ("TESTVID.DRV", vfw_codec_dll()),
+        ("WINDOWS/SYSTEM.INI", ini.as_bytes().to_vec()),
+    ];
+    let mut cpu = machine("vfw_codec_ini", exe, CoreMode::Normal, &files);
+    let (code, _) = run(&mut cpu, 400);
+    assert_eq!(code, 0, "the program failed at step {code}");
+}
+
 const MSACM32_BUILT_IN: &[&str] = &[
     "acmDriverEnum",
     "acmDriverDetailsA",

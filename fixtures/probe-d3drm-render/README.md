@@ -47,9 +47,11 @@ Clear, Render and Update:
 
 Light:
 
-- A group is black without lights, and with a quality that has the
-  lights off. The device's quality doesn't change that. The flat quality
-  takes the color of a triangle's first vertex.
+- A lit group is black without lights. One with a quality that has the
+  light off shows its vertices' own colors ("Light off" in
+  `fixtures/probe-d3drm-builder`). It is black here, where the group was
+  lit when it was first drawn. The device's quality doesn't change that.
+  The flat quality takes the color of a triangle's first vertex.
 - An ambient light's color multiplies the group's. A directional light
   shines along its frame's Z axis, a point light from its frame's place,
   a parallel point light from there to the place of the mesh's frame.
@@ -76,9 +78,10 @@ Color and texture:
 - The material mode 0 takes the group's color and texture, 2 the
   frame's, also without a texture there, and 1 what the frame above
   takes. At the frame that Render gets, 1 takes the group's.
-- A color's alpha draws nothing through in the render mode 0. After
-  Device2's SetRenderMode with any other of 1, 2, 3, 4, 8, 16, 32 and 33
-  it blends the group with what is behind it.
+- A color's alpha draws nothing through on a new device. After Device2's
+  SetRenderMode with 1 the group is blended with what is behind it, and
+  stays so in the other modes ("Render modes" in
+  `fixtures/probe-d3drm-builder`).
 - Linear fog mixes the fog's color in by the depth, half of it at 10 for
   a range of 5 to 15.
 - A texture multiplies the lit color. Without the mapping flag 4 it isn't
