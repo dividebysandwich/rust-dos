@@ -270,6 +270,7 @@ const WIN32_LOADS: [u16; 100] = [
     238,
     239,
     240,
+    241,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
