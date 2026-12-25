@@ -1505,8 +1505,11 @@ fn an_exception_the_client_does_not_handle_ends_it() {
         exit(a, 0xEE)
     });
     let (mut cpu, psp) = machine("abort", &[("T.COM", com(&[(0x100, main)]))], "T.COM");
+    // DOS's memory starts over after it: it may have left that in any state.
+    cpu.bus.write_8(0x600, 0x5A);
     assert!(run_to_exit(&mut cpu, 200), "the program didn't end (step {})", word(&cpu, psp, STEP));
     assert_eq!(cpu.errorlevel, 0xFF);
+    assert_eq!(cpu.bus.read_8(0x600), 0);
     assert!(!cpu.bus.dpmi.active());
 }
 

@@ -1951,6 +1951,7 @@ fn abort(cpu: &mut Cpu, why: &str) {
     rm.eip = TERMINATE as u32;
     rm.eflags = 0x0202;
     enter_rm(cpu, &rm);
+    cpu.client_aborted = true;
     crate::video::print_string(cpu, &format!("\r\nDPMI host: {}\r\n", why));
 }
 

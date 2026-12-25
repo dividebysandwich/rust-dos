@@ -182,11 +182,12 @@ window (41), and lost the menu in S15 to S18. The branch does what
 Windows 98 SE does as each sheet closes. These differences stay:
 
 - Before `PSCB_INITIALIZED` a wizard of the built-in Windows is active
-  and has the focus already, and PSM_SETWIZBUTTONS leaves the focus on
-  the page's control, which Windows 98 SE moves to a button of the sheet
-  (5, 6, 28, 29, 35, 36, 45 to 48, 51; #5046).
-- After PSM_SETCURSEL the focus is on the new page's control on Windows
-  98 SE, and on OK in the built-in Windows (43, 44; #5046).
+  and has the focus already (5, 6, 28, 29, 35, 36, 45 to 48, 51; #5046).
+- The log shows two more, which are fixed since it was made:
+  PSM_SETWIZBUTTONS left the focus on the page's control (in the same
+  cases), and PSM_SETCURSEL left it on OK (43, 44). Now it goes where
+  Windows 98 SE puts it
+  ([probe-dialog-default-button](../probe-dialog-default-button/README.md)).
 - As a sheet opens, Windows 98 SE gives the focus to the sheet itself for
   a moment, and then to OK (11, 18, 23, 40, 41). The built-in Windows
   gives it to the page's control at once.

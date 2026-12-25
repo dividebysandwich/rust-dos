@@ -221,6 +221,11 @@ pub(crate) struct Args {
     #[arg(long, value_name = "PATH")]
     pub(crate) import: Option<std::path::PathBuf>,
 
+    /// Let the game of --import use the drives of its configuration that
+    /// are outside its own folder, which are left out otherwise
+    #[arg(long, requires = "import")]
+    pub(crate) allow_outside_drives: bool,
+
     /// Relay LAN rooms for other rust-dos instances on this UDP port,
     /// without starting the emulator
     #[arg(long, value_name = "PORT", num_args = 0..=1, default_missing_value = "21213")]

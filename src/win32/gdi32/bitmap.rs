@@ -42,6 +42,9 @@ pub struct DibInfo {
     pub core: bool,
     /// How many entries its color table has.
     pub table_len: u32,
+    /// biXPelsPerMeter and biYPelsPerMeter, and biClrImportant.
+    pub resolution: [u32; 2],
+    pub important: u32,
     /// With DIB_PAL_COLORS, the logical palette's indices its color
     /// table had, which `colors` has the colors of.
     pub pal_indices: Option<Vec<u16>>,
@@ -128,7 +131,9 @@ fn read_info_for(
         info.bpp = w[3] >> 16;
         info.compression = w[4];
         info.image_size = w[5];
+        info.resolution = [w[6], w[7]];
         info.table_len = w[8];
+        info.important = w[9];
     } else {
         return None;
     }
@@ -420,6 +425,12 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap).map(|b| b.clone_header())
     {
         if let Some(dib) = &b.dib {
+            // The new one has the old one's resolution and biClrImportant
+            // too (Windows 98 SE, fixtures/probe-win16-wing-palette).
+            let kept = |at: usize| {
+                let word = dib.header.get(at..at + 4);
+                word.map_or(0, |w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+            };
             let info = DibInfo {
                 width: w,
                 height: if dib.top_down { -h } else { h },
@@ -429,6 +440,8 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 masks: dib.masks,
                 header_size: 40,
                 table_len: dib.colors.len() as u32,
+                resolution: [kept(24), kept(28)],
+                important: kept(36),
                 ..DibInfo::default()
             };
             return Some(make_dib_section(cpu, &info, 0, 0).0);
@@ -473,14 +486,17 @@ fn make_dib_section(cpu: &mut Cpu, info: &DibInfo, section: u32, offset: u32) ->
         1 | info.bpp << 16,
         info.compression,
         info.bits_size(),
-        0,
-        0,
+        // The resolution and biClrImportant are kept as the program gave
+        // them, where the size of the bits is GDI's own (Windows 98 SE,
+        // fixtures/probe-win16-wing-palette).
+        info.resolution[0],
+        info.resolution[1],
         if info.bpp <= 8 {
             info.colors.len() as u32
         } else {
             0
         },
-        0,
+        info.important,
     ];
     for (i, w) in words.iter().enumerate() {
         header[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());

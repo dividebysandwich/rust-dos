@@ -1155,6 +1155,282 @@ fn a_program_started_without_a_command_line_gets_its_path() {
     );
 }
 
+/// CreateProcessA completes the program name it is given from the current
+/// directory alone, adds no ".EXE", and gives error 5 for a directory
+/// and 1157 for a file without an extension, where a name in the command
+/// line is looked for in the program's own directory first
+/// (fixtures/probe-application-name, on Windows 98 SE). Sydney 2000's
+/// SETUP.EXE goes to the CD's DISK1 and starts the "setup.exe" there, and
+/// started itself again without end.
+#[test]
+fn a_program_given_by_name_is_looked_for_in_the_current_directory_only() {
+    // The names, and whether each is the command line.
+    const NAMES: [(&[u8], bool); 10] = [
+        (b"R.EXE\0", false),
+        (b"R.EXE\0", true),
+        (b"DEEP\\R.EXE\0", false),
+        (b"R\0", false),
+        (b"ROOT.EXE\0", false),
+        (b"W.EXE\0", false),
+        (b"C:R.EXE\0", false),
+        (b"DEEP\0", false),
+        (b"PLAIN\0", false),
+        (b"PLAIN.\0", true),
+    ];
+    const INFO: u32 = 0x140;
+    const PROCESS: u32 = 0x190;
+    const FOLDER: u32 = 0x1A0;
+    let names = &["CreateProcessA", "Sleep", "SetCurrentDirectoryA", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = Vec::new();
+    for (name, _) in NAMES {
+        data.extend_from_slice(name);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    data.resize(0x1B0, 0);
+    data[INFO as usize] = 68;
+    data[FOLDER as usize..][..7].copy_from_slice(b"C:\\SUB\0");
+    // The exit code is the low byte of the errors' sum.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(FOLDER) as i32)?;
+        a.call(l.import(2))?;
+        for (i, (_, in_line)) in (0u32..).zip(NAMES) {
+            let (mut failed, mut next) = (a.create_label(), a.create_label());
+            let name = l.at(i * 0x20) as i32;
+            a.push(l.at(PROCESS) as i32)?;
+            a.push(l.at(INFO) as i32)?;
+            for _ in 0..6 {
+                a.push(0)?;
+            }
+            a.push(if in_line { name } else { 0 })?;
+            a.push(if in_line { 0 } else { name })?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.je(failed)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.jmp(next)?;
+            a.set_label(&mut failed)?;
+            a.call(l.import(3))?;
+            a.add(ebx, eax)?;
+            a.set_label(&mut next)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("R.EXE", notes_its_command_line()),
+        ("ROOT.EXE", notes_its_command_line()),
+        ("WINDOWS/W.EXE", notes_its_command_line()),
+        ("SUB/R.EXE", notes_its_command_line()),
+        ("SUB/PLAIN", notes_its_command_line()),
+        ("SUB/DEEP/R.EXE", notes_its_command_line()),
+    ];
+    let base = boot_scratch("application_name", &files);
+    // R, ROOT.EXE, W.EXE and C:R.EXE aren't found, DEEP is a directory,
+    // and PLAIN has no extension either way.
+    let errors = 4 * 2 + 5 + 2 * 1157;
+    assert_eq!(run_in(&base, "T.EXE"), errors as u8, "the errors' sum");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let lines: Vec<&str> = ran.lines().collect();
+    assert_eq!(lines, ["C:\\SUB\\R.EXE", "R.EXE", "C:\\SUB\\DEEP\\R.EXE"]);
+}
+
+/// ShellExecuteA and MSVCRT.DLL's _spawnl and _spawnlp don't look in the
+/// program's own directory, C:\APP: the current one comes first, _spawnl
+/// looks nowhere else, and _spawnlp goes on to PATH, which has C:\ here,
+/// and to C:\WINDOWS, which Windows 98 SE's PATH has
+/// (fixtures/probe-application-name, on Windows 98 SE). The second
+/// current directory has a semicolon in its name, which separates the
+/// directories in PATH.
+#[test]
+fn shellexecute_and_spawn_skip_the_programs_own_directory() {
+    for (test, folder) in [("spawn_names", "SUB"), ("spawn_names_semicolon", "S;B")] {
+        shellexecute_and_spawn_in(test, folder);
+    }
+}
+
+fn shellexecute_and_spawn_in(test: &str, folder: &str) {
+    const FOLDER: u32 = 0x80;
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetCurrentDirectoryA", "Sleep"]),
+        ("SHELL32.DLL", &["ShellExecuteA"]),
+        ("MSVCRT.DLL", &["_spawnl", "_spawnlp"]),
+    ];
+    let mut data = Vec::new();
+    let current = format!("C:\\{folder}");
+    for name in ["R.EXE", "OWN.EXE", "W.EXE", "P.EXE", current.as_str()] {
+        data.extend_from_slice(name.as_bytes());
+        data.push(0);
+        data.resize(data.len().next_multiple_of(0x20), 0);
+    }
+    let (r, own, w, p) = (0, 0x20, 0x40, 0x60);
+    let (spawnl, spawnlp) = (3, 4);
+    // The exit code has a bit for each call that started its program.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(FOLDER) as i32)?;
+        a.call(l.import(0))?;
+        for (bit, name) in [(1, r), (2, own)] {
+            let mut failed = a.create_label();
+            for argument in [1, 0, 0, l.at(name) as i32, 0, 0] {
+                a.push(argument)?;
+            }
+            a.call(l.import(2))?;
+            a.cmp(eax, 32)?;
+            a.jbe(failed)?;
+            a.or(ebx, bit)?;
+            a.push(200)?;
+            a.call(l.import(1))?;
+            a.set_label(&mut failed)?;
+            a.nop()?;
+        }
+        let calls = [
+            (4, spawnl, r),
+            (8, spawnl, own),
+            (0x10, spawnl, w),
+            (0x20, spawnlp, own),
+            (0x40, spawnlp, w),
+            (0x80, spawnlp, p),
+        ];
+        for (bit, function, name) in calls {
+            let mut failed = a.create_label();
+            // (_P_WAIT, name, name, NULL) gives the program's exit code.
+            for argument in [0, l.at(name) as i32, l.at(name) as i32, 0] {
+                a.push(argument)?;
+            }
+            a.call(l.import(function))?;
+            a.add(esp, 16)?;
+            a.cmp(eax, 5)?;
+            a.jne(failed)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut failed)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let current_r = format!("{folder}/R.EXE");
+    let files = [
+        ("APP/T.EXE", caller),
+        ("APP/R.EXE", notes_its_command_line()),
+        ("APP/OWN.EXE", notes_its_command_line()),
+        ("WINDOWS/W.EXE", notes_its_command_line()),
+        ("P.EXE", notes_its_command_line()),
+        (current_r.as_str(), notes_its_command_line()),
+    ];
+    let base = boot_scratch(test, &files);
+    let code = run_in(&base, "APP\\T.EXE");
+    // ShellExecuteA and _spawnl of R, _spawnlp of W and P.
+    assert_eq!(code, 0xC5, "{folder}: the calls that started a program");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let line = format!("\"C:\\{folder}\\R.EXE\" ");
+    assert_eq!(ran.lines().next(), Some(line.as_str()));
+}
+
+/// _spawnl of a name without an extension finds the batch file of that
+/// name, which starts if argv[0] names it with its extension, as
+/// COMMAND.COM runs what the command line names: B.BAT with argv[0] C.BAT
+/// runs C.BAT, and argv[0] "B" or "argv0" starts nothing
+/// (fixtures/probe-application-name, lines.c, on Windows 98 SE).
+#[test]
+fn a_batch_file_starts_only_with_a_line_that_names_one() {
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.DLL", &["_spawnl"])];
+    let mut data = Vec::new();
+    for text in ["B", "one", "B.BAT", "argv0", "C.BAT"] {
+        data.extend_from_slice(text.as_bytes());
+        data.push(0);
+        data.resize(data.len().next_multiple_of(0x10), 0);
+    }
+    let (name, one, full, argv0, other) = (0, 0x10, 0x20, 0x30, 0x40);
+    // The exit code has a bit for each call that started the batch file.
+    let caller = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let calls = [
+            (1, name, full),
+            (2, name, name),
+            (4, full, argv0),
+            (8, full, other),
+        ];
+        for (bit, path, first) in calls {
+            let mut failed = a.create_label();
+            // (_P_WAIT, path, first, "one", NULL).
+            a.push(0)?;
+            for argument in [one, first, path] {
+                a.push(l.at(argument) as i32)?;
+            }
+            a.push(0)?;
+            a.call(l.import(0))?;
+            a.add(esp, 20)?;
+            a.cmp(eax, -1)?;
+            a.je(failed)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut failed)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let files = [
+        ("T.EXE", caller),
+        ("B.BAT", b"@echo B %1>>C:\\RAN.TXT\r\n".to_vec()),
+        ("C.BAT", b"@echo C %1>>C:\\RAN.TXT\r\n".to_vec()),
+    ];
+    let base = boot_scratch("batch_line", &files);
+    assert_eq!(run_in(&base, "T.EXE"), 9, "the calls that started one");
+    let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
+    let ran: Vec<&str> = ran.lines().map(str::trim_end).collect();
+    assert_eq!(ran, ["B one", "C one"]);
+}
+
+/// ShellExecuteA with a directory that isn't there starts a program that
+/// it finds in the Windows directory in the root of the missing one's
+/// drive, and a DOS program without parameters gets an empty command tail
+/// (fixtures/probe-application-name, lines.c, on Windows 98 SE).
+#[test]
+fn shellexecute_starts_a_dos_program_in_the_root_for_a_missing_directory() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["SetCurrentDirectoryA", "Sleep"]),
+        ("SHELL32.DLL", &["ShellExecuteA"]),
+    ];
+    let mut data = Vec::new();
+    for text in ["C:\\SUB", "TAIL.COM", "C:\\NONE"] {
+        data.extend_from_slice(text.as_bytes());
+        data.resize(data.len().next_multiple_of(0x10), 0);
+    }
+    let caller = program(imports, &data, |a, l| {
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        for argument in [1, l.at(0x20) as i32, 0, l.at(0x10) as i32, 0, 0] {
+            a.push(argument)?;
+        }
+        a.call(l.import(2))?;
+        a.mov(ebx, eax)?;
+        a.push(2000)?;
+        a.call(l.import(1))?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    // Writes the length byte of its command tail to TAIL.TXT in the
+    // current directory.
+    let mut tail = vec![
+        0xB4, 0x3C, 0x33, 0xC9, 0xBA, 0x1A, 0x01, 0xCD, 0x21, 0x8B, 0xD8, 0xB4, 0x40, 0xB9, 0x01,
+        0x00, 0xBA, 0x80, 0x00, 0xCD, 0x21, 0xB4, 0x4C, 0xCD, 0x21, 0x90,
+    ];
+    tail.extend_from_slice(b"TAIL.TXT\0");
+    let files = [
+        ("T.EXE", caller),
+        ("SUB/HERE.TXT", Vec::new()),
+        ("WINDOWS/TAIL.COM", tail),
+    ];
+    let base = boot_scratch("missing_directory", &files);
+    assert!(run_in(&base, "T.EXE") > 32, "TAIL.COM starts");
+    assert_eq!(fs::read(base.join("TAIL.TXT")).unwrap(), [0]);
+}
+
 /// What a setup program leaves for the next boot: WININIT.INI's renames
 /// and deletes, and RunOnce commands in the three keys a boot runs, each
 /// running R.EXE, with one command whose program isn't there.
@@ -1235,7 +1511,7 @@ fn check_boot_done(base: &std::path::Path, last: Option<&str>) {
         assert!(lines.pop().unwrap().ends_with(last), "{:?}", ran);
     }
     assert_eq!(lines, ["C:\\R.EXE services", "C:\\R.EXE lm", "R.EXE cu"]);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     for name in ["first", "missing", "user", "service"] {
         assert!(!registry.contains(&format!("\"{}\"", name)), "{}", registry);
     }
@@ -1310,7 +1586,7 @@ fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     ];
     let base = boot_scratch("streamci_boot", &files);
     assert_eq!(run_in(&base, "T.EXE"), 0);
-    let saved = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     let class = "{6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}";
     let parent = format!(
         "[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\DeviceClasses\\\
@@ -1420,7 +1696,7 @@ fn the_program_dos_started_keeps_its_directory_after_the_commands() {
     ];
     let base = boot_scratch("boot_directory", &files);
     assert_eq!(run_in(&base, "D.EXE"), 0);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"cd\""), "the command ran: {}", registry);
     // CD.EXE's directory was its own: D.EXE starts in DOS's, the root.
     assert_eq!(fs::read_to_string(base.join("DIR.TXT")).unwrap(), "C:\\");
@@ -1578,7 +1854,7 @@ fn a_restart_runs_what_the_session_left_for_it() {
     assert!(base.join("WINDOWS").join("WININIT.BAK").exists());
     let ran = fs::read_to_string(base.join("RAN.TXT")).unwrap();
     assert_eq!(ran, "C:\\R.EXE later\r\n");
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     assert!(!registry.contains("\"later\""), "{}", registry);
 }
 
@@ -6904,4 +7180,285 @@ fn fibers_resume_on_their_own_stack_and_share_the_threads_last_error() {
     });
     let (code, text) = run(Win98Se, "fibers", image);
     assert_eq!(code, 0, "{text}");
+}
+
+/// Bits of the exit code: a window made with an owner of only a high word
+/// has no owner; one whose owner's handle has a high word added has that
+/// owner; one of a wrong low word isn't made; and a message box of such
+/// an owner comes up, which a timer ends with 7.
+fn owner_handles() -> Vec<u8> {
+    const STATIC: u32 = 0;
+    const GW_OWNER: i32 = 4;
+    const WS_POPUP: u32 = 0x8000_0000;
+    let imports: &[(&str, &[&str])] = &[(
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "GetWindow",
+            "MessageBoxA",
+            "SetTimer",
+            "GetActiveWindow",
+            "EndDialog",
+        ],
+    )];
+    program(imports, b"Static\0\0", |a, l| {
+        // CreateWindowExA of a popup, whose owner is in EAX.
+        let make = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let owner = eax;
+            for arg in [0, 0, 0] {
+                a.push(arg)?;
+            }
+            a.push(owner)?;
+            for arg in [10, 10, 0, 0, WS_POPUP as i32, 0] {
+                a.push(arg)?;
+            }
+            a.push(l.at(STATIC) as i32)?;
+            a.push(0)?;
+            a.call(l.import(0))
+        };
+        // The call pushes the address of the timer's function: edi.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(7)?;
+        a.call(l.import(4))?;
+        a.push(eax)?;
+        a.call(l.import(5))?;
+        a.ret_1(16)?;
+        a.set_label(&mut start)?;
+        a.pop(edi)?;
+        a.xor(ebx, ebx)?;
+        // The first window: esi.
+        a.mov(eax, 0x1234_0000)?;
+        make(a)?;
+        a.mov(esi, eax)?;
+        a.push(GW_OWNER)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        let mut next = a.create_label();
+        a.test(esi, esi)?;
+        a.jz(next)?;
+        a.test(eax, eax)?;
+        a.jnz(next)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, esi)?;
+        a.or(eax, 0x1234_0000)?;
+        make(a)?;
+        a.push(GW_OWNER)?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        let mut next = a.create_label();
+        a.cmp(eax, esi)?;
+        a.jne(next)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 0x1234_0003)?;
+        make(a)?;
+        let mut next = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(next)?;
+        a.or(ebx, 4)?;
+        a.set_label(&mut next)?;
+        a.push(edi)?;
+        a.push(50)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(l.at(STATIC) as i32)?;
+        a.push(l.at(STATIC) as i32)?;
+        a.push(BASE as i32)?;
+        a.call(l.import(2))?;
+        let mut next = a.create_label();
+        a.cmp(eax, 7)?;
+        a.jne(next)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE takes an owner's handle by its low word
+/// (fixtures/probe-owner-handle). Ancient Evil's setup gives MessageBoxA
+/// its instance, 00400000, and none of its boxes came up.
+#[test]
+fn an_owner_is_its_handles_low_word() {
+    assert_eq!(run(Win98Se, "owner_handles", owner_handles()).0, 0xF);
+}
+
+/// A program that imports URLMON.DLL for functions it never calls starts,
+/// as Deer Hunter 2's configuration program does for MFC's monikers, and
+/// the server functions answer S_OK (fixtures/probe-urlmon-server). No
+/// file of the built-in DLL is in the system directory, so that a setup
+/// still copies its own there.
+#[test]
+fn a_program_that_never_calls_urlmon_starts() {
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "URLMON.DLL",
+            &["CreateURLMoniker", "DllRegisterServer", "DllCanUnloadNow"],
+        ),
+        ("KERNEL32.DLL", &["GetFileAttributesA"]),
+        ("VERSION.DLL", &["GetFileVersionInfoSizeA"]),
+    ];
+    let exe = program(imports, b"C:\\WINDOWS\\SYSTEM\\URLMON.DLL\0", |a, l| {
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        a.call(l.import(2))?;
+        a.or(ebx, eax)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(3))?;
+        // 0xFFFFFFFF, INVALID_FILE_ATTRIBUTES, makes this 0.
+        a.inc(eax)?;
+        a.or(ebx, eax)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(4))?;
+        a.or(eax, ebx)?;
+        a.add(eax, 42)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "urlmon_uncalled", exe);
+    assert_eq!(code, 42, "{text}");
+}
+
+/// What MFC's CRichEditView does with a rich edit control: it calls
+/// SetHostNames of the IRichEditOle that EM_GETOLEINTERFACE gives, where a
+/// null pointer crashed Sydney 2000's readme viewer (#5252), and sends
+/// EM_SETOLECALLBACK, EM_SETOPTIONS and EM_SETTARGETDEVICE. The control is
+/// destroyed while the program holds the interface, so it doesn't release
+/// the callback. These results are Windows 98 SE's
+/// (fixtures/probe-rich-edit-ole), but for the program's last Release
+/// after that, which wasn't asked of Rich Edit 2.0.
+#[test]
+fn a_rich_edit_gives_what_mfc_asks_it_for() {
+    let rich_10 = mfc_rich_edit("rich_edit_ole", b"RICHED32.DLL\0", b"RICHEDIT\0");
+    assert_eq!(rich_10, 0x7F, "Rich Edit 1.0's answers that are right");
+    let rich_20 = mfc_rich_edit("rich_edit_ole_20", b"RICHED20.DLL\0", b"RichEdit20A\0");
+    assert_eq!(rich_20, 0x7F, "Rich Edit 2.0's answers that are right");
+}
+
+/// Send MFC's messages to a control of `class` from `dll`: a bit for each
+/// answer that is right.
+fn mfc_rich_edit(test: &str, dll: &[u8], class: &[u8]) -> u8 {
+    const EM_GETLINECOUNT: u32 = 0x00BA;
+    const EM_GETOLEINTERFACE: u32 = 0x043C;
+    const EM_SETOLECALLBACK: u32 = 0x0446;
+    const EM_SETTARGETDEVICE: u32 = 0x0448;
+    const EM_SETOPTIONS: u32 = 0x044D;
+    const EM_GETOPTIONS: u32 = 0x044E;
+    // The callback is an object whose vtable's AddRef and Release count.
+    const TEXT: u32 = 0x20;
+    const OUT: u32 = 0x60;
+    const CALLBACK: u32 = 0x64;
+    const VTABLE: u32 = 0x68;
+    const ADDED: u32 = 0x74;
+    const RELEASED: u32 = 0x78;
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["LoadLibraryA"]),
+        ("USER32.DLL", &["CreateWindowExA", "SendMessageA", "DestroyWindow"]),
+    ];
+    let mut data = vec![0u8; 0x80];
+    data[..dll.len()].copy_from_slice(dll);
+    data[0x10..][..class.len()].copy_from_slice(class);
+    let text = b"one two three four five six seven eight nine ten eleven twelve\0";
+    data[TEXT as usize..][..text.len()].copy_from_slice(text);
+    let viewer = program(imports, &data, |a, l| {
+        let word = |offset: u32| dword_ptr(l.at(offset));
+        // AddRef and Release, which the call skips, their address pushed.
+        for (method, count) in [(VTABLE + 4, ADDED), (VTABLE + 8, RELEASED)] {
+            let mut over = a.create_label();
+            a.call(over)?;
+            a.inc(word(count))?;
+            a.mov(eax, 1)?;
+            a.ret_1(4)?;
+            a.set_label(&mut over)?;
+            a.pop(eax)?;
+            a.mov(word(method), eax)?;
+        }
+        a.mov(word(CALLBACK), l.at(VTABLE) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        // CreateWindowExA(0, class, text, WS_POPUP | WS_VISIBLE |
+        // ES_MULTILINE, 0, 0, 100, 100, 0, 0, 0, NULL).
+        for argument in [0, 0, 0, 0, 100, 100, 0, 0, 0x9000_0004u32 as i32] {
+            a.push(argument)?;
+        }
+        a.push(l.at(TEXT) as i32)?;
+        a.push(l.at(0x10) as i32)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        // The exit code has a bit for each answer that is right.
+        a.xor(ebx, ebx)?;
+        let send = |a: &mut CodeAssembler, msg: u32, wp: u32, lp: u32| {
+            a.push(lp as i32)?;
+            a.push(wp as i32)?;
+            a.push(msg as i32)?;
+            a.push(esi)?;
+            a.call(l.import(2))
+        };
+        let right = |a: &mut CodeAssembler, bit: i32, skip: CodeLabel| {
+            let mut skip = skip;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        // SetHostNames(object, NULL, NULL).
+        send(a, EM_GETOLEINTERFACE, 0, l.at(OUT) as u32)?;
+        a.mov(edi, word(OUT))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.mov(eax, dword_ptr(edi))?;
+        a.call(dword_ptr(eax + 40))?;
+        let skip = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        right(a, 1, skip)?;
+        send(a, EM_SETOLECALLBACK, 0, l.at(CALLBACK) as u32)?;
+        let skip = a.create_label();
+        a.cmp(word(ADDED), 1)?;
+        a.jne(skip)?;
+        right(a, 2, skip)?;
+        // With a width and no device the lines don't wrap.
+        send(a, EM_SETTARGETDEVICE, 0, 1)?;
+        send(a, EM_GETLINECOUNT, 0, 0)?;
+        let skip = a.create_label();
+        a.cmp(eax, 1)?;
+        a.jne(skip)?;
+        right(a, 4, skip)?;
+        send(a, EM_SETTARGETDEVICE, 0, 0)?;
+        send(a, EM_GETLINECOUNT, 0, 0)?;
+        let skip = a.create_label();
+        a.cmp(eax, 1)?;
+        a.jbe(skip)?;
+        right(a, 8, skip)?;
+        // ECOOP_OR with ECO_READONLY and ECO_AUTOWORDSELECTION.
+        send(a, EM_SETOPTIONS, 2, 0x801)?;
+        send(a, EM_GETOPTIONS, 0, 0)?;
+        let skip = a.create_label();
+        a.cmp(eax, 0x801)?;
+        a.jne(skip)?;
+        right(a, 0x10, skip)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        let skip = a.create_label();
+        a.cmp(word(RELEASED), 0)?;
+        a.jne(skip)?;
+        right(a, 0x20, skip)?;
+        // The program's reference was the last one.
+        a.push(edi)?;
+        a.mov(eax, dword_ptr(edi))?;
+        a.call(dword_ptr(eax + 8))?;
+        let skip = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        right(a, 0x40, skip)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let base = boot_scratch(test, &[("T.EXE", viewer)]);
+    run_in(&base, "T.EXE")
 }

@@ -1295,6 +1295,19 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         let pixel = read(composed.expect("a picture").0);
         assert_eq!(pixel(3, 9), [255, 0, 0], "{format:?}");
 
+        // A black pixel of Windows' cursor shows over the picture too,
+        // though it has the stale bytes' colour, and goes with it.
+        let mut cursor = base.clone();
+        cursor.cursor_pixels = vec![9 * 16 + 3];
+        for (cursor, want) in [(&cursor, [0, 0, 0]), (&base, [255, 0, 0])] {
+            let composed = screen
+                .cards
+                .composite(cursor, &base, Some(&picture(None)), 8..11);
+            let pixel = read(composed.expect("a picture").0);
+            assert_eq!(pixel(3, 9), want, "{format:?}");
+            assert_eq!(pixel(4, 9), [255, 0, 0], "{format:?}");
+        }
+
         // Nothing came back to card memory, which a screenshot still
         // gets when it asks.
         let status = cpu.bus.toadforce_status().unwrap();
