@@ -105,7 +105,9 @@ The probe says nothing of names with characters outside the system's code
 page: its COPY made no file by the name with Greek letters. What rust-dos
 does there is its own choice: where the long path has such a character,
 GetModuleFileNameA gives the 8.3 one, and so does the command line of a
-GUI program that EXEC starts by a relative name (#5346).
+GUI program that EXEC starts by a relative name (#5346). No line starts a
+DOS program from a path beyond ASCII, so the bytes that Windows puts after
+its environment there aren't known.
 
 ## Running it
 

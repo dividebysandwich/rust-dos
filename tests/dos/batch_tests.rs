@@ -1175,8 +1175,9 @@ fn a_batch_file_started_with_a_redirection_makes_its_output_file() {
 }
 
 /// A secondary COMMAND.COM starts a program from a disk image's folder with
-/// a letter beyond ASCII in its name, and one with such a name of its own,
-/// as Windows 98 SE's does (fixtures/probe-dos-command-line).
+/// a letter beyond ASCII in its name, and one with such a name of its own.
+/// Windows 98 SE's finds programs by both, shown with Win32 ones
+/// (fixtures/probe-dos-command-line).
 #[test]
 fn command_c_starts_programs_with_a_letter_beyond_ascii_in_their_path() {
     let dir = scratch("command_c_beyond_ascii", &[]);
