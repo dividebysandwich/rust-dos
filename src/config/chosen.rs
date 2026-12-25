@@ -213,6 +213,15 @@ impl Chosen {
         chosen
     }
 
+    /// Whether `key` is chosen, as `from` has it.
+    pub(super) fn take(&mut self, key: SettingKey, from: &Chosen) {
+        if from.0.contains(&key) {
+            self.0.insert(key);
+        } else {
+            self.0.remove(&key);
+        }
+    }
+
     fn set(&mut self, settings: &Settings, names: impl Fn(SettingKey) -> bool) {
         let defaults = entries(&Settings::default(), None);
         for ((section, key, value), (_, _, default)) in

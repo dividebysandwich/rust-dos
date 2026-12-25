@@ -697,7 +697,8 @@ mod tests {
         assert_eq!(own.machine, Some(crate::video::adapter::Adapter::Voodoo3));
         assert_eq!(own.cpu, Some(crate::cpu::CpuModel::PentiumII));
         assert_eq!(own.memsize, Some(128));
-        assert!(matches!(own.cycles, Some(crate::timer::CpuSpeed::Auto(_))));
+        // The default, over a slower configuration's.
+        assert!(own.cycles.is_none() && own.says_default("emulator", "cycles"), "{text}");
         assert_eq!(own.win32_version, Some(crate::config::WindowsVersion::Win98Se));
     }
 

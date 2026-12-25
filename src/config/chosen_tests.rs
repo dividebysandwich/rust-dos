@@ -1,5 +1,7 @@
 use super::super::edit::has_key;
-use super::super::{changed_keys, changed_values, complete_text, parse, set_keys, update_text};
+use super::super::{
+    changed_keys, changed_values, complete_text, parse, set_keys, update_profile, update_text,
+};
 use super::*;
 
 fn config(text: &str) -> Config {
@@ -33,7 +35,7 @@ fn another(section: Section, key: &str, default: Option<&str>) -> String {
         "medium", "all", "x",
     ];
     let more = ["opengl", "exact", "fast", "new", "sb2", "opl2", "nearest", "ask", "one", "left"];
-    let more = more.into_iter().chain(["rain", "mono", "zeros", "real", "us", "de", "gm", "4x"]);
+    let more = more.into_iter().chain(["rain", "mono", "zeros", "real", "us", "de", "gm", "4x", "linear"]);
     let mut values = VALUES.into_iter().chain(more);
     let found = values.find(|value| {
         let config = config(&line(section, key, value));
@@ -85,8 +87,8 @@ fn a_chosen_default_is_written_and_an_unchosen_one_says_default() {
         let mut chosen = default.clone();
         chosen.choose(&[(section.name(), key)]);
         // The word itself, where it is the default's value.
-        if value == DEFAULT && !word_is_value(section, key) {
-            assert_eq!(said(&chosen, section, key).as_deref(), Some(DEFAULT));
+        if value == word {
+            assert_eq!(said(&chosen, section, key).as_deref(), Some(word));
             continue;
         }
         assert_ne!(chosen, default, "{key}");
@@ -97,7 +99,7 @@ fn a_chosen_default_is_written_and_an_unchosen_one_says_default() {
         assert!(text.contains(&format!("{key}={value}\n")), "{key}: {text}");
         assert_eq!(read(&text), chosen, "{text}");
         // Back to nobody's choice.
-        let back = update_text(&text, &chosen, &default, &[], None);
+        let back = update_profile(&text, &chosen, &default, &[], None);
         assert!(back.contains(&format!("{key}={word}\n")), "{key}: {back}");
         assert_eq!(read(&back), default, "{back}");
         assert_eq!(chosen.at_default(&[(section.name(), key)], None), default, "{key}");
@@ -126,7 +128,7 @@ fn a_profile_goes_over_the_configuration_and_that_over_the_default() {
         assert!(over(&follows, "").follows_default(&keys), "{key}");
 
         // The default's value by name is a choice in each of them.
-        let Some(value) = value.filter(|value| value != DEFAULT) else { continue };
+        let Some(value) = value.filter(|value| value != default_word(section, key)) else { continue };
         let chosen = line(section, key, &value);
         assert!(!over(&other, &chosen).follows_default(&keys), "{key}");
         assert!(!over(&chosen, "").follows_default(&keys), "{key}");

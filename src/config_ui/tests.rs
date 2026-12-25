@@ -637,12 +637,17 @@ fn keys(ui: &mut ConfigUi, host: &mut FakeHost, keys: &[UiKey]) {
     }
 }
 
-/// The values the list Enter opens shows, closed again.
+/// The values the list Enter opens shows, closed again: without the
+/// default at its top, unless no other entry has that value.
 fn listed(ui: &mut ConfigUi, host: &mut FakeHost) -> Vec<String> {
     ui.key(UiKey::Enter, host);
     let popup = ui.popup.as_ref().expect("Enter lists the values");
-    let values = popup.choices.iter().map(|s| popup.item.value(s, None)).collect();
+    let mut values: Vec<String> =
+        popup.choices.iter().map(|s| popup.item.value(s, None)).collect();
     ui.key(UiKey::Esc, host);
+    if ui.item().is_some_and(|item| ui.has_default(item)) && values[1..].contains(&values[0]) {
+        values.remove(0);
+    }
     values
 }
 
@@ -651,6 +656,7 @@ fn pick(ui: &mut ConfigUi, host: &mut FakeHost, value: &str) {
     let values = listed(ui, host);
     let at = values.iter().position(|v| v == value).unwrap_or_else(|| panic!("{:?} isn't in {:?}", value, values));
     ui.key(UiKey::Enter, host);
+    let at = at + ui.popup.as_ref().unwrap().choices.len() - values.len();
     ui.key(UiKey::Home, host);
     for _ in 0..at {
         ui.key(UiKey::Down, host);
@@ -686,12 +692,13 @@ fn the_cpu_follows_the_card_until_one_is_picked() {
     assert_eq!(host.applied.last().unwrap().cpu, None);
     assert_eq!(host.applied.last().unwrap().cpu_model(), CpuModel::PentiumIII);
 
-    // The list opens on the model the machine has, and Enter there sets
-    // it.
+    // The list opens on the default, the model the machine has, and that
+    // model is there as one to choose, too.
     keys(&mut ui, &mut host, &[Enter]);
     let popup = ui.popup.as_ref().unwrap();
-    assert_eq!(popup.choices[popup.selected].cpu, Some(CpuModel::PentiumIII));
+    assert_eq!((popup.selected, popup.choices[0].cpu), (0, None));
     keys(&mut ui, &mut host, &[Enter]);
+    pick(&mut ui, &mut host, "Pentium III");
     assert_eq!(host.applied.last().unwrap().cpu, Some(CpuModel::PentiumIII));
     keys(&mut ui, &mut host, &[Delete]);
 
@@ -975,7 +982,7 @@ fn a_cards_port_irq_and_dma_share_a_row() {
     pick(&mut ui, &mut host, "9");
     assert_eq!(host.applied.last().unwrap().sound.sb.irq, 9);
     // In the list, Left and Right go on to the list of the field beside.
-    keys(&mut ui, &mut host, &[Enter, Right, Right, Down, Enter]);
+    keys(&mut ui, &mut host, &[Enter, Right, Right, Down, Down, Enter]);
     assert_eq!((ui.field, host.applied.last().unwrap().sound.sb.dma16), (3, 6));
     let applied = host.applied.len();
     keys(&mut ui, &mut host, &[Right, Enter, Right, Esc]);
@@ -996,12 +1003,12 @@ fn a_cards_port_irq_and_dma_share_a_row() {
     let (x, y) = hit(&mut ui, |t| matches!(t, Target::RowField(_, 2)));
     ui.click(x, y, &mut host);
     assert_eq!((ui.field, ui.popup.as_ref().map(|p| p.item)), (2, Some(Item::SbDma)));
-    let (x, y) = hit(&mut ui, |t| matches!(t, Target::PopupRow(2)));
+    let (x, y) = hit(&mut ui, |t| matches!(t, Target::PopupRow(3)));
     ui.click(x, y, &mut host);
     assert_eq!(host.applied.last().unwrap().sound.sb.dma8, 3);
     let (x, y) = hit(&mut ui, |t| matches!(t, Target::RowField(_, 1)));
     ui.click(x, y, &mut host);
-    let (x, y) = hit(&mut ui, |t| matches!(t, Target::PopupRow(2)));
+    let (x, y) = hit(&mut ui, |t| matches!(t, Target::PopupRow(3)));
     ui.click(x, y, &mut host);
     assert!(ui.popup.is_none());
     assert_eq!((ui.field, host.applied.last().unwrap().sound.sb.irq), (1, 5));
@@ -1067,16 +1074,17 @@ fn enter_lists_a_settings_values_to_pick_from() {
     assert!(rows.iter().all(|&(_, _, row)| (4..layout.rows - 5).contains(&row)), "{:?}", rows);
     ui.key(End, &mut host);
     ui.draw(&mut frame);
-    assert_eq!(shown(&ui).last().unwrap().0, layouts.len() - 1);
+    // The default comes before them.
+    assert_eq!(shown(&ui).last().unwrap().0, layouts.len());
     // The wheel moves the selection, and a click picks a value.
     ui.wheel(2, &mut host);
-    assert_eq!(ui.popup.as_ref().unwrap().selected, layouts.len() - 3);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, layouts.len() - 2);
     ui.draw(&mut frame);
     let (i, col, row) = shown(&ui)[0];
     let (x, y) = at(col + 1, row);
     ui.click(x, y, &mut host);
     assert!(ui.popup.is_none());
-    assert_eq!(host.applied.last().unwrap().keyboard_layout, layouts[i]);
+    assert_eq!(host.applied.last().unwrap().keyboard_layout, layouts[i - 1]);
 
     // A click off the list closes it, and does nothing else.
     ui.key(Enter, &mut host);
@@ -1399,7 +1407,7 @@ fn every_page_draws_and_clicks() {
     ui.click(x, y, &mut host);
     assert_eq!(ui.popup.as_ref().map(|p| p.item), Some(Item::SbType));
     ui.draw(&mut frame);
-    let value = ui.hits.iter().find(|h| matches!(h.target, Target::PopupRow(2))).unwrap();
+    let value = ui.hits.iter().find(|h| matches!(h.target, Target::PopupRow(3))).unwrap();
     let (x, y) = at(value.col, value.row);
     ui.click(x, y, &mut host);
     assert_eq!(ui.settings.sound.sb.model, SbModel::SbPro2);
@@ -2415,7 +2423,7 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
     assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
     assert!(ui.popup.is_none(), "the list from before closes");
     ui.key(UiKey::Enter, &mut host);
-    assert_eq!(ui.popup.as_ref().unwrap().selected, 2, "16-bit selected");
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 3, "16-bit selected");
     ui.key(UiKey::Esc, &mut host);
     pick(&mut ui, &mut host, "auto (the display card's)");
     assert_eq!(
@@ -2594,7 +2602,7 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
     );
     // The list selects the True Color the row shows.
     ui.key(UiKey::Enter, &mut host);
-    assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 4);
     ui.key(UiKey::Esc, &mut host);
 }
 
@@ -2625,7 +2633,7 @@ fn the_windows_color_depth_steps_from_the_other_true_color() {
         "32-bit True Color"
     );
     ui.key(UiKey::Enter, &mut host);
-    assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 4);
     ui.key(UiKey::Enter, &mut host);
     assert!(ui.popup.is_none());
     assert_eq!(ui.settings.win32_depth, DesktopDepth::TrueColor32);

@@ -387,6 +387,10 @@ pub fn with_keys_of(
     };
     new.sound.gus.enabled = sound("gus").gus.enabled;
     new.sound.adlibgold_installed = sound("adlibgold").adlibgold_installed;
+    for key in [("sound", "gus"), ("sound", "adlibgold")] {
+        let from = if keys.contains(&key) { base } else { settings };
+        new.chosen.take(key, &from.chosen);
+    }
     new
 }
 
@@ -482,7 +486,8 @@ pub fn update_text(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
-    update(original, baseline, settings, &[], drives, home)
+    let (before, now) = (lines(baseline, home), lines(settings, home));
+    write_changes(original, before, now, None, drives, home)
 }
 
 /// `update_text` for a game profile, which leaves the settings `inherit`
@@ -506,21 +511,24 @@ fn update(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
-    write_changes(original, lines(baseline, home), lines(settings, home), inherit, drives, home)
+    let (before, now) = (lines(baseline, home), lines(settings, home));
+    write_changes(original, before, now, Some(inherit), drives, home)
 }
 
 /// `update_text` for the settings' values alone, whoever chose them: what
 /// a machine ran with (a save state's), where the default of the rust-dos
 /// that reads it says nothing.
 pub fn values_text(baseline: &Settings, settings: &Settings) -> String {
-    write_changes("", entries(baseline, None), entries(settings, None), &[], &[], None)
+    write_changes("", entries(baseline, None), entries(settings, None), None, &[], None)
 }
 
+/// `inherit` is for a game profile, a layer over the configuration
+/// (`update_profile`).
 fn write_changes(
     original: &str,
     before: Entries,
     now: Entries,
-    inherit: &[SettingKey],
+    inherit: Option<&[SettingKey]>,
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
@@ -534,13 +542,23 @@ fn write_changes(
     edit_text(original, drives, home, |lines| {
         let mut in_file = None;
         for (i, ((section, key, value), (_, _, old))) in now.into_iter().zip(before).enumerate() {
-            if inherit.contains(&(section.name(), key)) {
+            if inherit.is_some_and(|keys| keys.contains(&(section.name(), key))) {
                 set_key(lines, section, key, None);
                 continue;
             }
-            // A setting put back to its default says so (`default`), and
-            // in a game's profile stands over the configuration's.
-            if value != old {
+            // A path put back to its default is commented out, which keeps
+            // it to be read. Only in a profile does it get an empty value,
+            // to stand over the configuration's: an earlier rust-dos would
+            // take that for a path.
+            let cleared = inherit.is_none()
+                && word_is_value(section, key)
+                && is_default(section, key, value.as_deref())
+                && has_key(lines, section, key);
+            if value != old && cleared {
+                set_key(lines, section, key, None);
+            } else if value != old {
+                // A setting put back to its default says so (`default`),
+                // and in a profile stands over the configuration's.
                 set_key(lines, section, key, value.as_deref());
             } else if has_replaced(lines, section, key) {
                 // Lines of the settings `key` took the place of get its
