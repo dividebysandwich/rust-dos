@@ -32,7 +32,7 @@ browser's storage for the site, inside the browser profile:
 | The C: for games from another site ([Games from other sites](#games-from-other-sites)), its save states and the rest | IndexedDB, database `rust-dos.from.` and the site's origin |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
-| The size picked for C:, sound on or off, the touch controls | Local storage |
+| The size picked for C:, sound on or off, the touch controls, the theme | Local storage |
 
 The browser keeps this storage separately for each site, and a site is
 its scheme, host name and port. The same page opened from
@@ -760,6 +760,28 @@ with `'self' data: blob:` there, only your own site's games load.
 `index.html`, allow them too. Browsers that don't know
 `'wasm-unsafe-eval'`, such as Safari before 16, don't start the emulator
 with this policy.
+
+### Themes
+
+The page has two looks: its default, and `tv`, in the style of Turbo
+Vision, the text-mode windows of Borland's DOS programs. A theme changes
+the page around the DOS screen: the bar, the status line, the dialogs,
+the messages and the touch controls. The DOS picture and the settings
+window in it stay as they are.
+
+- A link with `?theme=tv` opens the page in that look, and
+  `?theme=default`, or a name the page doesn't know, in the default one.
+- A click on the page's name, *Rust-DOS* in the bar, opens *Theme*, where
+  players pick one. The browser remembers it.
+
+The address wins over what the browser remembers, and changes nothing in
+it. What a player picks in *Theme* wins over the address until the tab is
+closed, so *Save and restart* keeps it. To go back to the default, pick it
+there.
+
+`theme-tv.css` and the font it uses, in `fonts/`, are downloaded only when
+the theme is shown. The font is rust-dos's own VGA font, made by
+`tools/gen_web_vga_font.py`.
 
 ## Embedding
 

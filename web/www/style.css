@@ -78,7 +78,11 @@ select {
   border-bottom: 1px solid var(--rule);
 }
 
+/* The page's name, which opens Theme. */
 .brand {
+  padding: 0;
+  background: none;
+  border: 0;
   font-family: var(--mono);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -342,6 +346,7 @@ fieldset {
   border-radius: 4px;
 }
 legend { padding: 0 6px; font-weight: 600; }
+input[type="radio"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 

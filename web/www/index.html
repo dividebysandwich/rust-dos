@@ -16,7 +16,7 @@
 </head>
 <body>
 <header class="bar">
-  <span class="brand">Rust-DOS</span>
+  <button type="button" id="open-theme" class="brand" title="How this page looks">Rust-DOS</button>
   <nav class="actions" aria-label="Machine">
     <button type="button" id="add-files" title="Copy files or .zip and .7z archives to C:">Add files</button>
     <button type="button" id="add-folder" title="Copy a folder to C:">Add folder</button>
@@ -161,6 +161,21 @@
       <span class="spacer"></span>
       <button value="close">Cancel</button>
       <button type="button" id="config-save" class="primary">Save and restart</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="theme">
+  <form method="dialog" class="dialog-body">
+    <h2>Theme</h2>
+    <fieldset id="theme-choice">
+      <legend>How this page looks</legend>
+      <label><input type="radio" name="theme" value="default"> Default</label>
+      <label><input type="radio" name="theme" value="tv"> Turbo Vision, the look of DOS programs in text mode</label>
+    </fieldset>
+    <p id="theme-note" class="note"></p>
+    <div class="dialog-actions">
+      <button value="close">Close</button>
     </div>
   </form>
 </dialog>

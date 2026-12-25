@@ -16,6 +16,7 @@
 // ?emulator.cycles=3000&sound.sbtype=sb2. A .zip archive dropped on the
 // page with a rust-dos.conf restarts the machine with it, as if the
 // address named it with ?zip=, for the rest of the visit (dropped.js).
+// ?theme=tv gives the page the look of Turbo Vision (theme-tv.css).
 // Files from another site get a C: apart from the page's, and they and
 // the commands of a link on another site wait for Start (sources.js).
 //
@@ -446,6 +447,82 @@ function setSound(muted, announce) {
     guard(() => machine.set_muted(muted, announce));
   }
 }
+
+// ---------------------------------------------------------------------
+// The theme
+// ---------------------------------------------------------------------
+
+/// The page's looks by the names ?theme= gives them, each with the style
+/// sheet it adds to style.css. The default adds, and downloads, nothing.
+const THEMES = new Map([['default', null], ['tv', 'theme-tv.css']]);
+const THEME_KEY = 'rust-dos.theme';
+const themeAsked = params.get('theme');
+let theme = 'default';
+
+/// What the player picked in this tab in place of the address's ?theme=,
+/// which a reload (Save and restart is one) would bring back otherwise.
+const themePickKey = `${THEME_KEY}.instead-of.${themeAsked}`;
+
+function themePick() {
+  try {
+    return themeAsked === null ? null : sessionStorage.getItem(themePickKey);
+  } catch {
+    return null;
+  }
+}
+
+/// The theme to show: the tab's pick, else the address's, else the one the
+/// browser remembers. A name the page doesn't know gives the default.
+function themeToShow(pick, asked, kept) {
+  const name = pick ?? asked ?? kept;
+  return THEMES.has(name) ? name : 'default';
+}
+
+function showTheme(name) {
+  if (name === theme) {
+    return;
+  }
+  theme = name;
+  document.getElementById('theme-sheet')?.remove();
+  const sheet = THEMES.get(name);
+  if (sheet) {
+    const link = document.createElement('link');
+    link.id = 'theme-sheet';
+    link.rel = 'stylesheet';
+    link.href = sheet;
+    // The on-screen keyboard's height isn't the stage's, which layout
+    // follows by itself.
+    link.addEventListener('load', () => layout());
+    link.addEventListener('error', () => toast(`${sheet} couldn't be loaded, so the page keeps its default look.`, 'warn'));
+    document.head.append(link);
+  } else {
+    layout();
+  }
+}
+
+showTheme(themeToShow(themePick(), themeAsked, remembered(THEME_KEY, 'default')));
+
+$('open-theme').addEventListener('click', () => {
+  for (const choice of $('theme-choice').querySelectorAll('input')) {
+    choice.checked = choice.value === theme;
+  }
+  $('theme-note').textContent = themeAsked === null
+    ? 'This browser remembers the theme.'
+    : "This browser remembers the theme. The page's address asks for one too (?theme=), and opens with that one in a new tab.";
+  openDialog($('theme'));
+});
+$('theme-choice').addEventListener('change', (event) => {
+  const name = event.target.value;
+  remember(THEME_KEY, name);
+  if (themeAsked !== null) {
+    try {
+      sessionStorage.setItem(themePickKey, name);
+    } catch {
+      // The pick then lasts until the page is loaded again.
+    }
+  }
+  showTheme(name);
+});
 
 // ---------------------------------------------------------------------
 // The screen

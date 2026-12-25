@@ -1,0 +1,351 @@
+/* The Turbo Vision theme (?theme=tv, or Theme behind the page's name): the
+   look of Borland's text-mode programs. main.js adds this sheet after
+   style.css, so it holds only what differs.
+
+   Everything sits on the 8x16 character grid of the VGA's font: 1ch is a
+   column and 1em a row. Frames are borders as thick as the font's box
+   characters, and colours are the VGA's 16, but for --red-ink. */
+
+@font-face {
+  font-family: "Rust-DOS VGA";
+  /* tools/gen_web_vga_font.py makes it from rust-dos's own VGA font. */
+  src: url("fonts/vga-8x16.woff") format("woff");
+}
+
+:root {
+  color-scheme: light;
+  --black: #000;
+  --blue: #00a;
+  --green: #0a0;
+  --cyan: #0aa;
+  --red: #a00;
+  --lgray: #aaa;
+  --dgray: #555;
+  --lgreen: #5f5;
+  --yellow: #ff5;
+  --white: #fff;
+  /* Red letters on light grey, darker than the VGA's red, which is hard to
+     read there (a contrast of 3.3:1; this has 4.7:1). */
+  --red-ink: #800000;
+  --shadow: rgb(0 0 0 / 0.6);
+  /* The desktop: the character ░, blue on light grey. */
+  --desktop: var(--lgray) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%2300a' d='M3 0h1v1H3zM1 1h1v1H1z'/%3E%3C/svg%3E") 0 0 / 4px 2px;
+
+  --ground: var(--blue);
+  --panel: var(--lgray);
+  --panel-raised: var(--lgray);
+  --rule: var(--black);
+  --text: var(--black);
+  --muted: var(--black);
+  --accent: var(--black);
+  --accent-ink: var(--white);
+  --lamp: var(--red);
+  --danger: var(--red);
+  --ui: "Rust-DOS VGA", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  --mono: var(--ui);
+  scrollbar-color: var(--blue) var(--cyan);
+}
+
+body {
+  font: 16px/1 var(--ui);
+  /* The font has no bold, and a made-up one smears its pixels. */
+  font-synthesis: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--desktop);
+}
+b, strong, legend, .brand, .drive-table th, .drive-table td:first-child { font-weight: 400; }
+::selection { background: var(--cyan); color: var(--black); }
+
+/* Buttons: green, with the half-block shadow ▄ and ▀ make, which a press
+   covers. The focused one is blue, since the white letters Turbo Vision
+   gives it are hard to tell from black ones on green. */
+
+button {
+  padding: 0 2ch;
+  background: var(--green);
+  color: var(--black);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 1ch 7px 0 var(--black);
+}
+button:hover { background: var(--lgreen); }
+button:focus-visible { background: var(--blue); color: var(--white); outline: none; }
+button:active { transform: translateX(1ch); box-shadow: none; }
+button:disabled { background: none; color: var(--dgray); box-shadow: none; transform: none; cursor: default; }
+/* Turbo Vision's marks around the default button. */
+button.primary { padding: 0 1ch; background: var(--green); color: var(--black); font-weight: 400; }
+button.primary::before { content: "► "; content: "► " / ""; }
+button.primary::after { content: " ◄"; content: " ◄" / ""; }
+button.primary:hover { background: var(--lgreen); }
+button.danger { background: var(--red); color: var(--white); }
+button.danger:hover { background: var(--dgray); }
+button.primary:focus-visible, button.danger:focus-visible { background: var(--blue); color: var(--white); }
+
+/* The menu bar and the status line: flat words with a red first letter,
+   green under the mouse. */
+
+.bar {
+  gap: 0;
+  padding: env(safe-area-inset-top, 0px) 1ch 0;
+  border: 0;
+}
+.actions { gap: 0; }
+.bar button, .chip {
+  padding: 0 1ch;
+  background: none;
+  color: var(--black);
+  border: 0;
+  box-shadow: none;
+}
+.bar button:active, .chip:active { transform: none; }
+.brand { letter-spacing: 0; }
+.brand::before { content: "≡ "; content: "≡ " / ""; }
+.actions button::first-letter { color: var(--red-ink); }
+#touch-toggle[aria-pressed="true"]::after, #keyboard-toggle[aria-pressed="true"]::after { content: " √"; content: " √" / ""; }
+.bar button:hover, .chip:hover { background: var(--green); }
+#record[aria-pressed="true"] { background: var(--red); color: var(--white); }
+.bar button:focus-visible, .chip:focus-visible { background: var(--blue); color: var(--white); }
+.actions button:hover::first-letter,
+.actions button:focus-visible::first-letter,
+#record[aria-pressed="true"]::first-letter { color: inherit; }
+
+.status {
+  gap: 0;
+  padding: 0 1ch env(safe-area-inset-bottom, 0px);
+  border: 0;
+  font-size: 16px;
+}
+.chips { gap: 0; }
+.chip { gap: 1ch; font-size: 16px; }
+.chip b { color: var(--red-ink); }
+.chip:hover b, .chip:focus-visible b { color: inherit; }
+.chip .lamp { width: 8px; height: 8px; border-radius: 0; background: var(--dgray); }
+.chip .lamp.on { background: var(--red); box-shadow: none; }
+#mouse-hint { padding: 0 1ch; color: var(--red-ink); }
+.readout { padding: 0 1ch; }
+
+/* The picture, in the double frame of a blue window. The frame is outside
+   the picture, so it takes none of its pixels. */
+
+/* The gap to the on-screen keyboard is the keyboard's own padding: a row
+   gap stays when it is hidden, and moves the picture up. */
+#stage { padding: 24px 32px 32px 24px; row-gap: 0; }
+#screen {
+  box-shadow:
+    0 0 0 2px var(--blue),
+    0 0 0 4px var(--white),
+    0 0 0 6px var(--blue),
+    0 0 0 8px var(--white),
+    0 0 0 12px var(--blue),
+    16px 16px 0 12px var(--shadow);
+}
+body.embed #screen { box-shadow: none; }
+
+/* Grey dialogs with a white double frame, 3 pixels high and 5 wide as ═
+   and ║ draw it, and a shadow two columns and a row away. The box shadow's
+   first part is the grey outside the frame. */
+
+dialog, .toast, .halt-box, #start > .start-box, #loading p, #drop p {
+  background: var(--lgray);
+  color: var(--black);
+  border: double var(--white);
+  border-width: 3px 5px;
+  border-radius: 0;
+  box-shadow: 0 0 0 5px var(--lgray), 16px 16px 0 5px var(--shadow);
+}
+
+dialog {
+  width: min(88ch, calc(100% - 48px));
+  max-height: calc(100% - 64px);
+  /* The title is on the frame, so what scrolls is inside it. */
+  overflow: visible;
+}
+dialog[open] { display: flex; }
+dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.dialog-body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  /* A row that scrolls by itself, the drives, keeps its height. */
+  grid-auto-rows: max-content;
+  gap: 16px;
+  /* The title's lower half is above it. */
+  margin-top: 8px;
+  padding: 8px 2ch 16px;
+}
+.dialog-body h2 {
+  position: absolute;
+  inset: -9px 2ch auto;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0 1ch;
+  background: var(--lgray);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+code { font-size: 16px; }
+.note { max-width: none; }
+
+fieldset {
+  gap: 16px;
+  min-width: 0;
+  padding: 8px 2ch 16px;
+  border: solid var(--black);
+  border-width: 1px 2px;
+  border-radius: 0;
+}
+legend { padding: 0 1ch; }
+#theme-choice { gap: 0; }
+.row { gap: 16px 2ch; }
+.dialog-actions { gap: 16px 3ch; padding: 0 1ch 8px 0; }
+.dialog-actions button[value="close"]:only-child { margin: 0 auto; }
+
+/* Input lines, white on blue, and the editor, yellow on blue. */
+
+select {
+  appearance: none;
+  padding: 0 4ch 0 1ch;
+  color: var(--white);
+  border: 0;
+  border-radius: 0;
+  /* The arrow of a history list, black on green. */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' shape-rendering='crispEdges'%3E%3Cpath d='M11 3h2v5h3v1h-1v1h-1v1h-1v1h-2v-1h-1v-1H9V9H8V8h3z'/%3E%3C/svg%3E") right / 24px 16px no-repeat,
+    linear-gradient(var(--green), var(--green)) right / 24px 100% no-repeat,
+    var(--blue);
+}
+option { background: var(--blue); color: var(--white); }
+textarea {
+  padding: 8px 1ch;
+  background: var(--blue);
+  color: var(--yellow);
+  border: 0;
+  border-radius: 0;
+  font: 16px/1 var(--ui);
+}
+select:focus-visible, textarea:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
+
+/* [X] and (•), black on cyan. */
+input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  width: 3ch;
+  height: 16px;
+  margin: 0;
+  background: var(--cyan);
+  color: var(--black);
+  font: 16px/1 var(--ui);
+  white-space: pre;
+  vertical-align: top;
+}
+input[type="checkbox"]::before { content: "[ ]"; }
+input[type="checkbox"]:checked::before { content: "[X]"; }
+input[type="radio"]::before { content: "( )"; }
+input[type="radio"]:checked::before { content: "(•)"; }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  background: var(--blue);
+  color: var(--white);
+  outline: none;
+}
+
+/* The drives, a list box: black on cyan. */
+
+.drive-table { background: var(--cyan); }
+.drive-table th {
+  padding: 0 1ch;
+  background: var(--lgray);
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.drive-table td { padding: 8px 1ch; border: 0; }
+/* Room for the last button's shadow. */
+.drive-table td.actions-cell { padding-right: 2ch; }
+.drive-table td.actions-cell button + button { margin-left: 2ch; }
+.drive-table .image-name { font-size: 16px; }
+
+#ask-text { margin: 0; }
+.warnings, #ask-list { padding: 0; list-style: none; }
+.warnings { color: var(--red-ink); }
+.warnings li::before, #ask-list li::before { content: "■ "; content: "■ " / ""; }
+
+/* What covers the picture: a box on the desktop while the page loads, and
+   over the dimmed picture later. */
+
+.overlay { background: rgb(0 0 0 / 0.5); }
+#loading { background: var(--desktop); }
+#loading p, #drop p { padding: 16px 2ch; overflow-wrap: anywhere; }
+#drop { margin: 0; border: 0; border-radius: 0; }
+#start > .start-box, .halt-box { gap: 16px; padding: 16px 3ch 24px; }
+/* Its commands scroll in the box instead of the box's frame. */
+#start-question { overflow: visible; }
+#start-commands { padding: 8px 1ch; background: var(--blue); color: var(--yellow); }
+
+/* Messages: grey boxes, and red ones for what went wrong. */
+
+#toasts { right: 32px; bottom: calc(48px + env(safe-area-inset-bottom, 0px)); gap: 32px; max-width: min(58ch, calc(100% - 56px)); }
+.toast { padding: 8px 1ch; }
+.toast.warn {
+  background: var(--red);
+  color: var(--white);
+  border-color: var(--white);
+  box-shadow: 0 0 0 5px var(--red), 16px 16px 0 5px var(--shadow);
+}
+
+/* The touch controls, over the picture, and the on-screen keyboard. */
+
+/* See-through as a whole, since the arms overlap. */
+.dpad { background: none; border: 0; border-radius: 0; opacity: 0.85; }
+.dpad-arm {
+  display: grid;
+  place-items: center;
+  border-radius: 0;
+  background: var(--lgray);
+  color: var(--black);
+}
+.dpad-arm.up::before { content: "▲"; }
+.dpad-arm.down::before { content: "▼"; }
+.dpad-arm.left::before { content: "◄"; }
+.dpad-arm.right::before { content: "►"; }
+.pad-button, .pad-small {
+  border-radius: 0;
+  background: rgb(0 170 0 / 0.85);
+  color: var(--black);
+  font-size: 16px;
+  box-shadow: none;
+}
+.pad-small { padding: 0 1ch; }
+#pad-mode[aria-pressed="true"] { color: var(--black); }
+.dpad-arm.down-now, .pad-button.down-now, .pad-small.down-now { background: var(--blue); color: var(--white); }
+
+.osk { gap: 2px; padding-top: 32px; }
+.osk-row { gap: 2px; }
+.osk-key { padding: 0; background: var(--lgray); font: 16px/1 var(--ui); box-shadow: none; }
+.osk-key:hover { background: var(--lgray); }
+.osk-key:active { transform: none; }
+.osk-key.down-now, .osk-key.latched { background: var(--green); color: var(--black); }
+
+/* Fingers get two rows for what they tap. */
+
+@media (pointer: coarse) {
+  .bar button, .chip, .dialog-body button, .overlay button, select { min-height: 32px; }
+  .dialog-body label { display: inline-flex; align-items: center; gap: 1ch; min-height: 32px; }
+  .status { min-height: 32px; }
+}
+
+@media (max-width: 560px) {
+  .bar { gap: 0; }
+  #stage { padding: 16px 16px 28px; }
+  /* One line each way is all the frame a phone has room for. */
+  #screen { box-shadow: 0 0 0 1px var(--blue), 0 0 0 3px var(--white), 0 0 0 6px var(--blue), 8px 8px 0 6px var(--shadow); }
+  dialog { width: calc(100% - 32px); }
+  dialog, .toast, .halt-box, #start > .start-box, #loading p, #drop p { box-shadow: 0 0 0 5px var(--lgray), 8px 8px 0 5px var(--shadow); }
+  .toast.warn { box-shadow: 0 0 0 5px var(--red), 8px 8px 0 5px var(--shadow); }
+  /* Esc and Keys above the rest, which fills the width. */
+  .touch { flex-wrap: wrap; align-content: flex-end; }
+  .pad-middle { order: -1; flex-basis: 100%; justify-content: center; margin: 0; }
+  .dialog-body { padding: 8px 1ch 16px; }
+  fieldset { padding: 8px 1ch 16px; }
+  #toasts { right: 24px; max-width: calc(100% - 40px); }
+}
