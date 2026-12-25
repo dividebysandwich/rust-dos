@@ -233,8 +233,8 @@ pub static MMSYSTEM: Def = Def {
         win32("waveOutRestart", 410, "w", MM, "waveOutRestart", b'w'),
         rust("waveOutReset", 411, "w", wave_out_reset),
         rust("waveOutGetPosition", 412, "wpw", wave_out_get_position),
-        win32("waveOutGetVolume", 415, "wp", MM, "waveOutGetVolume", b'w'),
-        win32("waveOutSetVolume", 416, "wl", MM, "waveOutSetVolume", b'w'),
+        rust("waveOutGetVolume", 415, "wp", wave_out_get_volume),
+        rust("waveOutSetVolume", 416, "wl", wave_out_set_volume),
         win32("waveOutBreakLoop", 419, "w", MM, "waveOutBreakLoop", b'w'),
         rust("timeGetSystemTime", 601, "pw", time_get_system_time),
         rust("timeSetEvent", 602, "wwSlw", time_set_event),
@@ -318,7 +318,7 @@ pub static MMSYSTEM: Def = Def {
         ),
         // waveIn: there is no input device, as WINMM has it.
         win32("waveInGetNumDevs", 501, "", MM, "waveInGetNumDevs", b'w'),
-        rust("waveInGetDevCaps", 502, "wpw", wwave::wave_in_bad_device),
+        rust("waveInGetDevCaps", 502, "wpw", wave_in_get_dev_caps),
         win32(
             "waveInGetErrorText",
             503,
@@ -595,6 +595,7 @@ const P_MIDI_OPEN: u32 = P_MISC + 14;
 const P_MIDI_CAPS: u32 = P_MISC + 15;
 const P_HEADER: u32 = P_MISC + 16;
 const P_HEADER_CALLS: u32 = P_MISC + 17;
+const P_DEVICE: u32 = P_MISC + 18;
 
 /// The size of Windows 3.1's MMTIME: wType and a union of 6 bytes, its
 /// SMPTE time being hour, minute, second, frame, fps and a pad byte
@@ -606,6 +607,18 @@ const TIME_SMPTE: u32 = 8;
 /// timeGetDevCaps.
 const MMSYSERR_INVALPARAM: u32 = 11;
 const TIMERR_NOCANDO: u32 = 97;
+
+/// What a caps or volume function gives a 16-bit program for WINMM's
+/// `value`: a number that names no device is a bad id, a closed handle too,
+/// where WINMM calls that a bad handle ("closed wave=2" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
+fn device_result(value: u32) -> u32 {
+    if value == MMSYSERR_INVALHANDLE {
+        MMSYSERR_BADDEVICEID
+    } else {
+        value
+    }
+}
 
 /// A 32-bit function returned `value`: what 16-bit code gets, None
 /// when 16-bit code is called before the function returns (`ctx`).
@@ -639,7 +652,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             if value == 0 {
                 wave_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_WAVE_OPEN | P_MIDI_OPEN => {
             if value == 0 && d(2) != 0 {
@@ -671,19 +684,20 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 let v = r32(cpu, d(1));
                 super::write_32(cpu, d(2), v);
             }
-            Some(value)
+            Some(device_result(value))
         }
+        P_DEVICE => Some(device_result(value)),
         P_AUX_CAPS => {
             if value == 0 {
                 aux_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_MIDI_CAPS => {
             if value == 0 {
                 midi_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_UNPREPARE => {
             if value == 0 || d(2) != 0 {
@@ -1578,27 +1592,31 @@ fn aux_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 48);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "auxGetDevCapsA",
-        &[device32(args[0]), out, 48],
+        &[device32(args[0]), caps, 48],
         vec![P_AUX_CAPS, caps, args[1], args[2]],
     )
 }
 
 fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "auxGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1609,7 +1627,7 @@ fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "auxSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -1624,18 +1642,57 @@ fn wave_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
     super::poke(cpu, caps16, &b);
 }
 
-/// waveOutGetDevCaps(device, caps, size): a null `caps` goes to WINMM as
-/// null, which refuses it once it has checked the device.
+/// waveOutGetDevCaps(device, caps, size). This and the functions below that
+/// give a device's caps or volume refuse a null pointer before they look at
+/// the device, as on Windows 98 SE ("no place for the answer" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
 fn wave_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "waveOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_WAVE_CAPS, caps, args[1], args[2]],
+    )
+}
+
+/// waveInGetDevCaps(device, caps, size): there is no input device.
+fn wave_in_get_dev_caps(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if args[1] == 0 {
+        MMSYSERR_INVALPARAM
+    } else {
+        MMSYSERR_BADDEVICEID
+    })
+}
+
+/// waveOutGetVolume(device or handle, volume): the DWORD WINMM gives.
+fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    let volume = thunk::scratch32(cpu, 4);
+    go_at(
+        cpu,
+        volume,
+        MM,
+        "waveOutGetVolume",
+        &[device32(args[0]), volume],
+        vec![P_DWORD, volume, args[1]],
+    )
+}
+
+fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(
+        cpu,
+        MM,
+        "waveOutSetVolume",
+        &[device32(args[0]), args[1]],
+        vec![P_DEVICE],
     )
 }
 
@@ -1698,17 +1755,18 @@ fn midi_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 /// midiOutGetDevCaps(device, caps, size): WINMM's synthesizer or its
-/// MIDI mapper (FFFFh). A null `caps` goes to WINMM as null, which
-/// refuses it once it has checked the device.
+/// MIDI mapper (FFFFh).
 fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "midiOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_MIDI_CAPS, caps, args[1], args[2]],
     )
 }
@@ -1788,14 +1846,16 @@ fn midi_out_long_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// midiOutGetVolume(device or handle, volume): the DWORD WINMM gives.
 fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "midiOutGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1806,7 +1866,7 @@ fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "midiOutSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -2279,6 +2339,7 @@ const MMIO_DEFAULTBUFFER: u32 = 8192;
 const MMIOERR_CANNOTOPEN: u32 = 259;
 const MMIOERR_OUTOFMEMORY: u32 = 258;
 const MMSYSERR_INVALHANDLE: u32 = 5;
+const MMSYSERR_BADDEVICEID: u32 = 2;
 
 /// A block of the global heap of `size` bytes for a file's buffer: its
 /// 16:16 and flat addresses and its handle.
