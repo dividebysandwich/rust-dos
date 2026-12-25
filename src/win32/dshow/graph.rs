@@ -126,7 +126,7 @@ pub const READY_SAVED: u16 = 222;
 
 /// The W32 save-state version from which a filter graph keeps how many of
 /// the program's filters joined it after RenderFile's (`Graph::newer`).
-pub const NEWER_SAVED: u16 = 260;
+pub const NEWER_SAVED: u16 = 247;
 
 /// How long after a stopped graph pauses or runs its renderers have the
 /// first of what they show or play, in emulated microseconds. On Windows

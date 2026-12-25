@@ -38,7 +38,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 260;
+const WIN32_VERSION: u16 = 247;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -1772,7 +1772,7 @@ mod tests {
         (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
         (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
         (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
-        (260, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
+        (247, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

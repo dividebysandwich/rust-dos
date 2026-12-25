@@ -22118,6 +22118,103 @@ const WINDOW_100: UpdWindow = UpdWindow {
     child: None,
 };
 
+/// A window with a region that is shown and gives itself another one
+/// between BeginPaint and EndPaint draws on all of the new one: a show has
+/// all of the window painted, whatever its region. The arrow of LEGO
+/// Creator: Knights' Kingdom gives itself its shape that way, and showed
+/// only where that overlapped its last one. The first region is 50 wide
+/// (bit 0), the new one 100 (bit 1) from line 60 on (bit 2). A DC from
+/// GetDCEx keeps the region it was given: 20 to 60 of the 50 columns there
+/// are (bits 3 and 4). As Windows 98 SE does (fixtures/probe-window-region, `rgnbegin.c`).
+#[test]
+fn a_shown_window_draws_all_of_a_region_it_takes_as_it_paints() {
+    const DCX_CACHE_INTERSECTRGN: i32 = 0x0082;
+    const SW_SHOWNA: i32 = 8;
+    let user: &[&str] = &[
+        "CreateWindowExA",
+        "SetWindowRgn",
+        "ShowWindow",
+        "BeginPaint",
+        "EndPaint",
+        "GetDCEx",
+    ];
+    let gdi: &[&str] = &["CreateRectRgn", "GetClipBox"];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", user), ("GDI32.dll", gdi)];
+    let mut d = Data::default();
+    let class = d.text("STATIC");
+    let ps = d.add(&[0; 64]);
+    let clip = d.add(&[0; 16]);
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(gdi);
+            l.import(names.into_iter().position(|n| *n == name).unwrap())
+        };
+        let region = |a: &mut CodeAssembler, r: [i32; 4]| -> Result<(), IcedError> {
+            for value in r.into_iter().rev() {
+                a.push(value)?;
+            }
+            a.call(f("CreateRectRgn"))
+        };
+        let set_region = |a: &mut CodeAssembler, r: [i32; 4]| -> Result<(), IcedError> {
+            region(a, r)?;
+            a.push(0)?;
+            a.push(eax)?;
+            a.push(esi)?;
+            a.call(f("SetWindowRgn"))
+        };
+        // The clip box of the DC in EDI.
+        let clip_box = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(l.at(clip) as i32)?;
+            a.push(edi)?;
+            a.call(f("GetClipBox"))
+        };
+        for value in [0, BASE as i32, 0, 0, 100, 100, 0, 0, WS_POPUP] {
+            a.push(value)?;
+        }
+        a.push(0)?;
+        a.push(l.at(class) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        set_region(a, [0, 0, 50, 100])?;
+        a.push(SW_SHOWNA)?;
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.push(l.at(ps) as i32)?;
+        a.push(esi)?;
+        a.call(f("BeginPaint"))?;
+        a.mov(edi, eax)?;
+        clip_box(a)?;
+        a.cmp(dword_ptr(l.at(clip + 8)), 50)?;
+        bit_if_equal(a, 0)?;
+        set_region(a, [0, 60, 100, 100])?;
+        clip_box(a)?;
+        a.cmp(dword_ptr(l.at(clip + 8)), 100)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(l.at(clip + 4)), 60)?;
+        bit_if_equal(a, 2)?;
+        a.push(l.at(ps) as i32)?;
+        a.push(esi)?;
+        a.call(f("EndPaint"))?;
+        region(a, [20, 20, 60, 80])?;
+        a.push(DCX_CACHE_INTERSECTRGN)?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("GetDCEx"))?;
+        a.mov(edi, eax)?;
+        set_region(a, [0, 0, 50, 100])?;
+        clip_box(a)?;
+        a.cmp(dword_ptr(l.at(clip)), 20)?;
+        bit_if_equal(a, 3)?;
+        a.cmp(dword_ptr(l.at(clip + 8)), 50)?;
+        bit_if_equal(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run("region_in_paint", exe).0 & 0x1F, 0x1F);
+}
+
 /// Run `script` on `window`. The exit code: the number of the first
 /// step that went differently, from 1, or 0.
 fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
@@ -22377,20 +22474,24 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     run(test, exe).0
 }
 
-/// An erase BeginPaint asked for and the window didn't do stays asked for,
-/// as Diablo's STORM.DLL needs: its menus' controls draw only when fErase
-/// is set, which it gets by taking the class brush away for BeginPaint, and
-/// their animations invalidate without an erase. A window of a class
+/// A window that didn't do its last erase reports fErase from every
+/// BeginPaint, as Diablo's STORM.DLL needs: its menus' controls draw only
+/// when fErase is set, which it gets by taking the class brush away for
+/// BeginPaint, and their animations invalidate without an erase. The
+/// WM_ERASEBKGND isn't sent again: the player control in LEGO Creator:
+/// Knights' Kingdom invalidates its window in it, which would never end.
+/// Windows 98 SE does so (fixtures/probe-erase-again). A window of a class
 /// without a brush, whose WM_ERASEBKGND goes to DefWindowProcA and returns
 /// 0, invalidated with an erase, reports fErase from its first BeginPaint
-/// (bit 0). An erase sent outside BeginPaint, as at a show, isn't kept:
-/// ReactOS keeps only IntBeginPaint's. After InvalidateRect without an
-/// erase the window gets WM_ERASEBKGND again and reports fErase again (bits
-/// 1 and 2). A BeginPaint with nothing to paint doesn't end the erase: the
-/// next one sends WM_ERASEBKGND (bit 4) and reports fErase (bit 5).
-/// Validated with nothing left to paint, it no longer does (bit 3).
+/// (bit 0). After InvalidateRect without an erase it reports fErase again
+/// (bit 1) and gets no WM_ERASEBKGND (bit 2). A BeginPaint with nothing to
+/// paint reports it too (bit 6), and so does the next one (bits 4 and 5),
+/// and one after the window was validated (bit 3). Minimized and
+/// invalidated with an erase, the window has nothing to erase on, and
+/// fErase is 0 (bit 7). ScrollWindowEx with SW_ERASE sends no
+/// WM_ERASEBKGND (bit 8), but the next BeginPaint does (bits 9 and 10).
 #[test]
-fn begin_paint_keeps_an_erase_the_window_did_not_do() {
+fn begin_paint_reports_an_erase_the_window_did_not_do() {
     const WM_ERASEBKGND: i32 = 0x0014;
     let names: &[&str] = &[
         "RegisterClassA",
@@ -22400,6 +22501,8 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         "EndPaint",
         "InvalidateRect",
         "ValidateRect",
+        "ShowWindow",
+        "ScrollWindowEx",
     ];
     let imports: &[(&str, &[&str])] = &[("USER32.dll", names)];
     let mut d = Data::default();
@@ -22467,35 +22570,54 @@ fn begin_paint_keeps_an_erase_the_window_did_not_do() {
         a.mov(dword_ptr(l.at(erases)), 0)?;
         invalidate(a)?;
         paint(a, 1, 1)?;
-        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
         bit_if_equal(a, 2)?;
-        // Nothing to paint: whether this one erases isn't checked.
-        paint(a, 0, 6)?;
-        a.mov(dword_ptr(l.at(erases)), 0)?;
+        paint(a, 1, 6)?;
         invalidate(a)?;
         paint(a, 1, 5)?;
-        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
         bit_if_equal(a, 4)?;
         a.push(0)?;
         a.push(esi)?;
         a.call(f("ValidateRect"))?;
         invalidate(a)?;
-        paint(a, 0, 3)?;
-        a.mov(eax, ebx)?;
+        paint(a, 1, 3)?;
+        const SW_INVALIDATE_ERASE: i32 = 6;
+        for value in [SW_INVALIDATE_ERASE, 0, 0, 0, 0, 10, 0] {
+            a.push(value)?;
+        }
+        a.push(esi)?;
+        a.call(f("ScrollWindowEx"))?;
+        a.cmp(dword_ptr(l.at(erases)), 0)?;
+        bit_if_equal(a, 8)?;
+        paint(a, 1, 9)?;
+        a.cmp(dword_ptr(l.at(erases)), 1)?;
+        bit_if_equal(a, 10)?;
+        a.push(6)?; // SW_MINIMIZE
+        a.push(esi)?;
+        a.call(f("ShowWindow"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(f("InvalidateRect"))?;
+        paint(a, 0, 7)?;
+        // The first bit that isn't set.
+        a.not(ebx)?;
+        a.bsf(eax, ebx)?;
         a.ret()
     });
-    assert_eq!(run("keep_erase", exe).0 & 0x3F, 0x3F);
+    assert_eq!(run("keep_erase", exe).0, 11, "the bits 0 to 10 are set");
 }
 
-/// An erase sent outside BeginPaint, as at a show, isn't kept when the
-/// window doesn't do it: ReactOS keeps only the erase IntBeginPaint sends,
-/// and Wine's comctl32 trackbar sequences, recorded on Windows, show a
+/// An erase sent outside BeginPaint, as at a show, counts for fErase as
+/// one of BeginPaint's does (fixtures/probe-erase-again), and isn't sent
+/// again: Wine's comctl32 trackbar sequences, recorded on Windows, show a
 /// trackbar's later BeginPaints without WM_ERASEBKGND. A visible popup of
 /// a class without a brush is erased once at its show (bit 2), and after
 /// its first BeginPaint and an InvalidateRect without an erase, the next
-/// BeginPaint sends no WM_ERASEBKGND (bit 0) and reports fErase 0 (bit 1).
+/// BeginPaint sends no WM_ERASEBKGND (bit 0) and reports fErase 1 (bit 1).
 #[test]
-fn begin_paint_does_not_keep_an_erase_from_a_show() {
+fn begin_paint_reports_an_undone_erase_from_a_show() {
     const WM_ERASEBKGND: i32 = 0x0014;
     let names: &[&str] = &[
         "RegisterClassA",
@@ -22558,7 +22680,7 @@ fn begin_paint_does_not_keep_an_erase_from_a_show() {
         a.push(esi)?;
         a.call(f("InvalidateRect"))?;
         paint(a)?;
-        a.cmp(dword_ptr(l.at(ps + 4)), 0)?;
+        a.cmp(dword_ptr(l.at(ps + 4)), 1)?;
         bit_if_equal(a, 1)?;
         a.cmp(dword_ptr(l.at(erases)), 0)?;
         bit_if_equal(a, 0)?;

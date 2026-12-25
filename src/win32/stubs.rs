@@ -379,8 +379,13 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
             (385, 39),
         ],
         "DSOUND.DLL" => &[(77, 7)],
-        // Through CoFileTimeNow, before the menu descriptor exports.
-        "OLE32.DLL" => &[(177, 9)],
+        // Through CoFileTimeNow, before the menu descriptor exports, and
+        // through IOleAdviseHolder's methods, before CreateBindCtx.
+        "OLE32.DLL" => &[(177, 9), (191, 10)],
+        // Through VarI1FromI2, before OleCreatePropertyFrame: the fonts,
+        // pictures and type libraries of states saved before it point at
+        // the vtables there.
+        "OLEAUT32.DLL" => &[(307, 16)],
         // Through Instrument_SetPatch, before IKsControl's methods.
         "DMUSIC.DLL" => &[(63, 9)],
         // Through DisplayDialogProc, before the Internet shortcut's
@@ -973,16 +978,17 @@ fn unknown_message(id: u32, module: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    /// DINPUT's, DPLAYX's, RPCRT4's and QUARTZ's vtables, and the first
-    /// two's variables, stay where they were before the functions after
-    /// them came: right after the first 48, 97, 49 and 283 stubs, and the
-    /// data section on the page after the first page of code.
+    /// DINPUT's, DPLAYX's, RPCRT4's, OLEAUT32's and QUARTZ's vtables, and
+    /// the first two's variables, stay where they were before the functions
+    /// after them came: right after the first 48, 97, 49, 307 and 283
+    /// stubs, and the data section on the page after the first page of code.
     #[test]
-    fn dinput_dplayx_rpcrt4_and_quartz_vtables_stay_after_their_first_stubs() {
+    fn dlls_vtables_stay_after_their_first_stubs() {
         for (name, apis) in [
             ("DINPUT.DLL", 48),
             ("DPLAYX.DLL", 97),
             ("RPCRT4.DLL", 49),
+            ("OLEAUT32.DLL", 307),
             ("QUARTZ.DLL", 283),
         ] {
             let dll = DLLS[find_dll(name).unwrap()];
@@ -1147,11 +1153,17 @@ mod tests {
         for (i, offset) in vtables.into_iter().enumerate() {
             assert_eq!(vtable_address(d, i), base + offset);
         }
-        // IOleAdviseHolder's vtable, the first after the appended stubs.
-        // A state saved in Demise's town holds an advise holder that
-        // points at it, so it stays here: a function appended to OLE32
-        // would move it, and needs a layout that puts new stubs after it.
+        // IOleAdviseHolder's vtable, the first after the appended stubs,
+        // which the advise holder in a state saved in Demise's town points
+        // at. CreateBindCtx's stub comes after it, and the vtables of the
+        // functions from there on after theirs. A function appended to
+        // OLE32 would move those, and needs a layout that puts new stubs
+        // after them.
         assert_eq!(vtable_address(d, 9), base + 0x17b0);
+        assert_eq!(stub_address(d, 191), base + 0x17d8);
+        for (i, offset) in [(10, 0x1948), (11, 0x197c), (12, 0x1998), (13, 0x19b4)] {
+            assert_eq!(vtable_address(d, i), base + offset);
+        }
 
         let image = image(d, super::super::version::WindowsVersion::Win98Se);
         let exports = image.exports().unwrap().unwrap();

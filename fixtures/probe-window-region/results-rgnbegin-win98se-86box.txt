@@ -1,0 +1,683 @@
+SetWindowRgn(FALSE) on a window with a region, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window SetWindowRgn returned
+  after: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+SetWindowRgn(NULL, FALSE), a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window SetWindowRgn returned
+  after: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+SetWindowRgn(FALSE) in WM_PAINT, all invalid, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window then 2 0,60,100,100
+  after: EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(FALSE) in WM_PAINT after a show, a child
+    window WM_WINDOWPOSCHANGING, flags 57
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window then 2 0,60,100,100
+  after: EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+the game's: hidden, moved, shown, SetWindowRgn(FALSE) in WM_PAINT, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 97
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1897
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 57
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    window WM_WINDOWPOSCHANGING, flags 14
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window then 2 0,60,100,100
+  after: EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(TRUE) on a window with a region, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window SetWindowRgn returned
+    behind WM_PAINT, fErase 0, rcPaint 50,50,150,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(NULL, TRUE), a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window SetWindowRgn returned
+    behind WM_PAINT, fErase 0, rcPaint 100,50,150,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 50,0,100,100
+  after: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(TRUE) in WM_PAINT, all invalid, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window then 2 0,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,150,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(TRUE) in WM_PAINT after a show, a child
+    window WM_WINDOWPOSCHANGING, flags 57
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window then 2 0,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,150,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+the game's: hidden, moved, shown, SetWindowRgn(TRUE) in WM_PAINT, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 97
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1897
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 57
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    window WM_WINDOWPOSCHANGING, flags 14
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window then 2 0,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,150,150
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(FALSE) on a window with a region, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window SetWindowRgn returned
+  after: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+SetWindowRgn(NULL, FALSE), a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window SetWindowRgn returned
+  after: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+SetWindowRgn(FALSE) in WM_PAINT, all invalid, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window then 2 0,60,100,100
+  after: EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(FALSE) in WM_PAINT after a show, a popup
+    window WM_WINDOWPOSCHANGING, flags 57
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window then 2 0,60,100,100
+  after: EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+the game's: hidden, moved, shown, SetWindowRgn(FALSE) in WM_PAINT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 83
+    behind WM_WINDOWPOSCHANGING, flags 13
+    behind WM_NCPAINT
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1887
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 57
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 183F
+    window WM_NCCALCSIZE
+    window WM_WINDOWPOSCHANGED, flags 183F
+    window then 2 0,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 0,0,0,0
+  after: EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP EEEEEPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(TRUE) on a window with a region, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    behind WM_NCPAINT
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window SetWindowRgn returned
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,110
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(NULL, TRUE), a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window SetWindowRgn returned
+    window WM_PAINT, fErase 0, rcPaint 50,0,100,100
+  after: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(TRUE) in WM_PAINT, all invalid, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    behind WM_NCPAINT
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window then 2 0,60,100,100
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,110
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+SetWindowRgn(TRUE) in WM_PAINT after a show, a popup
+    window WM_WINDOWPOSCHANGING, flags 57
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    behind WM_NCPAINT
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window then 2 0,60,100,100
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,110
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+the game's: hidden, moved, shown, SetWindowRgn(TRUE) in WM_PAINT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    window WM_WINDOWPOSCHANGING, flags 83
+    behind WM_WINDOWPOSCHANGING, flags 13
+    behind WM_NCPAINT
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1887
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,150
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_WINDOWPOSCHANGED, flags 81D
+    window WM_WINDOWPOSCHANGING, flags 57
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1857
+    window WM_WINDOWPOSCHANGING, flags 14
+    window WM_PAINT, fErase 0, rcPaint 0,0,50,100
+    window clip box 2 0,0,50,100
+    window WM_WINDOWPOSCHANGING, flags 1837
+    window WM_NCCALCSIZE
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    behind WM_NCPAINT
+    behind WM_ERASEBKGND
+    window WM_WINDOWPOSCHANGED, flags 1837
+    window then 2 0,60,100,100
+    window WM_PAINT, fErase 0, rcPaint 50,60,100,100
+    behind WM_PAINT, fErase 0, rcPaint 50,50,100,110
+  after: PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP PPPPPPPPPP WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+its parent's region, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its parent's region changed: clip box 2 20,20,60,60
+    after its parent's region went: clip box 2 20,20,60,60
+a move, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after it moved: clip box 2 10,10,50,50
+a size, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its size changed: clip box 2 20,20,60,60
+a cover, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    with a window over its left edge: clip box 2 20,20,60,60
+    with that gone: clip box 2 20,20,60,60
+a hide, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    hidden: clip box 1 0,0,0,0
+    shown: clip box 2 20,20,60,60
+a new frame, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after SWP_FRAMECHANGED: clip box 2 20,20,60,60
+GetDCEx(DCX_INTERSECTRGN), a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    the DC: clip box 2 20,20,50,80
+    after SetWindowRgn: clip box 2 20,60,60,80
+GetDCEx(DCX_INTERSECTUPDATE), a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    the DC: clip box 2 0,0,50,100
+    after SetWindowRgn: clip box 2 0,60,100,100
+its parent's region, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its parent's region changed: clip box 2 20,20,60,60
+    after its parent's region went: clip box 2 20,20,60,60
+a move, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after it moved: clip box 2 60,60,100,100
+a size, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its size changed: clip box 2 20,20,60,60
+a cover, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    with a window over its left edge: clip box 2 20,20,60,60
+    with that gone: clip box 2 20,20,60,60
+a hide, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    hidden: clip box 1 0,0,0,0
+    shown: clip box 2 20,20,60,60
+a new frame, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after SWP_FRAMECHANGED: clip box 2 20,20,60,60
+GetDCEx(DCX_INTERSECTRGN), a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    the DC: clip box 2 20,20,50,80
+    after SetWindowRgn: clip box 2 20,60,60,80
+GetDCEx(DCX_INTERSECTUPDATE), a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    the DC: clip box 2 0,0,50,100
+    after SetWindowRgn: clip box 2 0,60,100,100
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNBEGIN, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNOWN, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNCLASS, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   a new region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed, with a redraw: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   no region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region went: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,20,60,60
+RGNPARENT, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,20,60,60
+    BeginPaint's DC: clip box 2 20,20,60,60
+    rcPaint 20,20,60,60
+a show, a child
+    its GetUpdateRgn 2 0,0,100,100
+InvalidateRect(NULL), a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,100
+a move, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a larger size, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+SWP_FRAMECHANGED, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a hide and a show of the parent, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,100
+a show, with a child, a child
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,60,60
+a show, moved half off the screen, a child
+    its GetUpdateRgn 1 0,0,0,0
+a window over it going, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,50
+a show, with a child outside the region, a child
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,30,30
+a show, moved half off the screen, with a child, a child
+    its GetUpdateRgn 1 0,0,0,0
+    its child's GetUpdateRgn 1 0,0,0,0
+a show, with a frame that the region cuts off, a child
+    its GetUpdateRgn 2 0,0,104,73
+    behind WM_PAINT, fErase 0, rcPaint 80,90,110,120
+    window WM_NCPAINT
+    window WM_ERASEBKGND
+    window WM_PAINT, fErase 0, rcPaint 26,17,56,47
+a show under another window, a child
+    its GetUpdateRgn 1 0,0,0,0
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNBEGIN, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNBEGIN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 0,40,100,100
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNOWN, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNOWN, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 0,40,100,100
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNCLASS, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNCLASS, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region with a redraw
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region changed, with a redraw: clip box 2 20,40,60,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   no region
+    BeginPaint's DC: clip box 2 20,20,50,60
+    after its own region went: clip box 2 20,20,60,60
+RGNPARENT, a popup
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+   its first region
+    BeginPaint's DC: clip box 2 20,20,60,60
+    after its own region changed: clip box 2 20,40,60,60
+RGNPARENT, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+   a new region in WM_ERASEBKGND
+    the DC of WM_ERASEBKGND: clip box 2 20,20,50,60
+    after its own region changed: clip box 2 20,40,60,60
+    BeginPaint's DC: clip box 2 20,40,60,60
+    rcPaint 20,20,50,60
+a show, a popup
+    its GetUpdateRgn 2 0,0,100,100
+InvalidateRect(NULL), a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,100,100
+a move, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a larger size, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+SWP_FRAMECHANGED, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a hide and a show of the parent, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 1 0,0,0,0
+a show, with a child, a popup
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,60,60
+a show, moved half off the screen, a popup
+    its GetUpdateRgn 1 0,0,0,0
+a window over it going, a popup
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    its GetUpdateRgn 2 0,0,50,50
+a show, with a child outside the region, a popup
+    its GetUpdateRgn 2 0,0,100,100
+    its child's GetUpdateRgn 2 0,0,30,30
+a show, moved half off the screen, with a child, a popup
+    its GetUpdateRgn 1 0,0,0,0
+    its child's GetUpdateRgn 1 0,0,0,0
+a show, with a frame that the region cuts off, a popup
+    its GetUpdateRgn 2 0,0,104,73
+    window WM_PAINT, fErase 0, rcPaint 26,17,56,47
+a show under another window, a popup
+    its GetUpdateRgn 2 0,0,100,100
+a child outside its parent, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    before the show: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    shown: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    in view: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+with a region, a child
+  before: WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW WWWWWWWWWW
+    before the show: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    shown: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    in view: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+a child that its parent's region hides, a child
+  before: WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP WWWWWPPPPP
+    before the show: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    shown: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+    in view: GetUpdateRect 0 0,0,0,0
+        its GetUpdateRgn 1 0,0,0,0
+done

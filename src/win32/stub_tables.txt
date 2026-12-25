@@ -2580,6 +2580,52 @@ IOleAdviseHolder_EnumAdvise
 IOleAdviseHolder_SendOnRename
 IOleAdviseHolder_SendOnSave
 IOleAdviseHolder_SendOnClose
+CreateBindCtx
+IBindCtx_QueryInterface
+IBindCtx_AddRef
+IBindCtx_Release
+IBindCtx_RegisterObjectBound
+IBindCtx_RevokeObjectBound
+IBindCtx_ReleaseBoundObjects
+IBindCtx_SetBindOptions
+IBindCtx_GetBindOptions
+IBindCtx_GetRunningObjectTable
+IBindCtx_RegisterObjectParam
+IBindCtx_GetObjectParam
+IBindCtx_EnumObjectParam
+IBindCtx_RevokeObjectParam
+OleLockRunning
+OleIsRunning
+OleSetContainedObject
+CreateDataAdviseHolder
+IDataAdviseHolder_QueryInterface
+IDataAdviseHolder_AddRef
+IDataAdviseHolder_Release
+IDataAdviseHolder_Advise
+IDataAdviseHolder_Unadvise
+IDataAdviseHolder_EnumAdvise
+IDataAdviseHolder_SendOnDataChange
+IEnumSTATDATA_QueryInterface
+IEnumSTATDATA_AddRef
+IEnumSTATDATA_Release
+IEnumSTATDATA_Next
+IEnumSTATDATA_Skip
+IEnumSTATDATA_Reset
+IEnumSTATDATA_Clone
+OleRegGetUserType
+OleRegEnumVerbs
+IEnumOLEVERB_QueryInterface
+IEnumOLEVERB_AddRef
+IEnumOLEVERB_Release
+IEnumOLEVERB_Next
+IEnumOLEVERB_Skip
+IEnumOLEVERB_Reset
+IEnumOLEVERB_Clone
+OleDuplicateData
+WriteFmtUserTypeStg
+ReadFmtUserTypeStg
+DoDragDrop
+CreateDataCache
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -4302,6 +4348,7 @@ VarBstrFromBool
 VarR8FromCy
 VarR8FromDec
 VarI1FromI2
+OleCreatePropertyFrame
 
 DLL ADVPACK.DLL
 IsNTAdmin
