@@ -137,6 +137,8 @@ pub(super) enum Replaced {
     },
     /// A drive that had no disk made of its folder, and has one now.
     Shared(u8),
+    /// How the free space of the drive on a folder was found.
+    Tree(PathBuf, super::host_dir::Tree),
     /// What the machine was given before the load.
     Rights(crate::host_guard::Rights),
 }
@@ -186,7 +188,8 @@ impl DiskController {
             owners_from_state: _,
             // Made again from the drives as they are mounted.
             media: _,
-            // Read again from the host folders.
+            // Read again from the host folders. A state loaded in another
+            // run judges a folder of many files anew (`Tree`).
             host_dirs: _,
             // The built-in Windows's, which shows them as configured.
             system_files: _,
@@ -909,6 +912,7 @@ impl DiskController {
     /// Let go of the drives that a load replaced.
     pub(crate) fn drop_replaced(&mut self) {
         self.replaced = None;
+        self.keep_trees();
         self.owners_from_state = None;
     }
 
@@ -926,6 +930,7 @@ impl DiskController {
                     // Listings can show what a link of the state's led to.
                     self.host_dirs.forget();
                 }
+                Replaced::Tree(root, tree) => self.host_dirs.put_tree_back(root, tree),
                 Replaced::Shared(drive) => {
                     if let Some(d) = self.drives[drive as usize].as_mut() {
                         d.shared = None;
