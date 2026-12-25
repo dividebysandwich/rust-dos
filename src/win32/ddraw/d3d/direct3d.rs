@@ -13,7 +13,9 @@ use super::hal::{self, Kind, Offer, software};
 use super::{
     D3D_OK, D3dObject, IID_HAL, IID_RAMP, IID_RGB, IID_TNLHAL, caps, is_device_guid, probe,
 };
+use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::win32::Process;
 use crate::win32::com::{self, CLASS_E_NOAGGREGATION, Guid};
 use crate::win32::kernel32::virtual_memory;
 use crate::win32::stubs;
@@ -113,6 +115,16 @@ impl Listed {
         }
     }
 
+    /// Its description and its name.
+    fn called(self) -> (&'static [u8], &'static [u8]) {
+        match self {
+            Listed::Ramp => (caps::RAMP_DESCRIPTION, caps::RAMP_NAME),
+            Listed::Rgb => (caps::RGB_DESCRIPTION, caps::RGB_NAME),
+            Listed::Hal => (caps::DESCRIPTION, caps::NAME),
+            Listed::TnlHal => (caps::TNL_DESCRIPTION, caps::TNL_NAME),
+        }
+    }
+
     /// What it offers, with the card `card`.
     fn offer(self, card: Option<Offer>) -> Option<Offer> {
         match self {
@@ -164,29 +176,42 @@ const HEL_DESC: u32 = 384;
 /// They are constants of D3DIM.DLL on Windows 98 SE, so a program can keep
 /// the pointers that its callback got (fixtures/probe-d3d-enum-pointers).
 /// Super Taxi Driver keeps those of the GUIDs and reads the one it chose
-/// once the list has ended.
+/// once the list has ended. `init` fills them, so they are there again when
+/// the program frees DDRAW and loads it once more.
 const KEPT_VAR: usize = 1;
 const KEPT: u32 = HAL_DESC;
 /// Room for the three devices, and for the MMX one that Windows lists too
 /// (the probe): a variable can't grow later without moving what follows.
 pub const KEPT_SIZE: u32 = 4 * KEPT;
 
+/// The devices that have a place in `KEPT_VAR`, in its order.
+const KEPT_DEVICES: [Listed; 3] = [Listed::Ramp, Listed::Rgb, Listed::Hal];
+
+/// DDRAW's `init`: fill `KEPT_VAR`.
+pub fn init(bus: &mut Bus, process: &mut Process) -> Option<()> {
+    let mut at = stubs::var_address(crate::win32::ddraw::dll_index(), KEPT_VAR);
+    for device in KEPT_DEVICES {
+        let (description, name) = device.called();
+        process.memory.write(bus, at, &device.guid().0)?;
+        process.memory.write(bus, at + STRINGS, description)?;
+        process.memory.write(bus, at + NAME, name)?;
+        at += KEPT;
+    }
+    Some(())
+}
+
 /// Where `device` has its place in `KEPT_VAR`. None in a process whose
-/// DDRAW is from a state saved before the variable was there. Its place is
-/// past that image or in its exports, which can't be written.
+/// DDRAW is from a state saved before the variable was there: what is at
+/// its place then, if anything, isn't the device's GUID.
 fn kept_at(cpu: &mut Cpu, device: Listed) -> Option<u32> {
-    let index = [Listed::Ramp, Listed::Rgb, Listed::Hal]
-        .iter()
-        .position(|&d| d == device)?;
+    let index = KEPT_DEVICES.iter().position(|&d| d == device)?;
     let dll = crate::win32::ddraw::dll_index();
     let at = stubs::var_address(dll, KEPT_VAR) + KEPT * index as u32;
-    let base = stubs::DLLS[dll].base;
-    let mapped = crate::win32::running(cpu)?
-        .modules
-        .iter()
-        .any(|m| m.base == base && at + KEPT <= m.base + m.size);
     // This records no fault, which would stay with the program.
-    (mapped && virtual_memory::allows(cpu, at, KEPT, true)).then_some(at)
+    if !virtual_memory::allows(cpu, at, KEPT, false) {
+        return None;
+    }
+    (Guid::read(cpu, at)? == device.guid()).then_some(at)
 }
 
 fn start(
@@ -343,26 +368,24 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             else {
                 return Next::Done(D3D_OK);
             };
-            let (description, name) = match device {
-                Listed::Ramp => (caps::RAMP_DESCRIPTION, caps::RAMP_NAME),
-                Listed::Rgb => (caps::RGB_DESCRIPTION, caps::RGB_NAME),
-                Listed::Hal => (caps::DESCRIPTION, caps::NAME),
-                Listed::TnlHal => (caps::TNL_DESCRIPTION, caps::TNL_NAME),
-            };
             // The probe has no IDirect3D7, whose strings go to the scratch
             // space.
             let kept = match t.var(KIND) {
-                DEVICES => kept_at(cpu, device).unwrap_or(s),
-                _ => s,
+                DEVICES => kept_at(cpu, device),
+                _ => None,
             };
-            cpu.bus.guest_write_bytes(kept + STRINGS, description);
-            cpu.bus.guest_write_bytes(kept + NAME, name);
+            let kept = kept.unwrap_or_else(|| {
+                let (description, name) = device.called();
+                device.guid().write(cpu, s);
+                cpu.bus.guest_write_bytes(s + STRINGS, description);
+                cpu.bus.guest_write_bytes(s + NAME, name);
+                s
+            });
             if t.var(KIND) == DEVICES7 {
                 let tnl = device == Listed::TnlHal;
                 caps::write_desc7(cpu, s + HAL_DESC, offer, tnl);
                 return Next::call(callback, &[s + STRINGS, s + NAME, s + HAL_DESC, context], 1);
             }
-            device.guid().write(cpu, kept);
             let size = t.var(PARAM);
             match device.model() {
                 0 => {
