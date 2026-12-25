@@ -286,6 +286,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "toadforce_scale" => match value.parse::<u32>() {
+                            Ok(n) if (1..=4).contains(&n) => config.toadforce_scale = Some(n),
+                            _ => warn(format!("invalid toadforce_scale '{}' (1 to 4)", value)),
+                        },
                         "toadforce_gamma" => match value.to_ascii_lowercase().as_str() {
                             "off" => config.toadforce_gamma = Some(None),
                             _ => match value.parse::<f32>() {

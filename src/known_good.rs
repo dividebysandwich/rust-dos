@@ -64,6 +64,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "voodoo_texture_sampling"),
     ("emulator", "voodoo_gamma"),
     ("emulator", "powervr_filter"),
+    ("emulator", "toadforce_scale"),
     ("emulator", "toadforce_gamma"),
     // Recordings, logs and the front end's own.
     ("emulator", "capture_dir"),

@@ -2020,6 +2020,15 @@ fn one_renderer_row_draws_every_3d_card() {
     };
     assert!(Item::Renderer.shown(&s));
     assert!(!Item::VoodooScale.shown(&s));
+    // Its own size, and the CRT look's lines above 1x, unless the
+    // processor draws.
+    assert!(Item::ToadForceScale.shown(&s) && !Item::VoodooScaleShader.shown(&s));
+    let mut scaled = s.clone();
+    scaled.toadforce_scale = 2;
+    assert!(Item::VoodooScaleShader.shown(&scaled));
+    scaled.renderer = Renderer::Software;
+    assert!(!Item::ToadForceScale.shown(&scaled) && !Item::VoodooScaleShader.shown(&scaled));
+    assert!(!Item::ToadForceScale.shown(&Settings::default()));
     // A machine without a 3D card it draws has none.
     assert!(!Item::Renderer.shown(&Settings::default()));
     assert_eq!(Item::Renderer.applies(), Applies::Now);

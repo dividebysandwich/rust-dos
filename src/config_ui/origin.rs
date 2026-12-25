@@ -77,6 +77,7 @@ impl Item {
             VeriteRom => ("emulator", &["verite_rom"]),
             VeriteIrq => ("emulator", &["verite_irq"]),
             ToadForceMemory => ("emulator", &["toadforce_memory"]),
+            ToadForceScale => ("emulator", &["toadforce_scale"]),
             ToadForceGamma => ("emulator", &["toadforce_gamma"]),
             ToadForceIdentity => ("emulator", &["toadforce_identity"]),
             Memsize => ("emulator", &["memsize"]),

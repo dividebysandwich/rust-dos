@@ -171,10 +171,11 @@ graphics card.
 
 # 3dfx OpenGL size in the CRT look {#voodoo-scale-shader}
 
-With *3dfx OpenGL size* above 1x, **On** keeps the CRT look's scanlines,
-mask and glow sized for the card's own lines, as at 1x. **Off** gives a
-scanline to every pixel of the bigger picture, so the lines are finer.
-Only the CRT looks use it, and it isn't shown at 1x.
+With *3dfx OpenGL size* or *ToadForce OpenGL size* above 1x, **On**
+keeps the CRT look's scanlines, mask and glow sized for the card's own
+lines, as at 1x. **Off** gives a scanline to every pixel of the bigger
+picture, so the lines are finer. Only the CRT looks use it, and it isn't
+shown at 1x.
 
 # 3dfx antialiasing {#voodoo-msaa}
 
@@ -313,6 +314,17 @@ The video memory of the ToadForce, the card Rust-DOS defines for the
 Windows programs it runs without Windows. **64 MB** holds the screen and
 the surfaces of any game of the time. **128 MB** leaves more room at the
 largest modes; **32 MB** is what the cards of 1999 had.
+
+# ToadForce OpenGL size {#toadforce-scale}
+
+How many times the ToadForce's resolution OpenGL draws full-screen games
+at: **2x** turns 1024x768 into 2048x1536, with smoother edges and more
+detail in the distance. Higher takes more of your graphics card and its
+memory; a size it can't have gets the next lower one, and the log says
+which. A game in a window stays at **1x**, and so do recordings.
+
+The change shows once this window is closed: while it is open, the
+picture is at 1x.
 
 # ToadForce gamma {#toadforce-gamma}
 

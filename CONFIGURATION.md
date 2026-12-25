@@ -21,7 +21,7 @@ of them:
 | `cpu`, `memsize` | `[emulator]` | The processor and the memory. Windows games want `cpu=pentium_ii` ([processor and speed](#processor-and-speed), [memory](#memory)) |
 | `machine` | `[emulator]` | The video card the game finds ([choosing a video card](#choosing-a-video-card)) |
 | `voodoo` | `[emulator]` | Adds a 3dfx Voodoo for DOS games' 3dfx versions ([3dfx settings](#3dfx-settings)) |
-| `voodoo_renderer`, `toadforce_renderer`, `voodoo_scale` | `[emulator]` | Whether your CPU or your graphics card draws the 3D of a 3dfx card (the add-on Voodoo, a Voodoo3 or a Banshee) or of a ToadForce, and how sharp a 3dfx picture is ([choosing a renderer](#choosing-a-renderer)) |
+| `voodoo_renderer`, `toadforce_renderer`, `voodoo_scale`, `toadforce_scale` | `[emulator]` | Whether your CPU or your graphics card draws the 3D of a 3dfx card (the add-on Voodoo, a Voodoo3 or a Banshee) or of a ToadForce, and how sharp its picture is ([choosing a renderer](#choosing-a-renderer)) |
 | `fps_cap` | `[emulator]` | The most frames a second a game shows ([frame rate cap](#frame-rate-cap)) |
 | `sbtype`, `midisynth`, `soundfont` | `[sound]` | The sound card and what plays MIDI music ([`[sound]`](#sound)) |
 | `master`, `sb`, `fm`, `midi` | `[mixer]` | Volumes ([`[mixer]`](#mixer)) |
@@ -685,7 +685,7 @@ How the two renderers compare:
 | | CPU (`software`) | Graphics card (`opengl`) |
 |---|---|---|
 | Default for | Runs whose window lacks the OpenGL the card needs (below) | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
-| Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets |
+| Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets, or `toadforce_scale` times it, up to 4x |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
 | Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2. Without it the CPU draws, and the log says why |
@@ -827,7 +827,7 @@ What sets the two Windows-era cards apart, for a game that runs on both:
 | Transform and lighting | On the CPU, as 3dfx's driver did | On the card: Direct3D 7's T&L HAL and Direct3D 8's hardware vertex processing |
 | Glide | Yes | No |
 | Windows image | 3dfx's driver | No driver |
-| Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | No |
+| Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | Yes, with OpenGL and `toadforce_scale`, for full-screen games |
 
 Neither card, nor any other `machine`, has pixel shaders. A game that needs
 them doesn't draw its 3D in Rust-DOS. Vertex shaders run on the processor
@@ -1175,7 +1175,7 @@ base. Without a CRT shader, smaller outputs resolve directly from the
 native picture, and the direct shader is used if the extra render targets
 are unavailable. A CRT shader then shows the picture without the upscaler.
 It does the same with a 3dfx or ToadForce picture that OpenGL draws
-bigger than the window shows it (`voodoo_scale`).
+bigger than the window shows it (`voodoo_scale`, `toadforce_scale`).
 
 `shader=xbrz`, the old way to ask for it, still works and means
 `upscaler=xbrz` without a CRT shader. When the settings window saves the
@@ -1732,6 +1732,7 @@ writes to a VESA mode's window at A0000h, and reads.
 |---|---|---|
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
 | `toadforce_renderer` | `auto` (default), `opengl`, `software` | What draws the card's 3D: your graphics card through OpenGL, or Rust-DOS on the processor |
+| `toadforce_scale` | 1 (default) to 4 | How many times the resolution of a full-screen game OpenGL draws at ([below](#drawing-toadforce-games-sharper)) |
 | `toadforce_gamma` | `off` (default), 0.1 to 2 | A gamma the card's 16- and 32-bit pictures are shown with, after the game's own |
 | `toadforce_identity` | `geforce4_mx` (default), `toadforce` | The card Windows programs are told they have (below) |
 
@@ -1753,9 +1754,28 @@ image sees. `toadforce_identity=toadforce` gives the card's own name
 and IDs instead.
 
 A change of `toadforce_memory` or `toadforce_identity` takes effect at
-the DOS prompt, and one of `toadforce_renderer` or `toadforce_gamma` at
-once. The card's registers and commands are specified in
-[docs/toadforce-spec.md](docs/toadforce-spec.md).
+the DOS prompt, and one of `toadforce_renderer`, `toadforce_scale` or
+`toadforce_gamma` at once. The card's registers and commands are specified
+in [docs/toadforce-spec.md](docs/toadforce-spec.md).
+
+#### Drawing ToadForce games sharper
+
+`toadforce_scale=2` has your graphics card draw full-screen ToadForce
+games at twice their resolution each way: a game in 1024x768 is drawn in
+2048x1536. Edges are smoother in the window and distant textures have more
+detail. It takes more time and memory on your graphics card. If that can't
+hold a mode at the scale you ask for, the mode gets the next lower one, and
+the log says which.
+
+- It needs OpenGL (`toadforce_renderer=auto` or `opengl`).
+- A game in a window, small render targets (a mirror or a shadow, say) and
+  recordings stay at the game's resolution.
+- Text, films and pointers the game draws itself look as they do at 1x.
+- The picture is at 1x while the settings window is open, so a change
+  there shows when you close it. So it is with the performance overlay and
+  with a `monochrome` screen.
+- With a CRT look, `voodoo_scale_shader` decides whether its lines follow
+  the game's lines or the larger picture's, as for the 3dfx cards.
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens
 inside your graphics driver, the next start with `auto` on the same
@@ -2400,10 +2420,10 @@ order.
   It takes effect at the DOS prompt. `powervr_filter` is how it filters
   textures: `auto` (the default, as the game sets the card), `point` or
   `bilinear`; it changes at once.
-* `toadforce_memory`, `toadforce_renderer`, `toadforce_gamma` and
-  `toadforce_identity` set up the [ToadForce](#toadforce), and
-  `verite_risc`, `verite_mhz`, `verite_rom` and `verite_irq` the
-  [Rendition Vérité](#rendition-vérité).
+* `toadforce_memory`, `toadforce_renderer`, `toadforce_scale`,
+  `toadforce_gamma` and `toadforce_identity` set up the
+  [ToadForce](#toadforce), and `verite_risc`, `verite_mhz`, `verite_rom`
+  and `verite_irq` the [Rendition Vérité](#rendition-vérité).
 
 #### The built-in Windows
 

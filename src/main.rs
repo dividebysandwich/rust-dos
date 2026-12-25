@@ -3133,7 +3133,11 @@ fn main() -> Result<ExitCode, String> {
         } else {
             Zone::FrameCompose
         });
-        display.run_toadforce(&mut cpu.bus, settings.toadforce_renderer());
+        display.run_toadforce(
+            &mut cpu.bus,
+            settings.toadforce_renderer(),
+            settings.toadforce_scale,
+        );
         // What the GPU was given of the program's drawing since the last
         // frame comes with the time that the machine ran, not with the
         // picture.
@@ -3148,7 +3152,7 @@ fn main() -> Result<ExitCode, String> {
             || ui.is_open()
             || ui.overlay_shown()
             || osd.badge_shown()
-            || dbg.wants_frame()
+            || dbg.wants_plain_frame()
             || settings.monochrome.phosphor().is_some();
         let toadforce_gl = display.show_toadforce(&mut cpu.bus, !toadforce_memory);
         cpu.bus.sync_display();
@@ -3441,7 +3445,13 @@ fn main() -> Result<ExitCode, String> {
                 () => {
                     let paged = ui.with_layer(&screen, (1.0, 1.0));
                     let frame = paged.as_ref().unwrap_or(&screen);
-                    if toadforce_gl {
+                    if toadforce_gl && dbg.wants_shader_frame() {
+                        // As the window shows it, from the renderer's
+                        // copy. A stream opened since `toadforce_memory`
+                        // asked gets the frame without the picture once.
+                        let shaded = display.shaded(frame, &cached_frame, true);
+                        dbg.capture_frame_with_shader(frame, shaded.as_ref());
+                    } else if toadforce_gl {
                         // Nothing wanted the frame when `toadforce_memory`
                         // asked, so `screen` hasn't the card's picture: a
                         // stream opened since gets the next frame.

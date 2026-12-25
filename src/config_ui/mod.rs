@@ -269,6 +269,7 @@ impl Page {
                 VeriteRom,
                 VeriteIrq,
                 ToadForceMemory,
+                ToadForceScale,
                 ToadForceGamma,
                 ToadForceIdentity,
                 Cpu,

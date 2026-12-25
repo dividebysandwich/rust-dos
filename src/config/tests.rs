@@ -542,6 +542,20 @@ fn config_set_keeps_the_phonebook() {
 }
 
 #[test]
+fn toadforce_scale_is_1_to_4_and_1_by_default() {
+    let get = |text: &str| parse(text, Path::new("/cfg"), None);
+    assert_eq!(Settings::from_config(&get("")).toadforce_scale, 1);
+    let two = get("[emulator]\ntoadforce_scale=2\n");
+    assert_eq!(Settings::from_config(&two).toadforce_scale, 2);
+    for value in ["0", "5", "off"] {
+        let config = get(&format!("[emulator]\ntoadforce_scale={value}\n"));
+        assert_eq!(config.toadforce_scale, None, "{value}");
+        let warned = |w: &String| w.contains("invalid toadforce_scale");
+        assert!(config.warnings.iter().any(warned), "{value}");
+    }
+}
+
+#[test]
 fn toadforce_gamma_is_off_or_a_glide_gamma() {
     let get = |value: &str| {
         let text = format!("[emulator]\ntoadforce_gamma={}\n", value);
@@ -1803,6 +1817,7 @@ fn changed_settings() -> Settings {
             irq: 5,
         },
         toadforce_memory: 128,
+        toadforce_scale: 3,
         toadforce_gamma: Some(1.5),
         toadforce_identity: crate::win32::identity::ToadForceIdentity::Own,
         capture_dir: PathBuf::from("/home/u/dos captures"),

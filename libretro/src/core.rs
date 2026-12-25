@@ -684,7 +684,8 @@ impl Core {
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, dir));
+        let scale = self.m.settings.toadforce_scale;
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, scale, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
@@ -789,9 +790,14 @@ impl Core {
     }
 
     /// The frontend draws with OpenGL for the core (`gl.rs`): the largest
-    /// picture is the 3dfx card's at the OpenGL scale.
+    /// picture is the 3D card's at its OpenGL scale. A larger mode's
+    /// comes with a new size (`set_geometry`).
     pub fn hardware_rendering(&mut self) {
-        let scale = self.m.settings.voodoo.scale.max(1);
+        let settings = &self.m.settings;
+        let scale = match settings.machine.is_toadforce() {
+            true => settings.toadforce_scale,
+            false => settings.voodoo.scale,
+        };
         self.max_size = (MAX_SIZE.0.max(800 * scale), MAX_SIZE.1.max(600 * scale));
     }
 
