@@ -225,3 +225,48 @@ TYPE <"No File.txt"
 SORT <"No File.txt"
 ECHO "x>N.TXT"
 ECHO x>"N.TXT
+TYPE "My Folder/C.TXT"
+TYPE "My Folder/"
+COPY "My Folder/C.TXT" D.TXT
+COPY "My Folder/*.*" .
+COPY A.TXT "My Folder/B.TXT"
+COPY A.TXT "My Folder/"
+COPY "A.TXT" "./C.TXT"
+DEL "My Folder/C.TXT"
+DEL "My Folder/*.*"
+DEL MYFOLD~1/C.TXT
+REN "A.TXT" "My Folder/B.TXT"
+REN "A.TXT" "B/C.TXT"
+REN "My Folder/C.TXT" D.TXT
+MD "My Folder/Sub"
+MD MYFOLD~1/SUB
+RD "./Empty Folder"
+CD "My Folder/"
+ECHO x>"My Folder/N.TXT"
+ECHO x>MYFOLD~1/N.TXT
+TYPE <"My Folder/C.TXT"
+COPY NONE.TXT+NIL.TXT X.TXT
+COPY "NONE.TXT"+"NIL.TXT" X.TXT
+COPY NONE.TXT+NIL.TXT
+COPY A.TXT CON
+COPY A.TXT CON /A
+COPY A.TXT+"A,B.txt" CON
+COPY A.TXT+"A,B.txt" CON /B
+COPY *.TXT CON
+COPY A.TXT LPT1
+COPY A.TXT LPT1 /A
+COPY A.TXT LPT1 /B
+COPY A.TXT+"A,B.txt" LPT1
+COPY A.TXT PRN
+COPY A.TXT COM1
+COPY A.TXT COM1 /A
+COPY A.TXT COM1 /B
+COPY A.TXT+"A,B.txt" COM1
+REN "My Folder/C.TXT" "Empty Folder/C.TXT"
+REN "My Folder\C.TXT" "Empty Folder/C.TXT"
+REN "My Folder\C.TXT" "./C.TXT"
+REN "My Folder" "Empty Folder/Moved"
+DEL "./A.TXT"
+TYPE "./A.TXT"
+COPY "./A.TXT" C.TXT
+COPY "A.TXT" "My Folder/*.BAK"

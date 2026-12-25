@@ -927,10 +927,10 @@ fn copy_copies_files_to_names_and_directories() {
         run(&mut cpu, "COPY A.TXT+B.TXT CON"),
         "A.TXT\nB.TXT\nalphabeta        1 file(s) copied"
     );
-    // With none of the files to join there, COPY says so.
+    // Files to join that aren't there are passed over without a word.
     assert_eq!(
         run(&mut cpu, "COPY NONE.TXT+NIL.TXT X.TXT"),
-        "File not found - NONE.TXT\n        0 file(s) copied"
+        "        0 file(s) copied"
     );
 }
 
@@ -1042,14 +1042,15 @@ fn del_takes_a_quoted_path() {
     // /P is taken before the quoted name and after it.
     assert_eq!(run(&mut cpu, r#"DEL /P "\Program Files\Two Words.txt" /P"#), "");
     assert!(!base.join("c/Program Files/Two Words.txt").exists());
-    // A '/' in quotes stands for a '\', in REN's new name too.
+    // A '/' in quotes stands for a '\', and REN moves the file by it.
     assert_eq!(run(&mut cpu, r#"DEL "C:/Program Files/Slash one.txt""#), "");
     assert!(!base.join("c/Program Files/Slash one.txt").exists());
     assert_eq!(
         run(&mut cpu, r#"REN "KEEP.TXT" "WINDOWS/KEEP.TXT""#),
-        "Invalid parameter - WINDOWS/KEEP.TXT"
+        ""
     );
-    assert!(base.join("c/KEEP.TXT").exists());
+    assert!(base.join("c/WINDOWS/KEEP.TXT").exists());
+    assert_eq!(run(&mut cpu, r#"REN "WINDOWS/KEEP.TXT" "NONE/KEEP.TXT""#), "Path not found");
 }
 
 /// CLS puts the cursor at the top left, and what is printed next starts

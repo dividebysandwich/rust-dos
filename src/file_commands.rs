@@ -348,7 +348,7 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         return Err("Copying from a device isn't supported".to_string());
     }
     // Everything each source stands for. Of sources to join, one that
-    // isn't there is passed over while another is.
+    // isn't there is passed over without a word, as on Windows 98 SE.
     let mut found: Vec<(String, Found)> = Vec::new();
     let mut wildcards = false;
     for source in &copy.sources {
@@ -357,10 +357,9 @@ fn copy_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         let folder = directory_part(&spec);
         let files = find_files(cpu, &spec, false).unwrap_or_default();
         found.extend(files.into_iter().map(|f| (format!("{}{}", folder, f.name), f)));
-    }
-    if found.is_empty() {
-        let spec = files_spec(cpu, &copy.sources[0]);
-        print_string(cpu, &format!("File not found - {}\r\n", spec));
+        if found.is_empty() && copy.sources.len() == 1 {
+            print_string(cpu, &format!("File not found - {}\r\n", spec));
+        }
     }
     let destination = copy
         .destination
@@ -570,7 +569,8 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
     let [from, to, ..] = &names[..] else {
         return Err("Required parameter missing".to_string());
     };
-    if to.contains(SEPARATORS) {
+    // Windows 98 SE takes a '/' here, in quotes, and moves the file.
+    if to.contains(['\\', ':']) {
         return Err(format!("Invalid parameter - {}", to));
     }
     let directories = cpu.bus.disk.in_long_name_call() || !has_wildcards(from);
@@ -584,10 +584,15 @@ fn ren_line(cpu: &mut Cpu, line: &str) -> Result<(), String> {
         let target = format!("{}{}", dir, apply_template(&file.name, to));
         // COMMAND.COM renames with AH=56h or AX=7156h, which leave a
         // running program's or loaded DLL's file (`loaded_module`).
-        if crate::win32::kernel32::loaded_module(cpu, &file.path)
-            || cpu.bus.disk.rename_file(&file.path, &target).is_err()
-        {
-            return Err("Duplicate file name or file in use".to_string());
+        let renamed = if crate::win32::kernel32::loaded_module(cpu, &file.path) {
+            Err(0x05)
+        } else {
+            cpu.bus.disk.rename_file(&file.path, &target)
+        };
+        match renamed {
+            Ok(()) => {}
+            Err(0x03) => return Err(error_text(0x03).to_string()),
+            Err(_) => return Err("Duplicate file name or file in use".to_string()),
         }
     }
     Ok(())

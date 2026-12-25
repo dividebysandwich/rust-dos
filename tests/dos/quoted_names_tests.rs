@@ -34,8 +34,19 @@ const OTHERWISE: &[&str] = &[
     "COPY *.TXT ALL",
     "COPY *.TXT/B ALL",
     "REN *.TXT *.BAK",
-    // The probe's log lacks what went to the screen.
-    r#"COPY "My File.txt" CON"#,
+    // A '/' in quotes stands for a '\', also where Windows 98 SE doesn't
+    // find a file by it.
+    r#"TYPE "My Folder/C.TXT""#,
+    r#"TYPE "./A.TXT""#,
+    r#"COPY "My Folder/C.TXT" D.TXT"#,
+    r#"COPY "My Folder/*.*" ."#,
+    r#"COPY A.TXT "My Folder/""#,
+    r#"DEL "My Folder/C.TXT""#,
+    r#"DEL "My Folder/*.*""#,
+    r#"DEL "./A.TXT""#,
+    r#"REN "My Folder/C.TXT" D.TXT"#,
+    r#"REN "My Folder/C.TXT" "Empty Folder/C.TXT""#,
+    r#"TYPE "My Folder/""#,
     // A blank more or less in a message.
     r#"COPY "" C.TXT"#,
     r#"TYPE "My Folder""#,
@@ -46,6 +57,9 @@ const OTHERWISE: &[&str] = &[
     "COPY +A.TXT C.TXT",
     "COPY A.TXT,,C.TXT",
     "COPY A.TXT+,, ",
+    "COPY NONE.TXT+NIL.TXT",
+    "COPY *.TXT CON",
+    r#"COPY "A.TXT" "My Folder/*.BAK""#,
     r#"COPY "My Folder" "New Folder\*.*""#,
     // CD, and a file to read that isn't there.
     "CD My Folder",
@@ -96,7 +110,11 @@ fn cases() -> Vec<Case> {
             let (name, rest) = text.trim_start().rsplit_once(" (").unwrap();
             let (_, contents) = rest.split_once(')').unwrap();
             case.files.push(format!("{name}{contents}"));
-        } else {
+        } else if let Some(row) = text.strip_prefix("CON:") {
+            // The screen's text came before the count of files.
+            let count = case.printed.len() - 1;
+            case.printed.insert(count, row.to_string());
+        } else if !text.starts_with("LPT1:") && !text.starts_with("COM1:") {
             case.printed.push(text.trim_end().to_string());
         }
     }

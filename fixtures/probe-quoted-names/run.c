@@ -1,5 +1,6 @@
 /* Runs the lines of LINES.TXT with COMMAND.COM /C, each in a new folder
-   with the same files, and logs what it printed (errors too) and the files
+   with the same files, and logs what it printed (errors too), what went to
+   the screen, the printer and the serial port past that, and the files
    after it. Built with OpenWatcom (build.cmd). */
 
 #include <direct.h>
@@ -70,15 +71,73 @@ static void command(const char *line)
     spawnl(P_WAIT, getenv("COMSPEC"), "COMMAND", tail, NULL);
 }
 
+/* What the DOS devices send through the BIOS, which these take in place of
+   the BIOS so that no printer or modem has to answer. */
+static unsigned char sent[2][200];
+static unsigned count[2];
+
+static void __interrupt __far serial(union INTPACK r)
+{
+    if (r.h.ah == 1 && count[0] < 200) sent[0][count[0]++] = r.h.al;
+    if (r.h.ah == 2) { r.h.ah = 0x80; return; }
+    r.h.ah = 0x60; r.h.al = 0x30;
+}
+
+static void __interrupt __far printer(union INTPACK r)
+{
+    if (r.h.ah == 0 && count[1] < 200) sent[1][count[1]++] = r.h.al;
+    r.h.ah = 0x90;
+}
+
+static void show_sent(FILE *out, const char *name, int which)
+{
+    unsigned i;
+    if (!count[which]) return;
+    fprintf(out, "%s:", name);
+    for (i = 0; i < count[which]; i++)
+        fprintf(out, sent[which][i] < 32 ? "<%02X>" : "%c", sent[which][i]);
+    fprintf(out, "\n");
+}
+
+/* The screen's rows that aren't empty. */
+static void show_screen(FILE *out)
+{
+    unsigned char __far *cell = MK_FP(0xB800, 0);
+    int row, col, end;
+    for (row = 0; row < 25; row++) {
+        for (end = 80; end; end--) {
+            unsigned char c = cell[(row * 80 + end - 1) * 2];
+            if (c != 0 && c != 32) break;
+        }
+        if (!end) continue;
+        fprintf(out, "CON:");
+        for (col = 0; col < end; col++) {
+            unsigned char c = cell[(row * 80 + col) * 2];
+            fprintf(out, c < 32 ? "<%02X>" : "%c", c);
+        }
+        fprintf(out, "\n");
+    }
+}
+
+static void clear_screen(void)
+{
+    union REGS r;
+    r.x.ax = 3;
+    int86(0x10, &r, &r);
+}
+
 int main(void)
 {
     static char lines[40000], setup[2000];
+    void (__interrupt __far *old14)(); void (__interrupt __far *old17)();
     char *line, *next, dir[40]; int n = 0, h, in0, out1, out2; FILE *f, *out;
     f = fopen("C:\\PRB\\LINES.TXT", "rb");
     lines[fread(lines, 1, sizeof lines - 1, f)] = 0;
     fclose(f);
     putenv("COPYCMD=/Y"); /* no question before it writes over a file */
     remove(LOG);
+    old14 = _dos_getvect(0x14); old17 = _dos_getvect(0x17);
+    _dos_setvect(0x14, serial); _dos_setvect(0x17, printer);
     for (line = lines; *line; line = next) {
         next = strstr(line, "\r\n");
         *next = 0; next += 2;
@@ -98,13 +157,17 @@ int main(void)
         dup2(h, 1); dup2(h, 2); close(h);
         h = open("C:\\PRB\\YES.TXT", O_RDONLY | O_BINARY);
         dup2(h, 0); close(h);
+        clear_screen(); count[0] = count[1] = 0;
         command(line);
         dup2(in0, 0); close(in0);
         dup2(out1, 1); dup2(out2, 2); close(out1); close(out2);
         out = fopen(LOG, "ab");
+        show_screen(out);
+        show_sent(out, "COM1", 0); show_sent(out, "LPT1", 1);
         fprintf(out, "---\n"); list(out, dir, ""); fclose(out);
         chdir("C:\\PRB");
     }
+    _dos_setvect(0x14, old14); _dos_setvect(0x17, old17);
     out = fopen(LOG, "ab"); fprintf(out, "done\n"); fclose(out);
     return 0;
 }

@@ -442,6 +442,7 @@ Required parameter missing
   Empty Folder\ (EMPTYF~1)
 [37] COPY "My File.txt" CON
         1 file(s) copied
+CON:my file
 ---
   A.TXT ():a<0D><0A>
   My File.txt (MYFILE~1.TXT):my file<0D><0A>
@@ -2597,4 +2598,540 @@ File not found
   My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
   Empty Folder\ (EMPTYF~1)
   N.TXT ():x<0D><0A>
+[228] TYPE "My Folder/C.TXT"
+Access denied  - My Folder                       
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[229] TYPE "My Folder/"
+Access denied  - My Folder                       
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[230] COPY "My Folder/C.TXT" D.TXT
+File not found - C.TXT                           
+        0 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[231] COPY "My Folder/*.*" .
+C.TXT
+File not found - C.TXT                           
+        0 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[232] COPY A.TXT "My Folder/B.TXT"
+        1 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  My Folder\B.TXT ():a<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[233] COPY A.TXT "My Folder/"
+Path not found - My Folder/                      
+        0 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[234] COPY "A.TXT" "./C.TXT"
+        1 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+  C.TXT ():a<0D><0A>
+[235] DEL "My Folder/C.TXT"
+All files in directory will be deleted!
+Are you sure (Y/N)?Y
+Path not found
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[236] DEL "My Folder/*.*"
+All files in directory will be deleted!
+Are you sure (Y/N)?Y
+Path not found
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[237] DEL MYFOLD~1/C.TXT
+Invalid switch - /C.TXT                          
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[238] REN "A.TXT" "My Folder/B.TXT"
+---
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  My Folder\B.TXT ():a<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[239] REN "A.TXT" "B/C.TXT"
+Path not found
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[240] REN "My Folder/C.TXT" D.TXT
+File not found - C.TXT                           
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[241] MD "My Folder/Sub"
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  My Folder\Sub\ (SUB)
+  Empty Folder\ (EMPTYF~1)
+[242] MD MYFOLD~1/SUB
+Invalid switch - /SUB                            
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[243] RD "./Empty Folder"
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+[244] CD "My Folder/"
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[245] ECHO x>"My Folder/N.TXT"
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  My Folder\N.TXT ():x<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[246] ECHO x>MYFOLD~1/N.TXT
+File creation error
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[247] TYPE <"My Folder/C.TXT"
+Required parameter missing
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[248] COPY NONE.TXT+NIL.TXT X.TXT
+        0 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[249] COPY "NONE.TXT"+"NIL.TXT" X.TXT
+        0 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[250] COPY NONE.TXT+NIL.TXT
+Access denied  - C:.                             
+        0 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[251] COPY A.TXT CON
+        1 file(s) copied
+CON:a
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[252] COPY A.TXT CON /A
+        1 file(s) copied
+CON:a
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[253] COPY A.TXT+"A,B.txt" CON
+A.TXT
+A,B.txt
+        1 file(s) copied
+CON:a
+CON:comma
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[254] COPY A.TXT+"A,B.txt" CON /B
+A.TXT
+A,B.txt
+        1 file(s) copied
+CON:a
+CON:comma
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[255] COPY *.TXT CON
+A.TXT
+My File.txt
+A+B.txt
+A,B.txt
+        1 file(s) copied
+CON:a
+CON:my file
+CON:plus
+CON:comma
+CON:<1A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[256] COPY A.TXT LPT1
+        1 file(s) copied
+LPT1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[257] COPY A.TXT LPT1 /A
+        1 file(s) copied
+LPT1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[258] COPY A.TXT LPT1 /B
+        1 file(s) copied
+LPT1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[259] COPY A.TXT+"A,B.txt" LPT1
+A.TXT
+A,B.txt
+        1 file(s) copied
+LPT1:a<0D><0A>comma<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[260] COPY A.TXT PRN
+        1 file(s) copied
+LPT1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[261] COPY A.TXT COM1
+        1 file(s) copied
+COM1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[262] COPY A.TXT COM1 /A
+        1 file(s) copied
+COM1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[263] COPY A.TXT COM1 /B
+        1 file(s) copied
+COM1:a<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[264] COPY A.TXT+"A,B.txt" COM1
+A.TXT
+A,B.txt
+        1 file(s) copied
+COM1:a<0D><0A>comma<0D><0A>
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[265] REN "My Folder/C.TXT" "Empty Folder/C.TXT"
+File not found - C.TXT                           
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[266] REN "My Folder\C.TXT" "Empty Folder/C.TXT"
+Path not found
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[267] REN "My Folder\C.TXT" "./C.TXT"
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[268] REN "My Folder" "Empty Folder/Moved"
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+  Empty Folder\Moved\ (MOVED)
+  Empty Folder\Moved\C.TXT ():c<0D><0A>
+  Empty Folder\Moved\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+[269] DEL "./A.TXT"
+All files in directory will be deleted!
+Are you sure (Y/N)?Y
+Path not found
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[270] TYPE "./A.TXT"
+Access denied  - .                               
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+[271] COPY "./A.TXT" C.TXT
+        1 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  Empty Folder\ (EMPTYF~1)
+  C.TXT ():a<0D><0A>
+[272] COPY "A.TXT" "My Folder/*.BAK"
+        1 file(s) copied
+---
+  A.TXT ():a<0D><0A>
+  My File.txt (MYFILE~1.TXT):my file<0D><0A>
+  A+B.txt (A_B~1.TXT):plus<0D><0A>
+  A,B.txt (A_B~2.TXT):comma<0D><0A>
+  My Folder\ (MYFOLD~1)
+  My Folder\C.TXT ():c<0D><0A>
+  My Folder\Long Name.txt (LONGNA~1.TXT):long name<0D><0A>
+  My Folder\.BAK (BAK~1):a<0D><0A>
+  Empty Folder\ (EMPTYF~1)
 done
