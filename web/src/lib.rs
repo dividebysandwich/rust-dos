@@ -2008,7 +2008,7 @@ impl PageHost<'_> {
         let hardware = self.hardware.settings(self.settings);
         let game = self.game.as_ref().map(|g| (g.id.as_str(), g.name.as_str()));
         let header = slots::header(self.cpu, &hardware, game);
-        let data = slots::encode(&header, &slots::thumbnail(self.picture), &savestate::machine::save(self.cpu));
+        let data = slots::encode(&header, &slots::thumbnail(self.picture), &savestate::machine::save_to_file(self.cpu));
         let key = self.state_key(slot);
         self.states.insert(key.clone(), data);
         self.requests.states.insert(key);
@@ -2023,7 +2023,7 @@ impl PageHost<'_> {
     fn load_slot(&mut self, slot: u8) -> Result<String, String> {
         let data = self.states.get(&self.state_key(slot)).ok_or("empty")?;
         let (header, state) = slots::decode(data)?;
-        let hardware = slots::loaded_settings(&header, self.settings);
+        let hardware = slots::loaded_settings(&header, self.settings)?;
         // A failed `machine::load` puts the machine back by itself; the
         // machine from before is needed only when the hardware changes, to
         // put that back too.
@@ -2108,6 +2108,7 @@ impl PageHost<'_> {
             input: None,
             pad: None,
             choose_after: false,
+            installs: false,
             saves_lock: None,
             lan: None,
         });

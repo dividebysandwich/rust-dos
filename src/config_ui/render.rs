@@ -100,6 +100,8 @@ impl ConfigUi {
             self.draw_almanac(&mut g, content.clone());
         } else if self.disc_game.is_some() {
             self.draw_disc_game(&mut g, content.clone());
+        } else if self.installer_game.is_some() {
+            self.draw_installer_game(&mut g, content.clone());
         } else if self.confirm_sc55.is_some() {
             self.draw_sc55_question(&mut g, content.clone());
         } else if self.confirm_glide.is_some() {
@@ -750,6 +752,8 @@ impl ConfigUi {
             Some("almanac")
         } else if self.disc_game.is_some() {
             Some("disc-game")
+        } else if self.installer_game.is_some() {
+            Some("installer-game")
         } else {
             None
         };
@@ -895,6 +899,8 @@ impl ConfigUi {
             self.almanac_hints()
         } else if self.disc_game.is_some() {
             self.disc_game_hints()
+        } else if self.installer_game.is_some() {
+            vec![("Tab", "Next", Tab), ("Enter", "Install", Enter), ("Esc", "Cancel", Esc)]
         } else if self.confirm_launch.is_some() {
             vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if self.confirm_delete.is_some() {
@@ -931,8 +937,15 @@ impl ConfigUi {
             hints.extend(overlay_key.as_deref().map(|key| (key, overlay, Overlay)));
             hints.extend(self.run_hint());
             hints
-        } else if self.suggest.is_some() {
-            vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)]
+        } else if let Some(suggest) = &self.suggest {
+            match suggest.game {
+                Some(_) => vec![
+                    ("Enter", "Use it", Enter),
+                    ("I", "Installer", Char('i')),
+                    ("Esc", "Not now", Esc),
+                ],
+                None => vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)],
+            }
         } else if self.page == Page::Games && self.row >= self.installed_base() {
             self.installed_hints()
         } else if self.page == Page::Games {

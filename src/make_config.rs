@@ -226,6 +226,7 @@ struct DiscFiles {
 
 impl DiscFiles {
     fn open(disc: &Path) -> Result<DiscFiles, String> {
+        let _opening = crate::beside::Opening::as_around();
         let image = CdImage::open(disc)?;
         let volume = iso9660::read_volume(&image)?;
         Ok(DiscFiles { image, volume })
@@ -584,6 +585,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
     if !drives.is_empty() {
         out.push_str("[drives]\n");
         for (letter, line) in drives {
+            let line = crate::config::on_its_line(line);
             out.push_str(&format!("{}={}\n", letter, line));
         }
         out.push('\n');
@@ -604,7 +606,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
                 out.push('\n');
             }
             out.push_str("[autoexec]\n");
-            for line in installer_commands(installer) {
+            for line in installer_commands(&crate::config::on_its_line(installer)) {
                 out.push_str(&line);
                 out.push('\n');
             }
@@ -722,6 +724,18 @@ const FROM_ALMANAC: &str =
 /// mistake, stays, and so do commands that start the game in a way of
 /// their own.
 pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
+    put_launch(text, launch, true)
+}
+
+/// The profile `text`, which only runs the installer (`installer_only`),
+/// with `launch`, the program the player picked after the install, as
+/// `with_launch` puts it there. The section is the player's: no fetch
+/// from the almanac replaces it.
+pub fn finish_install(text: &str, launch: &Launch) -> LaunchFit {
+    put_launch(text, launch, false)
+}
+
+fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
     let mut launch = launch.clone();
     let fetched = without_fetched_launch(text);
     let text = match &fetched {
@@ -772,7 +786,10 @@ pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
     }
     let section = launch.to_section();
     let (header, rest) = section.split_once('\n').unwrap_or((&section, ""));
-    out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest));
+    match from_almanac {
+        true => out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest)),
+        false => out.push_str(&section),
+    }
     LaunchFit::Added(out)
 }
 
@@ -1610,6 +1627,18 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
     File { path, text }
 }
 
+/// The text of a profile that installs from a file (installer_game.rs):
+/// C: is `folder`, D: the installer's folder `beside`, whose changes go to
+/// `changes`. C: has no overlay: the player chose where the game goes.
+pub fn installer_file_text(game: &Game, folder: &Path, beside: &Path, changes: &Path) -> String {
+    let path = |p: &Path| crate::mount::quote(&p.display().to_string());
+    let drives = [
+        ("C".to_string(), path(folder)),
+        ("D".to_string(), format!("{} -overlay {}", path(beside), path(changes))),
+    ];
+    text(game, &game_section(game, about(game)), &drives)
+}
+
 /// The file of the `package` profile: `rust-dos.conf` in `game_dir`,
 /// which is C:.
 pub fn package_file(game: &Game, game_dir: &Path) -> File {
@@ -1969,9 +1998,13 @@ mod tests {
         game.comments = vec!["Players' notes: fine\n[autoexec]\ndel x".into()];
         game.settings = vec![Setting::new("emulator", "cycles", "auto\n[autoexec]\ndel x")];
         game.publisher = Some("A\nB".into());
-        let text = text(&game, &about(&game), &[]);
+        // A folder or an installer on a disc, by a name that Linux takes.
+        game.start = Start::Installer("D:\\A\ndel x\\SETUP.EXE".into());
+        let drives = [("C".to_string(), "\"/games/A\n[autoexec]\ndel x\"".to_string())];
+        let text = text(&game, &about(&game), &drives);
         let config = crate::config::parse(&text, Path::new("/"), None);
-        assert!(!config.autoexec.iter().any(|l| l.contains("del")), "{text}");
+        assert!(!config.autoexec.iter().any(|l| l.starts_with("del")), "{text}");
+        assert_eq!(config.drives[0].path, Path::new("/games/A [autoexec] del x"));
         assert!(text.contains("publisher=A B\n"), "{text}");
     }
 

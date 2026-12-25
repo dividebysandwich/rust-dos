@@ -8,6 +8,7 @@
 
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
+use crate::host_guard::Actor;
 use crate::bus::{Bus, GEN_SHIFT};
 use crate::command::{CommandDispatcher, split_command, unquote};
 use crate::cpu::{ATTR_DB, CR0_PG, Cpu, CpuFlags, CpuState, Fault, IntSource, SHELL_SEGMENT, Seg};
@@ -551,7 +552,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     // the next and feed it through the same path as a typed command. The
     // line is echoed at a synthesized prompt, MS-DOS style, unless ECHO is
     // off or it begins with '@'. Ctrl+C ends the batch files.
-    let mut from_batch = false;
+    let mut from_batch = None;
     if cpu.pending_command.is_none() && cpu.batch.is_active() && cpu.shell_wait.is_none() && cpu.at_shell_prompt() {
         if take_ctrl_c(cpu) {
             cpu.batch.clear();
@@ -559,7 +560,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         } else if let Some(line) = cpu.batch.next_line(&cpu.environment) {
             crate::shell::echo_batch_line(cpu, &line);
             cpu.pending_command = Some(line.text);
-            from_batch = true;
+            from_batch = Some(line.by);
             cpu.bus.clock.stall(BATCH_LINE_NS);
         }
     }
@@ -576,10 +577,13 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         }
         // A batch file a batch line starts takes the place of the one
         // running.
-        cpu.batch.dispatching = from_batch;
+        cpu.batch.dispatching = from_batch.is_some();
+        // Once a program has run, what is typed can be its.
+        let typed = if cpu.guest_ran { Actor::Guest } else { Actor::Host };
+        cpu.actor = from_batch.unwrap_or(typed);
         run_command_line(cpu, &cmd);
         cpu.batch.dispatching = false;
-        if from_batch {
+        if from_batch.is_some() {
             cpu.batch.settle();
         }
         // A program loaded from a slow disk starts once it's read.
@@ -657,7 +661,14 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(path) = &redirect.input {
         cpu.stdin_redirect = redirected_input(cpu, path);
     }
+    // What the command mounts, and what lies beside that, is opened for the
+    // player or for what the machine was given (beside.rs).
+    let _opening = match cpu.actor {
+        Actor::Host => crate::beside::Opening::as_player(),
+        Actor::Guest => crate::beside::Opening::of_given(&cpu.bus.disk.guard),
+    };
     let builtin = CommandDispatcher::new().dispatch(cpu, command, args);
+    cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
         && let Some(input) = cpu.stdin_redirect.clone()
@@ -739,7 +750,7 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
         .collect();
     // Before the first command runs: a batch file or FOR it starts goes on
     // top, and the pipe on after it.
-    cpu.batch.push_pipe(lines, files.clone());
+    cpu.batch.push_pipe(lines, files.clone(), cpu.actor);
     run_command_line(cpu, &format!("{} >{}", stages[0].trim_end(), files[0]));
 }
 

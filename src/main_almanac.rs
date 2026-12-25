@@ -122,6 +122,8 @@ pub(crate) struct LookUp {
     pub(crate) own: Settings,
     pub(crate) note: Note,
     pub(crate) drives: Vec<rust_dos::mount::MountSpec>,
+    /// `games::Prepared::near`.
+    pub(crate) near: Option<Vec<std::path::PathBuf>>,
     pub(crate) program: String,
 }
 
@@ -136,7 +138,7 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
     if note.quiet(today()) || host.has_known_good(launch) {
         return None;
     }
-    let (own, drives, program) = host.prepared(launch)?;
+    let (own, drives, near, program) = host.prepared(launch)?;
     let package =
         || note.package.as_deref() == Some(&almanac_note::hash(&launch.text, &launch.dir));
     if own.almanac != Setting::Ask || note.holds(&own) || package() {
@@ -147,6 +149,7 @@ pub(crate) fn looks_up(host: &MainHost, launch: &Launch) -> Option<LookUp> {
         own,
         note,
         drives,
+        near,
         program,
     })
 }
@@ -308,13 +311,14 @@ impl AutoApply {
             own,
             note,
             drives,
+            near,
             program,
         }) = asked
         else {
             return Some(host.start_looked_up(&launch));
         };
         let answer = ask(self.known.clone(), move || {
-            let bytes = almanac::read_from_drives(&drives, &program)?;
+            let bytes = almanac::read_from_game(&drives, near.as_deref(), &program)?;
             Ok(almanac::file_info(&program, &bytes))
         });
         host.cpu.almanac.looking_up = true;

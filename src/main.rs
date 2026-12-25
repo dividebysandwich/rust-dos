@@ -456,6 +456,7 @@ fn main() -> Result<ExitCode, String> {
         title: None,
         known_good: None,
         autoexec: config.autoexec.clone(),
+        foreign: config.kept_to.is_some(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
         almanac: None,
@@ -2858,6 +2859,10 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.installed.added.clear();
         }
         match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {
+            // The installer of a game whose program isn't known yet: once
+            // the game has ended, below, the window asks for the program.
+            Some(Request::Show(added) | Request::Remember(added))
+                if !added.is_empty() && host!().installed_game() => {}
             Some(Request::Show(added)) => {
                 toggle_ui!();
                 ui.show_installed(&mut host!(), &added);
@@ -2934,8 +2939,19 @@ fn main() -> Result<ExitCode, String> {
             if ended.choose_after {
                 choose = Some(ended.id.clone());
             }
+            let id = ended.id.clone();
             host!().end_game(ended);
             osd.show(format!("{} has ended: your settings are back", name));
+            // Its installer has ended: which program starts the game? Not
+            // in a run without the setup list (above).
+            let listed = setup_list
+                && det.is_none()
+                && !headless
+                && args.debug_server.is_none();
+            if listed && host!().unfinished_install(&id).is_some_and(|i| !i.is_empty()) {
+                toggle_ui!();
+                ui.show_unfinished(&id, &mut host!());
+            }
         }
         // A program waits for the player to choose its Glide overlay.
         if let Some(question) = &cpu.bus.glide.question
@@ -2959,10 +2975,23 @@ fn main() -> Result<ExitCode, String> {
         for hint in ended.into_iter().flatten() {
             osd.show_until_key(hint);
         }
-        // A game whose drives are outside its folder: the window asks.
+        // A game whose drives are outside its folder: the window asks. With
+        // --hidden nobody could answer: it starts without them, and the run
+        // ends with an error if its C: or the disk it boots is among
+        // them.
         if let Some(id) = outside.take() {
             let asked = host!().outside_drives(&id);
-            if let Some(asked) = asked {
+            if let Some(asked) = asked.as_ref().filter(|_| args.hidden) {
+                startup::tell_left_out(asked);
+                let started = match asked.needed() {
+                    Some(needed) => Err(format!("{} can't start without {needed}", asked.name)),
+                    None => host!().launch_game(&id),
+                };
+                if let Err(e) = started {
+                    cpu.bus.log_string(&format!("[CONFIG] {e}"));
+                    return Ok(startup::start_failed(&args, &e));
+                }
+            } else if let Some(asked) = asked {
                 if !ui.is_open() {
                     toggle_ui!();
                 }

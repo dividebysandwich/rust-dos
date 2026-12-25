@@ -40,24 +40,25 @@ mod edit;
 mod own;
 mod parse;
 mod portable;
-pub use portable::{install_key, output_text};
+pub use portable::{guest_may_set, install_key, output_text};
 mod rename;
 pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
 pub(crate) use confine::{
-    confine_but, game_values, resolved, with_whole_paths, without_game_keys,
+    confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
+    without_game_keys, without_mounts,
 };
 pub use confine::{
     Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
-    is_drive_c, is_inside,
+    is_inside, needed_drive,
 };
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
-    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
-    with_autoexec, with_entries, with_gamepad, with_keys_of,
+    on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
+    update_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
@@ -199,6 +200,8 @@ pub struct Config {
     /// The lines of a file that isn't the user's own that aren't used, a
     /// message for each (`confine`). They are among `warnings` too.
     pub left_out: Vec<String>,
+    /// `guest_mounts=anywhere`, which counts in the user's own file.
+    pub guest_mounts_anywhere: bool,
     /// The folder that this file, found in the current folder and not the
     /// user's own, has to keep to, and with it the game profiles beside it
     /// (`games::keep_profiles_to`).
@@ -495,8 +498,14 @@ pub struct Config {
     /// (`[game]`'s `checked`). One made from a package by an older version
     /// is without it, and is looked at each time it starts
     /// (`games::prepare`). A package can't give it for its profile, as it
-    /// can't know its own fingerprint.
+    /// can't know its own fingerprint. One made from a DOSBox
+    /// configuration or another profile, which has no `source`, has
+    /// `checked=true`.
     pub game_checked: Option<String>,
+    /// The images in other folders that the drives' images were over then
+    /// (`[game]`'s `parents`): a drive over any other is left out
+    /// (`games::far_files`).
+    pub game_parents: Vec<PathBuf>,
     /// The keys a game's profile presses as it starts (`[game]`'s `input`,
     /// autoinput.rs).
     pub game_input: Option<String>,

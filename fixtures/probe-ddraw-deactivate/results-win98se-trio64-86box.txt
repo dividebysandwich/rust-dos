@@ -1,0 +1,232 @@
+version C0000A04
+  1 msg 0081 w 00000000 l 0063FA6C screen 640x480
+  2 WM_NCCALCSIZE w 00000000 l 0063FA8C screen 640x480 iconic 0
+  3 msg 0001 w 00000000 l 0063FA6C screen 640x480
+  4 WM_SIZE w 00000000 l 01E00280 screen 640x480 iconic 0
+  5 WM_MOVE w 00000000 l 00000000 screen 640x480 iconic 0
+  6 WM_SHOWWINDOW w 00000001 l 00000000 screen 640x480 iconic 0
+  7 WM_WINDOWPOSCHANGING after 0000008C 0,0 0x0 flags 0043 screen 640x480
+  8 WM_QUERYNEWPALETTE w 00000000 l 00000000 screen 640x480 iconic 0
+  9 WM_WINDOWPOSCHANGING after 0000008C 0,0 0x0 flags 0003 screen 640x480
+  10 WM_ACTIVATEAPP w 00000001 l FFFE46D1 screen 640x480 iconic 0
+  11 WM_NCACTIVATE w 00000001 l 00000000 screen 640x480 iconic 0
+  12 WM_ACTIVATE w 00000001 l 00000000 screen 640x480 iconic 0
+  13 WM_SETFOCUS w 00000000 l 00000000 screen 640x480 iconic 0
+  14 WM_NCPAINT w 00000001 l 00000000 screen 640x480 iconic 0
+  15 WM_ERASEBKGND w 00000776 l 00000000 screen 640x480 iconic 0
+  16 WM_WINDOWPOSCHANGED after 0000008C 0,0 640x480 flags 1847 screen 640x480
+  17 owned by owned WM_SHOWWINDOW w 00000001 l 00000000 visible 0
+  18 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 640x480
+  19 WM_NCACTIVATE w 00000000 l 00000124 screen 640x480 iconic 0
+  20 WM_ACTIVATE w 00000000 l 00000124 screen 640x480 iconic 0
+  21 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 640x480
+  22 WM_KILLFOCUS w 00000124 l 00000000 screen 640x480 iconic 0
+  23 owned by owned WM_WINDOWPOSCHANGED flags 1847
+  24 owned by owned WM_SHOWWINDOW w 00000001 l 00000000 visible 0
+  25 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 640x480
+  26 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 640x480
+  27 owned by owned WM_WINDOWPOSCHANGED flags 1847
+  28 WM_PAINT w 00000000 l 00000000 screen 640x480 iconic 0
+SetCooperativeLevel:
+  29 WM_WINDOWPOSCHANGING after 00000000 0,0 640x480 flags 0014 screen 640x480
+  30 WM_QUERYNEWPALETTE w 00000000 l 00000000 screen 640x480 iconic 0
+  31 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0003 screen 640x480
+  32 owned by owned WM_WINDOWPOSCHANGED flags 1813
+  33 owned WM_WINDOWPOSCHANGED flags 1813
+  34 WM_WINDOWPOSCHANGED after 00000124 0,0 640x480 flags 1803 screen 640x480
+  35 WM_NCACTIVATE w 00000001 l 00000128 screen 640x480 iconic 0
+  36 WM_ACTIVATE w 00000001 l 00000128 screen 640x480 iconic 0
+  37 WM_SETFOCUS w 00000128 l 00000000 screen 640x480 iconic 0
+SetCooperativeLevel 00000000
+SetDisplayMode:
+  38 WM_WINDOWPOSCHANGING after 00000000 0,0 800x600 flags 0014 screen 800x600
+  39 WM_NCCALCSIZE w 00000001 l 0063F18A screen 800x600 iconic 0
+  40 WM_NCPAINT w 00000001 l 00000000 screen 800x600 iconic 0
+  41 WM_ERASEBKGND w 0000077A l 00000000 screen 800x600 iconic 0
+  42 WM_WINDOWPOSCHANGED after 00000000 0,0 800x600 flags 1016 screen 800x600
+  43 WM_SIZE w 00000000 l 02580320 screen 800x600 iconic 0
+  44 WM_DISPLAYCHANGE w 00000010 l 02580320 screen 800x600 iconic 0
+SetDisplayMode 00000000
+primary 00000000
+back 00000000
+video 00000000
+system 00000000
+after SetDisplayMode:
+  window: foreground 0 (WL98CLASS) active 1 iconic 0 visible 1 rect 0,0 800x600 topmost 0
+  owned popup: visible 1, the popup it owns: visible 1
+  screen: 800x600, 16 bits
+  GetDisplayMode: 800x600, 16 bits
+  primary: IsLost 00000000 Lock 00000000
+  back: IsLost 00000000 Lock 00000000
+  video: IsLost 00000000 Lock 00000000
+  system: IsLost 00000000 Lock 00000000
+  45 msg 001D w 00000000 l 00000000 screen 800x600
+  46 WM_NCACTIVATE w 00000000 l 00000000 screen 800x600 iconic 0
+  47 WM_ACTIVATE w 00000000 l 00000000 screen 800x600 iconic 0
+  48 WM_WINDOWPOSCHANGING after 00000000 0,0 640x480 flags 0014 screen 640x480
+  49 WM_NCCALCSIZE w 00000001 l 0063EF1A screen 640x480 iconic 0
+  50 WM_WINDOWPOSCHANGED after 00000000 0,0 640x480 flags 1016 screen 640x480
+  51 WM_SIZE w 00000000 l 01E00280 screen 640x480 iconic 0
+  52 WM_DISPLAYCHANGE w 00000008 l 01E00280 screen 640x480 iconic 0
+  53 owned by owned WM_SHOWWINDOW w 00000000 l 00000001 visible 1
+  54 owned by owned WM_SHOWWINDOW w 00000000 l 00000000 visible 1
+  55 owned by owned WM_WINDOWPOSCHANGED flags 1897
+  56 owned WM_SHOWWINDOW w 00000000 l 00000001 visible 1
+  57 owned WM_SHOWWINDOW w 00000000 l 00000000 visible 1
+  58 WM_NCPAINT w 00000001 l 00000000 screen 640x480 iconic 0
+  59 WM_ERASEBKGND w 0000077A l 00000000 screen 640x480 iconic 0
+  60 owned WM_WINDOWPOSCHANGED flags 1897
+  61 WM_KILLFOCUS w 00000000 l 00000000 screen 640x480 iconic 0
+  62 msg 000D w 000000FF l 0063F61E screen 640x480
+  63 WM_WINDOWPOSCHANGING after 00000124 3000,3000 160x24 flags 8170 screen 640x480
+  64 WM_NCCALCSIZE w 00000001 l 0063F6BC screen 640x480 iconic 1
+  65 WM_NCPAINT w 00000001 l 00000000 screen 640x480 iconic 1
+  66 msg 000D w 000000FF l 0063F3EE screen 640x480
+  67 owned by owned WM_WINDOWPOSCHANGED flags 181B
+  68 owned WM_WINDOWPOSCHANGED flags 181B
+  69 WM_WINDOWPOSCHANGED after 00000124 3000,3000 160x24 flags 8130 screen 640x480
+  70 WM_MOVE w 00000000 l 0BB80BB8 screen 640x480 iconic 1
+  71 WM_SIZE w 00000001 l 00000000 screen 640x480 iconic 1
+  72 WM_ACTIVATEAPP w 00000000 l FFFE87C5 screen 640x480 iconic 1
+  73 WM_PAINT w 00000000 l 00000000 screen 640x480 iconic 1
+draw, active: fill 887601C2 blt 887601C2 flip 887601C2
+active:
+  window: foreground 0 (WL98CLASS) active 0 iconic 1 visible 1 rect 3000,3000 160x24 topmost 0
+  owned popup: visible 0, the popup it owns: visible 0
+  screen: 640x480, 8 bits
+  GetDisplayMode: 640x480, 8 bits
+  primary: IsLost 887601C2 Lock 887601C2
+  back: IsLost 887601C2 Lock 887601C2
+  video: IsLost 887601C2 Lock 887601C2
+  system: IsLost 00000000 Lock 00000000
+CreateProcess NOTEPAD:
+Notepad started:
+  window: foreground 0 (Notepad) active 0 iconic 1 visible 1 rect 3000,3000 160x24 topmost 0
+  owned popup: visible 0, the popup it owns: visible 0
+  screen: 640x480, 8 bits
+  GetDisplayMode: 640x480, 8 bits
+  primary: IsLost 887601C2 Lock 887601C2
+  back: IsLost 887601C2 Lock 887601C2
+  video: IsLost 887601C2 Lock 887601C2
+  system: IsLost 00000000 Lock 00000000
+draw, Notepad in front: fill 887601C2 blt 887601C2 flip 887601C2
+Restore, Notepad in front: primary 8876024B video 8876024B system 00000000
+after Restore, Notepad in front:
+  window: foreground 0 (Notepad) active 0 iconic 1 visible 1 rect 3000,3000 160x24 topmost 0
+  owned popup: visible 0, the popup it owns: visible 0
+  screen: 640x480, 8 bits
+  GetDisplayMode: 640x480, 8 bits
+  primary: IsLost 887601C2 Lock 887601C2
+  back: IsLost 887601C2 Lock 887601C2
+  video: IsLost 887601C2 Lock 887601C2
+  system: IsLost 00000000 Lock 00000000
+close Notepad:
+Notepad closed:
+  window: foreground 0 (WL98CLASS) active 0 iconic 1 visible 1 rect 3000,3000 160x24 topmost 0
+  owned popup: visible 0, the popup it owns: visible 0
+  screen: 640x480, 8 bits
+  GetDisplayMode: 640x480, 8 bits
+  primary: IsLost 887601C2 Lock 887601C2
+  back: IsLost 887601C2 Lock 887601C2
+  video: IsLost 887601C2 Lock 887601C2
+  system: IsLost 00000000 Lock 00000000
+ShowWindow SW_RESTORE and SetForegroundWindow:
+  74 WM_QUERYOPEN w 00000000 l 00000000 screen 640x480 iconic 1
+  75 msg 000D w 000000FF l 0063F94A screen 640x480
+  76 WM_WINDOWPOSCHANGING after 00000124 0,0 640x480 flags 8120 screen 640x480
+  77 WM_NCCALCSIZE w 00000001 l 0063F9E8 screen 640x480 iconic 0
+  78 WM_QUERYNEWPALETTE w 00000000 l 00000000 screen 640x480 iconic 0
+  79 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0003 screen 640x480
+  80 WM_WINDOWPOSCHANGING after 00000000 0,0 800x600 flags 0014 screen 800x600
+  81 WM_NCCALCSIZE w 00000001 l 0063EF0A screen 800x600 iconic 0
+  82 WM_NCPAINT w 00000001 l 00000000 screen 800x600 iconic 0
+  83 WM_ERASEBKGND w 00000772 l 00000000 screen 800x600 iconic 0
+  84 WM_WINDOWPOSCHANGED after 00000000 0,0 800x600 flags 1016 screen 800x600
+  85 WM_SIZE w 00000000 l 02580320 screen 800x600 iconic 0
+  86 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 800x600
+  87 WM_NCPAINT w 00000001 l 00000000 screen 800x600 iconic 0
+  88 WM_ERASEBKGND w 0000077A l 00000000 screen 800x600 iconic 0
+  89 owned by owned WM_WINDOWPOSCHANGED flags 181B
+  90 owned WM_WINDOWPOSCHANGED flags 181B
+  91 WM_WINDOWPOSCHANGED after 00000124 0,0 800x600 flags 1813 screen 800x600
+  92 WM_DISPLAYCHANGE w 00000010 l 02580320 screen 800x600 iconic 0
+  93 WM_WINDOWPOSCHANGING after 00000000 0,0 800x600 flags 0014 screen 800x600
+  94 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 800x600
+  95 WM_ACTIVATEAPP w 00000001 l 00000000 screen 800x600 iconic 0
+  96 WM_NCACTIVATE w 00000001 l 00000000 screen 800x600 iconic 0
+  97 WM_ACTIVATE w 00000001 l 00000000 screen 800x600 iconic 0
+  98 WM_SETFOCUS w 00000000 l 00000000 screen 800x600 iconic 0
+  99 owned by owned WM_WINDOWPOSCHANGED flags 181B
+  100 owned WM_WINDOWPOSCHANGED flags 181B
+  101 WM_WINDOWPOSCHANGED after 00000124 0,0 640x480 flags 8120 screen 800x600
+  102 WM_MOVE w 00000000 l 00000000 screen 800x600 iconic 0
+  103 WM_SIZE w 00000000 l 02580320 screen 800x600 iconic 0
+  104 owned by owned WM_SHOWWINDOW w 00000001 l 00000003 visible 0
+  105 owned by owned WM_SHOWWINDOW w 00000001 l 00000000 visible 0
+  106 owned by owned WM_WINDOWPOSCHANGED flags 1857
+  107 owned WM_SHOWWINDOW w 00000001 l 00000003 visible 0
+  108 owned WM_SHOWWINDOW w 00000001 l 00000000 visible 0
+  109 owned WM_WINDOWPOSCHANGED flags 1857
+  110 WM_ACTIVATE w 00000001 l 00000000 screen 800x600 iconic 0
+SetForegroundWindow 0
+  111 WM_ACTIVATEAPP w 00000001 l FFFE800D screen 800x600 iconic 0
+  112 WM_PAINT w 00000000 l 00000000 screen 800x600 iconic 0
+  113 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 800x600
+back in front:
+  window: foreground 1 (DDACT) active 1 iconic 0 visible 1 rect 0,0 800x600 topmost 1
+  owned popup: visible 1, the popup it owns: visible 1
+  screen: 800x600, 16 bits
+  GetDisplayMode: 800x600, 16 bits
+  primary: IsLost 887601C2 Lock 887601C2
+  back: IsLost 887601C2 Lock 887601C2
+  video: IsLost 887601C2 Lock 887601C2
+  system: IsLost 00000000 Lock 00000000
+draw, back in front: fill 887601C2 blt 887601C2 flip 887601C2
+Restore, back in front: primary 00000000 video 00000000 system 00000000
+after Restore, back in front:
+  window: foreground 1 (DDACT) active 1 iconic 0 visible 1 rect 0,0 800x600 topmost 1
+  owned popup: visible 1, the popup it owns: visible 1
+  screen: 800x600, 16 bits
+  GetDisplayMode: 800x600, 16 bits
+  primary: IsLost 00000000 Lock 00000000
+  back: IsLost 00000000 Lock 00000000
+  video: IsLost 00000000 Lock 00000000
+  system: IsLost 00000000 Lock 00000000
+draw, after Restore: fill 00000000 blt 00000000 flip 00000000
+wait 15 s for a look at the screen
+after the wait:
+  window: foreground 1 (DDACT) active 1 iconic 0 visible 1 rect 0,0 800x600 topmost 1
+  owned popup: visible 1, the popup it owns: visible 1
+  screen: 800x600, 16 bits
+  GetDisplayMode: 800x600, 16 bits
+  primary: IsLost 00000000 Lock 00000000
+  back: IsLost 00000000 Lock 00000000
+  video: IsLost 00000000 Lock 00000000
+  system: IsLost 00000000 Lock 00000000
+SetCooperativeLevel DDSCL_NORMAL:
+  114 WM_WINDOWPOSCHANGING after 00000124 0,0 0x0 flags 0013 screen 800x600
+  115 owned by owned WM_WINDOWPOSCHANGED flags 1813
+  116 owned WM_WINDOWPOSCHANGED flags 1813
+  117 WM_WINDOWPOSCHANGED after 00000124 0,0 800x600 flags 1813 screen 800x600
+SetCooperativeLevel 00000000
+normal:
+  window: foreground 1 (DDACT) active 1 iconic 0 visible 1 rect 0,0 800x600 topmost 0
+  owned popup: visible 1, the popup it owns: visible 1
+  screen: 800x600, 16 bits
+  GetDisplayMode: 800x600, 16 bits
+  primary: IsLost 00000000 Lock 00000000
+  back: IsLost 00000000 Lock 00000000
+  video: IsLost 00000000 Lock 00000000
+  system: IsLost 00000000 Lock 00000000
+  118 WM_DISPLAYCHANGE w 00000008 l 01E00280 screen 640x480 iconic 0
+  119 WM_WINDOWPOSCHANGING after 00000000 0,0 0x0 flags 0097 screen 640x480
+  120 WM_WINDOWPOSCHANGED after 00000000 0,0 800x600 flags 1897 screen 640x480
+  121 owned WM_WINDOWPOSCHANGED flags 1897
+  122 owned by owned WM_WINDOWPOSCHANGED flags 1897
+  123 WM_NCACTIVATE w 00000000 l 00000000 screen 640x480 iconic 0
+  124 WM_ACTIVATE w 00000000 l 00000000 screen 640x480 iconic 0
+  125 WM_ACTIVATEAPP w 00000000 l FFFE87C5 screen 640x480 iconic 0
+  126 WM_KILLFOCUS w 00000000 l 00000000 screen 640x480 iconic 0
+  127 msg 0002 w 00000000 l 00000000 screen 640x480
+  128 msg 0082 w 00000000 l 00000000 screen 640x480
+done

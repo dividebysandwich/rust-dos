@@ -139,6 +139,8 @@ pub fn set_by(settings: &[&almanac::Setting], with: &Settings) -> Values {
 /// The hash of the settings of the almanac's that the profile `text` in the
 /// folder `dir` has.
 pub fn hash(text: &str, dir: &Path) -> String {
+    // Reading its drives looks at them.
+    let _off = crate::hostfs::keep_off_shares(&[dir]);
     let settings = Settings::from_config(&config::parse(text, dir, None));
     crate::known_good::hash(&values(&settings).into_iter().collect::<Vec<_>>())
 }

@@ -355,6 +355,10 @@
 # without a question), off (the default in a Linux distribution's
 # package), or never (off, and left out of the settings window).
 #almanac=ask
+# What batch files and programs can mount: inside (the default), only what
+# is in the folders you mounted, or anywhere (CONFIGURATION.md, "What
+# programs can mount"). Read from your own configuration file only.
+#guest_mounts=inside
 # The machine-wide run lock, which lets a timing measurement run alone
 # among scripted runs (CONFIGURATION.md, "The run lock"): on (the
 # default), off, or the folder to keep it in.
