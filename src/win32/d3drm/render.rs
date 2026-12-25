@@ -719,8 +719,8 @@ impl Bounds {
             finite: true,
         };
         for v in vertices {
-            for i in 0..3 {
-                let c = f32::from_bits(v[i]);
+            let at = [v[0], v[1], v[2]].map(f32::from_bits);
+            for (i, c) in at.into_iter().enumerate() {
                 all.finite &= c.is_finite();
                 all.least[i] = all.least[i].min(c);
                 all.most[i] = all.most[i].max(c);
