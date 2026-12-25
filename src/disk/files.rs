@@ -249,7 +249,7 @@ impl DiskController {
         let reused = existing
             .as_ref()
             .and_then(|meta| self.host_dirs.closed.take(&path, read, write, meta));
-        if write {
+        if write && !(missing && !create) {
             let now = existing.as_ref().map(Size::of);
             self.host_dirs.before_change(&path, || now);
         }

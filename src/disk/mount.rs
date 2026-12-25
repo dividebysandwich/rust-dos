@@ -215,8 +215,11 @@ impl DiskController {
         let shared = (0..DRIVE_SLOTS)
             .filter(|&d| d != drive)
             .any(|d| self.drive(d).and_then(Drive::host_root) == Some(root.as_path()));
-        if !shared {
-            self.host_dirs.mounted(&root);
+        if !shared
+            && let Some(tree) = self.host_dirs.mounted(&root)
+            && let Some(replaced) = &mut self.replaced
+        {
+            replaced.push(super::state::Replaced::Tree(root.clone(), tree));
         }
         let new = Drive {
             kind,
@@ -832,6 +835,17 @@ impl DiskController {
             replaced.push(super::state::Replaced::Drive(drive, old));
         }
         self.drive_changed(drive);
+        self.keep_trees();
+    }
+
+    /// What is known of the free space of folders that no drive is on any
+    /// more goes, but not while a state loads, which may fail.
+    pub(super) fn keep_trees(&self) {
+        if self.replaced.is_none() {
+            let drives = self.drives.iter().flatten();
+            let roots: Vec<&Path> = drives.filter_map(Drive::host_root).collect();
+            self.host_dirs.keep_trees(&roots);
+        }
     }
 
     /// Only what is mounted now is the machine's (`HostGuard`).

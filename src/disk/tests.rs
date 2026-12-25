@@ -1399,10 +1399,55 @@ fn a_state_load_keeps_what_was_written_on_a_drive_too_large_to_count() {
     assert!(disk.close_file(file));
 }
 
+/// A file put where the guest deleted one before, by giving its folder's
+/// name to another folder, counts once as it grows, on a drive too large
+/// to count.
+#[test]
+fn a_folder_in_place_of_a_deleted_one_counts_once_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_replace", COUNTED_FOLDERS * 3, 0);
+    for (name, len) in [("GAME", 0x3000), ("NEW", 0x5000)] {
+        let dir = base.join("c").join(name);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("F"), vec![0u8; len]).unwrap();
+    }
+    let before = free_on_c(&disk).0;
+    disk.delete_file("C:\\GAME\\F").unwrap();
+    disk.remove_directory("C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 4);
+    disk.rename_file("C:\\NEW", "C:\\GAME").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 4);
+
+    // From five clusters to one, and then gone.
+    let file = disk.create_file("C:\\GAME\\F", PSP).unwrap();
+    disk.write_file(file, &[1; 0x1000]).unwrap();
+    assert!(disk.close_file(file));
+    assert_eq!(free_on_c(&disk).0, before + 8);
+    disk.delete_file("C:\\GAME\\F").unwrap();
+    assert_eq!(free_on_c(&disk).0, before + 9);
+}
+
+/// A state that doesn't load leaves the free space of a drive too large to
+/// count as it was, though the load had mounted its folder anew.
+#[test]
+fn a_failed_load_keeps_what_was_written_on_a_drive_too_large_to_count() {
+    use super::host_dir::COUNTED_FOLDERS;
+    let (base, mut disk) = drive_of("large_failed_load", COUNTED_FOLDERS * 3, 0);
+    let before = free_on_c(&disk).0;
+    let file = disk.create_file("C:\\NEW.DAT", PSP).unwrap();
+    disk.write_file(file, &[1; 0x2000]).unwrap();
+    assert!(disk.close_file(file));
+
+    disk.keep_replaced();
+    disk.mount(2, &base.join("c"), MountOptions::default(), true)
+        .unwrap();
+    disk.put_drives_back();
+    assert_eq!(free_on_c(&disk).0, before - 2);
+}
+
 /// Files the guest makes on a drive that was counted never make it too
 /// large to count, however many. Mounted again, the folder is judged by
-/// all of them, and not only once its count is taken again, which goes by
-/// the host's clock: two deterministic runs would differ.
+/// all of them.
 #[test]
 fn new_files_count_when_the_folder_is_mounted_again() {
     use super::host_dir::COUNTED_FILES;
@@ -1415,6 +1460,26 @@ fn new_files_count_when_the_folder_is_mounted_again() {
     assert_eq!(free_on_c(&disk).0, before);
     disk.mount(2, &base.join("c"), MountOptions::default(), false)
         .unwrap();
+    assert_eq!(free_on_c(&disk).0, 0xF_0000 - 0x4000);
+}
+
+/// A drive on a folder above that of a counted one, asked for its free
+/// space for the first time, is judged by the files that the guest made in
+/// the folder below too, and not only once that one's count is taken
+/// again, which goes by the host's clock: two deterministic runs would
+/// differ.
+#[test]
+fn new_files_below_count_for_the_drive_above() {
+    use super::host_dir::COUNTED_FILES;
+    let (base, mut disk) = drive_of("grows_below", 1, COUNTED_FILES);
+    disk.mount(3, &base.join("c/D0"), MountOptions::default(), false)
+        .unwrap();
+    disk.get_disk_free_space32(4).unwrap();
+    disk.windows_free_space(4).unwrap();
+    for n in 0..COUNTED_FILES * 5 {
+        let file = disk.create_file(&format!("D:\\N{n}"), PSP).unwrap();
+        assert!(disk.close_file(file));
+    }
     assert_eq!(free_on_c(&disk).0, 0xF_0000 - 0x4000);
 }
 

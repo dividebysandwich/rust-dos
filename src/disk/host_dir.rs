@@ -148,12 +148,24 @@ pub(super) enum Tree {
 
 /// What a file or folder of a `Large` drive took before the guest changed
 /// it, and takes now, or took when it was last looked at, if it was changed
-/// since (`stale`). None for nothing.
-#[derive(Clone, Copy, Debug, Default)]
+/// since (`stale`). None for nothing. `was` has more than one where files
+/// that were there before the guest's changes had the name in turn.
+#[derive(Debug, Default)]
 pub(super) struct Change {
-    was: Option<Size>,
+    was: Vec<Size>,
     is: Option<Size>,
     stale: bool,
+}
+
+impl Change {
+    /// Nothing changed yet: it is `now`, as it was before.
+    fn none(now: Option<Size>) -> Change {
+        Change {
+            was: now.into_iter().collect(),
+            is: now,
+            stale: false,
+        }
+    }
 }
 
 /// What the drive on a `Large` folder has in use before the guest changes
@@ -241,8 +253,9 @@ impl DirCount {
         };
         let now = files.get(name).copied().unwrap_or(0);
         self.clusters = self.clusters - was.unwrap_or(0) + now;
-        // Kept in step, or whether the folder is `Large` when it is mounted
-        // again would depend on when the host's clock had it counted.
+        // Kept in step, or whether the drive of a folder above is `Large`,
+        // which is counted from this one too, would depend on when the
+        // host's clock had it counted.
         self.seen = files.len() as u64;
         true
     }
@@ -549,18 +562,21 @@ impl HostDirCache {
     /// `touched` follows once it is done.
     pub(super) fn before_change(&self, path: &Path, now: impl Fn() -> Option<Size>) {
         for (root, tree) in self.trees.borrow_mut().iter_mut() {
-            if let Tree::Large(changes) = tree
-                && path != root
-                && path.starts_with(root)
-                && !changes.contains_key(path)
-            {
-                let was = now();
-                let change = Change {
-                    was,
-                    is: was,
-                    stale: false,
-                };
-                changes.insert(path.to_path_buf(), change);
+            let Tree::Large(changes) = tree else { continue };
+            if path == root || !path.starts_with(root) {
+                continue;
+            }
+            match changes.get_mut(path) {
+                None => {
+                    changes.insert(path.to_path_buf(), Change::none(now()));
+                }
+                // The guest deleted what was there, and gave the folder's
+                // name to another, whose file it hasn't changed yet.
+                Some(change) if change.is.is_none() && !change.stale => {
+                    change.is = now();
+                    change.was.extend(change.is);
+                }
+                Some(_) => {}
             }
         }
     }
@@ -573,9 +589,12 @@ impl HostDirCache {
     pub(super) fn removed(&self, path: &Path) {
         for tree in self.trees.borrow_mut().values_mut() {
             if let Tree::Large(changes) = tree
-                && let Some(change) = changes.get_mut(path)
+                && let Some(mut change) = changes.remove(path)
+                // Nothing is left to know of a file that the guest made.
+                && !change.was.is_empty()
             {
                 (change.is, change.stale) = (None, false);
+                changes.insert(path.to_path_buf(), change);
             }
         }
     }
@@ -583,8 +602,7 @@ impl HostDirCache {
     /// The guest renamed the host file or folder `source` to `target`:
     /// what it changed there, and in that folder, goes by the new names,
     /// and nothing by the old ones, which a host may still answer to (a
-    /// name in another case). Where a file that went had the new name
-    /// before, the old name keeps what it took itself.
+    /// name in another case).
     fn moved_changes(&self, source: &Path, target: &Path) {
         if source == target {
             return;
@@ -600,23 +618,16 @@ impl HostDirCache {
                 .cloned()
                 .collect();
             for old in moved {
-                let Some(change) = changes.remove(&old) else {
+                let Some(mut change) = changes.remove(&old) else {
                     continue;
                 };
-                let mut was = change.was;
                 if let Some(new) = moved_path(&old, source, target).filter(|new| inside(new)) {
                     let there = changes.entry(new).or_default();
                     (there.is, there.stale) = (change.is, change.stale);
-                    if there.was.is_none() {
-                        there.was = was.take();
-                    }
-                }
-                if was.is_some() {
-                    let left = Change {
-                        was,
-                        ..Change::default()
-                    };
-                    changes.insert(old, left);
+                    there.was.append(&mut change.was);
+                } else if !change.was.is_empty() {
+                    (change.is, change.stale) = (None, false);
+                    changes.insert(old, change);
                 }
             }
             if inside(target) {
@@ -650,13 +661,7 @@ impl HostDirCache {
         for &path in writing {
             if path.starts_with(root) && !changes.contains_key(path) {
                 stats += 1;
-                let was = Size::at(path);
-                let change = Change {
-                    was,
-                    is: was,
-                    stale: false,
-                };
-                changes.insert(path.to_path_buf(), change);
+                changes.insert(path.to_path_buf(), Change::none(Size::at(path)));
             }
         }
         for (path, change) in changes.iter_mut() {
@@ -664,12 +669,12 @@ impl HostDirCache {
                 stats += 1;
                 change.is = Size::at(path);
             }
-            let clusters = |size: Option<Size>| match size {
-                None => 0,
-                Some(Size::Folder) => 1,
-                Some(Size::File(len)) => len.div_ceil(cluster_bytes) as i64,
+            let clusters = |size: &Size| match size {
+                Size::Folder => 1,
+                Size::File(len) => len.div_ceil(cluster_bytes) as i64,
             };
-            used += clusters(change.is) - clusters(change.was);
+            used += change.is.as_ref().map_or(0, clusters);
+            used -= change.was.iter().map(clusters).sum::<i64>();
         }
         let mut work = self.usage_work.get();
         work.stats += stats;
@@ -692,9 +697,20 @@ impl HostDirCache {
     }
 
     /// A drive was mounted on `root`, which no other drive is on: it is
-    /// counted.
-    pub(super) fn mounted(&self, root: &Path) {
-        self.trees.borrow_mut().remove(root);
+    /// counted. Returns how its free space was found before.
+    pub(super) fn mounted(&self, root: &Path) -> Option<Tree> {
+        self.trees.borrow_mut().remove(root)
+    }
+
+    /// A load that took `tree` for `root` (`mounted`) failed.
+    pub(super) fn put_tree_back(&self, root: PathBuf, tree: Tree) {
+        self.trees.borrow_mut().insert(root, tree);
+    }
+
+    /// The drives are on `roots`: nothing is kept for another folder.
+    pub(super) fn keep_trees(&self, roots: &[&Path]) {
+        let mut trees = self.trees.borrow_mut();
+        trees.retain(|root, _| roots.contains(&root.as_path()));
     }
 
     /// The drive on `root` was counted in full, or is `Large`.
