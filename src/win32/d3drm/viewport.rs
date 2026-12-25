@@ -3,6 +3,7 @@
 
 use super::scene::View;
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
+use crate::win32::ddraw::{self, d3d};
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
@@ -455,7 +456,14 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     if let Some(block) = block {
         crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
     }
-    super::scene::state(cpu, |s| s.views.remove(&at));
+    let made = super::scene::state(cpu, |s| {
+        s.views.remove(&at);
+        s.drawn.remove(&at);
+        s.immediate.remove(&at)
+    });
+    if let Some(made) = made {
+        d3d::viewport::take_from_device(cpu, made);
+    }
     for i in 1..VIEWS {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
@@ -696,6 +704,30 @@ pub(super) fn lens(cpu: &mut Cpu, at: u32) -> Lens {
 /// The viewport's block, if `this` is one of its interfaces.
 pub(super) fn block(cpu: &mut Cpu, this: u32) -> Option<u32> {
     object(cpu, this).map(|(_, at)| at)
+}
+
+/// The device of a viewport.
+pub(super) fn device_of(cpu: &mut Cpu, at: u32) -> u32 {
+    cpu.bus.guest_read_32(at + DEVICE)
+}
+
+/// GetDirect3DViewport(out): the immediate mode viewport with the same part
+/// of the target, for the program's own drawing. It is made the first time
+/// that one is asked for, and stays with the device.
+pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(BAD_VALUE);
+    }
+    let Some(view) = view_of(cpu, at) else {
+        return Some(BAD_VALUE);
+    };
+    let old = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
+    let made = d3d::viewport::of_area(cpu, view.device, old.unwrap_or(0), view.area);
+    super::scene::state(cpu, |s| s.immediate.insert(at, made));
+    Some(ddraw::give(cpu, made, ddraw::V_VIEWPORT1, args[1]))
 }
 
 /// The block of a viewport's camera.

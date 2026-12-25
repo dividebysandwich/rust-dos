@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use super::{
     BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, builder, com, device, dll_index, frame,
-    light, material, pick, viewport, visual,
+    light, material, pick, render, viewport, visual,
 };
 use crate::savestate::{Since, Until};
 
@@ -27,6 +27,9 @@ pub(super) const SURFACES_SAVED: u16 = 219;
 pub(super) const FOG_SAVED: u16 = 242;
 /// Mesh builders are saved from here on.
 pub(super) const BUILDERS_SAVED: u16 = 243;
+/// User visuals, textures read from files and what a Render keeps while it
+/// calls the program's functions are saved from here on.
+pub(super) const USERS_SAVED: u16 = 252;
 
 type Matrix = [f32; 16];
 
@@ -62,6 +65,18 @@ pub(in crate::win32) struct State {
     pub(super) light_reach: Since<FOG_SAVED, BTreeMap<u32, [f32; 4]>>,
     /// `meshes` has the groups that draw one, under the same block.
     pub(super) builders: Since<BUILDERS_SAVED, BTreeMap<u32, builder::Builder>>,
+    /// The user visuals: the program's function, and its argument.
+    pub(super) users: Since<USERS_SAVED, BTreeMap<u32, (u32, u32)>>,
+    /// The textures read from files: the block with the image, and the
+    /// name.
+    pub(super) loaded: Since<USERS_SAVED, BTreeMap<u32, (u32, Vec<u8>)>>,
+    /// What a viewport's Render puts back at its end, while it calls the
+    /// program's functions.
+    pub(super) drawing: Since<USERS_SAVED, BTreeMap<u32, render::Saved>>,
+    /// The immediate mode viewports' ids (`viewport::immediate`).
+    pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
+    /// Where the last Tick drew in a viewport.
+    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, [i32; 4]>>,
 }
 
 #[derive(Clone, Debug)]
@@ -170,7 +185,12 @@ crate::state_fields!(State {
     buffers,
     picked,
     light_reach,
-    builders
+    builders,
+    users,
+    loaded,
+    drawing,
+    immediate,
+    drawn
 });
 crate::state_fields!(Frame {
     color,

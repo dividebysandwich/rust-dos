@@ -15,6 +15,7 @@ use crate::win32::ddraw::{
     self,
     surface::{self, Surface},
 };
+use crate::win32::kernel32;
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
@@ -30,6 +31,9 @@ const MATERIAL_VIEWS: usize = 4;
 /// A mesh builder's: its three versions, Object2's and IUnknown's.
 const BUILDER: usize = 39;
 const BUILDER_VIEWS: usize = 5;
+/// A user visual's: its own, Object2's and IUnknown's.
+const USER: usize = BUILDER + BUILDER_VIEWS;
+const USER_VIEWS: usize = 3;
 
 /// The interfaces of an object of the class with that first vtable.
 const fn views_of(first: usize) -> usize {
@@ -37,6 +41,7 @@ const fn views_of(first: usize) -> usize {
         MESH => MESH_VIEWS,
         TEXTURE => TEXTURE_VIEWS,
         BUILDER => BUILDER_VIEWS,
+        USER => USER_VIEWS,
         _ => MATERIAL_VIEWS,
     }
 }
@@ -58,6 +63,12 @@ const IID_TEXTURE3: Guid = versioned(
     0xa40e,
     0x11d1,
     [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
+);
+const IID_USER_VISUAL: Guid = versioned(
+    0x5916_3de0,
+    0x6d43,
+    0x11cf,
+    [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
 );
 const IID_MESH: Guid = versioned(
     0xa3a8_0d01,
@@ -310,12 +321,12 @@ fn of_class(
     (own && scene::state(cpu, |s| s.objects.contains_key(&base))).then_some((index, base))
 }
 
-/// The block of the mesh, texture or mesh builder `this` is an interface
-/// of. Render asks this for each visual, so its vtable is looked up once.
+/// The block of the mesh, texture, mesh builder or user visual `this` is an
+/// interface of. Render asks this for each visual, so its vtable is looked up once.
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
     let (table, base) = com::interface_of(cpu, dll_index(), this)?;
     let of = |&first: &usize| (first..first + views_of(first)).contains(&table);
-    let first = [MESH, TEXTURE, BUILDER].into_iter().find(of)?;
+    let first = [MESH, TEXTURE, BUILDER, USER].into_iter().find(of)?;
     of_class(cpu, first, table, base, this).map(|(_, base)| base)
 }
 
@@ -330,6 +341,9 @@ fn counted(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     }
     if let Some(base) = builder(cpu, this) {
         return Some((BUILDER, base));
+    }
+    if let Some((_, base)) = view::<USER>(cpu, this) {
+        return Some((USER, base));
     }
     material(cpu, this).map(|base| (MATERIAL, base))
 }
@@ -504,7 +518,10 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
             super::render::forget(cpu, &texture);
         }
         let mesh = scene::state(cpu, |s| s.meshes.remove(&base));
-        scene::state(cpu, |s| s.materials.remove(&base));
+        scene::state(cpu, |s| (s.materials.remove(&base), s.users.remove(&base)));
+        if let Some((block, _)) = scene::state(cpu, |s| s.loaded.remove(&base)) {
+            kernel32::global_free(cpu, block);
+        }
         // The groups that draw a builder hold nothing (`builder::draw_as`).
         let held = match scene::state(cpu, |s| s.builders.remove(&base)) {
             Some(builder) => builder.held(),
@@ -554,6 +571,7 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::OBJECT => 0,
         IID_VISUAL if class != MATERIAL => 0,
         IID_MESH if class == MESH => 0,
+        IID_USER_VISUAL if class == USER => 0,
         IID_TEXTURE if class == TEXTURE => 0,
         IID_TEXTURE2 if class == TEXTURE => 1,
         IID_TEXTURE3 if class == TEXTURE => 2,
@@ -618,6 +636,7 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MESH => b"Mesh\0",
         TEXTURE => b"Texture\0",
         BUILDER => b"Builder\0",
+        USER => b"UserVisual\0",
         _ => b"Material\0",
     };
     give_text(cpu, size, name, class)
@@ -657,7 +676,11 @@ pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(BAD_VALUE);
     }
-    let own = builder(cpu, args[0]).map(|base| super::builder::name(cpu, base));
+    let own = match builder(cpu, args[0]) {
+        Some(base) => Some(super::builder::name(cpu, base)),
+        None => object(cpu, args[0])
+            .and_then(|base| scene::state(cpu, |s| Some(s.loaded.get(&base)?.1.clone()))),
+    };
     if let Some(mut own) = own.filter(|own| !own.is_empty()) {
         own.push(0);
         return give_text(cpu, args[1], args[2], &own);
@@ -670,6 +693,27 @@ pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_8(args[2], 0);
     }
     cpu.bus.guest_write_32(args[1], 0);
+    Some(0)
+}
+
+// User visuals.
+
+/// CreateUserVisual(function, argument, out).
+pub(super) fn create_user(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, function, context, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(root) = super::root(cpu, this) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, out, 0) || function == 0 {
+        return Some(BAD_VALUE);
+    }
+    let Some(base) = new::<USER>(cpu, root) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    scene::state(cpu, |s| s.users.insert(base, (function, context)));
+    com::write_out(cpu, out, base);
     Some(0)
 }
 
@@ -1200,7 +1244,7 @@ pub(super) fn given_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Make the texture of an image or of a surface.
-fn make_texture(
+pub(super) fn make_texture(
     cpu: &mut Cpu,
     maker: u32,
     root: u32,
