@@ -4052,6 +4052,8 @@ mod tests {
         use super::super::window::{HWND_TOP, link};
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::window::create_desktop(&mut cpu);
+        // The first drawing would bring it up and paint the whole screen.
+        ensure_desktop(&mut cpu);
         let mut window = |style: u32, parent: u32, r: Rect| {
             let state = user(&mut cpu);
             let client = if parent == DESKTOP {
