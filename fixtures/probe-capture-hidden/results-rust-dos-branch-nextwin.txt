@@ -31,6 +31,17 @@ ShowWindow(SW_HIDE), A's owner, active before C: order: A C B | active:A foregro
 ShowWindow(SW_HIDE), owner of the popup A, active before C: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
 ShowWindow(SW_HIDE), active before the shell: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
 ShowWindow(SW_HIDE), active before the shell, A a popup: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), active before, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), active before, C above A: order: C A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), active before, C above it, A a popup: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), tool window, active before, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), active before and disabled, C above it: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_HIDE), active before and minimized, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_HIDE), A's owner below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_HIDE), below A, another C above A, the C active before destroyed: order: C A B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_HIDE), owner of the popup A, C below it active before: order: A B C | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_HIDE), minimized while it was active, C below A: order: A B C | active:A foreground:A | after, active:B | later, active:B foreground:B
 DestroyWindow, alone: order: A | active:A foreground:A | after, active:none | later, active:none foreground:none
 DestroyWindow, popup, shown after it: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
 DestroyWindow, popup above: order: B A | active:A foreground:A | after, active:B | later, active:B foreground:B
@@ -64,6 +75,17 @@ DestroyWindow, A's owner, active before C: order: A C B | active:A foreground:A 
 DestroyWindow, owner of the popup A, active before C: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
 DestroyWindow, active before the shell: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
 DestroyWindow, active before the shell, A a popup: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, active before, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, active before, C above A: order: C A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, active before, C above it, A a popup: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, tool window, active before, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, active before and disabled, C above it: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+DestroyWindow, active before and minimized, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+DestroyWindow, A's owner below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+DestroyWindow, below A, another C above A, the C active before destroyed: order: C A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, owner of the popup A, C below it active before: order: A B C | active:A foreground:A | after, active:B | later, active:B foreground:B
+DestroyWindow, minimized while it was active, C below A: order: A B C | active:A foreground:A | after, active:B | later, active:B foreground:B
 SetWindowPos(SWP_HIDEWINDOW), alone: order: A | active:A foreground:A | after, active:A | later, active:A foreground:A
 SetWindowPos(SWP_HIDEWINDOW), popup, shown after it: order: A B | active:A foreground:A | after, active:A | later, active:A foreground:A
 SetWindowPos(SWP_HIDEWINDOW), popup above: order: B A | active:A foreground:A | after, active:A | later, active:A foreground:A
@@ -97,6 +119,17 @@ SetWindowPos(SWP_HIDEWINDOW), A's owner, active before C: order: A C B | active:
 SetWindowPos(SWP_HIDEWINDOW), owner of the popup A, active before C: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
 SetWindowPos(SWP_HIDEWINDOW), active before the shell: order: A B | active:A foreground:A | after, active:A | later, active:A foreground:A
 SetWindowPos(SWP_HIDEWINDOW), active before the shell, A a popup: order: A B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), active before, C above it: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), active before, C above A: order: C A B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), active before, C above it, A a popup: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), tool window, active before, C above it: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), active before and disabled, C above it: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), active before and minimized, C above it: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), A's owner below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), below A, another C above A, the C active before destroyed: order: C A B | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), owner of the popup A, C below it active before: order: A B C | active:A foreground:A | after, active:A | later, active:A foreground:A
+SetWindowPos(SWP_HIDEWINDOW), minimized while it was active, C below A: order: A B C | active:A foreground:A | after, active:A | later, active:A foreground:A
 ShowWindow(SW_MINIMIZE), alone: order: A | active:A foreground:A | after, active:none | later, active:none foreground:none
 ShowWindow(SW_MINIMIZE), popup, shown after it: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
 ShowWindow(SW_MINIMIZE), popup above: order: B A | active:A foreground:A | after, active:B | later, active:B foreground:B
@@ -130,6 +163,17 @@ ShowWindow(SW_MINIMIZE), A's owner, active before C: order: A C B | active:A for
 ShowWindow(SW_MINIMIZE), owner of the popup A, active before C: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
 ShowWindow(SW_MINIMIZE), active before the shell: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
 ShowWindow(SW_MINIMIZE), active before the shell, A a popup: order: A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), active before, C above it: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), active before, C above A: order: C A B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), active before, C above it, A a popup: order: A C B | active:A foreground:A | after, active:B | later, active:B foreground:B
+ShowWindow(SW_MINIMIZE), tool window, active before, C above it: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), active before and disabled, C above it: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), active before and minimized, C above it: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), A's owner below another C, the C active before destroyed: order: A C B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), below A, another C above A, the C active before destroyed: order: C A B | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), owner of the popup A, C below it active before: order: A B C | active:A foreground:A | after, active:C | later, active:C foreground:C
+ShowWindow(SW_MINIMIZE), minimized while it was active, C below A: order: A B C | active:A foreground:A | after, active:C | later, active:C foreground:C
 a child has the capture, the program's only window hides
  | before, capture:child active:A foreground:A cancelmode:child capturechanged:child | after, capture:none active:none move:child | later, capture:none active:none
 a child has the capture, the program in the background, its only window hides

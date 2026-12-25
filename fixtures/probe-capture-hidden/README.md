@@ -99,7 +99,7 @@ which starts the program at that moment.
   active before the program's first window. Where Windows goes back to it
   and leaves the program with no active window, rust-dos activates the
   owner of the window that goes, else the next window in the Z order: "top"
-  as "frame" hides, and B in 40 of the first 132 cases of `nextwin.c` and in
+  as "frame" hides, and B in 40 of the 176 cases of `nextwin.c` and in
   three of its capture cases. The capture ends there as on Windows. In the
   other cases the same window ends up active on both.
 - `nextwin.c` doesn't get its program into the background in rust-dos, where
