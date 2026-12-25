@@ -6,8 +6,9 @@ at them again after the list has ended, in a second list, after the
 interface is released, after DirectDraw is, and after DDRAW is freed and
 loaded again. For each it says which module or memory holds it, which one
 before it has the same address, and whether the GUID, the name and the
-description are still what the callback saw. `enumptr-win98se.txt` is its log on Windows 98 SE with
-DirectX 6.1 and the Voodoo3 3000 PCI driver 4.11.01.1151 in 86Box.
+description are still what the callback saw. `enumptr-win98se.txt` is its
+log on Windows 98 SE with DirectX 6.1 and the Voodoo3 3000 PCI driver
+4.11.01.1151 in 86Box.
 
 In this folder, with MinGW-w64:
 
