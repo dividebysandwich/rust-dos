@@ -255,9 +255,15 @@ program's image, or from the surface that the texture was made from and
 holds references of. A material's highlight goes into the vertices'
 specular color (`d3drm/material.rs` has the object). Pick
 (`d3drm/pick.rs`) looks for the point in the scene itself and draws
-nothing. Fog and update callbacks still report missing calls. See
+nothing. Update callbacks still report missing calls. See
 `fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
 `fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
+
+`d3drm/frame/place.rs` sets a frame's place, turn and motion in another
+frame's space. The scene's fog is worked out for each vertex by its
+distance along the camera's axis, and goes to the device in the alpha of
+the specular color, so a table that the program chose isn't read. See
+`fixtures/probe-d3drm-places`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the

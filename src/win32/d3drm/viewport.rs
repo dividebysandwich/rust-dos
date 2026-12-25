@@ -734,6 +734,7 @@ pub(super) fn view_of(cpu: &mut Cpu, at: u32) -> Option<super::render::View> {
         eye: [place[12], place[13], place[14]],
         view,
         projection: projection.map(|v| v as f32),
+        fog: None,
     })
 }
 

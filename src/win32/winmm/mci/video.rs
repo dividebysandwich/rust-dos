@@ -237,6 +237,13 @@ pub struct Video {
     pub(super) film: Since<{ film::SAVED }, Option<film::Film>>,
 }
 
+impl Video {
+    /// Whether a command waits for a frame of the film's installed codec.
+    pub fn film_wanted(&self) -> bool {
+        self.film.as_ref().is_some_and(|f| f.wanted.is_some())
+    }
+}
+
 /// A call into USER32, or into WINMM's mmio (`super::read_element`): the
 /// function, its arguments, and the strings it passes, each with the
 /// place of the argument that points to it.
