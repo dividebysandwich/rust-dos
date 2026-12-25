@@ -3052,8 +3052,14 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
         // none, but a state saved before it did can hold one.
         cpu.bus.win32.win16.wing_bitmaps.retain(|x| *x != b);
     }
-    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
-    let Some(block) = super::global::create_block(cpu, 0, bits, size, owner, false, true) else {
+    // On Windows 98 SE (fixtures/probe-win16-task-psp), an undeleted
+    // WinG DIB section and its bits selector stay alive outside the
+    // KERNEL global arena across child task exit and after
+    // FreeLibrary(wing) (pad2_alloc_postwing: hit_wsel2=0, GetObject,
+    // GetDIBits, and direct DE AD BE EF readback all matched). Give the
+    // block owner 0 rather than task.psp or WING's module handle;
+    // DeleteObject (`bitmap_freed`, #5261) frees it.
+    let Some(block) = super::global::create_block(cpu, 0, bits, size, 0, false, true) else {
         return 0;
     };
     let segptr = u32::from(super::global::handle_to_sel(block)) << 16;

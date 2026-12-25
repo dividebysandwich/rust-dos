@@ -43,7 +43,7 @@ pub struct Arena {
     pub size: u32,
     pub handle: u16,
     /// The task or the module that owns it. A few blocks have the task's
-    /// PSP instead: WinG's, and those FarSetOwner gave to a PDB.
+    /// PSP instead: those FarSetOwner gave to a PDB.
     pub owner: u16,
     pub lock: u8,
     pub page_lock: u8,
@@ -240,7 +240,7 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
     state.ldt.free(sel, a.selectors);
-    // A task's end frees the selectors of its WinG bitmaps' bits.
+    // Drop any WinG bitmap mapping whose selector is being freed.
     state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 != sel);
     if let Some(block) = a.resource.0 {
         resource::rebind(state, block.origin().0, a.handle, None);
@@ -517,6 +517,9 @@ pub fn handle_of(cpu: &Cpu, sel: u16) -> u16 {
 
 /// Free the blocks `owner` owns, as a task's or module's end does.
 pub fn free_owned(cpu: &mut Cpu, owner: u16) {
+    if owner == 0 {
+        return;
+    }
     let handles: Vec<u16> = cpu
         .bus
         .win32
@@ -648,9 +651,9 @@ pub fn heap_places(cpu: &Cpu) -> Vec<HeapPlace> {
 fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
     let state = &cpu.bus.win32.win16;
     let sel = handle_to_sel(a.handle);
-    // A task's block may have its PSP as the owner (WinG's, and those
-    // FarSetOwner gave to GetCurrentPDB's answer); TOOLHELP gives the
-    // task for both. An ended task's were freed and may be another's now.
+    // A task's block may have its PSP as the owner (those FarSetOwner gave
+    // to GetCurrentPDB's answer); TOOLHELP gives the task for both. An
+    // ended task's were freed and may be another's now.
     let task = state
         .tasks
         .iter()
