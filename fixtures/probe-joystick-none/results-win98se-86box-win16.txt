@@ -1,70 +1,81 @@
 joyGetNumDevs: 16
 id 0: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 1: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 2: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 3: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 4: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 5: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 6: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 7: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 8: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 9: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 10: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 11: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 12: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 13: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 14: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 15: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
   JOYCAPS:
-  JOYINFO: 0=4F 1=59 2=36 3=2E 4=45 5=00 6=00 7=00
+  JOYINFO: 0=5C 2=52 3=41 4=58 5=45 6=00 7=00
   threshold: 0=00 1=00
 id 16: joyGetDevCaps 6, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
   JOYCAPS:
   JOYINFO:
   threshold:
+id 17: joyGetDevCaps 6, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
+  JOYCAPS:
+  JOYINFO:
+  threshold:
+id 65535: joyGetDevCaps 0, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
+  JOYCAPS: 0=01 1=00 2=0C 3=00 4=4D 5=69 6=63 7=72 8=6F 9=73 10=6F 11=66 12=74 13=20 14=50 15=43 16=2D 17=6A 18=6F 19=79 20=73 21=74 22=69 23=63 24=6B 25=20 26=64 27=72 28=69 29=76 30=65 31=72 32=00 33=00 34=00 35=00 36=6E 37=01 38=00 39=00 40=1A 41=22 42=FF 43=26 44=02 45=08 46=19 47=00 48=EF 49=1E 50=0A 51=00 52=E8 53=03
+  JOYINFO:
+  threshold:
+id 0: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
+id 15: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
+id 16: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
 done

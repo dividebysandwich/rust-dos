@@ -26,16 +26,18 @@ static void changed(const char *name, void *at, unsigned size)
 
 int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
 {
-    UINT count, id;
+    static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFF};
+    UINT count, id, i;
     HWND window = CreateWindow("STATIC", "joyn16", WS_OVERLAPPED, 0, 0, 90, 90,
                                0, 0, self, 0);
 
     file = _lcreat("C:\\PRB\\JOYN16.TXT", 0);
     count = joyGetNumDevs();
     _lwrite(file, text, wsprintf(text, "joyGetNumDevs: %u\r\n", count));
-    for (id = 0; id < 17; id++) {
+    for (i = 0; i < sizeof ids / sizeof *ids; i++) {
         BYTE caps[80], info[12];
         UINT threshold[2], c, p, t, s, k, r;
+        id = ids[i];
         memset(caps, 0x5A, sizeof caps);
         memset(info, 0x5A, sizeof info);
         memset(threshold, 0x5A, sizeof threshold);
@@ -52,6 +54,20 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
         changed("JOYCAPS", caps, sizeof caps);
         changed("JOYINFO", info, sizeof info);
         changed("threshold", threshold, sizeof threshold);
+    }
+    for (i = 0; i < 3; i++) {
+        static const UINT some[] = {0, 15, 16};
+        UINT c, p, t, k, b;
+        id = some[i];
+        c = joyGetDevCaps(id, 0, sizeof(JOYCAPS));
+        p = joyGetPos(id, 0);
+        t = joyGetThreshold(id, 0);
+        k = joySetCapture(0, id, 1000, FALSE);
+        b = joySetCapture((HWND)0x1234, id, 1000, FALSE);
+        _lwrite(file, text,
+                wsprintf(text, "id %u: null joyGetDevCaps %u, joyGetPos %u, joyGetThreshold %u, joySetCapture "
+                               "without a window %u, with a bad one %u\r\n",
+                         id, c, p, t, k, b));
     }
     _lwrite(file, "done\r\n", 6);
     _lclose(file);

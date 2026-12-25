@@ -3386,7 +3386,10 @@ The game port, which programs read joysticks from.
     L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
     keyboard** layout. A second controller stays a joystick.
   * The settings window's **Gamepad** switches it while a game runs, for
-    a game that wants keys in its menus and the joystick in play.
+    a game that wants keys in its menus and the joystick in play. A
+    Windows game that looks for a joystick only when it starts finds none
+    while the controller is keys: set `joystick`, start the game, and
+    switch to keys after that.
 * `padmouse` (`true` or `false`, the default) makes the right stick the
   mouse while the controller is keys, faster the further it is pushed,
   with L2 and R2 its right and left buttons in place of Tab and

@@ -346,6 +346,20 @@ fn without_a_controller_a_16_bit_program_finds_no_joystick() {
         code.push(id).call("MMSYSTEM", JOY_RELEASE_CAPTURE);
         expect_ax(&mut code, answers[5], fail + 7);
     }
+    // A null pointer comes before the id, and the id -1 has the driver's
+    // caps, 54 bytes of them.
+    code.push(16).push(0).push(0).call("MMSYSTEM", JOY_GET_POS);
+    expect_ax(&mut code, 11, 52);
+    code.push(0xFFFF)
+        .emit(&[0x1E]) // push ds
+        .push(CAPS)
+        .push(54)
+        .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+    expect_ax(&mut code, 0, 53);
+    expect(&mut code, CAPS, 1, true, 54);
+    expect(&mut code, CAPS + 2, 12, true, 55);
+    expect(&mut code, CAPS + 50, 10, true, 56);
+    expect(&mut code, CAPS + 52, 1000, true, 57);
     code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("joystick_none", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");

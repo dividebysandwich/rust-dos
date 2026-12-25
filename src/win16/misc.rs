@@ -1581,7 +1581,8 @@ const JOYCAPS31_SIZE: u32 = 72;
 /// JOYCAPSA at `caps` as Windows 3.1's JOYCAPS at `caps16`, `size` bytes
 /// of it at most: wMid, wPid, the 32 bytes of szPname, and then 16-bit
 /// UINTs (the least and most of X, Y and Z, the buttons, and the least and
-/// most period).
+/// most period). Windows 98 SE writes the same 54 bytes
+/// (fixtures/probe-joystick-none, JOYN16.EXE's id 65535).
 fn joy_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
     let mut b = super::peek(cpu, caps, 36).unwrap_or(vec![0; 36]);
     for at in (36..JOYCAPS31_SIZE).step_by(4) {
@@ -1606,7 +1607,7 @@ fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if past_joystick_ids(cpu, args[0]) {
+    if args[1] != 0 && past_joystick_ids(cpu, args[0]) {
         return Some(NO_DRIVER);
     }
     let info = thunk::scratch32(cpu, 16);
@@ -2290,8 +2291,10 @@ fn mci_free_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }))
 }
 
-/// A task ended: its multimedia timers and the calls queued for it go.
+/// A task ended: its multimedia timers, its captures of a joystick and the
+/// calls queued for it go.
 pub fn task_ended(cpu: &mut Cpu, tid: u32) {
+    joy::task_ended16(cpu);
     crate::win32::winmm::timer::task_ended16(cpu, tid);
     cpu.bus.win32.win16.mmsystem.calls.retain(|c| c[0] != tid);
 }

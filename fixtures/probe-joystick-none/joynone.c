@@ -33,6 +33,18 @@ static void fill(void *out, unsigned count)
         *p++ = 0x5A;
 }
 
+/* The bytes that a call left other than 5Ah, by their place. */
+static void changed(const char *name, void *at, unsigned size)
+{
+    unsigned char *b = at;
+    unsigned i, n = 0;
+    put("  %s:", name);
+    for (i = 0; i < size; i++)
+        if (b[i] != 0x5A && n++ < 24)
+            put(" %u=%02X", i, b[i]);
+    put(n > 24 ? " and %u more\r\n" : "\r\n", n - 24);
+}
+
 typedef UINT(WINAPI *NumDevs)(void);
 typedef MMRESULT(WINAPI *DevCaps)(UINT_PTR, LPJOYCAPSA, UINT);
 typedef MMRESULT(WINAPI *Pos)(UINT, LPJOYINFO);
@@ -49,7 +61,8 @@ void start(void)
     DevCaps dev_caps;
     Pos pos;
     PosEx pos_ex;
-    UINT n, id, limit;
+    static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFF, 0xFFFFFFFF};
+    UINT id, i;
     JOYCAPSA caps;
     JOYINFO info;
     JOYINFOEX ex;
@@ -70,10 +83,9 @@ void start(void)
     dev_caps = (DevCaps)GetProcAddress(winmm, "joyGetDevCapsA");
     pos = (Pos)GetProcAddress(winmm, "joyGetPos");
     pos_ex = (PosEx)GetProcAddress(winmm, "joyGetPosEx");
-    n = num_devs();
-    put("joyGetNumDevs: %u\r\n", n);
-    limit = n < 16 ? n : 16;
-    for (id = 0; id < limit + 1; id++) {
+    put("joyGetNumDevs: %u\r\n", num_devs());
+    for (i = 0; i < sizeof ids / sizeof *ids; i++) {
+        id = ids[i];
         fill(&caps, sizeof caps);
         put("id %u: joyGetDevCaps %u", id, dev_caps(id, &caps, sizeof caps));
         fill(&info, sizeof info);
@@ -86,6 +98,17 @@ void start(void)
         for (k = 0; k < sizeof ex / 4; k++)
             put(" %08X", words[k]);
         put("\r\n");
+        changed("JOYCAPS", &caps, sizeof caps);
+        changed("JOYINFO", &info, sizeof info);
+    }
+    /* Other sizes and flags of JOYINFOEX. */
+    for (i = 0; i < 4; i++) {
+        static const DWORD size[] = {sizeof ex, sizeof ex, 40, 0}, flags[] = {0, JOY_RETURNX, JOY_RETURNALL, JOY_RETURNALL};
+        fill(&ex, sizeof ex);
+        ex.dwSize = size[i];
+        ex.dwFlags = flags[i];
+        put("joyGetPosEx with size %u and flags %X: %u\r\n", size[i], flags[i], pos_ex(0, &ex));
+        changed("past the flags", (char *)&ex + 8, sizeof ex - 8);
     }
     get_threshold = (GetThreshold)GetProcAddress(winmm, "joyGetThreshold");
     set_threshold = (SetThreshold)GetProcAddress(winmm, "joySetThreshold");
@@ -93,13 +116,28 @@ void start(void)
     release = (ReleaseCapture_)GetProcAddress(winmm, "joyReleaseCapture");
     window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 10, 10, 0, 0,
                              GetModuleHandleA(0), 0);
-    for (id = 0; id < limit + 1; id++) {
+    for (i = 0; i < sizeof ids / sizeof *ids; i++) {
+        id = ids[i];
         threshold = 0x5A5A5A5A;
         put("id %u: joyGetThreshold %u", id, get_threshold(id, &threshold));
         put(" with %08X", threshold);
         put(", joySetThreshold %u", set_threshold(id, 5));
+        threshold = 0x5A5A5A5A;
+        put(", then joyGetThreshold %u", get_threshold(id, &threshold));
+        put(" with %08X", threshold);
         put(", joySetCapture %u", capture(window, id, 100, FALSE));
         put(", joyReleaseCapture %u\r\n", release(id));
+    }
+    /* Null pointers and a window that isn't there. */
+    for (i = 0; i < 3; i++) {
+        static const UINT some[] = {0, 15, 16};
+        id = some[i];
+        put("id %u: null joyGetDevCaps %u, joyGetPos %u, joyGetPosEx %u, joyGetThreshold %u", id,
+            dev_caps(id, 0, sizeof caps), pos(id, 0), pos_ex(id, 0), get_threshold(id, 0));
+        put(", joySetCapture without a window %u", capture(0, id, 100, FALSE));
+        put(" and with a bad one %u\r\n", capture((HWND)0x1234, id, 100, FALSE));
+        put("  joyGetDevCaps with size 0 %u", dev_caps(id, &caps, 0));
+        put(" and 4 %u\r\n", dev_caps(id, &caps, 4));
     }
     put("done\r\n");
     CloseHandle(log);
