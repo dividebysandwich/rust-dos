@@ -17,6 +17,9 @@
 //! Viewports keep their geometry, camera, projection, clipping
 //! distances and field, and transform points with them.
 //! Other slots report missing calls through `super::not_written`.
+//!
+//! Wine's d3drm math.c is under the LGPL 2.1 or later: Copyright 2007 David
+//! Adam, Copyright 2007 Vijay Kiran Kamuju.
 
 mod device;
 mod frame;
@@ -192,9 +195,9 @@ static APIS: &[Api] = &[
     method("Frame_AddLight", 2, light::attach),
     missing!("Frame_AddMoveCallback", 3),
     method("Frame_AddTransform", 3, frame::transform::add),
-    missing!("Frame_AddTranslation", 5),
-    missing!("Frame_AddScale", 5),
-    missing!("Frame_AddRotation", 6),
+    method("Frame_AddTranslation", 5, frame::place::add_translation),
+    method("Frame_AddScale", 5, frame::place::add_scale),
+    method("Frame_AddRotation", 6, frame::place::add_rotation),
     method("Frame_AddVisual", 2, scene::add_visual),
     method("Frame_GetChildren", 2, scene::list::<{ scene::FRAMES }>),
     method("Frame_GetColor", 1, scene::color),
@@ -202,20 +205,19 @@ static APIS: &[Api] = &[
     method("Frame_GetMaterialMode", 1, scene::material_mode),
     method("Frame_GetParent", 2, frame::parent),
     method("Frame_GetPosition", 3, frame::transform::position),
-    missing!("Frame_GetRotation", 4),
+    method("Frame_GetRotation", 4, frame::place::rotation_of),
     method("Frame_GetScene", 2, frame::scene),
-    // The default, since its setter is missing.
-    method("Frame_GetSortMode", 1, |_, _| Some(0)),
+    method("Frame_GetSortMode", 1, scene::sort),
     method("Frame_GetTexture", 2, visual::frame_texture),
     method("Frame_GetTransform", 2, frame::transform::get),
-    missing!("Frame_GetVelocity", 4),
-    missing!("Frame_GetOrientation", 4),
+    method("Frame_GetVelocity", 4, frame::place::velocity),
+    method("Frame_GetOrientation", 4, frame::place::orientation),
     method("Frame_GetVisuals", 2, scene::list::<{ scene::VISUALS }>),
     missing!("Frame_GetTextureTopology", 3),
     method("Frame_InverseTransform", 3, frame::transform::point::<true>),
     missing!("Frame_Load", 6),
-    missing!("Frame_LookAt", 4),
-    missing!("Frame_Move", 2),
+    method("Frame_LookAt", 4, frame::place::look_at),
+    method("Frame_Move", 2, frame::place::step),
     method("Frame_DeleteChild", 2, |cpu, args| {
         let result = frame::delete_child(cpu, args)?;
         visual::settle(cpu, result)
@@ -228,10 +230,10 @@ static APIS: &[Api] = &[
     }),
     method("Frame_GetSceneBackground", 1, scene::background),
     missing!("Frame_GetSceneBackgroundDepth", 2),
-    missing!("Frame_GetSceneFogColor", 1),
-    missing!("Frame_GetSceneFogEnable", 1),
-    missing!("Frame_GetSceneFogMode", 1),
-    missing!("Frame_GetSceneFogParams", 4),
+    method("Frame_GetSceneFogColor", 1, scene::fog_color),
+    method("Frame_GetSceneFogEnable", 1, scene::fog_enable),
+    method("Frame_GetSceneFogMode", 1, scene::fog_mode),
+    method("Frame_GetSceneFogParams", 4, scene::fog_params),
     method("Frame_SetSceneBackground", 2, scene::set_background),
     method("Frame_SetSceneBackgroundRGB", 4, scene::set_background_rgb),
     missing!("Frame_SetSceneBackgroundDepth", 2),
@@ -240,23 +242,22 @@ static APIS: &[Api] = &[
         2,
         visual::set_frame_texture::<1>,
     ),
-    missing!("Frame_SetSceneFogEnable", 2),
-    missing!("Frame_SetSceneFogColor", 2),
-    missing!("Frame_SetSceneFogMode", 2),
-    missing!("Frame_SetSceneFogParams", 4),
+    method("Frame_SetSceneFogEnable", 2, scene::set_fog_enable),
+    method("Frame_SetSceneFogColor", 2, scene::set_fog_color),
+    method("Frame_SetSceneFogMode", 2, scene::set_fog_mode),
+    method("Frame_SetSceneFogParams", 4, scene::set_fog_params),
     method("Frame_SetColor", 2, scene::set_color),
     method("Frame_SetColorRGB", 4, scene::set_color_rgb),
-    // The default, since its setter is missing.
-    method("Frame_GetZbufferMode", 1, |_, _| Some(0)),
+    method("Frame_GetZbufferMode", 1, scene::depth),
     method("Frame_SetMaterialMode", 2, scene::set_material_mode),
-    missing!("Frame_SetOrientation", 8),
-    missing!("Frame_SetPosition", 5),
-    missing!("Frame_SetRotation", 6),
-    missing!("Frame_SetSortMode", 2),
+    method("Frame_SetOrientation", 8, frame::place::set_orientation),
+    method("Frame_SetPosition", 5, frame::place::set_position),
+    method("Frame_SetRotation", 6, frame::place::set_rotation),
+    method("Frame_SetSortMode", 2, scene::set_sort),
     method("Frame_SetTexture", 2, visual::set_frame_texture::<0>),
     missing!("Frame_SetTextureTopology", 3),
-    missing!("Frame_SetVelocity", 6),
-    missing!("Frame_SetZbufferMode", 2),
+    method("Frame_SetVelocity", 6, frame::place::set_velocity),
+    method("Frame_SetZbufferMode", 2, scene::set_depth),
     method("Frame_Transform", 3, frame::transform::point::<false>),
     missing!("Frame_AddMoveCallback2", 4),
     missing!("Frame_GetBox", 2),
@@ -270,18 +271,18 @@ static APIS: &[Api] = &[
     missing!("Frame_SetAxes", 7),
     missing!("Frame_SetInheritAxes", 2),
     missing!("Frame_SetMaterial", 2),
-    missing!("Frame_SetQuaternion", 3),
+    method("Frame_SetQuaternion", 3, frame::place::set_quaternion),
     missing!("Frame_RayPick", 5),
     missing!("Frame_Save", 4),
     missing!("Frame3_AddMoveCallback", 4),
     method("Frame3_GetTransform", 3, frame::transform::get),
     method("Frame3_GetVisuals", 3, scene::visuals3),
-    missing!("Frame3_TransformVectors", 5),
-    missing!("Frame3_InverseTransformVectors", 5),
+    method("Frame3_TransformVectors", 5, frame::place::points::<false>),
+    method("Frame3_InverseTransformVectors", 5, frame::place::points::<true>),
     missing!("Frame3_SetTraversalOptions", 2),
     missing!("Frame3_GetTraversalOptions", 2),
-    missing!("Frame3_SetSceneFogMethod", 2),
-    missing!("Frame3_GetSceneFogMethod", 2),
+    method("Frame3_SetSceneFogMethod", 2, scene::set_fog_method),
+    method("Frame3_GetSceneFogMethod", 2, scene::fog_method),
     missing!("Frame3_SetMaterialOverride", 2),
     missing!("Frame3_GetMaterialOverride", 2),
     missing!("Object2_AddDestroyCallback", 3),
@@ -398,21 +399,21 @@ static APIS: &[Api] = &[
     missing!("Light_SetName", 2),
     missing!("Light_GetName", 3),
     missing!("Light_GetClassName", 3),
-    missing!("Light_SetType", 2),
+    method("Light_SetType", 2, light::set_kind),
     method("Light_SetColor", 2, light::set_color),
     method("Light_SetColorRGB", 4, light::set_color),
-    missing!("Light_SetRange", 2),
+    method("Light_SetRange", 2, light::set_reach::<0>),
     method("Light_SetUmbra", 2, light::set_cone::<0>),
     method("Light_SetPenumbra", 2, light::set_cone::<1>),
-    missing!("Light_SetConstantAttenuation", 2),
-    missing!("Light_SetLinearAttenuation", 2),
-    missing!("Light_SetQuadraticAttenuation", 2),
-    method("Light_GetRange", 1, light::reach_value::<256>),
+    method("Light_SetConstantAttenuation", 2, light::set_reach::<1>),
+    method("Light_SetLinearAttenuation", 2, light::set_reach::<2>),
+    method("Light_SetQuadraticAttenuation", 2, light::set_reach::<3>),
+    method("Light_GetRange", 1, light::reach_value::<0>),
     method("Light_GetUmbra", 1, light::angle::<0>),
     method("Light_GetPenumbra", 1, light::angle::<1>),
     method("Light_GetConstantAttenuation", 1, light::reach_value::<1>),
-    method("Light_GetLinearAttenuation", 1, light::reach_value::<0>),
-    method("Light_GetQuadraticAttenuation", 1, light::reach_value::<0>),
+    method("Light_GetLinearAttenuation", 1, light::reach_value::<2>),
+    method("Light_GetQuadraticAttenuation", 1, light::reach_value::<3>),
     method("Light_GetColor", 1, light::color),
     method("Light_GetType", 1, light::kind),
     missing!("Light_SetEnableFrame", 2),
@@ -1776,7 +1777,13 @@ fn create_color_rgba(_: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// D3DRMMatrixFromQuaternion(m, q): the rotation of the unit quaternion
 /// `q` as a matrix for row vectors. Returns nothing.
 fn matrix_from_quaternion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (w, [x, y, z]) = read_quaternion(cpu, args[1])?;
+    let m = rotation(read_quaternion(cpu, args[1])?);
+    write_floats(cpu, args[0], &m);
+    Some(0)
+}
+
+/// The matrix of a quaternion.
+fn rotation((w, [x, y, z]): Quaternion) -> [f32; 16] {
     #[rustfmt::skip]
     let m = [
         1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w), 0.0,
@@ -1784,8 +1791,7 @@ fn matrix_from_quaternion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y), 0.0,
         0.0, 0.0, 0.0, 1.0,
     ];
-    write_floats(cpu, args[0], &m);
-    Some(0)
+    m
 }
 
 /// D3DRMQuaternionFromRotation(q, v, theta): the rotation by `theta`

@@ -26,6 +26,7 @@ fn find(dir: &Path, name: &str) -> Option<PathBuf> {
 }
 
 #[test]
+#[cfg(feature = "gravis-patches")]
 fn every_patch_parses() {
     let mut count = 0;
     for (path, bytes) in builtin::FILES.iter().filter(|(p, _)| p.ends_with(".PAT")) {

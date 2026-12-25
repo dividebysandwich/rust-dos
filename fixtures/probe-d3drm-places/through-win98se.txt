@@ -1,0 +1,620 @@
+screen=00000000
+device=00000000
+viewport=00000000
+# mode 0=00000000
+mode 0, through, solid, a frame 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, through, solid, a frame, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, frames 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, through, solid, frames, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, a mesh 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, through, solid, a mesh, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, a frame 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, a frame, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, frames 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, frames, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, a mesh 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, a mesh, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, solid, a frame 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, through, through, solid, a frame, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, solid, frames 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, through, through, solid, frames, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, through, solid, a mesh 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, through, through, solid, a mesh, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, through, a frame 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, through, a frame, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, through, frames 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, through, frames, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, through, a mesh 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, through, solid, through, a mesh, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, clear, solid, a frame 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, clear, solid, a frame, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, clear, solid, frames 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, clear, solid, frames, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, clear, solid, a mesh 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, clear, solid, a mesh, the far one first 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=1 41=1
+mode 0, z 0 sort 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 0 sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 0 sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 0 sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 1 sort 0 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 1 sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 1 sort 2 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 1 sort 3 001f 001f 001f 001f 001f 001f 001f 0000 0000
+mode 0, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 0, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 0, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 0, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+mode 0, keyed ffff f800 ffff f800 ffff ffff f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=2 20=1 23=4 27=0 41=0
+# mode 1=00000000
+mode 1, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 1, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 1, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 1, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 1, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 1, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 1, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+# mode 2=00000000
+mode 2, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 2, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 2, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 2, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 2, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 2, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 2, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+# mode 4=00000000
+mode 4, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 4, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 4, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 4, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 4, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 4, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 4, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+# mode 5=00000000
+mode 5, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 5, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 5, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 5, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 5, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 5, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 5, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+# mode 8=00000000
+mode 8, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 8, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 8, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 8, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 8, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 8, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 8, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+# mode 16=00000000
+mode 16, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 16, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 16, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 16, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 16, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 16, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 16, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+# mode 32=00000000
+mode 32, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, through, solid, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, through, solid, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, through, solid, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, a frame, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, frames, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, a mesh, the far one first 0210 0210 0210 0210 0210 0210 0210 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, solid, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, through, through, solid, a frame, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, solid, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, through, through, solid, frames, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, through, solid, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, through, through, solid, a mesh, the far one first 3a10 3a10 3a10 3a10 3a10 3a10 3a10 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, through, a frame 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, through, a frame, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, through, frames 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, through, frames, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, through, a mesh 0010 0010 0010 0010 0010 0010 0010 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, through, solid, through, a mesh, the far one first 7810 7810 7810 7810 7810 7810 7810 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, clear, solid, a frame 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, clear, solid, a frame, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, clear, solid, frames 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, clear, solid, frames, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, clear, solid, a mesh 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, clear, solid, a mesh, the far one first f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=1 41=1
+mode 32, z 0 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 0 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 0 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 0 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 1 sort 0 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 1 sort 1 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 1 sort 2 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 1 sort 3 0010 0010 0010 0010 0010 0010 0010 0000 0000
+mode 32, z 2 sort 0 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 32, z 2 sort 1 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 32, z 2 sort 2 f800 f800 f800 f800 f800 f800 f800 0000 0000
+mode 32, z 2 sort 3 f800 f800 f800 f800 f800 f800 f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+mode 32, keyed 8410 f800 8410 f800 8410 8410 f800 0000 0000
+ solid ffff f800 ffff f800 ffff ffff f800 0000 0000
+ states 7=1 14=1 19=5 20=6 23=4 27=0 41=0
+done

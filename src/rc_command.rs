@@ -336,6 +336,7 @@ impl Host for CpuHost<'_> {
         let drive = (dir.as_bytes()[0].to_ascii_uppercase()).wrapping_sub(b'A');
         disk.set_current_drive(drive);
         disk.set_current_directory(dir);
+        crate::dos_data::write_cds(&mut self.0.bus, drive);
     }
 
     fn list(&mut self, dir: &str) -> Result<Vec<Entry>, u8> {

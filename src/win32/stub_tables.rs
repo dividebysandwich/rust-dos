@@ -496,6 +496,8 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
                 | "DINPUT.DLL"
                 | "DPLAYX.DLL"
                 | "RPCRT4.DLL"
+                | "RICHED32.DLL"
+                | "RICHED20.DLL"
         ) {
             mend_extra_tables(bus, process, d);
         }
@@ -628,13 +630,13 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
     Ok(())
 }
 
-/// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX or RPCRT4
-/// image its appended stubs, and the vtables after them. Leave an earlier
-/// code layout alone. A later load of a mended image has the same section
-/// size, so leave a stub's bytes if already set. The code is written a
-/// stub's length at a time, the last piece shorter where a vtable's
-/// length isn't a multiple of it (IOleAdviseHolder's nine methods take
-/// 36 bytes).
+/// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX, RPCRT4,
+/// RICHED32 or RICHED20 image its appended stubs, and the vtables after
+/// them. Leave an earlier code layout alone. A later load of a mended
+/// image has the same section size, so leave a stub's bytes if already
+/// set. The code is written a stub's length at a time, the last piece
+/// shorter where a vtable's length isn't a multiple of it
+/// (IOleAdviseHolder's nine methods take 36 bytes).
 fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
     let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
@@ -1014,6 +1016,39 @@ mod tests {
             }
         }
         (cpu, process)
+    }
+
+    /// A DDRAW that a program freed is still mapped in an older state,
+    /// without its last page and with its exports where the second page of
+    /// variables is now. Loading it again gives the whole image.
+    #[test]
+    fn a_freed_older_image_grows_when_it_is_loaded_again() {
+        use super::super::memory::{Memory, PAGE_READONLY, PAGE_READWRITE, Pool, protection};
+
+        let d = stubs::find_dll("DDRAW.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).unwrap();
+        let mut process = Process::default();
+        loader::map_builtin(&mut cpu.bus, &mut memory, &mut process, d).unwrap();
+        let size = process.modules[0].size;
+        let variables = stubs::var_address(d, 1);
+        let last = base + size - 0x1000;
+        assert!(last > variables);
+        process.modules.clear();
+        memory.take_entry(&mut cpu.bus, last).unwrap();
+        process.stub_pages.pop();
+        assert!(memory.set_protection(&mut cpu.bus, variables, PAGE_READONLY));
+
+        loader::map_builtin(&mut cpu.bus, &mut memory, &mut process, d).unwrap();
+        let access = |at| protection(memory.entry(&cpu.bus, at).unwrap());
+        assert_eq!(access(variables), Some(PAGE_READWRITE));
+        assert_eq!(access(last), Some(PAGE_READONLY));
+        let image = stubs::image(d, cpu.bus.win32.os);
+        let bytes = loader::peek(&cpu.bus, &memory, base, image.data.len()).unwrap();
+        assert!(bytes == image.data, "the image isn't whole");
+        assert_eq!(process.stub_pages.len(), (size / 0x1000) as usize);
     }
 
     #[test]

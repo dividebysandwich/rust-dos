@@ -1074,6 +1074,8 @@ static APIS: &[Api] = &[
         handler: |_, _| Some(1), // ExceptionContinueSearch
     },
     stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
+    stdcall("GetPrivateProfileStructA", 417, 5, profile::get_private_profile_struct_a),
+    stdcall("WritePrivateProfileStructA", 829, 5, profile::write_private_profile_struct_a),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1105,6 +1107,11 @@ pub fn call_return_address() -> u32 {
 /// Whether the running process's environment has the variable `name`.
 pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
+}
+
+/// The process `pid` ends, and its views of files with it.
+pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
+    mapping::process_ending(cpu, pid);
 }
 
 /// Whether a program has a file mapping, apart from the system's own page.
@@ -1512,6 +1519,17 @@ pub mod files {
     /// looks without them.
     pub fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
         path::search(cpu, dirs, name)
+    }
+
+    /// `search` in the directories `dirs`, whose names can have a
+    /// semicolon.
+    pub fn search_in(cpu: &Cpu, dirs: &[String], name: &str) -> Option<String> {
+        path::search_in(cpu, dirs, name)
+    }
+
+    /// Where ShellExecuteExA looks for `name`, from `directory`.
+    pub fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+        path::search_from(cpu, directory, name)
     }
 
     /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes

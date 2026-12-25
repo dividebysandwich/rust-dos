@@ -102,10 +102,7 @@ fn load_source(
         return None;
     }
     let surface = Surface::load(cpu, place.target, y0, y1)?;
-    let bk_color = dc::resolve_color(cpu, sdc, sdc.attrs.bk_color);
-    let bk_through = surface
-        .device
-        .then_some((sdc.attrs.bk_color, sdc.attrs.palette));
+    let (bk_color, bk_through) = draw::source_background(cpu, sdc, &surface);
     Some(Source {
         surface,
         rect: (x0, y0, x1, y1),
@@ -162,7 +159,7 @@ fn value(s: &Surface, argb: u32) -> u32 {
         return argb;
     }
     let c = (argb >> 16 & 0xFF) | (argb & 0xFF00) | (argb & 0xFF) << 16;
-    s.value_of(c)
+    s.value_of_deep(c)
 }
 
 /// `x` / 255, rounded.
@@ -367,6 +364,11 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (sx0, sy0, sx1, sy1) = src.rect;
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);
     let (mut pixels, mut lines) = (0, 0);
+    // At 16 bits a pixel the color names a pixel's value, compared
+    // without the bits that the format doesn't use.
+    let used = src.surface.masks.into_iter().fold(0, |all, m| all | m);
+    let key = (src.surface.bpp == 16 && transparent >> 24 == 0)
+        .then(|| src.surface.transparent_value(transparent));
     // The loop, with `$out` the source value `$v` of column `$sx` as the
     // destination's. A rare translation takes a copy of its own, so the
     // common loop tests nothing for it.
@@ -383,7 +385,11 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     for px in a.left..a.right {
                         let $sx = stretch(px - ox, (r.0, r.2), (sx0, sx1));
                         let $v = src.surface.get($sx, sy);
-                        if src.surface.color_of($v) & 0xFF_FFFF == transparent {
+                        let hole = match key {
+                            Some(key) => $v & used == key,
+                            None => src.surface.color_of($v) & 0xFF_FFFF == transparent,
+                        };
+                        if hole {
                             continue;
                         }
                         let out = $out;
@@ -396,6 +402,13 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if xlat.is_rare() {
         copy!(v, sx, xlat.get_rare(&src.surface, v, sx, &c.surface));
+    } else if src.surface.bpp <= 8 && !src.surface.mono && c.surface.bpp == 16 {
+        // A color table's colors are cut off as pixels are, not as
+        // BitBlt puts them (fixtures/probe-dib-to-16bit, `TransparentBlt
+        // of 8 bits`).
+        let value = |v| c.surface.value_of_deep(src.surface.color_of(v));
+        let table: Vec<u32> = (0..1 << src.surface.bpp).map(value).collect();
+        copy!(v, sx, table[v as usize]);
     } else {
         copy!(v, sx, xlat.get(&src.surface, v, &c.surface));
     }
@@ -428,9 +441,10 @@ struct Vertex {
 const BAYER: [[i64; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 /// The pixel value of the 16-bit color `c` (red, green, blue, alpha) on
-/// `s` at surface pixel (`x`, `y`): 32-bit pixels take its top 8 bits
-/// and alpha too, 16-bit ones are dithered, palette ones take the
-/// nearest color, which `nearest` keeps.
+/// `s` at the DC's pixel (`x`, `y`): 32-bit pixels take its top 8 bits
+/// and alpha too, 16-bit ones are dithered, from the DC's origin also in
+/// a window (fixtures/probe-dib-to-16bit, `window at 41,42`), palette
+/// ones take the nearest color, which `nearest` keeps.
 fn gradient_value(
     s: &Surface,
     c: [i64; 4],
@@ -575,7 +589,7 @@ fn rectangle(cpu: &mut Cpu, hdc: u32, v: [Vertex; 2], vertical: bool) {
                 } as i64;
                 let color: [i64; 4] =
                     std::array::from_fn(|i| (a.c[i] * (len - pos) + b.c[i] * pos) / len);
-                let value = gradient_value(&c.surface, color, px, py, &mut nearest);
+                let value = gradient_value(&c.surface, color, px - ox, py - oy, &mut nearest);
                 c.surface.put(px, py, value);
             }
         }
@@ -647,7 +661,7 @@ fn triangle(cpu: &mut Cpu, hdc: u32, mut v: [Vertex; 3]) -> bool {
             let color: [i64; 4] = std::array::from_fn(|i| {
                 (v[0].c[i] * l1 + v[1].c[i] * l2 + v[2].c[i] * (det - l1 - l2)) / det
             });
-            let value = gradient_value(&c.surface, color, px, py, &mut nearest);
+            let value = gradient_value(&c.surface, color, px - ox, py - oy, &mut nearest);
             c.surface.put(px, py, value);
         }
         c.drew(Rect::new(from + ox, y + oy, to + ox, y + oy + 1));

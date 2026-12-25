@@ -299,6 +299,7 @@ fn lost(cpu: &mut Cpu) {
             s.bits = 0;
             s.locked = false;
         }
+        super::system_lock::release(cpu, id);
         changed |= surface::mark_lost(cpu, id, true);
     }
     if changed {

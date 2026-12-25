@@ -34,10 +34,12 @@ mod icm;
 mod mcidrv;
 mod message;
 mod misc;
+pub(crate) use misc::bitmap_freed;
 mod notify;
 pub(crate) mod module;
 mod ole2;
 mod ole2disp;
+mod olesvr;
 pub(crate) mod resource;
 mod setupx;
 mod storage;
@@ -113,8 +115,9 @@ pub struct State {
     pub atoms: Vec<(String, u16)>,
     /// The transfer buffer's segment, in conventional memory (dos.rs).
     pub tb: u16,
-    /// WinG's bitmaps (misc.rs): each one's handle and the 16:16 pointer
-    /// to its bits.
+    /// The DIB sections, WinG's bitmaps among them, whose bits 16-bit code
+    /// has a pointer to (misc.rs): each one's handle and that 16:16
+    /// pointer.
     pub wing_bitmaps: Vec<(u32, u32)>,
     /// MMSYSTEM's wave headers and callback calls (misc.rs).
     pub mmsystem: Mmsystem,
@@ -152,6 +155,15 @@ pub struct State {
     pub comm: Vec<comm::Port>,
     /// What the 16-bit OLE modules keep (ole2.rs).
     pub ole: crate::savestate::Since<{ ole2::OLE16 }, ole2::Ole16>,
+    /// The loaders of self-loading modules that run, and the imports
+    /// that wait for them (module.rs).
+    pub loaders: crate::savestate::Since<{ module::LOADERS_SAVED }, module::Loaders>,
+    /// The 16-bit OLESVR's servers and documents, whose objects are 16:16
+    /// pointers (olesvr.rs).
+    pub olesvr: crate::savestate::Since<
+        { olesvr::OLESVR16_SAVED },
+        crate::win32::olesvr32::Servers,
+    >,
     /// The Universal Thunks and their selectors (universal.rs).
     pub universal: crate::savestate::Since<{ universal::UT_SAVED }, universal::Universal>,
     /// SETUPX's open INF files, LDIDs and copy queue (setupx.rs).
@@ -216,9 +228,8 @@ pub struct Module16 {
     /// The resources LoadResource loaded: (resource handle, block), and
     /// (resource handle, 0) for a PRELOAD resource once it has been read.
     pub loaded: Vec<(u16, u16)>,
-    /// Whether it loads its own segments and its loader hasn't run yet
-    /// (module.rs): its database's segment table has the segments the
-    /// loader made.
+    /// Whether it loads its own segments and its loader hasn't started
+    /// yet (module.rs).
     pub unbooted: bool,
     /// For a system module whose code segment is from an older table, of
     /// a state that was loaded (`builtin::mend_order`): the offset of each
@@ -807,6 +818,8 @@ crate::state_fields!(State {
     exit_code,
     comm,
     ole,
+    loaders,
+    olesvr,
     universal,
     setupx,
     notifications,

@@ -255,9 +255,15 @@ program's image, or from the surface that the texture was made from and
 holds references of. A material's highlight goes into the vertices'
 specular color (`d3drm/material.rs` has the object). Pick
 (`d3drm/pick.rs`) looks for the point in the scene itself and draws
-nothing. Fog and update callbacks still report missing calls. See
+nothing. Update callbacks still report missing calls. See
 `fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
 `fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
+
+`d3drm/frame/place.rs` sets a frame's place, turn and motion in another
+frame's space. The scene's fog is worked out for each vertex by its
+distance along the camera's axis, and goes to the device in the alpha of
+the specular color, so a table that the program chose isn't read. See
+`fixtures/probe-d3drm-places`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
@@ -525,6 +531,10 @@ against that DLL's results in `undname_vc6.txt`).
   `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`, `SETUPAPI.DLL` and
   `WINTRUST.DLL` from Windows 98 on (`loader::from_windows_98`), and a DLL
   that `windows_replaced_dlls` replaces with one of the folder's not at all.
+  `URLMON.DLL`, also from Windows 98 on, has no file: the built-in one lacks
+  most functions, and a setup has to see that it should copy its own, which
+  the loader takes first (`loader::supplied_wins`), as it does an
+  `IPHLPAPI.DLL`. `CTL3D32.DLL` is the same.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI runtime
   for modal dialogs and applications with a main window. Its methods take
   the object in ECX and use the stdcall return sequence for explicit
@@ -700,16 +710,20 @@ All output goes through the emulated video hardware (`screen.rs`):
   one-pixel strokes (`gdi32/sans8.rs`): the printable ASCII characters, code
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
-  with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. Its sizes over 8 points are drawn from the
-  outlines of the bundled Liberation Sans, one bit a pixel, with columns
-  beside the stems dropped or doubled where Windows' width differs
-  (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation Serif.
-  MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have glyphs
-  drawn for them (`gdi32/small.rs`); which size a height gets and the widths
-  are Windows' (`fixtures/probe-raster-widths`). The System font's 16-pixel
-  size, VGASYS.FON's, is drawn with the glyphs of Wine's System font
-  (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  with accents built from them. Greek and Cyrillic letters there take the
+  glyph of the Latin letter they look like, five have one of their own, and
+  the others are drawn from outlines as in the larger sizes. The raster
+  fonts of code pages 1250, 1251, 1253, 1254 and 1257 have the sizes,
+  metrics and widths of Windows 98 SE's own (`gdi32/raster_charsets.rs`,
+  `fixtures/probe-raster-charsets`). MS Sans Serif's sizes over 8 points are
+  drawn from the outlines of the bundled Liberation Sans, one bit a pixel,
+  with columns beside the stems dropped or doubled where Windows' width
+  differs (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation
+  Serif. MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have
+  glyphs drawn for them (`gdi32/small.rs`); which size a height gets and the
+  widths are Windows' (`fixtures/probe-raster-widths`). The System font's
+  16-pixel size, VGASYS.FON's, is drawn with the glyphs of Wine's System
+  font (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
   VGASYS.FON's widths. The characters code page 437 lacks (Central European,
   Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
   CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
@@ -718,15 +732,16 @@ All output goes through the emulated video hardware (`screen.rs`):
   locale's character set, Arial, Times New Roman and Courier New the six of
   WGL4, and the font mapper weighs the character set over the face as
   Windows does. Arial, Times New Roman and Courier New move on by Windows
-  98's widths (`gdi32/truetype.bin`) and are drawn from the outlines of
-  Windows' own font files where the machine has them (the `windows_fonts`
-  setting, `gdi32/outlines.rs`), else of the Liberation fonts, which have
-  the same advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT
-  resources of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their
-  faces are listed with the built-in ones, a font that names one is drawn
-  with its glyphs at the nearest size, and a save state keeps their bytes.
-  With `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps
-  a system palette in the DAC as Windows does on a 256-colour display:
+  98's widths (`gdi32/truetype.bin`, which `tools/truetype_metrics.py` makes
+  from `gdi32/truetype.txt`) and are drawn from the outlines of Windows' own
+  font files where the machine has them (the `windows_fonts` setting,
+  `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
+  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
+  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
+  listed with the built-in ones, a font that names one is drawn with its
+  glyphs at the nearest size, and a save state keeps their bytes. With
+  `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps a
+  system palette in the DAC as Windows does on a 256-colour display:
   palettes realized in the foreground or the background, `PC_RESERVED`
   entries for `AnimatePalette`, `SetSystemPaletteUse`, and
   `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE` for the windows
@@ -841,19 +856,20 @@ what `ddraw/dxt_blt.rs` and `video/dxt.rs` do:
 AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions
 decompress and draw their frames (`vfw/`). AVIStreamGetFrame decompresses
 a video stream's frames to a DIB of the program's choice, 24 bits a pixel
-by default, from the last key frame on. The codecs are four of those
-Windows 98 installs: Indeo Video 3 and 5, decoded by the `oxideav-indeo`
-crate, Indeo Video Interactive 4, and Cinepak. Indeo 5 key frames match
-FFmpeg's, but for frames that both decoders refuse as damaged, where the
-picture before stays. Indeo 5's frames that depend on earlier ones have
-not been compared with a reference. Cinepak's pictures match FFmpeg's
-exactly, every tenth frame of Wages of War's two Cinepak movies.
-ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
-before it starts, to see that it is there.
+by default, from the last key frame on. The codecs are Indeo Video 3 and
+5, decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4,
+Cinepak and Video 1. Indeo 5 key frames match FFmpeg's, but for frames
+that both decoders refuse as damaged, where the picture before stays.
+Indeo 5's frames that depend on earlier ones have not been compared with a
+reference. Cinepak's pictures match FFmpeg's exactly, every tenth frame of
+Wages of War's two Cinepak movies. ICInfo lists them as installed `vidc`
+codecs, under the drivers that Windows 98 SE's SYSTEM.INI names. It lists
+Indeo 4 too, which 98 SE's doesn't: a program that asks whether it is
+there before it plays a movie, as Age of Empires does, finds it. The
+registry has the same keys for them as 98 SE (`MediaResources\icm`), and
+none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
+handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
+Indeo 5 before it starts, to see that it is there.
 
 ## Sound and input
 
@@ -1481,7 +1497,9 @@ Wine's.
 
 ## Licensing
 
-rust-dos is GPL-2.0-or-later.
+rust-dos's own code is GPL-2.0-or-later. The programs built from it
+include crates under the Apache License 2.0 alone, so as a whole they
+are distributed under GPL-3.0-or-later (THIRD-PARTY-NOTICES).
 
 - Wine's code (LGPL-2.1+) is ported, with its copyright notices kept in
   the files it went into (Direct3D, D3D8, COMCTL32, COMDLG32 and
@@ -1489,16 +1507,16 @@ rust-dos is GPL-2.0-or-later.
   conformance tests are kept under the LGPL with their notices.
 - The refurbished-dinosaurs toolkit's format readers (MIT) and Unshield
   (MIT) are ported into `crates/installshield`. Code from idecomp or
-  pwexplode (GPL-3.0) would make the whole program GPL-3.0, which isn't
-  ours to decide, so their code is not used. The readers implement the
-  same formats from descriptions of them (the toolkit's decision
-  records, blast's format description), and the two tools are run as
-  programs outside the repository: for research into what an archive
-  holds, and to check what the readers extract.
-- retrowin32 (Apache-2.0) is incompatible with GPL-2.0, and Boxedwine
-  (GPL-2.0-only) would make the whole program GPL-2.0-only: neither's
-  code is used. HX DOS Extender has no license file, so it serves as a
-  reference and a test, not a source.
+  pwexplode (GPL-3.0) could not be GPL-2.0-or-later as rust-dos's own
+  code is, so their code is not used. The readers implement the same
+  formats from descriptions of them (the toolkit's decision records,
+  blast's format description), and the two tools are run as programs
+  outside the repository: for research into what an archive holds, and
+  to check what the readers extract.
+- retrowin32's code (Apache-2.0) could not be GPL-2.0-or-later either,
+  and Boxedwine's (GPL-2.0-only) can't be combined with the Apache-2.0
+  crates in the programs: neither's code is used. HX DOS Extender has no
+  license file, so it serves as a reference and a test, not a source.
 - Nothing from Microsoft is used or shipped: no DLLs, fonts or headers
   beyond what Wine's and MinGW's public headers document.
 

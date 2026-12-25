@@ -94,6 +94,20 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   `mktemp` for every run keeps the loop from reading a port left there by
   an earlier run, or one written by another run of the same script, and
   from failing to find the file before the shell creates it.
+- **Address:** open the server by IP address or as `localhost`:
+  `http://127.0.0.1:<port>/`, or `http://192.168.1.20:<port>/` from
+  another computer when it listens on that address. A computer's name
+  gets 403, in a browser and in scripts, and so do `0.0.0.0` and a
+  request without a `Host` header. If only a name leads there, find its
+  address first, or send `-H 'Host: localhost'` with curl.
+- **Web pages:** the server answers its own page and programs such as
+  curl. It refuses changes and sockets that a browser asks for another
+  web page (403, with the reason in `error`), and no other page can show
+  its pages in a frame. On `127.0.0.1` and `localhost`, a link on another
+  page is refused too: type or paste the address. At other addresses,
+  browsers don't tell where a link or a picture comes from, and those
+  open. A script that sends an `Origin` header has to send the server's
+  own, `http://127.0.0.1:<port>`.
 - **Output:** the emulator log doesn't go to stdout. It goes to
   `rust-dos.log` in the per-user config directory, replaced on every start.
   Read it through `/api/log` instead, which can filter it. When running
@@ -338,36 +352,48 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   a plan). `peak_reset` is `on_request` in a build that works this way.
   Builds from before the parameter set the peak back to 0 at every read, and
   their `audio` has no `peak_reset`.
-- **Find what ran the sound device dry with `/api/underruns`.** The queue
-  is looked at once a video frame. `dry_checks` counts the looks that found
-  it empty (`audio.underruns` of `/api/status`), and `events` the stretches
-  of them in a row. A dry check fills the queue up to its target, with
-  silence if it has to, so each check after the first in a stretch means
-  the device played all of that and ran out again: three in a row are
-  three gaps with the target's length of sound or silence between them,
-  and one event. A check while the machine is paused or in the settings
-  window counts as neither and ends a stretch. The first check after the
-  start finds the queue empty, so `events` starts at 1.
+- **Find what ran the sound device dry with `/api/underruns`.** The queue is
+  looked at once a video frame, and in a protected-mode program at
+  `cycles=auto` also every 10 ms of the host's time in a frame that takes
+  longer. `dry_checks` counts the looks that found it empty
+  (`audio.underruns` of `/api/status`), and `events` the stretches of them
+  in a row. A dry check fills the queue up to its target, with silence if it
+  has to, so each check after the first in a stretch means the device played
+  all of that and ran out again: three in a row are three gaps with the
+  target's length of sound or silence between them, and one event. A check
+  while the machine is paused or in the settings window counts as neither
+  and ends a stretch. The first check after the start finds the queue empty,
+  so `events` starts at 1.
 
-  The other way the sound breaks up is a skip: a frame after a stall
-  brings more than two frames' sound beyond the target, and the oldest
-  of it is dropped. `drops` counts the checks that dropped sound and
-  `dropped_ms` how much (in `/api/status`, `audio.drops` and
-  `audio.dropped_frames`). They leave out what fast forward and
-  `--unpaced` drop: those bring more sound than plays on purpose, and the
-  device gets silence for it. Gaps and skips don't show in `/ws/audio`
-  or recordings, which get the sound before the queue. The log has an
-  `[AUDIO]` line about new gaps and drops at most once a second, and the
-  sound overlay (Ctrl+Shift+A) shows the counts on the picture.
+  The other way the sound breaks up is a skip: a frame after a stall brings
+  sound that leaves more than 83 ms beyond the target queued, or more than
+  150 ms in all, and the oldest of it is dropped. (Two frames' sound beyond
+  the target always stays.) What stays plays up to 0.5% faster, which takes
+  5 ms a second out of the queue. `drops` counts the checks that dropped
+  sound and `dropped_ms` how much (in `/api/status`, `audio.drops` and
+  `audio.dropped_frames`). They leave out what fast forward and `--unpaced`
+  drop: those bring more sound than plays on purpose, and the device gets
+  silence for it. Gaps and skips don't show in `/ws/audio` or recordings,
+  which get the sound before the queue. The log has an `[AUDIO]` line about
+  new gaps and drops at most once a second, and the sound overlay
+  (Ctrl+Shift+A) shows the counts on the picture.
 
-  The first check of a stretch after the device played sound keeps the
-  queue 10 ms longer from then on, up to 60 ms over `blocksize` and
-  `prebuffer`, and a minute without a dry check takes 10 ms of that off
-  again. `queue_growth_ms` is what it keeps on top now (in `/api/status`,
-  `audio.queue_growth_frames`), and each record's `target_ms` includes
-  it. So stalls of the host come with fewer gaps after the first, and a
-  count of dry checks over a run reads a little lower than it did with a
-  fixed queue; compare counts of runs of one build only.
+  The first dry check after a frame without one, once the device has played
+  sound, keeps the queue 10 ms longer from then on, up to 60 ms over
+  `blocksize` and `prebuffer`, and a minute without a dry check takes 10 ms
+  of that off again. `queue_growth_ms` is what it keeps on top now (in
+  `/api/status`, `audio.queue_growth_frames`), and each record's `target_ms`
+  includes it. So stalls of the host come with fewer gaps after the first,
+  and a count of dry checks over a run reads a little lower than it did with
+  a fixed queue; compare counts of runs of one build only.
+
+  At `cycles=auto`, `held_batches` counts the frames that ran slower than
+  the speed `auto` set, because the queue was short and the host couldn't
+  run them in time (`src/soundguard.rs`), and `held_ms` the emulated time
+  their programs lost to it. `look_wait_ms` is the longest one of the checks
+  inside a frame waited after it was due, `look_wait_emulated_ns` when that
+  was, and `look_late_ms` how much of such a wait was the helper thread's at
+  most.
 
   `audio_driver` says what the counts ran on. Measure underruns on a real
   sound device, muted (on Windows, `SDL_AUDIO_DRIVER=wasapi` and `--mute`),
@@ -1476,20 +1502,18 @@ see "Deterministic runs"). A load puts in the hardware settings the state
 was saved with, then the machine, which mounts the drives as the state had
 them and unmounts the others; a state of another `memsize` brings its memory
 size as well. A booted system's disk comes back from what the state file
-keeps beside it. The changes of a disk with a delta file (a hard disk
-image's, by default; `a.C.rdelta`) go back only over the image they were
-made over, into its delta file; a load over an image that is gone or changed
-is refused. A copy of a whole disk (`a.C.img`, from `-inplace`) goes into
-the image the running machine has in that drive, which keeps it: a load
-never writes the image the state was saved with when this machine mounts
-another (see CONFIGURATION.md's "Booting a disk image"). The speed isn't one
-of the hardware settings: the machine goes on at the speed it runs at
-(`--cycles`, the configuration's, or the last `/api/speed`), whatever the
-state was saved at. A fixed speed and `max` keep their rate, and `auto`
-starts its search from the state's. In deterministic mode the machine takes
-the state's speed instead (see "Deterministic runs"). Breakpoints,
-watchpoints and `break_on` stops stay, and keys held down through
-`/api/input` or the window go up.
+keeps beside it. What the state has of a disk, the changes of a delta file
+(a hard disk image's, by default; `a.C.rdelta`) or a copy of all of it
+(`a.C.img`, from `-inplace`), goes only into the file that the saving run
+wrote to, or into a delta file without changes. With another file behind the
+drive, or changes over an image that is gone or changed, the load is refused
+(see CONFIGURATION.md's "Booting a disk image"). The speed isn't one of the
+hardware settings: the machine goes on at the speed it runs at (`--cycles`,
+the configuration's, or the last `/api/speed`), whatever the state was saved
+at. A fixed speed and `max` keep their rate, and `auto` starts its search
+from the state's. In deterministic mode the machine takes the state's speed
+instead (see "Deterministic runs"). Breakpoints, watchpoints and `break_on`
+stops stay, and keys held down through `/api/input` or the window go up.
 
 When the state's hardware settings, media or deterministic start time
 differ from the running machine's, the state is loaded all the same and
@@ -2230,9 +2254,11 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes
   that came in one call, and `run_writes` the writes in those runs. Each
-  triangle the built-in Glide draws is a run, and so is each row of its
-  grLfbWriteRegion, except a 16-bit pixel alone in its dword at either
-  end of the row, which is a bus write of its own. A run is split after
+  row of the built-in Glide's grLfbWriteRegion is a run, except a 16-bit
+  pixel alone in its dword at either end of the row, which is a bus
+  write of its own. So is each triangle it draws, unless
+  `whole_triangles` counts it: a Banshee or Voodoo3 with no swap waiting
+  takes a triangle whole, with no register writes. A run is split after
   each write that the machine has to act on first, such as one that
   waits for a full FIFO. The bus reads the held swap and the emulated
   time once for a run.
@@ -2521,15 +2547,16 @@ it:
   its idle loop when no thread can run, is in the processor).
 - Each process's `modules`: `name`, `base`, `size`, `entry` (DllMain, or
   null) and `builtin` (a built-in DLL; otherwise loaded from a file).
-- Its `threads`: `id`, `state` (`running`, `ready`, `waiting`,
-  `suspended` or `ended`), `cs`, `eip` and `esp`, `tib` and its selector
-  `fs`, `stack`, `last_error`, `priority`, `suspend_count`, `exit_code`
-  and `wait`: the `objects` waited for (with the process's handle of
-  each), whether it waits for `all`, `timeout_ms` left (null for
-  INFINITE) and the `critical_section` it waits to enter. `registers`
-  says where CS:EIP and ESP come from: `cpu` for the running thread,
-  `interrupted` while a hardware interrupt's real-mode handler runs in
-  its place, `saved` for the context kept while another thread runs.
+- Its `threads`: `id`, `state` (`running`, `ready`, `waiting`, `suspended`
+  or `ended`), `cs`, `eip` and `esp`, `tib` and its selector `fs`, `stack`,
+  `last_error`, `priority`, `suspend_count`, `exit_code` and `wait`: the
+  `objects` waited for (with the process's handle of each), whether it waits
+  for `all`, `timeout_ms` left (null for INFINITE), the `critical_section` it
+  waits to enter and the `system_lock_holder`, the thread that has the
+  DirectDraw surface locked that it waits for. `registers` says where CS:EIP
+  and ESP come from: `cpu` for the running thread, `interrupted` while a
+  hardware interrupt's real-mode handler runs in its place, `saved` for the
+  context kept while another thread runs.
 - Its `handles`: `handle`, `object` (its number in the system's table,
   the same in every process), `kind` (`dos`, `event`, `mutex`,
   `semaphore`, `thread`, `process`), `state` (an event's `signaled`, a
@@ -2548,7 +2575,9 @@ it:
   searches of the views for pages to give back (`view_sweeps`), counted
   whether they found any or not; each gives back at most a batch, so
   many more searches than pages given back means the views have little
-  left to give. Null until the built-in Windows has its memory.
+  left to give; and those written to their files when a view went or was
+  flushed (`view_written_back`). Null until the built-in Windows has its
+  memory.
 - `thread_times`: for each thread that has run (`id`, and `00000000`
   for the idle loop, when no thread could run), the emulated
   microseconds (`us`) and the instructions (`instructions`) it has had

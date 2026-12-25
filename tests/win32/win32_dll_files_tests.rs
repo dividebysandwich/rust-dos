@@ -1999,7 +1999,7 @@ fn reg_install_installs_a_modules_reginst() {
     let (code, lines) = run_logged(test, None, files, calls_reg_install());
     assert_eq!(code, 7, "the calls that failed: {:03b}: {lines:#?}", !code & 7);
     let base = PathBuf::from("target/test_win32_dll_files").join(test);
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     // HKCU is .Default's key, as on Windows 98 without user profiles.
     let key = "[HKEY_USERS\\.Default\\Software\\RegInstTest]";
     let values = registry

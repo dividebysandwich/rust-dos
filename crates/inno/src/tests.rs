@@ -52,6 +52,18 @@ fn fixture_with_locations(
     compression: u8,
     row_locations: &[usize],
 ) -> Vec<u8> {
+    fixture_with_chunk(version, files, compression, row_locations, None)
+}
+
+/// With `lzma2`, each file's data is stored as those bytes, an LZMA2
+/// chunk that decompresses to it.
+fn fixture_with_chunk(
+    version: Version,
+    files: &[FixtureFile],
+    compression: u8,
+    row_locations: &[usize],
+    lzma2: Option<&[u8]>,
+) -> Vec<u8> {
     assert_eq!(row_locations.len(), files.len());
     let mut main = Vec::new();
     let strings = match version {
@@ -98,15 +110,18 @@ fn fixture_with_locations(
     for member in files {
         let offset = payload.len() as u32;
         payload.extend_from_slice(BLOCK_MAGIC);
-        payload.extend_from_slice(&member.data);
+        let stored = lzma2.unwrap_or(&member.data);
+        payload.extend_from_slice(stored);
         data.extend_from_slice(&[0; 8]);
         data.extend_from_slice(&offset.to_le_bytes());
         data.extend_from_slice(&[0; 8]);
         data.extend_from_slice(&(member.data.len() as u64).to_le_bytes());
-        data.extend_from_slice(&(member.data.len() as u64).to_le_bytes());
+        data.extend_from_slice(&(stored.len() as u64).to_le_bytes());
         use sha1::Digest as _;
         data.extend_from_slice(&Sha1::digest(&member.data));
-        data.extend_from_slice(&[0; 8 + 4 + 4 + 2]);
+        data.extend_from_slice(&[0; 8 + 4 + 4]);
+        let flags: u16 = if lzma2.is_some() { 0x80 } else { 0 };
+        data.extend_from_slice(&flags.to_le_bytes());
     }
     let mut installer = vec![0; 100_000];
     let data_offset = 128usize;
@@ -193,6 +208,50 @@ fn lists_and_reads_selected_5_5_and_5_6_unicode_layouts() {
         assert_eq!(output, b"hello from a fixture");
         fs::remove_file(path).unwrap();
     }
+}
+
+// `LZMA_TEXT` 20 times, compressed by liblzma (Python's lzma module), so
+// that the decoder isn't checked against an encoder of its own crate: as
+// LZMA1 with an end marker behind the properties and dictionary size, as
+// the header blocks have it, and as LZMA2 behind its dictionary property,
+// as the data chunks do.
+const LZMA_TEXT: &[u8] = b"An installer's text, ";
+const LZMA1: [u8; 41] = [
+    0x5D, 0x00, 0x00, 0x01, 0x00, 0x00, 0x20, 0x9B, 0x80, 0x06, 0x93, 0xAE, 0xAB, 0xF1, 0x92, 0xC0,
+    0x82, 0x53, 0xE4, 0x1F, 0x02, 0xF8, 0xC5, 0xF1, 0xCD, 0x0F, 0x2C, 0x0D, 0xB9, 0x3B, 0x31, 0x2A,
+    0xE0, 0x09, 0x6C, 0xFF, 0xFF, 0xFE, 0x29, 0x30, 0x00,
+];
+const LZMA2: [u8; 39] = [
+    0x08, 0xE0, 0x01, 0xA3, 0x00, 0x1E, 0x5D, 0x00, 0x20, 0x9B, 0x80, 0x06, 0x93, 0xAE, 0xAB, 0xF1,
+    0x92, 0xC0, 0x82, 0x53, 0xE4, 0x1F, 0x02, 0xF8, 0xC5, 0xF1, 0xCD, 0x0F, 0x2C, 0x0D, 0xB9, 0x3B,
+    0x31, 0x2A, 0xDC, 0x20, 0x00, 0x00, 0x00,
+];
+
+#[test]
+fn decompresses_an_lzma1_header_block() {
+    assert_eq!(lzma1(&LZMA1).unwrap(), LZMA_TEXT.repeat(20));
+    // What follows the end marker is an error, as is a block cut short.
+    let longer: Vec<u8> = LZMA1.iter().copied().chain([0]).collect();
+    assert!(lzma1(&longer).is_err());
+    assert!(lzma1(&LZMA1[..LZMA1.len() - 6]).is_err());
+}
+
+#[test]
+fn reads_a_file_from_an_lzma2_chunk() {
+    let text = LZMA_TEXT.repeat(20);
+    let file = FixtureFile {
+        destination: "{app}\\GAME\\README.TXT".into(),
+        before: String::new(),
+        after: String::new(),
+        data: text.clone(),
+    };
+    let bytes = fixture_with_chunk(Version::V562, &[file], 4, &[0], Some(&LZMA2));
+    let path = on_disk(&bytes);
+    let installer = Installer::open_path(&path).unwrap();
+    let mut output = Vec::new();
+    installer.copy_entry(0, &mut output).unwrap();
+    assert_eq!(output, text);
+    fs::remove_file(path).unwrap();
 }
 
 #[test]

@@ -61,6 +61,11 @@
 //!
 //! Wine's quartz is under the LGPL 2.1 or later; what is taken from it
 //! here is its behaviour, with credit to its authors.
+//!
+//! The files' notices: Copyright 2002 Lionel Ulmer, Copyright 2004
+//! Christian Costa (filtergraph.c), Copyright 2003 Robert Shearman,
+//! Copyright 2010 Aric Stewart, CodeWeavers (pin.c), Copyright 2022 Anton
+//! Baskanov (quartz_transform.c).
 
 use super::graph::{graph, graph_of};
 use super::sample;
@@ -692,7 +697,7 @@ pub fn graph_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// What IGraphBuilder::Connect returns when it can't connect two pins.
-const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
+pub(super) const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
 
 /// IGraphBuilder::Connect(this, out, in). The upstream pin of the
 /// graph's renderer, once it is free, connects to the program's input

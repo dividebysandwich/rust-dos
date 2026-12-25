@@ -1,0 +1,19 @@
+version=C0000A04 OLESVR32 loaded
+RdOleA = "x" (0)
+OleRegisterServer = 20, handle left alone
+RdOleB\protocol = "" (0)
+OleRegisterServer = 20, handle left alone
+RdOleC\protocol\StdFileEditing = "" (0)
+OleRegisterServer = 20, handle left alone
+RdOleD\protocol\StdFileEditing\server = "" (0)
+OleRegisterServer = 20, handle left alone
+RdOleE\protocol\StdFileEditing\server = "class32.exe" (0)
+OleRegisterServer = 0, handle written
+  a callback
+  revoked = 0
+RdOleF\protocol\StdExecute\server = "class32.exe" (0)
+OleRegisterServer = 20, handle left alone
+RdOleG\protocol\StdFileEditing\verb\0 = "Edit" (0)
+OleRegisterServer = 20, handle left alone
+no key: OleRegisterServer = 20
+done

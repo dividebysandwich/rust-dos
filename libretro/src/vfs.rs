@@ -108,7 +108,11 @@ impl Vfs {
     fn open_raw(&self, path: &CStr, mode: u32) -> Option<VfsFile> {
         // SAFETY: a C string and the access flags.
         let handle = unsafe { (self.0.open)(path.as_ptr(), mode, RETRO_VFS_FILE_ACCESS_HINT_NONE) };
-        (!handle.is_null()).then_some(VfsFile {
+        // Before the VfsFile is made: dropping one closes its handle.
+        if handle.is_null() {
+            return None;
+        }
+        Some(VfsFile {
             fns: self.0,
             handle,
             last: None,
@@ -342,6 +346,7 @@ impl Handle for VfsFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A file as a C stream of Microsoft's C library has it: a read
     /// straight after a write fails, and a seek between them is needed.
@@ -496,5 +501,23 @@ mod tests {
         // writes, and the program's.
         assert_eq!(s.seeks, 3);
         assert_eq!(s.data, b"01234567abc");
+    }
+
+    /// A file the frontend can't open has no handle to close.
+    #[test]
+    fn a_file_that_does_not_open_is_not_closed() {
+        static CLOSED: AtomicUsize = AtomicUsize::new(0);
+        unsafe extern "C" fn close(_: *mut retro_vfs_file_handle) -> i32 {
+            CLOSED.fetch_add(1, Ordering::Relaxed);
+            0
+        }
+        let vfs = Vfs(Fns { close, ..FNS });
+        let path = Path::new("test://missing.txt");
+        let mode = Mode {
+            read: true,
+            ..Mode::default()
+        };
+        assert!(vfs.open(path, mode).is_err());
+        assert_eq!(CLOSED.load(Ordering::Relaxed), 0);
     }
 }

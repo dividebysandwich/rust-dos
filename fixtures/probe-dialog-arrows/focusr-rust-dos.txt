@@ -1,0 +1,104 @@
+Pixels of the label that differ from the button without the focus.
+BS_RADIOBUTTON
+  SetFocus: 52, state 8
+  BM_SETCHECK 1: 52, state 9
+  BM_SETCHECK 1 again: 52, state 9
+  BM_SETCHECK 0: 52, state 8
+  BM_SETSTATE 1: 52, state C
+  BM_SETSTATE 0: 52, state 8
+  a full repaint: 52, state 8
+  mouse press: 52, state 6C
+  mouse release: 52, state 8
+  UpdateWindow: 52, state 8
+  SetFocus elsewhere: 0, state 0
+  UpdateWindow: 0, state 0
+  BM_SETCHECK 0 without the focus: 0, state 0
+  BM_SETCHECK 1 without the focus: 0, state 1
+  WM_LBUTTONDOWN without the focus: 52, state 6D
+  WM_LBUTTONUP: 52, state 9
+BS_AUTORADIOBUTTON
+  SetFocus: 52, state 8
+  BM_SETCHECK 1: 52, state 9
+  BM_SETCHECK 1 again: 52, state 9
+  BM_SETCHECK 0: 52, state 8
+  BM_SETSTATE 1: 52, state C
+  BM_SETSTATE 0: 52, state 8
+  a full repaint: 52, state 8
+  mouse press: 52, state 6C
+  mouse release: 52, state 9
+  UpdateWindow: 52, state 9
+  SetFocus elsewhere: 0, state 1
+  UpdateWindow: 0, state 1
+  BM_SETCHECK 0 without the focus: 0, state 0
+  BM_SETCHECK 1 without the focus: 0, state 1
+  WM_LBUTTONDOWN without the focus: 52, state 6D
+  WM_LBUTTONUP: 52, state 9
+BS_CHECKBOX
+  SetFocus: 52, state 8
+  BM_SETCHECK 1: 52, state 9
+  BM_SETCHECK 1 again: 52, state 9
+  BM_SETCHECK 0: 52, state 8
+  BM_SETSTATE 1: 52, state C
+  BM_SETSTATE 0: 52, state 8
+  a full repaint: 52, state 8
+  mouse press: 52, state 6C
+  mouse release: 52, state 8
+  UpdateWindow: 52, state 8
+  SetFocus elsewhere: 0, state 0
+  UpdateWindow: 0, state 0
+  BM_SETCHECK 0 without the focus: 0, state 0
+  BM_SETCHECK 1 without the focus: 0, state 1
+  WM_LBUTTONDOWN without the focus: 52, state 6D
+  WM_LBUTTONUP: 52, state 9
+BS_AUTOCHECKBOX
+  SetFocus: 52, state 8
+  BM_SETCHECK 1: 52, state 9
+  BM_SETCHECK 1 again: 52, state 9
+  BM_SETCHECK 0: 52, state 8
+  BM_SETSTATE 1: 52, state C
+  BM_SETSTATE 0: 52, state 8
+  a full repaint: 52, state 8
+  mouse press: 52, state 6C
+  mouse release: 52, state 9
+  UpdateWindow: 52, state 9
+  SetFocus elsewhere: 0, state 1
+  UpdateWindow: 0, state 1
+  BM_SETCHECK 0 without the focus: 0, state 0
+  BM_SETCHECK 1 without the focus: 0, state 1
+  WM_LBUTTONDOWN without the focus: 52, state 6D
+  WM_LBUTTONUP: 52, state 8
+BS_AUTO3STATE
+  SetFocus: 52, state 8
+  BM_SETCHECK 1: 52, state 9
+  BM_SETCHECK 1 again: 52, state 9
+  BM_SETCHECK 0: 52, state 8
+  BM_SETSTATE 1: 52, state C
+  BM_SETSTATE 0: 52, state 8
+  a full repaint: 52, state 8
+  mouse press: 52, state 6C
+  mouse release: 52, state 9
+  UpdateWindow: 52, state 9
+  SetFocus elsewhere: 0, state 1
+  UpdateWindow: 0, state 1
+  BM_SETCHECK 0 without the focus: 0, state 0
+  BM_SETCHECK 1 without the focus: 0, state 1
+  WM_LBUTTONDOWN without the focus: 52, state 6D
+  WM_LBUTTONUP: 52, state A
+BS_PUSHBUTTON
+  SetFocus: 91, state 8
+  BM_SETCHECK 1: 91, state 8
+  BM_SETCHECK 1 again: 91, state 8
+  BM_SETCHECK 0: 91, state 8
+  BM_SETSTATE 1: 625, state C
+  BM_SETSTATE 0: 91, state 8
+  a full repaint: 91, state 8
+  mouse press: 625, state 6C
+  mouse release: 91, state 8
+  UpdateWindow: 91, state 8
+  SetFocus elsewhere: 0, state 0
+  UpdateWindow: 0, state 0
+  BM_SETCHECK 0 without the focus: 0, state 0
+  BM_SETCHECK 1 without the focus: 0, state 0
+  WM_LBUTTONDOWN without the focus: 625, state 6C
+  WM_LBUTTONUP: 91, state 8
+done
