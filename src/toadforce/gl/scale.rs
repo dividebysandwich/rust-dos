@@ -176,16 +176,11 @@ pub(super) fn add_strips(
             if !short(a, way) || !short(b, way) || other.place[way] > centre[way] {
                 continue;
             }
-            let [near_a, near_b] = [(a, b), (b, a)].map(|(v, end)| {
-                let mut from = *v;
-                // In the corner, back along the side too.
-                let along = 1 - way;
-                if short(v, along) && end.place[along] <= centre[along] {
-                    from = to_the_centre(&from, end, along, centre[along]);
-                }
-                let mut near = to_the_centre(&from, other, way, centre[way]);
-                near.place[..2].copy_from_slice(&v.place[..2]);
-                near
+            let [near_a, near_b] = [a, b].map(|v| {
+                // Straight across from the vertex, and in the corner
+                // the last pixel's centre.
+                let at = [0, 1].map(|way| v.place[way].min(centre[way]));
+                with_the_values_at(v, triangle, at)
             });
             // There the strips of both edges meet.
             let [far_a, far_b] = [near_a, near_b].map(|v| {
@@ -203,28 +198,50 @@ pub(super) fn add_strips(
     }
 }
 
-/// The point of the line from `a` to `b` whose x (`way` 0) or y (1) is
-/// `centre`, with the values the line has there. `a` itself where a
-/// 1 / w isn't positive.
-fn to_the_centre(a: &gpu::Vertex, b: &gpu::Vertex, way: usize, centre: f32) -> gpu::Vertex {
-    let part = (centre - a.place[way]) / (b.place[way] - a.place[way]);
-    let mix = |a: f32, b: f32| a + (b - a) * part;
-    let mut out = *a;
-    out.place = [0, 1, 2, 3].map(|i| mix(a.place[i], b.place[i]));
-    let q = out.place[3];
-    if !(q.is_finite() && q > 0.0) {
-        return *a;
+/// The vertex `v` in its place with the depth, 1 / w, colours and
+/// coordinates that `triangle`'s planes have at `at`, which is less than
+/// a pixel away each way. For a thin triangle that can be far out of
+/// its own values, and then it gets some between them. Where the planes
+/// give no vertex (no area, or no positive 1 / w), it keeps its own.
+fn with_the_values_at(v: &gpu::Vertex, triangle: &[gpu::Vertex; 3], at: [f32; 2]) -> gpu::Vertex {
+    let cross = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])
+    };
+    let [a, b, c] = triangle
+        .each_ref()
+        .map(|v| [0, 1].map(|way| v.place[way] as f64));
+    let at = at.map(f64::from);
+    // How much of each corner the place has, 1 together.
+    let area = cross(a, b, c);
+    let mut parts = [cross(at, b, c), cross(a, at, c), cross(a, b, at)].map(|part| part / area);
+    if parts.iter().any(|part| !(-1.0..=2.0).contains(part)) {
+        parts = parts.map(|part| part.clamp(0.0, 1.0));
+        let all: f64 = parts.iter().sum();
+        parts = parts.map(|part| part / all);
     }
+    let blend = |of: [f64; 3]| -> f64 { of.iter().zip(parts).map(|(of, part)| of * part).sum() };
+    let q = blend(triangle.each_ref().map(|v| v.place[3] as f64));
+    let mut out = *v;
+    if !(q.is_finite() && q > 0.0) {
+        return out;
+    }
+    let depths = triangle.each_ref().map(|v| v.place[2]);
+    let least = depths.into_iter().fold(f32::INFINITY, f32::min);
+    let most = depths.into_iter().fold(f32::NEG_INFINITY, f32::max);
+    let z = blend(depths.map(f64::from)) as f32;
+    out.place[2] = z.max(least).min(most);
+    out.place[3] = q as f32;
     // What has perspective goes linearly times 1 / w.
-    let value = |of_a: f32, of_b: f32| mix(of_a * a.place[3], of_b * b.place[3]) / q;
-    let colour = |a: u8, b: u8| value(a as f32, b as f32).round() as u8;
+    let value = |of: &dyn Fn(&gpu::Vertex) -> f64| {
+        blend(triangle.each_ref().map(|v| of(v) * v.place[3] as f64)) / q
+    };
     for i in 0..4 {
-        out.diffuse[i] = colour(a.diffuse[i], b.diffuse[i]);
-        out.specular[i] = colour(a.specular[i], b.specular[i]);
+        out.diffuse[i] = value(&|v| v.diffuse[i] as f64).round() as u8;
+        out.specular[i] = value(&|v| v.specular[i] as f64).round() as u8;
     }
     for (slot, tex) in out.tex.iter_mut().enumerate() {
         for (i, number) in tex.iter_mut().enumerate() {
-            *number = value(a.tex[slot][i], b.tex[slot][i]);
+            *number = value(&|v| v.tex[slot][i] as f64) as f32;
         }
     }
     out
@@ -1002,15 +1019,15 @@ mod tests {
     }
 
     /// The strips of a triangle, as their vertices' places and first
-    /// coordinates, which are the x of the place they are the values of.
-    fn strips(corners: [(f32, f32); 3], half_centre: bool) -> Vec<((f32, f32), f32)> {
+    /// two coordinates, which are the place they are the values of.
+    fn strips(corners: [(f32, f32); 3], half_centre: bool) -> Vec<((f32, f32), (f32, f32))> {
         let triangle = corners.map(|(x, y)| {
             let q = 0.5 + x / 1280.0;
             gpu::Vertex {
                 place: [x, y, 0.5, q],
                 diffuse: [255; 4],
                 specular: [0; 4],
-                tex: [[x / q; 4]; pipeline::SLOTS],
+                tex: [[x / q, y / q, 0.0, 1.0]; pipeline::SLOTS],
             }
         });
         let mut out = Vec::new();
@@ -1018,7 +1035,10 @@ mod tests {
         let number = |v: &[u8], at: usize| f32::from_ne_bytes(v[at..at + 4].try_into().unwrap());
         let vertices = out.chunks_exact(gpu::Vertex::BYTES);
         vertices
-            .map(|v| ((number(v, 0), number(v, 4)), number(v, 24) * number(v, 12)))
+            .map(|v| {
+                let [x, y, q, u, t] = [0, 4, 12, 24, 28].map(|at| number(v, at));
+                ((x, y), (u * q, t * q))
+            })
             .collect()
     }
 
@@ -1026,21 +1046,36 @@ mod tests {
     fn a_side_short_of_the_edge_gets_a_strip_to_it() {
         for half_centre in [false, true] {
             let centre = if half_centre { 639.5 } else { 639.0 };
-            // The right side of a quad, whose upper end keeps its y.
-            // The lower one is in the corner, where the strip of the
-            // bottom side starts too.
-            let (a, b) = ((639.55, 100.0), (639.55, 479.55));
-            let got = strips([(10.0, 100.0), a, b], half_centre);
-            let (far_a, far_b) = ((640.0, 100.0), (640.0, 480.0));
-            let places: Vec<_> = got.iter().map(|&(place, _)| place).collect();
-            assert_eq!(places, [a, b, far_b, a, far_b, far_a]);
-            for (_, x) in got {
-                assert!((x - centre).abs() < 1e-3, "{x} for {centre}");
+            let bottom = if half_centre { 479.5 } else { 479.0 };
+            let near = |got: (f32, f32), want: (f32, f32)| {
+                (got.0 - want.0).abs() < 1e-3 && (got.1 - want.1).abs() < 1e-3
+            };
+            // The right side of a quad, wide or narrow, whose upper end
+            // keeps its y. The lower one is in the corner, where the
+            // strip of the bottom side starts too.
+            for left in [10.0, 638.0] {
+                let (a, b, c) = ((639.55, 100.0), (639.55, 479.55), (left, 479.55));
+                let (far_a, far_b, far_c) = ((640.0, 100.0), (640.0, 480.0), (left, 480.0));
+                let got = strips([(left, 100.0), a, b], half_centre);
+                let places: Vec<_> = got.iter().map(|&(place, _)| place).collect();
+                assert_eq!(places, [a, b, far_b, a, far_b, far_a]);
+                for (place, of) in got {
+                    let want = (centre, place.1.min(bottom));
+                    assert!(near(of, want), "{of:?} for {want:?}");
+                }
+                let got = strips([(left, 100.0), b, c], half_centre);
+                let places: Vec<_> = got.iter().map(|&(place, _)| place).collect();
+                assert_eq!(places, [b, c, far_c, b, far_c, far_b]);
+                for (place, of) in got {
+                    let want = (place.0.min(centre), bottom);
+                    assert!(near(of, want), "{of:?} for {want:?}");
+                }
             }
-            let got = strips([(10.0, 100.0), b, (10.0, 479.55)], half_centre);
-            let places: Vec<_> = got.iter().map(|&(place, _)| place).collect();
-            let (a, far_a) = ((10.0, 479.55), (10.0, 480.0));
-            assert_eq!(places, [b, a, far_a, b, far_a, far_b]);
+            // A thin triangle's values stay between its own.
+            let thin = [(0.0, 0.0), (639.55, 300.0), (639.55, 300.1)];
+            for (_, (x, y)) in strips(thin, half_centre) {
+                assert!((0.0..639.6).contains(&x) && (0.0..300.2).contains(&y));
+            }
             // One vertex near the edge, a side on the last centre or on
             // the edge, and triangles that don't reach the centre.
             for corners in [
