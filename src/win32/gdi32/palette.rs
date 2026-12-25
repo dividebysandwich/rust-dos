@@ -1348,16 +1348,18 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     }
 }
 
-/// Whether the display has a system palette, as RC_PALETTE of
-/// GetDeviceCaps says (`dc::device_depth`): with a desktop of 256 colours
-/// also while Glide or a raw VGA mode has the screen, where GDI draws
-/// nowhere and `palette_device` is false.
+/// Whether the display has a system palette: with a desktop of 256
+/// colours, but not behind Glide, whose mode on a Voodoo3 has 16 bits
+/// (fixtures/probe-system-palette-entries). It has one also while a raw
+/// VGA mode has the screen, where GDI draws nowhere and `palette_device`
+/// is false; no probe has checked that.
 fn has_system_palette(cpu: &Cpu) -> bool {
-    dc::device_depth(cpu) == 8
+    dc::device_depth(cpu) == 8 && !crate::win32::ddraw::display::glide_picture(cpu)
 }
 
 /// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
-/// it copied, or with no `entries` the 20 static colors' count.
+/// it copied, or with no `entries` how many the palette selected in the DC
+/// has: 20 for the stock one.
 ///
 /// A desktop without a palette has the halftone palette's colors here,
 /// with PC_NOCOLLAPSE on those that aren't static
@@ -1366,11 +1368,12 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const PC_NOCOLLAPSE: u8 = 4;
     let (start, count, out) = (args[1] as usize, args[2] as usize, args[3]);
     init(cpu);
-    if gdi(cpu).dc(args[0]).is_none() {
+    let Some(palette) = gdi(cpu).dc(args[0]).map(|d| d.palette) else {
         return Some(0);
-    }
+    };
     if out == 0 {
-        return Some(20);
+        let entries = gdi(cpu).palette(palette).map_or(20, |p| p.entries.len());
+        return Some(entries as u32);
     }
     let system = if has_system_palette(cpu) {
         gdi(cpu).system_palette.clone()
@@ -1401,21 +1404,24 @@ pub fn get_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(gdi(cpu).static_use)
 }
 
-/// SetSystemPaletteUse(hdc, use): the use it had. A screen without a
-/// palette keeps its static colors. On a palette device, SYSPAL_NOSTATIC
-/// leaves black and white the only static colors, and SYSPAL_STATIC
-/// puts the 20 back.
+/// SetSystemPaletteUse(hdc, use): the use it had, also for a value that
+/// it doesn't know, which changes nothing. SYSPAL_ERROR on a screen without
+/// a palette, which keeps its static colors, and for no DC, as on Windows
+/// 98 SE (fixtures/probe-system-palette-entries). On a palette device,
+/// SYSPAL_NOSTATIC leaves black and white the only static colors, and
+/// SYSPAL_STATIC puts the 20 back.
 pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if !palette_device(cpu) {
-        return Some(SYSPAL_STATIC);
-    }
-    let new = args[1];
-    if new != SYSPAL_STATIC && new != SYSPAL_NOSTATIC {
+    if gdi(cpu).dc(args[0]).is_none() || !has_system_palette(cpu) {
         return Some(SYSPAL_ERROR);
     }
+    let new = args[1];
+    let known = palette_device(cpu) && matches!(new, SYSPAL_STATIC | SYSPAL_NOSTATIC);
     let state = gdi(cpu);
     let old = state.static_use;
+    if !known {
+        return Some(old);
+    }
     if old == new {
         return Some(old);
     }
@@ -2220,29 +2226,42 @@ mod tests {
         }
     }
 
-    /// While Glide or DISPDIB's VGA mode has the screen, a desktop of 256
-    /// colours has its system palette still, as RC_PALETTE of
-    /// GetDeviceCaps says. By `palette_device`, which is about what GDI
-    /// draws on, the program would get the halftone colors.
+    /// While Glide has the screen, its mode of 16 bits has no palette,
+    /// whatever desktop is behind it. A desktop of 256 colours keeps its
+    /// own while DISPDIB's VGA mode shows.
     #[test]
-    fn a_256_colour_desktop_keeps_its_system_palette_behind_glide() {
+    fn glides_mode_has_no_system_palette() {
         use crate::win32::ddraw::display::{DISPDIB, GLIDE};
         const OUT: u32 = 0x0010_0000;
-        const RASTERCAPS: u32 = 38;
         for (owner, mode) in [(GLIDE, (640, 480, 16)), (DISPDIB, (320, 200, 8))] {
             let (mut cpu, hdc) = palette_machine();
             gdi(&mut cpu).system_palette[10] = entry_of(0x12_3456);
             let display = &mut cpu.bus.win32.ddraw.display;
             display.mode = mode;
             display.mode_owner = owner;
-            assert!(!palette_device(&cpu));
-            let caps = dc::get_device_caps(&mut cpu, &[hdc, RASTERCAPS]).unwrap();
-            assert_eq!(caps & 0x100, 0x100, "RC_PALETTE");
-            let args = [hdc, 10, 1, OUT];
-            assert_eq!(get_system_palette_entries(&mut cpu, &args), Some(1));
-            assert_eq!(cpu.bus.guest_read_32(OUT), 0x12_3456);
+            let entries = get_system_palette_entries(&mut cpu, &[hdc, 10, 1, OUT]);
+            assert_eq!(entries, Some(1));
+            let entry = cpu.bus.guest_read_32(OUT);
             let uses = get_system_palette_use(&mut cpu, &[hdc]);
-            assert_eq!(uses, Some(SYSPAL_STATIC));
+            let set = set_system_palette_use(&mut cpu, &[hdc, SYSPAL_NOSTATIC]);
+            if owner == GLIDE {
+                assert_eq!(entry, HALFTONE[10] | 4 << 24);
+                assert_eq!([uses, set], [Some(SYSPAL_ERROR); 2]);
+            } else {
+                assert_eq!(entry, 0x12_3456);
+                assert_eq!([uses, set], [Some(SYSPAL_STATIC); 2]);
+            }
         }
+    }
+
+    /// Without a buffer the call gives the size of the DC's palette.
+    #[test]
+    fn without_a_buffer_it_counts_the_dcs_palette() {
+        let (mut cpu, hdc) = palette_machine();
+        let ask = |cpu: &mut Cpu| get_system_palette_entries(cpu, &[hdc, 5, 3, 0]);
+        assert_eq!(ask(&mut cpu), Some(20));
+        let palette = reserved_palette(&mut cpu, 0..236);
+        select_palette(&mut cpu, &[hdc, palette, 0]);
+        assert_eq!(ask(&mut cpu), Some(236));
     }
 }
