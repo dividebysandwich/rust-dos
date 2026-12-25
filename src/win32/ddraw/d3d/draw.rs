@@ -202,6 +202,11 @@ pub fn setup_in(
     flags: u32,
     viewport: u32,
 ) -> Option<Setup> {
+    // A draw's flags are the program's, which may have any bit set.
+    let flags = match pass {
+        Pass::Draw => flags & !LIGHT_ALWAYS,
+        Pass::Process => flags,
+    };
     super::device::lend(cpu, id, |cpu, d| {
         if crate::win32::trace3d::on(cpu) {
             let textures: Vec<bool> = d.textures.iter().map(|&t| t != 0).collect();
@@ -229,7 +234,10 @@ pub fn setup_in(
 /// did: DirectX 6.1, which has no such state, can't show what a later
 /// runtime does with it. The probe didn't draw on the Ramp device
 /// (`ramp`), which keeps the rule it had: a vertex with a normal is
-/// lit, and Direct3D 6 ignores DONOTLIGHT.
+/// lit, and Direct3D 6 ignores DONOTLIGHT. ProcessVertices with
+/// D3DVOP_LIGHT (`LIGHT_ALWAYS`) lights a vertex without a normal too,
+/// which gets none of a light's color
+/// (fixtures/probe-d3d6-process-vertices, from 1C4).
 fn lights(
     version: u32,
     layout: &Layout,
@@ -239,7 +247,8 @@ fn lights(
     ramp: bool,
 ) -> bool {
     let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
-    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
+    let normal = layout.normal.is_some() || flags & LIGHT_ALWAYS != 0;
+    let old = normal && asked && (material != 0 || ramp);
     !layout.rhw
         && match version {
             7 | 8 => lighting,
@@ -275,6 +284,33 @@ fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
     } else {
         FogBy::SignedDepth
     }
+}
+
+/// The vertex fog that the states of the device `d` ask for through an
+/// interface of `version`, whatever D3DRENDERSTATE_FOGTABLEMODE says.
+fn vertex_fog(d: &Device, version: u32) -> Option<Fog> {
+    // Vertex fog's range: light states before Direct3D 7.
+    let range = |light: usize, render: u32| {
+        if d.version < 7 {
+            f32::from_bits(d.light_states[light])
+        } else {
+            d.state_f(render)
+        }
+    };
+    let mode = d.state(RS_FOGVERTEXMODE);
+    (d.state(RS_FOGENABLE) != 0 && mode != pipeline::FOG_NONE).then(|| Fog {
+        // Before Direct3D 7 the exponential modes fog as the linear one
+        // does, from the start to the end (`fog_by`'s probe).
+        mode: if version < 7 {
+            pipeline::FOG_LINEAR
+        } else {
+            mode
+        },
+        start: range(5, RS_FOGSTART),
+        end: range(6, RS_FOGEND),
+        density: range(7, RS_FOGDENSITY),
+        by: fog_by(d, version, d.state(48) != 0),
+    })
 }
 
 /// `fog` as a card that transforms vertices itself works it out, which
@@ -338,7 +374,8 @@ fn setup_of(
     }
     let handle = d.light_states[LIGHTSTATE_MATERIAL];
     let ramp = d.model == D3DCOLOR_MONO;
-    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
+    let lighting = s(RS_LIGHTING) != 0 || flags & LIGHT_ALWAYS != 0;
+    let lit = lights(version, layout, flags, lighting, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -371,34 +408,11 @@ fn setup_of(
     } else {
         None
     };
-    // Vertex fog's range: light states before Direct3D 7.
-    let range = |light: usize, render: u32| {
-        if d.version < 7 {
-            f32::from_bits(d.light_states[light])
-        } else {
-            d.state_f(render)
-        }
-    };
-    // Execute buffers and ProcessVertices never go to the card.
+    // A draw with table fog doesn't use the vertices' factors, and
+    // execute buffers and ProcessVertices never go to the card.
     let card = pass == Pass::Draw && super::hal::transforms(kind);
-    let fog = (!layout.rhw
-        && s(RS_FOGENABLE) != 0
-        && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
-        && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
-        .then(|| fog_by(d, version, s(48) != 0))
-        .map(|by| Fog {
-            // Before Direct3D 7 the exponential modes fog as the linear
-            // one does, from the start to the end (`fog_by`'s probe).
-            mode: if version < 7 {
-                pipeline::FOG_LINEAR
-            } else {
-                s(RS_FOGVERTEXMODE)
-            },
-            start: range(5, RS_FOGSTART),
-            end: range(6, RS_FOGEND),
-            density: range(7, RS_FOGDENSITY),
-            by,
-        })
+    let fog = vertex_fog(d, version)
+        .filter(|_| !layout.rhw && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
         .map(|fog| {
             if card {
                 on_card(fog, &d.transforms[3])
@@ -460,12 +474,15 @@ fn setup_of(
 
 /// Whether a lit draw through an interface of Direct3D `version` with
 /// D3DRENDERSTATE_SPECULARENABLE `enable` and a material of `power`
-/// has highlights. Direct3D 7 gives a material whose power is 0.001 or
-/// less none (measured on its vertex pipeline), where Direct3D 8
-/// raises to the power as it is, and a power of 0 gives the whole
-/// highlight.
+/// has highlights. IDirect3DDevice3 and Direct3D 7 give a material whose
+/// power is 0.001 or less none, in draws and in ProcessVertices
+/// (fixtures/probe-d3d7-process-vertices), where Direct3D 8 raises to the
+/// power as it is, and a power of 0 gives the whole highlight. The
+/// interfaces before IDirect3DDevice3 weren't probed and are taken as
+/// Direct3D 8. Once Direct3D 7 has lit with a higher power it goes on with
+/// that one for such a material, which isn't done here.
 fn highlights(version: u32, enable: u32, power: f32) -> bool {
-    enable != 0 && !(version == 7 && power <= 0.001)
+    enable != 0 && (!matches!(version, 3 | 7) || power > 0.001)
 }
 
 /// D3DRENDERSTATE_VERTEXBLEND.
@@ -1578,7 +1595,24 @@ pub fn compute_sphere_visibility(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The device of the `version` whose state ProcessVertices uses.
+/// D3DDP_ flag of this module's own, for ProcessVertices with D3DVOP_LIGHT:
+/// Direct3D 7 lights the vertices whatever D3DRENDERSTATE_LIGHTING says
+/// (fixtures/probe-d3d7-process-vertices), and Direct3D 6 those without a
+/// normal too (`lights`). `setup_in` takes it out of a draw's flags.
+const LIGHT_ALWAYS: u32 = 0x8000_0000;
+
+/// The version of the device interface that ProcessVertices is given.
+pub fn device_version(cpu: &mut Cpu, device_iface: u32) -> Result<u32, u32> {
+    let (vtable, _) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
+    Ok(version(vtable))
+}
+
+/// The device whose state ProcessVertices uses, by its interface: its id
+/// and the setup, with lighting if `lit`. With table fog on too, Direct3D
+/// still writes the vertex fog's factor, which a later draw without table
+/// fog takes (fixtures/probe-d3d7-process-vertices and
+/// probe-d3d6-process-vertices, as for the other rules here).
+/// Transforms and lights a vertex with an rhw as one without.
 pub fn device_setup(
     cpu: &mut Cpu,
     device_iface: u32,
@@ -1586,11 +1620,26 @@ pub fn device_setup(
     lit: bool,
 ) -> Result<(u32, Setup), u32> {
     let (vtable, id) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
-    let flags = if lit { 0 } else { D3DDP_DONOTLIGHT };
-    let mut setup = setup(cpu, Pass::Process, id, version(vtable), layout, flags)
-        .ok_or(DDERR_INVALIDPARAMS)?;
-    if !lit {
-        setup.lighting = None;
+    let flags = if lit { LIGHT_ALWAYS } else { D3DDP_DONOTLIGHT };
+    let rhw = layout.rhw;
+    let layout = &Layout {
+        rhw: false,
+        ..*layout
+    };
+    let mut setup =
+        setup(cpu, Pass::Process, id, version(vtable), layout, flags).ok_or(DDERR_INVALIDPARAMS)?;
+    setup.lighting = setup.lighting.filter(|_| lit);
+    let old = version(vtable) < 7;
+    setup.fog = get(cpu, id).and_then(|d| vertex_fog(d, version(vtable)));
+    for (set, c) in setup.coords.iter_mut().enumerate() {
+        if old {
+            // They keep the sets whatever the stages' states say.
+            *c = pipeline::Coord::set(set);
+        } else if rhw {
+            // A vertex with an rhw has none made for it, but its sets go
+            // through the texture matrices.
+            c.generate = 0;
+        }
     }
     Ok((id, setup.for_sets()))
 }
@@ -1733,16 +1782,19 @@ mod tests {
         );
     }
 
-    /// Direct3D 7 has no highlight for a power of 0.001 or less;
-    /// Direct3D 8 and the versions before 7 have it.
+    /// IDirect3DDevice3 and Direct3D 7 have no highlight for a power of
+    /// 0.001 or less; the interfaces before them and Direct3D 8 have it.
     #[test]
-    fn direct3d_7_drops_the_highlight_of_a_power_up_to_a_thousandth() {
+    fn a_power_up_to_a_thousandth_has_no_highlight_in_direct3d_6_and_7() {
         assert!(highlights(7, 1, 0.0011));
         assert!(!highlights(7, 1, 0.001));
         assert!(!highlights(7, 1, 0.0));
         assert!(!highlights(7, 1, -2.0));
-        assert!(highlights(8, 1, 0.0));
-        assert!(highlights(6, 1, 0.0));
+        assert!(!highlights(3, 1, 0.001));
+        assert!(highlights(3, 1, 0.0011));
+        for version in [1, 2, 8] {
+            assert!(highlights(version, 1, 0.0));
+        }
         assert!(!highlights(8, 0, 10.0));
     }
 
@@ -1794,6 +1846,9 @@ mod tests {
             assert!(!lit(&plain, 0, 7), "v{v} no normal");
         }
         assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // ProcessVertices with D3DVOP_LIGHT doesn't ask for a normal.
+        assert!(lights(3, &plain, LIGHT_ALWAYS, true, 7, false));
+        assert!(!lights(3, &plain, LIGHT_ALWAYS, true, 0, false));
         // Direct3D 7 goes by LIGHTING alone.
         assert!(lights(7, &normal, 0, true, 0, false));
         assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));

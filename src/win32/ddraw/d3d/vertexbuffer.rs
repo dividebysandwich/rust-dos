@@ -14,8 +14,9 @@
 //! near plane would be drawn across the screen.
 
 use super::super::{DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
-use super::draw::{device_setup, read_vertices};
-use super::pipeline::{self, Layout, Vertex};
+use super::device::RS_SPECULARENABLE;
+use super::draw::{device_setup, device_version, read_vertices};
+use super::pipeline::{self, Layout, Processed, Vertex};
 use super::{D3D_OK, D3DERR_VERTEXBUFFEROPTIMIZED, probe, write_dwords};
 use crate::cpu::Cpu;
 use crate::win32::{com, kernel32};
@@ -168,7 +169,6 @@ pub fn optimize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // D3DVOP_ and D3DPV_ flags.
 const D3DVOP_LIGHT: u32 = 0x400;
-const D3DVOP_TRANSFORM: u32 = 0x1;
 const D3DVOP_CLIP: u32 = 0x4;
 const D3DVOP_EXTENTS: u32 = 0x8;
 const D3DPV_DONOTCOPYDATA: u32 = 0x1;
@@ -185,9 +185,20 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(s) = get(cpu, sid).cloned() else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let Some(layout) = Layout::of(s.fvf) else {
+    let Some(mut layout) = Layout::of(s.fvf) else {
         return Some(DDERR_INVALIDPARAMS);
     };
+    // Direct3D 6 takes a vertex with an rhw as one without: its rhw is
+    // read as the color or the coordinates that come first, and each part
+    // after it as the next one (fixtures/probe-d3d6-process-vertices).
+    if layout.rhw && hr!(device_version(cpu, device)) != 7 {
+        let size = layout.size;
+        let fvf = s.fvf & !pipeline::FVF_XYZRHW | pipeline::FVF_XYZ;
+        layout = Layout {
+            size,
+            ..Layout::of(fvf).unwrap_or(layout)
+        };
+    }
     if src_index.checked_add(count).is_none_or(|end| end > s.count) {
         return Some(DDERR_INVALIDPARAMS);
     }
@@ -237,49 +248,39 @@ fn process(
     if index > d.count || vertices.len() as u32 > d.count - index {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let (did, setup) = hr!(device_setup(cpu, device, layout, op & D3DVOP_LIGHT != 0));
+    let version = hr!(device_version(cpu, device));
+    let light = op & D3DVOP_LIGHT != 0;
+    let (did, setup) = hr!(device_setup(cpu, device, layout, light));
+    // Direct3D 6 and 7 transform the x, y and z of a vertex that has an rhw
+    // too (fixtures/probe-d3d7-process-vertices).
+    let layout = &Layout {
+        rhw: false,
+        ..*layout
+    };
+    let shines = super::device::get(cpu, did).is_some_and(|d| d.state(RS_SPECULARENABLE) != 0);
     let processed = pipeline::process(&setup, vertices, layout);
     let end = d.memory + d.count * dl.size;
-    let clip = op & (D3DVOP_CLIP | D3DVOP_TRANSFORM) == D3DVOP_CLIP | D3DVOP_TRANSFORM
-        && d.caps & DONOTCLIP == 0
-        && dl.rhw;
+    // The vertices are transformed without D3DVOP_TRANSFORM too.
+    let clip = op & D3DVOP_CLIP != 0 && d.caps & DONOTCLIP == 0 && dl.rhw;
+    let copy = flags & D3DPV_DONOTCOPYDATA == 0;
     for (i, (p, v)) in processed.iter().zip(vertices).enumerate() {
         let base = d.memory + (index + i as u32) * dl.size;
-        let screen = if p.tl || op & D3DVOP_TRANSFORM == 0 {
-            [
-                p.clip[0],
-                p.clip[1],
-                p.clip[2],
-                if p.tl { p.rhw } else { 1.0 },
-            ]
-        } else {
-            setup.view_map.screen(p.clip)
-        };
+        let screen = setup.view_map.screen(p.clip);
         let room = (end - base).min(16) / 4;
         write_dwords(cpu, base, &screen.map(f32::to_bits)[..room as usize]);
-        let lit = op & D3DVOP_LIGHT != 0 && setup.lighting.is_some();
-        let copy = flags & D3DPV_DONOTCOPYDATA == 0;
-        if let Some(at) = dl.diffuse
-            && (lit || copy)
-        {
-            let c = if lit {
-                pipeline::color(p.diffuse)
-            } else {
-                v.diffuse.unwrap_or(0xFFFF_FFFF)
-            };
-            cpu.bus.guest_write_32(base + at, c);
+        let (diffuse, specular) = if version == 7 {
+            colors7(&setup, p, v, shines, copy)
+        } else {
+            colors6(&setup, p, v, shines && layout.normal.is_some())
+        };
+        for (at, c) in [(dl.diffuse, diffuse), (dl.specular, specular)] {
+            if let (Some(at), Some(c)) = (at, c) {
+                cpu.bus.guest_write_32(base + at, c);
+            }
         }
-        if let Some(at) = dl.specular
-            && (lit || copy)
-        {
-            let c = if lit {
-                pipeline::color(p.specular)
-            } else {
-                v.specular.unwrap_or(0)
-            };
-            cpu.bus.guest_write_32(base + at, c);
-        }
-        if copy {
+        // Direct3D 6 writes the coordinates with D3DPV_DONOTCOPYDATA too
+        // (fixtures/probe-d3d6-process-vertices).
+        if copy || version < 7 {
             for t in 0..dl.textures {
                 let (at, dims) = dl.tex[t];
                 let words = p.tex[t].map(f32::to_bits);
@@ -296,7 +297,7 @@ fn process(
             let kept = Arc::make_mut(&mut b.clipped);
             kept.resize(b.count as usize, None);
             for (k, p) in kept[at..].iter_mut().zip(&processed) {
-                *k = (!p.tl).then_some(Clipped {
+                *k = Some(Clipped {
                     clip: p.clip,
                     planes: p.planes,
                 });
@@ -321,6 +322,86 @@ fn process(
     Some(D3D_OK)
 }
 
+/// The diffuse and the specular color Direct3D 7's ProcessVertices writes
+/// for the source vertex `v`, processed to `p`, or None where the buffer
+/// keeps its own. A lit vertex gets the lit diffuse color. The specular
+/// one's red, green and blue are the highlight of a lit vertex while
+/// D3DRENDERSTATE_SPECULARENABLE is on (`shines`), else the source's, or
+/// 0. Its alpha is the vertex fog's factor while vertex fog is on, lit or
+/// not, and without it a highlight's is that of the specular color it is
+/// made from. These are written with D3DPV_DONOTCOPYDATA too, unlike the
+/// source's (`copy`) (Windows 98 SE, fixtures/probe-d3d7-process-vertices).
+/// Flying Heroes draws such a buffer with fog on: an alpha of 0 is all fog.
+fn colors7(
+    setup: &pipeline::Setup,
+    p: &Processed,
+    v: &Vertex,
+    shines: bool,
+    copy: bool,
+) -> (Option<u32>, Option<u32>) {
+    let diffuse = match setup.lighting {
+        Some(_) => Some(pipeline::color(p.diffuse)),
+        None => copy.then(|| v.diffuse.unwrap_or(0xFFFF_FFFF)),
+    };
+    let shining = setup.lighting.as_ref().filter(|_| shines);
+    if shining.is_none() && setup.fog.is_none() && !copy {
+        return (diffuse, None);
+    }
+    let made = pipeline::color(p.specular);
+    let own = v.specular.unwrap_or(0);
+    let (rgb, alpha) = match shining {
+        Some(l) => (made, specular_source(l, v)),
+        None => (own, own),
+    };
+    let alpha = if setup.fog.is_some() { made } else { alpha };
+    (diffuse, Some(alpha & 0xFF00_0000 | rgb & 0x00FF_FFFF))
+}
+
+/// The specular color the vertex `v` is lit with: its own color that
+/// D3DRENDERSTATE_SPECULARMATERIALSOURCE names, where it has it and
+/// D3DRENDERSTATE_COLORVERTEX is on, else the material's.
+fn specular_source(l: &pipeline::Lighting, v: &Vertex) -> u32 {
+    let own = match l.sources[1] {
+        1 if l.color_vertex => v.diffuse,
+        2 if l.color_vertex => v.specular,
+        _ => None,
+    };
+    own.unwrap_or_else(|| pipeline::color(l.material.specular))
+}
+
+/// The same as `colors7` for Direct3D 6, which writes both whatever
+/// D3DPV_DONOTCOPYDATA says. Where it has no color it writes FFFFFFFE and
+/// 00010101, the second for a lit vertex that no light gives a highlight
+/// too, though not if the specular color it is lit with is black. A lit
+/// vertex without vertex fog has an alpha of 0
+/// (fixtures/probe-d3d6-process-vertices). Windows writes 00010101 for a
+/// black one too where no light reaches the vertex.
+fn colors6(
+    setup: &pipeline::Setup,
+    p: &Processed,
+    v: &Vertex,
+    shines: bool,
+) -> (Option<u32>, Option<u32>) {
+    const NO_SPECULAR: u32 = 0x0001_0101;
+    let black = |l: &pipeline::Lighting| specular_source(l, v) & 0x00FF_FFFF == 0;
+    let made = pipeline::color(p.specular);
+    let (diffuse, specular) = match &setup.lighting {
+        Some(l) if shines && (made & 0x00FF_FFFF != 0 || black(l)) => {
+            (pipeline::color(p.diffuse), made & 0x00FF_FFFF)
+        }
+        Some(_) => (pipeline::color(p.diffuse), NO_SPECULAR),
+        None => (
+            v.diffuse.unwrap_or(0xFFFF_FFFE),
+            v.specular.unwrap_or(NO_SPECULAR),
+        ),
+    };
+    let specular = match setup.fog {
+        Some(_) => made & 0xFF00_0000 | specular & 0x00FF_FFFF,
+        None => specular,
+    };
+    (Some(diffuse), Some(specular))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,5 +423,95 @@ mod tests {
         let mut loaded = VertexBuffer::default();
         loaded.load(&mut Reader::new(&w.buf)).unwrap();
         assert_eq!(*loaded.clipped, *buffer.clipped);
+    }
+
+    /// A setup that lights with the probes' material, whose specular color
+    /// is BF0000FF, as a new device takes the vertex's colors.
+    fn lit() -> pipeline::Setup {
+        pipeline::Setup {
+            lighting: Some(pipeline::Lighting {
+                material: pipeline::Material {
+                    specular: [0.0, 0.0, 1.0, 0.75],
+                    ..Default::default()
+                },
+                color_vertex: true,
+                sources: [1, 2, 0, 0],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A vertex with the colors `diffuse` and `specular`, and what the
+    /// pipeline makes of it: `made`, its diffuse and specular color.
+    fn vertex(diffuse: Option<u32>, specular: Option<u32>, made: [u32; 2]) -> (Processed, Vertex) {
+        let p = Processed {
+            diffuse: pipeline::rgba(made[0]),
+            specular: pipeline::rgba(made[1]),
+            ..Default::default()
+        };
+        let v = Vertex {
+            diffuse,
+            specular,
+            ..Default::default()
+        };
+        (p, v)
+    }
+
+    /// A highlight without vertex fog has the alpha of the specular color
+    /// it is made from: the material's, or the vertex's own. The pipeline
+    /// gives it 255 (fixtures/probe-d3d7-process-vertices, operation 401
+    /// from 152 and 1D2). With vertex fog it has the factor.
+    #[test]
+    fn direct3d_7_gives_a_highlight_the_alpha_of_its_specular_color() {
+        let mut setup = lit();
+        let (p, v) = vertex(Some(0x8040_6020), None, [0x8040_6020, 0xFF00_00FF]);
+        let colors = colors7(&setup, &p, &v, true, false);
+        assert_eq!(colors, (Some(0x8040_6020), Some(0xBF00_00FF)));
+        let (p, v) = vertex(None, Some(0x4010_2030), [0x4080_8000, 0xFF10_2030]);
+        let colors = colors7(&setup, &p, &v, true, false);
+        assert_eq!(colors, (Some(0x4080_8000), Some(0x4010_2030)));
+        // SPECULARENABLE off: the source's, or the buffer's own stays.
+        let (p, v) = vertex(None, Some(0x4010_2030), [0x4080_8000, 0xFF00_0000]);
+        let of = |copy| colors7(&setup, &p, &v, false, copy).1;
+        assert_eq!((of(true), of(false)), (Some(0x4010_2030), None));
+        setup.fog = Some(pipeline::Fog::default());
+        let (p, v) = vertex(None, None, [0x4080_8000, 0x8000_00FF]);
+        let colors = colors7(&setup, &p, &v, true, false);
+        assert_eq!(colors, (Some(0x4080_8000), Some(0x8000_00FF)));
+    }
+
+    /// Direct3D 6 writes 00010101 as the specular color where it has none,
+    /// for a lit vertex that has no highlight too, and FFFFFFFE as the
+    /// diffuse one (fixtures/probe-d3d6-process-vertices).
+    #[test]
+    fn direct3d_6_marks_the_colors_it_has_none_for() {
+        let (p, v) = vertex(None, None, [0xFFFF_FFFF, 0xFF00_0000]);
+        let unlit = pipeline::Setup::default();
+        let colors = colors6(&unlit, &p, &v, true);
+        assert_eq!(colors, (Some(0xFFFF_FFFE), Some(0x0001_0101)));
+        // From 1C4, whose rhw and diffuse color are read as the colors.
+        let read = (Some(0x3E4C_CCCD), Some(0x8040_6020));
+        let (p, v) = vertex(read.0, read.1, [0x3E00_0000, 0x8000_0000]);
+        assert_eq!(colors6(&unlit, &p, &v, false), read);
+        let mut setup = lit();
+        let colors = colors6(&setup, &p, &v, false);
+        assert_eq!(colors, (Some(0x3E00_0000), Some(0x0001_0101)));
+        setup.fog = Some(pipeline::Fog::default());
+        let colors = colors6(&setup, &p, &v, false);
+        assert_eq!(colors, (Some(0x3E00_0000), Some(0x8001_0101)));
+        let (p, v) = vertex(None, None, [0x4080_8000, 0xFF00_00FF]);
+        let colors = colors6(&lit(), &p, &v, true);
+        assert_eq!(colors, (Some(0x4080_8000), Some(0x0000_00FF)));
+        // No light reaches the vertex ("normal turned away"), and one lit
+        // with a black specular color ("no specular color").
+        let (p, v) = vertex(None, None, [0x4000_0000, 0xFF00_0000]);
+        let mut setup = lit();
+        let colors = colors6(&setup, &p, &v, true);
+        assert_eq!(colors, (Some(0x4000_0000), Some(0x0001_0101)));
+        setup.lighting.as_mut().unwrap().material.specular = [0.0; 4];
+        let (p, v) = vertex(None, None, [0x4080_8000, 0xFF00_0000]);
+        let colors = colors6(&setup, &p, &v, true);
+        assert_eq!(colors, (Some(0x4080_8000), Some(0)));
     }
 }

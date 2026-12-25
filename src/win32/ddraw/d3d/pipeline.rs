@@ -2490,6 +2490,29 @@ mod tests {
         (a - b).abs() < 1e-4
     }
 
+    /// A vertex 8 behind the eye, with linear fog from 2 to 12, isn't
+    /// fogged by its depth as it is, and is by that depth's size
+    /// (fixtures/probe-d3d7-process-vertices).
+    #[test]
+    fn fog_by_the_signed_depth_has_none_behind_the_eye() {
+        let layout = Layout::of(FVF_XYZ).unwrap();
+        let factor = |by: FogBy| {
+            let setup = Setup {
+                fog: Some(Fog {
+                    mode: FOG_LINEAR,
+                    start: 2.0,
+                    end: 12.0,
+                    by,
+                    ..Fog::default()
+                }),
+                ..Setup::default()
+            };
+            process(&setup, &[vertex(0.0, 0.0, -8.0)], &layout)[0].specular[3]
+        };
+        assert!(near(factor(FogBy::Depth), 0.4));
+        assert_eq!(factor(FogBy::SignedDepth), 1.0);
+    }
+
     #[test]
     fn layouts_of_the_old_vertex_types() {
         let v = Layout::of(FVF_VERTEX).unwrap();
