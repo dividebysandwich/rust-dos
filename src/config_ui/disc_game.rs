@@ -68,7 +68,8 @@ impl DiscGame {
             std::fs::create_dir_all(parent).map_err(error)?;
         }
         if let Some(folder) = &self.c_folder {
-            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {}", folder.display(), e))?;
+            std::fs::create_dir_all(folder)
+                .map_err(|e| format!("Can't make the folder {}: {}", folder.display(), e))?;
         }
         create_profile(path, profile.text.as_bytes()).map_err(|e| match e.kind() {
             std::io::ErrorKind::AlreadyExists => {
