@@ -404,6 +404,7 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 /// and the mouse moves over the picture.
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    let from_glide = glide_picture(cpu);
     // Whether the mode is on the screen, and not the text screen or a
     // picture that DirectDraw's or the desktop's palette isn't for.
     let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
@@ -435,8 +436,9 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
     // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
-    // screen has gives nothing to paint. Glide's picture isn't GDI's.
-    if owner != GLIDE && display_mode(cpu) != old {
+    // screen has gives nothing to paint. Glide's picture isn't GDI's, so
+    // after it the windows paint again in a mode like Glide's too.
+    if owner != GLIDE && (from_glide || display_mode(cpu) != old) {
         crate::win32::user32::paint::redraw_screen(cpu);
     }
     // `display_changed` moves the mouse's range only while the desktop

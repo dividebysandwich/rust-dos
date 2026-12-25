@@ -970,25 +970,27 @@ const PASSTHRU: u32 = 3;
 /// grEnable and grDisable: mipmaps dithered, as Glide 2's
 /// GR_HINT_ALLOW_MIPMAP_DITHER; the monitor given to the VGA through
 /// the pass-through, as Glide 2's grSstControl. The other modes have no
-/// effect on the emulated card.
-fn enable(cpu: &mut Cpu, mode: u32, on: bool) {
+/// effect on the emulated card. They return nothing.
+fn enable(cpu: &mut Cpu, mode: u32, on: bool) -> Option<u32> {
     match mode {
         ALLOW_MIPMAP_DITHER => api::hints(cpu, api::HINT_ALLOW_MIPMAP_DITHER, on as u32),
         PASSTHRU if state(cpu).owner == crate::win32::user32::current_pid(cpu) => {
-            hw::set_active(cpu, !on);
+            return window::changing(cpu, |cpu| {
+                hw::set_active(cpu, !on);
+                0
+            });
         }
         _ => {}
     }
+    Some(0)
 }
 
 fn gr_enable(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    enable(cpu, a[0], true);
-    Some(0)
+    enable(cpu, a[0], true)
 }
 
 fn gr_disable(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    enable(cpu, a[0], false);
-    Some(0)
+    enable(cpu, a[0], false)
 }
 
 /// grCoordinateSpace: window (0) or clip (1) coordinates.

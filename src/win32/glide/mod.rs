@@ -89,7 +89,8 @@ pub struct State {
     pub gu: gu::Gu,
     /// Glide 3's own state.
     pub g3: glide3::State,
-    /// The window that grSstWinOpen made as large as its mode.
+    /// The window that grSstWinOpen made as large as its mode, and the
+    /// mode's size.
     pub window: Since<{ window::WINDOW_SAVED }, window::Resized>,
 }
 

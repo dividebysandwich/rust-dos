@@ -150,13 +150,10 @@ pub(super) fn gr_glide_init(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// grGlideShutdown: the screen back, if this process has the card.
+/// grGlideShutdown: the screen back, as grSstWinClose gives it, if this
+/// process has the card.
 pub(super) fn gr_glide_shutdown(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let pid = crate::win32::user32::current_pid(cpu);
-    if state(cpu).owner == pid {
-        api::close(cpu);
-    }
-    Some(0)
+    close(cpu, 0)
 }
 
 pub(super) fn gr_glide_get_version(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {

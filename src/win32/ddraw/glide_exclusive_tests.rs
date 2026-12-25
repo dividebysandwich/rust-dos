@@ -80,9 +80,11 @@ fn ddraw(cpu: &mut Cpu, level: u32) -> u32 {
 #[test]
 fn glides_mode_is_the_size_of_windows_screen() {
     use crate::win32::gdi32::surface;
-    use crate::win32::user32::sysparams::{display_mode, screen_size};
+    use crate::win32::user32::sysparams::{self, display_mode, screen_size};
     let mut cpu = machine("screen-size");
-    let desktop = display_mode(&cpu);
+    let desktop = (800, 600, 16);
+    sysparams::set_display_mode(&mut cpu, Some(desktop));
+    assert_eq!(display_mode(&cpu), desktop);
     for (w, h) in [(640, 480), (1024, 768)] {
         take(&mut cpu, w, h, 16, 60).unwrap();
         let (sw, sh) = (w as i32, h as i32);
@@ -94,6 +96,39 @@ fn glides_mode_is_the_size_of_windows_screen() {
         give_back(&mut cpu);
         assert_eq!(display_mode(&cpu), desktop);
     }
+}
+
+/// A game with DirectDraw menus in the size and depth of its Glide mode:
+/// the screen's mode stays the same as the menus' takes the display from
+/// Glide's, but GDI's windows weren't on Glide's picture, so they have to
+/// paint again.
+#[test]
+fn the_windows_paint_again_in_a_mode_like_glides() {
+    use crate::win32::gdi32::Rect;
+    use crate::win32::user32::{self, DESKTOP, Window, sysparams, window};
+    let mut cpu = machine("repaint");
+    sysparams::set_display_mode(&mut cpu, Some((800, 600, 16)));
+    user32::paint::ensure_desktop(&mut cpu);
+    let rect = Rect::new(0, 0, 640, 480);
+    let user = user32::user(&mut cpu);
+    let hwnd = user
+        .new_window(Window {
+            tid: 1,
+            style: window::WS_VISIBLE,
+            parent: DESKTOP,
+            rect,
+            client: rect,
+            ..Window::default()
+        })
+        .unwrap();
+    user.window_mut(DESKTOP).unwrap().children.push(hwnd);
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    let to_paint = |cpu: &Cpu| !cpu.bus.win32.user.window(hwnd).unwrap().update.is_empty();
+    assert!(!to_paint(&cpu), "Glide's picture isn't GDI's");
+    assert_eq!(set_mode(&mut cpu, dd, 640, 480, 16), DD_OK);
+    assert!(to_paint(&cpu));
 }
 
 #[test]
