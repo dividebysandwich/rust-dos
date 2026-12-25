@@ -535,8 +535,16 @@ const RESOLUTIONS: u32 = 0x18;
 /// alone. Die Hard Trilogy 2 sets its layout before it opens the card.
 /// The process's end takes them (`super::process_ended`).
 fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    let Some((w, h)) = resolution_size(a[1]) else {
+    if resolution_size(a[1]).is_none() {
         return Some(0);
+    }
+    window::opening(cpu, window::GLIDE3, a)
+}
+
+/// grSstWinOpen once its window covers the screen: the context, or 0.
+pub(super) fn open(cpu: &mut Cpu, a: &[u32]) -> u32 {
+    let Some((w, h)) = resolution_size(a[1]) else {
+        return 0;
     };
     let mut refresh = api::refresh_hz(a[2]);
     // On a Banshee or Voodoo3, Glide 3 takes the rate in Hz from
@@ -546,13 +554,11 @@ fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     {
         refresh = Some(hz);
     }
-    window::opening(cpu, a[0], |cpu| {
-        if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6]) {
-            return 0;
-        }
-        opened(cpu);
-        context()
-    })
+    if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6]) {
+        return 0;
+    }
+    opened(cpu);
+    context()
 }
 
 /// Glide 3's own state of a display that has just opened.

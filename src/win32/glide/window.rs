@@ -1,19 +1,20 @@
 //! What Windows and a program's window are told of the mode that Glide
 //! sets on a Banshee or Voodoo3.
 //!
-//! 3dfx's Glide 2 sets the mode through a DirectDraw object of its own, on
-//! the window that grSstWinOpen is given, or the foreground window without
-//! one. On Windows 98 SE (fixtures/probe-glide-screen) that window has been
-//! made as large as the mode, and then every top-level window has got
-//! WM_DISPLAYCHANGE, before grSstWinOpen returns. grSstWinClose gives the
-//! desktop's mode back in the same order, and sends WM_DISPLAYCHANGE also
-//! when Glide's mode was the desktop's.
+//! 3dfx's Glide 2 and 3 set the mode through a DirectDraw object of their
+//! own, on the window that grSstWinOpen is given, or the foreground window
+//! without one. What Windows 98 SE does then (fixtures/probe-glide-screen):
 //!
-//! After a mode smaller than the desktop's, the window covers the desktop,
-//! whatever size it had before Glide: DirectDraw's exclusive mode makes it
-//! cover the desktop before Glide's mode is set (in the probe a 1024x768
-//! window got 800x600, then 640x480, then 800x600 again and kept that).
-//! After a larger mode it keeps the mode's size.
+//! - The window comes to the front as a topmost one that covers the
+//!   desktop, restored or shown if it has to be. Then the mode is set, the
+//!   window gets its size, and every top-level window gets WM_DISPLAYCHANGE
+//!   if the mode is another one, all before grSstWinOpen returns.
+//! - grSstWinOpen fails for a child window and for a handle that is no
+//!   window.
+//! - grSstWinClose and grGlideShutdown give the desktop's mode back. The
+//!   window covers the desktop then, unless Glide's mode was larger, and is
+//!   no longer topmost. WM_DISPLAYCHANGE comes also when Glide's mode was the
+//!   desktop's.
 //!
 //! A Voodoo Graphics or Voodoo2 shows its picture beside the display
 //! adapter's, so Windows' mode and its windows stay as they are.
@@ -34,28 +35,64 @@ pub const WINDOW_SAVED: u16 = 244;
 /// to cover the screen with the screen's.
 pub type Resized = (u32, i32, i32);
 
-/// Run `open`, which sets Glide's mode on `hwnd` (0 for the foreground
-/// window) and returns what grSstWinOpen does, 0 if it failed. Then tell
-/// the windows.
-pub fn opening(cpu: &mut Cpu, hwnd: u32, open: impl FnOnce(&mut Cpu) -> u32) -> Option<u32> {
+/// Which Glide's grSstWinOpen the task goes on with (`open`).
+pub const GLIDE2: u32 = 2;
+pub const GLIDE3: u32 = 3;
+
+/// grSstWinOpen of Glide `version` with its arguments `args`, a window
+/// first: the window covers the screen, then the display opens (`open`).
+pub fn opening(cpu: &mut Cpu, version: u32, args: &[u32]) -> Option<u32> {
     if !hw::banshee(cpu) {
-        return Some(open(cpu));
+        return Some(open(cpu, version, args));
     }
-    let window = window_of(cpu, hwnd);
+    let window = match args[0] {
+        0 => own(cpu, cpu.bus.win32.user.foreground_window()),
+        hwnd => {
+            let user = &cpu.bus.win32.user;
+            if !user.is_window(hwnd) || user.top_level(hwnd) != hwnd {
+                return Some(0);
+            }
+            own(cpu, hwnd)
+        }
+    };
+    // Glide's window covers its mode already.
+    let covers = display::glide_picture(cpu) && state(cpu).window.0 == window;
+    if window == 0 || covers || !has_user32(cpu) {
+        let vars = opened(cpu, version, args, window);
+        return tell(cpu, vars);
+    }
+    let mut vars = vec![COVER, version, window];
+    vars.extend_from_slice(args);
+    task::start(cpu, task::GLIDE_MODE, vars, 0)
+}
+
+/// Open the display of Glide `version` with grSstWinOpen's arguments.
+fn open(cpu: &mut Cpu, version: u32, args: &[u32]) -> u32 {
+    if version == GLIDE3 {
+        super::glide3::open(cpu, args)
+    } else {
+        super::exports::open(cpu, args)
+    }
+}
+
+/// Set Glide's mode on `window`, or on none for 0, and tell the windows.
+/// grSstWinOpen returns 0 if it failed. The result is the variables of
+/// `tell_step`.
+fn opened(cpu: &mut Cpu, version: u32, args: &[u32], window: u32) -> Vec<u32> {
     let before = sysparams::display_mode(cpu);
-    let (value, notice) = sysparams::holding_notice(cpu, open);
+    let (value, notice) = sysparams::holding_notice(cpu, |cpu| open(cpu, version, args));
     let notice = notice.filter(|_| sysparams::display_mode(cpu) != before);
     if value == 0 {
         // The process's own display, if it was open, has been closed.
         // Another process's stays open, with its window.
         let closed = state(cpu).owner == 0;
         let resize = if closed { released(cpu) } else { None };
-        return tell(cpu, value, resize, notice);
+        return telling(cpu, value, resize, notice);
     }
     let (w, h) = sysparams::screen_size(cpu);
     *state(cpu).window = (window, w, h);
     let resize = covering(cpu, window);
-    tell(cpu, value, resize, notice)
+    telling(cpu, value, resize, notice)
 }
 
 /// Run `close`, which gives Glide's display back, then tell the windows
@@ -71,7 +108,8 @@ pub fn closing(cpu: &mut Cpu, value: u32, close: impl FnOnce(&mut Cpu)) -> Optio
     let (w, h, bpp) = sysparams::display_mode(cpu);
     let same = shown.then(|| (bpp, user32::make_long(w as i32, h as i32)));
     let resize = released(cpu);
-    tell(cpu, value, resize, notice.or(same))
+    let vars = telling(cpu, value, resize, notice.or(same));
+    tell(cpu, vars)
 }
 
 /// Run `change`, which gives the display back or takes it again while
@@ -86,26 +124,29 @@ pub fn changing(cpu: &mut Cpu, change: impl FnOnce(&mut Cpu) -> u32) -> Option<u
     let kept = *state(cpu).window;
     let resize = match (had, display::glide_picture(cpu)) {
         (true, false) => outgrown(cpu, kept),
-        (false, true) => covering(cpu, kept.0),
+        (false, true) => {
+            let (w, h) = sysparams::screen_size(cpu);
+            Some((kept.0, w, h))
+        }
         _ => None,
     };
-    tell(cpu, value, resize, notice)
+    let vars = telling(cpu, value, resize, notice);
+    tell(cpu, vars)
 }
 
-/// The top-level window that Glide sets its mode on: `hwnd`'s, or the
-/// foreground window for 0. 0 for a window of another process, such as the
-/// launcher of a program that has made no window: the launcher may be
-/// waiting for the program's end, and SetWindowPos would wait for the
-/// launcher.
-fn window_of(cpu: &Cpu, hwnd: u32) -> u32 {
-    let user = &cpu.bus.win32.user;
-    let window = match hwnd {
-        0 => user.foreground_window(),
-        hwnd => user.top_level(hwnd),
-    };
+/// `window`, or 0 for one of another process, such as the launcher of a
+/// program that has made no window: the launcher may be waiting for the
+/// program's end, and SetWindowPos would wait for the launcher.
+fn own(cpu: &Cpu, window: u32) -> u32 {
     let pid = user32::current_pid(cpu);
-    let own = user.window(window).is_some_and(|w| w.pid == pid);
-    if own { window } else { 0 }
+    let window_pid = cpu.bus.win32.user.window(window).map(|w| w.pid);
+    if window_pid == Some(pid) { window } else { 0 }
+}
+
+/// Whether the task can call USER32, which a console program that imports
+/// only Glide's and KERNEL32's functions hasn't loaded.
+fn has_user32(cpu: &mut Cpu) -> bool {
+    loader::map_builtin_named(cpu, "USER32.DLL").is_some()
 }
 
 /// Glide's display has closed: `outgrown` for the window it made as large
@@ -115,15 +156,18 @@ fn released(cpu: &mut Cpu) -> Option<Resized> {
     outgrown(cpu, kept)
 }
 
-/// The window that Glide made as large as its mode is to cover the screen
-/// if that is larger than the mode now. Glide's mode is the one it opened
-/// with, as grSstControl may have given the display back before.
+/// The size that the window which Glide made as large as its mode has
+/// without Glide's picture: the screen's if that is larger than the mode,
+/// else the mode's. Glide's mode is the one it opened with, as grSstControl
+/// may have given the display back before.
 fn outgrown(cpu: &Cpu, (window, w, h): Resized) -> Option<Resized> {
-    let (sw, sh) = sysparams::screen_size(cpu);
-    if sw <= w && sh <= h {
+    if window == 0 {
         return None;
     }
-    covering(cpu, window)
+    let (sw, sh) = sysparams::screen_size(cpu);
+    let keeps = sw <= w && sh <= h;
+    let (w, h) = if keeps { (w, h) } else { (sw, sh) };
+    Some((window, w, h))
 }
 
 /// `hwnd` with the screen's size, unless it covers the screen already or
@@ -134,49 +178,89 @@ fn covering(cpu: &Cpu, hwnd: u32) -> Option<Resized> {
     (rect != Rect::new(0, 0, w, h)).then_some((hwnd, w, h))
 }
 
-/// Make the window of `resize` cover the screen, send WM_DISPLAYCHANGE
-/// with `notice`'s wParam and lParam to every top-level window, and return
-/// `value` to the program.
-fn tell(
-    cpu: &mut Cpu,
-    value: u32,
-    resize: Option<Resized>,
-    notice: Option<(u32, u32)>,
-) -> Option<u32> {
-    if resize.is_none() && notice.is_none() {
-        return Some(value);
-    }
-    // The task calls USER32, which a console program that imports only
-    // Glide's and KERNEL32's functions hasn't loaded.
-    if loader::map_builtin_named(cpu, "USER32.DLL").is_none() {
-        return Some(value);
-    }
+/// The variables of `tell_step`: `resize`'s window gets its size, among the
+/// topmost ones while Glide's picture shows and out of them else, every
+/// top-level window gets WM_DISPLAYCHANGE with `notice`'s wParam and
+/// lParam, and the program gets `value`.
+fn telling(cpu: &Cpu, value: u32, resize: Option<Resized>, notice: Option<(u32, u32)>) -> Vec<u32> {
+    // A window may be gone since Glide opened on it.
+    let resize = resize.filter(|r| cpu.bus.win32.user.is_window(r.0));
     let (hwnd, w, h) = resize.unwrap_or_default();
     let (wparam, lparam) = notice.unwrap_or_default();
-    let vars = vec![value, hwnd, w as u32, h as u32, wparam, lparam];
+    let topmost = display::glide_picture(cpu) as u32;
+    vec![
+        TELL, value, hwnd, w as u32, h as u32, topmost, wparam, lparam,
+    ]
+}
+
+/// Do what `telling` says, in a task if there is something to do.
+fn tell(cpu: &mut Cpu, vars: Vec<u32>) -> Option<u32> {
+    let (value, hwnd, wparam) = (vars[1], vars[2], vars[6]);
+    if hwnd == 0 && wparam == 0 || !has_user32(cpu) {
+        return Some(value);
+    }
     task::start(cpu, task::GLIDE_MODE, vars, 0)
 }
 
-/// The task of `tell`.
+/// What the task does: `opening`'s first half or `telling`'s work.
+const COVER: u32 = 0;
+const TELL: u32 = 1;
+
+/// The task of `opening` and `tell`.
 pub fn step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
-    use user32::window::{SWP_NOACTIVATE, SWP_NOZORDER};
+    if t.var(0) == COVER {
+        cover_step(cpu, t)
+    } else {
+        tell_step(cpu, t)
+    }
+}
+
+/// The window comes to the front, topmost and as large as the screen, and
+/// then the display opens, which goes on with a task of its own.
+fn cover_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    use user32::window::{HWND_TOPMOST, SW_RESTORE, SWP_SHOWWINDOW, WS_MAXIMIZE, WS_MINIMIZE};
+    const RESTORED: u16 = 1;
+    const COVERS: u16 = 2;
+    let (version, hwnd) = (t.var(1), t.var(2));
+    let style = cpu.bus.win32.user.window(hwnd).map(|w| w.style);
+    if t.step == 0 && style.is_some_and(|s| s & (WS_MAXIMIZE | WS_MINIMIZE) != 0) {
+        let show = user32::address_of(cpu, "ShowWindow");
+        return Next::call(show, &[hwnd, SW_RESTORE], RESTORED);
+    }
+    if t.step < COVERS && style.is_some() {
+        let (w, h) = sysparams::screen_size(cpu);
+        let args = [hwnd, HWND_TOPMOST, 0, 0, w as u32, h as u32, SWP_SHOWWINDOW];
+        let resize = user32::address_of(cpu, "SetWindowPos");
+        return Next::call(resize, &args, COVERS);
+    }
+    let args: Vec<u32> = (3..10).map(|i| t.var(i)).collect();
+    // A window that its own procedure has destroyed is none.
+    let window = if style.is_some() { hwnd } else { 0 };
+    t.vars = opened(cpu, version, &args, window);
+    t.step = 0;
+    tell_step(cpu, t)
+}
+
+/// `tell`'s calls.
+fn tell_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    use user32::window::{HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE};
     const RESIZED: u16 = 1;
     const TOLD: u16 = 2;
-    if t.step == 0 && t.var(1) != 0 {
-        let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-        let args = [t.var(1), 0, 0, 0, t.var(2), t.var(3), flags];
+    if t.step == 0 && t.var(2) != 0 {
+        let after = [HWND_NOTOPMOST, HWND_TOPMOST][(t.var(5) != 0) as usize];
+        let args = [t.var(2), after, 0, 0, t.var(3), t.var(4), SWP_NOACTIVATE];
         let resize = user32::address_of(cpu, "SetWindowPos");
         return Next::call(resize, &args, RESIZED);
     }
-    if t.step != TOLD && t.var(4) != 0 {
+    if t.step != TOLD && t.var(6) != 0 {
         let message = [
             user32::message::HWND_BROADCAST,
             sysparams::WM_DISPLAYCHANGE,
-            t.var(4),
-            t.var(5),
+            t.var(6),
+            t.var(7),
         ];
         let notify = user32::address_of(cpu, "SendNotifyMessageA");
         return Next::call(notify, &message, TOLD);
     }
-    Next::Done(t.var(0))
+    Next::Done(t.var(1))
 }

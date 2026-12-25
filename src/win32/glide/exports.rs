@@ -238,12 +238,18 @@ pub(super) fn gr_sst_select(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// grSstWinOpen: resolutions by number only (GR_RESOLUTION_NONE, a
 /// window's size, is for the Voodoo Rush).
 pub(super) fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    let Some((w, h)) = api::resolution_size(a[1]) else {
+    if api::resolution_size(a[1]).is_none() {
         return Some(FALSE);
+    }
+    window::opening(cpu, window::GLIDE2, a)
+}
+
+/// grSstWinOpen once its window covers the screen: whether it opened.
+pub(super) fn open(cpu: &mut Cpu, a: &[u32]) -> u32 {
+    let Some((w, h)) = api::resolution_size(a[1]) else {
+        return FALSE;
     };
-    window::opening(cpu, a[0], |cpu| {
-        api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]) as u32
-    })
+    api::open(cpu, w, h, api::refresh_hz(a[2]), a[3], a[4], a[5], a[6]) as u32
 }
 
 pub(super) fn gr_sst_win_close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
