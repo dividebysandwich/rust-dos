@@ -391,11 +391,17 @@ pub(super) fn free_timers(timers: &mut Vec<Timer>, gone: impl Fn(&Timer) -> bool
     any
 }
 
-/// Give a new timer the first free place, or one after the others.
+/// Give a new timer the first free place, or one after the others. For a
+/// thread that `takes_oldest_first`, it goes after the others, and the free
+/// places go, so that a timer killed and set over and over doesn't leave
+/// more and more of them.
 pub(super) fn add_timer(cpu: &mut Cpu, timer: Timer) {
     let last = takes_oldest_first(&cpu.bus.win32, timer.tid);
     let timers = &mut user(cpu).timers;
-    match timers.iter_mut().find(|t| !last && t.is_free()) {
+    if last {
+        timers.retain(|t| !t.is_free());
+    }
+    match timers.iter_mut().find(|t| t.is_free()) {
         Some(place) => *place = timer,
         None => timers.push(timer),
     }
@@ -3602,13 +3608,7 @@ pub(super) fn timer_due(
     }
     match was {
         Some(due) => crate::idle::window_timer_again(due, now, elapse),
-        None => {
-            // GetTickCount's steps on Windows 98 SE. Periods of 2 to 4 ms
-            // are taken as steps too, which no probe has tried.
-            let asked = crate::win32::winmm::timer::periods(cpu).iter().min();
-            let step = asked.map_or(5, |&p| p.clamp(1, 5));
-            crate::idle::window_timer_due(crate::idle::uptime_ms(cpu), now, elapse, step.into())
-        }
+        None => crate::idle::window_timer_due(crate::idle::uptime_ms(cpu), now, elapse),
     }
 }
 

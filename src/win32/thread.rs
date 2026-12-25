@@ -1260,27 +1260,30 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
         .processes
         .iter()
         .flat_map(|p| &p.threads)
-        .filter_map(|t| {
-            let wait = t.wait.as_ref()?;
+        .filter_map(|t| t.wait.as_ref().map(|wait| (t.id, wait)))
+        .flat_map(|(tid, wait)| {
             // MsgWaitForMultipleObjects ends at a timer, though its own
             // deadline is only its time-out, and one that waits for all
-            // its objects too (WAITALL) only once it has them, as on
-            // Windows 98 SE (fixtures/probe-window-timers, tmtie.c). One
-            // of a program with `FastWindowTimers` looks at the next
-            // interrupt, and so keeps the pace it had in rust-dos 1.11.
+            // its objects too (WAITALL) once it has them, as on Windows
+            // 98 SE (fixtures/probe-window-timers, tmtie.c). They may be
+            // signaled until then, so only the look for what is overdue
+            // (`now` 0) leaves out one that still lacks them. A wait of a
+            // program with `FastWindowTimers` looks at the next interrupt,
+            // and so keeps the pace it had in rust-dos 1.11.
             let timer = wait
                 .queue
                 .as_ref()
                 .filter(|_| {
-                    let has = |&o: &u32| signaled(&win32.objects, o, t.id);
-                    !wait.all || wait.objects.iter().all(has)
+                    let has = |&o: &u32| signaled(&win32.objects, o, tid);
+                    now != 0 || !wait.all || wait.objects.iter().all(has)
                 })
-                .and_then(|q| super::user32::message::wait_timer(&win32.user, t.id, q))
+                .and_then(|q| super::user32::message::wait_timer(&win32.user, tid, q))
                 .filter(|_| {
-                    !super::thread_has_shim(win32, t.id, super::shims::Shim::FastWindowTimers)
+                    !super::thread_has_shim(win32, tid, super::shims::Shim::FastWindowTimers)
                 });
-            [wait.deadline, timer].into_iter().flatten().min()
+            [wait.deadline, timer]
         })
+        .flatten()
         // An ASPI request ends a wait on its event when the drive is done.
         .chain(super::wnaspi32::due(&win32.wnaspi32))
         .filter(|&d| d > now)

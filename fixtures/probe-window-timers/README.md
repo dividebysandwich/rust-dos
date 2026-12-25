@@ -39,9 +39,10 @@ The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
   ms there: a timer of 40 ms set up to 19.5 ms after a tick comes at the
   next one, and one set 20.5 ms after it a tick later. After
   timeBeginPeriod(1) the steps are 1 ms, and the last such moment is 15.5
-  ms; for a timer of 100 ms it is 10.5 ms. rust-dos's GetTickCount always
-  moves on by 1 ms (#3704), so its timers round SetTimer's time down to 5 ms
-  unless a program asked for a shorter period.
+  ms; for a timer of 100 ms it is 10.5 ms. Another Windows 98 SE image had
+  steps of 1 ms without being asked (`../probe-tick-steps`). rust-dos's
+  GetTickCount always moves on by 1 ms (#3704), so its timers go by the
+  steps of 1 ms.
 - The periods go on at the ticks whatever the handler does. With 40 ms asked
   for, a handler that works 52 ms leaves the loop time in which PeekMessage
   finds nothing, and one of 60 ms leaves none. Periods that pass while a
