@@ -53,10 +53,11 @@ the game picked: what players wrote, red reports' too, newest first.
 
 A report sends the machine settings that somebody chose for the game: you,
 in its profile or in your configuration, or the almanac. What nobody chose
-is left out, so the game follows Rust-DOS's defaults, also when a new
-version has better ones. A value you chose is sent even if it is the
-default. If the game needs a value that you never set, pick it in the
-settings window before you report. There are three ways:
+is left out: the next player's Rust-DOS then uses their own setting or its
+default, also when a new version has a better one. A value you chose is
+sent even if it is the default. If the game needs a value that you never
+set, pick it in the settings window before you report. There are three
+ways:
 
 * **In Rust-DOS**, while the game runs: press **Ctrl+F12** and choose
   *Report settings to Almanac* on the Emulator page. Pick how the game ran
@@ -67,10 +68,20 @@ settings window before you report. There are three ways:
 * **On the website**, from a configuration file: find the game on
   [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
   it runs*, and give the form the game's `.conf` file or paste all of its
-  text. The form fills in the settings it takes and skips the rest. Pick
-  how the game ran and submit it. Add a game that isn't there yet with *New
-  game* first. The RetroArch core and the browser version have no *Report
-  settings to Almanac*, so there this is the way.
+  text. The form fills in the settings it takes and the profile's notes and
+  `uuid`, and skips the rest. Pick how the game ran and submit it. Add a
+  game that isn't there yet with *New game* first.
+
+  The form sees that file alone. So save your changes with **F2** before,
+  and add by hand what your `rust-dos.conf` sets for a game with a profile.
+  A file that Rust-DOS 1.11.0 or older saved names a value for every
+  setting, chosen or not. Save it once with a newer version, which writes
+  `default` for those that nobody chose.
+
+  The RetroArch core and the browser version have no *Report settings to
+  Almanac*, so there this is the way. Add RetroArch's core options by hand.
+  In the browser, copy the text of *Config file*. A game's profile can't be
+  copied out there, so fill in its settings by hand.
 * **From the command line**, without starting the game: `rust-dos report`
   sends the settings of a [game
   profile](../CONFIGURATION.md#game-profiles) or a configuration file.
@@ -86,15 +97,16 @@ settings window before you report. There are three ways:
   almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
   options.
 
-A report carries the chosen settings, your rating and notes, and the
-game's name, year and publisher. The first and last ways also send
-Rust-DOS's version, whether the program is a DOS or a Windows one, and its
-file name, size and checksums, by which Rust-DOS recognises the game for
-the next player. Your drives, paths and commands are never sent. A game
-profile's `uuid` goes along, and reporting the same game from it again
-replaces your earlier report. The first and last ways give a profile
-without a `uuid` one; on the website, each report from such a profile is a
-new one.
+A report carries the chosen settings, your rating and notes, and the game's
+name, year and publisher. The first and last ways also send Rust-DOS's
+version, whether the program is a DOS or a Windows one, and its file name,
+size and checksums, by which Rust-DOS recognises the game for the next
+player. A report from the settings window also names the [game
+fixes](../CONFIGURATION.md#game-fixes) that were in use. Your drives, paths
+and commands are never sent. A game profile's `uuid` goes along, and
+reporting the same game from it again replaces your earlier report. The
+first and last ways give a profile without a `uuid` one; on the website,
+each report from such a profile is a new one.
 
 ## What this page adds
 

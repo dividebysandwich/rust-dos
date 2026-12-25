@@ -213,8 +213,8 @@ Send its settings to [almanac.rust-dos.com](https://almanac.rust-dos.com),
 so the next player can fetch them. While the game runs, press
 **Ctrl+F12** and choose *Report settings to Almanac* on the Emulator
 page. There is nothing to copy by hand, and your drives, paths and
-commands stay with you. A configuration file can be sent too, on the
-website or from the command line: [sharing your
+commands stay with you. The settings in a configuration file can be sent
+too, on the website or from the command line: [sharing your
 settings](docs/compatibility.md#sharing-your-settings).
 
 ### When a game doesn't run
