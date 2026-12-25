@@ -255,7 +255,7 @@ fn a_program_installs_an_inf_through_setupx() {
     let ini = fs::read_to_string(find(&windows, "system.ini").expect("SYSTEM.INI")).unwrap();
     assert!(ini.contains("[drivers32]"), "{ini}");
     assert!(ini.contains("rdtest.codec=rdtest.dll"), "{ini}");
-    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    let registry = rust_dos::dosstr::from_bytes(&fs::read(base.join("REGISTRY.REG")).unwrap());
     let key = registry
         .split("\r\n\r\n")
         .find(|k| k.contains("\\Software\\RdTest]"))

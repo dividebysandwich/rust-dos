@@ -1,0 +1,1558 @@
+DDRAW.DLL: 4.7.0.700
+D3DIM.DLL: 4.7.0.700
+D3DIM700.DLL: 4.7.0.700
+DirectDrawCreate 00000000
+device Ramp Emulation: raster caps hardware 00000000, software 00000051
+device RGB Emulation: raster caps hardware 00000000, software 000001D1
+device Direct3D HAL: raster caps hardware 001441A1, software 00000000
+device MMX Emulation: raster caps hardware 00000000, software 000001D1
+device Reference Rasterizer: raster caps hardware 00000000, software 003F29F1
+EnumDevices 00000000
+Each line has the colours of white quads at 100, 200, 210, 230 and 300 from the
+camera. The fog is black, and 07E0 is a quad that isn't drawn.
+- Ramp Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 00FF 00FF 00FF 00FF 00FF, 00000000
+   the same, world set too: 00FF 00FF 00FF 00FF 00FF, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: 00FF 00FF 00FF 00FF 00FF
+   linear, D3DEXECUTE_CLIPPED
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+   linear, 100 to 400
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+- Ramp Emulation through IDirect3DDevice2
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000000 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 00FF 00FF 00FF 00FF, 00000000
+   the same, world set too: 00FF 00FF 00FF 00FF 00FF, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: 0000 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: 00FF 00FF 00FF 00FF 00FF
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: 00FF 0000 0000 0000 0000
+    w 2 d: 0000 0000 0000 0000 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: 0000 0000 0000 0000 0000
+    w 2 d: 0000 0000 0000 0000 0000
+   linear, 100 to 400
+    w d, z d: 0000 00FF 00FF 00FF 00FF
+    w d, z -d: 0000 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: 0000 00FF 00FF 00FF 00FF
+    w d, z -d: 0000 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: 0000 00FF 00FF 00FF 00FF
+    w d, z -d: 0000 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: 0000 00FF 00FF 00FF 00FF
+    w d, z -d: 0000 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 0000 00FF 00FF 00FF 00FF
+    w d, z -d: 0000 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+- Ramp Emulation through IDirect3DDevice3
+  made 80070057
+- Ramp Emulation through IDirect3DDevice7
+  made 80004002
+- Ramp Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 80070057
+- Ramp Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- Ramp Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 00FF 00FF 00FF 00FF 00FF, 00000000
+   the same, world set too: 00FF 00FF 00FF 00FF 00FF, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: 00FF 00FF 00FF 00FF 00FF
+   linear, D3DEXECUTE_CLIPPED
+    w d: 00FF 00FF 00FF 00FF 00FF
+    w 2 d: 00FF 00FF 00FF 00FF 00FF
+    w d / 2: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 00FF, draw 00000000
+   linear, 100 to 400
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 00FF 00FF 00FF 00FF 00FF
+    w d, z -d: 00FF 00FF 00FF 00FF 00FF
+    slope past the eye: 07E0, draw 00000000
+- Ramp Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 80070057
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000000 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveVB
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice7
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: BDF7 7BEF 39E7 0000 0000, 00000000
+   the same, world set too: BDF7 7BEF 39E7 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, CLIPPING 0
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveVB
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    Begin, Vertex and End
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: AD55 738E 6B6D 632C 4A69
+    w d, z -d: 7BCF 31A6 4A69 7BEF 4A69
+    slope past the eye: 4A69, draw 00000000
+    ProcessVertices, z d: AB000000 73000000 6E000000 66000000 4D000000, 00000000
+    ProcessVertices, z -d: 7C000000 38000000 4F000000 80000000 4F000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: DEDB 8430 7BEF 6B6D 39C7
+    w d, z -d: DEDB 8430 7BEF 6B6D 39C7
+    slope past the eye: 39C7, draw 00000000
+    ProcessVertices, z d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+    ProcessVertices, z -d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 7BEF 39E7 39C7 3186 18E3
+    w d, z -d: 7BEF 39E7 39C7 3186 18E3
+    slope past the eye: 18E3, draw 00000000
+- RGB Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+- RGB Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+    slope past the eye: 0841, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 07E0, draw 00000000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000000 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 7BEF, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 7BEF, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 7BEF, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 7BEF, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 7BEF, draw 00000000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveVB
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice7
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: BDF7 7BEF 39E7 0000 0000, 00000000
+   the same, world set too: BDF7 7BEF 39E7 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, CLIPPING 0
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveVB
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    Begin, Vertex and End
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: AD55 738E 6B6D 632C 4A69
+    w d, z -d: 7BCF 31A6 4A69 7BEF 4A69
+    slope past the eye: 4A69, draw 00000000
+    ProcessVertices, z d: AB000000 73000000 6E000000 66000000 4D000000, 00000000
+    ProcessVertices, z -d: 7C000000 38000000 4F000000 80000000 4F000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: DEDB 8430 7BEF 6B6D 39C7
+    w d, z -d: DEDB 8430 7BEF 6B6D 39C7
+    slope past the eye: 39C7, draw 00000000
+    ProcessVertices, z d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+    ProcessVertices, z -d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 7BEF 39E7 39C7 3186 18E3
+    w d, z -d: 7BEF 39E7 39C7 3186 18E3
+    slope past the eye: 2104, draw 00000000
+- Direct3D HAL through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 7BEF, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+- Direct3D HAL through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+    slope past the eye: 39E7, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 07E0, draw 00000000
+- MMX Emulation through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+- MMX Emulation through IDirect3DDevice2
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000000 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- MMX Emulation through IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveVB
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- MMX Emulation through IDirect3DDevice7
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: BDF7 7BEF 39E7 0000 0000, 00000000
+   the same, world set too: BDF7 7BEF 39E7 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, CLIPPING 0
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveVB
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    Begin, Vertex and End
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: AD55 738E 6B6D 632C 4A69
+    w d, z -d: 7BCF 31A6 4A69 7BEF 4A69
+    slope past the eye: 4A69, draw 00000000
+    ProcessVertices, z d: AB000000 73000000 6E000000 66000000 4D000000, 00000000
+    ProcessVertices, z -d: 7C000000 38000000 4F000000 80000000 4F000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: DEDB 8430 7BEF 6B6D 39C7
+    w d, z -d: DEDB 8430 7BEF 6B6D 39C7
+    slope past the eye: 39C7, draw 00000000
+    ProcessVertices, z d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+    ProcessVertices, z -d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 7BEF 39E7 39C7 3186 18E3
+    w d, z -d: 7BEF 39E7 39C7 3186 18E3
+    slope past the eye: 18E3, draw 00000000
+- MMX Emulation through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 5AEB, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 0000, draw 00000000
+- MMX Emulation through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- MMX Emulation through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: A514 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF AD55 A514 8C71 52AA
+    slope past the eye: 07E0, draw 00000000
+- MMX Emulation through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A514 7BEF 31A6 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A514 7BEF 31A6 0000
+    w 2 d: FFFF A514 7BEF 31A6 0000
+    w d / 2: FFFF A514 7BEF 31A6 0000
+    slope past the eye: 0841, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 8C71 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: C618 2965 18E3 0000 0000
+    w d, z -d: C618 2965 18E3 0000 0000
+    slope past the eye: 07E0, draw 00000000
+- Reference Rasterizer through IDirect3DDevice1
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: A534 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: A534 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A534 8410 39C7 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: A534 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+- Reference Rasterizer through IDirect3DDevice2
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000000 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A534 8410 39C7 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+- Reference Rasterizer through IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A534 8410 39C7 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    DrawPrimitiveStrided
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    DrawPrimitiveVB
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    Begin, Vertex and End
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+- Reference Rasterizer through IDirect3DDevice7
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: BDF7 8410 4208 0000 0000, 00000000
+   the same, world set too: BDF7 8410 4208 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, CLIPPING 0
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    DrawPrimitiveStrided
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    DrawPrimitiveVB
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    Begin, Vertex and End
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 FF000000 FF000000 FF000000 FF000000, 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: AD55 738E 6B6D 632C 4A69
+    w d, z -d: 7BEF 39C7 528A 8410 528A
+    slope past the eye: 4A69, draw 00000000
+    ProcessVertices, z d: AB000000 73000000 6E000000 66000000 4D000000, 00000000
+    ProcessVertices, z -d: 7C000000 38000000 4F000000 80000000 4F000000, 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: D6DA 8430 7BEF 6B6D 39E7
+    w d, z -d: D6DA 8430 7BEF 6B6D 39E7
+    slope past the eye: 39E7, draw 00000000
+    ProcessVertices, z d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+    ProcessVertices, z -d: D9000000 86000000 7E000000 6D000000 3C000000, 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+    ProcessVertices, z d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+    ProcessVertices, z -d: FF000000 AA000000 A2000000 90000000 55000000, 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: 8410 4208 39E7 31A6 2104
+    w d, z -d: 8410 4208 39E7 31A6 2104
+    slope past the eye: 2104, draw 00000000
+- Reference Rasterizer through IDirect3DDevice2, made as IDirect3DDevice3
+  made 00000000
+  new: TEXTUREPERSPECTIVE 00000001 (00000000)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A534 8410 39C7 0000
+    light states: 432F0000 43750000
+   linear, D3DDP_DONOTCLIP
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, by other calls
+    DrawIndexedPrimitive
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    DrawPrimitiveStrided
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    DrawPrimitiveVB
+    w d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    w 2 d: 07E0 07E0 07E0 07E0 07E0, matrices 00000000, draw 80004001
+    Begin, Vertex and End
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: A534, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 0000, draw 00000000
+- Reference Rasterizer through IDirect3DDevice3, made as IDirect3DDevice2
+  made 80004002
+- Reference Rasterizer through IDirect3DDevice1, made as IDirect3DDevice2
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: A534 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: A534 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A534 8410 39C7 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: A534 0000 0000 0000 0000
+    w d / 2: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: FFFF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF AD55 A514 9492 52AA
+    slope past the eye: 07E0, draw 00000000
+- Reference Rasterizer through IDirect3DDevice1, made as IDirect3DDevice3
+  made 00000000
+  SetViewport 00000000
+  new: TEXTUREPERSPECTIVE CCCCCCCC (80004001)
+   linear, no start or end set, view set, quads at 0.25, 0.5, 0.75, 1 and 2: 0000 0000 0000 0000 0000, 00000000
+   the same, world set too: 0000 0000 0000 0000 0000, 00000000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 0, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   linear, 175 to 245, TEXTUREPERSPECTIVE 1, 00000000
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+   the same, FOGSTART and FOGEND render states 100 and 400
+    w d: FFFF A534 8410 39C7 0000
+   linear, D3DEXECUTE_CLIPPED
+    w d: FFFF A534 8410 39C7 0000
+    w 2 d: FFFF A534 8410 39C7 0000
+    w d / 2: FFFF A534 8410 39C7 0000
+    slope past the eye: 7BCF, draw 00000000
+   linear, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   EXP2, density 0.004, 100 to 400
+    w d, z d: FFFF AD55 A514 9492 52AA
+    w d, z -d: FFFF FFFF FFFF FFFF FFFF
+    slope past the eye: 07E0, draw 00000000
+   linear, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 07E0, draw 00000000
+   EXP, density 0.004, 100 to 400, RANGEFOGENABLE
+    w d, z d: BE17 3166 2104 0000 0000
+    w d, z -d: BE17 3166 2104 0000 0000
+    slope past the eye: 07E0, draw 00000000
+done

@@ -4,6 +4,7 @@
 //! the timer events, and putting it in or taking it out.
 
 use super::{Bus, Hold};
+use crate::voodoo::float_triangle::FloatTriangle;
 use crate::voodoo::lfb::MemoryRun;
 use crate::voodoo::{Board, Effect, Now, Voodoo, WINDOW};
 
@@ -451,6 +452,15 @@ impl Bus {
             rest = &rest[done..];
             self.voodoo_effect(effect);
         }
+    }
+
+    /// A triangle handed to the card whole, in place of the run of writes
+    /// that makes it: false, with nothing done, where the writes have to
+    /// be made (`Voodoo::float_triangle`). It has no effect the machine
+    /// carries out, as its writes would have none.
+    pub(crate) fn voodoo_float_triangle(&mut self, t: &FloatTriangle) -> bool {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo.as_mut().is_some_and(|v| v.float_triangle(t))
     }
 
     /// Whole dwords of the 3dfx card's frame buffer written from byte

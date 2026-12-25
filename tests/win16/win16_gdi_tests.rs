@@ -18,7 +18,12 @@ const SELECT_PALETTE: u16 = 282;
 
 /// GDI's ordinals.
 const CREATE_COMPATIBLE_DC: u16 = 52;
+const CREATE_FONT: u16 = 56;
+const GET_CHAR_ABC_WIDTHS: u16 = 307;
 const GET_OUTLINE_TEXT_METRICS: u16 = 308;
+const GET_GLYPH_OUTLINE: u16 = 309;
+const GET_FONT_DATA: u16 = 311;
+const GET_KERNING_PAIRS: u16 = 332;
 const CREATE_SCALABLE_FONT_RESOURCE: u16 = 310;
 const CREATE_PALETTE: u16 = 360;
 const GDI_SELECT_PALETTE: u16 = 361;
@@ -441,6 +446,88 @@ fn get_outline_text_metrics_answers_0_for_the_system_font() {
         .emit(&[0x74, 0x06, 0xB0, 0x04, 0xB4, 0x4C, 0xCD, 0x21]);
     code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("get_outline_text_metrics", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// What a program that trusts GetRasterizerCaps goes on to call, in Arial
+/// 24 pixels to the em, as Windows 98 SE answers it
+/// (fixtures/probe-rasterizer-caps). Exit code 1 when all is as there.
+#[test]
+fn a_truetype_font_has_outlines_widths_and_pairs() {
+    let mut code = Code::new();
+    // "Arial" at 40h, and at 50h the identity matrix.
+    for (at, word) in [
+        (0x40u8, 0x7241u16),
+        (0x42, 0x6169),
+        (0x44, 0x006C),
+        (0x52, 1),
+        (0x5E, 1),
+    ] {
+        let [lo, hi] = word.to_le_bytes();
+        code.emit(&[0xC7, 0x06, at, 0x00, lo, hi]); // mov word [at],word
+    }
+    for at in [0x50u8, 0x54, 0x56, 0x58, 0x5A, 0x5C] {
+        code.emit(&[0xC7, 0x06, at, 0x00, 0, 0]);
+    }
+    code.push(0)
+        .call("GDI", CREATE_COMPATIBLE_DC)
+        .emit(&[0x8B, 0xF8, 0x57]); // mov di,ax; push di
+    code.push(-24i16 as u16).push(0).push(0).push(0).push(400);
+    for _ in 0..8 {
+        code.push(0);
+    }
+    code.emit(&[0x1E]).push(0x40).call("GDI", CREATE_FONT);
+    code.emit(&[0x50]).call("GDI", SELECT_OBJECT);
+    // GetCharABCWidths(di, 'A', 'A', 60h): 0, then the box's 15.
+    code.emit(&[0x57]).push(0x41).push(0x41);
+    code.emit(&[0x1E]).push(0x60);
+    code.call("GDI", GET_CHAR_ABC_WIDTHS);
+    expect_ax(&mut code, 1, 2);
+    // GetGlyphOutline(di, 'A', GGO_BITMAP, 70h, 0, NULL, 50h).
+    code.emit(&[0x57])
+        .push(0x41)
+        .push(1)
+        .emit(&[0x1E])
+        .push(0x70);
+    code.push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .emit(&[0x1E])
+        .push(0x50);
+    code.call("GDI", GET_GLYPH_OUTLINE);
+    expect_ax(&mut code, 68, 3);
+    code.emit(&[0xA1, 0x72, 0x00]); // mov ax,[72h]: gmBlackBoxY
+    expect_ax(&mut code, 17, 4);
+    code.emit(&[0xA1, 0x62, 0x00, 0x2B, 0x06, 0x70, 0x00]); // B less the box
+    expect_ax(&mut code, 0, 5);
+    // GetFontData(di, "head", 0, NULL, 0), then with a buffer and size 0.
+    let head = |code: &mut Code, buffer: bool| {
+        code.emit(&[0x57]).push(0x6461).push(0x6568).push(0).push(0);
+        if buffer {
+            code.emit(&[0x1E]).push(0x70);
+        } else {
+            code.push(0).push(0);
+        }
+        code.push(0).push(0).call("GDI", GET_FONT_DATA);
+    };
+    head(&mut code, false);
+    expect_ax(&mut code, 54, 6);
+    head(&mut code, true);
+    expect_ax(&mut code, 0, 7);
+    // GetKerningPairs(di, 1, 70h): the first pair starts at A0h.
+    code.emit(&[0x57]).push(1).emit(&[0x1E]).push(0x70);
+    code.call("GDI", GET_KERNING_PAIRS);
+    expect_ax(&mut code, 1, 8);
+    code.emit(&[0xA1, 0x70, 0x00]);
+    expect_ax(&mut code, 0xA0, 9);
+    // GetOutlineTextMetrics(di, 0, NULL): the structure's 72h bytes and
+    // "Arial", "Arial", "Regular" and "Arial".
+    code.emit(&[0x57]).push(0).push(0).push(0);
+    code.call("GDI", GET_OUTLINE_TEXT_METRICS);
+    expect_ax(&mut code, 0x72 + 26, 10);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("truetype_font_answers", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
 

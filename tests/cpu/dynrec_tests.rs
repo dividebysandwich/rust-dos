@@ -4983,6 +4983,150 @@ fn a_link_to_a_page_the_tlb_lost_looks_it_up_as_the_fetch_would() {
     }
 }
 
+/// Page tables that map the first 8 MB as they are, set up by `rig`, and
+/// the code at CODE that turns paging on and jumps to `start`.
+fn identity_map_of_8_mb(rig: &mut Rig, start: u32) {
+    let (dir, tables) = (0x80000u32, 0x81000u32);
+    rig.write32(dir, tables | 3);
+    rig.write32(dir + 4, (tables + 0x1000) | 3);
+    for i in 0..2048u32 {
+        rig.write32(tables + 4 * i, (i << 12) | 3);
+    }
+    rig.load(
+        CODE,
+        &asm32(CODE, |a| {
+            a.mov(eax, dir)?;
+            a.mov(cr3, eax)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 0x8000_0000u32)?;
+            a.mov(cr0, eax)?;
+            a.jmp(start as u64)
+        }),
+    );
+}
+
+/// A loop calls a function in its own page, which reads through EBX. After
+/// 100 calls, which make the return's link, that is a page 4 MB above the
+/// code's, whose translation takes the code's place in the TLB. The
+/// interpreter's fetch goes on in its page without looking it up again, and
+/// so must the return.
+#[test]
+fn a_return_within_its_page_leaves_the_tlb_alone() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x30000);
+        rig.load(0x30800, &asm32(0x30800, |a| {
+            a.add(edx, dword_ptr(ebx))?;
+            a.ret()
+        }));
+        rig.load(0x30000, &asm32(0x30000, |a| {
+            a.mov(ebx, DATA)?;
+            a.mov(ecx, 3000u32)?;
+            let (mut top, mut near) = (a.create_label(), a.create_label());
+            a.set_label(&mut top)?;
+            a.call(0x30800u64)?;
+            a.cmp(ecx, 2900u32)?;
+            a.jne(near)?;
+            a.mov(ebx, 0x43_0000u32)?;
+            a.set_label(&mut near)?;
+            a.dec(ecx)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 0x43_0000);
+}
+
+/// A block reads a page 4 MB above its own, whose translation takes its
+/// page's place in the TLB, and runs on into its page's last 15 bytes. There
+/// the interpreter's fetch looks its own page up as well as the next one.
+/// The code then loops in another page, where batches end.
+#[test]
+fn code_in_its_pages_tail_looks_its_own_page_up_as_the_fetch_would() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x32000);
+        rig.load(0x32000, &asm32(0x32000, |a| {
+            a.mov(ecx, 60u32)?;
+            // The next page's translation, which the tail's code needs.
+            a.add(edx, dword_ptr(0x31000))?;
+            a.jmp(0x30FE0u64)
+        }));
+        let tail = asm32(0x30FE0, |a| {
+            a.add(edx, dword_ptr(0x43_0000))?;
+            for _ in 0..15 {
+                a.inc(edx)?;
+            }
+            a.jmp(0x32800u64)
+        });
+        assert!(0x30FE0 + tail.len() > 0x30FF5 && 0x30FE0 + tail.len() <= 0x31000);
+        rig.load(0x30FE0, &tail);
+        rig.load(0x32800, &asm32(0x32800, |a| {
+            a.mov(esi, 700u32)?;
+            let mut wait = a.create_label();
+            a.set_label(&mut wait)?;
+            a.add(edi, esi)?;
+            a.dec(esi)?;
+            a.jnz(wait)?;
+            a.dec(ecx)?;
+            a.jnz(0x30FE0u64)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ecx(), 0);
+}
+
+/// A block changes its own page's table entry, without a flush, and has the
+/// TLB lose the page and get it again: the new one, whose code decrements
+/// where the old one's increments. The interpreter goes on with the old
+/// page's code up to the last 15 bytes, and looks the page up there.
+#[test]
+fn code_in_its_pages_tail_follows_the_pages_remapping() {
+    let (mut a, mut b) = twins(|rig| {
+        identity_map_of_8_mb(rig, 0x32000);
+        rig.load(0x32000, &asm32(0x32000, |a| {
+            a.mov(ecx, 60u32)?;
+            a.xor(edx, edx)?;
+            a.add(ebx, dword_ptr(0x31000))?;
+            a.jmp(0x30FC0u64)
+        }));
+        for (page, down) in [(0x30000, false), (0x50000, true)] {
+            let code = asm32(0x30FC0, |a| {
+                a.mov(dword_ptr(0x81000 + 4 * 0x30), 0x50003u32)?;
+                a.add(ebx, dword_ptr(0x43_0000))?;
+                a.add(ebx, dword_ptr(0x30100))?;
+                for _ in 0x30FD6..0x30FF9 {
+                    if down { a.dec(edx)? } else { a.inc(edx)? }
+                }
+                a.jmp(0x32800u64)
+            });
+            assert_eq!(code.len(), 0x3E);
+            rig.load(page + 0xFC0, &code);
+        }
+        rig.load(0x32800, &asm32(0x32800, |a| {
+            // The old page again, and a loop where batches end.
+            a.mov(dword_ptr(0x81000 + 4 * 0x30), 0x30003u32)?;
+            a.mov(eax, cr3)?;
+            a.mov(cr3, eax)?;
+            a.mov(esi, 700u32)?;
+            let mut wait = a.create_label();
+            a.set_label(&mut wait)?;
+            a.add(edi, esi)?;
+            a.dec(esi)?;
+            a.jnz(wait)?;
+            a.add(ebx, dword_ptr(0x31000))?;
+            a.dec(ecx)?;
+            a.jnz(0x30FC0u64)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    // 27 up to 30FF0h and 8 down after it, and more of them down in the few
+    // rounds where a batch ends within the code, which ends the window.
+    let up = b.cpu.edx();
+    assert!(up > 1000 && up <= 60 * (27 - 8), "{up}");
+}
+
 #[test]
 fn links_to_another_page_follow_its_remapping() {
     assert_eq!(remapped_callee(true), 50 + 5000);

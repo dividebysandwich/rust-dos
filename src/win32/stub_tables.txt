@@ -670,6 +670,9 @@ CreateFiber
 DeleteFiber
 SwitchToFiber
 FiberEndHandler
+CreateDirectoryExA
+GetPrivateProfileStructA
+WritePrivateProfileStructA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -746,6 +749,192 @@ StartServiceA
 ControlService
 GetServiceDisplayNameA
 GetSecurityDescriptorControl
+AbortSystemShutdownA
+AbortSystemShutdownW
+AccessCheck
+AccessCheckAndAuditAlarmA
+AccessCheckAndAuditAlarmW
+AddAccessAllowedAce
+AddAccessDeniedAce
+AddAce
+AddAuditAccessAce
+AdjustTokenGroups
+AllocateLocallyUniqueId
+AreAllAccessesGranted
+AreAnyAccessesGranted
+BackupEventLogA
+BackupEventLogW
+BuildExplicitAccessWithNameA
+BuildExplicitAccessWithNameW
+BuildImpersonateExplicitAccessWithNameA
+BuildImpersonateExplicitAccessWithNameW
+BuildImpersonateTrusteeA
+BuildImpersonateTrusteeW
+BuildSecurityDescriptorA
+BuildSecurityDescriptorW
+BuildTrusteeWithNameA
+BuildTrusteeWithNameW
+BuildTrusteeWithSidA
+BuildTrusteeWithSidW
+CancelOverlappedAccess
+ChangeServiceConfigW
+ClearEventLogA
+ClearEventLogW
+CloseEventLog
+ConvertAccessToSecurityDescriptorA
+ConvertAccessToSecurityDescriptorW
+ConvertSecurityDescriptorToAccessA
+ConvertSecurityDescriptorToAccessNamedA
+ConvertSecurityDescriptorToAccessNamedW
+ConvertSecurityDescriptorToAccessW
+CopySid
+CreatePrivateObjectSecurity
+CreateProcessAsUserA
+CreateProcessAsUserW
+CreateServiceW
+DeleteAce
+DeregisterEventSource
+DestroyPrivateObjectSecurity
+DuplicateToken
+DuplicateTokenEx
+EnumDependentServicesA
+EnumDependentServicesW
+EnumServicesStatusW
+EqualPrefixSid
+FindFirstFreeAce
+GetAccessPermissionsForObjectA
+GetAccessPermissionsForObjectW
+GetAce
+GetAclInformation
+GetAuditedPermissionsFromAclA
+GetAuditedPermissionsFromAclW
+GetCurrentHwProfileA
+GetCurrentHwProfileW
+GetEffectiveRightsFromAclA
+GetEffectiveRightsFromAclW
+GetExplicitEntriesFromAclA
+GetExplicitEntriesFromAclW
+GetFileSecurityW
+GetKernelObjectSecurity
+GetMultipleTrusteeA
+GetMultipleTrusteeOperationA
+GetMultipleTrusteeOperationW
+GetMultipleTrusteeW
+GetNamedSecurityInfoA
+GetNamedSecurityInfoExA
+GetNamedSecurityInfoExW
+GetNamedSecurityInfoW
+GetNumberOfEventLogRecords
+GetOldestEventLogRecord
+GetOverlappedAccessResults
+GetPrivateObjectSecurity
+GetSecurityDescriptorDacl
+GetSecurityDescriptorGroup
+GetSecurityDescriptorOwner
+GetSecurityDescriptorSacl
+GetSecurityInfo
+GetSecurityInfoExA
+GetSecurityInfoExW
+GetServiceDisplayNameW
+GetServiceKeyNameA
+GetServiceKeyNameW
+GetSidIdentifierAuthority
+GetSidLengthRequired
+GetSidSubAuthority
+GetSidSubAuthorityCount
+GetTrusteeNameA
+GetTrusteeNameW
+GetTrusteeTypeA
+GetTrusteeTypeW
+ImpersonateLoggedOnUser
+ImpersonateNamedPipeClient
+ImpersonateSelf
+InitializeSid
+InitiateSystemShutdownA
+InitiateSystemShutdownW
+LogonUserA
+LogonUserW
+LookupAccountNameA
+LookupAccountNameW
+LookupAccountSidW
+LookupPrivilegeDisplayNameA
+LookupPrivilegeDisplayNameW
+LookupPrivilegeNameA
+LookupPrivilegeNameW
+LookupPrivilegeValueW
+LookupSecurityDescriptorPartsA
+LookupSecurityDescriptorPartsW
+MakeAbsoluteSD
+MakeSelfRelativeSD
+MapGenericMask
+NotifyBootConfigStatus
+NotifyChangeEventLog
+ObjectCloseAuditAlarmA
+ObjectCloseAuditAlarmW
+ObjectDeleteAuditAlarmA
+ObjectDeleteAuditAlarmW
+ObjectOpenAuditAlarmA
+ObjectOpenAuditAlarmW
+ObjectPrivilegeAuditAlarmA
+ObjectPrivilegeAuditAlarmW
+OpenBackupEventLogA
+OpenBackupEventLogW
+OpenEventLogA
+OpenEventLogW
+OpenSCManagerW
+OpenServiceW
+PrivilegeCheck
+PrivilegedServiceAuditAlarmA
+PrivilegedServiceAuditAlarmW
+QueryServiceConfigW
+QueryServiceLockStatusA
+QueryServiceLockStatusW
+QueryServiceObjectSecurity
+ReadEventLogA
+ReadEventLogW
+RegGetKeySecurity
+RegisterEventSourceA
+RegisterEventSourceW
+RegisterServiceCtrlHandlerA
+RegisterServiceCtrlHandlerW
+RegLoadKeyW
+RegQueryMultipleValuesW
+RegReplaceKeyW
+RegRestoreKeyA
+RegRestoreKeyW
+RegSaveKeyW
+RegSetKeySecurity
+RegUnLoadKeyW
+ReportEventA
+ReportEventW
+RevertToSelf
+SetAclInformation
+SetEntriesInAccessListA
+SetEntriesInAccessListW
+SetEntriesInAclA
+SetEntriesInAclW
+SetEntriesInAuditListA
+SetEntriesInAuditListW
+SetKernelObjectSecurity
+SetNamedSecurityInfoA
+SetNamedSecurityInfoExA
+SetNamedSecurityInfoExW
+SetNamedSecurityInfoW
+SetPrivateObjectSecurity
+SetSecurityDescriptorGroup
+SetSecurityDescriptorSacl
+SetSecurityInfo
+SetSecurityInfoExA
+SetSecurityInfoExW
+SetServiceBits
+SetServiceObjectSecurity
+SetServiceStatus
+SetTokenInformation
+StartServiceCtrlDispatcherA
+StartServiceCtrlDispatcherW
+StartServiceW
+TrusteeAccessToObjectA
+TrusteeAccessToObjectW
 
 DLL MSVCRT.DLL
 __getmainargs
@@ -1355,6 +1544,15 @@ _chkesp
 isleadbyte
 ??_Eistream_withassign@@UAEPAXI@Z
 ??_Eostream_withassign@@UAEPAXI@Z
+_stati64
+_fstati64
+_wstati64
+_waccess
+_wrename
+_wfullpath
+_wgetdcwd
+_wgetenv
+_wputenv
 
 DLL USER32.DLL
 RegisterClassA
@@ -1925,6 +2123,9 @@ DisplayDibWndProc
 WriteMain
 AttachThreadInput
 MessageBoxDlgProc
+WINNLSEnableIME
+WINNLSGetEnableStatus
+WINNLSGetIMEHotkey
 
 DLL GDI32.DLL
 GetStockObject
@@ -2180,6 +2381,12 @@ GetEnhMetaFileBits
 GetEnhMetaFileHeader
 PlayEnhMetaFile
 DeleteEnhMetaFile
+CreateMetaFileA
+CloseMetaFile
+CopyMetaFileA
+CloseEnhMetaFile
+GetEnhMetaFilePaletteEntries
+SetWinMetaFileBits
 
 DLL OLE32.DLL
 CoInitialize
@@ -2373,6 +2580,52 @@ IOleAdviseHolder_EnumAdvise
 IOleAdviseHolder_SendOnRename
 IOleAdviseHolder_SendOnSave
 IOleAdviseHolder_SendOnClose
+CreateBindCtx
+IBindCtx_QueryInterface
+IBindCtx_AddRef
+IBindCtx_Release
+IBindCtx_RegisterObjectBound
+IBindCtx_RevokeObjectBound
+IBindCtx_ReleaseBoundObjects
+IBindCtx_SetBindOptions
+IBindCtx_GetBindOptions
+IBindCtx_GetRunningObjectTable
+IBindCtx_RegisterObjectParam
+IBindCtx_GetObjectParam
+IBindCtx_EnumObjectParam
+IBindCtx_RevokeObjectParam
+OleLockRunning
+OleIsRunning
+OleSetContainedObject
+CreateDataAdviseHolder
+IDataAdviseHolder_QueryInterface
+IDataAdviseHolder_AddRef
+IDataAdviseHolder_Release
+IDataAdviseHolder_Advise
+IDataAdviseHolder_Unadvise
+IDataAdviseHolder_EnumAdvise
+IDataAdviseHolder_SendOnDataChange
+IEnumSTATDATA_QueryInterface
+IEnumSTATDATA_AddRef
+IEnumSTATDATA_Release
+IEnumSTATDATA_Next
+IEnumSTATDATA_Skip
+IEnumSTATDATA_Reset
+IEnumSTATDATA_Clone
+OleRegGetUserType
+OleRegEnumVerbs
+IEnumOLEVERB_QueryInterface
+IEnumOLEVERB_AddRef
+IEnumOLEVERB_Release
+IEnumOLEVERB_Next
+IEnumOLEVERB_Skip
+IEnumOLEVERB_Reset
+IEnumOLEVERB_Clone
+OleDuplicateData
+WriteFmtUserTypeStg
+ReadFmtUserTypeStg
+DoDragDrop
+CreateDataCache
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -4095,6 +4348,7 @@ VarBstrFromBool
 VarR8FromCy
 VarR8FromDec
 VarI1FromI2
+OleCreatePropertyFrame
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -4112,6 +4366,9 @@ EnumPrintersA
 OpenPrinterA
 ClosePrinter
 DocumentPropertiesA
+GetPrinterA
+SetPrinterA
+DeviceCapabilitiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
@@ -4778,6 +5035,7 @@ ICSeqCompressFrameStart
 ICSeqCompressFrame
 ICSeqCompressFrameEnd
 ICCompressorFree
+FilmOpen
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -5268,6 +5526,20 @@ RegEnum_Next
 RegEnum_Skip
 RegEnum_Reset
 RegEnum_Clone
+FilterEnum_Next
+FilterEnum_Skip
+FilterEnum_Reset
+FilterEnum_Clone
+Overlay_GetPalette
+Overlay_SetPalette
+Overlay_GetDefaultColorKey
+Overlay_GetColorKey
+Overlay_SetColorKey
+Overlay_GetWindowHandle
+Overlay_GetClipList
+Overlay_GetVideoPosition
+Overlay_Advise
+Overlay_Unadvise
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow
@@ -6244,9 +6516,102 @@ Picked_AddRef
 Picked_Release
 Picked_GetSize
 Picked_GetPick
+MeshBuilder_QueryInterface
+MeshBuilder_AddRef
+MeshBuilder_Release
+MeshBuilder_Clone
+MeshBuilder_AddDestroyCallback
+MeshBuilder_DeleteDestroyCallback
+MeshBuilder_SetAppData
+MeshBuilder_GetAppData
+MeshBuilder_SetName
+MeshBuilder_GetName
+MeshBuilder_GetClassName
+MeshBuilder_Load
+MeshBuilder_Save
+MeshBuilder_Scale
+MeshBuilder_Translate
+MeshBuilder_SetColorSource
+MeshBuilder_GetBox
+MeshBuilder_GenerateNormals
+MeshBuilder_GetColorSource
+MeshBuilder_AddMesh
+MeshBuilder_AddMeshBuilder
+MeshBuilder_AddFrame
+MeshBuilder_AddFace
+MeshBuilder_AddFaces
+MeshBuilder_ReserveSpace
+MeshBuilder_SetColorRGB
+MeshBuilder_SetColor
+MeshBuilder_SetTexture
+MeshBuilder_SetMaterial
+MeshBuilder_SetTextureTopology
+MeshBuilder_SetQuality
+MeshBuilder_SetPerspective
+MeshBuilder_SetVertex
+MeshBuilder_SetNormal
+MeshBuilder_SetTextureCoordinates
+MeshBuilder_SetVertexColor
+MeshBuilder_SetVertexColorRGB
+MeshBuilder_GetFaces
+MeshBuilder_GetVertices
+MeshBuilder_GetTextureCoordinates
+MeshBuilder_AddVertex
+MeshBuilder_AddNormal
+MeshBuilder_CreateFace
+MeshBuilder_GetQuality
+MeshBuilder_GetPerspective
+MeshBuilder_GetFaceCount
+MeshBuilder_GetVertexCount
+MeshBuilder_GetVertexColor
+MeshBuilder_CreateMesh
+MeshBuilder_GenerateNormals2
+MeshBuilder_GetFace
+MeshBuilder3_GenerateNormals
+MeshBuilder3_AddMeshBuilder
+MeshBuilder3_GetGeometry
+MeshBuilder3_GetVertex
+MeshBuilder3_GetNormal
+MeshBuilder3_DeleteVertices
+MeshBuilder3_DeleteNormals
+MeshBuilder3_DeleteFace
+MeshBuilder3_Empty
+MeshBuilder3_Optimize
+MeshBuilder3_AddFacesIndexed
+MeshBuilder3_CreateSubMesh
+MeshBuilder3_GetParentMesh
+MeshBuilder3_GetSubMeshes
+MeshBuilder3_DeleteSubMesh
+MeshBuilder3_Enable
+MeshBuilder3_GetEnable
+MeshBuilder3_AddTriangles
+MeshBuilder3_SetVertices
+MeshBuilder3_GetVertices
+MeshBuilder3_SetNormals
+MeshBuilder3_GetNormals
+MeshBuilder3_GetNormalCount
 
 DLL RICHED32.DLL
 RichEditWndProc
+IRichEditOle_QueryInterface
+IRichEditOle_AddRef
+IRichEditOle_Release
+IRichEditOle_GetClientSite
+IRichEditOle_GetObjectCount
+IRichEditOle_GetLinkCount
+IRichEditOle_GetObject
+IRichEditOle_InsertObject
+IRichEditOle_ConvertObject
+IRichEditOle_ActivateAs
+IRichEditOle_SetHostNames
+IRichEditOle_SetLinkAvailable
+IRichEditOle_SetDvaspect
+IRichEditOle_HandsOffStorage
+IRichEditOle_SaveCompleted
+IRichEditOle_InPlaceDeactivate
+IRichEditOle_ContextSensitiveHelp
+IRichEditOle_GetClipboardData
+IRichEditOle_ImportDataObject
 
 DLL OLESVR32.DLL
 WEP
@@ -6501,6 +6866,25 @@ Validator9_End
 
 DLL RICHED20.DLL
 RichEditWndProc
+IRichEditOle_QueryInterface
+IRichEditOle_AddRef
+IRichEditOle_Release
+IRichEditOle_GetClientSite
+IRichEditOle_GetObjectCount
+IRichEditOle_GetLinkCount
+IRichEditOle_GetObject
+IRichEditOle_InsertObject
+IRichEditOle_ConvertObject
+IRichEditOle_ActivateAs
+IRichEditOle_SetHostNames
+IRichEditOle_SetLinkAvailable
+IRichEditOle_SetDvaspect
+IRichEditOle_HandsOffStorage
+IRichEditOle_SaveCompleted
+IRichEditOle_InPlaceDeactivate
+IRichEditOle_ContextSensitiveHelp
+IRichEditOle_GetClipboardData
+IRichEditOle_ImportDataObject
 
 DLL DXDIAGN.DLL
 DllCanUnloadNow
@@ -7328,6 +7712,62 @@ StreamingDeviceSetup
 StreamingDeviceSetupA
 StreamingDeviceSetupW
 
+DLL RASAPI32.DLL
+RasDialA
+RasDialW
+RasEnumConnectionsA
+RasEnumConnectionsW
+RasEnumEntriesA
+RasEnumEntriesW
+RasGetConnectStatusA
+RasGetConnectStatusW
+RasGetEntryDialParamsA
+RasGetEntryDialParamsW
+RasGetErrorStringA
+RasGetErrorStringW
+RasGetProjectionInfoA
+RasGetProjectionInfoW
+RasHangUpA
+RasHangUpW
+RasSetEntryDialParamsA
+RasSetEntryDialParamsW
+RasValidateEntryName
+RasRenameEntry
+RasDeleteEntry
+RasEnumDevices
+RasValidateEntryNameA
+RasRenameEntryA
+RasDeleteEntryA
+RasEnumDevicesA
+RasGetEntryProperties
+RasGetEntryPropertiesA
+
+DLL URLMON.DLL
+DllCanUnloadNow
+DllRegisterServer
+
+DLL CTL3D32.DLL
+Ctl3dGetVer
+Ctl3dSubclassDlg
+Ctl3dSubclassCtl
+Ctl3dEnabled
+Ctl3dColorChange
+Ctl3dRegister
+Ctl3dUnregister
+Ctl3dAutoSubclass
+Ctl3dCtlColorEx
+Ctl3dDlgFramePaint
+Ctl3dSubclassDlgEx
+Ctl3dIsAutoSubclass
+Ctl3dControlProc
+Ctl3dDialogProc
+Ctl3dCtlColor
+Ctl3dWinIniChange
+Ctl3dUnAutoSubclass
+Ctl3dSubclassCtlEx
+Ctl3dUnsubclassCtl
+Ctl3dAutoSubclassEx
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -7865,6 +8305,17 @@ ExitWindowsExec
 InSendMessage
 GetSystemDebugState
 SubtractRect
+LoadMenuIndirect
+GetOpenClipboardWindow
+GetMessageExtraInfo
+GetClipCursor
+ScrollWindowEx
+EnableHardwareInput
+GetPriorityClipboardFormat
+DlgDirSelectEx
+DlgDirSelectComboBoxEx
+keybd_event
+mouse_event
 
 MODULE GDI
 SetBkColor
@@ -8083,6 +8534,11 @@ GetAspectRatioFilterEx
 IsDCCurrentPalette
 CreateScalableFontResource
 GetOutlineTextMetrics
+GetCharABCWidths
+GetGlyphOutline
+GetKerningPairs
+CreateHalftonePalette
+FastWindowFrame
 
 MODULE KEYBOARD
 ToAscii
@@ -8303,6 +8759,10 @@ mciGetDriverData
 mciDriverYield
 mciDriverNotify
 DrvDefDriverProc
+mciExecute
+DriverCallback
+mciLoadCommandResource
+mciFreeCommandResource
 
 MODULE LZEXPAND
 LZCopy
@@ -8989,6 +9449,20 @@ DISPLAYDIB
 DISPLAYDIBEX
 WEP
 
+MODULE OLESVR
+WEP
+OLEREGISTERSERVER
+OLEREVOKESERVER
+OLEBLOCKSERVER
+OLEUNBLOCKSERVER
+OLEREGISTERSERVERDOC
+OLEREVOKESERVERDOC
+OLERENAMESERVERDOC
+OLEREVERTSERVERDOC
+OLESAVEDSERVERDOC
+OLEREVOKEOBJECT
+OLEQUERYSERVERVERSION
+
 VARS MSVCRT.DLL
 _iob 640
 _environ 4
@@ -9059,6 +9533,7 @@ standard_filebufs 352
 
 VARS DDRAW.DLL
 IsLostCache 4096
+Direct3DDevices 512
 
 VARS DPLAYX.DLL
 providerGuids 32

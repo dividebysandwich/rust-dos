@@ -11,13 +11,12 @@ ways:
   last, or for a name you type, and Enter puts the settings of the one
   you pick in place. *Report settings to Almanac* tells it how a game
   played with the settings as they are, which helps the next player.
-* With `almanac_auto=true` in
-  [`[emulator]`](../CONFIGURATION.md#emulator), a program started from
-  the prompt waits a moment while Rust-DOS asks, and starts with the
-  settings the almanac recommends; yours come back when it ends. A game
-  that has a [game profile](../CONFIGURATION.md#game-profiles) and is
-  started from it runs with the profile's settings, and Rust-DOS doesn't
-  ask the almanac for it.
+* As a game starts, from the prompt or from its [game
+  profile](../CONFIGURATION.md#game-profiles), Rust-DOS looks it up, and
+  asks whether to use the almanac's settings if they differ from yours.
+  [`almanac=off`](../CONFIGURATION.md#emulator) turns that off, and
+  `almanac=apply` gives programs from the prompt the settings without a
+  question.
 
 A report can also be sent from the host's command line, without starting
 the emulator: `rust-dos report` sends the settings a configuration or a
@@ -26,15 +25,14 @@ game profile would start the game with
 
 Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
-Explorer, a game's launcher or its autorun. `almanac_auto` takes the
-settings of a game only when the checksums match, and asks only for programs
-started at the prompt. Of the settings, the almanac carries the machine's
-only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
-versions, the Windows desktop's colour depth (`windows_color_depth`), size
-(`windows_resolution`) and system locale (`windows_locale`), the 3D cards
-and what draws them (OpenGL or software), the sound cards, the joystick and
-the disks' speeds. A version can also keep how the game starts: the game's
-program and its installer, which
+Explorer, a game's launcher or its autorun. As a game starts, it takes the
+settings of a game only when the checksums match. Of the settings, the
+almanac carries the machine's only: the graphics card, processor, speed,
+memory, DPMI, the DOS and Windows versions, the Windows desktop's colour
+depth (`windows_color_depth`), size (`windows_resolution`) and system locale
+(`windows_locale`), the 3D cards and what draws them (OpenGL or software),
+the sound cards, the joystick and the disks' speeds. A version can also keep
+how the game starts: the game's program and its installer, which
 [`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
 into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
 settings from Almanac* into the profile of the game playing when it doesn't
@@ -45,7 +43,7 @@ A version a report adds is filed under its program's platform: DOS, Windows
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
 with a Windows 3.1 setup. For a Windows version the almanac recommends
 `builtin_windows=true` even before anyone has reported on it, so with
-`almanac_auto` a Windows game started at the prompt runs on the built-in
+`almanac=apply` a Windows game started at the prompt runs on the built-in
 Windows rather than as its DOS stub, which only says it needs Windows. A
 report that sets `builtin_windows` itself wins.
 
@@ -405,8 +403,11 @@ that names the game, its settings and what happened.
   options (`Acceleration_Toggle=On` in `OPTIONS.INI`). It loads 3dfx's
   `GLIDE2X.OVL`, which the settings window's Emulator page downloads
   onto Z: for the card picked. On a Voodoo2 (`voodoo_model=voodoo2`) it
-  takes the Voodoo2's overlay: a Voodoo Graphics `GLIDE2X.OVL` beside
-  the game finds no card, and the game stops with a page fault.
+  takes the Voodoo2's overlay: with a Voodoo Graphics `GLIDE2X.OVL`
+  beside the game, rust-dos asks which one the game gets
+  ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)). Pick the
+  Voodoo2's: the other finds no card, and the game stops with a page
+  fault.
 * **King's Quest, Ultima and other early CGA games**: their composite
   colours need `machine=cga`; `composite` and `composite_era` keep their
   defaults, `auto` and `old`
@@ -2505,12 +2506,12 @@ have no locale yet. Run those on a
 that language.
 
 The almanac carries the setting, so a game with a report gets its
-locale with `almanac_auto`.
+locale as a game starts.
 
 ### Installer archives
 
 These games' InstallShield archives were unpacked by
-[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installshield-installers),
+[`rust-dos unpack`](../CONFIGURATION.md#unpacking-installer-archives),
 which reads them as a profile's
 [`[install]` section](../CONFIGURATION.md#unpacking-the-installer) does,
 with every file the same as Unshield's or idecomp's:

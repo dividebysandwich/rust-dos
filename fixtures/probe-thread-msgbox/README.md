@@ -63,17 +63,69 @@ disabled and enabled again. Two more cases show a hidden popup with
 ShowWindow or with SetWindowPos(SWP_SHOWWINDOW). Its log names `main`,
 `own` (the popup), `box`, `other` and `none`.
 
+`owned.c` shows owned windows of a new second thread while the window
+in front isn't always their owner, as InstallShield 6's wizard opens its
+pages: each is owned by the setup's main window, while a disabled popup
+of the main thread is in front. The main thread has a window (`main`), a
+popup that `main` owns (`cover`) and an unowned window (`peer`), and
+brings one of them in front. The second thread then makes a window
+visible, shows or activates one, or opens a message box. The owner is
+`main`, `cover`, `peer` or a popup of the second thread's own that
+`main` owns (`mine`), which stays hidden, and in one case the window in
+front or the owner is disabled. In some cases the thread has ended a box
+owned by `main` first. Two more boxes are owned by `mine` with `cover`
+and with `peer` in front. In the last cases the window is shown without
+activation and then given the focus with SetFocus. The main thread hides
+`cover` afterwards, as the setup does, and the log says which window
+took Enter.
+
+`gone.c` shows which window comes in front when an owned window goes
+whose owner (`mid`) is hidden, disabled, minimized or in order. `main`
+owns `mid`, or a second hidden window between them (`deep`), and in two
+states `main` is minimized or disabled too. `peer`, which nobody owns, is
+in front before, and so just below the window that goes. That is a
+message box closed by EndDialog, or a popup destroyed or hidden, in the
+main thread and in a second one that makes `mid` and the popup itself.
+`mid` stays until the log is written. In three cases a second thread's
+window (`theirs`) is in front while the main thread shows or activates a
+popup that `main` owns, or opens a box. The last cases end dialogs with
+EndDialog too, one from DialogBox and one from CreateDialog, and have the
+second thread use a `mid` that the main thread made. They also log
+whether `mid` is enabled.
+
 ## What Windows 98 SE does
 
-`results-win98se-86box.txt`, `created-win98se-86box.txt` and
-`first-win98se-86box.txt` are the logs from Windows 98 SE in 86Box, on
-the standard machine of `docs/guest-probes.md`.
+`results-win98se-86box.txt`, `created-win98se-86box.txt`,
+`first-win98se-86box.txt`, `owned-win98se-86box.txt` and
+`gone-win98se-86box.txt` are the logs from Windows 98 SE in 86Box, on the
+standard machine of `docs/guest-probes.md`.
 
 - **A box or window that the main window owns comes in front.** The
   box takes the foreground and Enter closes it, in every case with the
   main window in front, with or without SetForegroundWindow and the
   child process before it. An owned window takes the foreground
   whether it is made visible, activated or shown.
+- **So does every owned window and box of `owned.c`**, whichever of the
+  main thread's windows is in front, whoever owns the window, with the
+  owner or the window in front disabled, and after an earlier box. It
+  keeps the foreground when `cover` is hidden, and takes Enter.
+  SetFocus brings an owned window in front too, in every case.
+- **When an owned window goes, its own owner comes in front if it is
+  visible and enabled**, minimized or not (`gone.c`). If it isn't:
+  - a message box, and a dialog that EndDialog ends, from DialogBox or
+    CreateDialog, makes it active and brings it in front all the same,
+    hidden, disabled or not;
+  - a destroyed window brings its owner's owner in front, if that is
+    visible and enabled, minimized or not, and no owner further up;
+  - a hidden window looks at no further owner.
+
+  Else the topmost window left comes in front. It is so in both threads,
+  and for a second thread's window or box whose owner the main thread made.
+  In `owned.c` the thread destroys the hidden `mine` after its box, so
+  `main` is in front in the end.
+- **An owned window of the main thread stays behind a second thread's
+  window** that no window of the main thread owns (`gone.c`), as does its
+  message box.
 - **A new second thread's unowned window comes in front when it is
   made visible.** In every case of `created.c` the thread's window
   takes the foreground, whatever its style, whether the main thread
@@ -105,16 +157,40 @@ going to that window, and an owned window that SetActiveWindow
 activated did too. An unowned window made visible or shown took the
 foreground, before and after a box.
 
-`results-rust-dos-branch.txt`, `created-rust-dos-branch.txt` and
-`first-rust-dos-branch.txt` are from the built-in Windows with the
-owned windows' rule, and with the thread's unowned windows kept behind
-once it has ended a message box owned by a window of another thread of
-its process. They are Windows 98 SE's logs but for these cases:
+`owned-rust-dos-main.txt` is from rust-dos d9c010841, where an owned window
+came in front only when its owner was the window in front. In the other
+cases of `owned.c` the window in front kept the foreground and Enter.
+`gone-rust-dos-main.txt` is from 407b0836c, with the same rule. The window
+in front in the end is another one than Windows 98 SE's in 41 of the 86
+cases in which a window goes: in 26, the topmost window came in front
+because the owner couldn't, and in 15, the second thread's message box
+never came in front.
+
+`results-rust-dos-branch.txt`, `created-rust-dos-branch.txt`,
+`first-rust-dos-branch.txt`, `owned-rust-dos-branch.txt` and
+`gone-rust-dos-branch.txt` are from the built-in Windows with the owned
+windows' rule, and with the thread's unowned windows kept behind once it
+has ended a message box owned by a window of another thread of its process.
+They are Windows 98 SE's logs but for these cases:
 
 - the box with another program in front stays behind that program,
   for which there is no evidence yet (#4524);
 - a box with no owner, as the thread's first window, stays behind the
   main window, where Windows 98 SE brings it in front (#4539);
+- in `owned.c`, while a window of the thread that the main thread's
+  window owns is shown without activation, GetActiveWindow and GetFocus
+  in the thread give 0, where Windows 98 SE gives the main thread's
+  active window (#5058);
+- in `gone.c`, where the window in front in the end is Windows 98 SE's
+  in all 86 cases, the second thread doesn't see the main thread's active
+  window (#5058), and for a moment no window is in front after a window of
+  its own is destroyed or hidden, or after its box or dialog ends whose
+  owner the main thread made;
+- in `gone.c`, an owner that was disabled before a message box or a dialog
+  from DialogBox is enabled when it ends, where Windows 98 SE leaves it
+  disabled, as on main (#5084);
+- in `gone.c`, a popup that `main` owns comes in front of the second
+  thread's window when it is made with WS_VISIBLE, as on main (#5058);
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows
   98 SE gives 15000 (#4542), and at the start no window is in front,
   where Windows 98 SE has a window of its shell there.
@@ -123,7 +199,8 @@ Build from this directory in an x86 Visual Studio tools prompt with
 `build.cmd`. Run them with `tools/guest_probe.py` as in
 `docs/guest-probes.md`: put the executable at `C:\PRB\MSGBOX.EXE`, run
 it, read `C:\PRB\MSGBOX.TXT` and wait for `done`, and the same with
-`CREATED.EXE` and `CREATED.TXT`, and `FIRST.EXE` and `FIRST.TXT`.
+`CREATED.EXE` and `CREATED.TXT`, `FIRST.EXE` and `FIRST.TXT`,
+`OWNED.EXE` and `OWNED.TXT`, and `GONE.EXE` and `GONE.TXT`.
 
 ```
 python tools/guest_probe.py --kind windows --image w98se.img \

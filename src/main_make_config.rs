@@ -759,9 +759,8 @@ fn disc_game(made: Made, found: &[Note]) -> DiscGame {
         .collect();
     match &made.outcome {
         Outcome::InstallerOnly(installer) => notes.push(format!(
-            "The game's program isn't known yet, so the profile runs {} each time it \
-             starts. Once the game is installed, give the profile a [launch] section that \
-             starts it",
+            "The game's program isn't known yet: the profile runs {}, and once that has \
+             ended, Rust-DOS asks which program starts the game",
             installer
         )),
         Outcome::Prompt => unreachable!("a game profile needs a start"),

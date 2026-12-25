@@ -72,7 +72,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "windows_call_log"),
     ("emulator", "pause_in_settings"),
     ("emulator", "version_check"),
-    ("emulator", "almanac_auto"),
+    ("emulator", "almanac"),
     ("emulator", "rewind"),
     ("emulator", "rewind_memory"),
     ("emulator", "rewind_interval"),
@@ -101,6 +101,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("sound", "ultradir"),
     ("sound", "mt32roms"),
     ("sound", "mt32lib"),
+    ("emulator", "guest_mounts"),
     ("sound", "sc55roms"),
     ("printer", "docpath"),
     ("printer", "fontpath"),
@@ -197,6 +198,8 @@ fn drive_value(spec: &crate::mount::MountSpec) -> String {
 /// drives, `[game]`'s `windows`, and the `[autoexec]` and `[launch]`
 /// lines, numbered in order.
 pub fn canonical(text: &str, dir: &Path) -> Vec<(String, String)> {
+    // It may be a game's, whose drives nobody has looked at yet.
+    let _off = crate::hostfs::keep_off_shares(&[dir]);
     let parsed = config::parse(text, dir, None);
     let settings = Settings::from_config(&parsed);
     let defaults = defaults();

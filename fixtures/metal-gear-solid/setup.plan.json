@@ -65,7 +65,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "25c0fc6825de2c7239441f7f",
+     "hash": "4a18d14a6cf02b8772596892",
      "label": "install-type",
      "timeout_ms": 30000
     }
@@ -87,7 +87,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "cc387e07ab94600867ccb8a8",
+     "hash": "e99eedd7bead531d3e1324c8",
      "label": "folder",
      "timeout_ms": 30000
     }
@@ -109,7 +109,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "332b25330b5720d7d3c756b8",
+     "hash": "daf5289367bd09cc50e2096d",
      "label": "readme",
      "timeout_ms": 200000
     }
@@ -131,7 +131,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "7de5da7a25220adecc5d03b9",
+     "hash": "6abbb2ca0f09b7b68a0f2515",
      "label": "last-page",
      "timeout_ms": 30000
     }

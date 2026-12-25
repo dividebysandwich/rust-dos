@@ -209,6 +209,7 @@ pub fn relocate(media: &mut [Medium], folders: &[(u8, PathBuf)]) -> Result<(), S
 }
 
 fn medium(info: &DriveInfo) -> Option<Medium> {
+    let _opening = crate::beside::Opening::as_around();
     // A CUE sheet's tracks are in the files it names.
     let paths: Vec<PathBuf> = listed(info)
         .into_iter()
@@ -700,7 +701,8 @@ mod tests {
         std::fs::create_dir_all(dir.join("c")).unwrap();
         std::fs::create_dir_all(dir.join("disc")).unwrap();
         std::fs::write(dir.join("disc/DATA.DAT"), b"on the disc").unwrap();
-        let folder = crate::cdrom::folder::build(&dir.join("disc"), "GAMECD").unwrap();
+        let folder =
+            crate::cdrom::folder::build(&dir.join("disc"), "GAMECD", &Default::default()).unwrap();
         let folder = crate::cdrom::image::CdImage::from_folder(folder, &dir.join("disc")).unwrap();
         let mut iso = Vec::new();
         for lba in 0..folder.leadout() {

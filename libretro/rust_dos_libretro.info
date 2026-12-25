@@ -4,7 +4,7 @@ authors = "dividebysandwich"
 supported_extensions = "exe|com|bat|zip|dosz|dosc|7z|conf|img|ima|vfd|flp|dsk|86f|vhd|hdd|iso|cue|ins|chd|m3u|m3u8"
 corename = "rust-dos"
 categories = "Emulator"
-license = "GPLv2+"
+license = "GPLv3+"
 permissions = ""
 display_version = "1.11.0"
 

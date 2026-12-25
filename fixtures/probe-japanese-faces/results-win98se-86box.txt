@@ -1,0 +1,418 @@
+code page 1252, 96 dots an inch
+a font is given as its face height/ascent/internal leading/average width/character set
+stock fonts
+  SYSTEM_FONT: "System" 16 7 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0
+  DEFAULT_GUI_FONT: "MS Sans Serif" -11 0 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0
+  ANSI_VAR_FONT: "MS Sans Serif" 12 9 weight 0 charset 0 pitch 02, gives MS Sans Serif 13/11/2/5/0
+  ANSI_FIXED_FONT: "Courier" 12 9 weight 0 charset 0 pitch 01, gives Courier 13/11/0/8/0
+  OEM_FIXED_FONT: "Terminal" 12 8 weight 0 charset 255 pitch 01, gives Terminal 12/10/0/8/255
+  SYSTEM_FIXED_FONT: "Fixedsys" 15 8 weight 400 charset 0 pitch 31, gives Fixedsys 15/12/3/8/0
+  DEVICE_DEFAULT_FONT: "Courier New" 0 0 weight 0 charset 0 pitch 01, gives Courier New 18/14/2/10/0
+names, by character set, at heights -16, -11, -13, 14 and 0
+  "No Such Font" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "No Such Font" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "No Such Font" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Gothic" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "MS Gothic" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Gothic" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "ÇlÇr ÉSÉVÉbÉN" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "ÇlÇr ÉSÉVÉbÉN" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "ÇlÇr ÉSÉVÉbÉN" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Helv" 0: Helv 20/16/4/8/0; Helv 13/11/2/5/0; Helv 16/13/3/7/0; Helv 13/11/2/5/0; Helv 20/16/4/8/0;
+  "Helv" 1: Helv 20/16/4/8/0; Helv 13/11/2/5/0; Helv 16/13/3/7/0; Helv 13/11/2/5/0; Helv 20/16/4/8/0;
+  "Helv" 128: Helv 20/16/4/8/0; Helv 13/11/2/5/0; Helv 16/13/3/7/0; Helv 13/11/2/5/0; Helv 20/16/4/8/0;
+  "Helvetica" 0: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Helvetica" 1: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Helvetica" 128: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Tms Rmn" 0: Tms Rmn 19/15/3/8/0; Tms Rmn 13/11/2/5/0; Tms Rmn 16/13/3/6/0; Tms Rmn 13/11/2/5/0; Tms Rmn 19/15/3/8/0;
+  "Tms Rmn" 1: Tms Rmn 19/15/3/8/0; Tms Rmn 13/11/2/5/0; Tms Rmn 16/13/3/6/0; Tms Rmn 13/11/2/5/0; Tms Rmn 19/15/3/8/0;
+  "Tms Rmn" 128: Tms Rmn 19/15/3/8/0; Tms Rmn 13/11/2/5/0; Tms Rmn 16/13/3/6/0; Tms Rmn 13/11/2/5/0; Tms Rmn 19/15/3/8/0;
+  "Times" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times" 1: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times" 128: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "MS Shell Dlg" 0: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Shell Dlg" 1: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Shell Dlg" 128: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Shell Dlg 2" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "MS Shell Dlg 2" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Shell Dlg 2" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Tahoma" 0: Tahoma 19/16/3/7/0; Tahoma 13/11/2/5/0; Tahoma 16/13/3/6/0; Tahoma 14/12/2/5/0; Tahoma 19/16/3/7/0;
+  "Tahoma" 1: Tahoma 19/16/3/7/0; Tahoma 13/11/2/5/0; Tahoma 16/13/3/6/0; Tahoma 14/12/2/5/0; Tahoma 19/16/3/7/0;
+  "Tahoma" 128: Tahoma 19/16/3/7/0; Tahoma 13/11/2/5/0; Tahoma 16/13/3/6/0; Tahoma 14/12/2/5/0; Tahoma 19/16/3/7/0;
+  "Verdana" 0: Verdana 18/15/2/8/0; Verdana 13/11/2/6/0; Verdana 16/13/3/7/0; Verdana 14/12/2/6/0; Verdana 18/15/2/8/0;
+  "Verdana" 1: Verdana 18/15/2/8/0; Verdana 13/11/2/6/0; Verdana 16/13/3/7/0; Verdana 14/12/2/6/0; Verdana 18/15/2/8/0;
+  "Verdana" 128: Verdana 18/15/2/8/0; Verdana 13/11/2/6/0; Verdana 16/13/3/7/0; Verdana 14/12/2/6/0; Verdana 18/15/2/8/0;
+  "Arial Black" 0: Arial Black 23/18/7/9/0; Arial Black 15/12/4/6/0; Arial Black 18/14/5/7/0; Arial Black 14/11/4/6/0; Arial Black 23/18/7/9/0;
+  "Arial Black" 1: Arial Black 23/18/7/9/0; Arial Black 15/12/4/6/0; Arial Black 18/14/5/7/0; Arial Black 14/11/4/6/0; Arial Black 23/18/7/9/0;
+  "Arial Black" 128: Arial Black 23/18/7/9/0; Arial Black 15/12/4/6/0; Arial Black 18/14/5/7/0; Arial Black 14/11/4/6/0; Arial Black 23/18/7/9/0;
+  "Comic Sans MS" 0: Comic Sans MS 23/18/7/7/0; Comic Sans MS 15/12/4/5/0; Comic Sans MS 18/14/5/6/0; Comic Sans MS 14/11/4/5/0; Comic Sans MS 23/18/7/7/0;
+  "Comic Sans MS" 1: Comic Sans MS 23/18/7/7/0; Comic Sans MS 15/12/4/5/0; Comic Sans MS 18/14/5/6/0; Comic Sans MS 14/11/4/5/0; Comic Sans MS 23/18/7/7/0;
+  "Comic Sans MS" 128: Comic Sans MS 23/18/7/7/0; Comic Sans MS 15/12/4/5/0; Comic Sans MS 18/14/5/6/0; Comic Sans MS 14/11/4/5/0; Comic Sans MS 23/18/7/7/0;
+  "Impact" 0: Impact 20/17/4/7/0; Impact 15/13/4/5/0; Impact 17/14/4/5/0; Impact 14/12/4/4/0; Impact 20/17/4/7/0;
+  "Impact" 1: Impact 20/17/4/7/0; Impact 15/13/4/5/0; Impact 17/14/4/5/0; Impact 14/12/4/4/0; Impact 20/17/4/7/0;
+  "Impact" 128: Impact 20/17/4/7/0; Impact 15/13/4/5/0; Impact 17/14/4/5/0; Impact 14/12/4/4/0; Impact 20/17/4/7/0;
+  "Lucida Console" 0: Lucida Console 16/13/0/10/0; Lucida Console 11/9/0/7/0; Lucida Console 13/10/0/8/0; Lucida Console 14/11/0/8/0; Lucida Console 16/13/0/10/0;
+  "Lucida Console" 1: Lucida Console 16/13/0/10/0; Lucida Console 11/9/0/7/0; Lucida Console 13/10/0/8/0; Lucida Console 14/11/0/8/0; Lucida Console 16/13/0/10/0;
+  "Lucida Console" 128: Lucida Console 16/13/0/10/0; Lucida Console 11/9/0/7/0; Lucida Console 13/10/0/8/0; Lucida Console 14/11/0/8/0; Lucida Console 16/13/0/10/0;
+  "Modern" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Modern" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Modern" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Roman" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Roman" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Roman" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Script" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Script" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Script" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Symbol" 0: Symbol 19/15/3/8/2; Symbol 13/11/2/5/2; Symbol 16/13/3/6/2; Symbol 13/11/2/7/2; Symbol 19/15/3/8/2;
+  "Symbol" 1: Symbol 19/15/3/8/2; Symbol 13/11/2/5/2; Symbol 16/13/3/6/2; Symbol 13/11/2/7/2; Symbol 19/15/3/8/2;
+  "Symbol" 128: Symbol 19/15/3/8/2; Symbol 13/11/2/5/2; Symbol 16/13/3/6/2; Symbol 13/11/2/7/2; Symbol 19/15/3/8/2;
+  "Wingdings" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Wingdings" 1: Wingdings 17/14/1/14/2; Wingdings 12/10/1/10/2; Wingdings 15/12/2/12/2; Wingdings 14/11/2/11/2; Wingdings 17/14/1/14/2;
+  "Wingdings" 128: Wingdings 17/14/1/14/2; Wingdings 12/10/1/10/2; Wingdings 15/12/2/12/2; Wingdings 14/11/2/11/2; Wingdings 17/14/1/14/2;
+  "Webdings" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Webdings" 1: Webdings 19/15/3/16/2; Webdings 17/13/6/11/2; Webdings 18/13/5/13/2; Webdings 7/6/0/7/2; Webdings 19/15/3/16/2;
+  "Webdings" 128: Webdings 19/15/3/16/2; Webdings 17/13/6/11/2; Webdings 18/13/5/13/2; Webdings 7/6/0/7/2; Webdings 19/15/3/16/2;
+  "Marlett" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Marlett" 1: Marlett 16/16/0/15/2; Marlett 11/11/0/11/2; Marlett 13/13/0/12/2; Marlett 14/14/0/13/2; Marlett 16/16/0/15/2;
+  "Marlett" 128: Marlett 16/16/0/15/2; Marlett 11/11/0/11/2; Marlett 13/13/0/12/2; Marlett 14/14/0/13/2; Marlett 16/16/0/15/2;
+  "Fixedsys" 0: Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0;
+  "Fixedsys" 1: Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0;
+  "Fixedsys" 128: Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0; Fixedsys 15/12/3/8/0;
+  "Terminal" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Terminal" 1: Terminal 16/14/0/12/255; Terminal 8/7/0/6/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 16/14/0/12/255;
+  "Terminal" 128: Terminal 16/14/0/12/255; Terminal 8/7/0/6/255; Terminal 12/10/0/8/255; Terminal 12/10/0/8/255; Terminal 16/14/0/12/255;
+  "Courier" 0: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
+  "Courier" 1: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
+  "Courier" 128: Courier 16/13/0/9/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 13/11/0/8/0; Courier 16/13/0/9/0;
+  "Small Fonts" 0: Small Fonts 20/16/4/8/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 20/16/4/8/0;
+  "Small Fonts" 1: Small Fonts 20/16/4/8/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 20/16/4/8/0;
+  "Small Fonts" 128: Small Fonts 20/16/4/8/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 12/10/2/6/0; Small Fonts 20/16/4/8/0;
+  "MS Sans Serif" 0: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Sans Serif" 1: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Sans Serif" 128: MS Sans Serif 20/16/4/8/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 16/13/3/7/0; MS Sans Serif 13/11/2/5/0; MS Sans Serif 20/16/4/8/0;
+  "MS Serif" 0: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; MS Serif 13/11/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Serif" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; MS Serif 13/11/2/5/0; MS Serif 19/15/3/8/0;
+  "MS Serif" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; MS Serif 13/11/2/5/0; MS Serif 19/15/3/8/0;
+  "System" 0: System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0;
+  "System" 1: System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0;
+  "System" 128: System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0; System 16/13/3/7/0;
+  "Arial" 0: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Arial" 1: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Arial" 128: Arial 18/15/2/7/0; Arial 14/11/3/5/0; Arial 16/13/3/6/0; Arial 14/11/3/5/0; Arial 18/15/2/7/0;
+  "Times New Roman" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times New Roman" 1: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Times New Roman" 128: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 19/15/3/6/0;
+  "Courier New" 0: Courier New 18/14/2/10/0; Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 14/11/3/7/0; Courier New 18/14/2/10/0;
+  "Courier New" 1: Courier New 18/14/2/10/0; Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 14/11/3/7/0; Courier New 18/14/2/10/0;
+  "Courier New" 128: Courier New 18/14/2/10/0; Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 14/11/3/7/0; Courier New 18/14/2/10/0;
+  "Arial Cyr" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "Arial Cyr" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Arial Cyr" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "Arial Bold" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; Arial Bold 19/15/3/8/0;
+  "Arial Bold" 1: Arial Bold 19/15/3/8/0; Arial Bold 14/11/3/5/0; Arial Bold 16/13/3/6/0; Arial Bold 14/11/3/5/0; Arial Bold 19/15/3/8/0;
+  "Arial Bold" 128: Arial Bold 19/15/3/8/0; Arial Bold 14/11/3/5/0; Arial Bold 16/13/3/6/0; Arial Bold 14/11/3/5/0; Arial Bold 19/15/3/8/0;
+  "@ÇlÇr ÉSÉVÉbÉN" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "@ÇlÇr ÉSÉVÉbÉN" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "@ÇlÇr ÉSÉVÉbÉN" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "ïWèÄÉSÉVÉbÉN" 0: Times New Roman 19/15/3/6/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/2/5/0; Times New Roman 14/11/3/4/0; MS Serif 19/15/3/8/0;
+  "ïWèÄÉSÉVÉbÉN" 1: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+  "ïWèÄÉSÉVÉbÉN" 128: MS Serif 19/15/3/8/0; MS Serif 13/11/2/5/0; MS Serif 16/13/3/6/0; Tahoma 14/12/2/5/0; MS Serif 19/15/3/8/0;
+no such font, by output precision and character set, at -16 for pitch and family 00, 01, 10 and 20
+  "No Such Font" 0 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 0 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 2: Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Wingdings 17/14/1/14/2;
+  "No Such Font" 0 77: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 129: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 134: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 136: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 0 161: Times New Roman 19/15/3/6/161; Courier New 18/14/2/10/161; Times New Roman 19/15/3/6/161; Arial 18/15/2/7/161;
+  "No Such Font" 0 162: Times New Roman 19/15/3/6/162; Courier New 18/14/2/10/162; Times New Roman 19/15/3/6/162; Arial 18/15/2/7/162;
+  "No Such Font" 0 177: Times New Roman 19/15/3/6/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Arial 18/15/2/7/177;
+  "No Such Font" 0 178: Times New Roman 19/15/3/6/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Arial 18/15/2/7/178;
+  "No Such Font" 0 186: Times New Roman 19/15/3/6/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Arial 18/15/2/7/186;
+  "No Such Font" 0 204: Times New Roman 19/15/3/6/204; Courier New 18/14/2/10/204; Times New Roman 19/15/3/6/204; Arial 18/15/2/7/204;
+  "No Such Font" 0 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "No Such Font" 0 238: Times New Roman 19/15/3/6/238; Courier New 18/14/2/10/238; Times New Roman 19/15/3/6/238; Arial 18/15/2/7/238;
+  "No Such Font" 0 255: Times New Roman 19/15/3/6/255; Courier New 18/14/2/10/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "No Such Font" 1 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 1 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 1 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 2 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 2 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 2 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 3 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 3 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 3 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 4 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 4 1: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "No Such Font" 4 128: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "No Such Font" 4 2: Wingdings 17/14/1/14/2; Wingdings 17/14/1/14/2; Symbol 20/16/4/10/2; Wingdings 17/14/1/14/2;
+  "No Such Font" 4 77: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "No Such Font" 4 129: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "No Such Font" 4 134: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "No Such Font" 4 136: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "No Such Font" 4 161: Times New Roman 19/15/3/6/161; Courier New 18/14/2/10/161; Times New Roman 19/15/3/6/161; Arial 18/15/2/7/161;
+  "No Such Font" 4 162: Times New Roman 19/15/3/6/162; Courier New 18/14/2/10/162; Times New Roman 19/15/3/6/162; Arial 18/15/2/7/162;
+  "No Such Font" 4 177: Times New Roman 19/15/3/6/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Arial 18/15/2/7/177;
+  "No Such Font" 4 178: Times New Roman 19/15/3/6/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Arial 18/15/2/7/178;
+  "No Such Font" 4 186: Times New Roman 19/15/3/6/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Arial 18/15/2/7/186;
+  "No Such Font" 4 204: Times New Roman 19/15/3/6/204; Courier New 18/14/2/10/204; Times New Roman 19/15/3/6/204; Arial 18/15/2/7/204;
+  "No Such Font" 4 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "No Such Font" 4 238: Times New Roman 19/15/3/6/238; Courier New 18/14/2/10/238; Times New Roman 19/15/3/6/238; Arial 18/15/2/7/238;
+  "No Such Font" 4 255: Times New Roman 19/15/3/6/255; Courier New 18/14/2/10/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "No Such Font" 5 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 5 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 5 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 6 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 6 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 6 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 7 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 7 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 7 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 8 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "No Such Font" 8 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "No Such Font" 8 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 2: Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Symbol 19/15/3/8/2; Wingdings 17/14/1/14/2;
+  "" 0 77: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 129: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 134: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 136: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 0 161: Tahoma 19/16/3/7/161; Lucida Console 16/13/0/10/161; Times New Roman 19/15/3/6/161; Tahoma 19/16/3/7/161;
+  "" 0 162: Tahoma 19/16/3/7/162; Lucida Console 16/13/0/10/162; Times New Roman 19/15/3/6/162; Tahoma 19/16/3/7/162;
+  "" 0 177: Tahoma 19/16/3/7/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Tahoma 19/16/3/7/177;
+  "" 0 178: Tahoma 19/16/3/7/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Tahoma 19/16/3/7/178;
+  "" 0 186: Tahoma 19/16/3/7/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Tahoma 19/16/3/7/186;
+  "" 0 204: Tahoma 19/16/3/7/204; Lucida Console 16/13/0/10/204; Times New Roman 19/15/3/6/204; Tahoma 19/16/3/7/204;
+  "" 0 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "" 0 238: Tahoma 19/16/3/7/238; Lucida Console 16/13/0/10/238; Times New Roman 19/15/3/6/238; Tahoma 19/16/3/7/238;
+  "" 0 255: Arial 18/15/2/7/255; Terminal 16/14/0/12/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "" 1 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 1 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 1 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 2 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 2 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 2 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 3 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 3 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 3 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 4 0: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 1: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 128: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 2: Wingdings 17/14/1/14/2; Wingdings 17/14/1/14/2; Symbol 20/16/4/10/2; Wingdings 17/14/1/14/2;
+  "" 4 77: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 129: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 134: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 136: Tahoma 19/16/3/7/0; Lucida Console 16/13/0/10/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  "" 4 161: Tahoma 19/16/3/7/161; Lucida Console 16/13/0/10/161; Times New Roman 19/15/3/6/161; Tahoma 19/16/3/7/161;
+  "" 4 162: Tahoma 19/16/3/7/162; Lucida Console 16/13/0/10/162; Times New Roman 19/15/3/6/162; Tahoma 19/16/3/7/162;
+  "" 4 177: Tahoma 19/16/3/7/177; Courier New 18/14/2/10/177; Times New Roman 19/15/3/6/177; Tahoma 19/16/3/7/177;
+  "" 4 178: Tahoma 19/16/3/7/178; Courier New 18/14/2/10/178; Times New Roman 19/15/3/6/178; Tahoma 19/16/3/7/178;
+  "" 4 186: Tahoma 19/16/3/7/186; Courier New 18/14/2/10/186; Times New Roman 19/15/3/6/186; Tahoma 19/16/3/7/186;
+  "" 4 204: Tahoma 19/16/3/7/204; Lucida Console 16/13/0/10/204; Times New Roman 19/15/3/6/204; Tahoma 19/16/3/7/204;
+  "" 4 222: Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222; Tahoma 19/16/3/7/222;
+  "" 4 238: Tahoma 19/16/3/7/238; Lucida Console 16/13/0/10/238; Times New Roman 19/15/3/6/238; Tahoma 19/16/3/7/238;
+  "" 4 255: Arial 18/15/2/7/255; Lucida Console 16/13/0/10/255; Times New Roman 19/15/3/6/255; Arial 18/15/2/7/255;
+  "" 5 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 5 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 5 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 6 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 6 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 6 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 7 0: Times New Roman 19/15/3/6/0; Courier New 18/14/2/10/0; Times New Roman 19/15/3/6/0; Arial 18/15/2/7/0;
+  "" 7 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 7 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 8 0: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 8 1: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+  "" 8 128: MS Serif 19/15/3/8/0; Courier 16/13/0/9/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0;
+no such font, by pitch and family, at -16 for precision 0 and character sets 0 and 1, then precision 4
+  02: Times New Roman 19/15/3/6/0; MS Serif 19/15/3/8/0; Times New Roman 19/15/3/6/0; Tahoma 19/16/3/7/0;
+  11: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  12: Times New Roman 19/15/3/6/0; MS Serif 19/15/3/8/0; Times New Roman 19/15/3/6/0; Times New Roman 19/15/3/6/0;
+  21: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  22: Arial 18/15/2/7/0; MS Sans Serif 20/16/4/8/0; Arial 18/15/2/7/0; Tahoma 19/16/3/7/0;
+  30: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  31: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  32: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  40: Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0;
+  41: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  42: Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0; Comic Sans MS 23/18/7/7/0;
+  50: Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2; Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2;
+  51: Courier New 18/14/2/10/0; Courier 16/13/0/9/0; Courier New 18/14/2/10/0; Lucida Console 16/13/0/10/0;
+  52: Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2; Comic Sans MS 23/18/7/7/0; Wingdings 17/14/1/14/2;
+no such font in character set 1, by pitch and family and height
+  00 -48: Tahoma 58/48/10/21/0; Tahoma 57/47/10/21/0; Tahoma 56/46/10/20/0; Tahoma 54/45/9/20/0; Tahoma 53/44/9/20/0; Tahoma 52/43/9/19/0; Tahoma 51/42/9/19/0; Tahoma 49/41/8/18/0; Tahoma 48/40/8/18/0; Tahoma 47/39/8/17/0; Tahoma 46/38/8/17/0; Tahoma 45/37/8/16/0;
+  00 -36: Tahoma 43/36/7/16/0; Tahoma 42/35/7/16/0; Tahoma 41/34/7/15/0; Tahoma 40/33/7/15/0; MS Serif 35/27/3/16/0; Tahoma 37/31/6/14/0; Tahoma 36/30/6/13/0; Tahoma 35/29/6/13/0; Tahoma 34/28/6/12/0; Tahoma 33/27/6/12/0; Tahoma 31/26/5/12/0; Tahoma 30/25/5/11/0;
+  00 -24: MS Serif 27/21/3/12/0; Tahoma 28/23/5/10/0; Tahoma 27/22/5/10/0; Tahoma 25/21/4/9/0; Tahoma 24/20/4/9/0; Tahoma 23/19/4/8/0; MS Serif 21/16/3/9/0; Tahoma 21/17/4/8/0; MS Serif 19/15/3/8/0; Tahoma 18/15/3/7/0; Tahoma 17/14/3/6/0; MS Serif 16/13/3/6/0;
+  00 -12: Tahoma 14/12/2/5/0; MS Serif 13/11/2/5/0; Tahoma 12/10/2/4/0; Small Fonts 11/9/2/5/0; Small Fonts 10/8/2/4/0; Small Fonts 8/7/1/4/0; Tahoma 7/6/1/3/0; Small Fonts 6/5/1/3/0; Small Fonts 5/4/1/3/0; Small Fonts 3/2/0/1/0; Small Fonts 3/2/0/1/0; Tahoma 2/2/0/1/0;
+  00 0: MS Serif 19/15/3/8/0; Tahoma 2/2/0/1/0; Small Fonts 3/2/0/1/0; Small Fonts 3/2/0/1/0; Tahoma 4/3/1/1/0; Small Fonts 5/4/1/3/0; Small Fonts 6/5/1/3/0; Tahoma 7/6/1/3/0; Small Fonts 8/7/1/4/0; Tahoma 8/7/1/3/0; Small Fonts 10/8/2/4/0; Small Fonts 11/9/2/5/0;
+  00 12: Tahoma 12/10/2/4/0; MS Serif 13/11/2/5/0; Tahoma 14/12/2/5/0; Tahoma 14/12/2/5/0; MS Serif 16/13/3/6/0; Tahoma 17/14/3/6/0; Tahoma 18/15/3/7/0; MS Serif 19/15/3/8/0; MS Sans Serif 20/16/4/8/0; MS Serif 21/16/3/9/0; Tahoma 22/18/4/8/0; Tahoma 23/19/4/8/0;
+  00 24: MS Sans Serif 24/19/6/9/0; Tahoma 25/21/4/9/0; Tahoma 25/21/4/9/0; MS Serif 27/21/3/12/0; Tahoma 28/23/5/10/0; MS Sans Serif 29/23/5/12/0; Tahoma 30/25/5/11/0; Tahoma 31/26/5/12/0; Tahoma 31/26/5/12/0; Tahoma 33/27/6/12/0; Tahoma 34/28/6/12/0; MS Serif 35/27/3/16/0;
+  00 36: Tahoma 36/30/6/13/0; MS Sans Serif 37/29/5/16/0; Tahoma 37/31/6/14/0; Tahoma 39/32/7/14/0; Tahoma 40/33/7/15/0; Tahoma 41/34/7/15/0; Tahoma 42/35/7/16/0; Tahoma 43/36/7/16/0; Tahoma 43/36/7/16/0; Tahoma 45/37/8/16/0; Tahoma 46/38/8/17/0; Tahoma 47/39/8/17/0;
+  00 48: Tahoma 48/40/8/18/0;
+  01 -48: Lucida Console 48/38/0/29/0; Lucida Console 47/37/0/28/0; Lucida Console 46/36/0/28/0; Lucida Console 45/36/0/27/0; Lucida Console 44/35/0/27/0; Lucida Console 43/34/0/26/0; Lucida Console 42/33/0/25/0; Lucida Console 41/32/0/25/0; Lucida Console 40/32/0/24/0; Lucida Console 39/31/0/23/0; Lucida Console 38/30/0/23/0; Lucida Console 37/29/0/22/0;
+  01 -36: Lucida Console 36/28/0/22/0; Lucida Console 35/28/0/21/0; Lucida Console 34/27/0/20/0; Lucida Console 33/26/0/20/0; Lucida Console 32/25/0/19/0; Lucida Console 31/24/0/19/0; Lucida Console 30/24/0/18/0; Lucida Console 29/23/0/17/0; Lucida Console 28/22/0/17/0; Lucida Console 27/21/0/16/0; Lucida Console 26/21/0/16/0; Lucida Console 25/20/0/15/0;
+  01 -24: Lucida Console 24/19/0/14/0; Lucida Console 23/18/0/14/0; Lucida Console 22/17/0/13/0; Lucida Console 21/17/0/13/0; Courier 20/16/0/12/0; Lucida Console 19/15/0/11/0; Terminal 18/16/0/10/255; Lucida Console 17/13/0/10/0; Courier 16/13/0/9/0; Lucida Console 15/12/0/9/0; Lucida Console 14/11/0/8/0; Courier 13/11/0/8/0;
+  01 -12: Fixedsys 15/12/3/8/0; Lucida Console 11/9/0/7/0; Lucida Console 10/8/0/6/0; Lucida Console 9/7/0/5/0; Lucida Console 8/6/0/5/0; Lucida Console 7/6/0/4/0; Terminal 6/5/0/4/255; Lucida Console 5/4/0/3/0; Lucida Console 4/3/0/2/0; Lucida Console 3/2/0/2/0; Lucida Console 2/2/0/1/0; Lucida Console 2/2/0/1/0;
+  01 0: Courier 16/13/0/9/0; Lucida Console 2/2/0/1/0; Lucida Console 2/2/0/1/0; Lucida Console 3/2/0/2/0; Lucida Console 4/3/0/2/0; Lucida Console 5/4/0/3/0; Terminal 6/5/0/4/255; Lucida Console 7/6/0/4/0; Lucida Console 8/6/0/5/0; Lucida Console 9/7/0/5/0; Lucida Console 10/8/0/6/0; Lucida Console 11/9/0/7/0;
+  01 12: Terminal 12/10/0/8/255; Courier 13/11/0/8/0; Lucida Console 14/11/0/8/0; Fixedsys 15/12/3/8/0; Courier 16/13/0/9/0; Lucida Console 17/13/0/10/0; Terminal 18/16/0/10/255; Lucida Console 19/15/0/11/0; Courier 20/16/0/12/0; Lucida Console 21/17/0/13/0; Lucida Console 22/17/0/13/0; Lucida Console 23/18/0/14/0;
+  01 24: Lucida Console 24/19/0/14/0; Lucida Console 25/20/0/15/0; Lucida Console 26/21/0/16/0; Lucida Console 27/21/0/16/0; Lucida Console 28/22/0/17/0; Lucida Console 29/23/0/17/0; Lucida Console 30/24/0/18/0; Lucida Console 31/24/0/19/0; Lucida Console 32/25/0/19/0; Lucida Console 33/26/0/20/0; Lucida Console 34/27/0/20/0; Lucida Console 35/28/0/21/0;
+  01 36: Lucida Console 36/28/0/22/0; Lucida Console 37/29/0/22/0; Lucida Console 38/30/0/23/0; Lucida Console 39/31/0/23/0; Lucida Console 40/32/0/24/0; Lucida Console 41/32/0/25/0; Lucida Console 42/33/0/25/0; Lucida Console 43/34/0/26/0; Lucida Console 44/35/0/27/0; Lucida Console 45/36/0/27/0; Lucida Console 46/36/0/28/0; Lucida Console 47/37/0/28/0;
+  01 48: Lucida Console 48/38/0/29/0;
+  10 -48: Times New Roman 55/43/7/19/0; Times New Roman 53/42/6/19/0; Times New Roman 53/42/7/18/0; Times New Roman 52/41/7/18/0; Times New Roman 51/40/7/18/0; Times New Roman 49/39/6/17/0; Times New Roman 48/38/6/17/0; Times New Roman 47/37/6/16/0; Times New Roman 46/36/6/16/0; Times New Roman 43/34/4/16/0; Times New Roman 43/34/5/15/0; Times New Roman 42/33/5/15/0;
+  10 -36: Times New Roman 41/32/5/14/0; Times New Roman 40/32/5/14/0; Times New Roman 39/31/5/14/0; Times New Roman 37/29/4/13/0; MS Serif 35/27/3/16/0; Times New Roman 35/28/4/12/0; Times New Roman 34/27/4/12/0; Times New Roman 33/26/4/12/0; Times New Roman 33/26/5/11/0; Times New Roman 31/24/4/11/0; Times New Roman 29/23/3/10/0; Times New Roman 29/23/4/10/0;
+  10 -24: MS Serif 27/21/3/12/0; Times New Roman 26/20/3/9/0; Times New Roman 25/20/3/9/0; Times New Roman 23/18/2/8/0; Times New Roman 22/17/2/8/0; Times New Roman 21/16/2/8/0; MS Serif 21/16/3/9/0; Times New Roman 19/15/2/7/0; MS Serif 19/15/3/8/0; Times New Roman 17/13/2/6/0; Times New Roman 16/13/2/6/0; MS Serif 16/13/3/6/0;
+  10 -12: Times New Roman 15/12/3/5/0; MS Serif 13/11/2/5/0; Times New Roman 12/10/2/4/0; MS Serif 11/9/2/5/0; MS Serif 10/8/2/4/0; Times New Roman 8/6/1/3/0; Times New Roman 6/5/0/2/0; Times New Roman 5/4/0/2/0; Times New Roman 5/4/1/2/0; Times New Roman 4/3/1/1/0; Times New Roman 2/2/0/1/0; Times New Roman 2/2/0/1/0;
+  10 0: MS Serif 19/15/3/8/0; Times New Roman 2/2/0/1/0; Times New Roman 2/2/0/1/0; Times New Roman 2/2/0/1/0; Times New Roman 4/3/1/1/0; Times New Roman 5/4/0/2/0; Times New Roman 6/5/0/2/0; Times New Roman 6/5/0/2/0; Times New Roman 8/6/1/3/0; Times New Roman 8/6/1/3/0; MS Serif 10/8/2/4/0; MS Serif 11/9/2/5/0;
+  10 12: Times New Roman 12/10/3/4/0; MS Serif 13/11/2/5/0; Times New Roman 14/11/3/4/0; Times New Roman 15/12/3/5/0; MS Serif 16/13/3/6/0; Times New Roman 17/13/2/6/0; Times New Roman 17/13/2/6/0; MS Serif 19/15/3/8/0; Times New Roman 20/16/2/7/0; MS Serif 21/16/3/9/0; Times New Roman 22/17/2/8/0; Times New Roman 23/18/2/8/0;
+  10 24: Times New Roman 23/18/2/8/0; Times New Roman 25/20/3/9/0; Times New Roman 26/20/3/9/0; MS Serif 27/21/3/12/0; Times New Roman 27/21/3/10/0; Times New Roman 29/23/4/10/0; Times New Roman 29/23/3/10/0; Times New Roman 31/24/4/11/0; Times New Roman 31/24/4/11/0; Times New Roman 33/26/5/11/0; Times New Roman 34/27/4/12/0; MS Serif 35/27/3/16/0;
+  10 36: Times New Roman 36/28/4/13/0; Times New Roman 37/29/4/13/0; Times New Roman 37/29/4/13/0; Times New Roman 39/31/5/14/0; Times New Roman 40/32/5/14/0; Times New Roman 41/32/5/14/0; Times New Roman 42/33/5/15/0; Times New Roman 43/34/5/15/0; Times New Roman 43/34/4/16/0; Times New Roman 43/34/4/16/0; Times New Roman 46/36/6/16/0; Times New Roman 47/37/6/16/0;
+  10 48: Times New Roman 48/38/6/17/0;
+  20 -48: Tahoma 58/48/10/21/0; Tahoma 57/47/10/21/0; Tahoma 56/46/10/20/0; Tahoma 54/45/9/20/0; Tahoma 53/44/9/20/0; Tahoma 52/43/9/19/0; Tahoma 51/42/9/19/0; Tahoma 49/41/8/18/0; Tahoma 48/40/8/18/0; Tahoma 47/39/8/17/0; Tahoma 46/38/8/17/0; Tahoma 45/37/8/16/0;
+  20 -36: Tahoma 43/36/7/16/0; Tahoma 42/35/7/16/0; Tahoma 41/34/7/15/0; Tahoma 40/33/7/15/0; MS Sans Serif 37/29/5/16/0; Tahoma 37/31/6/14/0; Tahoma 36/30/6/13/0; Tahoma 35/29/6/13/0; Tahoma 34/28/6/12/0; Tahoma 33/27/6/12/0; Tahoma 31/26/5/12/0; Tahoma 30/25/5/11/0;
+  20 -24: MS Sans Serif 29/23/5/12/0; Tahoma 28/23/5/10/0; Tahoma 27/22/5/10/0; Tahoma 25/21/4/9/0; Tahoma 24/20/4/9/0; Tahoma 23/19/4/8/0; MS Sans Serif 24/19/6/9/0; Tahoma 21/17/4/8/0; MS Sans Serif 20/16/4/8/0; Tahoma 18/15/3/7/0; Tahoma 17/14/3/6/0; MS Sans Serif 16/13/3/7/0;
+  20 -12: Tahoma 14/12/2/5/0; MS Sans Serif 13/11/2/5/0; Tahoma 12/10/2/4/0; Small Fonts 11/9/2/5/0; Small Fonts 10/8/2/4/0; Small Fonts 8/7/1/4/0; Tahoma 7/6/1/3/0; Small Fonts 6/5/1/3/0; Small Fonts 5/4/1/3/0; Small Fonts 3/2/0/1/0; Small Fonts 3/2/0/1/0; Tahoma 2/2/0/1/0;
+  20 0: MS Sans Serif 20/16/4/8/0; Tahoma 2/2/0/1/0; Small Fonts 3/2/0/1/0; Small Fonts 3/2/0/1/0; Tahoma 4/3/1/1/0; Small Fonts 5/4/1/3/0; Small Fonts 6/5/1/3/0; Tahoma 7/6/1/3/0; Small Fonts 8/7/1/4/0; Tahoma 8/7/1/3/0; Small Fonts 10/8/2/4/0; Small Fonts 11/9/2/5/0;
+  20 12: Tahoma 12/10/2/4/0; MS Sans Serif 13/11/2/5/0; Tahoma 14/12/2/5/0; Tahoma 14/12/2/5/0; MS Sans Serif 16/13/3/7/0; Tahoma 17/14/3/6/0; Tahoma 18/15/3/7/0; Tahoma 19/16/3/7/0; MS Sans Serif 20/16/4/8/0; Tahoma 21/17/4/8/0; Tahoma 22/18/4/8/0; Tahoma 23/19/4/8/0;
+  20 24: MS Sans Serif 24/19/6/9/0; Tahoma 25/21/4/9/0; Tahoma 25/21/4/9/0; Tahoma 27/22/5/10/0; Tahoma 28/23/5/10/0; MS Sans Serif 29/23/5/12/0; Tahoma 30/25/5/11/0; Tahoma 31/26/5/12/0; Tahoma 31/26/5/12/0; Tahoma 33/27/6/12/0; Tahoma 34/28/6/12/0; Tahoma 35/29/6/13/0;
+  20 36: Tahoma 36/30/6/13/0; MS Sans Serif 37/29/5/16/0; Tahoma 37/31/6/14/0; Tahoma 39/32/7/14/0; Tahoma 40/33/7/15/0; Tahoma 41/34/7/15/0; Tahoma 42/35/7/16/0; Tahoma 43/36/7/16/0; Tahoma 43/36/7/16/0; Tahoma 45/37/8/16/0; Tahoma 46/38/8/17/0; Tahoma 47/39/8/17/0;
+  20 48: Tahoma 48/40/8/18/0;
+no such font in character set 1, by pitch and family, bold at -11, -13 and -16, then by width at -16
+  00 bold: Tahoma 13/11/2/6/0; System 16/13/3/7/0; Tahoma 19/16/3/8/0;
+  00 widths 4, 5, 6, 7, 8, 9, 10 and 14: Tahoma 19/16/3/4/0; Tahoma 19/16/3/5/0; Tahoma 19/16/3/6/0; Tahoma 19/16/3/7/0; MS Serif 19/15/3/8/0; Tahoma 19/16/3/9/0; Tahoma 19/16/3/10/0; Tahoma 19/16/3/14/0;
+  01 bold: Courier New 14/11/3/7/0; Courier New 16/12/3/8/0; Courier New 18/13/2/10/0;
+  01 widths 4, 5, 6, 7, 8, 9, 10 and 14: Lucida Console 16/13/0/4/0; Lucida Console 16/13/0/5/0; Lucida Console 16/13/0/6/0; Lucida Console 16/13/0/7/0; Lucida Console 16/13/0/8/0; Courier 16/13/0/9/0; Lucida Console 16/13/0/10/0; Lucida Console 16/13/0/14/0;
+  10 bold: Times New Roman 13/11/2/5/0; Times New Roman 15/12/2/6/0; Times New Roman 19/15/3/7/0;
+  10 widths 4, 5, 6, 7, 8, 9, 10 and 14: Times New Roman 17/14/1/4/0; Times New Roman 17/14/1/5/0; Times New Roman 19/15/3/6/0; Times New Roman 17/14/1/7/0; MS Serif 19/15/3/8/0; Times New Roman 17/14/1/9/0; Times New Roman 19/15/3/10/0; Times New Roman 17/14/1/14/0;
+  20 bold: Tahoma 13/11/2/6/0; System 16/13/3/7/0; Tahoma 19/16/3/8/0;
+  20 widths 4, 5, 6, 7, 8, 9, 10 and 14: Tahoma 19/16/3/4/0; Tahoma 19/16/3/5/0; Tahoma 19/16/3/6/0; Tahoma 19/16/3/7/0; MS Sans Serif 20/16/4/8/0; Tahoma 19/16/3/9/0; Tahoma 19/16/3/10/0; Tahoma 19/16/3/14/0;
+bold
+  MS Sans Serif -11: overhang 1 average 6 widest 12, H 10 19 28 37, GetTextExtentExPoint 10 19 28 37, DrawText 37, 8D91 82A0: 17, B1 B2 B3: 16
+  System 0: overhang 0 average 7 widest 14, H 10 20 30 40, GetTextExtentExPoint 10 20 30 40, DrawText 40, 8D91 82A0: 21, B1 B2 B3: 16
+  Courier 13: overhang 1 average 9 widest 9, H 10 19 28 37, GetTextExtentExPoint 10 19 28 37, DrawText 37, 8D91 82A0: 37, B1 B2 B3: 28
+  Arial -16: overhang 0 average 8 widest 43, H 12 24 36 48, GetTextExtentExPoint 12 24 36 48, DrawText 48, 8D91 82A0: 24, B1 B2 B3: 19
+  Courier New -16: overhang 0 average 10 widest 12, H 10 20 30 40, GetTextExtentExPoint 10 20 30 40, DrawText 40, 8D91 82A0: 40, B1 B2 B3: 30
+dialogs of 400 by 400 units
+  ÇlÇr ÇoÉSÉVÉbÉN 9: 800 by 800
+  ÇlÇr ÉSÉVÉbÉN 9: 800 by 800
+  MS UI Gothic 9: 800 by 800
+  MS Sans Serif 8: 600 by 650
+  MS Sans Serif 10: 800 by 800
+  System 10: 800 by 800
+  MS Shell Dlg 8: 600 by 650
+  Helv 8: 600 by 650
+names in character set 128 at -16, by pitch and family
+  "No Such Font": [00] MS Serif 19/15/3/8/0; [01] Courier 16/13/0/9/0; [02] MS Serif 19/15/3/8/0; [10] MS Serif 19/15/3/8/0; [11] Courier 16/13/0/9/0; [12] MS Serif 19/15/3/8/0; [20] MS Sans Serif 20/16/4/8/0; [21] Courier 16/13/0/9/0; [22] MS Sans Serif 20/16/4/8/0; [30] Courier 16/13/0/9/0; [31] Courier 16/13/0/9/0; [32] Courier 16/13/0/9/0; [40] Comic Sans MS 23/18/7/7/0; [41] Courier 16/13/0/9/0; [50] Wingdings 17/14/1/14/2;
+  "MS Sans Serif": [00] MS Sans Serif 20/16/4/8/0; [01] MS Sans Serif 20/16/4/8/0; [02] MS Sans Serif 20/16/4/8/0; [10] MS Sans Serif 20/16/4/8/0; [11] MS Sans Serif 20/16/4/8/0; [12] MS Sans Serif 20/16/4/8/0; [20] MS Sans Serif 20/16/4/8/0; [21] MS Sans Serif 20/16/4/8/0; [22] MS Sans Serif 20/16/4/8/0; [30] MS Sans Serif 20/16/4/8/0; [31] MS Sans Serif 20/16/4/8/0; [32] MS Sans Serif 20/16/4/8/0; [40] MS Sans Serif 20/16/4/8/0; [41] MS Sans Serif 20/16/4/8/0; [50] MS Sans Serif 20/16/4/8/0;
+  "Arial": [00] Arial 18/15/2/7/0; [01] Courier 16/13/0/9/0; [02] Arial 18/15/2/7/0; [10] Arial 18/15/2/7/0; [11] Courier 16/13/0/9/0; [12] Arial 18/15/2/7/0; [20] Arial 18/15/2/7/0; [21] Arial 18/15/2/7/0; [22] Arial 18/15/2/7/0; [30] Arial 18/15/2/7/0; [31] Courier 16/13/0/9/0; [32] Arial 18/15/2/7/0; [40] Arial 18/15/2/7/0; [41] Courier 16/13/0/9/0; [50] Arial 18/15/2/7/0;
+  "MS Gothic": [00] MS Serif 19/15/3/8/0; [01] Courier 16/13/0/9/0; [02] MS Serif 19/15/3/8/0; [10] MS Serif 19/15/3/8/0; [11] Courier 16/13/0/9/0; [12] MS Serif 19/15/3/8/0; [20] MS Sans Serif 20/16/4/8/0; [21] Courier 16/13/0/9/0; [22] MS Sans Serif 20/16/4/8/0; [30] Courier 16/13/0/9/0; [31] Courier 16/13/0/9/0; [32] Courier 16/13/0/9/0; [40] Comic Sans MS 23/18/7/7/0; [41] Courier 16/13/0/9/0; [50] Wingdings 17/14/1/14/2;
+  "Tms Rmn": [00] Tms Rmn 19/15/3/8/0; [01] Tms Rmn 19/15/3/8/0; [02] Tms Rmn 19/15/3/8/0; [10] Tms Rmn 19/15/3/8/0; [11] Tms Rmn 19/15/3/8/0; [12] Tms Rmn 19/15/3/8/0; [20] Tms Rmn 19/15/3/8/0; [21] Tms Rmn 19/15/3/8/0; [22] Tms Rmn 19/15/3/8/0; [30] Tms Rmn 19/15/3/8/0; [31] Tms Rmn 19/15/3/8/0; [32] Tms Rmn 19/15/3/8/0; [40] Tms Rmn 19/15/3/8/0; [41] Tms Rmn 19/15/3/8/0; [50] Tms Rmn 19/15/3/8/0;
+no such font in character set 128, pitch and family 20 then 22, by height, then bold
+  20 400: [-8] Small Fonts 10/8/2/4/0; [-9] Small Fonts 11/9/2/5/0; [-11] MS Sans Serif 13/11/2/5/0; [-12] Tahoma 14/12/2/5/0; [-13] MS Sans Serif 16/13/3/7/0; [-15] Tahoma 18/15/3/7/0; [-16] MS Sans Serif 20/16/4/8/0; [-18] MS Sans Serif 24/19/6/9/0; [-20] Tahoma 24/20/4/9/0; [-24] MS Sans Serif 29/23/5/12/0; [-32] MS Sans Serif 37/29/5/16/0; [-48] Tahoma 58/48/10/21/0; [0] MS Sans Serif 20/16/4/8/0; [12] Tahoma 12/10/2/4/0; [16] MS Sans Serif 16/13/3/7/0; [24] MS Sans Serif 24/19/6/9/0;
+  22 400: [-8] Small Fonts 10/8/2/4/0; [-9] Small Fonts 11/9/2/5/0; [-11] MS Sans Serif 13/11/2/5/0; [-12] Tahoma 14/12/2/5/0; [-13] MS Sans Serif 16/13/3/7/0; [-15] Tahoma 18/15/3/7/0; [-16] MS Sans Serif 20/16/4/8/0; [-18] MS Sans Serif 24/19/6/9/0; [-20] Tahoma 24/20/4/9/0; [-24] MS Sans Serif 29/23/5/12/0; [-32] MS Sans Serif 37/29/5/16/0; [-48] Tahoma 58/48/10/21/0; [0] MS Sans Serif 20/16/4/8/0; [12] Tahoma 12/10/2/4/0; [16] MS Sans Serif 16/13/3/7/0; [24] MS Sans Serif 24/19/6/9/0;
+  20 700: [-8] Tahoma 10/8/2/4/0; [-9] Tahoma 11/9/2/5/0; [-11] Tahoma 13/11/2/6/0; [-12] Tahoma 14/12/2/6/0; [-13] System 16/13/3/7/0; [-15] Tahoma 18/15/3/8/0; [-16] Tahoma 19/16/3/8/0; [-18] Tahoma 22/18/4/9/0; [-20] Tahoma 24/20/4/10/0; [-24] Tahoma 29/24/5/12/0; [-32] Tahoma 39/32/7/16/0; [-48] Tahoma 58/48/10/24/0; [0] Tahoma 19/16/3/8/0; [12] Tahoma 12/10/2/5/0; [16] System 16/13/3/7/0; [24] Tahoma 24/20/4/10/0;
+  22 700: [-8] Tahoma 10/8/2/4/0; [-9] Tahoma 11/9/2/5/0; [-11] Tahoma 13/11/2/6/0; [-12] Tahoma 14/12/2/6/0; [-13] System 16/13/3/7/0; [-15] Tahoma 18/15/3/8/0; [-16] Tahoma 19/16/3/8/0; [-18] Tahoma 22/18/4/9/0; [-20] Tahoma 24/20/4/10/0; [-24] Tahoma 29/24/5/12/0; [-32] Tahoma 39/32/7/16/0; [-48] Tahoma 58/48/10/24/0; [0] Tahoma 19/16/3/8/0; [12] Tahoma 12/10/2/5/0; [16] System 16/13/3/7/0; [24] Tahoma 24/20/4/10/0;
+no such font, bold at -16, by pitch and family: character set 1 with precision 4, then 128 with 0
+  00: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  01: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  02: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  10: Times New Roman 19/15/3/7/0; Times New Roman 19/15/3/7/0;
+  11: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  12: Times New Roman 19/15/3/7/0; Times New Roman 19/15/3/7/0;
+  20: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  21: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  22: Tahoma 19/16/3/8/0; Tahoma 19/16/3/8/0;
+  30: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  31: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  32: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  40: Comic Sans MS 23/18/7/8/0; Comic Sans MS 23/18/7/8/0;
+  41: Courier New 18/13/2/10/0; Courier New 18/13/2/10/0;
+  50: Marlett 16/16/0/16/2; Marlett 16/16/0/16/2;
+fonts of windows
+  caption: "MS Sans Serif" -11 weight 700 charset 0 pitch 00, gives MS Sans Serif 13/11/2/6/0;
+  small caption: "MS Sans Serif" -5 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  menu: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  status: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  message: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  icon title: "MS Sans Serif" -8 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+extended dialogs of 400 by 400 units
+  ÇlÇr ÇoÉSÉVÉbÉN 9 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÇoÉSÉVÉbÉN 9 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÇoÉSÉVÉbÉN 9 128: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÉSÉVÉbÉN 9 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÉSÉVÉbÉN 9 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  ÇlÇr ÉSÉVÉbÉN 9 128: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS UI Gothic 9 0: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS UI Gothic 9 1: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS UI Gothic 9 128: 800 by 800
+    its font: "System" 16 weight 700 charset 0 pitch 22, gives System 16/13/3/7/0;
+  MS Sans Serif 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Sans Serif 10 0: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 00, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 1: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 00, gives MS Sans Serif 16/13/3/7/0;
+  MS Sans Serif 10 128: 800 by 800
+    its font: "MS Sans Serif" -13 weight 400 charset 0 pitch 00, gives MS Sans Serif 16/13/3/7/0;
+  System 10 0: 800 by 800
+    its font: "System" -13 weight 400 charset 0 pitch 00, gives System 16/13/3/7/0;
+  System 10 1: 800 by 800
+    its font: "System" -13 weight 400 charset 0 pitch 00, gives System 16/13/3/7/0;
+  System 10 128: 800 by 800
+    its font: "System" -13 weight 400 charset 128 pitch 00, gives System 16/13/3/7/0;
+  MS Shell Dlg 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  MS Shell Dlg 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 0: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 1: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+  Helv 8 128: 600 by 650
+    its font: "MS Sans Serif" -11 weight 400 charset 0 pitch 00, gives MS Sans Serif 13/11/2/5/0;
+fonts listed by name and character set: name, full name, style, script
+  "ÇlÇr ÉSÉVÉbÉN" 1
+  "ÇlÇr ÉSÉVÉbÉN" 128
+  "ÇlÇr ÇoÉSÉVÉbÉN" 1
+  "ÇlÇr ÇoÉSÉVÉbÉN" 128
+  "MS UI Gothic" 1
+  "MS UI Gothic" 128
+  "ÇlÇr ñæí©" 1
+  "ÇlÇr ñæí©" 128
+  "ÇlÇr Çoñæí©" 1
+  "ÇlÇr Çoñæí©" 128
+  "" 128
+  "System" 1
+    System | pÅÿGœÅ‡hL¡`˙z | - | -: charset 0 weight 700 italic 0 height 16 type 1
+  "Small Fonts" 1
+    Small Fonts | pÅÿGœÅ‡hL¡`˙z | - | -: charset 0 weight 400 italic 0 height 3 type 1
+where an edit control's characters are, text 82A0 82A2 H 8D91 824F i i
+  ÇlÇr ÉSÉVÉbÉN 400 128: 0 5 9 14 22 34 39 43 48 60 64 -1
+  ÇlÇr ÉSÉVÉbÉN 700 128: 1 5 10 14 24 36 52 56 60 72 77 -1
+  ÇlÇr ÇoÉSÉVÉbÉN 400 128: 0 5 9 14 22 34 39 43 48 60 64 -1
+  ÇlÇr ÇoÉSÉVÉbÉN 700 128: 1 5 10 14 24 36 52 56 60 72 77 -1
+  MS UI Gothic 400 128: 0 5 9 14 22 34 39 43 48 60 64 -1
+  MS UI Gothic 700 128: 1 5 10 14 24 36 52 56 60 72 77 -1
+  Arial 400 0: 1 5 9 13 22 33 45 49 53 65 69 -1
+  Arial 700 0: 1 5 9 13 22 34 46 50 54 66 70 -1
+done

@@ -355,9 +355,18 @@ COUNTED_FN = "<rust_dos::deterministic::Deterministic>::step"
 COUNTED = ["--collect-atstart=no", f"--toggle-collect={COUNTED_FN}"]
 
 
+def program_features(tree):
+    """The features the program is counted with: its window, and the
+    Gravis patches, as in the builds people play, for the games that play
+    them. A tree from before they were a feature always has them."""
+    manifest = (tree / "Cargo.toml").read_text(encoding="utf-8")
+    patches = re.search(r"^gravis-patches\s*=", manifest, re.MULTILINE)
+    return "sdl,gravis-patches" if patches else "sdl"
+
+
 def build_program(tree, target, jobs, env):
     cmd = ["cargo", "build", "--release", "--locked", "--no-default-features",
-           "--features", "sdl", "--bin", "rust-dos"]
+           "--features", program_features(tree), "--bin", "rust-dos"]
     if jobs:
         cmd += ["-j", str(jobs)]
     env = dict(env, CARGO_TARGET_DIR=str(target))

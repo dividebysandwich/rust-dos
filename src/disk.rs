@@ -32,9 +32,11 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-use host_dir::{DirCount, HostDirCache, SearchKey};
-use identity::FileId;
+pub(crate) use state::{FilesOnDiscs, JoinedDiscs, SavedDisc, SavedImage};
+use host_dir::{DirCount, HostDirCache, HostStats, LargeUse, SearchKey, Size};
+use identity::{FileId, moved_path};
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
+pub use mount::{Discs, Picked};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
 pub use search::NameFilter;
 
@@ -124,6 +126,7 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
     if !hostfs::is_file(path) || !crate::archive::is_archive_name(path) {
         return None;
     }
+    let _opening = crate::beside::Opening::as_around();
     let stack = crate::archive::open_variant(path, None).ok()?;
     let image = archive_image(&stack.files())?;
     let ext = image.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
@@ -643,11 +646,14 @@ struct Drive {
     /// again. A state keeps it in a section of its own (LABL).
     set_label: Option<String>,
     read_only: bool,
-    /// The mount as it was asked for.
+    /// The mount as it was asked for, which the configuration keeps.
     mount: Option<MountSpec>,
     /// The images of a drive mounted from images, and which one is in.
     images: Vec<PathBuf>,
     image: usize,
+    /// The images that `mount` names, while others that joined them
+    /// (`DiskController::set_images`) are among `images` too.
+    own: Option<Vec<PathBuf>>,
     /// Another disk went in since INT 13h last looked (AH=16h).
     media_changed: bool,
     /// For a host folder mounted as a CD, the disc made from it that a
@@ -659,6 +665,11 @@ struct Drive {
     /// The overlay the drive's files are in: a host directory's with
     /// `-overlay`, or an archive's.
     overlay: Option<Overlaid>,
+    /// The files that its images were opened with (beside.rs).
+    beside: Vec<PathBuf>,
+    /// Whether a batch file, a program or a state from elsewhere mounted
+    /// it: its images open only what the machine was given.
+    by_guest: bool,
 }
 
 impl Drive {
@@ -693,6 +704,56 @@ impl Drive {
     /// directory or archive below; others as they are.
     fn shown(&self, path: PathBuf) -> PathBuf {
         self.overlay.as_ref().and_then(|o| o.shown(&path)).unwrap_or(path)
+    }
+
+    /// `shown` the other way: the path that the drive's images have for
+    /// one as people know it.
+    fn unshown(&self, path: &Path) -> PathBuf {
+        let inner = self.overlay.as_ref().and_then(|o| {
+            let inner = path.strip_prefix(&o.lower).ok()?;
+            Some(o.layer.root().join(inner))
+        });
+        inner.unwrap_or_else(|| path.to_path_buf())
+    }
+
+    /// The images the drive was mounted from, without those that joined
+    /// them.
+    fn own_images(&self) -> &[PathBuf] {
+        self.own.as_deref().unwrap_or(&self.images)
+    }
+
+    /// Whether the drive was mounted from `image` or has it in. One that
+    /// only joined its images leaves for a drive that is mounted from it
+    /// (`DiskController::take_from_others`).
+    fn holds(&self, image: &Path) -> bool {
+        self.own_images().iter().any(|own| own == image)
+            || self.images.get(self.image).is_some_and(|now| now == image)
+    }
+
+    /// The mount that has image `index` in the drive, and the image's
+    /// place in it, as a save state keeps them: the drive's own for an
+    /// image it was mounted from, and a mount of that image alone for one
+    /// that joined. The label a mount names is its own images'.
+    fn mount_of(&self, index: usize) -> (Option<MountSpec>, usize) {
+        let Some((own, image)) = self.own.as_ref().zip(self.images.get(index)) else {
+            return (self.mount.clone(), index);
+        };
+        if let Some(at) = own.iter().position(|i| i == image) {
+            return (self.mount.clone(), at);
+        }
+        let alone = self.mount.clone().map(|mut spec| {
+            spec.path = image.clone();
+            spec.opts.label = None;
+            spec.opts.more_images.clear();
+            spec.opts.variant = None;
+            spec
+        });
+        (alone, 0)
+    }
+
+    /// The options that image `index` is opened with.
+    fn options_of(&self, index: usize) -> MountOptions {
+        self.mount_of(index).0.map(|m| m.opts).unwrap_or_default()
     }
 
     /// The drive's files, if they are held in memory.
@@ -836,8 +897,10 @@ fn empty_created(open: &OpenFile) {
 
 /// What an open handle reads and writes.
 enum OpenData {
-    /// A host file, and its host path when it was opened for writing:
-    /// writes drop the searches of its folder (`HostDirCache::touched`).
+    /// A host file, and its host path when it was opened for writing, by
+    /// which writes tell the searches of its folder that it changed
+    /// (`HostDirCache::touched`). A rename by the guest moves the path
+    /// along (`written_files_moved`).
     Host(HostFile, Option<PathBuf>),
     /// A file held in memory, and the position, which the handles
     /// duplicated from this one share.
@@ -1273,6 +1336,17 @@ pub struct DiskController {
     /// The overlay folders of the drives the state being loaded mounts
     /// with other ones, by drive number (savestate/overlays.rs).
     pub overlays_from_state: Vec<(u8, PathBuf)>,
+    /// What a state being loaded keeps of the images its system writes to
+    /// (`saved_images`).
+    pub(crate) images_from_state: Vec<SavedImage>,
+    /// What the state being loaded says of who gave it what.
+    pub(crate) owners_from_state: Option<crate::savestate::owners::Owners>,
+    /// The drives that have another image than the state being loaded
+    /// names, and the file that its system wrote to (`check_image`).
+    other_images: Vec<(u8, Option<PathBuf>)>,
+    /// While a state loads, the drives it replaced, the latest last
+    /// (`put_drives_back`). None at any other time.
+    replaced: Option<Vec<state::Replaced>>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1283,6 +1357,12 @@ pub struct DiskController {
     /// Warnings about host folders a call couldn't list, for the bus's log
     /// (`note_listing`).
     listing_notes: RefCell<Vec<String>>,
+    /// What of the host the machine was given.
+    pub guard: crate::host_guard::HostGuard,
+    /// The state being loaded can be anyone's, such as one that a frontend
+    /// keeps or gets over the network: its drives have to lie in what the
+    /// machine was given.
+    pub foreign_state: bool,
     /// The record of the drives' media a state's header has, kept with
     /// the mounts it was made of (savestate/media.rs).
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
@@ -1293,6 +1373,16 @@ pub struct DiskController {
     /// The aliases a state being loaded keeps, for once its drives are
     /// mounted (`load_state`).
     pub(crate) aliases_from_state: Option<Vec<SavedFolder>>,
+    /// The discs of a state's open files that aren't in their drives
+    /// (`saved_discs`), for `load_state` to open the files on.
+    pub(crate) discs_from_state: Option<Vec<SavedDisc>>,
+    /// The discs that joined the drives' own in a state (`saved_joined`),
+    /// for `load_state` to put in.
+    pub(crate) joined_from_state: Vec<JoinedDiscs>,
+    /// The files on discs that were open before a load that failed, for
+    /// the load that goes back: a disc held in memory can't be read again.
+    /// Empty at any other time.
+    pub(crate) held_discs: FilesOnDiscs,
     /// The files shown in directories that the drive doesn't have: the
     /// built-in Windows's DLLs and its NOTEPAD.EXE (system_files.rs).
     system_files: system_files::SystemFiles,
@@ -1314,6 +1404,10 @@ impl DiskController {
     /// first, as the start checks `-d` and `[drives] C=` (startup.rs).
     pub fn new(root_path: PathBuf) -> Self {
         let canonical = hostfs::canonicalize(&root_path).unwrap_or_else(|_| root_path.clone());
+        let guard = crate::host_guard::HostGuard::default();
+        guard.set_anywhere(crate::config::host_code().guest_mounts_anywhere);
+        guard.mounted(DRIVE_C, &canonical, &MountOptions::default(), &[]);
+        crate::beside::machine_starts();
 
         // COMMAND.COM on Z:, which programs run to shell out.
         let mut z_files = MemFs::new();
@@ -1331,9 +1425,12 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         });
         drives[DRIVE_Z as usize] = Some(Self::memory_drive(z_files, DEFAULT_LABEL));
 
@@ -1349,13 +1446,22 @@ impl DiskController {
             copies_from: None,
             folders_from_state: Vec::new(),
             overlays_from_state: Vec::new(),
+            images_from_state: Vec::new(),
+            owners_from_state: None,
+            replaced: None,
+            other_images: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             listing_notes: RefCell::default(),
+            guard,
+            foreign_state: false,
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
+            discs_from_state: None,
+            joined_from_state: Vec::new(),
+            held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,
             win32_open: false,
@@ -1462,9 +1568,12 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         }
     }
 }
@@ -1492,5 +1601,7 @@ pub fn dos_to_system_time(time: u16, date: u16) -> Option<std::time::SystemTime>
     Some(local.into())
 }
 
+#[cfg(test)]
+mod given_tests;
 #[cfg(test)]
 mod tests;

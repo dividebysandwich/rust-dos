@@ -28,7 +28,7 @@
 use super::api::{self, TexInfo, TmuVertex, Vertex};
 use super::exports as x;
 use super::file3df;
-use super::{hw, state};
+use super::{hw, state, window};
 use crate::cpu::Cpu;
 use crate::win32::stubs::{Api, Conv, Handler, Var};
 
@@ -535,8 +535,16 @@ const RESOLUTIONS: u32 = 0x18;
 /// alone. Die Hard Trilogy 2 sets its layout before it opens the card.
 /// The process's end takes them (`super::process_ended`).
 fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    let Some((w, h)) = resolution_size(a[1]) else {
+    if resolution_size(a[1]).is_none() {
         return Some(0);
+    }
+    window::opening(cpu, window::GLIDE3, a)
+}
+
+/// grSstWinOpen once its window covers the screen: the context, or 0.
+pub(super) fn open(cpu: &mut Cpu, a: &[u32]) -> u32 {
+    let Some((w, h)) = resolution_size(a[1]) else {
+        return 0;
     };
     let mut refresh = api::refresh_hz(a[2]);
     // On a Banshee or Voodoo3, Glide 3 takes the rate in Hz from
@@ -547,8 +555,14 @@ fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
         refresh = Some(hz);
     }
     if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6]) {
-        return Some(0);
+        return 0;
     }
+    opened(cpu);
+    context()
+}
+
+/// Glide 3's own state of a display that has just opened.
+fn opened(cpu: &mut Cpu) {
     let (w, h) = api::screen_size(cpu);
     let (layout, depth_range) = (g3(cpu).layout, g3(cpu).depth_range);
     *g3(cpu) = State {
@@ -561,7 +575,6 @@ fn gr_sst_win_open(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     // Glide 3 opens with grDitherMode(GR_DITHER_4x4) too (gsst.c), which
     // on a Banshee or Voodoo3 is its own.
     api::glide3_dither_mode(cpu, api::DITHER_4X4);
-    Some(context())
 }
 
 /// grDitherMode, as Glide 3 sets it (`api::glide3_dither_mode`).
@@ -570,9 +583,8 @@ fn gr_dither_mode(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-fn gr_sst_win_close(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    x::gr_sst_win_close(cpu, a)?;
-    Some(TRUE)
+fn gr_sst_win_close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    x::close(cpu, TRUE)
 }
 
 /// grSelectContext: the one context there is.
@@ -964,25 +976,27 @@ const PASSTHRU: u32 = 3;
 /// grEnable and grDisable: mipmaps dithered, as Glide 2's
 /// GR_HINT_ALLOW_MIPMAP_DITHER; the monitor given to the VGA through
 /// the pass-through, as Glide 2's grSstControl. The other modes have no
-/// effect on the emulated card.
-fn enable(cpu: &mut Cpu, mode: u32, on: bool) {
+/// effect on the emulated card. They return nothing.
+fn enable(cpu: &mut Cpu, mode: u32, on: bool) -> Option<u32> {
     match mode {
         ALLOW_MIPMAP_DITHER => api::hints(cpu, api::HINT_ALLOW_MIPMAP_DITHER, on as u32),
         PASSTHRU if state(cpu).owner == crate::win32::user32::current_pid(cpu) => {
-            hw::set_active(cpu, !on);
+            return window::changing(cpu, |cpu| {
+                hw::set_active(cpu, !on);
+                0
+            });
         }
         _ => {}
     }
+    Some(0)
 }
 
 fn gr_enable(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    enable(cpu, a[0], true);
-    Some(0)
+    enable(cpu, a[0], true)
 }
 
 fn gr_disable(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    enable(cpu, a[0], false);
-    Some(0)
+    enable(cpu, a[0], false)
 }
 
 /// grCoordinateSpace: window (0) or clip (1) coordinates.

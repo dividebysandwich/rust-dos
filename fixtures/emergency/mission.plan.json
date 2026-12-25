@@ -1,0 +1,611 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "logo"
+  },
+  {
+   "ms": 30000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "d0aac766e9def2bae6e83ba1",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 70000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 410,
+     "y": 275
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "f95322728d3e05c09518ad40",
+     "label": "order",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "order",
+    "ms": 500,
+    "limit_ms": 110000
+   },
+   "shot": "order",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 500
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "mission-film",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "mission-film",
+    "ms": 5000,
+    "limit_ms": 150000
+   },
+   "shot": "mission-film",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 500
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "7c89496daabab81dd0a751f5",
+     "label": "map-tip",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map-tip",
+    "ms": 500,
+    "limit_ms": 190000
+   },
+   "shot": "map-tip",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 440
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "f8e3ba1657746038852b024e",
+     "label": "map",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 500,
+    "limit_ms": 230000
+   },
+   "shot": "map",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 242,
+     "y": 375
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8af311d4afdc67db738003b1",
+     "label": "mission-info",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "mission-info",
+    "ms": 500,
+    "limit_ms": 270000
+   },
+   "shot": "mission-info",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "4a6f081d558d5a5e1000ba95",
+     "label": "scene-tip",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "scene-tip",
+    "ms": 500,
+    "limit_ms": 310000
+   },
+   "shot": "scene-tip",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 500
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "scene-tip",
+    "ms": 3000,
+    "limit_ms": 320000
+   },
+   "shot": "scene",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 718,
+     "y": 381
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "92aae95e51a5085df6591c8c",
+     "label": "options",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "options",
+    "ms": 500,
+    "limit_ms": 350000
+   },
+   "shot": "options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 145,
+     "y": 406
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "a62109193ea29fe1ce4a3400",
+     "label": "load",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "load",
+    "ms": 500,
+    "limit_ms": 390000
+   },
+   "shot": "load",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 300,
+     "y": 350
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "2a27e555b0245075da19e4b8",
+     "label": "options-again",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "options-again",
+    "ms": 500,
+    "limit_ms": 430000
+   },
+   "shot": "options-again",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 453,
+     "y": 405
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "472695691c20d0b416308e06",
+     "label": "back-tip",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "back-tip",
+    "ms": 500,
+    "limit_ms": 470000
+   },
+   "shot": "back-tip",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 300,
+     "y": 350
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 2,
+     "y": 300
+    },
+    {
+     "type": "wait",
+     "ms": 3000
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 400,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "back-tip",
+    "ms": 7000,
+    "limit_ms": 480000
+   },
+   "shot": "scrolled",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 716,
+     "y": 160
+    },
+    {
+     "type": "wait",
+     "ms": 250
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "6150bca6dd7c495501d28577",
+     "label": "map-again",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map-again",
+    "ms": 500,
+    "limit_ms": 510000
+   },
+   "shot": "map-again"
+  }
+ ]
+}

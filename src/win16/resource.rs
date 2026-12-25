@@ -415,13 +415,15 @@ pub fn dialog32(page: CodePage, bytes: &[u8]) -> Vec<u8> {
 const MF_POPUP: u16 = 0x0010;
 const MF_END: u16 = 0x0080;
 
-/// A 16-bit menu template in its 32-bit form.
-fn menu32(page: CodePage, bytes: &[u8]) -> Vec<u8> {
+/// A 16-bit menu template in its 32-bit form. Its header gives the bytes
+/// between itself and the first item (`offset` of the Windows SDK's
+/// MENUITEMTEMPLATEHEADER), which the 32-bit form leaves out.
+pub fn menu32(page: CodePage, bytes: &[u8]) -> Vec<u8> {
     let mut r = Reader { bytes, at: 0 };
     let mut w = Writer(Vec::new(), page);
     let (version, offset) = (r.u16(), r.u16());
     w.u16(version);
-    w.u16(offset);
+    w.u16(0);
     r.at += offset as usize;
     menu_items(&mut r, &mut w, 0);
     w.0
@@ -1041,7 +1043,6 @@ pub(super) fn lock_global(cpu: &mut Cpu, handle: u16) -> u16 {
     if let Some(a) = global::get(cpu, handle)
         && a.base != 0
         && a.flags & global::GA_DISCARDABLE == 0
-        && matches!(a.resource.0, Some(Block::Loaded { .. }))
     {
         return global::handle_to_sel(a.handle);
     }
@@ -1115,4 +1116,17 @@ pub(crate) fn restore_legacy(state: &mut State) {
             false
         });
     }
+}
+
+/// A menu template whose items start after other bytes, as its header
+/// says, gives the menu of the one without them. The 32-bit form kept the
+/// offset without the bytes, so USER32 looked for its items past the first
+/// one's start.
+#[test]
+fn a_menu_template_s_items_start_where_its_header_says() {
+    const ITEMS: &[u8] = b"\0\0\x65\0New\0\x80\0\x66\0Exit\0";
+    let template = |header: &[u8]| menu32(CodePage::WESTERN, &[header, ITEMS].concat());
+    let plain = template(b"\0\0\0\0");
+    assert_eq!(plain[..8], [0, 0, 0, 0, 0, 0, 0x65, 0]);
+    assert_eq!(template(b"\0\0\x03\0\xFF\xFF\xFF"), plain);
 }

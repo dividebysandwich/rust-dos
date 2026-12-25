@@ -546,6 +546,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The settings may be a game's: the programs in them aren't run, only
+    /// those of the user's own file (`config::host_code`), which a test
+    /// process has none of.
+    #[test]
+    fn programs_in_the_settings_are_not_run() {
+        let dir = temp_dir("open-with");
+        std::fs::create_dir_all(&dir).unwrap();
+        let ran = dir.join("ran");
+        let mut settings = settings(PrinterOutput::Pdf, &dir);
+        settings.open_with = Some(format!("echo x > \"{}\" &", ran.display()));
+        let mut printer = Printer::new(settings);
+        for &b in b"One" {
+            strobe(&mut printer, b);
+        }
+        assert_eq!(printer.finish().len(), 1);
+        // It would run on its own.
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        assert!(!ran.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn settings_read_and_write() {
         let mut s = PrinterSettings::default();

@@ -67,7 +67,9 @@ use rust_dos::hardware::Hardware;
 use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
+use rust_dos::soundwatch::Helper;
 use rust_dos::savestate::{self, slots};
+use rust_dos::voodoo::overlay::Tell;
 use rust_dos::win32::installed::Request;
 
 use crate::args::{Args, Command};
@@ -184,6 +186,13 @@ fn known_good_command(args: args::KnownGoodArgs) -> i32 {
 }
 
 fn main() -> Result<ExitCode, String> {
+    // Libraries loaded by name come from the program's folder, Windows'
+    // and PATH, and not from the current folder, which can be a game's.
+    #[cfg(windows)]
+    // SAFETY: an empty wide string, which Windows copies.
+    unsafe {
+        windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW([0u16].as_ptr());
+    }
     let mut args = startup::parse_args(command_line::args());
     rust_dos::hostdirs::init_portable(args.portable)?;
     match args.command.take() {
@@ -194,6 +203,7 @@ fn main() -> Result<ExitCode, String> {
                 Ok(taken) => taken,
                 Err(code) => std::process::exit(code),
             };
+            config_file::keep_from_machine(None);
             let code = rust_dos::cli::run(rust_dos::cli::RunOptions {
                 command: run.command,
                 dir: run.dir.unwrap_or_else(|| std::path::PathBuf::from(".")),
@@ -307,7 +317,7 @@ fn main() -> Result<ExitCode, String> {
             .then(rust_dos::version_check::Check::start);
     // A game to launch: its profile, read now so its memory size is the
     // machine's.
-    let (startup_game, memory) = match game_to_launch(&args, &config, &settings) {
+    let (startup_game, memory, mut outside) = match game_to_launch(&args, &config, &settings) {
         Ok(found) => found,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
@@ -331,6 +341,8 @@ fn main() -> Result<ExitCode, String> {
         headset.mode = rust_dos::vr::VrMode::Headset;
     }
     display::before_headset(&headset);
+    // Before anything of OpenGL's is loaded (`soundwatch::Helper`).
+    let sound_helper = if args.deterministic { None } else { Helper::start() };
     let sdl_context = sdl3::init().map_err(|e| e.to_string())?;
     let video_subsystem = sdl_context.video().map_err(|e| e.to_string())?;
     // Without a desktop session (started over SSH, say) SDL draws on the
@@ -403,6 +415,9 @@ fn main() -> Result<ExitCode, String> {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
     };
+    if let Some(helper) = &sound_helper {
+        helper.serve(&mut cpu.bus.audio_feed.looks);
+    }
     if let Some(path) = &args.trace_3d {
         rust_dos::win32::trace3d::start(&mut cpu, path)
             .map_err(|e| format!("The 3D trace can't be written to {}: {}", path.display(), e))?;
@@ -441,10 +456,16 @@ fn main() -> Result<ExitCode, String> {
         title: None,
         known_good: None,
         autoexec: config.autoexec.clone(),
+        foreign: config.kept_to.is_some(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
+        almanac: None,
     };
     saved.report_sources(&mut cpu, None);
+    config_file::tell_left_out(&mut cpu, &config.left_out);
+    if let Some(source) = config.source.as_ref().filter(|_| config.kept_to.is_some()) {
+        config_file::tell_unused_library(&mut cpu, source);
+    }
     if let Some(source) = &config.source {
         // A game started with --game has metadata of its own.
         let show = settings.known_good_notice && startup_game.is_none();
@@ -456,6 +477,8 @@ fn main() -> Result<ExitCode, String> {
     let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
+    let server = dbg.server().map(|(_, addr)| addr);
+    run_lock::keep_machine_from_servers(&args, config.run_lock.as_ref(), server);
     dbg.display = display.renderer().to_string();
     dbg.display_gl = display.gl_context();
     // The keys a game's profile presses, as last stepped in deterministic
@@ -515,6 +538,8 @@ fn main() -> Result<ExitCode, String> {
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
+    // The hint about paging that the messages were given (`Osd::remark`).
+    let mut paging_hint: Option<rust_dos::win32::memory_hint::Hint> = None;
     let mut paused = false;
     // The list of the hotkeys (hotkey_help) over the paused machine while
     // it shows (`HelpPause`); the click that closed it, whose release the
@@ -534,10 +559,13 @@ fn main() -> Result<ExitCode, String> {
     }
     // The game launched from its profile and not ended yet.
     let mut game: Option<ActiveGame> = None;
-    // Programs started with the almanac's settings (`almanac_auto`).
-    let mut almanac_auto = main_almanac::AutoApply::default();
+    // Games looked up in the almanac as they start (`almanac`).
+    let mut lookups = main_almanac::AutoApply::new();
+    let mut look_up: Option<main_almanac::Launch> = None;
+    let mut almanac_said: Option<config_ui::AlmanacAnswer> = None;
     // A game whose ways to start are to be offered (launch.rs).
     let mut choose: Option<String> = None;
+    let mut disc_notices = rust_dos::disc_sets::Notices::default();
     // A game requested outside the settings window while DOS is busy.
     let mut confirm_launch: Option<String> = None;
     // The keys the game's profile presses as it starts, and whether they
@@ -594,7 +622,7 @@ fn main() -> Result<ExitCode, String> {
     // The save states, in `states` beside the configuration file: the slot
     // Ctrl+F1 saves to and Ctrl+F2 loads (Ctrl+F3 picks another), and the
     // results of the threads writing them.
-    let states_root = rust_dos::hostdirs::library_dir(saved.file.as_deref())
+    let states_root = config_file::own_library(saved.file.as_deref())
         .map(|dir| dir.join("states"))
         .or_else(|| config::user_dir().map(|dir| dir.join("states")));
     let mut slot: u8 = 1;
@@ -693,6 +721,9 @@ fn main() -> Result<ExitCode, String> {
                 game: &mut game,
                 choose: &mut choose,
                 confirm_launch: &mut confirm_launch,
+                outside: &mut outside,
+                look_up: &mut look_up,
+                almanac_said: &mut almanac_said,
                 autoinput: &mut autoinput,
                 autoinput_fast: &mut autoinput_fast,
                 padmap: &mut padmap,
@@ -706,6 +737,7 @@ fn main() -> Result<ExitCode, String> {
                 args: &args,
                 clipboard: &host_clipboard,
                 started: &started,
+                disc_notices: &mut disc_notices,
             }
         };
     }
@@ -723,6 +755,25 @@ fn main() -> Result<ExitCode, String> {
                 ui.open(&current, file, &host!());
                 // The Start Menu is read when the Games page shows.
                 ui.read_installed(&mut host!());
+            }
+        };
+    }
+    // Ctrl+F4: the next disk in the drives mounted from lists of images, as
+    // in DOSBox, or have the player pick one (`Bus::next_disc`).
+    macro_rules! next_disc {
+        () => {
+            let (messages, choose) = host!().next_disc();
+            if let Some(drive) = choose {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                if !ui.show_insert_disc(drive, &host!()) {
+                    ui.close();
+                }
+            } else if ui.is_open() {
+                ui.drives_changed(&host!(), &messages.join("; "));
+            } else {
+                osd.show(messages.join("; "));
             }
         };
     }
@@ -787,7 +838,7 @@ fn main() -> Result<ExitCode, String> {
         if games::launch_choices(dir, text).is_some() {
             choose = Some(entry.id.clone());
         } else {
-            match host!().start_game(&entry.id, text, dir) {
+            match host!().look_up_and_start(&entry.id, text, dir) {
                 Ok(message) => osd.show(message),
                 // On the screen too, as a launch from the Games page has
                 // it: started without a console, the player would see
@@ -942,8 +993,36 @@ fn main() -> Result<ExitCode, String> {
             osd.show(note);
         }
         // And the machine.
-        for (title, detail) in std::mem::take(&mut cpu.bus.notices) {
+        for (title, detail) in rust_dos::sound::take_notices(&mut cpu, &settings.sound) {
             osd.notify(title, detail, true);
+        }
+        // While a program's message box says it lacks memory, and for a
+        // while when it uses more than there is. The settings window,
+        // which the hint sends the player to, hides it: in a picture 640
+        // pixels wide the hint would cover the window's title and tabs.
+        let hint_text = |hint: rust_dos::win32::memory_hint::Hint| {
+            let open = hotkeys
+                .key_text(Action::SettingsWindow)
+                .unwrap_or_else(|| "DOSCONFIG at the DOS prompt".to_string());
+            let how = format!("Settings: {open}. Save with F2, then restart Rust-DOS");
+            format!("{}\n{}\n{how}", hint.problem(), hint.answer())
+        };
+        let lacks = rust_dos::win32::memory_hint::shown(&cpu).filter(|_| !ui.is_open());
+        // Or while its error box is open after it couldn't write a file.
+        let file = rust_dos::file_trouble::shown(&cpu).filter(|_| !ui.is_open());
+        let file = file.map(str::to_string);
+        osd.set_hint(lacks.map(hint_text).or(file));
+        osd.hold_remark(ui.is_open());
+        if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
+            osd.remark(hint_text(hint));
+            paging_hint = Some(hint);
+        }
+        // Another game may have more memory than the hint says.
+        if paging_hint
+            .take_if(|hint| !rust_dos::win32::memory_hint::paging_holds(&cpu, hint))
+            .is_some()
+        {
+            osd.clear_remark();
         }
         profile::set_host(Zone::Events);
         let frame_start = std::time::Instant::now();
@@ -993,6 +1072,9 @@ fn main() -> Result<ExitCode, String> {
             // The right button held still for the settings window; its
             // release is swallowed once the window opened.
             match &event {
+                Event::KeyDown { repeat: false, .. } | Event::GamepadButtonDown { .. } => {
+                    osd.key_pressed();
+                }
                 Event::MouseButtonDown { mouse_btn: MouseButton::Right, .. }
                     if settings.mouse_menu_hold && !ui.is_open() && !paused && !steering!() =>
                 {
@@ -1025,6 +1107,15 @@ fn main() -> Result<ExitCode, String> {
                     help_click = Some(mouse_btn);
                 }
                 Event::MouseButtonUp { mouse_btn, .. } if help_click == Some(mouse_btn) => help_click = None,
+                // Esc or a click starts the game without the almanac's
+                // answer.
+                Event::MouseButtonDown { mouse_btn, .. }
+                    if !ui.is_open() && rust_dos::almanac::skip(&mut cpu) =>
+                {
+                    help_click = Some(mouse_btn);
+                }
+                Event::KeyDown { keycode: Some(Keycode::Escape), .. }
+                    if !ui.is_open() && rust_dos::almanac::skip(&mut cpu) => {}
                 // Ctrl+Shift and the mouse fly the 3D scene's camera: look
                 // around, drag (left button) to slide, right button or the
                 // wheel to move ahead and back; Home goes back to the start.
@@ -1318,18 +1409,9 @@ fn main() -> Result<ExitCode, String> {
                         }
                         continue;
                     }
-                    // Put the next disk in the drives mounted from lists of
-                    // images, as Ctrl+F4 does in DOSBox.
                     if action == Some(Action::SwapDisk) {
                         if !repeat {
-                            let messages = cpu.bus.swap_images();
-                            for message in &messages {
-                                eprintln!("[DISK] {}", message);
-                                cpu.bus.log_string(&format!("[DISK] {}", message));
-                            }
-                            if ui.is_open() && !messages.is_empty() {
-                                ui.drives_changed(&host!(), &messages.join("; "));
-                            }
+                            next_disc!();
                         }
                         continue;
                     }
@@ -1541,13 +1623,18 @@ fn main() -> Result<ExitCode, String> {
                         continue;
                     }
                     if ui.is_open() {
-                        if let Some(key) = ui_key(keycode, keymod) {
+                        // The Enter that started a game can still be held
+                        // as the almanac's settings are asked about, and
+                        // is no answer.
+                        let held = repeat && ui.asks_almanac_settings();
+                        if let Some(key) = ui_key(keycode, keymod).filter(|_| !held) {
                             ui.key(key, &mut host!());
                         }
                         continue;
                     }
-                    // The paused machine takes no keys.
-                    if paused {
+                    // The paused machine takes no keys, nor does one whose
+                    // game is being looked up in the almanac.
+                    if paused || cpu.almanac.looking_up {
                         continue;
                     }
                     // The host's key repeat is for nobody: the machine's
@@ -2056,6 +2143,9 @@ fn main() -> Result<ExitCode, String> {
         if dbg.take_hotkey() {
             toggle_ui!();
         }
+        if dbg.take_next_disc() {
+            next_disc!();
+        }
         if dbg.take_sound_viz_key() {
             let message = ui.sound_viz_key(&mut cpu.bus);
             osd.show(message);
@@ -2365,7 +2455,16 @@ fn main() -> Result<ExitCode, String> {
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
         // The machine waits for a slot's save or load, as it was when its
         // key was pressed.
-        let waiting = dbg.paused || ui_pauses || paused || rewinding.holding() || rewinding.paused() || slot_job.is_some();
+        // The machine stands still while the almanac is asked about a game
+        // to launch, so that the prompt starts nothing else meanwhile.
+        let game_waits = look_up.is_some() || cpu.almanac.looking_up;
+        let waiting = dbg.paused
+            || ui_pauses
+            || paused
+            || game_waits
+            || rewinding.holding()
+            || rewinding.paused()
+            || slot_job.is_some();
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
         cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
@@ -2485,6 +2584,11 @@ fn main() -> Result<ExitCode, String> {
         vfx1_host.track(&mut cpu.bus, vfx1_worn, &settings.vfx1, waiting || det.is_some());
         cpu.bus.set_fps_cap(settings.fps_cap);
         cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+        // The box about a game's 3dfx file (`glide_box`) needs somebody to
+        // answer it, and stops the program: not in a run that has to
+        // repeat.
+        let repeats = det.is_some() || dbg.records_input();
+        cpu.bus.glide.tell = if headless || repeats { Tell::Log } else { Tell::Box };
         cpu.bus.set_powervr_filter(settings.powervr_filter);
         cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
         // With a variable refresh rate, each frame runs to a vertical
@@ -2524,6 +2628,16 @@ fn main() -> Result<ExitCode, String> {
         // only consulted when something actually needs it.
         let dbg_hot = dbg.begin_batch(&cpu);
         cpu.bus.host_frames.lap(Phase::Other);
+        // At `cycles=auto`, a batch that takes the host long hands over its
+        // sound in between, and slows down if the device would run dry.
+        let watched = sound_helper.is_some() && !waiting && pacer.guards_sound(&cpu);
+        if let Some(helper) = &sound_helper {
+            helper.watch(watched);
+        }
+        if !waiting {
+            pacer.watch_sound(&mut cpu.bus, watched, batch_start);
+        }
+        let batch_end = if watched { cpu.bus.clock.batch_end() } else { batch_end };
         if let Some(mode) = &mut det {
             // A millisecond of emulated time at a time, with the input, the
             // frozen values and the profile's keys at its ticks.
@@ -2576,6 +2690,7 @@ fn main() -> Result<ExitCode, String> {
         } else {
             exec::run_batch(&mut cpu, &mut dbg, dbg_hot);
         }
+        let looked = pacer.unwatch_sound(&mut cpu.bus, std::time::Instant::now());
         cpu.bus.host_frames.lap(Phase::Cpu);
         profile::set_host(Zone::Debug);
         dbg.end_batch(&cpu);
@@ -2707,7 +2822,7 @@ fn main() -> Result<ExitCode, String> {
             eprintln!("[stall] test stall of {} ms", stall.as_millis());
             std::thread::sleep(stall);
         }
-        let exec_time = batch_start.elapsed();
+        let exec_time = batch_start.elapsed().saturating_sub(looked);
         let stalled = cpu.bus.clock.stalled - batch_stalled;
         let idle = cpu.bus.clock.idle - batch_idle;
         let executed = cpu.bus.clock.icount - batch_icount - idle - stalled;
@@ -2759,6 +2874,10 @@ fn main() -> Result<ExitCode, String> {
             cpu.bus.installed.added.clear();
         }
         match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {
+            // The installer of a game whose program isn't known yet: once
+            // the game has ended, below, the window asks for the program.
+            Some(Request::Show(added) | Request::Remember(added))
+                if !added.is_empty() && host!().installed_game() => {}
             Some(Request::Show(added)) => {
                 toggle_ui!();
                 ui.show_installed(&mut host!(), &added);
@@ -2806,11 +2925,21 @@ fn main() -> Result<ExitCode, String> {
                 }
             }
         }
-        // A program from the prompt waiting for the almanac's settings, and
-        // one that played with them and has ended.
-        let window_open = ui.is_open();
-        if let Some(notice) = almanac_auto.step(&mut host!(), window_open) {
+        // A program or a game waiting for the almanac's settings, and a
+        // program that played with them and has ended.
+        let (window_open, asks) = (ui.is_open(), ui.asks_almanac_settings());
+        if let Some(notice) = lookups.step(&mut host!(), window_open, asks) {
             osd.show(notice);
+        }
+        if let Some(question) = lookups.question() {
+            if ui.is_open() {
+                toggle_ui!();
+            }
+            toggle_ui!();
+            ui.show_almanac_question(question);
+        } else if ui.asks_almanac_settings() && !lookups.has_question() {
+            // What waited is gone.
+            toggle_ui!();
         }
         // A launched game that has ended: the settings and drives before it
         // come back.
@@ -2825,8 +2954,64 @@ fn main() -> Result<ExitCode, String> {
             if ended.choose_after {
                 choose = Some(ended.id.clone());
             }
+            let id = ended.id.clone();
             host!().end_game(ended);
             osd.show(format!("{} has ended: your settings are back", name));
+            // Its installer has ended: which program starts the game? Not
+            // in a run without the setup list (above).
+            let listed = setup_list
+                && det.is_none()
+                && !headless
+                && args.debug_server.is_none();
+            if listed && host!().unfinished_install(&id).is_some_and(|i| !i.is_empty()) {
+                toggle_ui!();
+                ui.show_unfinished(&id, &mut host!());
+            }
+        }
+        // A program waits for the player to choose its Glide overlay.
+        if let Some(question) = &cpu.bus.glide.question
+            && !ui.asks_glide_file()
+        {
+            let mut question = question.clone();
+            // Downloaded since, with the box closed.
+            question.there |= question.wanted.find().is_some();
+            // A window that is open, with the machine running behind it,
+            // may have a list or an editor over the box.
+            if ui.is_open() {
+                toggle_ui!();
+            }
+            toggle_ui!();
+            ui.show_glide_question(&question);
+        } else if cpu.bus.glide.question.is_none() && ui.asks_glide_file() {
+            // The program that waited is gone.
+            toggle_ui!();
+        }
+        let ended = [cpu.bus.glide.hint.take(), cpu.bus.file_trouble.ended.take()];
+        for hint in ended.into_iter().flatten() {
+            osd.show_until_key(hint);
+        }
+        // A game whose drives are outside its folder: the window asks. With
+        // --hidden nobody could answer: it starts without them, and the run
+        // ends with an error if its C: or the disk it boots is among
+        // them.
+        if let Some(id) = outside.take() {
+            let asked = host!().outside_drives(&id);
+            if let Some(asked) = asked.as_ref().filter(|_| args.hidden) {
+                startup::tell_left_out(asked);
+                let started = match asked.needed() {
+                    Some(needed) => Err(format!("{} can't start without {needed}", asked.name)),
+                    None => host!().launch_game(&id),
+                };
+                if let Err(e) = started {
+                    cpu.bus.log_string(&format!("[CONFIG] {e}"));
+                    return Ok(startup::start_failed(&args, &e));
+                }
+            } else if let Some(asked) = asked {
+                if !ui.is_open() {
+                    toggle_ui!();
+                }
+                ui.show_outside_drives(asked, true);
+            }
         }
         // A game launched with ways to start it: the window offers them.
         if let Some(id) = choose.take() {
@@ -2840,10 +3025,19 @@ fn main() -> Result<ExitCode, String> {
         if let Some(notice) = ui.take_notice() {
             osd.show(notice);
         }
+        for message in host!().discs_went_in() {
+            osd.show_next(message);
+        }
         // What happened on the LAN.
         for notice in cpu.bus.net.take_notices() {
             cpu.bus.log_string(&format!("[LAN] {}", notice));
             osd.show(notice);
+        }
+        for (refused, shown) in cpu.bus.net.take_refused() {
+            cpu.bus.log_string(&format!("[NET] {}", refused));
+            if shown {
+                osd.remark(refused);
+            }
         }
         // RetroAchievements: the site's answers, what to tell the player,
         // the leaderboards being attempted, and a token to keep.
@@ -2896,9 +3090,10 @@ fn main() -> Result<ExitCode, String> {
         // a game goes one at a time while the DOS prompt waits with no
         // batch file running, as a program dropped onto the window needs,
         // and the window is closed: the program, game or launch choice one
-        // starts is waited for before the next. A system booted from a
-        // disk has no such prompt until the machine restarts: there each
-        // goes as a drop onto the window goes then.
+        // starts is waited for before the next, and so is a game that the
+        // almanac is being asked about. A system booted from a disk has no
+        // such prompt until the machine restarts: there each goes as a drop
+        // onto the window goes then.
         if !startup::startup_media_waits(&cpu) {
             for path in std::mem::take(&mut dropped_at_start.media) {
                 drop_path!(&path);
@@ -2906,6 +3101,8 @@ fn main() -> Result<ExitCode, String> {
         }
         if !dropped_at_start.starters.is_empty()
             && !ui.is_open()
+            && look_up.is_none()
+            && !cpu.almanac.looking_up
             && (cpu.bus.boot.is_some()
                 || (cpu.shell_idle() && !cpu.batch.is_active() && cpu.shell_wait.is_none()))
         {
@@ -3423,6 +3620,8 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    // A game that still plays ends with the window.
+    lookups.game_left(&mut host!());
     shut_down(
         &args,
         &mut dbg,
@@ -3452,9 +3651,9 @@ fn rewind_interval(settings: &Settings) -> u64 {
 }
 
 /// What rewind says when one state of `len` bytes takes more than
-/// `rewind_memory` MB, leaving no room for a state before it. The
-/// message is one line, cut at 78 characters in a picture 640 pixels
-/// wide (osd.rs): this one takes 67 at most.
+/// `rewind_memory` MB, leaving no room for a state before it. A message
+/// has room for 78 characters in a line of a picture 640 pixels wide
+/// (osd.rs), and this one takes 67 at most.
 fn rewind_too_big_message(len: usize, rewind_memory: usize) -> String {
     format!(
         "Rewind keeps no states: one takes {} MB, Rewind memory is {} MB",

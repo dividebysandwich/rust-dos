@@ -7,6 +7,9 @@
 //!
 //! Ported from DOSBox-X's XGA emulation (vga_xga.cpp), which Windows 95's
 //! S3 driver was installed and run against.
+//!
+//! DOSBox-X's vga_xga.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 /// Video memory as the engine draws in it: the screen's width in pixels
 /// and the bytes each takes.

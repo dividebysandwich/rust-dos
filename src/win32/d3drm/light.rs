@@ -126,6 +126,7 @@ fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
         super::release(cpu, &[root]);
         super::scene::state(cpu, |s| s.light_colors.remove(&base));
         super::scene::state(cpu, |s| s.light_cones.remove(&base));
+        super::scene::state(cpu, |s| s.light_reach.remove(&base));
         for i in 1..VIEWS {
             cpu.bus.guest_write_32(base + i * com::HEADER, 0);
         }
@@ -217,11 +218,44 @@ pub(super) fn angle<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u
     super::ret_float(cpu, value)
 }
 
-/// GetRange and the three attenuations, which nothing can set yet: the
-/// values of a new light.
-pub(super) fn reach_value<const WHOLE: u32>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let there = object(cpu, args[0]).is_some();
-    super::ret_float(cpu, if there { WHOLE as f32 } else { 0.0 })
+/// SetRange (0) and the constant (1), linear (2) and quadratic (3)
+/// attenuation, which take any value.
+pub(super) fn set_reach<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let value = super::float(args[1]);
+    super::scene::state(cpu, |s| {
+        s.light_reach.entry(base).or_insert(NEW_REACH)[WHICH] = value;
+    });
+    Some(0)
+}
+
+/// The getters of `set_reach`.
+pub(super) fn reach_value<const WHICH: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let value = match object(cpu, args[0]) {
+        Some(base) => reach_of(cpu, base)[WHICH],
+        None => 0.0,
+    };
+    super::ret_float(cpu, value)
+}
+
+/// A new light's range and attenuation.
+const NEW_REACH: [f32; 4] = [256.0, 1.0, 0.0, 0.0];
+
+/// A light's range and attenuation. The range changes nothing that
+/// fixtures/probe-d3drm-places draws.
+pub(super) fn reach_of(cpu: &mut Cpu, base: u32) -> [f32; 4] {
+    super::scene::state(cpu, |s| s.light_reach.get(&base).copied()).unwrap_or(NEW_REACH)
+}
+
+/// SetType(type), which takes any value.
+pub(super) fn set_kind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    cpu.bus.guest_write_32(base + TYPE, args[1]);
+    Some(0)
 }
 
 /// A new light's umbra and penumbra, across the whole cone.

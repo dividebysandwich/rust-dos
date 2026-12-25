@@ -107,6 +107,16 @@ class Trees(unittest.TestCase):
             (tree / "Cargo.toml").write_text('[[bench]]\nname = "cpu"\n')
             self.assertFalse(icount.has_icount(tree))
 
+    def test_a_program_has_the_gravis_patches(self):
+        # A base from before the feature has them without it, and cargo
+        # refuses to build it with a feature it doesn't know.
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = pathlib.Path(tmp)
+            (tree / "Cargo.toml").write_text('[features]\nsdl = []\n')
+            self.assertEqual(icount.program_features(tree), "sdl")
+            (tree / "Cargo.toml").write_text('[features]\nsdl = []\ngravis-patches = []\n')
+            self.assertEqual(icount.program_features(tree), "sdl,gravis-patches")
+
     def test_wsl_path(self):
         if sys.platform != "win32":
             self.skipTest("Windows paths")

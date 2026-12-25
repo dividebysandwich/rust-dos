@@ -114,6 +114,7 @@ pub fn restore_default_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// them was one with a palette, `task_ended` is to judge by the
 /// foreground window as it is now.
 pub fn threads_ending(state: &mut State, tids: &[u32]) {
+    state.ime_disabled.retain(|t| !tids.contains(t));
     let before = state.palette_threads.len();
     state.palette_threads.retain(|t| !tids.contains(t));
     if state.palette_threads.len() != before {

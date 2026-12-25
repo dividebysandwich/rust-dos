@@ -2180,8 +2180,9 @@ fn blit_image(cpu: &mut Cpu, hdc: u32, x: i32, y: i32, w: i32, h: i32, img: &Dec
     surface.store(cpu);
 }
 
-/// Fast per-blit direct-mapped cache for `Surface::value_of`, avoiding repeated
-/// O(256) palette scans on 8bpp desktops.
+/// Fast per-blit direct-mapped cache for `Surface::value_of_deep`, which a
+/// picture's 24-bit pixels go by, avoiding repeated O(256) palette scans on
+/// 8bpp desktops.
 #[inline]
 fn lookup_surface_color(surface: &Surface, cache: &mut [(u32, u32); 512], color: u32) -> u32 {
     let slot = ((color.wrapping_mul(2654435761)) >> 23) as usize & 511;
@@ -2189,7 +2190,7 @@ fn lookup_surface_color(surface: &Surface, cache: &mut [(u32, u32); 512], color:
     if entry.0 == color {
         return entry.1;
     }
-    let val = surface.value_of(color);
+    let val = surface.value_of_deep(color);
     *entry = (color, val);
     val
 }

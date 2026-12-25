@@ -15,6 +15,12 @@ index. Offsets in the log are bytes. Slots are zero based. This probe
 records the return value of AfxWinMain after a posted command. A mouse
 click can produce a different value.
 
+Two plain dialogs at the end show what a modal dialog leaves in the
+application's m_msgCur (bytes 52 to 79), which the probe fills first. A
+Cancel posted from OnInitDialog leaves its whole message there: window,
+message, wParam, lParam, time and point. One sent from there leaves all of
+it as it was. MFC42 4.21.7022 gives the same log.
+
 The second template lives only in a resource DLL. The probe changes
 the module state's resource handle while leaving the app instance
 alone. In this dialog the list is owner drawn without LBS_HASSTRINGS.

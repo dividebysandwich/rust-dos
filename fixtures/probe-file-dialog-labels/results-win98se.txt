@@ -1,0 +1,81 @@
+open
+  1091 Static "Look &in:" at 11,10 size 41,13 visible 1 style 50020100 text 44,13
+  1137 ComboBox " (C:)" at 54,5 size 207,22 visible 1 style 50010213 text 19,13
+  1088 Static "" at 258,3 size 153,28 visible 0 style 40000000 text 0,0
+  1120 ListBox "" at 6,33 size 408,138 visible 0 style 40000303 text 0,0
+  1121 SHELLDLL_DefView "" at 6,33 size 408,138 visible 1 style 56010000 text 0,0
+  1090 Static "File &name:" at 8,182 size 72,13 visible 1 style 50020100 text 54,13
+  1152 Edit "" at 81,180 size 233,20 visible 1 style 50010080 text 0,0
+  1089 Static "Files of &type:" at 8,213 size 72,13 visible 1 style 50020100 text 65,13
+  1136 ComboBox "Text (*.txt)" at 81,210 size 233,21 visible 1 style 50010203 text 48,13
+  1040 Button "Open as &read-only" at 81,241 size 111,16 visible 1 style 50010003 text 92,13
+  1 Button "&Open" at 333,179 size 75,23 visible 1 style 50030001 text 32,13
+  2 Button "Cancel" at 333,208 size 75,23 visible 1 style 50030000 text 33,13
+  1038 Button "&Help" at 333,236 size 75,23 visible 0 style 48030000 text 28,13
+  1 ToolbarWindow32 "" at 258,3 size 153,28 visible 1 style 50020145 text 0,0
+  -1 ScrollBar "" at 404,249 size 16,16 visible 1 style 56020014 text 0,0
+save
+  1091 Static "Save &in:" at 11,10 size 41,13 visible 1 style 50020100 text 45,13
+  1137 ComboBox " (C:)" at 54,5 size 207,22 visible 1 style 50010213 text 19,13
+  1088 Static "" at 258,3 size 153,28 visible 0 style 40000000 text 0,0
+  1120 ListBox "" at 6,33 size 408,138 visible 0 style 40000303 text 0,0
+  1121 SHELLDLL_DefView "" at 6,33 size 408,138 visible 1 style 56010000 text 0,0
+  1090 Static "File &name:" at 8,182 size 72,13 visible 1 style 50020100 text 54,13
+  1152 Edit "" at 81,180 size 233,20 visible 1 style 50010080 text 0,0
+  1089 Static "Save as &type:" at 8,213 size 72,13 visible 1 style 50020100 text 71,13
+  1136 ComboBox "Text (*.txt)" at 81,210 size 233,21 visible 1 style 50010203 text 48,13
+  1040 Button "Open as &read-only" at 81,241 size 111,16 visible 1 style 50010003 text 92,13
+  1 Button "&Save" at 333,179 size 75,23 visible 1 style 50030001 text 31,13
+  2 Button "Cancel" at 333,208 size 75,23 visible 1 style 50030000 text 33,13
+  1038 Button "&Help" at 333,236 size 75,23 visible 0 style 48030000 text 28,13
+  1 ToolbarWindow32 "" at 258,3 size 153,28 visible 1 style 50020145 text 0,0
+  -1 ScrollBar "" at 404,249 size 16,16 visible 1 style 56020014 text 0,0
+save, OFN_HIDEREADONLY
+  1091 Static "Save &in:" at 11,10 size 41,13 visible 1 style 50020100 text 45,13
+  1137 ComboBox " (C:)" at 54,5 size 207,22 visible 1 style 50010213 text 19,13
+  1088 Static "" at 258,3 size 153,28 visible 0 style 40000000 text 0,0
+  1120 ListBox "" at 6,33 size 408,138 visible 0 style 40000303 text 0,0
+  1121 SHELLDLL_DefView "" at 6,33 size 408,164 visible 1 style 56010000 text 0,0
+  1090 Static "File &name:" at 8,208 size 72,13 visible 1 style 50020100 text 54,13
+  1152 Edit "" at 81,206 size 233,20 visible 1 style 50010080 text 0,0
+  1089 Static "Save as &type:" at 8,239 size 72,13 visible 1 style 50020100 text 71,13
+  1136 ComboBox "Text (*.txt)" at 81,236 size 233,21 visible 1 style 50010203 text 48,13
+  1040 Button "Open as &read-only" at 81,267 size 111,16 visible 0 style 48010003 text 92,13
+  1 Button "&Save" at 333,205 size 75,23 visible 1 style 50030001 text 31,13
+  2 Button "Cancel" at 333,234 size 75,23 visible 1 style 50030000 text 33,13
+  1038 Button "&Help" at 333,262 size 75,23 visible 0 style 48030000 text 28,13
+  1 ToolbarWindow32 "" at 258,3 size 153,28 visible 1 style 50020145 text 0,0
+  -1 ScrollBar "" at 404,249 size 16,16 visible 1 style 56020014 text 0,0
+open, old
+  1091 Static "Look &in:" at 11,10 size 41,13 visible 1 style 50020100 text 44,13
+  1137 ComboBox " (C:)" at 54,5 size 207,22 visible 1 style 50010213 text 19,13
+  1088 Static "" at 258,3 size 153,28 visible 0 style 40000000 text 0,0
+  1120 ListBox "" at 6,33 size 408,138 visible 0 style 40000303 text 0,0
+  1121 SHELLDLL_DefView "" at 6,33 size 408,138 visible 1 style 56010000 text 0,0
+  1090 Static "File &name:" at 8,182 size 72,13 visible 1 style 50020100 text 54,13
+  1152 Edit "" at 81,180 size 233,20 visible 1 style 50010080 text 0,0
+  1089 Static "Files of &type:" at 8,213 size 72,13 visible 1 style 50020100 text 65,13
+  1136 ComboBox "Text (*.txt)" at 81,210 size 233,21 visible 1 style 50010203 text 48,13
+  1040 Button "Open as &read-only" at 81,241 size 111,16 visible 1 style 50010003 text 92,13
+  1 Button "&Open" at 333,179 size 75,23 visible 1 style 50030001 text 32,13
+  2 Button "Cancel" at 333,208 size 75,23 visible 1 style 50030000 text 33,13
+  1038 Button "&Help" at 333,236 size 75,23 visible 0 style 48030000 text 28,13
+  1 ToolbarWindow32 "" at 258,3 size 153,28 visible 1 style 50020145 text 0,0
+  -1 ScrollBar "" at 404,249 size 16,16 visible 1 style 56020014 text 0,0
+save, old
+  1091 Static "Save &in:" at 11,10 size 41,13 visible 1 style 50020100 text 45,13
+  1137 ComboBox " (C:)" at 54,5 size 207,22 visible 1 style 50010213 text 19,13
+  1088 Static "" at 258,3 size 153,28 visible 0 style 40000000 text 0,0
+  1120 ListBox "" at 6,33 size 408,138 visible 0 style 40000303 text 0,0
+  1121 SHELLDLL_DefView "" at 6,33 size 408,138 visible 1 style 56010000 text 0,0
+  1090 Static "File &name:" at 8,182 size 72,13 visible 1 style 50020100 text 54,13
+  1152 Edit "" at 81,180 size 233,20 visible 1 style 50010080 text 0,0
+  1089 Static "Save as &type:" at 8,213 size 72,13 visible 1 style 50020100 text 71,13
+  1136 ComboBox "Text (*.txt)" at 81,210 size 233,21 visible 1 style 50010203 text 48,13
+  1040 Button "Open as &read-only" at 81,241 size 111,16 visible 1 style 50010003 text 92,13
+  1 Button "&Save" at 333,179 size 75,23 visible 1 style 50030001 text 31,13
+  2 Button "Cancel" at 333,208 size 75,23 visible 1 style 50030000 text 33,13
+  1038 Button "&Help" at 333,236 size 75,23 visible 0 style 48030000 text 28,13
+  1 ToolbarWindow32 "" at 258,3 size 153,28 visible 1 style 50020145 text 0,0
+  -1 ScrollBar "" at 404,249 size 16,16 visible 1 style 56020014 text 0,0
+done

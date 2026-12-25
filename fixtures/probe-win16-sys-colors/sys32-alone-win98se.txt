@@ -1,0 +1,24 @@
+Windows c0000a04
+before: face c0c0c0 brush c0c0c0, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+the 16-bit program: WinExec gives an error
+it has ended: face c0c0c0 brush c0c0c0, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+face 1,2,3: returns 1, last error 4660, at once: face 030201 brush 030201, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 030201 brush 030201, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+the same again: returns 1, last error 4660, at once: face 030201 brush 030201, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 030201 brush 030201, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+60 and face 4,5,6: returns 1, last error 4660, at once: face 060504 brush 060504, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 060504 brush 060504, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+face PALETTEINDEX(3), text PALETTERGB(1,2,3): returns 1, last error 4660, at once: face 008080 brush 008080, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 008080 brush 008080, window ffffff brush ffffff, button text 000000; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+face PALETTEINDEX(200), text PALETTERGB(250,10,10): returns 1, last error 4660, at once: face 000000 brush 000000, window ffffff brush ffffff, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 000000 brush 000000, window ffffff brush ffffff, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+none: returns 1, last error 4660, at once: face 000000 brush 000000, window ffffff brush ffffff, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 000000 brush 000000, window ffffff brush ffffff, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+colors 24 to 28: e1ffff c0c0c0 ff0000 808000 c0c0c0
+25 and 27: returns 1, last error 4660, at once: face 000000 brush 000000, window ffffff brush ffffff, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 000000 brush 000000, window ffffff brush ffffff, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+colors 24 to 28: e1ffff 000000 ff0000 000000 c0c0c0
+face 7,8,9 and window 70,80,90: returns 1, last error 4660, at once: face 090807 brush 090807, window 808080 brush 808080, button text 0000ff; WM_SYSCOLORCHANGE: 1 top-level, 0 child
+  later: face 090807 brush 090807, window 808080 brush 808080, button text 0000ff; WM_SYSCOLORCHANGE: 0 top-level, 0 child
+a 16-bit program after it: face 090807, window 808080, brushes 090807 and 808080
+done

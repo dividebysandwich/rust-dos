@@ -159,6 +159,7 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
             };
             out.push(LowInput::Swap { drive });
         }
+        InputEvent::NextDisc => out.push(LowInput::NextDisc),
         InputEvent::WaitAddress { .. }
         | InputEvent::WaitText { .. }
         | InputEvent::WaitMode { .. }
@@ -374,6 +375,7 @@ impl DebugHub {
                     let cause = self.queued_request();
                     self.append(cpu, Kind::ImagesSwapped, cause, fields);
                 }
+                LowInput::NextDisc => self.next_disc = true,
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {
                         j.end_op(req, OpState::Done, Some(seq));
@@ -492,6 +494,11 @@ impl DebugHub {
     /// Whether a remote Ctrl+F12 came in since the last call.
     pub fn take_hotkey(&mut self) -> bool {
         std::mem::take(&mut self.hotkey)
+    }
+
+    /// Whether a remote player asked for the next disc since the last call.
+    pub fn take_next_disc(&mut self) -> bool {
+        std::mem::take(&mut self.next_disc)
     }
 
     /// Whether a remote Ctrl+Shift+S came in since the last call.

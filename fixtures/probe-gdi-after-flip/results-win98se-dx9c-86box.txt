@@ -1,0 +1,60 @@
+Windows 4.10 build 2222 platform 1
+DirectDrawCreate = 00000000
+QueryInterface(IDirectDraw7) = 00000000
+SetCooperativeLevel = 00000000
+SetDisplayMode(800, 600, 16) = 00000000
+CreateSurface = 00000000
+GetAttachedSurface = 00000000
+no flip
+  both filled:
+    front, first buffer: 001F blue, the fill
+    back, second buffer: 001F blue, the fill
+    GetPixel of the screen's DC: FF0000
+  DrawDibBegin = 1
+  DrawDibDraw = 1
+  DrawDibDraw:
+    front, first buffer: 03E0 another color
+    back, second buffer: 001F blue, the fill
+    GetPixel of the screen's DC: 00FF00
+flip 1
+  Flip = 00000000
+  DrawDibDraw = 1
+  DrawDibDraw:
+    front, second buffer: 001F blue, the fill
+    back, first buffer: 03E0 another color
+    GetPixel of the screen's DC: 00FF00
+  PatBlt:
+    front, second buffer: 001F blue, the fill
+    back, first buffer: 7C00 another color
+    GetPixel of the screen's DC: 0000FF
+flip 2
+  Flip = 00000000
+  DrawDibDraw = 1
+  DrawDibDraw:
+    front, first buffer: 03E0 another color
+    back, second buffer: 001F blue, the fill
+    GetPixel of the screen's DC: 00FF00
+  PatBlt:
+    front, first buffer: 7C00 another color
+    back, second buffer: 001F blue, the fill
+    GetPixel of the screen's DC: 0000FF
+flip 3
+  Flip = 00000000
+  DrawDibDraw = 1
+  DrawDibDraw:
+    front, second buffer: 001F blue, the fill
+    back, first buffer: 03E0 another color
+    GetPixel of the screen's DC: 00FF00
+  PatBlt:
+    front, second buffer: 001F blue, the fill
+    back, first buffer: 7C00 another color
+    GetPixel of the screen's DC: 0000FF
+FlipToGDISurface = 00000000
+  DrawDibDraw = 1
+  DrawDibDraw:
+    front, first buffer: 03E0 another color
+    back, second buffer: 001F blue, the fill
+    GetPixel of the screen's DC: 00FF00
+flip 4, the film plays on
+  Flip = 00000000
+done

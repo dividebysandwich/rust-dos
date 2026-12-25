@@ -6,13 +6,14 @@
 use super::Frame;
 use crate::bus::Bus;
 use crate::mouse::{GraphicsCursor, TextCursor};
-use crate::win32::user32::cursor::{self, CursorImage, PIXEL_SET, PIXEL_XOR};
+use crate::win32::user32::cursor::{self, CursorImage, PIXEL_KEEP, PIXEL_SET, PIXEL_XOR};
 
 /// Draw the text mode cursor, if `cursor_visible` (the blink phase), the
 /// mouse pointer while the driver shows it and the built-in Windows'
 /// cursor while Windows shows it over `frame`, which is the picture of
 /// `bus`'s current video mode.
 pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
+    frame.cursor_pixels.clear();
     if let Some((image, rect)) = windows_cursor(frame, bus) {
         draw_windows_cursor(frame, image, rect);
     }
@@ -128,7 +129,9 @@ fn windows_cursor<'a>(frame: &Frame, bus: &'a Bus) -> Option<(&'a CursorImage, C
 }
 
 /// Draw the built-in Windows' cursor `image` at `rect`: a pixel of it
-/// sets the frame's or XORs it with its color.
+/// sets the frame's or XORs it with its color. Both are marked as drawn
+/// over the picture, and those it sets are noted in the frame
+/// (`Frame::cursor_pixels`).
 fn draw_windows_cursor(frame: &mut Frame, image: &CursorImage, rect: CursorRect) {
     let (w, h) = (frame.width as i32, frame.height as i32);
     let (sx, sy) = rect.scale;
@@ -143,11 +146,18 @@ fn draw_windows_cursor(frame: &mut Frame, image: &CursorImage, rect: CursorRect)
                 continue;
             }
             let p = image.pixel(x / sx, y / sy);
+            if p & 0xFF00_0000 == PIXEL_KEEP {
+                continue;
+            }
+            frame.mark_overlay(fx as usize, fy as usize);
             let rgb = [p as u8, (p >> 8) as u8, (p >> 16) as u8];
-            let at = (fy * w + fx) as usize * 4;
-            let to = &mut frame.rgba[at..at + 3];
+            let index = (fy * w + fx) as usize;
+            let to = &mut frame.rgba[index * 4..index * 4 + 3];
             match p & 0xFF00_0000 {
-                PIXEL_SET => to.copy_from_slice(&rgb),
+                PIXEL_SET => {
+                    to.copy_from_slice(&rgb);
+                    frame.cursor_pixels.push(index as u32);
+                }
                 PIXEL_XOR => to.iter_mut().zip(rgb).for_each(|(t, c)| *t ^= c),
                 _ => {}
             }

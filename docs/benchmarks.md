@@ -101,6 +101,8 @@ takes. It covers:
   color and two sets of texture coordinates transformed and 1922
   triangles made screen vertices, for a rasterizer that only counts
   them;
+- `direct3d/clip_status`: the extents of a 4096-vertex transformed range
+  that a draw uses 64 vertices of, for the clip status;
 - `direct3d/com_lookup`: every vtable of the built-in DLL with the
   most of them looked up by its address, as each COM call looks up
   its interface (`com::interface_of`);
@@ -110,7 +112,10 @@ takes. It covers:
 - `win32/heap_churn`: 4,000 blocks allocated and 4,000 freed in turn
   in a Win32 heap of thousands of small blocks with holes among them,
   as MSVCRT's malloc and free use the process heap (`heap::Heap`): in
-  a heap of one range, and in one with five full ranges in front.
+  a heap of one range, and in one with five full ranges in front;
+- `win32/dynamic_cast`: 400 of MSVCRT's `__RTDynamicCast` of an object
+  whose class has 12 bases, with the target the eighth, as Star Wars:
+  Force Commander casts its materials.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
@@ -164,9 +169,9 @@ counts on the pull request's commit, where a reviewer can see them.
 
 `tools/icount.py program` counts the emulated machine's work over a run
 of rust-dos. It builds the program from the base and from the tree,
-with the `sdl` feature alone, runs each under Callgrind to the same
-emulated time, and prints both totals and the functions whose own
-counts changed most:
+with the `sdl` and `gravis-patches` features alone, runs each under
+Callgrind to the same emulated time, and prints both totals and the
+functions whose own counts changed most:
 
 ```sh
 python tools/icount.py program --until-ms 3000 -- --cycles 20000 \

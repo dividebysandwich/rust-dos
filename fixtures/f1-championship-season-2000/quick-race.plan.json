@@ -41,7 +41,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "bd86f016b33e75bccb6f06db",
+          "hash": "723146f8902f57ad5ee80ebd",
           "label": "config",
           "timeout_ms": 60000
         }
@@ -130,7 +130,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "0913cb273f7a6ed0f6e2a223",
+          "hash": "579ba1784df438811049d3b0",
           "label": "circuit",
           "timeout_ms": 60000
         }
@@ -153,7 +153,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "3fc0ffac212a3abd5daaf07f",
+          "hash": "c41c34fb4d4bab884f622183",
           "label": "list",
           "timeout_ms": 300000
         }

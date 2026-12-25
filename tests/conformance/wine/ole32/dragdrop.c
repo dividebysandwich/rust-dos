@@ -407,4 +407,5 @@ START_TEST(dragdrop)
     register_dummy_class();
 
     test_Register_Revoke();
+    test_DoDragDrop();
 }

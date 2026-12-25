@@ -1,0 +1,14 @@
+Critical sections: the second waiting thread resumes the suspended first
+the suspended one of priority 0 made first: both end, 2 got in, order 2 1
+the suspended one of priority 0 made second: both end, 2 got in, order 2 1
+the suspended one of priority 1 made first: both end, 2 got in, order 2 1
+the suspended one of priority 1 made second: both end, 2 got in, order 2 1
+the suspended one of priority 0 made first: both end, 2 got in, order 2 1
+the suspended one of priority 0 made second: both end, 2 got in, order 2 1
+the suspended one of priority 1 made first: both end, 2 got in, order 2 1
+the suspended one of priority 1 made second: both end, 2 got in, order 2 1
+the suspended one of priority 0 made first: both end, 2 got in, order 2 1
+the suspended one of priority 0 made second: both end, 2 got in, order 2 1
+the suspended one of priority 1 made first: both end, 2 got in, order 2 1
+the suspended one of priority 1 made second: both end, 2 got in, order 2 1
+done
