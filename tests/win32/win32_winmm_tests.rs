@@ -1210,6 +1210,158 @@ fn mci_plays_an_audio_track_of_a_cd_image() {
     }
 }
 
+/// mciExecute shows a command's error in a message box named after the
+/// command's device, and returns FALSE once it is closed; a command that
+/// works shows none (fixtures/probe-mciexecute). A timer's callback notes
+/// the box's caption and text, and ends it.
+#[test]
+fn mci_execute_shows_the_error_in_a_box() {
+    const BAD: u32 = 0x00;
+    const GOOD: u32 = 0x20;
+    const CAPTION: u32 = 0x40;
+    const TEXT: u32 = 0x80;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, BAD as usize, b"play \"no music\" from 5");
+    put(&mut data, GOOD as usize, b"close all");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "USER32.dll",
+            &[
+                "SetTimer",
+                "KillTimer",
+                "GetActiveWindow",
+                "GetWindowTextA",
+                "GetDlgItemTextA",
+                "EndDialog",
+            ],
+        ),
+        ("WINMM.dll", &["mciExecute"]),
+        (
+            "KERNEL32.dll",
+            &["GetStdHandle", "WriteFile", "ExitProcess"],
+        ),
+    ];
+    let image = program(imports, &data, |a, l| {
+        let mut boxed = a.create_label();
+        a.call(boxed)?;
+        // The timer's callback, whose address the call pushes.
+        a.push(ebx)?;
+        a.push(dword_ptr(esp + 16))?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.call(l.import(2))?;
+        a.mov(ebx, eax)?;
+        a.push(0x40)?;
+        a.push(l.at(CAPTION) as i32)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.push(0x80)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.push(0xFFFF)?;
+        a.push(ebx)?;
+        a.call(l.import(4))?;
+        a.push(1)?;
+        a.push(ebx)?;
+        a.call(l.import(5))?;
+        a.pop(ebx)?;
+        a.ret_1(16)?;
+        a.set_label(&mut boxed)?;
+        a.pop(eax)?;
+        a.push(eax)?;
+        a.push(100)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(6), &[l.at(BAD) as i32])?;
+        a.mov(esi, eax)?;
+        call(a, l.import(6), &[l.at(GOOD) as i32])?;
+        // 1 for the good command, and 2 if the bad one gave anything.
+        a.lea(esi, dword_ptr(eax + esi * 2))?;
+        call(a, l.import(7), &[STD_OUTPUT_HANDLE])?;
+        a.push(0)?;
+        a.push(l.at(0xFC) as i32)?;
+        a.push(0xC0)?;
+        a.push(l.at(CAPTION) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        a.push(esi)?;
+        a.call(l.import(9))?;
+        a.int3()
+    });
+    let mut cpu = machine("mci_execute", CORES[0], &[("T.EXE", image)], |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 1, "{text:?}");
+    assert!(text.starts_with("no music"), "{text:?}");
+    let error = "MMSYSTEM263 This is not a registered MCI device.";
+    assert!(text.contains(error), "{text:?}");
+}
+
+/// mciExecute returns TRUE for a play it waited for, as for any command
+/// that works: it gave the 0 that mciSendStringA returns after the wait.
+#[test]
+fn mci_execute_returns_true_after_a_play_it_waits_for() {
+    // A tenth of a second of silence, in IN.WAV's format.
+    let mut wave = riff_in();
+    wave.truncate(40);
+    wave.extend(1102u32.to_le_bytes());
+    wave.resize(44 + 1102, 0x80);
+    put(&mut wave, 4, &(36 + 1102u32).to_le_bytes());
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"play s.wav wait");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        call(a, l.import(1), &[l.at(0) as i32])?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", image), ("S.WAV", wave)];
+    let mut cpu = machine("mci_execute_wait", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 1);
+}
+
+/// mciExecute's box comes up in a program that doesn't import USER32, as
+/// Windows' WINMM imports it: the call of MessageBoxA faulted. Another
+/// thread ends the program with 5 while the box is open; it would end
+/// with 6 if mciExecute returned.
+#[test]
+fn mci_execute_shows_its_box_without_user32() {
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"frobnicate cdaudio");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["CreateThread", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        call(a, l.import(1), &[200])?;
+        call(a, l.import(2), &[5])?;
+        a.int3()?;
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(3), &[l.at(0) as i32])?;
+        call(a, l.import(2), &[6])?;
+        a.int3()
+    });
+    let files = [("T.EXE", image)];
+    let mut cpu = machine("mci_execute_no_user32", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 5);
+}
+
 /// A play from the data track plays from the next audio track, one with
 /// no audio before its end plays nothing and leaves the position at its
 /// end, and a play or a seek from before 00:02:00 is out of range, as

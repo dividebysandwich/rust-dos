@@ -279,6 +279,8 @@ pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Resul
     opts.in_place = false;
     opts.boot = false;
     let mut disk = crate::disk::DiskController::new(std::path::PathBuf::new());
+    // Its links are followed as the machine does.
+    disk.guard = crate::host_guard::HostGuard::of(drives);
     let mounted = disk.mount(drive, &spec.path, opts, true);
     // What mounting had to tell is for a machine's log, which there isn't.
     let _ = crate::diskdelta::take_notes();

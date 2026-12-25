@@ -88,7 +88,6 @@ procedures' addresses, change between runs. The program's window was
 - **With 295h**, the device window isn't topmost, and SetDisplayMode
   leaves it at 640x480.
 
-Whether the program's mode comes back depends on the display driver,
-not on the device window: `fixtures/probe-ddraw-deactivate`, without a
-device window, keeps the desktop's mode on a Voodoo3 with 3dfx's
-driver, and gets the program's mode back on this S3 ViRGE (#4204).
+The program's mode comes back without a device window as well, on this
+S3 ViRGE and on a Trio64 and a Voodoo3 (`fixtures/probe-ddraw-deactivate`,
+#4204).
