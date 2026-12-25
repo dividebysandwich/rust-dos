@@ -1534,10 +1534,10 @@ A game that reads its frame once, when it is drawn, stays with OpenGL.
 MechWarrior 4 reads one byte. MechWarrior 3 blends its cockpit into every
 row: OpenGL then gets the frame's triangles in batches while the game builds
 it, so that less is left to wait for at the read. A game that reads, draws
-and reads again before the card shows the frame, or that writes or blits
-more than a few rows into each frame, would wait too often, so the triangles
-into that buffer are drawn in software instead, where a read waits only for
-the worker threads. After a second, and then every few seconds, OpenGL draws
+and reads again before the card shows the frame, or that has more than a few
+rows blitted into each frame, would wait too often, so the triangles into
+that buffer are drawn in software instead, where a read waits only for the
+worker threads. After a second, and then every few seconds, OpenGL draws
 again, to see if the game still does that. So it goes for a game in a window
 that copies its frames there, as the card shows no new frame. Reading the
 depth buffer once is enough, and lasts for as long as the game reads it. On
