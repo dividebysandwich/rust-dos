@@ -1438,7 +1438,7 @@ pub(super) fn modes_restored(cpu: &mut Cpu) {
 
 /// Put the palette of the primary surface the object `id` made in the
 /// DAC, if it has one and DirectDraw has the display.
-pub(super) fn show_primary_palette(cpu: &mut Cpu, id: u32) {
+fn show_primary_palette(cpu: &mut Cpu, id: u32) {
     let s = state(cpu);
     let pal = s
         .ids(|o| {

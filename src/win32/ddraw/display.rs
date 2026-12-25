@@ -378,27 +378,11 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 /// as there (`resume_exclusive`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
     let from_glide = glide_has_display(cpu);
-    let from_another = screen_mode(cpu).is_none();
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
         return DDERR_INVALIDMODE;
     }
     if from_glide {
         resume_exclusive(cpu);
-    }
-    // With an S3 ViRGE's driver on Windows 98 SE, a minimized game that
-    // comes back has its mode again, with the palette of its primary
-    // surface in the DAC before it calls anything
-    // (fixtures/probe-ddraw-exclusive-palette). Here, as with 3dfx's
-    // driver, it finds the desktop's mode (#4204) and has to set its
-    // own, so the palette goes there now: Restore doesn't show it. Two
-    // more cases take this path. After RestoreDisplayMode on a
-    // high-colour desktop Windows 98 SE has the system palette until the
-    // game sets its own. After Glide it hasn't been probed, and the DAC
-    // gets what `give_back` shows then. A raw VGA mode, not probed
-    // either, ends exclusive mode (`take_raw_vga`), so the system palette
-    // stays unless the program took exclusive mode again.
-    if from_another && bpp == 8 && state(cpu).display.exclusive == owner {
-        super::directdraw::show_primary_palette(cpu, owner);
     }
     DD_OK
 }

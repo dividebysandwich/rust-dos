@@ -4851,6 +4851,9 @@ enum Primary {
     BackAndReleased,
     /// Sets a mode of 16 bits a pixel, and the 8-bit one again.
     Deep,
+    /// RestoreDisplayMode, to a desktop of more colours, and the 8-bit
+    /// mode again.
+    Restored,
     /// SetPalette(NULL).
     Bare,
     Released,
@@ -4894,6 +4897,10 @@ fn primary_palette_program(then: Primary) -> (Vec<u8>, u32) {
                 c.com(a, l, DD, DD_SET_DISPLAY_MODE, &deep)?;
                 c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
             }
+            Primary::Restored => {
+                c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            }
             Primary::Bare => c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::I(0)])?,
             Primary::Released => c.com(a, l, FRONT, S_RELEASE, &[])?,
         }
@@ -4914,6 +4921,7 @@ fn the_dac_has_the_primarys_palette_while_it_has_one() {
         (Primary::LostAndReleased, own(5), own(249)),
         (Primary::BackAndReleased, own(5), own(249)),
         (Primary::Deep, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Restored, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Bare, [0x80, 0, 0x80], [0xFF, 0, 0]),
         (Primary::Released, [0x80, 0, 0x80], [0xFF, 0, 0]),
     ] {
