@@ -504,6 +504,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
                 | "DINPUT.DLL"
                 | "DPLAYX.DLL"
                 | "RPCRT4.DLL"
+                | "QUARTZ.DLL"
                 | "RICHED32.DLL"
                 | "RICHED20.DLL"
                 | "OLEAUT32.DLL"
@@ -640,8 +641,8 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
 }
 
 /// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX, RPCRT4,
-/// RICHED32, RICHED20 or OLEAUT32 image its appended stubs, and the
-/// vtables after them. Leave an earlier code layout alone. A later load
+/// QUARTZ, RICHED32, RICHED20 or OLEAUT32 image its appended stubs, and
+/// the vtables after them. Leave an earlier code layout alone. A later load
 /// of a mended image has the same section size, so leave a stub's bytes
 /// if already set. The code is written a stub's length at a time, the
 /// last piece shorter where a vtable's length isn't a multiple of it
@@ -1487,13 +1488,14 @@ mod tests {
 
     /// A process restored from a state saved before DINPUT and DPLAYX had
     /// DllRegisterServer, before RPCRT4 had UuidEqual, before OLE32 had
-    /// CreateBindCtx or before OLEAUT32 had OleCreatePropertyFrame, keeps
-    /// its images' code, vtables included, and finds the functions added
-    /// since through GetProcAddress, as DirectX 9's setup asks for the
-    /// registration functions from a process that may have mapped the DLL
-    /// before the save.
+    /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame, or before
+    /// QUARTZ had IEnumFilters and IOverlay, keeps its images' code, vtables
+    /// included, and gets the functions added since after it. It finds
+    /// those exported through GetProcAddress, as DirectX 9's setup asks for
+    /// the registration functions from a process that may have mapped the
+    /// DLL before the save. QUARTZ's are methods, which aren't exported.
     #[test]
-    fn restored_dlls_find_the_functions_added_since() {
+    fn restored_dlls_get_the_functions_added_since() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
         use super::super::version::WindowsVersion;
         use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
@@ -1502,12 +1504,14 @@ mod tests {
         let uuid_equal: &[&str] = &["UuidEqual"];
         let ole: &[&str] = &["CreateBindCtx", "OleLockRunning", "CreateDataCache"];
         let property_frame: &[&str] = &["OleCreatePropertyFrame"];
+        let methods: &[&str] = &[];
         for (name, added) in [
             ("DINPUT.DLL", register),
             ("DPLAYX.DLL", register),
             ("RPCRT4.DLL", uuid_equal),
             ("OLE32.DLL", ole),
             ("OLEAUT32.DLL", property_frame),
+            ("QUARTZ.DLL", methods),
         ] {
             let d = stubs::find_dll(name).unwrap();
             let base = stubs::DLLS[d].base;
@@ -1517,8 +1521,13 @@ mod tests {
             // functions has: OLE32 has an older layout too, whose image
             // the test above restores.
             let apis = stubs::DLLS[d].apis;
-            let first = apis.iter().position(|a| a.name == added[0]).unwrap();
-            let at = stubs::stub_address(d, first);
+            let at = match added.first() {
+                Some(name) => {
+                    let first = apis.iter().position(|a| a.name == *name).unwrap();
+                    stubs::stub_address(d, first)
+                }
+                None => stubs::appended_code(d).unwrap().0,
+            };
             let appended = stubs::appended_at(d, at).unwrap();
             let original_code = &current.data[0x1000..(at - base) as usize];
             let mut old = Builder::dll(base, name);
