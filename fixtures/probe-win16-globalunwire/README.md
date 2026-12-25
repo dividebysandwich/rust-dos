@@ -47,6 +47,6 @@ UnlockSegment give.
 - GlobalFix and GlobalUnfix have no result. What they leave in AX differs:
   the same number for all blocks on Windows, the block's selector and 0 on
   rust-dos. GlobalUnWire of a discarded block leaves that number too, and
-  gives 0 on rust-dos.
+  gives FFFFh on rust-dos.
 - The handle of a fixed block is its selector on rust-dos, and one less on
   Windows.
