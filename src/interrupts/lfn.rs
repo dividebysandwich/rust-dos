@@ -134,13 +134,14 @@ pub(crate) fn long_path(cpu: &Cpu, path: &str) -> String {
 }
 
 /// 713Bh: change to the directory DS:DX, by its long or its short name,
-/// as SetCurrentDirectoryA does. As AH=3Bh, it changes the directory of
+/// as SetCurrentDirectoryA does, but for the errors that are KERNEL32's
+/// own (`path::enter_directory`). As AH=3Bh, it changes the directory of
 /// the drive the name is on, and the current drive stays: "D:\SAVES"
 /// from C: leaves C: current, where SetCurrentDirectoryA would go to D:.
 fn change_directory(cpu: &mut Cpu) {
     let name = name_at(cpu, cpu.ds(), cpu.dx());
     let drive = cpu.bus.disk.get_current_drive();
-    match path::change_directory(cpu, &name) {
+    match path::enter_directory(cpu, &name) {
         Ok(()) => {
             cpu.bus.disk.set_current_drive(drive);
             succeed(cpu)
@@ -358,12 +359,13 @@ fn find_close(cpu: &mut Cpu) {
 /// 7160h: the full path of DS:SI to ES:DI, by CL: 00h as it is named,
 /// 01h with each name its 8.3 one, 02h with each its long one. 01h and
 /// 02h read the names on the drive, so they fail for a name that isn't
-/// there, as GetShortPathNameA, which Windows 95 makes of 01h, does:
-/// error 3 when its directory isn't there either, else error 2. An
-/// empty name or one with wildcards names no entry and gets error 2,
-/// where GetShortPathNameA answers 87 and 123. Instalit's setups keep a
-/// string as it is when 01h fails for it: a program item's name
-/// ("Uninstall") is no path.
+/// there: error 3 when its directory isn't there either, else error 2.
+/// An empty name or one with wildcards names no entry and gets error 2.
+/// GetShortPathNameA, which Windows 95 makes of 01h, gives 2 for a
+/// missing directory too and 87 for an empty name, and takes a wildcard
+/// as the first name that matches it. Instalit's setups keep a string
+/// as it is when 01h fails for it: a program item's name ("Uninstall")
+/// is no path.
 fn true_name(cpu: &mut Cpu) {
     let name = name_at(cpu, cpu.ds(), cpu.si());
     let full = path::full_path(cpu, &path::dos_path(&name));

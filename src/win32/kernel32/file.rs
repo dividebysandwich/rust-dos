@@ -152,7 +152,7 @@ fn open_through_dos(
     if name.starts_with("\\\\") || name.starts_with("//") {
         return Err(ERROR_BAD_NETPATH);
     }
-    if path::has_bad_characters(name) {
+    if path::has_bad_characters(cpu, name) {
         return Err(ERROR_BAD_PATHNAME);
     }
     if path::names_wildcards(cpu, name) {
@@ -1190,13 +1190,13 @@ const OFS_MAXPATHNAME: usize = 128;
 /// file, the full path it has to the OFSTRUCT. A name without a
 /// directory is looked for where SearchPathA looks. A handle; 1 for
 /// OF_EXIST and OF_DELETE, which close the file again; HFILE_ERROR with
-/// the error in the OFSTRUCT too.
+/// the error in the OFSTRUCT too, which stays as it was otherwise.
 pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[name, of, style] = args else {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
-    if path::has_bad_characters(&name) {
+    if path::has_bad_characters(cpu, &name) {
         set_error(cpu, ERROR_BAD_PATHNAME);
         cpu.bus.guest_write_16(of + 2, ERROR_BAD_PATHNAME as u16);
         return Some(HFILE_ERROR);
@@ -1218,9 +1218,6 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let drive = full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
     let fixed = cpu.bus.disk.drive_kind(drive) == Some(crate::disk::DriveKind::HardDisk);
-    let mut bytes = crate::dosstr::to_bytes(&full);
-    bytes.push(0);
-    cpu.bus.guest_write_bytes(of + 8, &bytes);
     let mut open_metafile = false;
     let result = if style & OF_PARSE != 0 {
         Ok(0)
@@ -1282,10 +1279,14 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu.bus.guest_write_8(of + 1, fixed as u8);
             let code = if open_metafile { ERROR_ACCESS_DENIED } else { 0 };
             cpu.bus.guest_write_16(of + 2, code as u16);
+            let mut bytes = crate::dosstr::to_bytes(&full);
+            bytes.push(0);
+            cpu.bus.guest_write_bytes(of + 8, &bytes);
             Some(handle)
         }
         Err(code) => {
-            // The structure's size and drive stay as they were.
+            // The structure's size, drive and path stay as they were
+            // (tests/win32/data/win98-path-wildcards.txt).
             set_error(cpu, code);
             cpu.bus.guest_write_16(of + 2, code as u16);
             Some(HFILE_ERROR)

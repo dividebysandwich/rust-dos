@@ -62,9 +62,9 @@ struct Call {
     /// The result, and the last error if the call failed.
     worked: bool,
     error: u32,
-    /// The path whose attributes the probe read afterwards, and whether it
-    /// was there.
-    after: Option<(&'static str, bool)>,
+    /// The path whose attributes the probe read afterwards, or as the
+    /// call itself, and those attributes: NONE if it wasn't there.
+    after: Option<(&'static str, u32)>,
     text: Option<&'static str>,
 }
 
@@ -86,19 +86,26 @@ fn calls() -> Vec<Call> {
         };
         let gives_text = matches!(
             function,
-            "OpenFile parse" | "find" | "full" | "short" | "long" | "search" | "chdir"
+            "OpenFile" | "OpenFile parse" | "find" | "full" | "short" | "long" | "search" | "chdir"
         );
+        // These have text after a failure too: the directory that is
+        // still the current one, and the path OpenFile didn't write.
+        let text_after_failure = matches!(function, "OpenFile" | "OpenFile parse" | "chdir");
+        let attributes = |hex: &str| u32::from_str_radix(hex, 16).unwrap();
         calls.push(Call {
             line,
             function,
             name,
             worked,
             error: if worked { 0 } else { error.parse().unwrap() },
-            after: more
-                .rsplit_once(' ')
-                .filter(|_| !gives_text && function != "OpenFile")
-                .map(|(path, attributes)| (path, attributes != "ffffffff")),
-            text: (gives_text && (worked || function == "chdir"))
+            after: match function {
+                "attributes" => Some((name, attributes(result))),
+                _ => more
+                    .rsplit_once(' ')
+                    .filter(|_| !gives_text)
+                    .map(|(path, hex)| (path, attributes(hex))),
+            },
+            text: (gives_text && (worked || text_after_failure))
                 .then(|| more.strip_prefix("of ").unwrap_or(more)),
         });
     }
@@ -228,6 +235,10 @@ fn path_calls_match_win98se_probe() {
             "chdir" => ("SetCurrentDirectoryA", vec![name], ""),
             other => panic!("{other} in the log"),
         };
+        if c.function.starts_with("OpenFile") {
+            // No path in the OFSTRUCT, as the probe had it.
+            a.mov(byte_ptr(room + 8), 0).unwrap();
+        }
         call(&mut a, function, &args);
         a.mov(ebx, eax).unwrap();
         a.mov(dword_ptr(at(record)), eax).unwrap();
@@ -243,7 +254,7 @@ fn path_calls_match_win98se_probe() {
             a.nop().unwrap();
         }
         let from = match c.function {
-            "OpenFile parse" => Some(8),
+            "OpenFile" | "OpenFile parse" => Some(8),
             "find" => Some(44),
             _ => None,
         };
@@ -291,12 +302,14 @@ fn path_calls_match_win98se_probe() {
             .take_while(|&b| b != 0)
             .collect();
         let text = String::from_utf8_lossy(&text);
-        // Windows keeps the second of two backslashes in a full path.
+        // Windows keeps the second of two backslashes in a full path, and
+        // a file in a folder of the host always has the archive bit.
+        const ARCHIVE: u32 = 0x20;
         let right = failed != call.worked
             && (!failed || word(4) == call.error)
             && call
                 .after
-                .is_none_or(|(_, there)| there == (word(8) != NONE))
+                .is_none_or(|(_, attributes)| attributes | ARCHIVE == word(8) | ARCHIVE)
             && call.text.is_none_or(|t| t.replace("\\\\", "\\") == text);
         if !right {
             wrong.push(format!(

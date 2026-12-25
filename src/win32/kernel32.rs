@@ -1371,6 +1371,16 @@ pub mod files {
         path::dos_path(&path::full_path(cpu, name))
     }
 
+    /// `full_path` for a call that takes a path, or the error of a
+    /// character that none has, as `path::path_arg` gives it to the
+    /// program's own calls.
+    fn path_of(cpu: &Cpu, name: &str) -> Result<String, u32> {
+        if path::has_bad_characters(cpu, name) {
+            return Err(path::ERROR_BAD_PATHNAME);
+        }
+        Ok(full_path(cpu, name))
+    }
+
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         let path = path::dos_path(name);
@@ -1393,14 +1403,14 @@ pub mod files {
 
     /// DeleteFileA.
     pub fn delete_file(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         let done = path::delete(cpu, &full);
         file_trouble::note(cpu, Asked::Delete, &full, done)
     }
 
     /// CopyFileA.
     pub fn copy_file(cpu: &mut Cpu, from: &str, to: &str, fail: bool) -> Result<(), u32> {
-        let (from, to) = (full_path(cpu, from), full_path(cpu, to));
+        let (from, to) = (path_of(cpu, from)?, path_of(cpu, to)?);
         let done = path::copy_path(cpu, &from, &to, fail);
         path::note_copy(cpu, &from, &to, done);
         done
@@ -1408,7 +1418,7 @@ pub mod files {
 
     /// MoveFileA.
     pub fn move_file(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
-        let (from, to) = (full_path(cpu, from), full_path(cpu, to));
+        let (from, to) = (path_of(cpu, from)?, path_of(cpu, to)?);
         let done = path::move_path(cpu, &from, &to);
         path::note_move(cpu, &from, &to, done);
         done
@@ -1416,13 +1426,13 @@ pub mod files {
 
     /// GetFileAttributesA.
     pub fn attributes(cpu: &mut Cpu, name: &str) -> Result<u32, u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         path::attributes(cpu, &full)
     }
 
     /// SetFileAttributesA with DOS's attributes.
     pub fn set_attributes(cpu: &mut Cpu, name: &str, attr: u32) -> Result<(), u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         path::set_attributes(cpu, &full, attr)
     }
 
@@ -1439,6 +1449,9 @@ pub mod files {
     pub fn find_spec(cpu: &Cpu, spec: &str) -> Result<Vec<FindEntry>, u32> {
         if spec.is_empty() {
             return Err(super::ERROR_PATH_NOT_FOUND);
+        }
+        if path::has_bad_characters(cpu, spec) {
+            return Err(path::ERROR_BAD_PATHNAME);
         }
         path::find_path(cpu, &path::dos_path(spec))
     }

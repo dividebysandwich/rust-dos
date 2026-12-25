@@ -14,22 +14,31 @@ the attributes of what it was to make or remove.
   GetFileAttributesExA, which gives ERROR_INVALID_NAME (123), and
   GetShortPathNameA and GetLongPathNameA, which look each part up.
 - A wildcard that stays is a file that isn't there (2). It is a path
-  that isn't there (3) for CreateDirectoryA, RemoveDirectoryA and
-  FindFirstFileA with one in a directory's name.
+  that isn't there (3) for CreateDirectoryA, the new directory of
+  CreateDirectoryExA, RemoveDirectoryA and FindFirstFileA with one in a
+  directory's name. GetFullPathNameA and OpenFile with OF_PARSE keep it
+  in the path they give.
 - `|`, `<`, `>` and control characters give ERROR_BAD_PATHNAME (161)
   in any part, taken out or not, and before a missing drive's error.
+- GetShortPathNameA and GetLongPathNameA stop at the first part that
+  fails: a missing folder (2) or drive (3) before a bad character gives
+  its own error. A wildcard is the first name that matches it, or 2.
 - FindFirstChangeNotificationA gives 2 for a directory that isn't there,
   also when the one it would be in isn't. Without the drive it gives 5,
   or 2 if a wildcard stays.
 
 `win32_path_wildcard_tests.rs` replays every line but the ones that name
 `BOOTLOG.TXT`, which is the first file in the probe machine's C:\. It
-doesn't compare three things:
+compares whether each call worked, the error of one that failed, and the
+path, name or attributes the line ends with. OpenFile's path is the
+OFSTRUCT's, which stays empty when the call fails. It doesn't compare:
 
 - the last error after a call that worked: Windows leaves 161 there after
   a short or long name, and 0 after CopyFileA;
-- a second backslash, which Windows keeps in a full path;
-- the archive bit of a file it made.
+- a second backslash, which Windows keeps in a full path, and so the
+  length that a call returns for a path;
+- the archive bit, which every file in a folder of the host has here;
+- the attributes that GetFileAttributesExA gives.
 
 Windows 95 wasn't measured.
 
