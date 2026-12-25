@@ -5688,7 +5688,7 @@ mod tests {
             let w = window::Window {
                 style: WS_VISIBLE | style,
                 ex_style,
-                parent: window::DESKTOP,
+                parent: DESKTOP,
                 owner,
                 pid,
                 tid: pid,
