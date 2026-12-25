@@ -84,7 +84,7 @@ The ticks aren't at multiples of 55 of GetTickCount. In two boots of
 after one. The caret's timer of 500 ms, a system timer, comes every 550 ms
 too (`../probe-caret-blink`).
 
-`results-*-win95-86box.txt` are the logs of three of the programs on
+`results-*-win95-86box.txt` are the logs of all but `tmmore.c` on
 Windows 95 (OSR 2.5) on the same machine, the one of `tools/guest_probe.py`
 with a Voodoo3. The rule is the same: 1 to 55 ms give a tick, 56 to 110 give
 two, 250 give five and 1000 give 19. A period goes on from when the message
