@@ -23,10 +23,11 @@ use std::collections::HashMap;
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_CURRENT_DIRECTORY: u32 = 16;
 const ERROR_NO_MORE_FILES: u32 = 18;
-const ERROR_BAD_NETPATH: u32 = 53;
+pub(super) const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
 const ERROR_DISK_FULL: u32 = 112;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
+pub(super) const ERROR_DIRECTORY: u32 = 267;
 pub(super) const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
@@ -109,6 +110,58 @@ pub(super) fn has_bad_characters(cpu: &Cpu, path: &str) -> bool {
     false
 }
 
+/// Which part of a path DOS's long name calls refuse (`first_refused`).
+pub(crate) enum Refused {
+    /// The last one, for its wildcard or bad character.
+    Last,
+    /// A folder's, for its wildcard.
+    WildFolder,
+    /// A folder's, for its bad character or because it is above the root.
+    Folder,
+}
+
+/// The first part of `path` that the long name calls of INT 21h
+/// (`lfn::refused`) don't take, though a ".." may take it out: they go
+/// through the parts one by one (fixtures/probe-lfn-paths).
+pub(crate) fn first_refused(cpu: &Cpu, path: &str, wildcards: bool) -> Option<Refused> {
+    let path = path.replace('/', "\\");
+    if path.starts_with("\\\\") {
+        return None;
+    }
+    let rest = match path.as_bytes() {
+        [d, b':', ..] if d.is_ascii_alphabetic() => &path[2..],
+        _ => &path,
+    };
+    let mut depth = match rest.starts_with('\\') {
+        true => 0,
+        false => {
+            let here = &path[..path.len() - rest.len()];
+            let here = full_path(cpu, here);
+            here[2..].split('\\').filter(|p| !p.is_empty()).count()
+        }
+    };
+    let mut parts = rest.split('\\').filter(|p| !p.is_empty()).peekable();
+    while let Some(part) = parts.next() {
+        let last = parts.peek().is_none();
+        if has_bad_characters(cpu, part) {
+            return Some(if last { Refused::Last } else { Refused::Folder });
+        }
+        if has_wildcards(part) && !(last && wildcards) {
+            return Some(if last { Refused::Last } else { Refused::WildFolder });
+        }
+        depth = match part {
+            "." => depth,
+            ".." => depth.saturating_sub(1),
+            _ if is_dots(part) => match depth.checked_sub(part.len() - 1) {
+                Some(depth) => depth,
+                None => return Some(Refused::Folder),
+            },
+            _ => depth + 1,
+        };
+    }
+    None
+}
+
 /// Whether a part of a path is three dots or more: "..." is two folders
 /// up from there and "...." three (fixtures/probe-create-directory-ex).
 fn is_dots(part: &str) -> bool {
@@ -132,7 +185,7 @@ fn letter(drive: u8) -> char {
 }
 
 /// The drive a full path ("C:\...") is on.
-pub(super) fn drive_of(full: &str) -> u8 {
+pub(crate) fn drive_of(full: &str) -> u8 {
     full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A')
 }
 
@@ -300,10 +353,6 @@ pub(super) fn set_current_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
         return Some(FALSE);
     }
     let name = string_at(cpu, args[0])?;
-    if name.is_empty() {
-        set_error(cpu, ERROR_PATH_NOT_FOUND);
-        return Some(FALSE);
-    }
     if let Err(code) = change_directory(cpu, &name) {
         set_error(cpu, code);
         return Some(FALSE);
@@ -313,9 +362,10 @@ pub(super) fn set_current_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 
 /// Make the directory `name` and its drive the current ones, as
 /// SetCurrentDirectoryA and MSVCRT's _chdir do: the error code when it
-/// isn't there.
+/// isn't there, ERROR_DIRECTORY for a file
+/// (tests/win32/data/win98-path-more.txt).
 pub(crate) fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-    if has_bad_characters(cpu, name) {
+    if name.is_empty() || has_bad_characters(cpu, name) {
         return Err(ERROR_BAD_PATHNAME);
     }
     if names_wildcards(cpu, name) {
@@ -324,22 +374,16 @@ pub(crate) fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
     go_to_directory(cpu, name)
 }
 
-/// `change_directory` for DOS's own call, INT 21h AX=713Bh (lfn.rs). A
-/// wildcard or a bad character anywhere in the name is a directory that
-/// isn't there to it, even in a part that ".." takes out
-/// (fixtures/probe-lfn-paths).
-pub(crate) fn enter_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-    if has_wildcards(name) || has_bad_characters(cpu, name) {
-        return Err(ERROR_PATH_NOT_FOUND);
-    }
-    go_to_directory(cpu, name)
-}
-
-/// What the two above do with a name that they take.
-fn go_to_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
+/// Make the directory `name` the current one, for `change_directory` and
+/// for DOS's own call, INT 21h AX=713Bh (lfn.rs), which check the name in
+/// their own ways first.
+pub(crate) fn go_to_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
     let full = full_path(cpu, &dos_path(name));
     let full = trim_slash(&full).to_string();
     let disk = &mut cpu.bus.disk;
+    if disk.is_file(&full) {
+        return Err(ERROR_DIRECTORY);
+    }
     if !disk.is_directory(&full) || !disk.set_current_directory(&full) {
         return Err(not_found(cpu, &full));
     }
@@ -368,11 +412,7 @@ pub(super) fn get_full_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
-    if name.is_empty() {
-        set_error(cpu, ERROR_INVALID_NAME);
-        return Some(0);
-    }
-    if has_bad_characters(cpu, &name) {
+    if name.is_empty() || has_bad_characters(cpu, &name) {
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);
     }
@@ -444,7 +484,7 @@ pub(super) fn get_short_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     if name.is_empty() {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+        set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);
     }
     match path_of_entries(cpu, &name, short_name) {
@@ -775,7 +815,7 @@ pub(super) fn search_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let extension = string_at(cpu, extension)?;
         add_extension(&mut name, &extension);
     }
-    if has_bad_characters(cpu, &name) {
+    if name.is_empty() || has_bad_characters(cpu, &name) {
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);
     }
@@ -1006,7 +1046,12 @@ pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, args[0])?;
     let path = win32_path(cpu, &name);
-    let done = unmake_directory(cpu, &path);
+    // As the name was given: `win32_path` can have taken the part with a
+    // bad character out.
+    let done = match has_bad_characters(cpu, &name) {
+        true => Err(ERROR_BAD_PATHNAME),
+        false => unmake_directory(cpu, &path),
+    };
     let done = file_trouble::note(cpu, Asked::RemoveFolder, &path, done);
     Some(result(cpu, done))
 }
@@ -1299,10 +1344,11 @@ pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
         .reduce(|a, b| a & b)
 }
 
-/// The path argument at `at` for MoveFileA and GetFileAttributesA, as
-/// `path_arg` gives it, but an empty name fails with ERROR_BAD_PATHNAME
-/// (fixtures/probe-msvcrt-wide-files, WMOVE.EXE).
-fn named_path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
+/// The path argument at `at` for MoveFileA, GetFileAttributesA and
+/// FindFirstChangeNotificationA, as `path_arg` gives it, but an empty name
+/// fails with ERROR_BAD_PATHNAME (fixtures/probe-msvcrt-wide-files,
+/// WMOVE.EXE, and tests/win32/data/win98-path-more.txt).
+pub(super) fn named_path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
     if at != 0 && string_at(cpu, at)?.is_empty() {
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(None);
@@ -1317,12 +1363,33 @@ pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(from) = named_path_arg(cpu, args[0])? else {
         return Some(FALSE);
     };
+    // A name to move that isn't there comes before a bad new one, which it
+    // doesn't for CopyFileA (tests/win32/data/win98-path-more.txt).
+    let gone = missing(cpu, &from);
+    if let Some(code) = gone.filter(|_| args[1] != 0) {
+        note_move(cpu, &from, "", Err(code));
+        set_error(cpu, code);
+        return Some(FALSE);
+    }
     let Some(to) = named_path_arg(cpu, args[1])? else {
         return Some(FALSE);
     };
     let done = move_path(cpu, &from, &to);
     note_move(cpu, &from, &to, done);
     Some(result(cpu, done))
+}
+
+/// The error of MoveFileA for a name to move that isn't there.
+fn missing(cpu: &mut Cpu, from: &str) -> Option<u32> {
+    let full = full_path(cpu, from);
+    let full = trim_slash(&full);
+    if has_wildcards(full) {
+        Some(ERROR_FILE_NOT_FOUND)
+    } else if !cpu.bus.disk.exists(from) {
+        Some(not_found(cpu, full))
+    } else {
+        None
+    }
 }
 
 /// Move or rename `from` to `to` (as `dos_path` gives them) as MoveFileA
@@ -1332,16 +1399,13 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     // DOS's rename refuses (`rename_file`).
     let (from_full, to_full) = (full_path(cpu, from), full_path(cpu, to));
     let (from_full, to_full) = (trim_slash(&from_full), trim_slash(&to_full));
-    if has_wildcards(from_full) {
-        return Err(ERROR_FILE_NOT_FOUND);
-    }
-    let disk = &mut cpu.bus.disk;
-    if !disk.exists(from) {
-        return Err(not_found(cpu, from_full));
+    if let Some(code) = missing(cpu, from) {
+        return Err(code);
     }
     if has_wildcards(to_full) {
         return Err(ERROR_FILE_NOT_FOUND);
     }
+    let disk = &mut cpu.bus.disk;
     // The same name in another case renames it (`rename_file`).
     let recased = from_full.eq_ignore_ascii_case(to_full);
     if from_full == to_full {
@@ -1752,7 +1816,8 @@ mod tests {
 
     /// A trail byte is part of its character: the katakana PO, 83h 7Ch in
     /// code page 932, has a "|" in it only where 83h is a character of
-    /// its own. KERNEL32's calls, and the other DLLs' ways to them
+    /// its own, by code page 932's own rules: no probe ran on a Japanese
+    /// Windows. KERNEL32's calls, and the other DLLs' ways to them
     /// (`files`), refuse the same names.
     #[test]
     fn a_trail_byte_is_no_bad_character() {
@@ -1767,34 +1832,8 @@ mod tests {
         cpu.bus.win32.os_locale = nls::Win32Locale::JaJp;
         assert_eq!(files::attributes(&mut cpu, &po), Err(ERROR_FILE_NOT_FOUND));
         assert_eq!(files::attributes(&mut cpu, &bar), Err(ERROR_BAD_PATHNAME));
-        let moved = files::move_file(&mut cpu, "C:\\NONE", &bar);
-        assert_eq!(moved, Err(ERROR_BAD_PATHNAME));
         // A lead byte doesn't hide a control character after it.
         assert!(has_bad_characters(&cpu, &name(b"C:\\\x83\x01")));
-    }
-
-    /// INT 21h AX=713Bh gives error 3 for a name that SetCurrentDirectoryA
-    /// refuses with an error of its own, and for one whose wildcard ".."
-    /// takes out, which that call accepts. Both take "..." as two folders
-    /// up (fixtures/probe-lfn-paths and
-    /// tests/win32/data/win98-path-wildcards.txt).
-    #[test]
-    fn dos_refuses_a_wildcard_that_is_taken_out() {
-        let dir = crate::test_dir::path("path-enter-directory");
-        std::fs::create_dir_all(dir.join("WP/DIR/SUB")).unwrap();
-        let mut cpu = Cpu::new(dir);
-        let name = r"C:\WP\DIR\*.*\..";
-        assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));
-        assert_eq!(change_directory(&mut cpu, name), Ok(()));
-        assert_eq!(current_directory(&cpu, 2), r"C:\WP\DIR");
-        assert_eq!(enter_directory(&mut cpu, r"C:\WP\DIR\SUB\..."), Ok(()));
-        assert_eq!(current_directory(&cpu, 2), r"C:\WP");
-        let name = "C:\\NONE\\A|B";
-        assert_eq!(change_directory(&mut cpu, name), Err(ERROR_BAD_PATHNAME));
-        assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));
-        let name = "C:\\NONE\\*.*";
-        assert_eq!(change_directory(&mut cpu, name), Err(ERROR_FILE_NOT_FOUND));
-        assert_eq!(enter_directory(&mut cpu, name), Err(ERROR_PATH_NOT_FOUND));
     }
 
     /// The limit is on the program's bytes: those from 80h up take two

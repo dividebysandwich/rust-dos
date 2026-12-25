@@ -19,7 +19,10 @@
 //! the handle at once looks every time, so that a program sees its own
 //! change at its next wait as it does on Windows.
 
-use super::path::{ERROR_FILE_NOT_FOUND, drive_of, names_wildcards, path_arg};
+use super::path::{
+    ERROR_BAD_NETPATH, ERROR_BAD_PATHNAME, ERROR_FILE_NOT_FOUND, drive_of, named_path_arg,
+    names_wildcards,
+};
 use super::{ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE};
 use super::{INVALID_HANDLE_VALUE, find_entries, full_path, set_error};
 use crate::cpu::Cpu;
@@ -141,9 +144,11 @@ const GONE: u64 = 0;
 /// with no change or one Windows doesn't know, and for a directory that
 /// isn't there ERROR_FILE_NOT_FOUND, or ERROR_ACCESS_DENIED when its drive
 /// isn't and it has no wildcard (tests/win32/data/win98-path-wildcards.md).
+/// There is no network: a path there gives ERROR_BAD_NETPATH
+/// (tests/win32/data/win98-path-more.txt).
 pub(super) fn find_first(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (subtree, filter) = (args[1] != 0, args[2]);
-    let Some(path) = path_arg(cpu, args[0])? else {
+    let Some(path) = named_path_arg(cpu, args[0])? else {
         return Some(INVALID_HANDLE_VALUE);
     };
     if filter == 0 || filter & !FILE_NOTIFY_VALID != 0 {
@@ -151,6 +156,14 @@ pub(super) fn find_first(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(INVALID_HANDLE_VALUE);
     }
     let dir = full_path(cpu, &path);
+    if let Some(server) = dir.strip_prefix("\\\\") {
+        let error = match server {
+            "" => ERROR_BAD_PATHNAME,
+            _ => ERROR_BAD_NETPATH,
+        };
+        set_error(cpu, error);
+        return Some(INVALID_HANDLE_VALUE);
+    }
     if !cpu.bus.disk.is_directory(&dir) {
         let mounted = cpu.bus.disk.is_mounted(drive_of(&dir));
         let error = if mounted || names_wildcards(cpu, &path) {

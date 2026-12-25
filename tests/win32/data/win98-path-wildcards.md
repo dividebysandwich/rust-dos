@@ -57,5 +57,40 @@ To run it, with the disk and 86Box that `tools/guest_probe.py` takes:
 ```
 python tools/guest_probe.py --kind windows --image w98se.img \
     --put wild.exe='C:\PRB\WILD.EXE' --run 'C:\PRB\WILD.EXE' \
-    --log 'C:\PRB\WILD.TXT' --done done
+    --log 'C:\WILD.TXT' --done done
 ```
+
+## `win98-path-more.c`
+
+It asks what the first probe leaves open, on the same Windows, and
+`win98-path-more.txt` is its log. It is built in the same way and runs with
+
+```
+python tools/guest_probe.py --kind windows --image w98se.img \
+    --put more.exe='C:\PRB\MORE.EXE' --run 'C:\PRB\MORE.EXE' \
+    --log 'C:\MORE.TXT' --done done
+```
+
+The one that ran has the SHA-256
+7f267355ece098648f4d8b777d32d8baa93e1bc0bde5d62d59ef007517ee3ed1.
+
+- CopyFileA checks both names for a bad character first (161), then the
+  file to copy, then the new name. MoveFileA checks the name to move
+  first, and gives 2 or 3 for one that isn't there whatever the new name
+  has in it.
+- GetFileAttributesExA gives 123 for a wildcard anywhere, also with a bad
+  character in the path. The other calls give 161 then.
+- `...` goes no higher than the root. GetShortPathNameA and
+  GetLongPathNameA take it and keep it in what they give.
+- An empty name gives 161, and SetCurrentDirectoryA gives 267 for a file.
+- SearchPathA gives 3 for a relative name in a folder that isn't there and
+  2 for one that isn't in its folder, as for full paths.
+- FindFirstChangeNotificationA gives 5 for a missing drive's root, 53 for a
+  network path and 161 for two backslashes alone.
+- OpenFile leaves its OFSTRUCT as it was when it fails, but for nErrCode,
+  which gets the error.
+- LB_DIR with a mask that finds nothing succeeds and lists the drives,
+  whatever is wrong with the mask or its folder.
+
+The same test replays the lines about one call and its paths. OpenFile's
+structure and the list boxes aren't in it.

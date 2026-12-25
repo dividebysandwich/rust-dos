@@ -1,7 +1,7 @@
 //! KERNEL32's calls that take a path, against what
-//! `tests/win32/data/win98-path-wildcards.c` logged on Windows 98 SE:
-//! names with a wildcard or a character that no path takes, which ".."
-//! takes out or doesn't.
+//! `tests/win32/data/win98-path-wildcards.c` and `win98-path-more.c` there
+//! logged on Windows 98 SE: names with a wildcard or a character that no
+//! path takes, which ".." takes out or doesn't.
 //!
 //! adidas Power Soccer's setup copies its data to
 //! "C:\PROGRA~1\PSYGNO~1\ADIDAS~1\\*.*\..\Data" and stopped when
@@ -15,6 +15,7 @@ use std::fs;
 
 const BASE: u32 = 0x40_0000;
 const LOG: &str = include_str!("data/win98-path-wildcards.txt");
+const MORE: &str = include_str!("data/win98-path-more.txt");
 const KERNEL32: &[&str] = &[
     "CloseHandle",
     "CopyFileA",
@@ -59,6 +60,8 @@ struct Call {
     /// What the probe calls the function, and the name it gave it.
     function: &'static str,
     name: &'static str,
+    /// The first name of a copy or a move whose two are both the log's.
+    from: Option<&'static str>,
     /// The result, and the last error if the call failed.
     worked: bool,
     error: u32,
@@ -70,13 +73,22 @@ struct Call {
 
 fn calls() -> Vec<Call> {
     let mut calls = Vec::new();
-    for line in LOG.lines().filter(|line| line.starts_with("  ")) {
-        // The first name in C:\ is another one on each machine.
-        if line.contains("BOOTLOG.TXT") {
+    let lines = LOG.lines().chain(MORE.lines());
+    for line in lines.filter(|line| line.starts_with("  ")) {
+        // The first name in C:\ is another one on each machine. The list
+        // boxes and OpenFile's structure aren't these calls'.
+        let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes "];
+        if other.iter().any(|other| line.contains(other)) {
             continue;
         }
         let (call, answer) = line.trim_start().split_once(": ").unwrap();
         let (function, name) = call.rsplit_once(' ').unwrap();
+        // "copy C:\WP\DIR\F.TXT to C:\WP\DIR\N"
+        let both = function.strip_suffix(" to").and_then(|f| f.split_once(' '));
+        let (function, from) = match both.filter(|(_, from)| from.contains(':')) {
+            Some((function, from)) => (function, Some(from)),
+            None => (function, None),
+        };
         let (result, rest) = answer.split_once(" error ").unwrap();
         let (error, more) = rest.split_once(", ").unwrap_or((rest, ""));
         let worked = match function {
@@ -96,6 +108,7 @@ fn calls() -> Vec<Call> {
             line,
             function,
             name,
+            from,
             worked,
             error: if worked { 0 } else { error.parse().unwrap() },
             after: match function {
@@ -140,7 +153,11 @@ fn path_calls_match_win98se_probe() {
     let new = string("C:\\WP\\DIR\\N");
     let names: Vec<_> = calls
         .iter()
-        .map(|call| (string(call.name), call.after.map(|(path, _)| string(path))))
+        .map(|call| {
+            let after = call.after.map(|(path, _)| string(path));
+            let from = call.from.map_or(0, &mut string);
+            (string(call.name), from, after)
+        })
         .collect();
     b.section(
         ".data",
@@ -183,7 +200,7 @@ fn path_calls_match_win98se_probe() {
     const READ: i32 = 0x8000_0000u32 as i32;
     const WRITE: i32 = 0x4000_0000;
     let room = at(ROOM);
-    for (i, (c, &(name, after))) in calls.iter().zip(&names).enumerate() {
+    for (i, (c, &(name, from, after))) in calls.iter().zip(&names).enumerate() {
         let record = RESULTS + i as u32 * RECORD;
         let text = at(record + TEXT);
         let size = (RECORD - TEXT) as i32;
@@ -223,6 +240,8 @@ fn path_calls_match_win98se_probe() {
                 ("FindFirstChangeNotificationA", vec![name, 0, 1], close)
             }
             "delete" => ("DeleteFileA", vec![name], ""),
+            "copy" => ("CopyFileA", vec![from, name, 0], ""),
+            "move" => ("MoveFileA", vec![from, name], ""),
             "copy from" => ("CopyFileA", vec![name, new, 0], ""),
             "copy to" => ("CopyFileA", vec![file, name, 0], ""),
             "move from" => ("MoveFileA", vec![name, new], ""),

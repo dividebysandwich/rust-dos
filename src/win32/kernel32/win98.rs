@@ -92,14 +92,16 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    let Some(path) = path_arg(cpu, name)? else {
-        return Some(FALSE);
-    };
-    // Unlike the other calls, it looks at the path as it was given.
-    if has_wildcards(&string_at(cpu, name)?) {
+    // Unlike the other calls, it looks at the path as it was given, and for
+    // a wildcard before a bad character
+    // (tests/win32/data/win98-path-more.txt).
+    if name != 0 && has_wildcards(&string_at(cpu, name)?) {
         set_error(cpu, ERROR_INVALID_NAME);
         return Some(FALSE);
     }
+    let Some(path) = path_arg(cpu, name)? else {
+        return Some(FALSE);
+    };
     let full = full_path(cpu, &path);
     let mut words = [0u32; 9];
     if is_root(&full) {

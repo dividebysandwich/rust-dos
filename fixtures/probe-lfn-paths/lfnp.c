@@ -1,7 +1,7 @@
 /* LFNP.EXE: what the long name calls of INT 21h answer in a DOS box on
    Windows 98 SE for paths with "...", "..", wildcards and characters that
    no name has: 7139h, 713Ah, 713Bh, 7143h, 714Eh, 7160h (CL 0, 1 and 2),
-   716Ch and 7141h, and 7147h after 713Bh. Run from C:\, writes
+   716Ch, 7141h (SI 0 and 1) and 7156h, and 7147h after 713Bh. Run from C:\, writes
    C:\PRB\LFNP.TXT.
    Built with OpenWatcom: wcl -zq -bt=dos -ms lfnp.c */
 #include <dos.h>
@@ -75,6 +75,33 @@ static int open_(const char *p, unsigned action)
     if (e == -1) _dos_close(r.x.ax);
     return e;
 }
+static int there(const char *p)
+{
+    return path_call(0x7143, p, 0, 0);
+}
+static void file_f(void)
+{
+    FILE *f = fopen("C:\\WP\\DIR\\F.TXT", "w");
+    fputs("x", f);
+    fclose(f);
+}
+/* 7141h with a wildcard (SI=1) or without. */
+static int erase(const char *p, unsigned wild)
+{
+    union REGS r;
+    struct SREGS s;
+    memset(&r, 0, sizeof r);
+    r.x.ax = 0x7141; r.x.dx = (unsigned)p; r.x.si = wild; r.x.cx = 0x27;
+    return call(&r, &s);
+}
+static int rename_(const char *p, const char *to)
+{
+    union REGS r;
+    struct SREGS s;
+    memset(&r, 0, sizeof r);
+    r.x.ax = 0x7156; r.x.dx = (unsigned)p; r.x.di = (unsigned)to;
+    return call(&r, &s);
+}
 static void one(const char *p)
 {
     int e;
@@ -99,6 +126,22 @@ static void one(const char *p)
     here();
     fprintf(log_, "  chdir %d, now %s\n", e, out);
     path_call(0x713B, "C:\\", 0, 0);
+    for (e = 0; e < 2; e++) {
+        int d = erase(p, e);
+        fprintf(log_, "  delete %d: %d, C:\\WP\\DIR\\F.TXT %d\n", e, d, there("C:\\WP\\DIR\\F.TXT"));
+        file_f();
+    }
+    if (strcmp(p, "C:\\WP\\DIR") && strcmp(p, "C:\\WP\\DIR\\NONE\\..") && !strstr(p, "...")) {
+        e = rename_(p, "C:\\WP\\DIR\\N");
+        fprintf(log_, "  rename %d, C:\\WP\\DIR\\N %d\n", e, there("C:\\WP\\DIR\\N"));
+        path_call(0x7141, "C:\\WP\\DIR\\N", 0, 0);
+        file_f();
+        e = rename_("C:\\WP\\DIR\\F.TXT", p);
+        fprintf(log_, "  rename to %d, C:\\WP\\DIR\\F.TXT %d\n", e, there("C:\\WP\\DIR\\F.TXT"));
+        path_call(0x7141, "C:\\WP\\DIR\\N", 0, 0);
+        path_call(0x7141, "C:\\WP\\DIR\\NONE.TXT", 0, 0);
+        file_f();
+    }
     fflush(log_);
 }
 int main(void)

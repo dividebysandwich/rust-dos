@@ -41,6 +41,11 @@ pub(super) fn call(cpu: &mut Cpu) {
     // long-name call (`DiskController::long_name_call`).
     let was = cpu.bus.disk.set_long_name_call(true);
     let al = cpu.get_al();
+    if let Some(code) = refused(cpu, al) {
+        fail(cpu, code);
+        cpu.bus.disk.set_long_name_call(was);
+        return;
+    }
     match al {
         // Make, remove and change to a directory (DS:DX).
         0x39 | 0x3A => as_dos(cpu, al, 0),
@@ -62,6 +67,68 @@ pub(super) fn call(cpu: &mut Cpu) {
         _ => unsupported(cpu),
     }
     cpu.bus.disk.set_long_name_call(was);
+}
+
+/// The error of the call AL=`al` for a name it was given that Windows 98
+/// SE looks no further into, as fixtures/probe-lfn-paths has it: no name, a
+/// wildcard or a bad character in one, more folders up than there are, or
+/// a drive that isn't there.
+fn refused(cpu: &mut Cpu, al: u8) -> Option<u32> {
+    let (ds, es) = (cpu.ds(), cpu.es());
+    let (dx, si, di) = (cpu.dx(), cpu.si(), cpu.di());
+    let mut search = false;
+    let (seg, off) = match al {
+        0x39 | 0x3A | 0x3B | 0x43 | 0x56 => (ds, dx),
+        0x41 | 0x4E => {
+            search = al == 0x4E || si != 0;
+            (ds, dx)
+        }
+        0x60 | 0x6C | 0xA9 => (ds, si),
+        _ => return None,
+    };
+    let folder_call = matches!(al, 0x39..=0x3B);
+    // The error for the last part, and for a folder with a wildcard.
+    let last = if folder_call { 3 } else { 2 };
+    let wild_folder = if folder_call || search { 3 } else { 2 };
+    let takes_wildcards = search || al == 0x60 && cpu.cx() as u8 == 0;
+    let name = name_at(cpu, seg, off);
+    if name.is_empty() {
+        return Some(if matches!(al, 0x6C | 0xA9) { 2 } else { 3 });
+    }
+    let of_name = |cpu: &Cpu, name: &str| {
+        let error = path::first_refused(cpu, name, takes_wildcards)?;
+        Some(match error {
+            path::Refused::Last => last,
+            path::Refused::WildFolder => wild_folder,
+            path::Refused::Folder => 3,
+        })
+    };
+    if let Some(code) = of_name(cpu, &name) {
+        return Some(code);
+    }
+    if !on_a_drive(cpu, &name) {
+        let wild = path::has_wildcards(&name);
+        return Some(if wild { wild_folder } else { 3 });
+    }
+    if al != 0x56 {
+        return None;
+    }
+    let to = name_at(cpu, es, di);
+    if to.is_empty() {
+        return Some(3);
+    }
+    // A name that isn't there comes before a bad new one.
+    let from = path::full_path(cpu, &path::dos_path(&name));
+    if !cpu.bus.disk.exists(path::trim_slash(&from)) {
+        return Some(path::not_found(cpu, &from));
+    }
+    of_name(cpu, &to).or_else(|| (!on_a_drive(cpu, &to)).then_some(5))
+}
+
+/// Whether the drive that `name` is on is there.
+fn on_a_drive(cpu: &Cpu, name: &str) -> bool {
+    let full = path::full_path(cpu, &path::dos_path(name));
+    full.starts_with("\\\\") || cpu.bus.disk.is_mounted(path::drive_of(&full))
 }
 
 /// AX=7100h and CF set: a function that isn't there.
@@ -134,19 +201,19 @@ pub(crate) fn long_path(cpu: &Cpu, path: &str) -> String {
 }
 
 /// 713Bh: change to the directory DS:DX, by its long or its short name,
-/// as SetCurrentDirectoryA does, but for the names it refuses
-/// (`path::enter_directory`). As AH=3Bh, it changes the directory of
+/// as SetCurrentDirectoryA does. Its error is 3 for every name that is no
+/// directory (fixtures/probe-lfn-paths). As AH=3Bh, it changes the directory of
 /// the drive the name is on, and the current drive stays: "D:\SAVES"
 /// from C: leaves C: current, where SetCurrentDirectoryA would go to D:.
 fn change_directory(cpu: &mut Cpu) {
     let name = name_at(cpu, cpu.ds(), cpu.dx());
     let drive = cpu.bus.disk.get_current_drive();
-    match path::enter_directory(cpu, &name) {
+    match path::go_to_directory(cpu, &name) {
         Ok(()) => {
             cpu.bus.disk.set_current_drive(drive);
             succeed(cpu)
         }
-        Err(code) => fail(cpu, code),
+        Err(_) => fail(cpu, 0x03),
     }
 }
 
@@ -358,29 +425,15 @@ fn find_close(cpu: &mut Cpu) {
 
 /// 7160h: the full path of DS:SI to ES:DI, by CL: 00h as it is named,
 /// 01h with each name its 8.3 one, 02h with each its long one. 01h and
-/// 02h read the names on the drive, so they fail for a name that isn't
-/// there: error 3 when its directory isn't there either, else error 2.
-/// An empty name or one with wildcards names no entry and gets error 2.
-/// GetShortPathNameA, which Windows 95 makes of 01h, gives 2 for a
-/// missing directory too and 87 for an empty name, and takes a wildcard
-/// as the first name that matches it. Instalit's setups keep a string
-/// as it is when 01h fails for it: a program item's name ("Uninstall")
-/// is no path.
+/// 02h read the names on the drive, so they fail with error 3 for a name
+/// that isn't there (fixtures/probe-lfn-paths). Instalit's setups keep a
+/// string as it is when 01h fails for it: a program item's name
+/// ("Uninstall") is no path.
 fn true_name(cpu: &mut Cpu) {
     let name = name_at(cpu, cpu.ds(), cpu.si());
     let full = path::full_path(cpu, &path::dos_path(&name));
-    let drive = full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
-    if !cpu.bus.disk.is_mounted(drive) {
-        return fail(cpu, 0x0F);
-    }
-    if matches!(cpu.cx() as u8, 1 | 2) {
-        if name.is_empty() || path::has_wildcards(&name) {
-            return fail(cpu, 0x02);
-        }
-        if !cpu.bus.disk.exists(path::trim_slash(&full)) {
-            let code = path::not_found(cpu, &full);
-            return fail(cpu, code);
-        }
+    if matches!(cpu.cx() as u8, 1 | 2) && !cpu.bus.disk.exists(path::trim_slash(&full)) {
+        return fail(cpu, 0x03);
     }
     let out = match cpu.cx() as u8 {
         0 => full,
@@ -471,4 +524,148 @@ fn time_conversion(cpu: &mut Cpu) {
         _ => return fail(cpu, 0x01),
     }
     succeed(cpu)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    const NAME: u16 = 0x100;
+    const OTHER: u16 = 0x300;
+    const BUFFER: u16 = 0x500;
+    const F: &str = r"C:\WP\DIR\F.TXT";
+    const N: &str = r"C:\WP\DIR\N";
+
+    /// The error of the call AX with BX, CX, DX, SI and DI, or -1.
+    fn long(cpu: &mut Cpu, ax: u16, regs: [u16; 5]) -> i32 {
+        cpu.set_ax(ax);
+        let [bx, cx, dx, si, di] = regs;
+        cpu.set_bx(bx);
+        cpu.set_cx(cx);
+        cpu.set_dx(dx);
+        cpu.set_si(si);
+        cpu.set_di(di);
+        call(cpu);
+        match cpu.get_cpu_flag(CpuFlags::CF) {
+            true => i32::from(cpu.ax()),
+            false => -1,
+        }
+    }
+
+    fn put(cpu: &mut Cpu, at: u16, name: &str) {
+        put_name(cpu, cpu.ds(), at, name, 260);
+    }
+
+    /// A call that takes its name in DS:DX.
+    fn named(cpu: &mut Cpu, ax: u16, name: &str) -> i32 {
+        put(cpu, NAME, name);
+        long(cpu, ax, [0, 0, NAME, 0, 0])
+    }
+
+    fn open(cpu: &mut Cpu, name: &str, action: u16) -> i32 {
+        put(cpu, NAME, name);
+        let mode = if action == 1 { 0 } else { 2 };
+        let error = long(cpu, 0x716C, [mode, 0, action, NAME, 0]);
+        if error == -1 {
+            cpu.set_bx(cpu.ax());
+            cpu.set_ax(0x3E00);
+            super::super::int21::dispatch(cpu, 0x3E);
+        }
+        error
+    }
+
+    fn rename(cpu: &mut Cpu, from: &str, to: &str) -> i32 {
+        put(cpu, NAME, from);
+        put(cpu, OTHER, to);
+        long(cpu, 0x7156, [0, 0, NAME, 0, OTHER])
+    }
+
+    /// `lfnp.c`'s `one`: what it logs for a path.
+    fn answers(cpu: &mut Cpu, path: &str) -> Vec<String> {
+        let there = |cpu: &mut Cpu, name: &str| named(cpu, 0x7143, name);
+        let make_f = |cpu: &mut Cpu| open(cpu, F, 0x12);
+        let mut log = vec![format!("attributes {}", there(cpu, path))];
+        put(cpu, NAME, path);
+        let found = long(cpu, 0x714E, [0, 0x37, NAME, 1, BUFFER]);
+        let mut name = String::new();
+        if found == -1 {
+            name = name_at(cpu, cpu.ds(), BUFFER + FIND_NAME as u16);
+            let search = cpu.ax();
+            long(cpu, 0x71A1, [search, 0, 0, 0, 0]);
+        }
+        log.push(format!("find {found} {name}"));
+        for cl in 0..3 {
+            put(cpu, NAME, path);
+            let error = long(cpu, 0x7160, [0, cl, 0, NAME, BUFFER]);
+            let full = match error {
+                -1 => name_at(cpu, cpu.ds(), BUFFER),
+                _ => String::new(),
+            };
+            log.push(format!("name {cl}: {error} {full}"));
+        }
+        log.push(format!("open {}", open(cpu, path, 1)));
+        let error = open(cpu, path, 0x10);
+        log.push(format!("create {error}, {N} {}", there(cpu, N)));
+        named(cpu, 0x7141, N);
+        let error = named(cpu, 0x7139, path);
+        log.push(format!("mkdir {error}, {N} {}", there(cpu, N)));
+        log.push(format!("rmdir {}", named(cpu, 0x713A, path)));
+        named(cpu, 0x713A, N);
+        named(cpu, 0x713B, r"C:\WP\DIR\SUB");
+        let error = named(cpu, 0x713B, path);
+        long(cpu, 0x7147, [0, 0, 0, BUFFER, 0]);
+        let here = name_at(cpu, cpu.ds(), BUFFER);
+        log.push(format!("chdir {error}, now {here}"));
+        named(cpu, 0x713B, "C:\\");
+        for wild in 0..2 {
+            put(cpu, NAME, path);
+            let error = long(cpu, 0x7141, [0, 0x27, NAME, wild, 0]);
+            log.push(format!("delete {wild}: {error}, {F} {}", there(cpu, F)));
+            make_f(cpu);
+        }
+        if ![r"C:\WP\DIR", r"C:\WP\DIR\NONE\.."].contains(&path) && !path.contains("...") {
+            let error = rename(cpu, path, N);
+            log.push(format!("rename {error}, {N} {}", there(cpu, N)));
+            named(cpu, 0x7141, N);
+            make_f(cpu);
+            let error = rename(cpu, F, path);
+            log.push(format!("rename to {error}, {F} {}", there(cpu, F)));
+            named(cpu, 0x7141, N);
+            named(cpu, 0x7141, r"C:\WP\DIR\NONE.TXT");
+            make_f(cpu);
+        }
+        log
+    }
+
+    /// Every answer of Windows 98 SE's DOS box for paths with "...", "..",
+    /// wildcards, bad characters and a missing drive
+    /// (fixtures/probe-lfn-paths).
+    #[test]
+    fn the_calls_answer_odd_paths_as_windows_98_se_does() {
+        const LOG: &str =
+            include_str!("../../fixtures/probe-lfn-paths/results-win98se-86box.txt");
+        let dir = crate::test_dir::path("lfn-odd-paths");
+        fs::create_dir_all(dir.join("WP/DIR/SUB")).unwrap();
+        fs::write(dir.join("WP/DIR/F.TXT"), "x").unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.set_ds(0x3000);
+        cpu.set_es(0x3000);
+        let mut wrong = Vec::new();
+        for paths in LOG.split("path ").skip(1) {
+            let mut lines = paths.lines().map(str::trim).filter(|line| *line != "done");
+            let path = lines.next().unwrap_or_default();
+            let expected: Vec<&str> = lines.collect();
+            let got = answers(&mut cpu, path);
+            assert_eq!(got.len(), expected.len(), "{path}");
+            for (got, expected) in got.iter().zip(expected) {
+                if got.trim() != expected {
+                    wrong.push(format!("{path}: {got}, on Windows {expected}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 }

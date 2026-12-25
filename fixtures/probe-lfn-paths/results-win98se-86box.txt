@@ -9,6 +9,10 @@ path C:\WP\DIR\F.TXT
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir 3, now WP\DIR\SUB
+  delete 0: -1, C:\WP\DIR\F.TXT 2
+  delete 1: -1, C:\WP\DIR\F.TXT 2
+  rename -1, C:\WP\DIR\N -1
+  rename to -1, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR
   attributes -1
   find -1 DIR
@@ -20,6 +24,8 @@ path C:\WP\DIR
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir -1, now WP\DIR
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\N
   attributes 2
   find 2 
@@ -31,6 +37,10 @@ path C:\WP\DIR\N
   mkdir -1, C:\WP\DIR\N -1
   rmdir -1
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to -1, C:\WP\DIR\F.TXT 2
 path C:\WP\NONE\F.TXT
   attributes 3
   find 3 
@@ -42,6 +52,10 @@ path C:\WP\NONE\F.TXT
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\NONE.TXT
   attributes 2
   find 2 
@@ -53,6 +67,10 @@ path C:\WP\DIR\NONE.TXT
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir 3, now WP\DIR\SUB
+  delete 0: -1, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to -1, C:\WP\DIR\F.TXT 2
 path C:\WP\DIR\SUB\...\DIR\F.TXT
   attributes -1
   find -1 F.TXT
@@ -64,6 +82,8 @@ path C:\WP\DIR\SUB\...\DIR\F.TXT
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir 3, now WP\DIR\SUB
+  delete 0: -1, C:\WP\DIR\F.TXT 2
+  delete 1: -1, C:\WP\DIR\F.TXT 2
 path C:\WP\DIR\SUB\...\DIR
   attributes -1
   find -1 DIR
@@ -75,6 +95,8 @@ path C:\WP\DIR\SUB\...\DIR
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir -1, now WP\DIR
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\SUB\...\DIR\N
   attributes 2
   find 2 
@@ -86,6 +108,8 @@ path C:\WP\DIR\SUB\...\DIR\N
   mkdir -1, C:\WP\DIR\N -1
   rmdir -1
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\SUB\...
   attributes -1
   find -1 WP
@@ -97,6 +121,8 @@ path C:\WP\DIR\SUB\...
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir -1, now WP
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\SUB\....
   attributes -1
   find 2 
@@ -108,6 +134,8 @@ path C:\WP\DIR\SUB\....
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir -1, now 
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\NONE\X\...\DIR
   attributes -1
   find -1 DIR
@@ -119,6 +147,8 @@ path C:\WP\NONE\X\...\DIR
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir -1, now WP\DIR
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\...\...\WP
   attributes 3
   find 3 
@@ -130,6 +160,8 @@ path C:\WP\...\...\WP
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\NONE\..
   attributes -1
   find -1 DIR
@@ -141,6 +173,8 @@ path C:\WP\DIR\NONE\..
   mkdir 5, C:\WP\DIR\N 2
   rmdir 5
   chdir -1, now WP\DIR
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\*.*\..
   attributes 2
   find 3 
@@ -152,6 +186,10 @@ path C:\WP\DIR\*.*\..
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\*.*\..\F.TXT
   attributes 2
   find 3 
@@ -163,6 +201,10 @@ path C:\WP\DIR\*.*\..\F.TXT
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\*.*\..\N
   attributes 2
   find 3 
@@ -174,6 +216,10 @@ path C:\WP\DIR\*.*\..\N
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\*.*
   attributes 2
   find -1 .
@@ -185,6 +231,10 @@ path C:\WP\DIR\*.*
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: -1, C:\WP\DIR\F.TXT 2
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DI*
   attributes 2
   find -1 DIR
@@ -196,6 +246,10 @@ path C:\WP\DI*
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DI*\F.TXT
   attributes 2
   find 3 
@@ -207,6 +261,10 @@ path C:\WP\DI*\F.TXT
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\NONE\*.*
   attributes 2
   find 3 
@@ -218,6 +276,10 @@ path C:\WP\NONE\*.*
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\N|X
   attributes 2
   find 2 
@@ -229,6 +291,10 @@ path C:\WP\DIR\N|X
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\N<X
   attributes 2
   find 2 
@@ -240,6 +306,10 @@ path C:\WP\DIR\N<X
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\NONE\N|X
   attributes 2
   find 2 
@@ -251,6 +321,10 @@ path C:\WP\NONE\N|X
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\A|B\..\F.TXT
   attributes 3
   find 3 
@@ -262,6 +336,10 @@ path C:\WP\DIR\A|B\..\F.TXT
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
 path C:\WP\DIR\A|B\..
   attributes 3
   find 3 
@@ -273,6 +351,10 @@ path C:\WP\DIR\A|B\..
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
 path Q:\N|X
   attributes 2
   find 2 
@@ -284,6 +366,10 @@ path Q:\N|X
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 2, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path Q:\*.*
   attributes 2
   find 3 
@@ -295,6 +381,10 @@ path Q:\*.*
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 2, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 2, C:\WP\DIR\N 2
+  rename to 2, C:\WP\DIR\F.TXT -1
 path Q:\F.TXT
   attributes 3
   find 3 
@@ -306,6 +396,10 @@ path Q:\F.TXT
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 5, C:\WP\DIR\F.TXT -1
 path 
   attributes 3
   find 3 
@@ -317,4 +411,8 @@ path
   mkdir 3, C:\WP\DIR\N 2
   rmdir 3
   chdir 3, now WP\DIR\SUB
+  delete 0: 3, C:\WP\DIR\F.TXT -1
+  delete 1: 3, C:\WP\DIR\F.TXT -1
+  rename 3, C:\WP\DIR\N 2
+  rename to 3, C:\WP\DIR\F.TXT -1
 done
