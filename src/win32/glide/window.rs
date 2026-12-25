@@ -13,9 +13,9 @@
 //! - grSstWinOpen fails for a child window and for a handle that is no
 //!   window.
 //! - grSstWinClose and grGlideShutdown give the desktop's mode back. The
-//!   window covers the desktop then, unless it is minimized or Glide's mode
-//!   was larger, and is no longer topmost. WM_DISPLAYCHANGE comes also when
-//!   Glide's mode was the desktop's.
+//!   window covers the desktop then, unless it is minimized, or shown
+//!   after a larger mode, and is no longer topmost. WM_DISPLAYCHANGE comes
+//!   also when Glide's mode was the desktop's.
 //!
 //! A Voodoo Graphics or Voodoo2 shows its picture beside the display
 //! adapter's, so Windows' mode and its windows stay as they are.
@@ -160,15 +160,16 @@ fn released(cpu: &mut Cpu) -> Option<Resized> {
 }
 
 /// The size that the window which Glide made as large as its mode has
-/// without Glide's picture: the screen's if that is larger than the mode,
-/// else its own, given as 0. Glide's mode is the one it opened with, as grSstControl
-/// may have given the display back before.
+/// without Glide's picture: the screen's if that is larger than the mode or
+/// the window is hidden, else its own, given as 0. Glide's mode is the one
+/// it opened with, as grSstControl may have given the display back before.
 fn outgrown(cpu: &Cpu, (window, w, h): Resized) -> Option<Resized> {
     if window == 0 {
         return None;
     }
     let (sw, sh) = sysparams::screen_size(cpu);
-    let keeps = sw <= w && sh <= h;
+    let style = cpu.bus.win32.user.window(window).map_or(0, |w| w.style);
+    let keeps = sw <= w && sh <= h && style & user32::window::WS_VISIBLE != 0;
     let (w, h) = if keeps { (0, 0) } else { (sw, sh) };
     Some((window, w, h))
 }

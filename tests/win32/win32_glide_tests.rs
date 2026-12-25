@@ -1144,6 +1144,25 @@ fn closing_glide_leaves_a_minimized_window_as_it_is() {
     assert_eq!(after("window_v3_min_restored", restored), [0, 0, 640, 480]);
 }
 
+/// A hidden window covers the 800x600 desktop when Glide closes, also after
+/// a larger mode (case 13 of fixtures/probe-glide-screen/glmin.c).
+#[test]
+fn closing_a_larger_glide_mode_fits_a_hidden_window_to_the_desktop() {
+    const SW_HIDE: i32 = 0;
+    let (program, data) = window_program((300, 200), |c, a, l| {
+        open_card(c, a, l, GR_RESOLUTION_1024X768)?;
+        a.push(SW_HIDE)?;
+        a.push(ebx)?;
+        a.call(dword_ptr(l.iat[GLIDE.len() + 7] as u64))?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    });
+    let mut cpu = machine("window_v3_hidden", Some(Board::Voodoo3), program);
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+    run_until_done(&mut cpu, data);
+    let rect = [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 32 + 4 * i));
+    assert_eq!(rect, [0, 0, 800, 600]);
+}
+
 /// A console program that imports only Glide, and has no USER32.DLL to tell
 /// the windows with, opens and closes a Voodoo3's 640x480 on an 800x600
 /// desktop. A call into USER32's image without the DLL there would fault.
