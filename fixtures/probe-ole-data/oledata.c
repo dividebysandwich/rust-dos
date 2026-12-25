@@ -424,6 +424,18 @@ static void registry(void)
     RegDeleteKeyA(HKEY_CLASSES_ROOT, "OleDataProbe.1");
 }
 
+/* An enhanced metafile with nothing but its header and its end. */
+static const struct {
+    DWORD type, size;
+    RECTL bounds, frame;
+    DWORD signature, version, bytes, records;
+    WORD handles, reserved;
+    DWORD description, description_at, palette;
+    SIZEL device, millimeters;
+    DWORD end[5];
+} empty = {EMR_HEADER, 88, {0, 0, 9, 9}, {0, 0, 300, 300}, ENHMETA_SIGNATURE, 0x10000, 108, 2, 1, 0,
+    0, 0, 0, {640, 480}, {320, 240}, {EMR_EOF, 20, 0, 16, 20}};
+
 /* A METAFILEPICT's metafile is a copy too. */
 static void metafiles(void)
 {
@@ -460,9 +472,9 @@ static void metafiles(void)
     GlobalUnlock(g);
     copy = OleDuplicateData(g, CF_METAFILEPICT, 0);
     put("  CF_METAFILEPICT without a metafile: %s", copy ? "a copy" : "null");
-    dc = CreateEnhMetaFileA(NULL, NULL, NULL, NULL);
-    Rectangle(dc, 1, 2, 30, 40);
-    enhanced = CloseEnhMetaFile(dc);
+    enhanced = SetEnhMetaFileBits(sizeof(empty), (const BYTE *)&empty);
+    if (!enhanced)
+        put("  no enhanced metafile");
     other = OleDuplicateData(enhanced, CF_ENHMETAFILE, 0);
     put("  CF_ENHMETAFILE: %s, %d", !other ? "null" : other == enhanced ? "the same" : "a copy",
         GetEnhMetaFileBits(other, 0, NULL) == GetEnhMetaFileBits(enhanced, 0, NULL));

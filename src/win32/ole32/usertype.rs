@@ -354,7 +354,7 @@ mod tests {
     /// no panic.
     #[test]
     fn a_short_stream_has_nothing() {
-        let data = compose(&CLASS, b"Name", 0xC001, b"Format", b"");
+        let data = compose(&CLASS, b"Name", &[], 0xC001, b"Format", b"");
         for size in 0..HEADER + 4 + 5 + 4 + 6 {
             assert_eq!(parse(&data[..size]), None, "{size} bytes");
         }
