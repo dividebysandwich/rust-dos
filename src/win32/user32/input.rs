@@ -38,6 +38,7 @@ use crate::win32::Win32;
 use crate::win32::gdi32::dc::{DCX_CACHE, DCX_USESTYLE};
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::task::{self, Next, Task};
+use crate::win32::winmm::mci::video::CLASS as FILM_CLASS;
 use std::collections::BTreeMap;
 
 pub const CURSOR_COUNTS_SAVED: u16 = 158;
@@ -3669,11 +3670,13 @@ pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // of this one (cases `s` and `E` of fixtures/probe-second-window). A
     // window that was minimized gives nothing (`m` and `N`). The Help
     // viewer's windows are of the thread that opened them, but another
-    // program's on Windows.
+    // program's on Windows, and a film's own window is another thread's
+    // there (fixtures/probe-dshow-full-screen).
     let closed = state
         .window(hwnd)
         .filter(|w| w.style & WS_MINIMIZE == 0 && state.queue_key(w.pid, w.tid) == queue)
         .filter(|_| !super::winhelp::is_viewer_window(state, hwnd))
+        .filter(|_| super::class::of(state, hwnd).is_none_or(|c| c.name != FILM_CLASS))
         .map(|w| state.own_queue(w.pid, w.tid));
     if let Some(own) = closed {
         state.input.give_front(own);
