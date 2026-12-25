@@ -1645,7 +1645,7 @@ pub fn restore_desktop(cpu: &mut Cpu) {
     let (w, h) = sysparams::screen_size(cpu);
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
-    redraw_screen(cpu);
+    redraw_after_mode(cpu);
 }
 
 /// Take the desktop off the screen: the display goes back to text.
@@ -1695,6 +1695,43 @@ pub fn redraw_screen(cpu: &mut Cpu) {
     }
     let (w, h) = sysparams::screen_size(cpu);
     expose(cpu, &Region::from_rect(Rect::new(0, 0, w, h)));
+}
+
+/// Paint the screen again after its mode changed: `redraw_screen`, but for
+/// the windows under others that cover the whole screen.
+pub fn redraw_after_mode(cpu: &mut Cpu) {
+    if !user(cpu).desktop {
+        return;
+    }
+    let (w, h) = sysparams::screen_size(cpu);
+    let screen = Region::from_rect(Rect::new(0, 0, w, h));
+    let state = user(cpu);
+    stale_bits_under(state, DESKTOP, &screen);
+    invalidate_after_mode(state, &screen);
+    paint_background(cpu, &screen);
+    thread::wake(cpu);
+}
+
+/// The windows have the new `screen` to paint, from the top of the Z order
+/// down until they cover all of it together. The ones under those get
+/// nothing. While a part of the screen is left free, a window has all of
+/// itself to paint, also what another covers: so it is on Windows 98 SE,
+/// after DirectDraw's mode sets and ChangeDisplaySettings
+/// (fixtures/probe-mode-set-paint).
+fn invalidate_after_mode(state: &mut State, screen: &Region) {
+    let mut free = screen.clone();
+    for top in state.top_levels() {
+        if state.window(top).is_none_or(|w| w.style & WS_VISIBLE == 0) {
+            continue;
+        }
+        invalidate_screen(state, top, screen);
+        if clips_out(state, top) {
+            free = free.diff(&shape(state, top));
+            if free.is_empty() {
+                break;
+            }
+        }
+    }
 }
 
 // RedrawWindow and the rest, and their task.
@@ -3802,6 +3839,64 @@ mod tests {
                     assert!(update(state, h).is_empty());
                 }
             }
+        }
+    }
+
+    /// A mode set gives each window its whole area to paint, until the
+    /// windows from the top down cover the screen together. A launcher
+    /// behind a full-screen game got a WM_PAINT, realized its palette and
+    /// put its colours over the game's (#5335).
+    #[test]
+    fn a_mode_set_paints_no_window_under_a_covered_screen() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let screen = Rect::new(0, 0, 640, 480);
+        let left = Rect::new(0, 0, 320, 480);
+        let right = Rect::new(320, 0, 640, 480);
+        let gap = Rect::new(340, 0, 640, 480);
+        let small = Rect::new(250, 300, 450, 400);
+        let shown = |r: Rect| (r, WS_VISIBLE, 0);
+        // The windows above "inside", the top first, and whether it paints.
+        let cases = [
+            (vec![shown(screen)], false),
+            (vec![shown(left), shown(right)], false),
+            (vec![shown(left), shown(gap)], true),
+            (vec![shown(small), shown(screen)], false),
+            (vec![shown(Rect::new(0, 0, 400, 300))], true),
+            (vec![(screen, 0, 0)], true),
+            (vec![(screen, WS_VISIBLE, WS_EX_TRANSPARENT)], true),
+        ];
+        for (n, (above, paints)) in cases.into_iter().enumerate() {
+            let inside = (Rect::new(100, 80, 300, 230), WS_VISIBLE, 0);
+            let mut windows = Vec::new();
+            for (rect, style, ex_style) in above.into_iter().chain([inside]) {
+                let w = Window {
+                    class,
+                    style,
+                    ex_style,
+                    parent: DESKTOP,
+                    rect,
+                    client: rect,
+                    ..Window::default()
+                };
+                windows.push(state.new_window(w).expect("a window"));
+            }
+            state.window_mut(DESKTOP).unwrap().children = windows.clone();
+            invalidate_after_mode(state, &Region::from_rect(screen));
+            let inside = windows.pop().unwrap();
+            for h in windows {
+                let w = state.window(h).unwrap();
+                let all = Rect::new(0, 0, w.rect.width(), w.rect.height());
+                if w.style & WS_VISIBLE != 0 {
+                    assert_eq!(w.update.bounds(), all, "case {n}");
+                } else {
+                    assert!(w.update.is_empty(), "case {n}");
+                }
+            }
+            let update = &state.window(inside).unwrap().update;
+            assert_eq!(!update.is_empty(), paints, "case {n}");
         }
     }
 
