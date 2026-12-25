@@ -8501,6 +8501,11 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
         c.com(a, l, PART, 52, &[Arg::I(1)])?;
         retained_look(a, l, c, SEEN + 20)?;
         retained_part(a, l, c, PART, SEEN + 24)?;
+        // The far one among the visuals of the part comes before the near
+        // one, which is under it.
+        c.com(a, l, PART, 38, &[Arg::Val(FAR)])?;
+        c.com(a, l, PART, 18, &[Arg::Val(FAR)])?;
+        retained_look(a, l, c, SEEN + 28)?;
         count = c.next;
         Ok(())
     });
@@ -8508,7 +8513,7 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    let seen: Vec<u32> = (0..7).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
-    let expected = [GREEN, RED, RED, RED, GREEN, RED, 0x001f];
+    let seen: Vec<u32> = (0..8).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let expected = [GREEN, RED, RED, RED, GREEN, RED, 0x001f, RED];
     assert_eq!(seen, expected, "{seen:X?}");
 }

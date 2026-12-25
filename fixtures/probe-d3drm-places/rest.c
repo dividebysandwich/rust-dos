@@ -170,6 +170,7 @@ static void tables(void) {
   IDirect3DRMFrame3_SetSceneFogEnable(s, FALSE);
   take(n);
 }
+#ifndef REST_PART
 int WINAPI WinMain(HINSTANCE x, HINSTANCE y, LPSTR z, int w) {
   HRESULT hr;
   (void)x; (void)y; (void)z; (void)w;
@@ -186,3 +187,4 @@ int WINAPI WinMain(HINSTANCE x, HINSTANCE y, LPSTR z, int w) {
   line("done");
   ExitProcess(0);
 }
+#endif

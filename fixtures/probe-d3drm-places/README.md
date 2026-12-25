@@ -19,8 +19,11 @@ the older interfaces, the calls that bring a camera's place up to date,
 and fog of every mode and method with other cameras, visuals and parts of
 a scene. `rest.c` has the motion of frames without a parent, what the sort
 modes go by, decals of their own size in the fog, and a fog table that the
-program chose. Their logs are `corners-win98se.txt` and
-`rest-win98se.txt`, from `C:\CORNERS.TXT` and `C:\REST.TXT`.
+program chose. `moving.c` has references and parents that move themselves,
+the frame's own space, what the sort mode measures, frames among visuals,
+decals of several sizes and blended groups in the fog. Their logs are
+`corners-win98se.txt`, `rest-win98se.txt` and `moving-win98se.txt`, from
+`C:\CORNERS.TXT`, `C:\REST.TXT` and `C:\MOVING.TXT`.
 
 `through.c` draws groups with an alpha of less than 1 in front of others,
 in each render mode of the device and in both orders. It builds and runs
@@ -115,8 +118,13 @@ Motion:
 - With rotation, each frame's velocity also has the turn of the frame
   above x its own place under that. The turn is the axis as it is kept, in
   the space of the frame above the parent, though the place is in the
-  parent's. This gives all ten cases of `corners-win98se.txt`.
-- AddChild and DeleteChild keep the velocity in the scene. AddChild keeps
+  parent's. This gives all cases of `corners-win98se.txt` and
+  `moving-win98se.txt`.
+- SetVelocity with the frame itself as the reference adds to the velocity
+  that it had.
+- AddChild, DeleteChild and the release of the parent keep the velocity in
+  the scene, also where the old or the new parent moves, but without what
+  their turns add. AddChild keeps
   the axis there too, and DeleteChild leaves it as it was kept under the
   parent.
 - A velocity that is set on a frame without a parent comes back, and counts
@@ -150,19 +158,20 @@ Fog:
   program's own numbers.
 - Textures, groups that show what is behind them, materials and decals are
   in the fog as other groups are.
-- A decal without SetDecalScale is all fog at every depth. SetDecalSize
-  doesn't count for it: with 200 by 200 it reaches less than 70 pixels from
-  its middle.
+- A decal without SetDecalScale is all fog at every depth. It has the
+  image's size in pixels, whatever SetDecalSize says and however far it is.
 
 Sort and depth modes take any value. Mode 2 of the depth modes neither
 tests nor writes the depth, 0 takes the parent's, and past 2 they test. The
 0 of the frame that Render gets tests, also when it is a part of a scene.
 
-A frame draws its own visuals first, and then each frame under it with all
-that is below that. The sort mode orders the frames right under it by the
-depth of their origins: 2, and 4 and 5, has the near ones first, 3 the far
-ones, 1 keeps their order, and 0 takes the parent's mode, which is 1 at the
-top. Meshes of one frame keep their order, and so do frames of one depth.
+A frame draws its meshes first, then the frames among its visuals and then
+those under it, each with all that is below that. The sort mode orders these
+frames together by the depth of their origins along the camera's axis: 2,
+and 4 and 5, has the near ones first, 3 the far ones, 1 keeps their order,
+and 0 takes the parent's mode, which is 1 at the frame that Render gets.
+What a frame has below it goes with it, however far away that is. Meshes of
+one frame keep their order, and so do frames of one depth.
 
 No render mode changes the order, also not for groups that show what is behind
 them. Each is drawn in its turn and writes its depth, so it hides what
@@ -194,7 +203,7 @@ always 1 here, and 0 in Windows when a solid group was drawn last after
 others. Windows then leaves 19 and 20 as the last blended group had them,
 which doesn't count while 27 is 0.
 
-In `corners.exe` and `rest.exe`:
+In `corners.exe`, `rest.exe` and `moving.exe`:
 
 - Samples at the edge between two pixels of a texture show the other one,
   and a lit red is one step darker (ebfd for f3fd).

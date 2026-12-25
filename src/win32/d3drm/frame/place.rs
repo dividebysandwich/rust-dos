@@ -412,11 +412,9 @@ pub(crate) fn set_rotation(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The frame moves on through the scene as before when it goes from under
-/// one frame to under another, or to none (0). The turn's axis stays as it
-/// is kept in the second case.
-///
-/// The logs have no parent that moves itself. That its motion counts here,
-/// as for SetVelocity, is a choice.
+/// one frame to under another, or to none (0), also where the two move
+/// themselves (moving-win98se.txt). What their turns add doesn't count. The
+/// turn's axis stays as it is kept in the second case.
 pub(super) fn keep_motion(cpu: &mut Cpu, base: u32, to: u32) -> Option<()> {
     let motion = motion_of(cpu, base);
     let from = parent(cpu, base);

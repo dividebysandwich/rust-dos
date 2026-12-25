@@ -99,8 +99,8 @@ Color and texture:
   0, 2 and 4 don't.
 - A texture among a frame's visuals is a rectangle, 1 by 1 in the scene or
   as SetDecalSize says. The pixel of SetDecalOrigin is at the frame's
-  place, the top left one at first. Without SetDecalScale it reaches less
-  than 70 pixels from that pixel.
+  place, the top left one at first. Without SetDecalScale it has the
+  image's size in pixels.
 - Frame3's GetTexture gives the texture's third interface.
 
 Shape:
@@ -125,7 +125,7 @@ light's color between quarters, whether a larger umbra takes the penumbra
 along, and whether a light ends at its range. For a decal they don't tell
 whether it turns with its frame or with the camera, what light does to it,
 and which render states it leaves. How large it is without SetDecalScale is
-narrowed by `rest.c` in `fixtures/probe-d3drm-places`, where fog is too.
+in `moving.c` in `fixtures/probe-d3drm-places`, where fog is too.
 
 rust-dos doesn't have update callbacks and the background image in Clear
 yet.

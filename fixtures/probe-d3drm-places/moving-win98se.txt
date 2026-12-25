@@ -1,0 +1,633 @@
+screen=00000000
+device=00000000
+viewport=00000000
+# beside moving
+turning 0, by 0, flag 0
+ at rest=00000000 3f8ccccd 3f800000 bf0ccccd, bf99999a 00000000 3fcccccd
+ angle=00000000
+ velocity 0=00000000 beffffff 3e7fffff 3dffffff, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 3f0ccccc be8ccccb, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 3fb99998 3f833333, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 402ccccd 3f800000 3f266667, bf99999a 00000000 3fcccccd
+ angle=00000000
+ the reference by it=00000000 3e36793f 3ec4e03f bf931518, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 0, flag 1
+ at rest=00000000 3f8ccccd 3f800000 bf0ccccd, bf99999a 00000000 3fcccccd
+ angle=00000000
+ velocity 0=00000000 beffffff 3e7fffff 3dffffff, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 3f0ccccc be8ccccb, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 3fb99998 3f833333, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 402ccccd 3f800000 3f266667, bf99999a 00000000 3fcccccd
+ angle=00000000
+ the reference by it=00000000 3e36793f 3ec4e03f bf931518, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 1, flag 0
+ at rest=00000000 3f800000 3f800000 00000000, c0000000 00000000 00000000
+ angle=00000000
+ velocity 0=00000000 beffffff 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 3effffff 324cccce, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff b3d99999 3fbfffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f800000 3f800000 40000000, c0000000 00000000 00000000
+ angle=00000000
+ the reference by it=00000000 3e36793f 3ec4e03f bf931518, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 1, flag 1
+ at rest=00000000 3f800000 3f800000 00000000, c0000000 00000000 00000000
+ angle=00000000
+ velocity 0=00000000 beffffff 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 3effffff 324cccce, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff b3d99999 3fbfffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f800000 3f800000 40000000, c0000000 00000000 00000000
+ angle=00000000
+ the reference by it=00000000 3e36793f 3ec4e03f bf931518, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 2, flag 0
+ at rest=00000000 00000000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 0=00000000 3f800000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 00000000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3f800000 40000000 40400000, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 3f800000, 00000000 3f800000 00000000
+ angle=00000000
+ the reference by it=00000000 3e9681a6 be8bc0f0 bf6a7ff8, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 2, flag 1
+ at rest=00000000 00000000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 0=00000000 3f7fffff 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 00000000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3f7fffff 3ffffffe 403fffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 3f800000, 00000000 3f800000 00000000
+ angle=00000000
+ the reference by it=00000000 3e9681a6 be8bc0f0 bf6a7ff8, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 3, flag 0
+ at rest=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ velocity 0=00000000 3f48197f 3f0cd47b be9681a4, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 3f48197f 3f0cd47a be9681a2, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3fe40cbf 4023351e 402d2fcb, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ the reference by it=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+turning 0, by 3, flag 1
+ at rest=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ velocity 0=00000000 3f48197f 3f0cd47b be9681a4, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 3f48197f 3f0cd47a be9681a2, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3fe40cbf 4023351e 402d2fcb, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ the reference by it=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+turning 0, by 4, flag 0
+ at rest=00000000 3f2aaaab beaaaaab bf2aaaa9, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ velocity 0=00000000 3effffff 3efffffe 3f7ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 bf7fffff 3efffffe 3f7ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 405fffff 40afffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f2aaaab beaaaaab 33199999, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ the reference by it=00000000 bf01af44 3f662138 bedc621f, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 0, by 4, flag 1
+ at rest=00000000 3f2aaaab beaaaaab bf2aaaa9, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ velocity 0=00000000 3effffff 3efffffe 3f7ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 bf7fffff 3efffffe 3f7ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 405fffff 40afffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f2aaaab beaaaaab 33199999, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ the reference by it=00000000 bf01af44 3f662138 bedc621f, 3ec81982 be774282 3e4a1b56
+ angle=00000000
+turning 1, by 0, flag 0
+ at rest=00000000 3f8ccccd 3f800000 bf0ccccd, bf99999a 00000000 3fcccccd
+ angle=00000000
+ velocity 0=00000000 beffffff 3e7fffff 3dffffff, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 3f0ccccc be8ccccb, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 3fb99998 3f833333, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 402ccccd 3f800000 3f266667, bf99999a 00000000 3fcccccd
+ angle=00000000
+ the reference by it=00000000 3e36793f 3ec4e03f bf931518, 3ec81982 be774282 3e4a1b56
+ angle=3e99999a
+turning 1, by 0, flag 1
+ at rest=00000000 41100000 3f800000 c0500000, bf99999a 00000000 3fcccccd
+ angle=00000000
+ velocity 0=00000000 beffffff 406ccccb c00e6665, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 407fffff c027fffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 409ccccc bfa99997, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 4129999a 3f800000 c0033334, bf99999a 00000000 3fcccccd
+ angle=00000000
+ the reference by it=00000000 403114ee 402744e5 c06312c7, 3ec81982 be774282 3e4a1b56
+ angle=3e99999a
+turning 1, by 1, flag 0
+ at rest=00000000 3f800000 3f800000 00000000, c0000000 00000000 00000000
+ angle=00000000
+ velocity 0=00000000 beffffff 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 3effffff 324cccce, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff b3d99999 3fbfffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f800000 3f800000 40000000, c0000000 00000000 00000000
+ angle=00000000
+ the reference by it=00000000 3e36793f 3ec4e03f bf931518, 3ec81982 be774282 3e4a1b56
+ angle=3e99999a
+turning 1, by 1, flag 1
+ at rest=00000000 40fccccd 3f800000 40966666, c0000000 00000000 00000000
+ angle=00000000
+ velocity 0=00000000 beffffff 405ccccc c0166665, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 beffffff 407ccccb c0166665, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 405ccccb bf599996, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 40fcccce 3f800000 40d66667, c0000000 00000000 00000000
+ angle=00000000
+ the reference by it=00000000 403114ee 402744e5 c06312c7, 3ec81982 be774282 3e4a1b56
+ angle=3e99999a
+turning 1, by 2, flag 0
+ at rest=00000000 00000000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 0=00000000 3f800000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 00000000 00000000 00000000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3f800000 40000000 40400000, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 3f800000, 00000000 3f800000 00000000
+ angle=00000000
+ the reference by it=00000000 3e9681a6 be8bc0f0 bf6a7ff8, be8cd47b bed4ffee 3d12363d
+ angle=3f000000
+turning 1, by 2, flag 1
+ at rest=00000000 00000000 c0400000 40200000, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 0=00000000 3f7fffff 403fffff c01ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 00000000 403fffff c01ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3f7fffff 409fffff 3f000005, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 c0400000 40600000, 00000000 3f800000 00000000
+ angle=00000000
+ the reference by it=00000000 402b7816 3fc53714 c05ae50f, be8cd47b bed4ffee 3d12363d
+ angle=3f000000
+turning 1, by 3, flag 0
+ at rest=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ velocity 0=00000000 3f48197f 3f0cd47b be9681a4, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 3f48197f 3f0cd47a be9681a2, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3fe40cbf 4023351e 402d2fcb, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ the reference by it=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+turning 1, by 3, flag 1
+ at rest=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ velocity 0=00000000 3f48197f 3f0cd47a be9681a1, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 3f48197f 3f0cd475 be9681a0, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3fe40cbf 4023351b 402d2fcb, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+ the reference by it=00000000 00000000 00000000 00000000, 3f0cd47b 3f54ffee bd92363d
+ angle=00000000
+turning 1, by 4, flag 0
+ at rest=00000000 3f2aaaab beaaaaab bf2aaaa9, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ velocity 0=00000000 3effffff 3efffffe 3f7ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 bf7fffff 3efffffe 3f7ffffe, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 405fffff 40afffff, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f2aaaab beaaaaab 33199999, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ the reference by it=00000000 bf01af44 3f662138 bedc621f, 3f227918 beb1620a 3f5a4da7
+ angle=3f333333
+turning 1, by 4, flag 1
+ at rest=00000000 3f2aaaab c0222221 3f333332, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ velocity 0=00000000 3effffff 40733331 bf866664, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 1=00000000 bf7fffff 40733331 bf866664, 00000000 3f800000 00000000
+ angle=00000000
+ velocity 2=00000000 3effffff 40d99998 405ccccd, 00000000 3f800000 00000000
+ angle=00000000
+ by the reference=00000000 3f2aaaab c0222222 3faeeeee, 00000000 3f2aaaaa b2088888
+ angle=00000000
+ the reference by it=00000000 3ff4a968 40457201 c022cea4, 3f227918 beb1620a 3f5a4da7
+ angle=3f333333
+own space, position 0=00000000
+ b | bf90b359 3fc81981 3f07062f 00000000 | bf0fcbf8 bf774281 3fd4536c 00000000 | 3fc690d6 3f4a1b55 3f7c284f 00000000 | 4127832f 4149032f 4195d1ca 3f800000
+again=00000000
+ b | bf90b359 3fc81981 3f07062f 00000000 | bf0fcbf8 bf774281 3fd4536c 00000000 | 3fc690d6 3f4a1b55 3f7c284f 00000000 | 41156cc4 4162065e 419a09fa 3f800000
+own space, velocity=00000000
+ by a=00000000 3f481980 3f0cd47b be9681a4, 00000000 3f800000 00000000
+ angle=00000000
+own space, rotation=00000000
+ by a=00000000 3f481980 3f0cd47b be9681a4, 3f481980 3f0cd47b be9681a4
+ angle=3f000000
+again=00000000
+ by a=00000000 3fc8197f 3f8cd47a bf1681a2, 3f481980 3f0cd47b be9681a4
+ angle=3f000000
+own space, position 1=00000000
+ b | bf90b359 3fc81981 3f07062f 00000000 | bf0fcbf8 bf774281 3fd4536c 00000000 | 3fc690d6 3f4a1b55 3f7c284f 00000000 | 41309cda 41208bd8 419eded0 3f800000
+again=00000000
+ b | bf90b359 3fc81981 3f07062f 00000000 | bf0fcbf8 bf774281 3fd4536c 00000000 | 3fc690d6 3f4a1b55 3f7c284f 00000000 | 4127a01a 411117b0 41ac2406 3f800000
+own space, velocity=00000000
+ by a=00000000 bef74280 3f54ffec 3e8bc0ee, 00000000 3f800000 00000000
+ angle=00000000
+own space, rotation=00000000
+ by a=00000000 bef74280 3f54ffec 3e8bc0ee, bef74280 3f54ffec 3e8bc0ee
+ angle=3f000000
+again=00000000
+ by a=00000000 bf77427f 3fd4ffec 3f0bc0ee, bef74280 3f54ffec 3e8bc0ee
+ angle=3f000000
+own space, position 2=00000000
+ b | bf90b359 3fc81981 3f07062f 00000000 | bf0fcbf8 bf774281 3fd4536c 00000000 | 3fc690d6 3f4a1b55 3f7c284f 00000000 | 41526bb5 413ca1b5 41997adb 3f800000
+again=00000000
+ b | bf90b359 3fc81981 3f07062f 00000000 | bf0fcbf8 bf774281 3fd4536c 00000000 | 3fc690d6 3f4a1b55 3f7c284f 00000000 | 416b3dd0 41494369 41a15c1c 3f800000
+own space, velocity=00000000
+ by a=00000000 3eca1b54 bd92363d 3f6a7ff4, 00000000 3f800000 00000000
+ angle=00000000
+own space, rotation=00000000
+ by a=00000000 3eca1b54 bd92363d 3f6a7ff4, 3eca1b54 bd92363d 3f6a7ff4
+ angle=3f000000
+again=00000000
+ by a=00000000 3f4a1b53 be123640 3fea7ff4, 3eca1b54 bd92363d 3f6a7ff4
+ angle=3f000000
+# moved over
+turning 0, moved over 0=00000000
+ by the scene=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccc
+ angle=3e800000
+ by the scene, with rotation=00000000 40600000 40400000 40c80000, bf4e1376 402bbae2 3f89624e
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d0 3f2dae72 00000000 | bdb9ba40 bf60f662 3fe5ac08 00000000 | 3fd2a967 3f7c4971 3f10d9e2 00000000 | 41500002 41700000 41b80001 3f800000
+turning 0, moved over 1=00000000
+ by the scene=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccd
+ angle=3e800000
+ by the scene, with rotation=00000000 40600000 40400000 40c80000, be89624f 3f64f92e 3eb72dbf
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d1 3f2dae73 00000000 | bdb9ba43 bf60f662 3fe5ac09 00000000 | 3fd2a967 3f7c4971 3f10d9e2 00000000 | 4169999a 41600000 41c1999a 3f800000
+turning 0, moved over 2=00000000
+ by the scene=00000000 40600000 40400000 40c80000, 3fffffff 3f7fffff 32ccccce
+ angle=3e800000
+ by the scene, with rotation=00000000 40600000 40400000 40c80000, 3fffffff 3f7fffff 32ccccce
+ angle=3e800000
+ move=00000000
+ b | 3f4047d0 3f1c77db be7f8f14 00000000 | bee0f661 3f3eb3ce 3f00844f 00000000 | 3efc4970 be88e9c7 3f53fc14 00000000 | 40f00000 40ffffff 41440000 3f800000
+turning 0, moved over 3=00000000
+ by the scene=00000000 40600000 40400000 40c80000, 3fffffff 3f7fffff 3399999a
+ angle=3e800000
+ by the scene, with rotation=00000000 40600000 40400000 40c80000, 402bbae3 3fabbae3 3319999a
+ angle=3e800000
+ move=00000000
+ b | bf85d7cc 3fb26267 3f7b6797 00000000 | bec5fc5a bfa86f0b 3fba529f 00000000 | 3fd48995 3f123859 3f751a21 00000000 | 41500002 41700000 41b80001 3f800000
+turning 0, moved over 4=00000000
+ by the scene=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccd
+ angle=3e800000
+ by the scene, with rotation=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccd
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d1 3f2dae71 00000000 | bdb9ba3a bf60f662 3fe5ac09 00000000 | 3fd2a967 3f7c4971 3f10d9e2 00000000 | 41600000 41500000 41c80000 3f800000
+turning 0, moved over 5=00000000
+ by the scene=00000000 40600001 40400000 40c80001, bf99999a 40800000 3fcccccc
+ angle=3e800000
+ by the scene, with rotation=00000000 405fffff 40400000 40c80001, bf09624f 3fe4f92e 3f372dbe
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d1 3f2dae70 00000000 | bdb9ba42 bf60f662 3fe5ac08 00000000 | 3fd2a966 3f7c4971 3f10d9e3 00000000 | 415fffff 41500000 41c80000 3f800000
+turning 0, moved over 6=00000000
+ by the scene=00000000 40600001 40400000 40c80001, bf99999a 40800000 3fccccce
+ angle=3e800000
+ by the scene, with rotation=00000000 40600001 40400000 40c80001, bf4e1376 402bbae2 3f89624f
+ angle=3e800000
+ move=00000000
+ b | bf90fe23 3fc047d0 3f2dae72 00000000 | bdb9ba37 bf60f662 3fe5ac08 00000000 | 3fd2a968 3f7c4972 3f10d9e3 00000000 | 4171999c 41600000 41c3999a 3f800000
+turning 1, moved over 0=00000000
+ by the scene=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccc
+ angle=3e800000
+ by the scene, with rotation=00000000 3ce34d00 41192f45 40b3cc3c, bf4e1376 402bbae2 3f89624e
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d0 3f2dae72 00000000 | bdb9ba40 bf60f662 3fe5ac08 00000000 | 3fd2a967 3f7c4971 3f10d9e2 00000000 | 41500002 41700000 41b80001 3f800000
+turning 1, moved over 1=00000000
+ by the scene=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccd
+ angle=3e800000
+ by the scene, with rotation=00000000 4105c290 40400000 4088a3d6, be89624f 3f64f92e 3eb72dbf
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d1 3f2dae73 00000000 | bdb9ba43 bf60f662 3fe5ac09 00000000 | 3fd2a967 3f7c4971 3f10d9e2 00000000 | 4169999a 41600000 41c1999a 3f800000
+turning 1, moved over 2=00000000
+ by the scene=00000000 40600000 40400000 40c80000, 3fffffff 3f7fffff 32ccccce
+ angle=3e800000
+ by the scene, with rotation=00000000 40600000 40400000 40c80000, 3fffffff 3f7fffff 32ccccce
+ angle=3e800000
+ move=00000000
+ b | 3f4047d0 3f1c77db be7f8f14 00000000 | bee0f661 3f3eb3ce 3f00844f 00000000 | 3efc4970 be88e9c7 3f53fc14 00000000 | 40f00000 40ffffff 41440000 3f800000
+turning 1, moved over 3=00000000
+ by the scene=00000000 40600000 40400000 40c80000, 3fffffff 3f7fffff 3399999a
+ angle=3e800000
+ by the scene, with rotation=00000000 3ce34d00 41192f45 40b3cc3c, 402bbae3 3fabbae3 3319999a
+ angle=3e800000
+ move=00000000
+ b | bf85d7cc 3fb26267 3f7b6797 00000000 | bec5fc5a bfa86f0b 3fba529f 00000000 | 3fd48995 3f123859 3f751a21 00000000 | 41500002 41700000 41b80001 3f800000
+turning 1, moved over 4=00000000
+ by the scene=00000000 40600000 40400000 40c80000, bf99999a 40800000 3fcccccd
+ angle=3e800000
+ by the scene, with rotation=00000000 4131999a 40400000 408e6666, bf99999a 40800000 3fcccccd
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d1 3f2dae71 00000000 | bdb9ba3a bf60f662 3fe5ac09 00000000 | 3fd2a967 3f7c4971 3f10d9e2 00000000 | 41600000 41500000 41c80000 3f800000
+turning 1, moved over 5=00000000
+ by the scene=00000000 40600001 40400000 40c80001, bf99999a 40800000 3fcccccc
+ angle=3e800000
+ by the scene, with rotation=00000000 410bcc76 bf4f03f0 411053b8, bf09624f 3fe4f92e 3f372dbe
+ angle=3e800000
+ move=00000000
+ b | bf90fe22 3fc047d1 3f2dae70 00000000 | bdb9ba42 bf60f662 3fe5ac08 00000000 | 3fd2a966 3f7c4971 3f10d9e3 00000000 | 415fffff 41500000 41c80000 3f800000
+turning 1, moved over 6=00000000
+ by the scene=00000000 40600001 40400000 40c80001, bf99999a 40800000 3fccccce
+ angle=3e800000
+ by the scene, with rotation=00000000 40600001 40400000 40c80001, bf4e1376 402bbae2 3f89624f
+ angle=3e800000
+ move=00000000
+ b | bf90fe23 3fc047d0 3f2dae72 00000000 | bdb9ba37 bf60f662 3fe5ac08 00000000 | 3fd2a968 3f7c4972 3f10d9e3 00000000 | 4171999c 41600000 41c3999a 3f800000
+turning 0, the parent ends=0
+ by the scene=00000000 40866667 40800000 41166667, 00000000 3f800000 00000000
+ angle=00000000
+ move=00000000
+ f | 3f800000 00000000 00000000 00000000 | 00000000 3f800000 00000000 00000000 | 00000000 00000000 3f800000 00000000 | 40a66667 40c00000 41466667 3f800000
+turning 1, the parent ends=0
+ by the scene=00000000 40866667 40800000 41166667, 00000000 3f800000 00000000
+ angle=00000000
+ move=00000000
+ f | 3f800000 00000000 00000000 00000000 | 00000000 3f800000 00000000 00000000 | 00000000 00000000 3f800000 00000000 | 40a66667 40c00000 41466667 3f800000
+# blended
+render mode 0=00000000
+ alpha 0, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 0, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+ alpha 1, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 1, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+ alpha 2, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 2, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+render mode 1=00000000
+ alpha 0, fog 0 83ef 83ef 83ef 83ef 83ef 83ef 83ef 001f 001f
+ alpha 0, fog 1 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 001f 001f
+ alpha 1, fog 0 45f7 45f7 45f7 45f7 45f7 45f7 45f7 001f 001f
+ alpha 1, fog 1 ee79 ee79 ee79 ee79 ee79 ee79 ee79 001f 001f
+ alpha 2, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 2, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+render mode 4=00000000
+ alpha 0, fog 0 83ef 83ef 83ef 83ef 83ef 83ef 83ef 001f 001f
+ alpha 0, fog 1 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 001f 001f
+ alpha 1, fog 0 45f7 45f7 45f7 45f7 45f7 45f7 45f7 001f 001f
+ alpha 1, fog 1 ee79 ee79 ee79 ee79 ee79 ee79 ee79 001f 001f
+ alpha 2, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 2, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+render mode 5=00000000
+ alpha 0, fog 0 83ef 83ef 83ef 83ef 83ef 83ef 83ef 001f 001f
+ alpha 0, fog 1 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 001f 001f
+ alpha 1, fog 0 45f7 45f7 45f7 45f7 45f7 45f7 45f7 001f 001f
+ alpha 1, fog 1 ee79 ee79 ee79 ee79 ee79 ee79 ee79 001f 001f
+ alpha 2, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 2, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+render mode 8=00000000
+ alpha 0, fog 0 83ef 83ef 83ef 83ef 83ef 83ef 83ef 001f 001f
+ alpha 0, fog 1 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 001f 001f
+ alpha 1, fog 0 45f7 45f7 45f7 45f7 45f7 45f7 45f7 001f 001f
+ alpha 1, fog 1 ee79 ee79 ee79 ee79 ee79 ee79 ee79 001f 001f
+ alpha 2, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 2, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+render mode 12=00000000
+ alpha 0, fog 0 83ef 83ef 83ef 83ef 83ef 83ef 83ef 001f 001f
+ alpha 0, fog 1 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 f4f3 001f 001f
+ alpha 1, fog 0 45f7 45f7 45f7 45f7 45f7 45f7 45f7 001f 001f
+ alpha 1, fog 1 ee79 ee79 ee79 ee79 ee79 ee79 ee79 001f 001f
+ alpha 2, fog 0 f800 f800 f800 f800 f800 f800 f800 001f 001f
+ alpha 2, fog 1 fa08 fa08 fa08 fa08 fa08 fa08 fa08 001f 001f
+# measures
+measure 0, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 0, red first, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 0, red first, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 0, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 0, red second, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 0, red second, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 1, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 1, red first, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 1, red first, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 1, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 1, red second, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 1, red second, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 2, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 2, red first, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 2, red first, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 2, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 2, red second, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 2, red second, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 3, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 3, red first, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 3, red first, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 3, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 3, red second, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 3, red second, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 4, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 4, red first, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 4, red first, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 4, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 4, red second, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 4, red second, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 5, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 5, red first, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 5, red first, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 5, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 5, red second, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 5, red second, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 6, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 6, red first, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 6, red first, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 6, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 6, red second, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 6, red second, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 7, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 7, red first, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 7, red first, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 7, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 7, red second, sort 2 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 7, red second, sort 3 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 8, red first, sort 1 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 8, red first, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 8, red first, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+measure 8, red second, sort 1 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 8, red second, sort 2 f800 001f 001f 001f 001f 001f 001f 001f 001f
+measure 8, red second, sort 3 07e0 001f 001f 001f 001f 001f 001f 001f 001f
+# among
+among 0, sort 1 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 0, sort 2 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 0, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 1, sort 1 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 1, sort 2 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 1, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 2, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ without the last 001f 001f 001f 001f 001f 001f 001f 0000 0000
+among 2, sort 2 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+ without the last 001f 001f 001f 001f 001f 001f 001f 0000 0000
+among 2, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 3, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+ without the last 001f 001f 001f 001f 001f 001f 001f 0000 0000
+among 3, sort 2 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+ without the last 001f 001f 001f 001f 001f 001f 001f 0000 0000
+among 3, sort 3 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ without the last 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 4, sort 1 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+among 4, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 4, sort 3 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+among 5, sort 1 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+among 5, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 5, sort 3 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+among 6, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+among 6, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 6, sort 3 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+among 7, sort 1 001f 001f 001f 001f 001f 001f 001f 0000 0000
+among 7, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+among 7, sort 3 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 ffe0 0000 0000
+deep, red first, sort 1 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ part, sort 1 of the scene 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+deep, red first, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ part, sort 2 of the scene 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+deep, red first, sort 3 f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ part, sort 3 of the scene 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+deep, red second, sort 1 f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ part, sort 1 of the scene f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+deep, red second, sort 2 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ part, sort 2 of the scene f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+deep, red second, sort 3 f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ part, sort 3 of the scene f800 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+# sizes
+decal of 8 pixels, size 0, depth 5, scaled x 320 to 447, y 240 to 367
+decal of 8 pixels, size 0, depth 5 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 0, depth 20, scaled x 320 to 351, y 240 to 271
+decal of 8 pixels, size 0, depth 20 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 1, depth 5, scaled x 320 to 639, y 240 to 479
+decal of 8 pixels, size 1, depth 5 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 1, depth 20, scaled x 320 to 639, y 240 to 479
+decal of 8 pixels, size 1, depth 20 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 2, depth 5, scaled x 320 to 639, y 240 to 479
+decal of 8 pixels, size 2, depth 5 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 2, depth 20, scaled x 320 to 639, y 240 to 479
+decal of 8 pixels, size 2, depth 20 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 3, depth 5, scaled x 320 to 383, y 240 to 303
+decal of 8 pixels, size 3, depth 5 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 8 pixels, size 3, depth 20, scaled x 320 to 335, y 240 to 255
+decal of 8 pixels, size 3, depth 20 x 320 to 327, y 240 to 247
+ with the origin at 2, 1 x 318 to 325, y 239 to 246
+decal of 32 pixels, size 0, depth 5, scaled x 320 to 447, y 240 to 367
+decal of 32 pixels, size 0, depth 5 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 0, depth 20, scaled x 320 to 351, y 240 to 271
+decal of 32 pixels, size 0, depth 20 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 1, depth 5, scaled x 320 to 639, y 240 to 479
+decal of 32 pixels, size 1, depth 5 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 1, depth 20, scaled x 320 to 639, y 240 to 479
+decal of 32 pixels, size 1, depth 20 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 2, depth 5, scaled x 320 to 639, y 240 to 479
+decal of 32 pixels, size 2, depth 5 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 2, depth 20, scaled x 320 to 639, y 240 to 479
+decal of 32 pixels, size 2, depth 20 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 3, depth 5, scaled x 320 to 383, y 240 to 303
+decal of 32 pixels, size 3, depth 5 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 32 pixels, size 3, depth 20, scaled x 320 to 335, y 240 to 255
+decal of 32 pixels, size 3, depth 20 x 320 to 351, y 240 to 255
+ with the origin at 2, 1 x 318 to 349, y 239 to 254
+decal of 64 pixels, size 0, depth 5, scaled x 320 to 447, y 240 to 367
+decal of 64 pixels, size 0, depth 5 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 0, depth 20, scaled x 320 to 351, y 240 to 271
+decal of 64 pixels, size 0, depth 20 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 1, depth 5, scaled x 320 to 639, y 240 to 479
+decal of 64 pixels, size 1, depth 5 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 1, depth 20, scaled x 320 to 639, y 240 to 479
+decal of 64 pixels, size 1, depth 20 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 2, depth 5, scaled x 320 to 639, y 240 to 479
+decal of 64 pixels, size 2, depth 5 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 2, depth 20, scaled x 320 to 639, y 240 to 479
+decal of 64 pixels, size 2, depth 20 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 3, depth 5, scaled x 320 to 383, y 240 to 303
+decal of 64 pixels, size 3, depth 5 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+decal of 64 pixels, size 3, depth 20, scaled x 320 to 335, y 240 to 255
+decal of 64 pixels, size 3, depth 20 x 320 to 383, y 240 to 303
+ with the origin at 2, 1 x 318 to 381, y 239 to 302
+done

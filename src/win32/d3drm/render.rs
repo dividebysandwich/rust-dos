@@ -287,8 +287,8 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// A frame and all it shows: the frames under it and, with `VISUALS`, the
-/// frames among its visuals, and what those show. Each has the index of
+/// A frame and all it shows: with `VISUALS`, the frames among its visuals,
+/// then the frames under it, and what those show. Each has the index of
 /// the one above. A frame can be there more than once, but not under
 /// itself.
 pub(super) fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Option<usize>)> {
@@ -296,9 +296,6 @@ pub(super) fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Op
     let mut i = 0;
     while i < order.len() && order.len() < 1 << 16 {
         let node = order[i].0;
-        for child in frame::children(cpu, node) {
-            order.push((child, Some(i)));
-        }
         let shown = if VISUALS {
             scene::visual_frames(cpu, node)
         } else {
@@ -314,6 +311,9 @@ pub(super) fn tree<const VISUALS: bool>(cpu: &mut Cpu, top: u32) -> Vec<(u32, Op
             if up.is_none() {
                 order.push((child, Some(i)));
             }
+        }
+        for child in frame::children(cpu, node) {
+            order.push((child, Some(i)));
         }
         i += 1;
     }
@@ -336,11 +336,12 @@ pub(super) fn places(
 }
 
 /// The order in which the frames of a `tree` draw their visuals: each
-/// before the frames under it, and all of those before the next one beside
-/// it. The frames under one go by the depth of their origins if its
-/// SetSortMode says so: the near ones first (2 and any value past 3) or the
-/// far ones (3). Otherwise they keep their order (1), or go by the mode of
-/// the frame above (0). Meshes of one frame aren't sorted.
+/// before the frames that it shows, and all of those before the next one
+/// beside it. The frames under one and among its visuals go by the depth of
+/// their origins along the camera's axis if its SetSortMode says so: the
+/// near ones first (2 and any value past 3) or the far ones (3). Otherwise
+/// they keep their order (1), or go by the mode of the frame above (0).
+/// Meshes of one frame aren't sorted.
 fn sorted(
     cpu: &mut Cpu,
     order: &[(u32, Option<usize>)],
@@ -801,9 +802,8 @@ const PERSPECTIVE: u32 = 4;
 /// A texture among a frame's visuals: a rectangle that faces the camera at
 /// the frame's place, without light. The texel of SetDecalOrigin is at that
 /// place. SetDecalSize counts in the scene. Without SetDecalScale it doesn't
-/// count, and the image has its own size in pixels: the logs show only that
-/// it is smaller than 140 with a size of 200. They have no decal on a turned
-/// frame.
+/// count, and the image has its own size in pixels (moving-win98se.txt). The
+/// logs have no decal on a turned frame.
 ///
 /// False without a surface, when it sets no states.
 fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> bool {
