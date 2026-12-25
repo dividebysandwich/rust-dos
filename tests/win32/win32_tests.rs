@@ -5140,6 +5140,64 @@ fn msg_wait_ends_as_the_thread_s_timer_is_due() {
     assert!((105..=115).contains(&took), "20 messages took {took}0 ms");
 }
 
+/// Of three timers due at one tick, the message of the one set last comes
+/// first, and one that was killed and set has its old place, as on Windows
+/// 98 SE (fixtures/probe-window-timers, tmtie.c and tmagain.c). With
+/// `window_timers=fast` they come in the order of setting, as in rust-dos
+/// 1.11.
+#[test]
+fn of_timers_due_together_the_one_set_last_comes_first() {
+    let names: &[&str] = &["CreateWindowExA", "SetTimer", "GetMessageA", "KillTimer", "Sleep"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    const MSG: u32 = 0x00;
+    const CLASS: u32 = 0x30;
+    const WM_TIMER: i32 = 0x113;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for id in [0, 1, 2, 1] {
+            if id == 1 {
+                a.push(id)?;
+                a.push(esi)?;
+                a.call(l.import(3))?;
+            }
+            a.push(0)?;
+            a.push(40)?;
+            a.push(id)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+        }
+        // All are due by then.
+        a.push(150)?;
+        a.call(l.import(4))?;
+        a.xor(ebx, ebx)?;
+        for _ in 0..3 {
+            for value in [WM_TIMER, WM_TIMER, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(MSG) as i32)?;
+            a.call(l.import(2))?;
+            a.shl(ebx, 2)?;
+            a.or(ebx, dword_ptr(l.at(MSG + 8)))?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run("timers_together", image.clone());
+    assert_eq!(code, 0b10_01_00);
+    let (code, _) = run_with_timers("timers_together_fast", image, WindowTimers::Fast);
+    assert_eq!(code, 0b00_10_01);
+}
+
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)
 /// until the timer's WM_TIMER comes, as a game's main loop does: its
 /// passes peek close enough together to arm the place, but each writes

@@ -364,6 +364,52 @@ pub struct Timer {
     pub seen: Since<TIMER_STATUS_SAVED, bool>,
 }
 
+impl Timer {
+    /// A place in `State::timers` that no timer has.
+    fn free() -> Timer {
+        Timer { due: u64::MAX, ..Timer::default() }
+    }
+
+    fn is_free(&self) -> bool {
+        (self.hwnd, self.id, self.elapse) == (0, 0, 0)
+    }
+}
+
+/// Take the timers that `gone` says out of `timers`, and whether there was
+/// one. The others keep their places, which decide whose message comes
+/// first: on Windows 98 SE a timer that is killed and set gets its place
+/// back (fixtures/probe-window-timers, tmagain.c).
+pub(super) fn free_timers(timers: &mut Vec<Timer>, gone: impl Fn(&Timer) -> bool) -> bool {
+    let mut any = false;
+    for t in timers.iter_mut().filter(|t| !t.is_free() && gone(t)) {
+        *t = Timer::free();
+        any = true;
+    }
+    while timers.last().is_some_and(Timer::is_free) {
+        timers.pop();
+    }
+    any
+}
+
+/// Give a new timer the first free place, or one after the others.
+pub(super) fn add_timer(cpu: &mut Cpu, timer: Timer) {
+    let last = takes_oldest_first(&cpu.bus.win32, timer.tid);
+    let timers = &mut user(cpu).timers;
+    match timers.iter_mut().find(|t| !last && t.is_free()) {
+        Some(place) => *place = timer,
+        None => timers.push(timer),
+    }
+}
+
+/// Whether the thread `tid` gets the messages of its due timers in the
+/// order in which they were set, as rust-dos 1.11 gave them: its program
+/// has the shim `FastWindowTimers`, or it is a Win16 task with
+/// `Win31Ticks`, as nothing shows Windows 3.1's order.
+fn takes_oldest_first(win32: &crate::win32::Win32, tid: u32) -> bool {
+    crate::win32::thread_has_shim(win32, tid, Shim::FastWindowTimers)
+        || crate::win16::thread_has_task_shim(win32, tid, Shim::Win31Ticks)
+}
+
 /// A message filter: the window (and its children), and the range of
 /// messages (0, 0 for all).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1955,6 +2001,12 @@ fn take_message(
     let now = cpu.bus.clock.now_micros();
     let uptime = crate::idle::uptime_ms(cpu);
     let pid = super::current_pid(cpu);
+    // Of the timers that are due, the one in the last place, which was set
+    // last, comes first on Windows 98 SE, whichever was due before, and the
+    // others wait as long as it is due again at each look
+    // (fixtures/probe-window-timers, tmtie.c).
+    let oldest_first =
+        user(cpu).timers.len() > 1 && takes_oldest_first(&cpu.bus.win32, tid);
     let state = user(cpu);
     // Posted messages.
     let q = state.queue(tid)?;
@@ -1994,9 +2046,14 @@ fn take_message(
         return Some((m, Taken::Input(scanned)));
     }
     let due_timer = |state: &State, wanted: fn(&State, &Timer) -> bool| {
-        state.timers.iter().position(|t| {
+        let due = |t: &Timer| {
             t.tid == tid && t.due <= now && timer_wanted(state, t, &f) && wanted(state, t)
-        })
+        };
+        if oldest_first {
+            state.timers.iter().position(due)
+        } else {
+            state.timers.iter().rposition(due)
+        }
     };
     // On Windows the help viewer is a program of its own, with a message
     // queue of its own. So its paints come first here, then its timers, and
@@ -3545,7 +3602,13 @@ pub(super) fn timer_due(
     }
     match was {
         Some(due) => crate::idle::window_timer_again(due, now, elapse),
-        None => crate::idle::window_timer_due(crate::idle::uptime_ms(cpu), now, elapse),
+        None => {
+            // GetTickCount's steps on Windows 98 SE. Periods of 2 to 4 ms
+            // are taken as steps too, which no probe has tried.
+            let asked = crate::win32::winmm::timer::periods(cpu).iter().min();
+            let step = asked.map_or(5, |&p| p.clamp(1, 5));
+            crate::idle::window_timer_due(crate::idle::uptime_ms(cpu), now, elapse, step.into())
+        }
     }
 }
 
@@ -3624,7 +3687,7 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         .find(|t| t.hwnd == hwnd && t.id == id && t.system == system && (hwnd != 0 || t.tid == tid))
     {
         Some(t) => *t = timer,
-        None => state.timers.push(timer),
+        None => add_timer(cpu, timer),
     }
     if owner != tid {
         wake_for_timer(cpu, owner, hwnd, system, due);
@@ -3697,11 +3760,10 @@ pub fn kill_system_timer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn kill(cpu: &mut Cpu, hwnd: u32, id: u32, system: bool) -> Option<u32> {
     let tid = current_tid(cpu);
     let state = user(cpu);
-    let before = state.timers.len();
-    state.timers.retain(|t| {
-        !(t.hwnd == hwnd && t.id == id && t.system == system && (hwnd != 0 || t.tid == tid))
+    let killed = free_timers(&mut state.timers, |t| {
+        t.hwnd == hwnd && t.id == id && t.system == system && (hwnd != 0 || t.tid == tid)
     });
-    if state.timers.len() == before {
+    if !killed {
         return Some(FALSE);
     }
     // Its WM_TIMER messages already posted stay; none are, here.
@@ -3711,7 +3773,7 @@ fn kill(cpu: &mut Cpu, hwnd: u32, id: u32, system: bool) -> Option<u32> {
 /// The timers of a window that goes stop.
 pub fn kill_window_timers(cpu: &mut Cpu, hwnd: u32) {
     let state = user(cpu);
-    state.timers.retain(|t| t.hwnd != hwnd);
+    free_timers(&mut state.timers, |t| t.hwnd == hwnd);
     let mut dde = Vec::new();
     let mut dropped = Vec::new();
     for q in state.queues.iter_mut() {

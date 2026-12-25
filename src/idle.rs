@@ -1600,10 +1600,11 @@ fn window_timer_period(elapse: u32) -> u64 {
 /// the ticks 55 ms apart in that time. Where they fall in it differs from
 /// boot to boot on Windows 98 SE (fixtures/probe-boot-ticks: 13698 and
 /// 13939 ms, 3 and 24 ms after a multiple of 55); here they are its
-/// multiples of 55. GetTickCount moves on every 5 ms there, and every 1 ms
-/// after timeBeginPeriod(1), as it always does here.
-pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32) -> u64 {
-    let set = from / 1000 + uptime;
+/// multiples of 55. `step` is how far GetTickCount moves on at a time
+/// there, in milliseconds: 5, or 1 after timeBeginPeriod(1). Here it
+/// always moves on by 1 (#3704), so SetTimer's time is rounded down.
+pub(crate) fn window_timer_due(uptime: u64, from: u64, elapse: u32, step: u64) -> u64 {
+    let set = (from / 1000 + uptime) / step * step;
     let due = (set + u64::from(elapse).max(1)).next_multiple_of(TIMER_TICK_MS);
     due.saturating_sub(uptime) * 1000
 }
@@ -2818,39 +2819,46 @@ mod tests {
 
     /// A window timer set some milliseconds after a tick of Windows' timers
     /// comes when it did on Windows 98 SE, and then once a period of whole
-    /// ticks (fixtures/probe-window-timers, tmphase.c, and tmmore.c after
-    /// timeBeginPeriod(1)). The rows are the period, the milliseconds after
-    /// the tick, when the first message came after the tick, and the time
-    /// from it to the second.
+    /// ticks (fixtures/probe-window-timers: tmphase.c and tmmore.c, whose
+    /// rows after timeBeginPeriod(1) have a step of 1). The rows are the
+    /// step, the period, the milliseconds after the tick, when the first
+    /// message came after the tick, and the time from it to the second.
     #[test]
     fn window_timers_come_at_the_ticks_windows_98_se_gave_them() {
         let rows = [
-            (1, 19, 55, 55),
-            (1, 54, 55, 55),
-            (40, 6, 55, 55),
-            (40, 15, 55, 55),
-            (40, 16, 110, 55),
-            (40, 49, 110, 55),
-            (55, 0, 55, 55),
-            (55, 7, 110, 55),
-            (56, 1, 110, 110),
-            (56, 49, 110, 110),
-            (100, 10, 110, 110),
-            (100, 11, 165, 110),
-            (250, 25, 275, 275),
-            (250, 31, 330, 275),
+            (5, 1, 19, 55, 55),
+            (5, 9, 49, 55, 55),
+            (5, 40, 7, 55, 55),
+            (5, 40, 19, 55, 55),
+            (5, 40, 25, 110, 55),
+            (5, 40, 49, 110, 55),
+            (5, 55, 1, 55, 55),
+            (5, 55, 7, 110, 55),
+            (5, 56, 1, 110, 110),
+            (5, 56, 49, 110, 110),
+            (5, 100, 13, 110, 110),
+            (5, 100, 19, 165, 110),
+            (5, 250, 25, 275, 275),
+            (5, 250, 31, 330, 275),
+            (1, 40, 15, 55, 55),
+            (1, 40, 16, 110, 55),
+            (1, 100, 10, 110, 110),
+            (1, 100, 11, 165, 110),
         ];
         for uptime in [0, WINDOWS_UPTIME_MS] {
             // A tick, in the machine's milliseconds.
             let tick = (uptime + 100).next_multiple_of(55) - uptime;
-            for (period, after, first, then) in rows {
+            for (step, period, after, first, then) in rows {
                 let set = (tick + after) * 1000 + 300;
-                let due = window_timer_due(uptime, set, period);
+                let due = window_timer_due(uptime, set, period, step);
                 assert_eq!(due / 1000 - tick, first, "period {period}, set after {after}");
                 let next = window_timer_again(due, due, period);
                 assert_eq!((next - due) / 1000, then, "period {period}");
             }
         }
+        // Of 100 ms and not looked at for 230 ms after its second message,
+        // at 220 ms: one message then, and the next at 550 ms (tmtie.c).
+        assert_eq!(window_timer_again(330_000, 450_000, 100), 550_000);
         // Not looked at for 300 ms: one message then, at 300 ms, and the
         // next at 330 ms, the first tick after it.
         assert_eq!(window_timer_again(55_000, 300_000, 40), 330_000);

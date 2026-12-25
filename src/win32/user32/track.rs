@@ -171,9 +171,8 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
     let due = message::timer_due(cpu, tid, None, now, ms);
     let elapse = ms.max(message::MIN_ELAPSE);
     let other_thread = tid != current_tid(cpu);
-    let state = user(cpu);
-    kill_hover_timer(state, hwnd);
-    state.timers.push(Timer {
+    kill_hover_timer(user(cpu), hwnd);
+    let timer = Timer {
         hwnd,
         id: ID_TRACK_MOUSE,
         tid,
@@ -182,7 +181,8 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
         proc: 0,
         system: true,
         seen: Default::default(),
-    });
+    };
+    message::add_timer(cpu, timer);
     // The thread running sets its own wait's end when it next waits;
     // another one may be waiting until a time that doesn't know of the
     // timer, and looks again.
@@ -192,9 +192,9 @@ fn set_hover_timer(cpu: &mut Cpu, hwnd: u32, ms: u32) {
 }
 
 fn kill_hover_timer(state: &mut State, hwnd: u32) {
-    state
-        .timers
-        .retain(|t| !(t.system && t.hwnd == hwnd && t.id == ID_TRACK_MOUSE));
+    message::free_timers(&mut state.timers, |t| {
+        t.system && t.hwnd == hwnd && t.id == ID_TRACK_MOUSE
+    });
 }
 
 /// TME_QUERY: the TRACKMOUSEEVENT that would make the desktop's request,

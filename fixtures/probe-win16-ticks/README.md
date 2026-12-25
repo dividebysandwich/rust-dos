@@ -136,7 +136,9 @@ On Windows 98 SE and 95 the 16-bit program's timers come at ticks 55 ms
 apart too: one of 10, 54 or 55 ms once a tick, of 56, 60, 100 or 110 ms
 every second tick, of 1000 ms every nineteenth. The rows of 1 and 10 ms
 are uneven, as Windows was still busy starting. `../probe-window-timers`
-has the same for a 32-bit program, in more detail.
+has the same for a 32-bit program, in more detail. `timers.c` reads
+GetTickCount only at the ticks, which are 11 steps of 5 ms apart, so its log
+doesn't show how long the steps are.
 
 At 46dc4282e rust-dos sent a timer at its period, and one of 1 ms every
 10 ms. With `windows_shims=win31` the timers come at the same ticks as

@@ -14,12 +14,20 @@ SetTimer timer come on Windows 98 SE, and when does its first one?
 - `tmmore.c` sets timers in steps of 1 ms after another one's message, with
   and without timeBeginPeriod(1), times WM_MOUSEHOVER, and times the frames
   of SHELL32's clips in an animation control with and without ACS_TIMER.
+- `tmtie.c` leaves timers of 100 to 250 ms alone, waits for timers in
+  MsgWaitForMultipleObjects, with and without a handle and WAITALL, sets two
+  and three timers that come due at the same ticks, and logs GetTickCount's
+  steps.
+- `tmagain.c` sets one of three such timers again, and has timers of two
+  windows and of none.
 
 Build them with OpenWatcom:
 
     wcl386 -bt=nt -l=nt_win wmtimer.c user32.lib gdi32.lib winmm.lib
     wcl386 -bt=nt -l=nt_win tmphase.c user32.lib gdi32.lib
     wcl386 -bt=nt -l=nt_win tmmore.c user32.lib gdi32.lib winmm.lib comctl32.lib
+    wcl386 -bt=nt -l=nt_win tmtie.c user32.lib gdi32.lib
+    wcl386 -bt=nt -l=nt_win tmagain.c user32.lib gdi32.lib
 
 The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
 
@@ -32,11 +40,23 @@ The logs `results-*-win98se-86box.txt` are from Windows 98 SE in 86Box:
   next one, and one set 20.5 ms after it a tick later. After
   timeBeginPeriod(1) the steps are 1 ms, and the last such moment is 15.5
   ms; for a timer of 100 ms it is 10.5 ms. rust-dos's GetTickCount always
-  moves on by 1 ms, so its timers go by these.
+  moves on by 1 ms (#3704), so its timers round SetTimer's time down to 5 ms
+  unless a program asked for a shorter period.
 - The periods go on at the ticks whatever the handler does. With 40 ms asked
   for, a handler that works 52 ms leaves the loop time in which PeekMessage
   finds nothing, and one of 60 ms leaves none. Periods that pass while a
-  message waits give no message of their own.
+  message waits give no message of their own. Longer periods do the same: a
+  timer of 100 ms whose third message was due at 330 ms and taken at 450
+  gives the next at 550.
+- MsgWaitForMultipleObjects returns at the tick at which a timer is due, to
+  the 0.1 ms the log shows, with no handles, with an event that isn't set,
+  and with WAITALL and an event that is. With WAITALL and an event that isn't
+  set it goes on to its time-out.
+- Of the timers due at a look, the one set last comes first, whatever its
+  period and whichever was due before. With a handler of 60 ms and a timer
+  of 40 ms set last, the messages of the others never come. Timers of other
+  windows and of none are in the same order. One that is set again, or
+  killed and set, keeps its place.
 - WM_MOUSEHOVER comes at the ticks too: with a hover time of 100 ms, 110 ms
   after the last tick when asked for 1 or 10 ms after it, and 165 ms after
   it when asked for 19 to 46 ms after it.
@@ -64,10 +84,12 @@ The ticks aren't at multiples of 55 of GetTickCount. In two boots of
 after one. The caret's timer of 500 ms, a system timer, comes every 550 ms
 too (`../probe-caret-blink`).
 
-`results-*-win95-86box.txt` are the logs of `wmtimer.c` and `tmphase.c` on
+`results-*-win95-86box.txt` are the logs of three of the programs on
 Windows 95 (OSR 2.5) on the same machine, the one of `tools/guest_probe.py`
 with a Voodoo3. The rule is the same: 1 to 55 ms give a tick, 56 to 110 give
-two, 250 give five and 1000 give 19. What differs:
+two, 250 give five and 1000 give 19. A period goes on from when the message
+was due, message waits end at the tick, and the timer set last comes first,
+as there. What differs:
 
 - The ticks are 54.9 ms apart, as the PC's timer interrupts are, where
   Windows 98 SE's are 55.0 apart. rust-dos has 55 for every version, 0.1 %
@@ -75,8 +97,8 @@ two, 250 give five and 1000 give 19. What differs:
 - GetTickCount moves on in steps of about 14 ms, and the time of SetTimer
   counts in them: a timer of 40 ms set 26 ms after a tick still comes at the
   next one, and one set 32 ms after it a tick later.
-- Now and then a message comes a tick late, so the averages of some rows are
-  a few ms higher.
+- Now and then a tick is left out or late, so the averages of some rows are
+  a few ms higher, and a timer that others keep back gets a message.
 
 A 16-bit program's timers come at the same ticks on both systems
 (`../probe-win16-ticks`, `timers.c`).

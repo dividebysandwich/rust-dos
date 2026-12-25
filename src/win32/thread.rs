@@ -1263,14 +1263,18 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
         .filter_map(|t| {
             let wait = t.wait.as_ref()?;
             // MsgWaitForMultipleObjects ends at a timer, though its own
-            // deadline is only its time-out. One that waits for its
-            // objects too (WAITALL) may go on, and looks at the next
-            // interrupt, as one of a program with `FastWindowTimers` does,
-            // which keeps the pace it had in rust-dos 1.11.
+            // deadline is only its time-out, and one that waits for all
+            // its objects too (WAITALL) only once it has them, as on
+            // Windows 98 SE (fixtures/probe-window-timers, tmtie.c). One
+            // of a program with `FastWindowTimers` looks at the next
+            // interrupt, and so keeps the pace it had in rust-dos 1.11.
             let timer = wait
                 .queue
                 .as_ref()
-                .filter(|_| !wait.all || wait.objects.is_empty())
+                .filter(|_| {
+                    let has = |&o: &u32| signaled(&win32.objects, o, t.id);
+                    !wait.all || wait.objects.iter().all(has)
+                })
                 .and_then(|q| super::user32::message::wait_timer(&win32.user, t.id, q))
                 .filter(|_| {
                     !super::thread_has_shim(win32, t.id, super::shims::Shim::FastWindowTimers)
