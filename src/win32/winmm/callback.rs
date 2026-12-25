@@ -229,10 +229,7 @@ pub fn queue_call(cpu: &mut Cpu, pid: u32, address: u32, args: impl AsRef<[u32]>
 pub fn let_thread_run(cpu: &mut Cpu, result: u32) -> bool {
     let pid = crate::win32::user32::current_pid(cpu);
     let winmm = &cpu.bus.win32.winmm;
-    let film = |d: &super::mci::Device| {
-        let film = d.video.film.as_ref();
-        d.pid == pid && film.is_some_and(|f| f.wanted.is_some())
-    };
+    let film = |d: &super::mci::Device| d.pid == pid && d.video.film_wanted();
     let waits = winmm.queued.iter().any(|q| q.pid == pid) || winmm.mci.devices.iter().any(film);
     let Some((tid, true)) = pid_thread(cpu, pid) else {
         return false;
