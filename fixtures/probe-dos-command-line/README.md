@@ -6,13 +6,13 @@
 Windows 98 SE gives a program there.
 
 `doscmd.exe` copies itself under several names, long ones and some in the
-folders `C:\PRB\A B` and `C:\PRB\Long Folder` among them, writes a batch file with the lines in
-`doscmd.c`, and runs it with `COMMAND.COM /C`. Each copy logs its
-GetCommandLineA and GetModuleFileNameA in brackets. It does this twice,
-with copies of `doscmd.exe`, for the GUI subsystem, and of `doscon.exe`,
-for a console. With `modules` for its argument a copy also logs its
-subsystem, the path of a DLL beside it (`xlib.dll`) and the name Toolhelp
-has for it.
+folders `C:\PRB\A B` and `C:\PRB\Long Folder` among them, writes a batch
+file with the lines in `doscmd.c`, and runs it with `COMMAND.COM /C`. Each
+copy logs its GetCommandLineA and GetModuleFileNameA in brackets. It does
+this twice, with copies of `doscmd.exe`, for the GUI subsystem, and of
+`doscon.exe`, for a console. With `modules` for its argument a copy also
+logs its subsystem, the path of a DLL beside it (`xlib.dll`) and the name
+Toolhelp has for it.
 
 Three more programs log what they get, or start others:
 
