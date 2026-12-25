@@ -338,6 +338,13 @@ fn refresh(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
             gfx::fill_rgb(cpu, hdc, r, lv.clr_bk);
         }
     }
+    if lv.style & LVS_OWNERDRAWFIXED != 0 && lv.view == LV_VIEW_DETAILS {
+        // The parent gets the DC with this alone set, once, so colors
+        // it sets for one item, or before the first, stay for the next
+        // (fixtures/probe-listview-owner-draw). FireTeam draws its
+        // messages on a black list so, and sets only the text's color.
+        gfx::set_bk_mode(cpu, hdc, TRANSPARENT);
+    }
     put(cpu, c.hwnd, lv.clone());
     let rc = super::super::client(cpu, c.hwnd);
     let words = custom_draw_words(cpu, c.hwnd, &lv, CDDS_PREPAINT, rc, None);
@@ -396,11 +403,6 @@ fn refresh_pre(cpu: &mut Cpu, c: &mut Ctx) -> Vec<Op> {
     let owner_draw = lv.style & LVS_OWNERDRAWFIXED != 0 && lv.view == LV_VIEW_DETAILS;
     let mut queue = Vec::new();
     if owner_draw {
-        // The parent gets the DC with this alone set, once, so colors
-        // it sets for one item stay for the next
-        // (fixtures/probe-listview-owner-draw). FireTeam draws its
-        // messages on a black list so, and sets only the text's color.
-        gfx::set_bk_mode(cpu, hdc, TRANSPARENT);
         queue = visible.iter().map(|&i| (i, -1)).collect();
     } else if lv.view == LV_VIEW_DETAILS {
         let o = layout::origin(cpu, c.hwnd, &lv);
@@ -743,7 +745,8 @@ fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
     if state & LVIS_SELECTED != 0 {
         ods |= ODS_SELECTED;
     }
-    if lv.focus && state & LVIS_FOCUSED != 0 {
+    // Also while the list doesn't have the focus.
+    if state & LVIS_FOCUSED != 0 {
         ods |= ODS_FOCUS;
     }
     let id = id_of(cpu, c.hwnd);
@@ -769,7 +772,7 @@ fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
     lv.paint.rc_box = rc;
     put(cpu, c.hwnd, lv.clone());
     if lv.paint.cdmode & CDRF_NOTIFYITEMDRAW != 0 {
-        let words = custom_draw_words(
+        let mut words = custom_draw_words(
             cpu,
             c.hwnd,
             &lv,
@@ -777,6 +780,8 @@ fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
             rc,
             Some((item, 0, state, lparam)),
         );
+        words[12] = gfx::CLR_DEFAULT;
+        words[13] = gfx::CLR_DEFAULT;
         let mut ops = custom_draw_ops(cpu, &lv, words);
         ops.push(step(T_OWNER_DRAW, &[1]));
         return ops;
@@ -1014,5 +1019,29 @@ mod tests {
         assert_eq!(mode, Some(TRANSPARENT));
         let text = gdi32::dc::get_text_color(&mut cpu, &[hdc]);
         assert_eq!(text, Some(0x12_3456));
+    }
+
+    /// With LVS_EX_FULLROWSELECT the rows start 2 pixels down, and the
+    /// pixels above count as the top row's. The focused item has ODS_FOCUS
+    /// also while the list doesn't have the focus.
+    #[test]
+    fn rows_that_select_whole_start_2_pixels_down() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut lv = owner_drawn(&mut cpu, [0, 1]);
+        lv.ex_style = LVS_EX_FULLROWSELECT;
+        lv.items = vec![Item::default(); 2];
+        lv.list = Rect::new(0, 0, 280, 100);
+        lv.focused = 1;
+        put(&mut cpu, HWND, lv.clone());
+        let mut c = ctx(Vec::new());
+        owner_draw(&mut cpu, &mut c, &lv, 1);
+        let drawn = get(&mut cpu, HWND).unwrap().paint.rc_box;
+        assert_eq!(drawn, Rect::new(0, 16, 200, 30));
+        let state = cpu.bus.guest_read_32(c.scratch + S_AUX + 16);
+        assert_eq!(state & ODS_FOCUS, ODS_FOCUS);
+        for (y, item) in [(0, 0), (2, 0), (15, 0), (16, 1)] {
+            let hit = layout::hit_test(&mut cpu, HWND, &lv, 20, y, false, false);
+            assert_eq!((hit.item, hit.flags), (item, LVHT_ONITEM), "y {y}");
+        }
     }
 }

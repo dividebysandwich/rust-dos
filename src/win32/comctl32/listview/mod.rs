@@ -1441,6 +1441,8 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
             if let Some(mut lv) = get(cpu, c.hwnd)
                 && h != lv.measure_height
             {
+                // With 0, Windows 98 SE ends the program with a fault as
+                // the first item comes.
                 lv.measure_height = h.max(1);
                 layout::update_item_size(cpu, c.hwnd, &mut lv);
                 put(cpu, c.hwnd, lv);
