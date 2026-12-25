@@ -1,0 +1,89 @@
+an empty graph: EnumFilters = 0
+  at the end = 1, got 0
+RenderFile = 0
+stopped: EnumFilters = 0
+  filter "Video Renderer", got 1: IVideoWindow 0, IBasicVideo 0, IOverlay 80004002
+    its IVideoWindow is the graph's: 0; get_Visible = 0, 0; get_AutoShow = 0, 0
+    pin, direction 0: IOverlay 0, IMemInputPin 0, IVideoWindow 80004002
+      GetWindowHandle = 0, the film's window
+      GetWindowHandle(0) = 80004003
+      GetDefaultColorKey = 0
+      GetColorKey = 8004021A, GetColorKey(0) = 80004003
+      GetPalette = 0
+  filter "Color Space Converter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 0, IVideoWindow 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "AVI Splitter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "C:\PRB\TEST.AVI", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  at the end = 1, got 0
+the window that GetWindowHandle gives
+  running: Visible 0, style 40000000; the window's style 40000000, visible 0, 200 by 150
+  SetWindowPos(SWP_SHOWWINDOW) = 1
+  shown by it: Visible -1, style 50000000; the window's style 50000000, visible 1, 200 by 150
+  300 ms later: Visible -1, style 50000000; the window's style 50000000, visible 1, 200 by 150
+running: EnumFilters = 0
+  filter "Video Renderer", got 1: IVideoWindow 0, IBasicVideo 0, IOverlay 80004002
+    its IVideoWindow is the graph's: 0; get_Visible = 0, -1; get_AutoShow = 0, 0
+    pin, direction 0: IOverlay 0, IMemInputPin 0, IVideoWindow 80004002
+      GetWindowHandle = 0, the film's window
+      GetWindowHandle(0) = 80004003
+      GetDefaultColorKey = 0
+      GetColorKey = 8004021A, GetColorKey(0) = 80004003
+      GetPalette = 0
+  filter "Color Space Converter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 0, IVideoWindow 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "AVI Splitter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "C:\PRB\TEST.AVI", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  at the end = 1, got 0
+  stopped: Visible -1, style 50000000; the window's style 50000000, visible 1, 200 by 150
+  hidden by SetWindowPos: Visible 0, style 40000000; the window's style 40000000, visible 0, 200 by 150
+the enumerator
+  EnumFilters(0) = 80004003
+  IUnknown 0, IEnumFilters 0, IEnumPins 80004002, count 1
+  Next(12) = 1, all: 1
+  Next(1) after the last = 1, got 0, untouched
+  Skip(0) at the end = 80070057
+  Skip(1) at the end = 80070057
+  Reset = 0
+  Next(0) = 0, got 0
+  Next into 0 = 80004003
+  Next(1) without a count = 0, the first: 1
+  Next(2) without a count = 80070057
+  Skip(1) = 0
+  Clone = 0
+  the copy gives all but the one skipped: 1
+  Clone(0) = 80004003
+  Skip(all) = 0
+  Skip(all + 1) = 1
+  Next after it = 1, got 0, the first: 0
+  its IBasicVideo's get_VideoWidth = 0, 9
+  RemoveFilter(the first) = 0
+  its get_Visible then = 80040209
+  the graph's get_Visible then = 80004002
+  its get_VideoWidth then = 80040209
+  GetWindowHandle then = 0, the film's window
+  Next = 80040203, got 0
+  Skip(1) = 80040203
+  Clone = 0
+  the copy's Next = 80040203, got 0
+  Reset = 0
+  Next = 0, got 1
+without the first filter: EnumFilters = 0
+  filter "Color Space Converter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 0, IVideoWindow 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "AVI Splitter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "C:\PRB\TEST.AVI", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  at the end = 1, got 0
+the graph's last count 0
+done
