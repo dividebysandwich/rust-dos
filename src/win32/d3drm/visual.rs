@@ -4,6 +4,7 @@
 //! made of is host state, by the block's address. See
 //! fixtures/probe-d3drm-meshes.
 
+use super::render::Bounds;
 use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use super::{
     frame, scene,
@@ -131,6 +132,9 @@ pub(super) struct Group {
     /// (fixtures/probe-d3drm-builder, keeps-win98se.txt, "calls", and
     /// flags-win98se.txt, "groups").
     pub shiny: Since<BUILDERS_SAVED, bool>,
+    /// What `bounds` found. Every change of a vertex drops it, through
+    /// `start_anew`. It isn't saved.
+    pub around: Option<Bounds>,
 }
 
 /// `Group::ready`: nothing yet, a drawing with light, or one without.
@@ -161,6 +165,7 @@ impl Group {
 
     /// Its vertices are other ones: nothing of an earlier drawing counts.
     pub fn start_anew(&mut self) {
+        self.around = None;
         *self.ready = 0;
         *self.shiny = false;
     }
@@ -177,6 +182,17 @@ impl Group {
     /// Whether `unlit_colors` has a specular one.
     pub fn odd(&self, lit: bool) -> bool {
         !lit && *self.ready == FOR_LIGHT
+    }
+
+    /// Whether light falls on its vertices' own normals (`lit_normal`).
+    pub fn takes_light(&self) -> bool {
+        *self.ready != FOR_NO_LIGHT
+    }
+
+    /// The box around its vertices.
+    pub fn bounds(&mut self) -> Bounds {
+        let vertices = &self.vertices;
+        *self.around.get_or_insert_with(|| Bounds::of(vertices))
     }
 
     /// The normal that light falls on. Once made ready for no light, the
@@ -252,7 +268,7 @@ crate::state_fields!(Group {
     material,
     ready,
     shiny
-});
+} skip { around });
 crate::state_fields!(Mesh { groups });
 crate::state_fields!(Texture {
     image,
@@ -276,18 +292,31 @@ crate::state_fields!(Texture {
 /// The block and the vtable's place, from the class's first, of one of
 /// the interfaces of a mesh, a texture, a material or a mesh builder.
 fn view<const FIRST: usize>(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
-    let views = views_of(FIRST);
     let (table, base) = com::interface_of(cpu, dll_index(), this)?;
-    let index = table.checked_sub(FIRST)?;
-    let own = index < views && base.checked_add(index as u32 * com::HEADER) == Some(this);
+    of_class(cpu, FIRST, table, base, this)
+}
+
+/// `view` for the class with the vtable `first`, where `this` has the vtable
+/// `table` and names the block `base`.
+fn of_class(
+    cpu: &mut Cpu,
+    first: usize,
+    table: usize,
+    base: u32,
+    this: u32,
+) -> Option<(usize, u32)> {
+    let index = table.checked_sub(first)?;
+    let own = index < views_of(first) && base.checked_add(index as u32 * com::HEADER) == Some(this);
     (own && scene::state(cpu, |s| s.objects.contains_key(&base))).then_some((index, base))
 }
 
 /// The block of the mesh, texture or mesh builder `this` is an interface
-/// of.
+/// of. Render asks this for each visual, so its vtable is looked up once.
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
-    let mesh = mesh(cpu, this).or_else(|| texture(cpu, this));
-    mesh.or_else(|| builder(cpu, this))
+    let (table, base) = com::interface_of(cpu, dll_index(), this)?;
+    let of = |&first: &usize| (first..first + views_of(first)).contains(&table);
+    let first = [MESH, TEXTURE, BUILDER].into_iter().find(of)?;
+    of_class(cpu, first, table, base, this).map(|(_, base)| base)
 }
 
 /// The first vtable of the class and the block of the mesh, texture, mesh

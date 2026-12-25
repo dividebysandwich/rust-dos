@@ -558,25 +558,25 @@ fn seen(cpu: &mut Cpu, clip: Option<&Matrix>, shown: &[Shown]) -> Vec<Seen> {
         while let Some(first) = shown.get(all.len()) {
             let rest = &shown[all.len() + 1..];
             let more = rest.iter().take_while(|shown| shown.group != 0).count();
-            let Some(mesh) = s.meshes.get(&first.mesh) else {
+            let Some(mesh) = s.meshes.get_mut(&first.mesh) else {
                 all.resize(all.len() + more + 1, Seen::Some);
                 continue;
             };
-            let from = all.len();
-            for shown in &shown[from..=from + more] {
-                let group = mesh.groups.get(shown.group);
-                let vertices = group.map_or(&[][..], |group| &group.vertices);
-                all.push(match hidden(clip, &first.place, vertices) {
-                    true => Seen::NoGroup,
-                    false => Seen::Some,
-                });
+            let place = &first.place;
+            let around = mesh.groups.iter_mut().map(Group::bounds);
+            let around = around.reduce(|all, one| all.with(&one));
+            if around.is_some_and(|around| around.hidden(clip, place)) {
+                all.resize(all.len() + more + 1, Seen::NoMesh);
+                continue;
             }
-            if !all[from..].contains(&Seen::Some) {
-                let vertices = mesh.groups.iter().flat_map(|group| &group.vertices);
-                if more == 0 || hidden(clip, &first.place, vertices) {
-                    all[from..].fill(Seen::NoMesh);
-                }
+            if more == 0 {
+                all.push(Seen::Some);
+                continue;
             }
+            all.extend((0..=more).map(|group| match mesh.groups.get_mut(group) {
+                Some(group) if group.bounds().hidden(clip, place) => Seen::NoGroup,
+                _ => Seen::Some,
+            }));
         }
         all
     })
@@ -630,6 +630,8 @@ fn draw_group(
     let glow = material.map_or([0.0; 3], |m| m.emissive.map(glow));
     let origin = [place[12], place[13], place[14]];
     let to_eye = normal(sub(view.eye, origin));
+    // As every group is that was lit from the first on.
+    let usual = lit && (shown.from_frame || group.takes_light());
     // Without light nothing asks for them.
     let lamps = if lit { lamps } else { &[] };
     let lamps: Vec<Beam> = lamps.iter().map(|l| Beam::of(l, origin, to_eye)).collect();
@@ -640,7 +642,9 @@ fn draw_group(
         .iter()
         .map(|v| {
             // With a frame's color nothing of an earlier drawing counts.
-            let ([own, own_specular], facing) = if shown.from_frame {
+            let ([own, own_specular], facing) = if usual {
+                ([0; 2], Group::normal(v))
+            } else if shown.from_frame {
                 ([color, 0], Group::normal(v))
             } else {
                 (group.unlit_colors(v), group.lit_normal(v))
@@ -659,10 +663,11 @@ fn draw_group(
             let [ambient, light] = light;
             let sum: [f32; 3] =
                 std::array::from_fn(|i| under[i] * ambient[i] + base[i] * light[i] + glow[i]);
+            let whole = sum.map(f32::round);
             // Without light the alpha is the vertex's too, though the
             // group's decides whether it is blended.
             let diffuse = if lit {
-                let [r, g, b] = sum.map(channel);
+                let [r, g, b] = whole.map(channel);
                 color & 0xff00_0000 | r << 16 | g << 8 | b
             } else {
                 own
@@ -671,7 +676,7 @@ fn draw_group(
             let gloss = gloss.map(|gloss| {
                 let [r, g, b]: [u32; 3] = std::array::from_fn(|i| {
                     let all = (sum[i] + 255.0 * gloss[i]).round();
-                    (all - sum[i].round()).clamp(0.0, 255.0) as u32
+                    (all - whole[i]).clamp(0.0, 255.0) as u32
                 });
                 r << 16 | g << 8 | b
             });
@@ -694,54 +699,79 @@ fn draw_group(
     true
 }
 
-/// Whether every one of the vertices is outside the same plane of the view,
-/// so that Direct3D would draw none of their triangles. The corners of the
-/// box around them decide, taken through `clip` as the device takes the
-/// vertices. One counts as outside only by more than what rounding can
-/// move it, which grows with the terms that its coordinates are the sums
-/// of.
-fn hidden<'a>(
-    clip: &Matrix,
-    place: &Matrix,
-    vertices: impl IntoIterator<Item = &'a [u32; 9]>,
-) -> bool {
-    let mut least = [f32::INFINITY; 3];
-    let mut most = [f32::NEG_INFINITY; 3];
-    for v in vertices {
-        for i in 0..3 {
-            let c = f32::from_bits(v[i]);
-            if !c.is_finite() {
-                return false;
+/// The box around vertices.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bounds {
+    least: [f32; 3],
+    most: [f32; 3],
+    /// All coordinates are numbers. The box says nothing otherwise.
+    finite: bool,
+}
+
+impl Bounds {
+    pub fn of(vertices: &[[u32; 9]]) -> Self {
+        let mut all = Self {
+            least: [f32::INFINITY; 3],
+            most: [f32::NEG_INFINITY; 3],
+            finite: true,
+        };
+        for v in vertices {
+            for i in 0..3 {
+                let c = f32::from_bits(v[i]);
+                all.finite &= c.is_finite();
+                all.least[i] = all.least[i].min(c);
+                all.most[i] = all.most[i].max(c);
             }
-            least[i] = least[i].min(c);
-            most[i] = most[i].max(c);
+        }
+        all
+    }
+
+    /// The box around both.
+    fn with(&self, other: &Self) -> Self {
+        Self {
+            least: std::array::from_fn(|i| self.least[i].min(other.least[i])),
+            most: std::array::from_fn(|i| self.most[i].max(other.most[i])),
+            finite: self.finite && other.finite,
         }
     }
-    let sizes = clip.map(f32::abs);
-    let mut outside = [true; 6];
-    for corner in 0..8 {
-        let at = std::array::from_fn(|i| match corner >> i & 1 {
-            0 => least[i],
-            _ => most[i],
-        });
-        let [px, py, pz] = frame::transform::moved(at, place);
-        let [x, y, z, w] = pipeline::transform([px, py, pz, 1.0], clip);
-        let terms = pipeline::transform([px.abs(), py.abs(), pz.abs(), 1.0], &sizes);
-        let slack = |c: usize| 1e-5 * (terms[c] + terms[3]);
-        let inside = [
-            (w + x, slack(0)),
-            (w - x, slack(0)),
-            (w + y, slack(1)),
-            (w - y, slack(1)),
-            (z, slack(2)),
-            (w - z, slack(2)),
-        ];
-        for (outside, (inside, slack)) in outside.iter_mut().zip(inside) {
-            // False for a NaN too.
-            *outside &= inside < -slack;
+
+    /// Whether every one of the vertices is outside the same plane of the
+    /// view, so that Direct3D would draw none of their triangles. The corners
+    /// of the box decide, taken through `clip` as the device takes the
+    /// vertices. One counts as outside only by more than what rounding can
+    /// move it, which grows with the terms that its coordinates are the sums
+    /// of.
+    fn hidden(&self, clip: &Matrix, place: &Matrix) -> bool {
+        if !self.finite {
+            return false;
         }
+        let Self { least, most, .. } = self;
+        let sizes = clip.map(f32::abs);
+        let mut outside = [true; 6];
+        for corner in 0..8 {
+            let at = std::array::from_fn(|i| match corner >> i & 1 {
+                0 => least[i],
+                _ => most[i],
+            });
+            let [px, py, pz] = frame::transform::moved(at, place);
+            let [x, y, z, w] = pipeline::transform([px, py, pz, 1.0], clip);
+            let terms = pipeline::transform([px.abs(), py.abs(), pz.abs(), 1.0], &sizes);
+            let slack = |c: usize| 1e-5 * (terms[c] + terms[3]);
+            let inside = [
+                (w + x, slack(0)),
+                (w - x, slack(0)),
+                (w + y, slack(1)),
+                (w - y, slack(1)),
+                (z, slack(2)),
+                (w - z, slack(2)),
+            ];
+            for (outside, (inside, slack)) in outside.iter_mut().zip(inside) {
+                // False for a NaN too.
+                *outside &= inside < -slack;
+            }
+        }
+        outside.contains(&true)
     }
-    outside.contains(&true)
 }
 
 /// Whether the groups out of the view can be left out. Not when the program
@@ -912,9 +942,10 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     set_view(cpu, view.view);
 }
 
-/// A channel of a lit color, which every one of the logs agrees with.
-fn channel(value: f32) -> u32 {
-    value.round().min(255.0) as u32
+/// A channel of a lit color from its rounded value, which every one of the
+/// logs agrees with.
+fn channel(whole: f32) -> u32 {
+    whole.min(255.0) as u32
 }
 
 /// What a channel of a material's emissive color adds. It is rounded on
@@ -1496,7 +1527,7 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
 #[cfg(test)]
 mod tests {
     use super::super::light::step;
-    use super::{IDENTITY, Matrix, channel, cone, hidden};
+    use super::{Bounds, IDENTITY, Matrix, cone};
 
     /// The Voodoo3 cuts a color to 5, 6 and 5 bits, so its pixels leave
     /// four values at most for green. These are in more-win98se.txt
@@ -1546,6 +1577,14 @@ mod tests {
         let mut place = IDENTITY;
         place[12..15].copy_from_slice(&[x, y, z]);
         place
+    }
+
+    fn channel(value: f32) -> u32 {
+        super::channel(value.round())
+    }
+
+    fn hidden(clip: &Matrix, place: &Matrix, vertices: &[[u32; 9]]) -> bool {
+        Bounds::of(vertices).hidden(clip, place)
     }
 
     /// Two vertices, one unit to each side of the frame.
