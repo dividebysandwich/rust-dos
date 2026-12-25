@@ -118,12 +118,6 @@ alone, on the desktop of 16 bits a pixel: the launcher's or the game's.
 In an 8-bit mode the built-in Windows writes the DAC, and leaves it alone,
 at the same steps. What differs:
 
-- On a high-colour desktop the launcher repaints behind the game as it
-  comes back from being minimized, and realizes its palette. If entries of
-  the system palette are free, it takes them, and the DAC has the system
-  palette at "back" instead of DirectDraw's colours (#5335). On Windows 98
-  SE the covered launcher got no WM_PAINT there, in a run with a step that
-  counted them, which isn't in these logs.
 - The launcher realizes its palette at other moments behind the game with a
   palette of one entry: on Windows 98 SE as another 8-bit mode is set
   ("another 8-bit mode" in the fourth game), and here after

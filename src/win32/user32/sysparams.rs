@@ -72,12 +72,12 @@ fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
 ///
 /// The desktop takes the size and the depth (`set_desktop_mode_for`):
 /// the adapter is set to them at once if the desktop is on the screen
-/// and DirectDraw doesn't have the display, and everything is painted
-/// again; else when the desktop next shows. Unless DirectDraw has the
-/// display, its surfaces in video memory are lost. GDI draws at the new
-/// depth, as Windows 98 changes it without a restart: Zoombinis Logical
-/// Journey sets 16 bits a pixel this way and refuses to run when
-/// GetDeviceCaps still says 32. The screen's size and the metrics
+/// and DirectDraw doesn't have the display, and the windows paint again
+/// (`paint::redraw_after_mode`); else when the desktop next shows. Unless
+/// DirectDraw has the display, its surfaces in video memory are lost. GDI
+/// draws at the new depth, as Windows 98 changes it without a restart:
+/// Zoombinis Logical Journey sets 16 bits a pixel this way and refuses to
+/// run when GetDeviceCaps still says 32. The screen's size and the metrics
 /// follow, and the windows are told (`display_changed`). The process's
 /// end gives the desktop's own mode back (`process_ended`).
 pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
@@ -1010,6 +1010,86 @@ mod tests {
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 32));
         assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// A mode set gives each window its whole area to paint, until the
+    /// windows from the top down cover the new screen together
+    /// (fixtures/probe-mode-set-paint). A launcher behind a full-screen
+    /// game got a WM_PAINT, realized its palette and put its colours over
+    /// the game's (#5335).
+    #[test]
+    fn a_mode_set_paints_no_window_under_a_covered_screen() {
+        use super::super::window::{WS_EX_TRANSPARENT, WS_VISIBLE};
+        use super::super::{DESKTOP, Window, class};
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
+        use crate::win32::gdi32::Rect;
+
+        let screen = Rect::new(0, 0, 640, 480);
+        let left = Rect::new(0, 0, 320, 480);
+        let right = Rect::new(320, 0, 640, 480);
+        let gap = Rect::new(340, 0, 640, 480);
+        let small = Rect::new(250, 300, 450, 400);
+        let shown = |r: Rect| (r, WS_VISIBLE, 0);
+        let (vga, svga) = ((640, 480, 16), (800, 600, 16));
+        // The mode set, the windows above "inside", the top first, and
+        // whether "inside" paints. The other of the two sizes is the
+        // screen's before.
+        let cases = [
+            (vga, vec![shown(screen)], false),
+            (vga, vec![shown(left), shown(right)], false),
+            (vga, vec![shown(left), shown(gap)], true),
+            (vga, vec![shown(small), shown(screen)], false),
+            (vga, vec![shown(Rect::new(0, 0, 400, 300))], true),
+            (vga, vec![(screen, 0, 0)], true),
+            (vga, vec![(screen, WS_VISIBLE, WS_EX_TRANSPARENT)], true),
+            (svga, vec![shown(screen)], true),
+            (svga, vec![shown(Rect::new(0, 0, 800, 600))], false),
+        ];
+        for (n, (mode, above, paints)) in cases.into_iter().enumerate() {
+            for directdraw in [false, true] {
+                let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+                let before = if mode == vga { svga } else { vga };
+                set_display_mode(&mut cpu, Some(before));
+                let state = user(&mut cpu);
+                let class = class::find_system(state, "MDIClient").expect("a class");
+                let inside = (Rect::new(100, 80, 300, 230), WS_VISIBLE, 0);
+                let mut windows = Vec::new();
+                for &(rect, style, ex_style) in above.iter().chain([&inside]) {
+                    let w = Window {
+                        class,
+                        style,
+                        ex_style,
+                        parent: DESKTOP,
+                        rect,
+                        client: rect,
+                        ..Window::default()
+                    };
+                    windows.push(state.new_window(w).expect("a window"));
+                }
+                state.window_mut(DESKTOP).unwrap().children = windows.clone();
+                if directdraw {
+                    let hr = ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2);
+                    assert_eq!(hr, DD_OK);
+                } else {
+                    let changed = set_display_mode(&mut cpu, Some(mode));
+                    assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+                }
+                let case = format!("case {n}, DirectDraw {directdraw}");
+                let state = user(&mut cpu);
+                let inside = windows.pop().unwrap();
+                for h in windows {
+                    let w = state.window(h).unwrap();
+                    let all = Rect::new(0, 0, w.rect.width(), w.rect.height());
+                    if w.style & WS_VISIBLE != 0 {
+                        assert_eq!(w.update.bounds(), all, "{case}");
+                    } else {
+                        assert!(w.update.is_empty(), "{case}");
+                    }
+                }
+                let update = &state.window(inside).unwrap().update;
+                assert_eq!(!update.is_empty(), paints, "{case}");
+            }
+        }
     }
 
     /// A size that a DEVMODEA leaves out or gives as 0 is the desktop's

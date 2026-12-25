@@ -18,7 +18,12 @@
  * gap: the same with a column of the screen left between them.
  * above: "other" is a small window above a game as large as the screen.
  * large: the game's window is 800x600 already as the mode becomes that.
- * hidden: a hidden "other" as large as the screen above a small game. */
+ * hidden: a hidden "other" as large as the screen above a small game.
+ * fits: "small" with a game of 640x480, which covers the new screen but
+ *   not the old one as RestoreDisplayMode goes back from 800x600.
+ * shrink: the same with ChangeDisplaySettings, from 800x600 to 640x480.
+ * below: the game, as large as the screen, is under the others, and
+ *   "other" covers "inside" and the screen's left half. */
 #define COBJMACROS
 #define DIRECTDRAW_VERSION 0x0300
 #include <windows.h>
@@ -140,6 +145,17 @@ static void setup(const char *name, int w, int h)
     messages();
 }
 
+static LONG mode(int w, int h)
+{
+    static DEVMODEA m;
+    m.dmSize = sizeof m;
+    m.dmPelsWidth = w;
+    m.dmPelsHeight = h;
+    m.dmBitsPerPel = 16;
+    m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
+    return ChangeDisplaySettingsA(&m, CDS_FULLSCREEN);
+}
+
 static void end(void)
 {
     int i;
@@ -195,7 +211,6 @@ static void ddraw_run(const char *name, DWORD flags, int w, int h)
 static void gdi_run(const char *name, int w, int h, int ox, int oy, int ow, int oh, int mw,
     int mh, BOOL hide)
 {
-    static DEVMODEA m;
     LONG r;
     win[3] = NULL;
     setup(name, w, h);
@@ -205,12 +220,11 @@ static void gdi_run(const char *name, int w, int h, int ox, int oy, int ow, int 
             ShowWindow(win[3], SW_HIDE);
         messages();
     }
-    m.dmSize = sizeof m;
-    m.dmPelsWidth = mw;
-    m.dmPelsHeight = mh;
-    m.dmBitsPerPel = 16;
-    m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL;
-    r = ChangeDisplaySettingsA(&m, CDS_FULLSCREEN);
+    if (!lstrcmpA(name, "below")) {
+        SetWindowPos(win[2], HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        messages();
+    }
+    r = mode(mw, mh);
     step("ChangeDisplaySettings", r);
     r = ChangeDisplaySettingsA(NULL, 0);
     step("ChangeDisplaySettings back", r);
@@ -237,6 +251,11 @@ void start(void)
     gdi_run("above", 640, 480, 250, 300, 200, 100, 640, 480, FALSE);
     gdi_run("large", 800, 600, 0, 0, 0, 0, 800, 600, FALSE);
     gdi_run("hidden", 400, 300, 0, 0, 640, 480, 640, 480, TRUE);
+    win[3] = NULL;
+    ddraw_run("fits", DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN | DDSCL_NOWINDOWCHANGES, 640, 480);
+    mode(800, 600);
+    gdi_run("shrink", 640, 480, 0, 0, 0, 0, 640, 480, FALSE);
+    gdi_run("below", 640, 480, 0, 0, 320, 480, 640, 480, FALSE);
     line("done");
     ExitProcess(0);
 }
