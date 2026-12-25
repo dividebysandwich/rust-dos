@@ -274,8 +274,8 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
     // Discard the block. The lock count decides, whatever page locks there
     // are: Windows 98 SE discards one whose page lock GlobalUnWire took from
     // the count ("a page lock with a count of 0" in
-    // fixtures/probe-win16-globalunwire). The page locks end with it: the
-    // block has none once it is made anew ("two page locks kept" there).
+    // fixtures/probe-win16-globalunwire). None of the page locks is left once
+    // the block is made anew ("two page locks kept" there).
     if size == 0 && flags & GMEM_MOVEABLE != 0 && flags & GMEM_MODIFY == 0 {
         if a.flags & GA_MOVEABLE == 0
             || a.flags & GA_DISCARDABLE == 0

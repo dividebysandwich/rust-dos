@@ -139,4 +139,13 @@ GLOBALPAGEUNLOCK of no block: 0 AX=0 freed handle AX=0 freed selector AX=0 7FF6 
 LOCKSEGMENT of no block: 0 AX=0 freed handle AX=the same freed selector AX=the same 7FF6 AX=the same 7FF7 AX=the same
 UNLOCKSEGMENT of no block: 0 AX=0 freed handle AX=the same freed selector AX=the same 7FF6 AX=the same 7FF7 AX=the same
 the program's data segment: 0001, GLOBALWIRE 0/0002 0/0003, GLOBALUNWIRE 1/0002 1/0001 0/0000, GLOBALFIX handle/0001 handle/0002, GLOBALUNFIX 0/0002 0/0002 0/0002, GLOBALPAGELOCK 1/0002 1/0002, GLOBALPAGEUNLOCK 0/0002 0/0002 0/0002
+fixed, 300 times GLOBALPAGELOCK: 1. 1/0000 44. 1/0000 45. 1/0000 46. 1/0000 253. 1/0000 254. 1/0000 255. 1/0000 256. 1/0000 257. 1/0000 258. 1/0000 299. 1/0000 300. 1/0000
+fixed, 300 times GLOBALPAGEUNLOCK: 1. 0/0000 44. 0/0000 45. 0/0000 46. 0/0000 253. 0/0000 254. 0/0000 255. 0/0000 256. 0/0000 257. 0/0000 258. 0/0000 299. 0/0000 300. 0/0000
+two page locks kept, 0 taken while discarded:, GLOBALPAGELOCK 1/0100 1/0100, GLOBALUNWIRE 0/0100 0/0100 (TOOLHELP 1: 0, 0), GlobalDiscard does it/4100 (TOOLHELP 1: 0, 0), GlobalReAlloc does it/0100 (TOOLHELP 1: 0, 0), GLOBALPAGELOCK 1/0100 (TOOLHELP 1: 0, 0), GLOBALPAGEUNLOCK 0/0100 0/0100 0/0100 (TOOLHELP 1: 0, 0)
+two page locks kept, 1 taken while discarded:, GLOBALPAGELOCK 1/0100 1/0100, GLOBALUNWIRE 0/0100 0/0100 (TOOLHELP 1: 0, 0), GlobalDiscard does it/4100 (TOOLHELP 1: 0, 0), GLOBALPAGEUNLOCK 0/4100 (TOOLHELP 1: 0, 0), GlobalReAlloc does it/0100 (TOOLHELP 1: 0, 0), GLOBALPAGELOCK 1/0100 (TOOLHELP 1: 0, 0), GLOBALPAGEUNLOCK 0/0100 0/0100 0/0100 (TOOLHELP 1: 0, 0)
+locked once:, GLOBALWIRE 0/0101, GlobalDiscard doesn't/0101
+locked once:, GLOBALLOCK 0/0101, GlobalDiscard doesn't/0101
+locked once:, GLOBALFIX selector/0101, GlobalDiscard doesn't/0101
+locked once:, LOCKSEGMENT selector/0101, GlobalDiscard doesn't/0101
+discardable, 255 times GlobalFix/01FF, GlobalDiscard doesn't/01FF
 done

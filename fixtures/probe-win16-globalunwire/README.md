@@ -63,8 +63,8 @@ the program's own data segment, and what a discard does with page locks.
 - GlobalDiscard goes by the count: it doesn't discard a block with only a
   page lock, and does once GlobalUnWire took that lock from the count. One
   GlobalWire, GlobalLock, GlobalFix or LockSegment keeps it from it, and so
-  does a count of 255. The discard ends the page locks: a block that had
-  two and is made anew by GlobalReAlloc has none.
+  does a count of 255. A block that had two page locks and is made anew by
+  GlobalReAlloc after a discard has none.
 - GlobalWire, GlobalUnWire, GlobalFix, GlobalUnfix, GlobalLock and
   GlobalUnlock take the block's selector as well as its handle. All ten
   functions give 0 for 0, a freed block and what never was one.
@@ -81,5 +81,5 @@ the program's own data segment, and what a discard does with page locks.
 - GlobalFlags of the program's data segment has the bit 0400h on Windows,
   which the GMEM_ flags of `windows.h` don't name. rust-dos gives only the
   named ones.
-- TOOLHELP finds a discarded block on rust-dos, with 0 for both locks. On
-  Windows GlobalEntryHandle fails for it.
+- TOOLHELP's GlobalEntryHandle finds a discarded block on rust-dos, with 0
+  for both locks. On Windows it fails.
