@@ -186,11 +186,13 @@ meshes alike, each frame with all that is below it, and then through the
 frames under it. The sort modes don't count. This shows in hits of one depth
 ("pick order").
 
-No render mode changes the order, also not for groups that show what is behind
-them. Each is drawn in its turn and writes its depth, so it hides what
-comes after it and lies behind it. That holds for the groups of a mesh,
-the meshes of a frame and the frames under one. After mode 2 of the depth
-modes the device is left with its depth test on.
+No render mode that was tried here changes the order, also not for groups
+that show what is behind them. Each is drawn in its turn and writes its
+depth, so it hides what comes after it and lies behind it. (The modes 1 and
+2 together do: see `fixtures/probe-d3drm-builder`, "Render modes".) That
+holds for the groups of a mesh, the meshes of a frame and the frames under
+one. After mode 2 of the depth modes the device is left with its depth test
+on.
 
 Without a depth buffer that is the same: the sort modes order the frames
 (`nodepth.c`, "frames apart"), and a mesh's faces and groups and a frame's

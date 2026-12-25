@@ -21,8 +21,6 @@ type Matrix = [f32; 16];
 pub(super) struct View {
     /// The immediate mode device's id.
     pub device: u32,
-    /// The Retained Mode device's block.
-    pub wrapper: u32,
     pub quality: u32,
     /// Device2's SetRenderMode.
     pub mode: u32,
@@ -257,7 +255,8 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let saved = begin(cpu, &view);
     let clip = leaves_out(cpu, &view).then(|| pipeline::multiply(&view.view, &view.projection));
-    for shown in &shown {
+    let seen = seen(cpu, clip.as_ref(), &shown);
+    for (shown, seen) in shown.iter().zip(seen) {
         if let Some(texture) = scene::state(cpu, |s| s.textures.get(&shown.mesh).cloned()) {
             draw_decal(cpu, &view, shown, &texture);
             continue;
@@ -274,11 +273,12 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         let mut group = Group::default();
         swap(cpu, &mut group);
-        if draw_group(cpu, &view, clip.as_ref(), &lamps, shown, &group) {
+        if draw_group(cpu, &view, seen, &lamps, shown, &group) {
             if shown.from_frame {
-                *group.ready = 0;
+                group.start_anew();
             } else {
                 group.make_ready(group.quality & LIGHT_ON != 0);
+                *group.shiny |= shown.material.is_some();
             }
         }
         swap(cpu, &mut group);
@@ -464,10 +464,6 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
         set_state(cpu, view.device, d3d::RS_SRCBLEND, 5);
         set_state(cpu, view.device, d3d::RS_DESTBLEND, 6);
     }
-    // What the last group that changed it left, whatever the program set
-    // since. On a new device it is off.
-    let shone = scene::state(cpu, |s| s.shone.contains(&view.wrapper));
-    set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(shone));
     let fog_mode = d3d::get(cpu, view.device)?.state(d3d::RS_FOGVERTEXMODE);
     if let Some(fog) = view.fog {
         set_state(cpu, view.device, d3d::RS_FOGENABLE, 1);
@@ -534,14 +530,57 @@ const LIGHT_ON: u32 = 8;
 const FILL: u32 = 0x1c0;
 const SHADE: u32 = 7;
 
-/// Light a group and draw it, unless `clip`, the way from the scene to the
-/// clip space, is there and shows that none of it is in the view. True if
-/// it was drawn. Without that the device's states stay as they are
-/// (odd-win98se.txt in fixtures/probe-d3drm-builder, "first").
+/// How much of a group is in the view.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    /// Nothing of its whole mesh. It changes no states then, whatever its
+    /// quality is, and its vertices aren't made ready (keeps-win98se.txt in
+    /// fixtures/probe-d3drm-builder, "outside" and "readied").
+    NoMesh,
+    /// Nothing of it, but of another group of the mesh. Windows treats it as
+    /// one in the view.
+    NoGroup,
+    Some,
+}
+
+/// How much of each group is in the view. `clip` is the way from the scene
+/// to the clip space, or none if everything counts as in it.
+fn seen(cpu: &mut Cpu, clip: Option<&Matrix>, shown: &[Shown]) -> Vec<Seen> {
+    let Some(clip) = clip else {
+        return vec![Seen::Some; shown.len()];
+    };
+    let mut all = scene::state(cpu, |s| {
+        let one = |shown: &Shown| {
+            let group = s.meshes.get(&shown.mesh)?.groups.get(shown.group)?;
+            Some(hidden(clip, &shown.place, &group.vertices))
+        };
+        let seen = |hidden| if hidden { Seen::NoMesh } else { Seen::Some };
+        let all = shown.iter().map(|shown| seen(one(shown) == Some(true)));
+        all.collect::<Vec<Seen>>()
+    });
+    // A mesh's groups follow each other, from its first one on.
+    let mut from = 0;
+    while from < all.len() {
+        let next = shown[from + 1..].iter().position(|shown| shown.group == 0);
+        let to = next.map_or(all.len(), |i| from + 1 + i);
+        if all[from..to].contains(&Seen::Some) {
+            for seen in &mut all[from..to] {
+                if *seen == Seen::NoMesh {
+                    *seen = Seen::NoGroup;
+                }
+            }
+        }
+        from = to;
+    }
+    all
+}
+
+/// Light a group and draw it if it is in the view. True if it counts as
+/// drawn.
 fn draw_group(
     cpu: &mut Cpu,
     view: &View,
-    clip: Option<&Matrix>,
+    seen: Seen,
     lamps: &[Lamp],
     shown: &Shown,
     group: &Group,
@@ -565,19 +604,19 @@ fn draw_group(
         blends: *surface != 0 || color >> 24 != 0xff,
         mapping: group.mapping,
         quality: group.quality,
-        gloss: match shown.material {
-            Some(_) => Some(true),
-            None => (!lit).then_some(false),
-        },
+        shiny: Some(shown.material.is_some() || !shown.from_frame && *group.shiny),
         specular: material.is_some() || view.fog.is_some() || !shown.from_frame && group.odd(lit),
         depth: shown.depth,
     };
     // The ToadForce draws the points and lines of a vertex half a pixel
     // outside the view.
     let solid = !matches!(group.quality & FILL, 0 | 0x40);
-    if solid && clip.is_some_and(|clip| hidden(clip, place, &group.vertices)) {
+    if seen == Seen::NoMesh || seen == Seen::NoGroup && solid {
         count(cpu, view, group.vertices.len(), order.len() / 3);
-        return false;
+        if seen == Seen::NoGroup {
+            prepare(cpu, view, &look);
+        }
+        return seen == Seen::NoGroup;
     }
     let under = material.and_then(Material::ambient);
     let under = under.map_or(base, |color| color.map(|c| 255.0 * c));
@@ -721,20 +760,6 @@ fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
     surface::changed(cpu, target);
 }
 
-/// Turn the device's highlights on or off for a group. They stay so for the
-/// next groups and Renders, until one of them says something else.
-fn shines(cpu: &mut Cpu, view: &View, look: &Look) {
-    if let Some(on) = look.gloss {
-        set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(on));
-        scene::state(cpu, |s| {
-            s.shone.retain(|&at| at != view.wrapper);
-            if on {
-                s.shone.push(view.wrapper);
-            }
-        });
-    }
-}
-
 /// How triangles are drawn.
 struct Look {
     surface: u32,
@@ -744,11 +769,10 @@ struct Look {
     /// The group's D3DRMMAPPING and quality.
     mapping: u32,
     quality: u32,
-    /// What the group does to the device's highlights: on with a material,
-    /// lit or not, off without one and without light, and nothing if it is
-    /// lit without one (odd-win98se.txt in fixtures/probe-d3drm-builder,
-    /// "state 29"). A group that lost its light shows it (`Group::odd`).
-    gloss: Option<bool>,
+    /// The device adds highlights, as it does for a group with a material,
+    /// lit or not (`Group::shiny`). A group that lost its light shows it
+    /// (`Group::odd`). A decal leaves this as it is.
+    shiny: Option<bool>,
     /// The vertices have a specular color, with the fog in its alpha. The
     /// device adds it while its state for that is on.
     specular: bool,
@@ -802,7 +826,9 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     ] {
         set_state(cpu, view.device, state, value);
     }
-    shines(cpu, view, look);
+    if let Some(on) = look.shiny {
+        set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(on));
+    }
     if matches!(filter, 4 | 6) {
         // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
         let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
@@ -867,7 +893,7 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
         blends: texture.transparent != 0,
         mapping: PERSPECTIVE,
         quality: visual::GOURAUD,
-        gloss: None,
+        shiny: None,
         specular: view.fog.is_some(),
         depth: shown.depth,
     };

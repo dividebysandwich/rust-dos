@@ -124,6 +124,12 @@ pub(super) struct Group {
     pub material: Since<SURFACES_SAVED, u32>,
     /// What its vertices were made ready for (`make_ready`).
     pub ready: Since<BUILDERS_SAVED, u32>,
+    /// It was drawn with a material and didn't change since, so it is drawn
+    /// with highlights, also once the material is gone. A new color, quality
+    /// or mapping, other vertices and Translate or Scale end that, and
+    /// SetGroupMaterial and SetGroupTexture don't (keeps-win98se.txt in
+    /// fixtures/probe-d3drm-builder, "calls").
+    pub shiny: Since<BUILDERS_SAVED, bool>,
 }
 
 /// `Group::ready`: nothing yet, a drawing with light, or one without.
@@ -136,12 +142,18 @@ impl Group {
     /// Windows keeps them so until the next SetVertices, Translate or Scale
     /// or a drawing in a frame's color, whatever the quality becomes
     /// (fixtures/probe-d3drm-builder, unlit-win98se.txt, "lit again", and
-    /// odd-win98se.txt, "ready" and "alike"). A vertex for light has its normal's y and z where one
-    /// without has its two colors.
+    /// odd-win98se.txt, "ready" and "alike"). A vertex for light has its
+    /// normal's y and z where one without has its two colors.
     pub fn make_ready(&mut self, lit: bool) {
         if *self.ready == 0 {
             *self.ready = if lit { FOR_LIGHT } else { FOR_NO_LIGHT };
         }
+    }
+
+    /// Its vertices are other ones: nothing of an earlier drawing counts.
+    pub fn start_anew(&mut self) {
+        *self.ready = 0;
+        *self.shiny = false;
     }
 
     /// The color and the specular color that a drawing without light gives
@@ -229,7 +241,8 @@ crate::state_fields!(Group {
     quality,
     texture,
     material,
-    ready
+    ready,
+    shiny
 });
 crate::state_fields!(Mesh { groups });
 crate::state_fields!(Texture {
@@ -669,7 +682,7 @@ pub(super) fn clone_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // The copy's own first drawing decides (`make_ready`), as on Windows
         // (again-win98se.txt, "copies").
         for group in &mut mesh.groups {
-            *group.ready = 0;
+            group.start_anew();
         }
         let held: Vec<u32> = mesh.groups.iter().flat_map(Group::held).collect();
         s.meshes.insert(copy, mesh);
@@ -739,6 +752,7 @@ pub(super) fn add_group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             texture: 0,
             material: Since(0),
             ready: Since(0),
+            shiny: Since(false),
         });
         mesh.groups.len() as u32 - 1
     })?;
@@ -796,7 +810,13 @@ fn groups(mesh: &mut Mesh, id: u32) -> Option<&mut [Group]> {
     mesh.groups.get_mut(id as usize).map(std::slice::from_mut)
 }
 
+/// Set the color, quality or mapping of the groups that a setter names.
 fn set_groups(cpu: &mut Cpu, args: &[u32], f: impl Fn(&mut Group)) -> Option<u32> {
+    let f = |g: &mut Group| {
+        let before = (g.color, g.quality, g.mapping);
+        f(g);
+        *g.shiny &= before == (g.color, g.quality, g.mapping);
+    };
     let done = with_mesh(cpu, args[0], |mesh| {
         groups(mesh, args[1]).map(|g| g.iter_mut().for_each(f))
     });
@@ -970,7 +990,7 @@ pub(super) fn set_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let words = read_words(cpu, from, 9 * count)?;
     with_mesh(cpu, this, |mesh| {
         let group = &mut mesh.groups[id as usize];
-        *group.ready = 0;
+        group.start_anew();
         let to = &mut group.vertices[first as usize..];
         for (to, from) in to.iter_mut().zip(words.as_chunks::<9>().0) {
             *to = *from;
@@ -1019,7 +1039,7 @@ fn no_vertices(cpu: &mut Cpu, this: u32, id: u32, first: u32, count: u32) -> Opt
 fn move_vertices(cpu: &mut Cpu, args: &[u32], f: impl Fn(f32, f32) -> f32) -> Option<u32> {
     let done = with_mesh(cpu, args[0], |mesh| {
         for group in &mut mesh.groups {
-            *group.ready = 0;
+            group.start_anew();
         }
         for vertex in mesh.groups.iter_mut().flat_map(|g| &mut g.vertices) {
             for (word, &by) in vertex.iter_mut().zip(&args[1..4]) {

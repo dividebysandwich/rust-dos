@@ -8117,9 +8117,10 @@ fn a_retained_material_gives_a_group_a_highlight() {
 }
 
 // A group that is out of the view isn't lit or sent. On Windows 98 SE it
-// leaves the device's states too (odd-win98se.txt in
-// fixtures/probe-d3drm-builder, "first"). The device counts its vertices,
-// and with clipping off, a group past the far plane is drawn.
+// leaves the device's states too, unless another group of its mesh is in the
+// view (keeps-win98se.txt in fixtures/probe-d3drm-builder, "outside"). The
+// device counts its vertices, and with clipping off, a group past the far
+// plane is drawn.
 #[test]
 fn a_retained_group_out_of_the_view_changes_no_states() {
     const MATERIAL: u32 = 0x6c;
@@ -8131,18 +8132,27 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     const WRAPU: u32 = 5;
     const SPECULARENABLE: u32 = 29;
     const CLIPPING: u32 = 136;
+    const FACES: u32 = 0x700;
+    const ID: u32 = 0xa80;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
-        // The square at `z`, with sides of twice `half`.
-        let move_to = |a: &mut CodeAssembler, c: &mut Calls, z: f32, half: f32| {
+        // A group's square at `z`, with sides of twice `half`.
+        let move_to = |a: &mut CodeAssembler, c: &mut Calls, id: u32, z: f32, half: f32| {
             for (i, (x, y)) in [(-1., 1.), (1., 1.), (1., -1.), (-1., -1.)].iter().enumerate() {
                 for (k, v) in [x * half, y * half, z].into_iter().enumerate() {
                     let at = RM_VERTICES + 36 * i as u32 + 4 * k as u32;
                     a.mov(dword_ptr(l.at(at)), v.to_bits())?;
                 }
             }
-            let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
+            let args = [Arg::I(id), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
             c.com(a, l, RM_MESH, 15, &args)
+        };
+        let read = |a: &mut CodeAssembler, c: &mut Calls, to: u32| {
+            for (i, state) in [WRAPU, SPECULARENABLE].into_iter().enumerate() {
+                let args = [Arg::I(state), Arg::At(to + 4 * i as u32)];
+                c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+            }
+            Ok::<(), IcedError>(())
         };
         retained_scene(a, l, c)?;
         retained_lamp(a, l, c, 0)?;
@@ -8151,23 +8161,33 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
         c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
         c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
         c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(1)])?;
-        move_to(a, c, -10.0, 1.0)?;
+        move_to(a, c, 0, -10.0, 1.0)?;
         for at in [COUNTS, COUNTS + 24] {
             a.mov(dword_ptr(l.at(at)), 24)?;
         }
         c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS)])?;
         retained_look(a, l, c, SEEN + 4)?;
         c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS + 24)])?;
-        for (i, state) in [WRAPU, SPECULARENABLE].into_iter().enumerate() {
-            let args = [Arg::I(state), Arg::At(STATES + 4 * i as u32)];
-            c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
-        }
+        read(a, c, STATES)?;
         // Past the far plane, which is at 100, then without clipping.
-        move_to(a, c, 200.0, 32.0)?;
+        move_to(a, c, 0, 200.0, 32.0)?;
         retained_look(a, l, c, SEEN + 8)?;
         let args = [Arg::I(CLIPPING), Arg::I(0)];
         c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
         retained_look(a, l, c, SEEN + 12)?;
+        // With a plain group in the view beside it.
+        let args = [Arg::I(CLIPPING), Arg::I(1)];
+        c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, RM_MESH, 14, &args)?;
+        move_to(a, c, 1, -10.0, 1.0)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(1), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(1), Arg::I(1)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(0)])?;
+        move_to(a, c, 0, 10.0, 1.0)?;
+        retained_look(a, l, c, SEEN + 12)?;
+        read(a, c, STATES + 8)?;
         count = c.next;
         Ok(())
     });
@@ -8175,21 +8195,20 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     assert!(r.iter().all(|&r| r == 0), "{r:X?}");
-    let states = [0, 4].map(|i| peek(&cpu, base + STATES + i));
-    assert_eq!(states, [0, 0], "wrapping and highlights");
+    let states = [0, 4, 8, 12].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [0, 0, 1, 1], "wrapping and highlights");
     let counted = |at: u32| peek(&cpu, base + COUNTS + at);
     assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
     assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
     let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
     assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
     assert_ne!(seen[0], 0);
-    assert_ne!(seen[3], 0, "without clipping");
+    assert_ne!(seen[3], 0);
 }
 
-// Windows 98 SE, odd-win98se.txt in fixtures/probe-d3drm-builder, "state
-// 29". Retained Mode keeps for itself whether highlights are added: a lit
-// group without a material leaves what the last one with a material turned
-// on, whatever the program set since. One without light turns it off.
+// Windows 98 SE, keeps-win98se.txt in fixtures/probe-d3drm-builder, "steps"
+// and "calls". A group that was drawn with a material still adds highlights
+// once that is gone, whatever the program set, until it gets another quality.
 #[test]
 fn retained_highlights_stay_on_whatever_the_program_sets() {
     const MATERIAL: u32 = 0x6c;
@@ -8847,8 +8866,9 @@ Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
         c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
         retained_look(a, l, c, SEEN + 16)?;
-        // Without a material and without light a group turns that off.
+        // That ends with a new color once the material is gone.
         c.com(a, l, MESH, 20, &[Arg::I(u32::MAX), Arg::I(0)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xff00_ff00)])?;
         retained_look(a, l, c, SEEN + 24)?;
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
         c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;

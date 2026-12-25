@@ -15,7 +15,8 @@ lists and bent faces, settings that a builder has some of, groups without
 light that are see-through or in a frame's color, and render state 29. Its
 log is `odd-win98se.txt`. `modes.c` draws see-through and textured groups in
 each render mode, on new devices and after another mode. Its log is
-`modes-win98se.txt`.
+`modes-win98se.txt`. `keeps.c` has what turns render state 29 off again, and
+the states of groups out of the view. Its log is `keeps-win98se.txt`.
 
 ## Build and run
 
@@ -26,8 +27,9 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c`, `again.c`, `odd.c` and `modes.c` build and run in the same way
-and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT` and `C:\MODES.TXT`.
+`unlit.c`, `again.c`, `odd.c`, `modes.c` and `keeps.c` build and run in the
+same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`,
+`C:\MODES.TXT` and `C:\KEEPS.TXT`.
 With `-DBUILTIN`, `builder.c` leaves out the face array of AddFaces, which
 the built-in Windows doesn't have.
 
@@ -97,8 +99,8 @@ CreateMesh:
   share a vertex.
 - A group whose faces have as many corners each has that number and no
   counts in its data, unless one with four corners or more is bent, turns
-  inwards or has three corners in line. A thousandth is not bent. Faces with fewer than three
-  corners are left out.
+  inwards or has three corners in line. A thousandth is not bent. Faces with
+  fewer than three corners are left out.
 - The mapping has 4 with perspective correction, which a new builder has,
   and the wraps of SetTextureTopology. The quality is the builder's.
 - With flat shading the normals are zeros, but for the first vertex of each
@@ -123,12 +125,14 @@ Light off (`unlit.c`):
   `../probe-d3drm-objects/objects-win98se.txt`, from a z of -0.8. A group
   that had the light off first and is then lit has only the ambient light, as
   without normals.
-- Render state 29 goes on with each group that has a material, and off with
-  each that has neither a material nor light. A group with light and no
-  material leaves it. Retained Mode keeps this for itself: Render begins with
-  what the last group left, or with 0 on a new device, whatever the program
-  set since ("first", "state 29").
-- A mesh out of the view changes no render state ("first").
+- Each group that is drawn sets render state 29, whatever the program set. It
+  is 1 for one that has a material, with light or without. It stays 1 for the
+  group when SetGroupMaterial takes the material away, until the group gets
+  another color, quality or mapping, or SetVertices, Translate or Scale is
+  called. For any other group it is 0 (`keeps.c`, "calls").
+- A mesh out of the view changes no render state, with any fill mode. If one
+  of its groups is in the view, all of them set their states and are made
+  ready, and those of the last one stay ("outside", "readied" in `keeps.c`).
 - Under a frame with D3DRMMATERIAL_FROMFRAME a group without light has the
   frame's color and alpha. Nothing of an earlier drawing counts, and the next
   one with the mesh's own colors starts anew ("alike").
@@ -176,8 +180,8 @@ The rest:
 
 ## What rust-dos does differently
 
-On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
-`odd.exe` give the same logs but for these:
+On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
+`modes.exe` and `keeps.exe` give the same logs but for these:
 
 - The texture function finds 0 in its output, where Windows leaves what
   was on its stack, 1 here. Both ignore it when the function fails.
@@ -204,6 +208,12 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe` and
 - SetDecalTransparency on a texture that a group was drawn with counts at the
   group's next drawing, where Windows can go on with the old key for some
   ("keyed" in `modes.c`'s log).
+- A Render that draws nothing leaves render state 29. Windows sets it to 1 or
+  0 in some of these ("empty", "steps"), which nothing found explains.
+- A Render on another device of Retained Mode ends the state 29 that a group
+  keeps without its material on Windows ("steps"), and not in rust-dos.
+- A mesh whose materials name more than 4096 textures together doesn't load,
+  so that a small file can't take gigabytes.
 - Three of the nine points of a textured square lie on the border of two
   texels, where the rounding of the coordinates decides, and show the
   other one ("textured" in `unlit.c`'s log).

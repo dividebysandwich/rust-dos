@@ -727,7 +727,6 @@ pub(super) fn view_of(cpu: &mut Cpu, at: u32) -> Option<super::render::View> {
     projection[14] = -lens.front * projection[10];
     Some(super::render::View {
         device,
-        wrapper,
         quality,
         mode,
         area,
